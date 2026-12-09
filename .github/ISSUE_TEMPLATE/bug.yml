@@ -3,6 +3,11 @@ description: 동작이 기대와 다를 때 등록합니다
 title: "[WBS번호] 버그 요약"
 labels: ["bug"]
 body:
+  - type: input
+    id: screen
+    attributes:
+      label: 기능 ID · 화면 번호 · 역할
+      placeholder: "F-TR-04 / F6a / 빌린 사람"
   - type: textarea
     id: symptom
     attributes:
@@ -20,8 +25,18 @@ body:
     id: expected
     attributes:
       label: 기대한 동작
+  - type: dropdown
+    id: env
+    attributes:
+      label: 확인 환경
+      multiple: true
+      options:
+        - 목업 (웹)
+        - 목업 (개발 빌드)
+        - 실제 Gateway
+        - 실기기
   - type: textarea
     id: logs
     attributes:
       label: 로그나 스크린샷
-      description: 실제 개인정보·키가 보이면 가리고 올려 주세요
+      description: 실제 개인정보·PIN·토큰·계좌번호가 보이면 가리고 올려 주세요
