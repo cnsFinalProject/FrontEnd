@@ -42,3 +42,16 @@ chroma_db/
 .terraform/
 *.tfstate
 *.tfstate.*
+
+# Expo
+.expo/
+web-build/
+expo-env.d.ts
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+*.orig.*
+# 네이티브 폴더는 expo prebuild 산출물이다
+android/
+ios/

@@ -1,17 +1,32 @@
 # 바로바로 프론트엔드
 
-바로바로는 두 사람이 돈을 빌려주고 갚는 과정을 함께 관리하는 서비스다. 한 약속 안에서 상대를 확인하고, 조건을 주고받고, 같은 버전의 차용증에 서명한다. 체결 후에는 대여 송금, 회차별 상환, 조건 변경, 완납까지 이어진다. 채권자와 채무자는 **계약마다** 정해진다.
+바로바로는 두 사람이 돈을 빌려주고 갚는 과정을 함께 관리하는 서비스다. 한 약속 안에서 상대를 확인하고, 조건을 주고받고, 같은 버전의 차용증에 서명한다. 체결 후에는 대여 송금, 회차별 상환, 조건 변경, 완납까지 이어진다. 빌려주는 사람과 빌리는 사람은 **계약마다** 정해진다. 이 저장소는 사용자 앱(Expo SDK 58, React Native 0.88, TypeScript, expo-router)이다. 화면은 웹에서 먼저 만들고, 백엔드는 목업으로 시작해 나중에 연결한다.
 
 ## 처음 합류한 날
+
+Node 24, npm 11 기준이다. 잠금 파일은 `package-lock.json` 이다.
 
 ```powershell
 git clone --branch develop https://github.com/cnsFinalProject/FrontEnd.git
 cd FrontEnd
-git status --short --branch
-git ls-files -- package.json
+npm install
+cp .env.example .env
+npm run web
 ```
 
-2026-11-28 인수인계 시점의 `develop`에는 협업 문서와 GitHub 설정이 있고 앱 소스와 패키지 명세는 아직 없다. 마지막 명령의 출력이 비면 이 체크아웃에서 실행할 앱이 없는 상태다. 앱을 처음 통합하는 PR에서 실제 작업 디렉터리, Node·패키지 관리자 버전, 잠금 파일, 설치·실행·테스트·빌드 명령과 환경 변수 예시를 이 절에 함께 추가한다.
+브라우저에서 홈 탭이 뜨면 된다. 개발 모드에서는 오른쪽 아래 `DEV` 버튼으로 예외 상태 스위치를 연다.
+
+카카오 로그인은 네이티브 SDK라서 웹과 Expo Go에서 돌지 않는다. 개발 빌드(`expo-dev-client`)에서 확인한다. 가입은 아이디·비밀번호로만 하고, 가입한 뒤 카카오를 연동하면 그다음부터 카카오로 로그인할 수 있다(12.09 팀 확정).
+
+```powershell
+npx expo run:android
+```
+
+로컬 빌드(`npx expo run:android`)와 EAS 둘 다 된다. `eas.json` 은 카카오 설정 때 만든다.
+
+`app.json` 에는 아직 Android 패키지명·iOS 번들 ID가 없다. 카카오디벨로퍼스 설정 때 정해서 넣는다(탁유진).
+
+`android/`, `ios/` 는 이때 생기는 산출물이라 커밋하지 않는다.
 
 | 지금 하려는 일 | 먼저 볼 문서 |
 | --- | --- |
@@ -21,6 +36,82 @@ git ls-files -- package.json
 | 작업 이슈 작성, 브랜치 생성, PR과 CodeRabbit 리뷰 | [기여 가이드](CONTRIBUTING.md) |
 | AI 코딩 도구에 작업 맡기기 | [AGENTS.md](AGENTS.md) |
 
-사용자 앱은 React Native·Expo 시안을 기준으로 한다. 운영자 화면은 인프라팀이 제안한 React 웹 조회 화면이다. 사용자 앱과 관리자 웹의 배포 단위·URL, 실제 Gateway 계약은 각 담당자의 합의 후 기록한다. 사용자 앱의 색과 수달 로고는 기존 바로바로 디자인을 따른다.
+## 스크립트
 
-프론트 담당은 진성민·탁유진이다. 작업 이슈마다 구현자 한 명을 정하고, 다른 한 명은 상대 역할의 화면과 실패 후 복귀까지 확인한다. API 계약과 팀 공통 협업 규칙은 백엔드 저장소에서도 확인할 수 있다. [백엔드 API 문서](https://github.com/cnsFinalProject/Backend/tree/develop/docs/api) · [팀 협업 규칙](https://github.com/cnsFinalProject/Backend/blob/develop/docs/협업규칙.md)
+| 명령 | 하는 일 |
+| --- | --- |
+| `npm run web` | 웹으로 개발 서버 실행 (화면 개발 기본) |
+| `npm start` | 개발 서버 실행 (QR, 개발 빌드 연결) |
+| `npm run android` / `npm run ios` | 에뮬레이터·기기에서 실행 |
+| `npm run typecheck` | `tsc --noEmit` 타입 검사 |
+| `npm run lint` | `expo lint` (eslint-config-expo) |
+| `npm test` | `src/**/*.test.ts` 를 Node 내장 테스트로 실행 |
+| `npm run check` | typecheck, lint, test 를 차례로. PR 전에 돌린다 |
+| `npm run build:web` | `dist/` 로 웹 정적 빌드 |
+
+PR(develop 대상)마다 `app-check` 워크플로가 `npm ci` 뒤 typecheck, lint, test 를 돌린다.
+
+## 폴더와 주인
+
+주인 아닌 파일은 고치지 말고 주인에게 요청한다. 급하면 고치고 PR 본문에 「○○님 파일 수정: 이유」를 적는다. 공통 파일(`app/_layout.tsx`, `package.json`, `app.json`)에 패키지를 더할 때는 PR 제목에 `[deps]` 를 붙인다.
+
+```
+app/                          expo-router 화면 (파일 = 화면)
+  _layout.tsx                 진성민  Query, 안전 영역, 글꼴, DEV 스위치
+  (auth)/                     탁유진  F1a~F1m 로그인, 가입, PIN, 계정 찾기
+  (tabs)/_layout.tsx          탁유진  하단 탭: 홈, 도우미, 캘린더, 내 정보
+  (tabs)/home.tsx             탁유진  F1e, F1f
+  (tabs)/helper.tsx           진성민  F5d 상환 일정 도우미
+  (tabs)/calendar.tsx         탁유진  F5f
+  (tabs)/me/                  탁유진  F10a~F10h, closed = F9d 끝난 약속 보기(임시 위치)
+  connect/                    진성민  F2a~F2f 상대 연결
+  contract/[id]/index.tsx     탁유진  F5a, F5c 약속 상세
+  contract/[id]/negotiate/    진성민  F3a~F3f 협상
+  contract/[id]/sign/         진성민  F4a, F4b, F4c, F4e, F4h, F4m, F4n 서명
+  contract/[id]/fund/         진성민  F4f, F4i, F4j, F4o 대여 송금
+  contract/[id]/repay/        탁유진  F6a, F6b, F6f, F6g 갚기
+  contract/[id]/received.tsx  탁유진  F5b, F6e 갚은 돈이 들어옴(빌려준 사람)
+  contract/[id]/overdue/      탁유진  F8b, F8d 연체
+  contract/[id]/change/       진성민  7a~7f, 7h, 7n~7p 갚는 중 변경 (review = 7b 받는 쪽), 7j~7m 묶음 조정은 검토 중
+  contract/[id]/receipt/[no]  탁유진  영수증
+  contract/[id]/done.tsx      탁유진  F9c, F9e 완납
+src/
+  types/                      진성민  도메인 타입 (Role, Installment, Contract, ChangeRequest)
+  api/client.ts, api/mock/    진성민  fetch 래퍼, 목업 틀
+  api/<도메인>.ts             각자    contract·change·helper·sign·fund 진성민 / user·account·repay·notice·auth 탁유진
+  api/mock/fixtures/          각자    자기 api 파일의 목업 데이터
+  domain/                     진성민  회차 계산
+  store/devState.ts           진성민  예외 상태 스위치
+  dev/                        진성민  DEV 패널, 화면 자리 표시
+  ui/                         탁유진  디자인 토큰, 공통 부품
+  ui/sign/                    진성민  서명 원문, 회차 편집표, 남은 횟수
+  lib/kakao.ts, lib/session.ts 탁유진 카카오, 로그인 토큰
+```
+
+지금 화면 파일은 화면 번호와 주인만 보이는 자리다. 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.
+
+## 목업과 실제 API
+
+화면은 `src/api/<도메인>.ts` 함수(또는 그 Query 훅)만 부른다. 함수 안에서 `.env` 의 `EXPO_PUBLIC_USE_MOCK` 으로 갈린다.
+
+| 값 | 동작 |
+| --- | --- |
+| `EXPO_PUBLIC_USE_MOCK=1` (기본) | `mockCall` 로 300ms 뒤 `src/api/mock/fixtures/` 데이터를 돌려준다. DEV 스위치(연체, 거절됨, 네트워크 오류 등)를 반영한다 |
+| `EXPO_PUBLIC_USE_MOCK=0` (또는 값 없음) | `request()` 로 `EXPO_PUBLIC_API_BASE_URL` 을 호출한다. 실패는 언제나 `{code, message, status}`(서버가 주면 `nextAction`, `fieldErrors`, `details`, `traceId` 도)로 던진다. 응답 변환 함수가 없는 API는 `NOT_IMPLEMENTED` 로 막혀 있다 |
+
+`.env` 를 바꾼 뒤에는 개발 서버를 다시 켠다. 기본 목업은 시안 v2 이야기(이하린 ↔ 박도윤, 30만원 3회, 오늘 2027-02-19)다.
+
+새 API 파일을 더하는 순서는 `src/api/contract.ts` 를 본뜬다.
+
+1. `src/api/mock/fixtures/<도메인>.ts` 에 목업 데이터
+2. `src/api/<도메인>.ts` 에 함수: `if (USE_MOCK) return mockCall((flags) => …)`, 아니면 `request<T>(경로)`
+3. 같은 파일에 Query 훅(`useXxx`)과 query key
+4. 명세 v0.5 에 없는 응답이면 [src/api/MISSING.md](src/api/MISSING.md) 에 한 줄
+
+함수 이름과 응답 모양은 API 명세 v0.5 를 따른다. [백엔드 API 문서](https://github.com/cnsFinalProject/Backend/tree/develop/docs/api) · [팀 협업 규칙](https://github.com/cnsFinalProject/Backend/blob/develop/docs/협업규칙.md)
+
+## 디자인
+
+사용자 앱의 색과 수달 로고는 기존 바로바로 디자인을 따른다. 색과 글꼴 이름은 `src/ui/theme.ts` 에 있다. 운영자 화면은 미정(팀 결정 대기)이다. [docs/admin.md](docs/admin.md) 참고.
+
+프론트 담당은 진성민·탁유진이다. 작업 이슈마다 구현자 한 명을 정하고, 다른 한 명은 상대 역할의 화면과 실패 후 복귀까지 확인한다.

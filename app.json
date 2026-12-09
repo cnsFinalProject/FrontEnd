@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "바로바로",
+    "slug": "barobaro",
+    "version": "0.1.0",
+    "scheme": "barobaro",
+    "orientation": "portrait",
+    "icon": "./assets/brand/baroborrow.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#d4d5d5",
+        "foregroundImage": "./assets/brand/adaptive.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/brand/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-font",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
