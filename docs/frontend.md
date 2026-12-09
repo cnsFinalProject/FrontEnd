@@ -43,12 +43,12 @@ src/
   ui/sign/                    서명 원문, 회차 편집표, 남은 횟수 표시
   types/                      도메인 타입
   api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
-  api/<기능>.ts               contract, change, sign, helper, fund, user, account, repay, notice, auth (fund = 대여 송금, 진성민, 아직 없음)
+  api/<기능>.ts               contract(있음). change, sign, helper, fund, user, account, repay, notice, auth는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
   api/mock/fixtures/          목업 데이터
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것
-  lib/kakao.ts                카카오 SDK 호출
-  lib/session.ts              로그인 토큰 저장(expo-secure-store)
+  lib/kakao.ts                카카오 SDK 호출 (구현 예정, 아직 없음)
+  lib/session.ts              로그인 토큰 저장(expo-secure-store, 구현 예정, 아직 없음)
   store/devState.ts           예외 상태 스위치
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
 ```
@@ -77,7 +77,9 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `Otter` | `{mood:'peek'\|'hand'\|'sad'}` | 전부 |
 | `SignDocument` | `{doc, mode:'contract'\|'replace', requiredChecks?, replaces?, changes?, signers, onSign, onRenegotiate?}`. 계약 서명(`contract`) = 요약 → 「원문 보고 서명하기」 → 원문 + 필수 체크 2개(「차용증 원문(제1~6조)을 모두 읽고 이해했어요」, 「위 내용에 동의하고 전자서명으로 기명날인을 갈음해요」) + 손글씨 서명칸 「여기에 손으로 이름을 써 주세요」 → 포트원 인증(실패 「본인 확인이 안 됐어요」). 「합의를 풀고 다시 협상해요」는 `onRenegotiate`. 새 차용증(`replace`, 7번) = 요약 카드 + 「원문 보고 서명하기」 한 단계, 대체하는 차용증 · 지금까지 거래 · 바뀌는 내용 전/후 · 서명 상태 | F4c, F4h, 7번 새 차용증, 7k s3 |
 | `InstallmentEditor` | `{value: Installment[], total, onChange, locked?, editDates?, suggested?, maxCount?}`. F3a·F3b = 회차 수 −/+(최대 12), 갚을 기한, 「균등으로 되돌리기」(토스트 「10만원씩 똑같이 나눴어요」), 합계가 안 맞으면 알림창 a1(F3b는 a7). 7o = 균등·회차 수 없음, 그대로인 회차 잠금(`locked`), −/+, 「바꿈」, 「AI 추천, 원래 10만원」(`suggested`), a1 합계 / a2 날짜 순서 | F3a, F3b, 7o |
-| `ChangeQuota` | `{used, by?, preview?:'send'\|'withdraw', contracts?}`. 피그마 표시: 「변경 요청 남은 횟수 \| 3번 (약속마다 3번까지)」, 「2번 (3번 중 1번 씀)」, 「2번 (도윤님 요청으로 1번 씀)」, 「보내면 변경 요청 1번을 써요. 남은 횟수 2번」, 「더 바꿀 수 없어요」, 7j는 약속별(`contracts`). 나누기 한도는 「남은 나누기 N번(두 사람 공용, 다 쓰면 미루기만)」 | F5c, F6a, 7번, F5d. F5a s1에는 이 줄이 없다 |
+| `ChangeQuota` | `{used, by?, preview?:'send'\|'withdraw', contracts?}`. 피그마 표시: 「변경 요청 남은 횟수 \| 3번 (약속마다 3번까지)」, 「2번 (3번 중 1번 씀)」, 「2번 (도윤님 요청으로 1번 씀)」, 「보내면 변경 요청 1번을 써요. 남은 횟수 2번」, 「더 바꿀 수 없어요」, 7j는 약속별(`contracts`). 나누기 한도는 「남은 나누기 N번(두 사람 공용, 다 쓰면 미루기만)」. 나누기 한도(split) 전달은 다음 타입 PR(시트 v0.18 F-CTR-27: 변경 3번 + 변경 하나 안에서 요청 3번, 수락 때만 변경 1번) | F5c, F6a, 7번, F5d. F5a s1에는 이 줄이 없다 |
+
+- 영수증 화면(`contract/[id]/receipt/[no]`)을 만들 때 이자·지연손해금 줄은 잠김(disabled) 상태로 넣는다. 흐린 색, 값 계산·입력 없음(12.09 프론트 합의, 송금 · 갚기 연동 #19).
 
 부품의 크기·둥글기·그림자·상태별 색은 [디자인 토큰](design-tokens.md) 「부품 실측」 표를 따른다.
 
@@ -129,7 +131,7 @@ type ChangeRequest = {
 
 ## 목업
 
-- 화면은 `src/api/*.ts` 함수만 부른다. 예: `getContract(id)`, `sendChangeRequest(id, req)`, `repay(id, { installmentNo, approvalToken })`. 대여 송금(API-PAYMENT-04)·갚기(API-PAYMENT-05) 본문은 v0.5 기준 `pinApprovalToken`(05는 `amount`도)이고 앱 매퍼에서 바꾼다.
+- 화면은 `src/api/*.ts` 함수만 부른다. 예: `getContract(id)`(있음), `sendChangeRequest(id, req)`(`change.ts`, 구현 예정, 아직 없음), `repay(id, { installmentNo, approvalToken })`(`repay.ts`, 구현 예정, 아직 없음). 대여 송금(API-PAYMENT-04)·갚기(API-PAYMENT-05) 본문은 v0.5 기준 `pinApprovalToken`(05는 `amount`도)이고 앱 매퍼에서 바꾼다.
 - 함수 안은 `EXPO_PUBLIC_USE_MOCK=1`이면 `src/api/mock/`, 아니면 실제 호출이다. 실제 호출부는 응답 변환 함수를 만들 때 채우고, 그 전에는 `NOT_IMPLEMENTED` 오류로 막는다.
 - 목업 지연은 300ms로 통일한다(로딩 화면 확인용).
 - 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 변경 요청 남은 횟수, 새 차용증 대체, 도우미 상태.
@@ -188,11 +190,11 @@ type ChangeRequest = {
 | F1f 홈 약속 카드 | 받을 약속 · 갚을 약속 · 연체 · 한 번에 갚기(정유나) | `/contract/[id]` (F5a) · `/contract/[id]` (F5c) · `/contract/[id]` (F5a, 지운 F8c 대신) · `/contract/[id]/repay` (F6b) | `id` |
 | F2a a0 주계좌 없음 | 「주계좌 등록하기」 | F10b (또는 F1c). `// TODO(팀결정)` | 없음 |
 | F2a s5 · F2b s3 연결됨, 빌려주는 사람 | 「홈에서 기다릴게요」 | `/(tabs)/home` | 없음 |
-| 위와 같음 | 조건이 오면 「하린님이 조건을 보냈어요 · 바로 보기」 | `/contract/[id]/negotiate` (F3b s1) | `id` |
+| 위와 같음 | 조건이 오면 「하린님이 조건을 보냈어요」 띠 + 버튼 「바로 보기」 | `/contract/[id]/negotiate` (F3b s1) | `id` |
 | F2c s3 · F2d s4 연결됨, 빌리는 사람 | 「조건 쓰러 가기」 | `/contract/[id]/negotiate` (F3a s1) | `id` |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「홈에서 기다리기」 | `/(tabs)/home` | 없음 |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「약속 취소」 | 알림창 a2 | - |
-| F4h s6 상대 서명 기다림, 빌린 사람 | 상대가 서명하면 자동(「도윤님이 서명했어요 · 바로 보기」) | `/contract/[id]/fund` (F4i s1 송금 기다림) | `id` |
+| F4h s6 상대 서명 기다림, 빌린 사람 | 상대가 서명하면 자동(「도윤님이 서명했어요」 띠 + 버튼 「바로 보기」) | `/contract/[id]/fund` (F4i s1 송금 기다림) | `id` |
 | F4c s4 체결 · F4e s2 서명 끝, 빌려준 사람 | 「30만원 보내러 가기」 | `/contract/[id]/fund` (F4f) | `id` |
 | F4f s2 PIN | 「PIN을 잊었어요」 | F1j s1 (`(auth)`) | 없음 |
 | F4o · F4f s4 도착 | 「약속 보기」 | `/contract/[id]` (F5a s1) | `id` |
@@ -225,6 +227,7 @@ type ChangeRequest = {
 | 어디서든 | 「홈으로」 · 「홈에서 기다리기」 · 「나중에 하기」 | `/(tabs)/home` | 없음 |
 
 - 알림함의 「변경 요청 만들어 드릴까요?」 진입은 12.08 확정안에서 없앴다. D-7은 푸시로만 도우미에 들어온다. `contractId`는 약속 고르기에서 미리 체크할 약속이고, 도우미 상태 조회에는 쓰지 않는다.
+- 알림함은 회차와 금액을 표시한다(예: 「도윤님께 3만원, 2월 26일」). 휴대폰 푸시·잠금화면 문구에는 금액과 세부 조건을 넣지 않는다(F-NTF-03·04, 12.09). 알림 타입은 아직 없다. 알림함 작업 때 타입(금액 필드)을 추가한다.
 - F5d는 피그마 「AI 흐름 · 상환 일정 도우미 (12.08 확정안)」 프레임도 기준이지만 글자는 F5d 12구역을 따른다(프레임 안 「변경 합의서」 등은 옛 글자).
 - 피그마 주석에 남은 F8c 연결(F1f, F5f, F10f, F9b 최민재)은 F5a로 읽는다. 1208에 없는 번호는 [요구사항](requirements.md) 「기준 문서」에 있다.
 - 피그마 F6g 옛 알림창 「주계좌에 돈이 부족해요」의 「회차 나누기 요청」 버튼은 지운 것이다. 잔액 부족은 알림만 한다.
@@ -253,7 +256,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 | #20 | 화면 거래번호 | `T-yyyyMMdd-NNNN`. `transfer_id`로 앱 매퍼에서 만든다 | 미정(팀 결정 대기) |
 | #20-1 | 거래 내역 · 회차 장부 응답 | 20건씩. 표시 이름 완료 · 확인 중 · 실패 · 돌려받음. 대체된 회차는 이력 보기에서만 | 미정(팀 결정 대기) |
 | #9 | 주계좌 변경 규칙 | 계약 중에도 바꿀 수 있다. 원문에 계좌가 없어 다음 송금·갚기부터 새 주계좌로 간다. 이미 시작된 이체는 버튼 누른 때 계좌로 끝까지 간다. 상대 알림 없음 | 정함: 12.07 기획 회의(12.08 회의록 정정). 시트 F-USR-11 문구는 아직 미정으로 남아 있음 |
-| #19 | 영수증 칸 | 계좌 없음은 확정(F-CTR-26, 용어집 46). S18 시안의 가린 계좌번호만 지우면 된다. 피그마 영수증 칸: 영수증 번호 `R-yyyyMMdd-NNNN`, 원금 · 이자 · 지연손해금, 차용증 번호(나눈 회차는 새 차용증 번호) | 정함 |
+| #19 | 영수증 칸 | 계좌 없음은 확정(F-CTR-26, 용어집 46). S18 시안의 가린 계좌번호만 지우면 된다. 피그마 영수증 칸: 영수증 번호 `R-yyyyMMdd-NNNN`, 원금 · 이자 · 지연손해금, 차용증 번호(나눈 회차는 새 차용증 번호). 이자·지연손해금 칸은 보이지만 잠김(흐린 색, 값 계산·입력 없음). 1차 영수증은 갚은 원금과 남은 돈만 계산(F-CTR-26). 12.09 프론트 합의(진성민·탁유진). 시트 미정 사항 F-CTR-26 가안(뺀다)과 다르니 시트 갱신 필요 | 정함(칸 잠김은 12.09 프론트 합의, 시트 갱신 전) |
 | - | 확인 중 화면 | 시안에 없다. 공통 로딩 뒤 「확인 중」 안내와 상태 조회. 출처는 기능명세 미정 사항 F-TR-23 | 미정(팀 결정 대기) |
 
 - 송금 상태 조회 API-PAYMENT-06은 `src/api/fund.ts`(진성민, 아직 없음)에 두고 갚기(`repay.ts`) 쪽이 가져다 쓴다(제안).
@@ -291,7 +294,8 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 
 - 네이티브 SDK(`@react-native-kakao/core`, `@react-native-kakao/user`)를 쓴다. Expo Go와 웹에서는 돌지 않는다. 개발 빌드(`expo-dev-client`)에서 확인한다. `npx expo run:android`(로컬)와 EAS 둘 다 된다. `eas.json`은 카카오 설정 때 만든다.
 - 키는 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`로만 넣는다. 클라이언트 시크릿과 어드민 키는 앱에 넣지 않는다.
-- `src/lib/kakao.ts`에는 SDK 호출 하나(`getKakaoAccessToken()`)만 두고, 로그인과 연동이 같이 쓴다. 웹·목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려준다.
+- `src/lib/kakao.ts`에는 SDK 호출 하나(`getKakaoAccessToken()`)만 두고, 로그인과 연동이 같이 쓴다. 웹·목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려주게 한다(auth 목업을 만들 때 연결).
+- `kakaoNotLinked`, `insufficientBalance`, `helperOff`, `noMainAccount` 스위치는 정의만 있고 읽는 목업이 아직 없다(각 화면·API 작업 때 연결).
 - 로그인·연동 API에는 카카오 액세스 토큰만 보낸다(요청 값은 백엔드와 맞추는 중). 리프레시 토큰과 프로필은 보내지 않는다. 토큰은 로그와 오류 리포트에 남기지 않는다.
 - Android 패키지명과 서명 키의 키 해시, iOS 번들 ID를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
 - 백엔드와 맞출 것: 환경별 API 주소. API-USER-08(로그인)·09(연동) 요청 값. v0.5는 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 v0.5에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).

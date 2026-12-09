@@ -72,6 +72,7 @@ function pickApiErrorExtras(payload: Record<string, unknown>): Partial<ApiError>
  * - HTTP 오류: 서버 본문의 code·message(+ nextAction·fieldErrors·details·traceId)를 쓰고, 없으면 HTTP_<상태>
  * - 타임아웃: TIMEOUT (status 0). 본문을 다 읽을 때까지 타이머가 돈다
  * - 네트워크 끊김·본문 읽기 실패: NETWORK_ERROR (status 0)
+ * - 토큰 공급자(setTokenProvider)가 실패: TOKEN_PROVIDER_FAILED (status 0)
  */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, query, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, auth = true } = options;
@@ -84,7 +85,13 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (body !== undefined) finalHeaders['Content-Type'] = 'application/json';
   // TODO(탁유진): v0.5 공통 규칙 「기기 정보」 — 모든 요청에 X-Device-Id 헤더. 기기 ID 는 src/lib/session.ts 가 만들어 넘긴다.
   if (auth) {
-    const token = await tokenProvider();
+    let token: string | null;
+    try {
+      token = await tokenProvider();
+    } catch {
+      // 토큰 저장소(secure-store) 읽기 실패도 화면에는 ApiError 로만 보낸다
+      throw apiError('TOKEN_PROVIDER_FAILED', '로그인 정보를 읽지 못했어요. 다시 로그인해 주세요.', 0);
+    }
     if (token) finalHeaders.Authorization = `Bearer ${token}`;
   }
 

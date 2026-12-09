@@ -110,10 +110,11 @@ docs/design-tokens.md         탁유진  디자인 토큰 값과 피그마 1208 
 
 새 API 파일을 더하는 순서는 `src/api/contract.ts` 를 본뜬다.
 
-1. `src/api/mock/fixtures/<도메인>.ts` 에 목업 데이터
-2. `src/api/<도메인>.ts` 에 함수: `if (USE_MOCK) return mockCall((flags) => …)`, 아니면 `request<T>(경로)`
-3. 같은 파일에 Query 훅(`useXxx`)과 query key
-4. 명세 v0.5 에 없는 응답이면 [src/api/MISSING.md](src/api/MISSING.md) 에 한 줄
+1. `src/api/mock/fixtures/<도메인>.ts` 에 목업 데이터, `src/api/<도메인>.ts` 에 함수: `if (USE_MOCK) return mockCall((flags) => …)`
+2. 응답 변환 함수가 생기기 전까지 실제 분기는 `NOT_IMPLEMENTED` 오류로 막는다(`contract.ts` 의 `notImplemented`)
+3. 서버 응답 → 앱 타입 변환 함수(`toContract` 등)를 만든 뒤 실제 분기를 `request<T>(경로)` 와 변환 함수로 연결한다
+4. 같은 파일에 Query 훅(`useXxx`)과 query key
+5. 명세 v0.5 에 없는 응답이면 [src/api/MISSING.md](src/api/MISSING.md) 에 한 줄
 
 함수 이름과 응답 모양은 API 명세 v0.5 를 따른다. [백엔드 API 문서](https://github.com/cnsFinalProject/Backend/tree/develop/docs/api) · [팀 협업 규칙](https://github.com/cnsFinalProject/Backend/blob/develop/docs/협업규칙.md)
 

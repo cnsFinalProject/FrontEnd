@@ -4,7 +4,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DEV_FLAG_LABELS, useDevState, type DevFlag } from '@/store/devState';
@@ -15,6 +15,7 @@ const FLAGS = Object.keys(DEV_FLAG_LABELS) as DevFlag[];
 export function DevStatePanel() {
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const state = useDevState();
   const queryClient = useQueryClient();
   const activeCount = FLAGS.filter((flag) => state[flag]).length;
@@ -28,22 +29,28 @@ export function DevStatePanel() {
     void queryClient.invalidateQueries();
   };
 
+  // 아래 여백(72) + DEV 버튼(32) + 간격(8)과 위쪽 안전 영역·여백(12)을 뺀 높이까지만 패널을 키운다
+  const bottomOffset = insets.bottom + 72;
+  const panelMaxHeight = Math.max(160, windowHeight - insets.top - bottomOffset - 32 - 8 - 12);
+
   return (
-    <View pointerEvents="box-none" style={[styles.root, { bottom: insets.bottom + 72, right: insets.right + 12 }]}>
+    <View pointerEvents="box-none" style={[styles.root, { bottom: bottomOffset, right: insets.right + 12 }]}>
       {open && (
-        <View style={styles.panel}>
+        <View style={[styles.panel, { maxHeight: panelMaxHeight }]}>
           <Text style={styles.title}>예외 상태 (개발용)</Text>
-          {FLAGS.map((flag) => (
-            <View key={flag} style={styles.row}>
-              <Text style={styles.label}>{DEV_FLAG_LABELS[flag]}</Text>
-              <Switch
-                value={state[flag]}
-                onValueChange={() => toggle(flag)}
-                trackColor={{ true: colors.khaki, false: colors.line }}
-                accessibilityLabel={DEV_FLAG_LABELS[flag]}
-              />
-            </View>
-          ))}
+          <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+            {FLAGS.map((flag) => (
+              <View key={flag} style={styles.row}>
+                <Text style={styles.label}>{DEV_FLAG_LABELS[flag]}</Text>
+                <Switch
+                  value={state[flag]}
+                  onValueChange={() => toggle(flag)}
+                  trackColor={{ true: colors.khaki, false: colors.line }}
+                  accessibilityLabel={DEV_FLAG_LABELS[flag]}
+                />
+              </View>
+            ))}
+          </ScrollView>
           <Pressable onPress={reset} style={styles.reset} accessibilityRole="button">
             <Text style={styles.resetText}>모두 끄기</Text>
           </Pressable>
@@ -72,6 +79,8 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     gap: 4,
   },
+  list: { flexGrow: 0, flexShrink: 1 },
+  listContent: { gap: 4 },
   title: { ...typography.section, color: colors.inkStrong, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 },
   label: { ...typography.caption, color: colors.ink },

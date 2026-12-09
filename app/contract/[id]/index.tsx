@@ -4,5 +4,5 @@
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 
 export default function ContractDetailScreen() {
-  return <ScreenPlaceholder title="F5a·F5c 약속 상세" owner="탁유진" />;
+  return <ScreenPlaceholder title="F5a, F5c 약속 상세" owner="탁유진" />;
 }

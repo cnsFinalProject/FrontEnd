@@ -5,5 +5,5 @@
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 
 export default function ReceivedScreen() {
-  return <ScreenPlaceholder title="F5b·F6e 갚은 돈이 들어옴" owner="탁유진" />;
+  return <ScreenPlaceholder title="F5b, F6e 갚은 돈이 들어옴" owner="탁유진" />;
 }
