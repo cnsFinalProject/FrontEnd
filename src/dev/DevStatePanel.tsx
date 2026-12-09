@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DEV_FLAG_LABELS, useDevState, type DevFlag } from '@/store/devState';
-import { colors, fonts } from '@/ui/theme';
+import { colors, fonts, radius, typography } from '@/ui/theme';
 
 const FLAGS = Object.keys(DEV_FLAG_LABELS) as DevFlag[];
 
@@ -66,27 +66,27 @@ const styles = StyleSheet.create({
   panel: {
     width: 220,
     padding: 12,
-    borderRadius: 12,
+    borderRadius: radius.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     gap: 4,
   },
-  title: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink, marginBottom: 4 },
+  title: { ...typography.section, color: colors.inkStrong, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 },
-  label: { fontFamily: fonts.regular, fontSize: 13, color: colors.ink },
+  label: { ...typography.caption, color: colors.ink },
   reset: { marginTop: 6, alignSelf: 'flex-end', paddingVertical: 4, paddingHorizontal: 8 },
-  resetText: { fontFamily: fonts.medium, fontSize: 12, color: colors.muted },
+  resetText: { ...typography.buttonText, color: colors.muted },
   fab: {
     minWidth: 44,
     height: 32,
     paddingHorizontal: 10,
-    borderRadius: 16,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
-    opacity: 0.75,
+    backgroundColor: colors.action,
+    opacity: 0.85,
   },
-  fabActive: { backgroundColor: colors.warning, opacity: 1 },
+  fabActive: { backgroundColor: colors.danger, opacity: 1 },
   fabText: { fontFamily: fonts.bold, fontSize: 12, color: colors.surface },
 });

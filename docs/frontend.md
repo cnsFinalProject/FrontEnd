@@ -12,7 +12,7 @@
 | 앱 상태 | zustand 작은 스토어 2개: `session`(로그인 토큰), `devState`(예외 상태 스위치) |
 | 실행 | 화면 개발은 웹(`expo start --web`). 카카오만 개발 빌드(`expo-dev-client`)에서 확인한다. 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
 | 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사를 돌린다 |
-| 글꼴 · 그림 | Noto Sans KR, 수달 그림 |
+| 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
 
 설치·실행·빌드 명령과 환경 변수 예시는 [README](../README.md)에 있다.
 
@@ -50,6 +50,7 @@ src/
   lib/kakao.ts                카카오 SDK 호출
   lib/session.ts              로그인 토큰 저장(expo-secure-store)
   store/devState.ts           예외 상태 스위치
+assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
 ```
 
 - 파일마다 맡은 사람이 있다. 남이 맡은 파일을 고쳐야 하면 먼저 맡은 사람에게 요청한다. 급하게 고쳤으면 PR 본문에 고친 파일과 이유를 적는다.
@@ -77,6 +78,8 @@ src/
 | `SignDocument` | `{doc, mode:'contract'\|'replace', requiredChecks?, replaces?, changes?, signers, onSign, onRenegotiate?}`. 계약 서명(`contract`) = 요약 → 「원문 보고 서명하기」 → 원문 + 필수 체크 2개(「차용증 원문(제1~6조)을 모두 읽고 이해했어요」, 「위 내용에 동의하고 전자서명으로 기명날인을 갈음해요」) + 손글씨 서명칸 「여기에 손으로 이름을 써 주세요」 → 포트원 인증(실패 「본인 확인이 안 됐어요」). 「합의를 풀고 다시 협상해요」는 `onRenegotiate`. 새 차용증(`replace`, 7번) = 요약 카드 + 「원문 보고 서명하기」 한 단계, 대체하는 차용증 · 지금까지 거래 · 바뀌는 내용 전/후 · 서명 상태 | F4c, F4h, 7번 새 차용증, 7k s3 |
 | `InstallmentEditor` | `{value: Installment[], total, onChange, locked?, editDates?, suggested?, maxCount?}`. F3a·F3b = 회차 수 −/+(최대 12), 갚을 기한, 「균등으로 되돌리기」(토스트 「10만원씩 똑같이 나눴어요」), 합계가 안 맞으면 알림창 a1(F3b는 a7). 7o = 균등·회차 수 없음, 그대로인 회차 잠금(`locked`), −/+, 「바꿈」, 「AI 추천, 원래 10만원」(`suggested`), a1 합계 / a2 날짜 순서 | F3a, F3b, 7o |
 | `ChangeQuota` | `{used, by?, preview?:'send'\|'withdraw', contracts?}`. 피그마 표시: 「변경 요청 남은 횟수 \| 3번 (약속마다 3번까지)」, 「2번 (3번 중 1번 씀)」, 「2번 (도윤님 요청으로 1번 씀)」, 「보내면 변경 요청 1번을 써요. 남은 횟수 2번」, 「더 바꿀 수 없어요」, 7j는 약속별(`contracts`). 나누기 한도는 「남은 나누기 N번(두 사람 공용, 다 쓰면 미루기만)」 | F5c, F6a, 7번, F5d. F5a s1에는 이 줄이 없다 |
+
+부품의 크기·둥글기·그림자·상태별 색은 [디자인 토큰](design-tokens.md) 「부품 실측」 표를 따른다.
 
 화면 문구는 공유 시안 v2 데이터 문구를 그대로 쓴다. 피그마 1208은 12.09에 탁유진이 계좌 용어를 「주계좌」로 모두 바꿨다. 공유 시안 v2 데이터 문구에 남은 「대표계좌」만 「주계좌」로 바꿔 쓴다(12.09 팀 확정). 카카오 a1도 아래 카카오 절을 따른다.
 
@@ -319,4 +322,4 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 
 ## 시안과 접근성
 
-사용자 앱의 크림 배경 `#FDF5EC`, 네이비 글자 `#101B38`, 카키 강조 `#7D835C`, 주요 버튼 `#4E5738`과 수달 로고를 유지한다. 받을 돈·갚을 돈은 당사자 관점에서 쓰고 금액에는 원 단위를 붙인다. 색과 함께 「연체」, 「서명 대기」, 「완납」처럼 상태를 글자로 제공한다. AI가 채운 화면에는 AI 표시를 한다. 작은 화면과 큰 글자에서도 서명 원문, 금액, 하단 버튼까지 닿는지 확인한다.
+색과 글자는 `src/ui/theme.ts` 토큰으로만 쓴다(값과 피그마 근거는 [디자인 토큰](design-tokens.md)). 긴 화면 바탕 `bg` `#F7F7F1`(홈 시안 v2·시작 화면은 `surface` `#FFFFFF`), 글자 `ink` `#101B38`, 보조 글자 `muted` `#5B6150`, 주 색 `action` `#4E5738`(주 버튼은 `gradients.action` `#6A7650 → #4E5738`), 카키 `khaki` `#8C9474`, 제목은 Jua, 하단 큰 버튼은 Do Hyeon, 큰 금액은 Noto Sans KR Black이다. 수달 그림은 `assets/otter/`에 있다. 받을 돈·갚을 돈은 당사자 관점에서 쓰고 금액에는 원 단위를 붙인다. 색과 함께 「연체」, 「서명 대기」, 「완납」처럼 상태를 글자로 제공한다. AI가 채운 화면에는 AI 표시를 한다. 작은 화면과 큰 글자에서도 서명 원문, 금액, 하단 버튼까지 닿는지 확인한다.

@@ -1,10 +1,14 @@
 // 앱 뿌리 레이아웃 · 주인: 진성민 (공통 파일)
 // 서버 상태(TanStack Query), 안전 영역, 글꼴, 개발 모드 예외 상태 스위치.
+// 글꼴 키 이름은 src/ui/theme.ts 의 fonts 값과 같아야 한다(Noto Sans KR 400·500·700·900, Jua, Do Hyeon).
 
+import { DoHyeon_400Regular } from '@expo-google-fonts/do-hyeon';
+import { Jua_400Regular } from '@expo-google-fonts/jua';
 import {
   NotoSansKR_400Regular,
   NotoSansKR_500Medium,
   NotoSansKR_700Bold,
+  NotoSansKR_900Black,
   useFonts,
 } from '@expo-google-fonts/noto-sans-kr';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -29,6 +33,9 @@ export default function RootLayout() {
     NotoSansKR_400Regular,
     NotoSansKR_500Medium,
     NotoSansKR_700Bold,
+    NotoSansKR_900Black,
+    Jua_400Regular,
+    DoHyeon_400Regular,
   });
 
   if (!fontsLoaded && !fontError) return null;
@@ -37,7 +44,7 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cream } }} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
         {__DEV__ && <DevStatePanel />}
       </SafeAreaProvider>
     </QueryClientProvider>

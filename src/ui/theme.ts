@@ -1,30 +1,402 @@
-// 디자인 토큰 · 처음 값: 진성민(프로토타입 src/ui/colors.js 그대로), 이후 주인: 탁유진
-// 실제 부품(Button 등)은 src/ui/README.md 참고.
+// 디자인 토큰 · 값은 피그마 1208 실측(12.09, 진성민), 근거 docs/design-tokens.md, 이후 주인 탁유진
+// 피그마 화면에 스타일·변수가 연결돼 있지 않아서 앱 화면 노드의 실제 값을 세어 정했다.
+// 실제 부품(Button 등)은 src/ui/README.md 참고. 이 파일은 RN 을 import 하지 않는다(node 테스트에서 읽음).
 
+/** 색. 그라데이션은 아래 gradients, 그림자 색은 shadow 문자열 안에 있다. */
 export const colors = {
-  /** 바탕 크림 */
-  cream: '#FDF5EC',
-  /** 기본 글자 남색 */
-  ink: '#101B38',
-  /** 보조 글자 */
-  muted: '#4E5448',
-  /** 카키 강조 */
-  khaki: '#7D835C',
-  /** 주요 버튼 */
-  action: '#4E5738',
-  /** 구분선 */
-  line: '#D5D4C5',
-  /** 옅은 카키 바탕 */
-  soft: '#E8EBDA',
-  /** 카드 흰 바탕 */
+  // 바탕과 면
+  /** 긴 화면 바탕, 하단 고정 바 (829회). 홈 시안 v2·시작 화면은 surface(흰색) */
+  bg: '#F7F7F1',
+  /** 입력칸, 칩, 알림창 카드, PIN 키, 홈 바탕 (1,258회) */
   surface: '#FFFFFF',
-  /** 주의(연체 등) 글자 */
-  warning: '#9A5B24',
+  /** 빈 회차 막대 바닥 (70회) */
+  sunken: '#ECEBE3',
+  /** 탭 묶음 바닥 (28회) */
+  track: '#D9DDC6',
+  /** 짙은 안내 바 면 = inkStrong 과 같은 값 (91회) */
+  dark: '#2B2F22',
+
+  // 글자
+  /** 제목, 입력값, 금액 (4,362회) */
+  ink: '#101B38',
+  /** 단계 카드 제목, PIN 숫자, 흰 버튼 글자 (951회) */
+  inkStrong: '#2B2F22',
+  /** 라벨, 설명, 글자 버튼 (4,440회) */
+  muted: '#5B6150',
+  /** 「보기 ›」, 지난 단계 라벨 (408회) */
+  mutedSoft: '#8A8F7A',
+  /** 단계 카드 「1 / 5」 (495회) */
+  stepMeta: '#6A705A',
+  /** 단위 「남음」「만원」 (172회) */
+  unit: '#4A4F3E',
+  /** 입력칸 안내문 (47회) */
+  placeholder: '#A2A693',
+
+  // 올리브(주 색)
+  /** 올리브. 링크·로고 글자 854회 + 배지·채운 PIN 점 면 884회. 주 버튼은 gradients.action */
+  action: '#4E5738',
+  /** 주 버튼 그라데이션 위쪽 색 */
+  actionTop: '#6A7650',
+  /** 주 버튼 두께 그림자 */
+  actionShade: '#353C24',
+  /** 단계 번호 배지(아직 안 끝남) (130회) */
+  khaki: '#8C9474',
+  /** 이름 첫 글자 원, 은행 원 (236회) */
+  soft: '#E8EBDA',
+  /** 상태 칩 「주계좌」「연결됨」 (98회) */
+  chipOlive: '#E3E7D2',
+  /** 회색 칩 「상대 확인할 때」 (114회) */
+  chip: '#EEEFE6',
+  /** 빈 PIN 점, 남은 단계 막대 (316회) */
+  dotEmpty: '#DDDFD0',
+
+  // 선
+  /** 기본 테두리 1.33: 입력칸, 프로필 알약 (419회) */
+  line: '#CDD1B8',
+  /** 목록 줄 구분선(아래 선만) (846회) */
+  lineSoft: '#EEEFE6',
+  /** 회색 칩 테두리 (230회) */
+  lineChip: '#D5D8C4',
+  /** 남은 회차 칸, 흰 작은 칸 테두리 (246회) */
+  lineTile: '#E3E5D6',
+
+  // 받을 돈(파랑)
+  /** 받을 돈 라벨·아이콘 (87회) */
+  lend: '#1F3A70',
+  /** 받을 돈 타일 그라데이션 위 */
+  lendTop: '#F4F8FF',
+  /** 받을 돈 타일 아래, 파랑 안내 상자 (52회) */
+  lendBg: '#E6EEFC',
+  /** 받을 돈 타일 두께 */
+  lendShade: '#BFCDEA',
+
+  // 갚을 돈(살구)
+  /** 갚을 돈 라벨·아이콘 (12회) */
+  repay: '#7A3A0E',
+  /** 갚을 돈 타일 그라데이션 위 */
+  repayTop: '#FFF8F2',
+  /** 갚을 돈 타일 아래 */
+  repayBg: '#FDEBDD',
+  /** 갚을 돈 타일 두께 */
+  repayShade: '#EBC6A8',
+
+  // 이번 차례(노랑)
+  /** 이번 차례 테두리·지금 단계 막대 (157회) */
+  due: '#E8B21C',
+  /** 이번 차례 날짜 「12/6」, 알림창 머리말 (231회) */
+  dueText: '#B7791F',
+  /** 이번 차례 회차 칸 (82회) */
+  dueBg: '#FFFBEA',
+  /** 기다림 배지 면 (55회) */
+  dueBadgeBg: '#FFF6D8',
+  /** 노랑 배지 글자 「기다리는 중」 (149회) */
+  dueBadgeText: '#6B4E00',
+  /** 노랑 배지 테두리 (116회) */
+  dueBadgeLine: '#E8C65A',
+  /** 노랑 배지 안 점 6x6 (153회) */
+  dueDot: '#B98C0E',
+  /** 지금 단계 막대 바깥 고리 */
+  dueRing: '#C99A12',
+  /** 안내 바 링크 「바로 보기」, 「+」, 종 채움 (글자 91회) */
+  accentYellow: '#F2C230',
+  /** 노랑 안내 상자 「테스트 인증 창…」 (163회) */
+  noticeBg: '#FFF1C2',
+
+  // 위험·오류
+  /** 기한 지남 날짜, 「보낸 초대 거두기」 (79회) */
+  danger: '#B8382A',
+  /** 연체 배지 면 (11회) */
+  dangerBg: '#FBE1DC',
+  /** 기한 지남 회차 칸 면 (6회) */
+  dangerTileBg: '#FDF0ED',
+  /** 기한 지남 회차 칸 테두리 (6회) */
+  dangerLine: '#E8A79B',
+  /** 「연체 12일」 글자 (5회) */
+  overdueText: '#A0301F',
+  /** 서명 멈춤 경고 문장 (22회) */
+  dangerDeep: '#9A2A1A',
+  /** 입력 오류 글자와 테두리 (각 6회) */
+  error: '#C0392B',
+
+  // 통과·완료(초록)
+  /** 통과 칩 글자 「8자 이상」 (180회) */
+  ok: '#2F5A1E',
+  /** 통과 칩 면 (171회) */
+  okBg: '#E2EED8',
+  /** 통과 칩·낸 회차 칸 테두리 (268회) */
+  okLine: '#B5CC9F',
+  /** 입력 확인 문구 「쓸 수 있는 아이디예요」 (33회) */
+  okText: '#3F6B2A',
+  /** 낸 회차 칸 면 (101회) */
+  paidBg: '#F1F7EC',
+  /** 서명 전 회차 막대 점선 (2회) */
+  unsigned: '#8C97B8',
+
+  // 기타
+  /** 비활성 주 버튼 면 (30회) */
+  disabled: '#C9CCBC',
+  /** 비활성 주 버튼 글자 */
+  disabledText: '#6A6E5E',
+  /** 비활성 주 버튼 두께 */
+  disabledShade: '#A9AD9A',
+  /** 알림창 덮개 (161회) */
+  dim: 'rgba(0,0,0,0.45)',
+  /** 카카오 버튼 면 */
+  kakao: '#FEE500',
+  /** 카카오 버튼 글자 */
+  kakaoText: '#191600',
+  /** 카카오 버튼 두께 */
+  kakaoShade: '#D8C200',
+  /** 하단 탭 라벨 (26회) */
+  tabLabel: '#4C5443',
+  /** 하단 탭 아이콘 선(비선택) */
+  tabIcon: '#59664D',
+  /** 홈 회차 막대 날짜(지난·예정) (8회) */
+  roundDate: '#000000',
 } as const;
 
-/** app/_layout.tsx 에서 @expo-google-fonts/noto-sans-kr 로 불러온 글꼴 이름 */
+/** 그라데이션. 모두 위 → 아래(180deg). [위, 아래] */
+export const gradients = {
+  /** 주 버튼 (513회) */
+  action: ['#6A7650', '#4E5738'],
+  /** 흰 타일 카드 (1,063회) */
+  tile: ['#FFFFFF', '#FAFAF5'],
+  /** 단계 카드(판), 로그인 입력 판, PIN 시트 (534회) */
+  plate: ['#EEF1E1', '#DDE2C9'],
+  /** 홈 「내 약속」 판 (2회) */
+  panel: ['#EEF1E1', '#E3E7D2'],
+  /** 원형 뒤로·종 버튼 (254회) */
+  round: ['#F1F3E6', '#DCE0C8'],
+  /** 수달 말풍선 (252회) */
+  bubble: ['#FFFFFF', '#F7F7F1'],
+  /** 흰 입체 버튼, 켜진 방향 탭 (175회) */
+  whiteButton: ['#FFFFFF', '#F4F4EE'],
+  /** 이름 첫 글자 원 (113회) */
+  avatar: ['#E8EBDA', '#D3D8BE'],
+  /** 받을 돈 타일, 빌려줄 돈 카드 (64회) */
+  lend: ['#F4F8FF', '#E6EEFC'],
+  /** 갚을 돈 타일, 보낸 제안 카드 (86회) */
+  repay: ['#FFF8F2', '#FDEBDD'],
+  /** 낸 회차 막대 채움 (43회) */
+  paid: ['#76805A', '#4E5738'],
+  /** 하단 탭 선택 알약 (5회) */
+  tabActive: ['#F0F2E4', '#DCE0C8'],
+  /** 「가족」 단어 상자 (3회) */
+  family: ['#F8D864', '#F0BE26'],
+} as const satisfies Record<string, readonly [string, string]>;
+
+/**
+ * RN 0.88 과 react-native-web 이 읽는 `backgroundImage` 문자열로 바꾼다.
+ * 쓰는 법: `style={{ backgroundColor: colors.action, backgroundImage: linearGradient(gradients.action) }}`
+ * (backgroundColor 는 그라데이션을 못 그리는 환경의 대비용으로 아래쪽 색을 같이 준다)
+ */
+export function linearGradient([top, bottom]: readonly [string, string]): string {
+  return `linear-gradient(180deg, ${top}, ${bottom})`;
+}
+
+/** app/_layout.tsx 의 useFonts 로 불러오는 글꼴 이름. 키 이름과 값이 같아야 한다. */
 export const fonts = {
   regular: 'NotoSansKR_400Regular',
   medium: 'NotoSansKR_500Medium',
   bold: 'NotoSansKR_700Bold',
+  /** 큰 금액 숫자 (1,512회) */
+  black: 'NotoSansKR_900Black',
+  /** 제목·말풍선·단계 카드 제목 (1,982회) */
+  jua: 'Jua_400Regular',
+  /** 하단 큰 주 버튼 (390회) */
+  doHyeon: 'DoHyeon_400Regular',
+} as const;
+
+type TextToken = {
+  fontFamily: (typeof fonts)[keyof typeof fonts];
+  fontSize: number;
+  /** 피그마가 auto 인 것은 비워 둔다 */
+  lineHeight?: number;
+  letterSpacing?: number;
+};
+
+/** 글자 단계. 색은 넣지 않는다(쓰는 곳에서 colors 로). */
+export const typography = {
+  /** 카드 안 큰 질문 (327회) */
+  display: { fontFamily: fonts.jua, fontSize: 22, lineHeight: 28.6 },
+  /** 헤더 제목 (342회) */
+  title: { fontFamily: fonts.jua, fontSize: 20 },
+  /** 말풍선 본문, 알림창 제목 (457회) */
+  bubble: { fontFamily: fonts.jua, fontSize: 21, lineHeight: 27.3 },
+  /** 홈 시안 v2 말풍선 */
+  bubbleHome: { fontFamily: fonts.jua, fontSize: 19, lineHeight: 24.7 },
+  /** 단계 카드 제목 (495회) */
+  section: { fontFamily: fonts.jua, fontSize: 17 },
+  /** 목록 줄, 알림창 본문 (1,060회) */
+  body: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
+  /** 목록 값 (692회) */
+  bodyStrong: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 21 },
+  /** 입력값 (343회) */
+  value: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 24 },
+  /** 입력 라벨, 칩 (1,264회) */
+  label: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 18 },
+  /** 도움말, 설명 (1,021회) */
+  caption: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 18 },
+  /** 「1 / 5」, 「필수」 배지 (1,734회) */
+  meta: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 16.5 },
+  /** 「보기 ›」, 날짜 (497회) */
+  metaRegular: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 16.5 },
+  /** 긴 화면 하단 큰 주 버튼 (336회) */
+  button: { fontFamily: fonts.doHyeon, fontSize: 22 },
+  /** 시작·홈 주 버튼 (14회) */
+  buttonHome: { fontFamily: fonts.doHyeon, fontSize: 21 },
+  /** 알림창 버튼 (318회) */
+  buttonAlert: { fontFamily: fonts.bold, fontSize: 15 },
+  /** 흰 버튼, 프로필 이름 (316회) */
+  buttonWhite: { fontFamily: fonts.bold, fontSize: 16 },
+  /** 글자 버튼 (397회) */
+  buttonText: { fontFamily: fonts.bold, fontSize: 13 },
+  /** 타일 큰 숫자 「30」「3시간」 (104회) */
+  amountXL: { fontFamily: fonts.black, fontSize: 40, lineHeight: 44, letterSpacing: -1 },
+  /** 홈 카드 금액 「9만원」 (3장) */
+  amount: { fontFamily: fonts.black, fontSize: 38, letterSpacing: -1 },
+  /** 카드 금액 (78회) */
+  amountCard: { fontFamily: fonts.black, fontSize: 30, lineHeight: 34.5, letterSpacing: -1 },
+  /** 홈 돈 타일 「39」 (8회) + 단위는 amountTileUnit */
+  amountTile: { fontFamily: fonts.black, fontSize: 26, letterSpacing: -0.5 },
+  /** 홈 돈 타일 「만원」 */
+  amountTileUnit: { fontFamily: fonts.bold, fontSize: 17, letterSpacing: -0.5 },
+  /** 「30만원」 중간 금액 (142회) */
+  amountMd: { fontFamily: fonts.black, fontSize: 22, lineHeight: 33 },
+  /** 강조 값, 회차 칸 금액 (467회) */
+  amountSm: { fontFamily: fonts.black, fontSize: 15, lineHeight: 22.5 },
+  /** 「남음」 단위. 색은 colors.unit */
+  unit: { fontFamily: fonts.bold, fontSize: 13 },
+  /** PIN 숫자 (281회) */
+  pin: { fontFamily: fonts.bold, fontSize: 20 },
+  /** 시작 화면 로고 (1회) */
+  logo: { fontFamily: fonts.jua, fontSize: 44, lineHeight: 48.4, letterSpacing: -0.5 },
+  /** 홈 헤더 로고 (3회) */
+  logoHome: { fontFamily: fonts.jua, fontSize: 26, letterSpacing: -0.5 },
+} as const satisfies Record<string, TextToken>;
+
+/** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */
+export const radius = {
+  /** 회차 막대 8 */
+  xs: 4,
+  /** 「가족」 단어 상자 */
+  sm: 8,
+  /** PIN 키, 방향 탭, 배지 원 (878회) */
+  md: 12,
+  /** 입력칸, 회차 칸, 노랑 안내 상자 (914회) */
+  lg: 14,
+  /** 알림창 버튼, 글자 버튼 (520회) */
+  btnSm: 15,
+  /** 시작·홈 주 버튼 54~56, 짙은 안내 바, 하단 탭 칸 (335회) */
+  btn: 16,
+  /** 하단 큰 주 버튼 58 (557회) */
+  btnLg: 17,
+  /** 흰 타일 카드, PIN 판, 홈 돈 타일 (1,213회) */
+  card: 20,
+  /** 원형 버튼 44, 홈 약속 카드 (277회) */
+  cardLg: 22,
+  /** 알림창 카드 (184회) */
+  dialog: 26,
+  /** 단계 카드(판), 홈 판 (795회) */
+  plate: 28,
+  /** 칩, 배지 */
+  pill: 999,
+} as const;
+
+/** 말풍선 모서리 18/18/18/6 (287회) */
+export const bubbleCorners = {
+  borderTopLeftRadius: 18,
+  borderTopRightRadius: 18,
+  borderBottomRightRadius: 18,
+  borderBottomLeftRadius: 6,
+} as const;
+
+/**
+ * 그림자(입체). RN 0.88(새 구조) 과 react-native-web 둘 다 `boxShadow` 문자열을 그대로 받는다.
+ * 0 이 아닌 길이에는 px 를 붙여야 RN 이 읽는다. inset 도 된다.
+ * 쓰는 법: `style={{ boxShadow: shadow.tile }}`
+ */
+export const shadow = {
+  /** 흰 타일 카드 (1,044회) */
+  tile: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #CDD1B8, 0 8px 14px rgba(78,87,56,0.12)',
+  /** 홈 약속 카드 (19회) */
+  tileHome: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #CDD1B8, 0 10px 18px rgba(78,87,56,0.15)',
+  /** 단계 카드(판) (522회) */
+  plate:
+    'inset 0 3px 0 rgba(255,255,255,0.75), inset 0 -4px 0 rgba(78,87,56,0.12), 0 5px 0 #C5CAAE, 0 12px 22px rgba(78,87,56,0.16)',
+  /** 하단 큰 주 버튼 (312회) */
+  cta: 'inset 0 2px 0 rgba(255,255,255,0.25), inset 0 -2px 0 rgba(0,0,0,0.12), 0 6px 0 #353C24, 0 14px 22px rgba(53,60,36,0.35)',
+  /** 알림창 주 버튼 (161회) */
+  ctaSm: 'inset 0 2px 0 rgba(255,255,255,0.25), 0 4px 0 #353C24',
+  /** 수달 말풍선 (252회) */
+  bubble: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #D9DACB, 0 8px 16px rgba(78,87,56,0.16)',
+  /** 원형 뒤로 버튼 (251회) */
+  round: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #C9CDB4',
+  /** 흰 입체 버튼, ± (88 + 77회, 두께 3~4) */
+  whiteButton: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #C9CDB4',
+  /** PIN 키 (315회) */
+  key: '0 2px 0 #D5D8C4',
+  /** 입력칸 (290회) */
+  inputInset: 'inset 0 2px 3px rgba(78,87,56,0.1)',
+  /** 빈 PIN 점 (158회) */
+  dotInset: 'inset 0 2px 3px rgba(78,87,56,0.25)',
+  /** 빈 회차 막대 (30회+) */
+  barInset: 'inset 0 2px 3px rgba(78,87,56,0.2)',
+  /** 받을 돈 타일 (61회, 홈 값) */
+  lendTile: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #BFCDEA, 0 6px 10px rgba(78,87,56,0.12)',
+  /** 갚을 돈 타일 (83회, 홈 값) */
+  repayTile: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #EBC6A8, 0 6px 10px rgba(78,87,56,0.12)',
+  /** 홈 회차 막대 이번 차례 바깥 고리(퍼짐만, 3회) */
+  dueRing: '0 0 0 2px #E8B21C',
+  /** 단계 진행 막대 지금 단계 고리(퍼짐만, 85회) */
+  dueRingStep: '0 0 0 1.5px #C99A12',
+  /** 하단 탭 v2 판 */
+  tabbar: '0 3px 0 rgba(212,217,202,0.85), 0 8px 13px rgba(60,67,44,0.16), inset 0 2px 0 rgba(255,255,255,0.75)',
+  /** 비활성 주 버튼 (24회) */
+  disabled: '0 4px 0 #A9AD9A',
+} as const;
+
+/** 간격. 피그마에 자동 레이아웃이 거의 없어 좌표로 잰 값 */
+export const spacing = {
+  xxs: 2,
+  xs: 4,
+  sm: 6,
+  s: 8,
+  /** 가장 흔한 세로 간격 (1,988회) */
+  m: 10,
+  md: 12,
+  /** 카드 안 왼쪽 여백 (1,244회) */
+  base: 14,
+  lg: 16,
+  xl: 20,
+  gutter: 24,
+  /** 단계 카드 사이 (386회) */
+  section: 28,
+  dialog: 32,
+} as const;
+
+/** 화면 틀 */
+export const layout = {
+  /** 기본 화면 (390 폭 300장, 실화면 높이 844) */
+  screen: { width: 390, height: 844 },
+  statusBar: 44,
+  header: 56,
+  /** 하단 고정 바 = 버튼 58 + 위 14 + 아래 여유 */
+  bottomBar: 98,
+  /** 긴 화면 좌우 여백 = 판 12 + 판 안 12 (24/24, 1,650회) */
+  screenX: 24,
+  /** 단계 카드(판) 좌우 여백 (12/12, 528회) */
+  plateX: 12,
+  /** 홈 시안 v2 좌우 여백 (16/16) */
+  screenXHome: 16,
+  /** 하단 큰 버튼 좌우 여백 (20/20) */
+  bottomButtonX: 20,
+  /** 알림창 카드 좌우 여백 (32/32) */
+  dialogX: 32,
+} as const;
+
+/** 테두리 굵기. 피그마는 1.33(=4/3) */
+export const borderWidth = {
+  hairline: 1.33,
+  selected: 2,
 } as const;

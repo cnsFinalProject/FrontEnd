@@ -33,6 +33,7 @@ npx expo run:android
 | 맡은 화면의 사용자·권한·완료 조건 찾기 | [요구사항 목록](docs/requirements.md) |
 | 화면을 나누고 두 사람의 상태를 맞추기 | [프론트 구현·연동 가이드](docs/frontend.md) |
 | 관리자 화면 범위와 FE·BE·인프라 분담 확인 | [관리자 웹 인수인계](docs/admin.md) |
+| 색·글꼴·둥글기·그림자 값과 피그마 근거 | [디자인 토큰](docs/design-tokens.md) |
 | 작업 이슈 작성, 브랜치 생성, PR과 CodeRabbit 리뷰 | [기여 가이드](CONTRIBUTING.md) |
 | AI 코딩 도구에 작업 맡기기 | [AGENTS.md](AGENTS.md) |
 
@@ -86,6 +87,12 @@ src/
   ui/                         탁유진  디자인 토큰, 공통 부품
   ui/sign/                    진성민  서명 원문, 회차 편집표, 남은 횟수
   lib/kakao.ts, lib/session.ts 탁유진 카카오, 로그인 토큰
+assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
+  brand/                              앱 아이콘, 파비콘, 로고(svg·png)
+  otter/                              수달 그림 @2x·@3x
+  avatar/                             프로필 기본·예시 사진 @2x·@3x
+  icons/                              종, 화면 아이콘, 하단 탭 v2 아이콘(svg)
+docs/design-tokens.md         탁유진  디자인 토큰 값과 피그마 1208 근거, 부품 실측
 ```
 
 지금 화면 파일은 화면 번호와 주인만 보이는 자리다. 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.
@@ -112,6 +119,6 @@ src/
 
 ## 디자인
 
-사용자 앱의 색과 수달 로고는 기존 바로바로 디자인을 따른다. 색과 글꼴 이름은 `src/ui/theme.ts` 에 있다. 운영자 화면은 미정(팀 결정 대기)이다. [docs/admin.md](docs/admin.md) 참고.
+사용자 앱의 색·글꼴·둥글기·그림자·간격은 피그마 「1208 프론트」에서 잰 값으로 `src/ui/theme.ts` 에 있다. 값과 근거는 [docs/design-tokens.md](docs/design-tokens.md), 그림 자원 목록은 [assets/README.md](assets/README.md). 운영자 화면은 미정(팀 결정 대기)이다. [docs/admin.md](docs/admin.md) 참고.
 
 프론트 담당은 진성민·탁유진이다. 작업 이슈마다 구현자 한 명을 정하고, 다른 한 명은 상대 역할의 화면과 실패 후 복귀까지 확인한다.

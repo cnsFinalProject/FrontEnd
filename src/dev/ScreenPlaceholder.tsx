@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, fonts } from '@/ui/theme';
+import { colors, spacing, typography } from '@/ui/theme';
 
 type Props = {
   /** 예: 'F1e 홈' */
@@ -28,8 +28,8 @@ export function ScreenPlaceholder({ title, owner, children }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
-  body: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
-  title: { fontFamily: fonts.bold, fontSize: 18, color: colors.ink, textAlign: 'center' },
-  hint: { fontFamily: fonts.regular, fontSize: 13, color: colors.muted },
+  root: { flex: 1, backgroundColor: colors.bg },
+  body: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.gutter, gap: spacing.s },
+  title: { ...typography.title, color: colors.ink, textAlign: 'center' },
+  hint: { ...typography.body, color: colors.muted },
 });
