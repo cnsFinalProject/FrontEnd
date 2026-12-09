@@ -7,13 +7,18 @@ body:
     id: question
     attributes:
       label: 정할 것
-      placeholder: "관리자 연체 카드를 기준 시각의 계약 수로 볼지, 기간 내 신규 연체 회차 수도 함께 표시할지"
+      placeholder: "갚는 중 변경 요청을 거두는 횟수를 한 약속에 몇 번까지 허용할지, 거둔 요청을 변경 요청 3번에 셀지"
     validations:
       required: true
   - type: textarea
     id: options
     attributes:
       label: 선택지와 쟁점
+  - type: input
+    id: refs
+    attributes:
+      label: 관련 기능 ID · 화면 번호
+      placeholder: "F-CTR-27 / 7a, ChangeQuota"
   - type: input
     id: owner
     attributes:
@@ -22,4 +27,4 @@ body:
     id: result
     attributes:
       label: 결정 결과
-      description: 결정일·적용 범위·근거를 남기고 관련 요구사항, FE 가이드와 BE 계약에 반영합니다
+      description: 결정일·적용 범위·근거를 남기고 기능명세 시트, docs/requirements.md, docs/frontend.md와 백엔드 계약에 반영합니다
