@@ -32,7 +32,6 @@ npx expo run:android
 | --- | --- |
 | 맡은 화면의 사용자·권한·완료 조건 찾기 | [요구사항 목록](docs/requirements.md) |
 | 화면을 나누고 두 사람의 상태를 맞추기 | [프론트 구현·연동 가이드](docs/frontend.md) |
-| 관리자 화면 범위와 FE·BE·인프라 분담 확인 | [관리자 웹 인수인계](docs/admin.md) |
 | 색·글꼴·둥글기·그림자 값과 피그마 근거 | [디자인 토큰](docs/design-tokens.md) |
 | 작업 이슈 작성, 브랜치 생성, PR과 CodeRabbit 리뷰 | [기여 가이드](CONTRIBUTING.md) |
 | AI 코딩 도구에 작업 맡기기 | [AGENTS.md](AGENTS.md) |
@@ -120,6 +119,6 @@ docs/design-tokens.md         탁유진  디자인 토큰 값과 피그마 1208 
 
 ## 디자인
 
-사용자 앱의 색·글꼴·둥글기·그림자·간격은 피그마 「1208 프론트」에서 잰 값으로 `src/ui/theme.ts` 에 있다. 값과 근거는 [docs/design-tokens.md](docs/design-tokens.md), 그림 자원 목록은 [assets/README.md](assets/README.md). 운영자 화면은 미정(팀 결정 대기)이다. [docs/admin.md](docs/admin.md) 참고.
+사용자 앱의 색·글꼴·둥글기·그림자·간격은 피그마 「1208 프론트」에서 잰 값으로 `src/ui/theme.ts` 에 있다. 값과 근거는 [docs/design-tokens.md](docs/design-tokens.md), 그림 자원 목록은 [assets/README.md](assets/README.md).
 
 프론트 담당은 진성민·탁유진이다. 작업 이슈마다 구현자 한 명을 정하고, 다른 한 명은 상대 역할의 화면과 실패 후 복귀까지 확인한다.
