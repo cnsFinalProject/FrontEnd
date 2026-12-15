@@ -32,7 +32,7 @@ type Props = {
 export function StepCard({ children, label, title, checked, header }: Props) {
   return (
     <View style={styles.root}>
-      {header && (
+      {header ? (
         <View style={styles.header} accessibilityRole="header">
           <View style={[styles.badge, header.done && styles.badgeDone]}>
             {header.done ? (
@@ -44,20 +44,20 @@ export function StepCard({ children, label, title, checked, header }: Props) {
           <Text style={styles.headerTitle}>{header.title}</Text>
           <Text style={styles.headerMeta}>{`${header.index} / ${header.total}`}</Text>
         </View>
-      )}
-      {label && <Text style={styles.label}>{label}</Text>}
-      {title && (
+      ) : null}
+      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {title ? (
         <View style={styles.titleRow}>
           <Text style={styles.title} accessibilityRole="header">
             {title}
           </Text>
-          {checked && (
+          {checked ? (
             <View style={styles.check} accessible accessibilityLabel="확인됨">
               <CheckMark size={size.checkIcon} color={colors.surface} />
             </View>
-          )}
+          ) : null}
         </View>
-      )}
+      ) : null}
       <View style={styles.body}>{children}</View>
     </View>
   );

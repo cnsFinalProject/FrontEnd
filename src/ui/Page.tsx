@@ -32,12 +32,12 @@ export function Page({ title, onBack, progress, children, footer, scroll = true 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <View style={styles.appBar}>
-        {back && <RoundBackButton onPress={back} />}
+        {back ? <RoundBackButton onPress={back} /> : null}
         <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
           {title}
         </Text>
       </View>
-      {progress && <View style={styles.progress}>{progress}</View>}
+      {progress ? <View style={styles.progress}>{progress}</View> : null}
       {scroll ? (
         <ScrollView
           style={styles.scroll}
@@ -49,7 +49,7 @@ export function Page({ title, onBack, progress, children, footer, scroll = true 
       ) : (
         <View style={[styles.scroll, !footer && { paddingBottom: insets.bottom }]}>{children}</View>
       )}
-      {footer && <View style={[styles.footer, { paddingBottom: spacing.gutter + insets.bottom }]}>{footer}</View>}
+      {footer ? <View style={[styles.footer, { paddingBottom: spacing.gutter + insets.bottom }]}>{footer}</View> : null}
     </View>
   );
 }

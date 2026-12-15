@@ -21,7 +21,7 @@ export function Card({ children, divided, padded }: Props) {
       {divided
         ? items.map((child, index) => (
             <Fragment key={index}>
-              {index > 0 && <View style={styles.divider} />}
+              {index > 0 ? <View style={styles.divider} /> : null}
               {child}
             </Fragment>
           ))

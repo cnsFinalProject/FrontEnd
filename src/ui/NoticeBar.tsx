@@ -31,7 +31,7 @@ export function NoticeBar({ text, onPress, actionLabel = '바로 보기', icon, 
       {icon}
       <Text style={styles.text}>{text}</Text>
       <Text style={styles.action}>{`${actionLabel} ›`}</Text>
-      {ratio != null && <View style={[styles.progress, { width: `${ratio * 100}%` }]} />}
+      {ratio != null ? <View style={[styles.progress, { width: `${ratio * 100}%` }]} /> : null}
     </Pressable>
   );
 }
