@@ -1,0 +1,64 @@
+// 판(plate): 구역 하나 = 판 하나, 안에 흰 타일 1~3개, 주인 진성민
+// 12.15 결은 머리줄(배지 + 구역 이름 + 「n / N」)이 없다. 옛 머리줄은 header 로만 켠다(F2a~F2d 12.10 틀).
+// label = 판 머리 글 14 Bold, title = 판 제목 Jua 22(checked 면 오른쪽 체크 원).
+
+import type { ReactNode } from 'react';
+import { Text, View } from 'react-native';
+
+import { CheckMark } from './Marks';
+import { styles } from './StepCard.styles';
+import { colors, size } from './theme';
+
+export type StepCardHeader = {
+  /** 1부터 */
+  index: number;
+  total: number;
+  title: string;
+  done?: boolean;
+};
+
+type Props = {
+  children: ReactNode;
+  /** 판 머리 글(14 Bold). 예: 「도움받을 곳」 */
+  label?: string;
+  /** 판 제목(Jua 22). 큰 문장이 판 밖에 있으면 쓰지 않는다 */
+  title?: string;
+  /** 판 제목 오른쪽 체크 원 */
+  checked?: boolean;
+  /** 옛 머리줄. 기본은 없음(12.15 결) */
+  header?: StepCardHeader;
+};
+
+export function StepCard({ children, label, title, checked, header }: Props) {
+  return (
+    <View style={styles.root}>
+      {header && (
+        <View style={styles.header} accessibilityRole="header">
+          <View style={[styles.badge, header.done && styles.badgeDone]}>
+            {header.done ? (
+              <CheckMark size={size.checkIcon} color={colors.surface} />
+            ) : (
+              <Text style={styles.badgeText}>{header.index}</Text>
+            )}
+          </View>
+          <Text style={styles.headerTitle}>{header.title}</Text>
+          <Text style={styles.headerMeta}>{`${header.index} / ${header.total}`}</Text>
+        </View>
+      )}
+      {label && <Text style={styles.label}>{label}</Text>}
+      {title && (
+        <View style={styles.titleRow}>
+          <Text style={styles.title} accessibilityRole="header">
+            {title}
+          </Text>
+          {checked && (
+            <View style={styles.check} accessible accessibilityLabel="확인됨">
+              <CheckMark size={size.checkIcon} color={colors.surface} />
+            </View>
+          )}
+        </View>
+      )}
+      <View style={styles.body}>{children}</View>
+    </View>
+  );
+}
