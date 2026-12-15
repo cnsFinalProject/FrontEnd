@@ -3,7 +3,7 @@
 // 덮개를 누르거나 안드로이드 뒤로 버튼, 웹 Esc 를 누르면 onClose. 주 버튼이 처리 중(primary.busy)이면 닫히지 않는다.
 
 import { useEffect, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { styles } from './Sheet.styles';
 import { colors } from './theme';
@@ -60,40 +60,43 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
           accessibilityState={{ disabled: busy }}
         />
         <View style={styles.card} accessibilityRole="alert">
-          {tag ? <Text style={styles.tag}>{tag}</Text> : null}
-          <Text style={styles.title} accessibilityRole="header">
-            {title}
-          </Text>
-          {typeof body === 'string' ? <Text style={styles.body}>{body}</Text> : body}
-          <Pressable
-            onPress={primary.onPress}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={primary.label}
-            accessibilityState={{ disabled: busy, busy }}
-            style={({ pressed }) => [styles.primary, primary.danger && styles.primaryDanger, pressed && !busy && styles.primaryPressed]}
-          >
-            {busy ? (
-              <ActivityIndicator color={colors.surface} accessibilityLabel="처리 중" />
-            ) : (
-              <Text style={styles.primaryLabel}>{primary.label}</Text>
+          {/* 큰 글자나 작은 화면에서도 마지막 버튼까지 닿게, 내용과 버튼을 함께 스크롤(frontend.md 「시안과 접근성」) */}
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} keyboardShouldPersistTaps="handled">
+            {tag ? <Text style={styles.tag}>{tag}</Text> : null}
+            <Text style={styles.title} accessibilityRole="header">
+              {title}
+            </Text>
+            {typeof body === 'string' ? <Text style={styles.body}>{body}</Text> : body}
+            <Pressable
+              onPress={primary.onPress}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={primary.label}
+              accessibilityState={{ disabled: busy, busy }}
+              style={({ pressed }) => [styles.primary, primary.danger && styles.primaryDanger, pressed && !busy && styles.primaryPressed]}
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.surface} accessibilityLabel="처리 중" />
+              ) : (
+                <Text style={styles.primaryLabel}>{primary.label}</Text>
+              )}
+            </Pressable>
+            {[secondary, tertiary].map((action) =>
+              action ? (
+                <Pressable
+                  key={action.label}
+                  onPress={action.onPress}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={action.label}
+                  accessibilityState={{ disabled: busy }}
+                  style={({ pressed }) => [styles.secondary, busy && styles.secondaryOff, pressed && !busy && styles.secondaryPressed]}
+                >
+                  <Text style={styles.secondaryLabel}>{action.label}</Text>
+                </Pressable>
+              ) : null,
             )}
-          </Pressable>
-          {[secondary, tertiary].map((action) =>
-            action ? (
-              <Pressable
-                key={action.label}
-                onPress={action.onPress}
-                disabled={busy}
-                accessibilityRole="button"
-                accessibilityLabel={action.label}
-                accessibilityState={{ disabled: busy }}
-                style={({ pressed }) => [styles.secondary, busy && styles.secondaryOff, pressed && !busy && styles.secondaryPressed]}
-              >
-                <Text style={styles.secondaryLabel}>{action.label}</Text>
-              </Pressable>
-            ) : null,
-          )}
+          </ScrollView>
         </View>
         <ToastHost layer="overlay" />
       </View>
