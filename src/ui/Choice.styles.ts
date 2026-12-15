@@ -5,6 +5,11 @@ import { StyleSheet } from 'react-native';
 import { colors, gradients, linearGradient, radius, shadow, size, spacing, typography } from './theme';
 
 export const styles = StyleSheet.create({
+  root: { gap: spacing.md },
+  // 흰 타일 안 머리: 제목 왼쪽, 안내 오른쪽 (F7b .rs .h)
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.s },
+  title: { ...typography.cardTitle, color: colors.ink },
+  hint: { ...typography.note, color: colors.muted },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   cell2: { flexBasis: '47%', flexGrow: 1 },
   cell1: { flexBasis: '100%' },

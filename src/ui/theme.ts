@@ -322,6 +322,8 @@ export const typography = {
   avatarLg: { fontFamily: fonts.jua, fontSize: 20 },
   /** 토스트 첫 줄, 고르기 칩 글자 15 Bold (F7b a6, .chips2) */
   toastTitle: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21 },
+  /** 흰 타일 안 제목 「거절 이유」 (F7b .rs .h b 15.5, 800 은 700 으로) */
+  cardTitle: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 20 },
   /** 회차 이름 「2회차」 (F7a 목록 .sr .c b 15.5, 800 은 700 으로) */
   scheduleName: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 20 },
   /** 나뉜 회차 이름 「2-1회차」 (.kid .c b 14.5) */
