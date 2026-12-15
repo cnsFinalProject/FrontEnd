@@ -34,7 +34,11 @@ export function StepCard({ children, label, title, checked, header }: Props) {
     <View style={styles.root}>
       {header ? (
         <View style={styles.header} accessibilityRole="header">
-          <View style={[styles.badge, header.done && styles.badgeDone]}>
+          <View
+            style={[styles.badge, header.done && styles.badgeDone]}
+            accessible={Boolean(header.done)}
+            accessibilityLabel={header.done ? '완료' : undefined}
+          >
             {header.done ? (
               <CheckMark size={size.checkIcon} color={colors.surface} />
             ) : (
