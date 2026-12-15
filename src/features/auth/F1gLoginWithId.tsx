@@ -10,8 +10,8 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, type TextInputInstance, View } from 'react-native';
 
 import { useLogin, useLoginRunning } from '@/api/auth';
-import type { LoginResponse } from '@/types';
 import { AccountHelpLinks } from '@/features/auth/parts/AccountHelpLinks';
+import type { LoginResponse } from '@/types';
 import { Button } from '@/ui/Button';
 import { Field } from '@/ui/Field';
 import { Otter } from '@/ui/Otter';
