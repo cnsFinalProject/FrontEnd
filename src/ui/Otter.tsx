@@ -89,8 +89,11 @@ export type OtterPose = keyof typeof SOURCES;
 /** 모든 포즈(갤러리용) */
 export const OTTER_POSES = Object.keys(SOURCES) as OtterPose[];
 
-/** 원본 그림 자체가 위, 아래, 오른쪽에서 잘린 포즈. 다시 받기 전까지 판 뒤에 걸치는 자리에만 쓴다 */
-export const CROPPED_POSES: readonly OtterPose[] = ['bankbook', 'pin', 'findId'];
+/**
+ * 원본 그림 자체가 잘린 포즈. 다시 받기 전까지 판 뒤에 걸치는 자리(side)에만 쓴다.
+ * bankbook, pin, findId 는 위, 아래, 오른쪽, pinkyFull(과 같은 파일인 pinky)은 아래가 캔버스 끝에서 평평하게 잘림(목록.md 「아래가 잘린 구도」)
+ */
+export const CROPPED_POSES: readonly OtterPose[] = ['bankbook', 'pin', 'findId', 'pinkyFull', 'pinky'];
 
 type Props = {
   pose: OtterPose;
