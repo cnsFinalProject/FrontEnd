@@ -1,5 +1,6 @@
 // 버튼 세 가지: 큰 주 버튼(primary), 흰 입체 버튼(white), 밑줄 글자 버튼(text), 주인 진성민
 // 12.15 결: 주 버튼 350x58 Do Hyeon 22, 꺼진 버튼 #E4E6DA, 흰 버튼 Do Hyeon 20, 글자 버튼 16 Bold 밑줄(위험은 빨강).
+// 화면 좌우 여백(layout.bottomButtonX 20)은 쓰는 화면이 준다. 버튼 자체에는 바깥 여백이 없다.
 // busy 는 처리 중 표시 + 잠금(frontend.md 「화면 규칙」 서명, 송금, 갚기, 보내기).
 
 import type { ReactNode } from 'react';

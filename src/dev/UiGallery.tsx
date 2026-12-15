@@ -13,11 +13,11 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { NoticeBar } from '@/ui/NoticeBar';
 import { Page } from '@/ui/Page';
-import { Row } from '@/ui/Row';
+import { Row, RowPill } from '@/ui/Row';
 import { Sheet } from '@/ui/Sheet';
 import { StepCard } from '@/ui/StepCard';
 import { StepProgress } from '@/ui/StepProgress';
-import { colors, size, spacing, typography } from '@/ui/theme';
+import { colors, layout, size, spacing, typography } from '@/ui/theme';
 
 const FLOW = ['연결', '협상', '서명', '송금'];
 const CHANGE = ['고치기', '확인', '답 기다림', '새 차용증'];
@@ -25,9 +25,10 @@ const REVIEW = ['보기', '답하기', '새 차용증'];
 
 type SheetCase = 'confirm' | 'warn' | 'danger' | 'three' | null;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** buttons 면 버튼처럼 화면 좌우 20(layout.bottomButtonX), 아니면 판처럼 좌우 12(layout.plateX) */
+function Section({ title, children, buttons }: { title: string; children: ReactNode; buttons?: boolean }) {
   return (
-    <View style={styles.section}>
+    <View style={[styles.section, buttons ? styles.buttonX : null]}>
       <Text style={styles.sectionTitle}>{title}</Text>
       {children}
     </View>
@@ -53,7 +54,7 @@ export function UiGallery() {
       <View style={styles.body}>
         <Caption>{pressed ? `누름: ${pressed}` : '부품을 누르면 여기에 이름이 나와요'}</Caption>
 
-        <Section title="Button">
+        <Section title="Button" buttons>
           <Caption>주 버튼</Caption>
           <Button label="서명하기" onPress={tap('주 버튼')} />
           <Caption>처리 중(누르면 2초)</Caption>
@@ -91,7 +92,7 @@ export function UiGallery() {
         </Section>
 
         <Section title="StepCard (판) + Card + Row">
-          <Caption>판 머리 글 + 행 타일 오른쪽 네 가지</Caption>
+          <Caption>판 머리 글 + 행 타일 오른쪽 다섯 가지(체크, 기다림, ›, 알약, 멈춤)</Caption>
           <StepCard label="서명 상태">
             <Card>
               <Row icon={<DocumentIcon width={size.icon} height={size.icon} />} title="박도윤 서명" sub="11월 19일 18:42:10" right="check" />
@@ -106,6 +107,14 @@ export function UiGallery() {
                 sub="이제 내려받을 수 있어요"
                 right="chevron"
                 onPress={tap('행 타일 ›')}
+              />
+            </Card>
+            <Card>
+              <Row
+                icon={<DocumentIcon width={size.icon} height={size.icon} />}
+                title="박도윤 서명"
+                sub="먼저 서명해요"
+                right={<RowPill label="내 차례" />}
               />
             </Card>
             <Card>
@@ -150,7 +159,7 @@ export function UiGallery() {
           </StepCard>
         </Section>
 
-        <Section title="Sheet (알림창)">
+        <Section title="Sheet (알림창)" buttons>
           <Button kind="white" label="확인 알림창" onPress={() => setSheet('confirm')} />
           <Button kind="white" label="예외 알림창" onPress={() => setSheet('warn')} />
           <Button kind="white" label="위험 버튼 알림창" onPress={() => setSheet('danger')} />
@@ -204,8 +213,10 @@ export function UiGallery() {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: spacing.md, paddingTop: spacing.xl, gap: spacing.section },
+  // 아래 여백: DEV 둥근 버튼(아래 72 + 높이 32)이 마지막 부품을 가리지 않게
+  body: { paddingHorizontal: layout.plateX, paddingTop: spacing.xl, paddingBottom: layout.bottomBar + spacing.gutter, gap: spacing.section },
   section: { gap: spacing.md },
+  buttonX: { paddingHorizontal: layout.bottomButtonX - layout.plateX },
   sectionTitle: { ...typography.headline, color: colors.ink, paddingHorizontal: spacing.md },
   caption: { ...typography.caption, color: colors.mutedSoft, paddingHorizontal: spacing.md },
   text: { ...typography.body, color: colors.muted },
