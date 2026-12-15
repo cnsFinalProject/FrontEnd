@@ -88,8 +88,9 @@ async function load(): Promise<SessionState> {
   let deviceId = savedDeviceId;
   if (!deviceId) {
     deviceId = createDeviceId();
-    // 저장에 실패해도 이번 실행 동안은 같은 번호를 쓴다. 다음 실행에서 다시 저장을 시도한다
-    await storage.set(SESSION_KEYS.deviceId, deviceId).catch(() => undefined);
+    // 저장에 실패하면 여기서 멈춘다(오류를 넘김). 저장 안 된 번호로 로그인하면 다음 실행 때 번호가 바뀌어
+    // 받은 토큰과 기기 번호가 어긋난다(F-USR-14). 다음 호출에서 새로 만들어 다시 저장을 시도한다
+    await storage.set(SESSION_KEYS.deviceId, deviceId);
   }
   return { deviceId, tokens: parseTokens(rawTokens) };
 }

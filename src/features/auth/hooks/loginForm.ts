@@ -7,6 +7,11 @@ import { isApiError } from '../../../api/client.ts';
 /** 피그마 F1g 「틀렸을 때 (화면 조각)」 1649:509. 아이디와 비밀번호 중 어느 쪽이 틀렸는지 구분하지 않는다(F-USR-03) */
 export const LOGIN_FAILED_TEXT = '아이디나 비밀번호가 맞지 않아요';
 
+/** 로그인이 끝난 뒤 갈 곳. 가입을 덜 마친 계정(PENDING)은 홈 대신 남은 가입 단계(주계좌 선택 F1c)부터(F-USR-03) */
+export function routeAfterLogin(result: { status: string }): '/(auth)/account' | '/(tabs)/home' {
+  return result.status === 'PENDING' ? '/(auth)/account' : '/(tabs)/home';
+}
+
 /** 서버가 글을 주지 않았을 때 */
 export const LOGIN_UNKNOWN_TEXT = '로그인하지 못했어요. 잠시 뒤 다시 해 주세요';
 

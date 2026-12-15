@@ -86,13 +86,19 @@ test('저장소 읽기에 실패하면 오류를 넘기고, 다음 호출에서 
   assert.ok((await getDeviceId()).length > 0);
 });
 
-test('기기 번호 저장에 실패해도 이번 실행 동안은 같은 번호를 쓴다', async () => {
+test('기기 번호 저장에 실패하면 오류를 넘기고(로그인 전에 멈춤), 다음 호출에서 다시 저장한다', async () => {
+  let fail = true;
   configureSessionStorage({
     ...storage,
-    set: async () => {
-      throw new Error('저장 실패');
+    set: async (key, value) => {
+      if (fail) throw new Error('저장 실패');
+      return storage.set(key, value);
     },
   });
+  await assert.rejects(getDeviceId());
+  assert.equal(await storage.get(SESSION_KEYS.deviceId), null);
+  fail = false;
   const id = await getDeviceId();
+  assert.equal(await storage.get(SESSION_KEYS.deviceId), id);
   assert.equal(await getDeviceId(), id);
 });

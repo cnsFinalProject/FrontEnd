@@ -88,7 +88,7 @@ src/
   dev/                        진성민  DEV 패널, 화면 자리 표시, 부품 갤러리(/dev/ui)
   ui/                         진성민  디자인 토큰, 공통 부품
   ui/sign/                    진성민  서명 원문, 회차 편집표, 남은 횟수 (아직 없음)
-  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts)
+  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, 로그인 잠금 oneAtATime.ts)
 assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
   brand/                              앱 아이콘, 파비콘, 로고(svg·png)
   otter/                              수달 그림 @2x·@3x

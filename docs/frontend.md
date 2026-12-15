@@ -53,7 +53,8 @@ src/
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것
   lib/kakao.ts                카카오 SDK 호출 (구현 예정, 아직 없음)
   lib/session.ts              기기 번호(X-Device-Id)와 로그인 토큰을 들고 있음(저장소는 바꿔 끼움, node 테스트 있음)
-  lib/sessionSetup.ts         저장소 고르기(휴대폰 expo-secure-store, 웹은 기기 번호만 localStorage, 토큰은 메모리)와 앱 시작 연결(installSession)
+  lib/sessionSetup.ts         저장소 고르기(휴대폰 expo-secure-store, 웹은 기기 번호만 localStorage, 토큰은 메모리. 브라우저가 저장소를 막으면 메모리)와 앱 시작 연결(installSession)
+  lib/oneAtATime.ts           같은 일을 앱 전체에서 한 번에 하나만(로그인이 요청부터 토큰 저장까지 씀, node 테스트 있음)
   store/devState.ts           예외 상태 스위치
   dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx), 부품 갤러리(UiGallery.tsx, 주소 app/dev/ui.tsx)
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
@@ -317,7 +318,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다. 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
 5. 첫 조회, 0건, 처리 중, 접근 거부, 재시도 가능한 실패, 결과 확인 중을 구분한다. 버튼을 잠그는 것만으로 서버 쪽 중복 방지를 확인한 것으로 보지 않는다.
 6. 실연동 PR에는 가상 계정 두 개의 사전 조건, 재현 순서, 양쪽 최종 상태, 명령 결과를 남긴다. 목업에서만 확인했으면 남은 실제 API 검증을 적는다.
-7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고, `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급(API-USR-12)과 `SESSION_REPLACED` 처리는 아직 없다.
+7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고(저장에 실패하면 그 요청을 멈추고 다음 요청에서 다시 만든다), `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급(API-USR-12)과 `SESSION_REPLACED` 처리는 아직 없다.
 
 ## 화면 규칙
 

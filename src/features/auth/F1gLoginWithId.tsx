@@ -5,11 +5,12 @@
 // 틀렸을 때(1649:505): 비밀번호 칸 빨강 테두리 + 「아이디나 비밀번호가 맞지 않아요」. 고쳐서 다시 「로그인」.
 // 피그마는 12.10 판이고 부품(Page, StepCard, Field, Button, Otter)은 12.15 결 값이라, 입력칸과 수달 크기는 12.15 결 모양으로 보인다.
 
-import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import { type TextInputInstance, View } from 'react-native';
+import { router, Stack } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, type TextInputInstance, View } from 'react-native';
 
-import { useLogin } from '@/api/auth';
+import { useLogin, useLoginRunning } from '@/api/auth';
+import type { LoginResponse } from '@/types';
 import { AccountHelpLinks } from '@/features/auth/parts/AccountHelpLinks';
 import { Button } from '@/ui/Button';
 import { Field } from '@/ui/Field';
@@ -19,11 +20,22 @@ import { StepCard } from '@/ui/StepCard';
 import { toast } from '@/ui/toast';
 
 import { styles } from './F1gLoginWithId.styles';
-import { canSubmitLogin, loginErrorText, toLoginRequest } from './hooks/loginForm';
+import { canSubmitLogin, loginErrorText, routeAfterLogin, toLoginRequest } from './hooks/loginForm';
+
+/**
+ * 로그인이 끝나면 갈 곳으로. 화면이 이미 닫혔어도 실행되므로(useLogin 설명) 화면 값 대신 전역 router 를 쓴다.
+ * 홈으로 갈 때만 「다른 기기의 로그인을 끊었어요」를 띄운다(PENDING 은 가입을 마저 하러 간다)
+ */
+function goAfterLogin(result: LoginResponse) {
+  const next = routeAfterLogin(result);
+  if (next === '/(tabs)/home' && result.replacedOtherDevice) toast('다른 기기의 로그인을 끊었어요');
+  router.replace(next);
+}
 
 export function F1gLoginWithId() {
-  const router = useRouter();
-  const loginMutation = useLogin();
+  const loginMutation = useLogin({ onLoggedIn: goAfterLogin });
+  // 이 화면을 나갔다 다시 열었을 때 앞 로그인이 아직 돌고 있으면 그것도 잠금으로 본다
+  const loginRunning = useLoginRunning();
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   // 아이디 칸에서 「다음」을 누르면 비밀번호 칸으로 넘어간다
@@ -31,7 +43,7 @@ export function F1gLoginWithId() {
   // 화면이 다시 그려지기 전에 두 번 눌러도 요청은 한 번만 간다(busy 는 다시 그린 뒤에야 바뀐다)
   const sending = useRef(false);
 
-  const busy = loginMutation.isPending;
+  const busy = loginMutation.isPending || loginRunning;
   const error = loginMutation.isError ? loginErrorText(loginMutation.error) : undefined;
   const ready = canSubmitLogin(loginId, password);
 
@@ -44,26 +56,29 @@ export function F1gLoginWithId() {
   const submit = () => {
     if (!ready || busy || sending.current) return;
     sending.current = true;
+    // 갈 곳 이동은 useLogin 의 onLoggedIn(goAfterLogin)이 한다. 여기서는 잠금만 푼다
     loginMutation.mutate(toLoginRequest(loginId, password), {
       onSettled: () => {
         sending.current = false;
       },
-      onSuccess: (result) => {
-        if (result.status === 'PENDING') {
-          // F-USR-03: 가입을 덜 마친 계정은 홈 대신 남은 가입 단계(주계좌 선택 F1c)부터
-          router.replace('/(auth)/account');
-          return;
-        }
-        if (result.replacedOtherDevice) toast('다른 기기의 로그인을 끊었어요');
-        router.replace('/(tabs)/home');
-      },
     });
   };
+
+  // 로그인하는 동안은 화면을 떠나지 않게 한다: 뒤로 버튼(goBack), 안드로이드 뒤로 키(아래), iOS 밀어서 뒤로(Stack.Screen)
+  useEffect(() => {
+    if (!busy) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [busy]);
 
   const openFindAccount = () => router.push('/(auth)/find');
   // 피그마 F1g 는 언제나 뒤로 버튼이 있다. 돌아갈 화면이 없으면(주소로 바로 들어옴) 시작 화면 F1a 로 간다.
   // Page 기본값(router.canGoBack)은 처음 그릴 때 이전 값을 읽어 버튼이 빠질 때가 있어 직접 넘긴다
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(auth)/login'));
+  const goBack = () => {
+    if (busy || sending.current) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/(auth)/login');
+  };
 
   return (
     <Page
@@ -81,6 +96,7 @@ export function F1gLoginWithId() {
         </View>
       }
     >
+      <Stack.Screen options={{ gestureEnabled: !busy }} />
       <View style={styles.body}>
         <View style={styles.otterRow}>
           <Otter pose="peek" />

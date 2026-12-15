@@ -4,11 +4,12 @@
 //   API-USR-11  POST /auth/login   아이디로 로그인(F1g). 공개 API 라 토큰을 싣지 않는다
 // 나머지 auth API(가입 API-USR-01~05, 카카오 API-USR-14, 계정 찾기 API-USR-16~18)는 그 화면을 만들 때 더한다.
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
 import { mockLogin } from '@/api/mock/fixtures/auth';
+import { oneAtATime } from '@/lib/oneAtATime';
 import { saveTokens } from '@/lib/session';
 import type { LoginRequest, LoginResponse } from '@/types';
 
@@ -23,28 +24,48 @@ export async function login(body: LoginRequest): Promise<LoginResponse> {
   return request<LoginResponse>('/auth/login', { method: 'POST', body, auth: false });
 }
 
-/** 로그인하고 받은 토큰을 저장한다. 저장하지 못하면 로그인하지 않은 것으로 보고 실패로 던진다 */
-async function loginAndSave(body: LoginRequest): Promise<LoginResponse> {
-  const result = await login(body);
-  try {
-    await saveTokens(result.tokens);
-  } catch {
-    throw apiError('SESSION_SAVE_FAILED', '로그인 정보를 저장하지 못했어요. 다시 해 주세요.', 0);
-  }
-  return result;
-}
+/**
+ * 로그인하고 받은 토큰을 저장한다. 저장하지 못하면 로그인하지 않은 것으로 보고 실패로 던진다.
+ * 요청부터 저장까지 앱 전체에서 한 번에 하나만 한다. 로그인 중에 화면을 나갔다 다시 들어와 다른 계정으로
+ * 로그인해도, 앞 계정의 늦은 응답이 뒤 계정 토큰을 덮어쓰지 않게(앞 로그인이 끝날 때까지 새 로그인을 막는다).
+ */
+const loginOnce = oneAtATime(
+  async (body: LoginRequest): Promise<LoginResponse> => {
+    const result = await login(body);
+    try {
+      await saveTokens(result.tokens);
+    } catch {
+      throw apiError('SESSION_SAVE_FAILED', '로그인 정보를 저장하지 못했어요. 다시 해 주세요.', 0);
+    }
+    return result;
+  },
+  () => apiError('LOGIN_IN_PROGRESS', '로그인하고 있어요. 잠시 뒤 다시 해 주세요.', 0),
+);
+
+const LOGIN_KEY = ['auth', 'login'] as const;
 
 /**
  * 로그인 요청 훅. 토큰을 저장한 뒤 앞 사람의 서버 데이터 캐시를 모두 지운다
  * (계정이 바뀌면 이전 응답을 버린다, docs/frontend.md 「실제 API로 바꿀 때」 4번).
  * PENDING 이 받는 가입 전용 토큰도 같은 곳에 저장한다. 주계좌 선택(F1c)부터 그 토큰으로 이어간다.
+ *
+ * onLoggedIn 은 훅 옵션으로 받는다. mutate(…, { onSuccess }) 로 넘긴 것은 화면이 닫히면 실행되지 않아,
+ * 로그인 중 화면을 나가면 PENDING 계정이 F1c 로 못 간다. 훅 옵션은 화면이 닫혀도 실행된다(TanStack Query).
+ * 그래서 onLoggedIn 안에서는 화면에 묶인 값 대신 expo-router 의 router 를 쓴다.
  */
-export function useLogin() {
+export function useLogin(options: { onLoggedIn?: (result: LoginResponse) => void } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: loginAndSave,
-    onSuccess: () => {
+    mutationKey: LOGIN_KEY,
+    mutationFn: loginOnce.run,
+    onSuccess: (result) => {
       queryClient.clear();
+      options.onLoggedIn?.(result);
     },
   });
+}
+
+/** 앱 어디서든 로그인이 진행 중인지. 화면을 다시 열었을 때도 버튼을 잠그는 데 쓴다 */
+export function useLoginRunning(): boolean {
+  return useIsMutating({ mutationKey: LOGIN_KEY }) > 0;
 }
