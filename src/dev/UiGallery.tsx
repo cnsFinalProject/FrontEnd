@@ -400,6 +400,9 @@ export function UiGallery() {
             <Card>
               <SumRow label="합계" ok={false} badText="1만 원 모자라요" amount="9만 원" />
             </Card>
+            <Card>
+              <SumRow label="합계" ok={false} badText="1만 원 넘어요" amount="11만 원" />
+            </Card>
           </StepCard>
         </Section>
 
@@ -417,7 +420,7 @@ export function UiGallery() {
             </StepCard>
           </View>
           <Caption>끝 화면 가운데(center)</Caption>
-          <Otter pose="pinkyFull" place="center" />
+          <Otter pose="handsUp" place="center" />
           <Text style={[styles.headline, styles.center]}>{'2회차 일정이\n바뀌었어요'}</Text>
           <Caption>{`모든 포즈 ${OTTER_POSES.length}개(이름 뒤 * = 원본 잘림)`}</Caption>
           <View style={styles.poseGrid}>
@@ -493,7 +496,8 @@ const styles = StyleSheet.create({
   caption: { ...typography.caption, color: colors.mutedSoft, paddingHorizontal: spacing.md },
   text: { ...typography.body, color: colors.muted },
   inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, paddingHorizontal: spacing.md },
-  fullWidth: { marginHorizontal: -layout.plateX },
+  // 맥락 띠는 화면 폭 전체지만, 갤러리에서는 오른쪽 아래 떠 있는 DEV 버튼(오른쪽 12 + 폭 약 52)이 태그를 가리지 않게 오른쪽을 비운다
+  fullWidth: { marginLeft: -layout.plateX, marginRight: size.avatarLg + spacing.xl },
   // 수달이 아래 판 위로 걸치려면 큰 문장 줄이 판보다 앞(zIndex)이어야 한다
   headlineRow: { zIndex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingLeft: spacing.md, paddingRight: spacing.sm },
   headline: { ...typography.headline, color: colors.ink, paddingBottom: spacing.md },
