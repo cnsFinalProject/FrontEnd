@@ -61,10 +61,14 @@ export function F1gLoginWithId() {
   };
 
   const openFindAccount = () => router.push('/(auth)/find');
+  // 피그마 F1g 는 언제나 뒤로 버튼이 있다. 돌아갈 화면이 없으면(주소로 바로 들어옴) 시작 화면 F1a 로 간다.
+  // Page 기본값(router.canGoBack)은 처음 그릴 때 이전 값을 읽어 버튼이 빠질 때가 있어 직접 넘긴다
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(auth)/login'));
 
   return (
     <Page
       title="아이디로 로그인"
+      onBack={goBack}
       footer={
         <View style={styles.footer}>
           <Button label="로그인" onPress={submit} disabled={!ready} busy={busy} />
