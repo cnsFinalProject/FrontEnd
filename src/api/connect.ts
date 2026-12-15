@@ -16,12 +16,14 @@
 // 연결 중 상태(상대 이름, 차례, 끝난 이유)는 API-CTR-02 getContract(src/api/contract.ts)로 다시 읽는다.
 // 상대가 끊어서 끝난 연결(CONNECT_REJECTED, CONNECT_CANCELLED)은 F2a a2, F2d a3 「연결이 끊겼어요」, 내가 끊은 뒤는 F2e 「연결 안 됨」.
 // 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 받은 초대를 다시 읽는다.
-// 실시간 알림 RT-01~05 를 받을 때도 contractKeys 를 무효화한다(실시간 연결은 아직 없음).
+// 단 초대 수락, 거절이 성공하면 그 초대 조회만 다시 읽지 않는다(다시 부르면 INVALID_STATE 라 F2c s3 이 오류로 바뀜).
+// 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음).
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
 import { contractKeys } from '@/api/contract';
+import { refreshAfterConnectChange } from '@/api/connectRefresh';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/connect';
 import type {
@@ -89,7 +91,7 @@ export async function findInvitee(loginId: string): Promise<Invitee> {
   return request<Invitee>('/join/invitee', { query: { loginId } });
 }
 
-/** API-CTR-12 초대 조회. NOT_INVITEE(403) → F2c a2, INVITE_EXPIRED·INVITE_WITHDRAWN(410) → F2c a1 */
+/** API-CTR-12 초대 조회. NOT_INVITEE(403) → F2c a2, INVITE_EXPIRED(410) → F2c a1, INVITE_WITHDRAWN(410) → F2c 알림창은 화면 PR에서 정함 */
 export async function getInvite(contractId: number): Promise<Invite> {
   if (USE_MOCK) return mockCall((flags) => store.getInvite(contractId, flags));
   return request<Invite>(contractPath(contractId, 'invite'));
@@ -125,17 +127,22 @@ export function useInvite(contractId: number | undefined) {
 
 /**
  * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
- * 실패해도 다시 읽는다: INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다
+ * 실패해도 다시 읽는다: INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
+ * handledInvite 를 주면 성공했을 때 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
  */
-function useConnectMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+function useConnectMutation<TVariables, TResult>(
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+  handledInvite?: (variables: TVariables) => QueryKey,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: contractKeys.all }),
-        queryClient.invalidateQueries({ queryKey: connectKeys.all }),
-      ]),
+    onSettled: (_data, error, variables) =>
+      refreshAfterConnectChange(
+        queryClient,
+        [contractKeys.all, connectKeys.all],
+        error === null && handledInvite ? handledInvite(variables) : undefined,
+      ),
   });
 }
 
@@ -152,6 +159,6 @@ export const useRejectConnect = () => useConnectMutation(rejectConnect);
 /** F2a a4, F2d a4, F2b a3 */
 export const useCancelConnect = () => useConnectMutation(cancelConnect);
 /** F2c s2 */
-export const useAcceptInvite = () => useConnectMutation(acceptInvite);
+export const useAcceptInvite = () => useConnectMutation(acceptInvite, connectKeys.invite);
 /** F2c a3 */
-export const useDeclineInvite = () => useConnectMutation(declineInvite);
+export const useDeclineInvite = () => useConnectMutation(declineInvite, connectKeys.invite);
