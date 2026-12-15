@@ -18,20 +18,24 @@ export const styles = StyleSheet.create({
 
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.md + 1, paddingHorizontal: spacing.lg },
   rowHasKids: { paddingBottom: spacing.sm },
-  left: { flex: 1, minWidth: 0 },
-  nameLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.m },
+  left: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.m },
+  // 배지는 이름과 날짜 묶음 오른쪽, 세로 가운데(피그마 F7a s2, F7c)
+  nameCol: { flexShrink: 1 },
   name: { ...typography.scheduleName, color: colors.ink },
   nameChange: { color: colors.repay },
   date: { ...typography.note, color: colors.dateText },
   amount: { ...typography.scheduleAmount, color: colors.ink },
   strike: { ...typography.toastTitle, color: colors.faint, textDecorationLine: 'line-through' },
   paidText: { color: colors.faint },
+  // 낸(받은) 회차: 금액 자리에 꼬리표 없는 회색 글자 (F7a .sr.paid .a 14 Bold #A3A792)
+  paidLabel: { ...typography.bodyStrong, color: colors.faint },
 
   kid: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.sm + 1, paddingLeft: size.kidX, paddingRight: spacing.lg },
   kidName: { ...typography.scheduleKid, color: colors.newText },
   kidNameRejected: { color: colors.mutedSoft },
   kidAmount: { ...typography.scheduleKidAmount, color: colors.ink },
-  kidAmountRejected: { color: colors.faint },
+  kidAmountRejected: { ...typography.toastTitle, color: colors.faint, textDecorationLine: 'line-through' },
+  kidLeft: { flex: 1, minWidth: 0 },
   // 줄기: 위에서 내려와 오른쪽으로 꺾이는 ㄴ 자(.kid:before), 다음 회차가 있으면 아래로 이어짐(.kid.mid:after)
   stem: {
     position: 'absolute',
