@@ -1,6 +1,8 @@
 // 수달 자리: 큰 문장 오른쪽(side) 또는 끝 화면 가운데(center), 말풍선 없음, 주인 진성민
 // 결 규칙 1절: ① 끝, 결과 화면 = 가운데 큰 수달 + 아래 큰 제목, ② 입력 화면 = 큰 문장 오른쪽 수달(판 앞, 앞발이 판 윗선에 걸침),
-// ③ 판단 화면 = 수달 없음. 그림은 assets/otter 33장(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 옛 판 4장, 목록은 src/ui/README.md).
+// ③ 판단 화면 = 수달 없음. 그림은 assets/otter 30장(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판, 목록은 src/ui/README.md).
+// 포즈는 33개: peekHome, sad, pinky 는 옛 이름을 남긴 것으로 각각 peek, comfort, pinkyFull 과 같은 파일을 쓴다
+// (옛 sad, pinky 판은 아래가 잘리고 떨어진 조각이 있어 12.15 판으로 바꿈).
 // side 로 판 윗선에 걸치려면 수달을 담은 줄(큰 문장 줄)에 zIndex 를 줘 다음 판보다 앞에 그린다(갤러리 headlineRow).
 
 import { Image, type ImageSourcePropType } from 'react-native';
@@ -8,20 +10,24 @@ import { Image, type ImageSourcePropType } from 'react-native';
 import { styles } from './Otter.styles';
 import { size } from './theme';
 
-/** 포즈 이름 = assets/otter 파일 이름(otter- 뒤, 낱말은 대문자로 이음). ratio = @2x 폭 / 높이 */
+/**
+ * 포즈 이름 = assets/otter 파일 이름(otter- 뒤, 낱말은 대문자로 이음). ratio = @2x 폭 / 높이.
+ * 이름 규칙 예외: handshake = otter-handshake-duo(그림자 포함), handshakeFlat = otter-handshake-duo-flat(그림자 없음),
+ * 옛 이름 peekHome, sad, pinky 는 파일이 따로 없고 peek, comfort, pinkyFull 의 파일을 함께 쓴다.
+ */
 const SOURCES = {
   /** 판 위로 고개 내밈, 체크 배지(기본). 7번, F1~F10 대부분 */
   peek: { source: require('../../assets/otter/otter-peek.png'), ratio: 320 / 310 },
-  /** peek 와 같은 그림(옛 이름 유지) */
-  peekHome: { source: require('../../assets/otter/otter-peek-home.png'), ratio: 320 / 310 },
+  /** 옛 이름. peek 와 같은 파일 */
+  peekHome: { source: require('../../assets/otter/otter-peek.png'), ratio: 320 / 310 },
   /** 판 위로 고개, 땀 흘리는 아쉬운 얼굴. 7b, F1, F10 */
   peekSweat: { source: require('../../assets/otter/otter-peek-sweat.png'), ratio: 320 / 310 },
-  /** comfort 를 아래 잘라 낸 판(12.09 내보냄) */
-  sad: { source: require('../../assets/otter/otter-sad.png'), ratio: 238 / 200 },
+  /** 옛 이름. comfort 와 같은 파일 */
+  sad: { source: require('../../assets/otter/otter-comfort.png'), ratio: 254 / 320 },
   /** 걱정스런 얼굴로 두 손 모음, 전신. 7c, F3c, F4b, F4m, F8 */
   comfort: { source: require('../../assets/otter/otter-comfort.png'), ratio: 254 / 320 },
-  /** 새끼손가락 약속, 아래 잘린 판(12.09 내보냄) */
-  pinky: { source: require('../../assets/otter/otter-pinky.png'), ratio: 272 / 244 },
+  /** 옛 이름. pinkyFull 과 같은 파일 */
+  pinky: { source: require('../../assets/otter/otter-pinky-full.png'), ratio: 290 / 320 },
   /** 새끼손가락 약속, 전신. 7d, F2a, F4c, F4e, F4h */
   pinkyFull: { source: require('../../assets/otter/otter-pinky-full.png'), ratio: 290 / 320 },
   /** 악수하는 두 수달, 그림자 포함. F1a */
