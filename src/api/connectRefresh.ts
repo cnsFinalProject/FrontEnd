@@ -59,6 +59,8 @@ export function settledHandledInvite<TVariables>(
 /**
  * keys 아래 쿼리를 무효화해 다시 읽는다. handledInvite 를 주면 그 초대를 받거나 거절했다고 표시하고(markInviteHandled),
  * 하던 요청도 멈추고, 이번 무효화에서도 뺀다. 같은 화면(F2c s3 연결됨)이 409 오류로 바뀌지 않게 하려는 것이다.
+ * 무효화 전에 keys 아래 하던 요청을 먼저 멈춘다. 받아 둔 값이 없는 첫 조회는 무효화가 하던 요청을 그대로 기다려,
+ * 요청 전 상태(WAITING_PEER 등)가 캐시에 남기 때문이다. 멈추면 무효화가 새로 부른다.
  * removeQueries 는 쓰지 않는다. 화면이 아직 그 쿼리를 보고 있으면 다음 렌더에서 새로 만들어 다시 부른다
  */
 export async function refreshAfterConnectChange(
@@ -71,9 +73,10 @@ export async function refreshAfterConnectChange(
     markInviteHandled(queryClient, handledInvite);
     await queryClient.cancelQueries({ queryKey: handledInvite, exact: true });
   }
-  await Promise.all(
-    keys.map((queryKey) =>
-      queryClient.invalidateQueries({ queryKey, predicate: (query) => query.queryHash !== skipHash }),
-    ),
-  );
+  const refreshed = (queryKey: QueryKey) => ({
+    queryKey,
+    predicate: (query: { queryHash: string }) => query.queryHash !== skipHash,
+  });
+  await Promise.all(keys.map((queryKey) => queryClient.cancelQueries(refreshed(queryKey))));
+  await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries(refreshed(queryKey))));
 }

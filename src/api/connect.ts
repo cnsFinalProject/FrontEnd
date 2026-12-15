@@ -19,6 +19,7 @@
 // 단 초대 수락, 거절이 성공하면 그 초대를 「받거나 거절함」으로 표시하고(src/api/connectRefresh.ts), 그 초대 조회는 그 뒤로 다시 읽지 않는다.
 // 다시 부르면 INVALID_STATE(409)라 F2c s3 이 오류로 바뀌기 때문이다. useInvite 가 표시된 초대를 꺼 두어(enabled false, 비활성)
 // 다시 마운트, 창 포커스, 나중의 connectKeys 무효화에서도 부르지 않는다. 화면은 따로 챙길 것이 없다.
+// 다시 읽기 전에 하던 조회를 먼저 멈춘다. 요청 전 상태를 받던 첫 조회가 요청 뒤 상태를 덮지 않게 하려는 것이다.
 // 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
 
 import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

@@ -153,3 +153,44 @@ test('「연결 목업 처음으로」(clearHandledInvites) 뒤에는 같은 초
   assert.equal(isInviteHandled(client, invite(7001)), false);
   client.clear();
 });
+
+test('받아 둔 값이 없는 첫 계약 조회가 요청 전 상태를 늦게 받아도, 갱신이 끝나면 요청 뒤 상태가 남고 받아 둔 값이 있는 조회도 다시 읽는다', async () => {
+  const client = new QueryClient();
+  let server = 'WAITING_PEER';
+  let releaseFirst: () => void = () => undefined;
+  let slowCalls = 0;
+  const slow = new QueryObserver(client, {
+    queryKey: [...contractsAll, 'detail', 7001],
+    queryFn: async () => {
+      slowCalls += 1;
+      const answer = server;
+      if (slowCalls === 1) await new Promise<void>((resolve) => (releaseFirst = resolve));
+      return answer;
+    },
+    retry: false,
+    staleTime: STALE_TIME,
+  });
+  const unsubscribeSlow = slow.subscribe(() => undefined);
+  const loaded = new QueryObserver(client, {
+    queryKey: [...contractsAll, 'list'],
+    queryFn: async () => server,
+    retry: false,
+    staleTime: STALE_TIME,
+  });
+  const unsubscribeLoaded = loaded.subscribe(() => undefined);
+  await client.getQueryCache().find({ queryKey: [...contractsAll, 'list'], exact: true })?.promise;
+  assert.equal(client.getQueryData([...contractsAll, 'list']), 'WAITING_PEER');
+
+  server = 'CONNECTED';
+  const refreshing = refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7001));
+  releaseFirst();
+  await refreshing;
+  await settle(client);
+
+  assert.equal(client.getQueryData([...contractsAll, 'detail', 7001]), 'CONNECTED');
+  assert.equal(slowCalls, 2);
+  assert.equal(client.getQueryData([...contractsAll, 'list']), 'CONNECTED');
+  unsubscribeSlow();
+  unsubscribeLoaded();
+  client.clear();
+});
