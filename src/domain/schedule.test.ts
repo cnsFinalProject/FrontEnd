@@ -93,7 +93,7 @@ test('회차 번호 정렬', () => {
   assert.deepEqual(['3', '2-2', '1', '2-1'].sort(compareInstallmentLabel), ['1', '2-1', '2-2', '3']);
 });
 
-test('나눈 회차 2-2를 다시 나누면 2-2-1, 2-2-2 (F-CTR-27)', () => {
+test('나눈 회차 2-2를 다시 나누면 2-2-1, 2-2-2 (F-CTR-26)', () => {
   const schedule = asItems(300_000, '2027-01-31', 3);
   const once = splitInstallment(schedule, '2', [
     { amount: 70_000, dueDate: '2027-02-05' },
@@ -134,7 +134,8 @@ test('서버 회차를 그대로 넘겨 나눌 수 있고, 대체된 회차는 �
     { amount: 50_000, dueDate: '2027-02-20' },
     { amount: 50_000, dueDate: '2027-03-05' },
   ]);
-  // 조각의 상태는 서버가 다시 정하므로 돌려주는 줄은 label, dueDate, amount 뿐이다
+  // 조각의 상태는 서버가 다시 정하므로 새 조각은 label, dueDate, amount 뿐이고, 안 바꾼 회차는 받은 줄 그대로다
+  assert.equal(split?.[2], installments[1]);
   assert.deepEqual(split?.slice(0, 2), [
     { label: '1-1', dueDate: '2027-02-20', amount: 50_000 },
     { label: '1-2', dueDate: '2027-03-05', amount: 50_000 },
@@ -146,4 +147,46 @@ test('서버 회차를 그대로 넘겨 나눌 수 있고, 대체된 회차는 �
     ]),
     null,
   );
+});
+
+test('나눈 결과로 다시 나눠도 다 갚은 회차와 대체된 회차는 막힌다', () => {
+  const schedule = [
+    { label: '1', dueDate: '2027-01-31', amount: 100_000, status: 'PAID' as const },
+    { label: '2', dueDate: '2027-02-28', amount: 100_000, status: 'OVERDUE' as const },
+    { label: '3', dueDate: '2027-03-31', amount: 100_000, status: 'SUPERSEDED' as const },
+    { label: '4', dueDate: '2027-04-30', amount: 100_000 },
+  ];
+  const once = splitInstallment(schedule, '2', [
+    { amount: 50_000, dueDate: '2027-02-28' },
+    { amount: 50_000, dueDate: '2027-03-15' },
+  ]);
+  assert.ok(once);
+  // 안 바꾼 회차는 상태까지 그대로 남는다
+  assert.deepEqual(
+    once.map(({ label, status }) => [label, status]),
+    [
+      ['1', 'PAID'],
+      ['2-1', undefined],
+      ['2-2', undefined],
+      ['3', 'SUPERSEDED'],
+      ['4', undefined],
+    ],
+  );
+  const halves = [
+    { amount: 50_000, dueDate: '2027-04-10' },
+    { amount: 50_000, dueDate: '2027-04-20' },
+  ];
+  assert.equal(splitInstallment(once, '1', halves), null);
+  assert.equal(splitInstallment(once, '3', halves), null);
+  // 새 조각과 상태가 없는 회차는 다시 나눌 수 있다
+  const again = splitInstallment(once, '2-1', [
+    { amount: 20_000, dueDate: '2027-02-28' },
+    { amount: 30_000, dueDate: '2027-03-05' },
+  ]);
+  assert.ok(again);
+  assert.deepEqual(
+    again.map(({ label }) => label),
+    ['1', '2-1-1', '2-1-2', '2-2', '3', '4'],
+  );
+  assert.ok(splitInstallment(once, '4', halves));
 });

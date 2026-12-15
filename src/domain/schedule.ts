@@ -1,7 +1,7 @@
 // 회차 계산 · 주인: 진성민
 // 프로토타입 domain/schedule.js 에서 지금 규칙만 옮겼다.
 // - 균등 분할, 나머지는 마지막 회차에 더해 합계 = 원금
-// - 나눈 회차는 '2-1', '2-2' 처럼 하이픈 번호(label). 나눈 회차를 다시 나누면 '2-1-1', '2-1-2'(F-CTR-27)
+// - 나눈 회차는 '2-1', '2-2' 처럼 하이픈 번호(label). 나눈 회차를 다시 나누면 '2-1-1', '2-1-2'(F-CTR-26)
 // - 모양은 API 명세 v0.6.15: 제안 회차 OfferInstallment{seq}(API-CTR-15), 변경 일정 ScheduleItem{label}(API-CTR-29)
 // 일부 납부, 앱 밖 송금 같은 없어진 규칙은 옮기지 않았다. 회차 상태(연체 등)는 서버가 정한다.
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
@@ -70,17 +70,18 @@ export type SplitPart = { amount: number; dueDate: string };
 export type SplitSource = ScheduleItem & { status?: InstallmentStatus };
 
 /**
- * label 회차를 parts 로 나눈 새 일정(ScheduleItem[]). '2' → '2-1', '2-2'.
- * 나눈 회차도 다시 나눌 수 있다(F-CTR-27). '2-1' → '2-1-1', '2-1-2'.
+ * label 회차를 parts 로 나눈 새 일정. '2' → '2-1', '2-2'.
+ * 나눈 회차도 다시 나눌 수 있다(F-CTR-26). '2-1' → '2-1-1', '2-1-2'.
  * 나눈 금액의 합은 원래 회차 금액과 같아야 하고, 다 갚은 회차와 대체된 회차는 나눌 수 없다.
- * 나눈 조각의 상태(연체 등)는 서버가 다시 판정하므로 돌려주는 줄에는 상태가 없다.
+ * 안 바꾼 회차는 받은 줄을 그대로(상태 포함) 두어, 결과로 다시 나눌 때도 다 갚은 회차와 대체된 회차가 막힌다.
+ * 나눈 조각의 상태(연체 등)는 서버가 다시 판정하므로 새 조각에는 상태가 없다.
  * 조건이 틀리면 null.
  */
 export function splitInstallment(
   items: readonly SplitSource[],
   label: string,
   parts: readonly SplitPart[],
-): ScheduleItem[] | null {
+): SplitSource[] | null {
   const index = items.findIndex((item) => item.label === label);
   if (index < 0 || parts.length < 2) return null;
   const target = items[index];
@@ -91,14 +92,13 @@ export function splitInstallment(
   if (sumAmount(parts) !== target.amount) return null;
 
   // TODO(팀결정): 다시 나눈 회차 번호 규칙. 지금은 하이픈을 한 단계 더 붙이고 깊이 제한이 없다
-  // TODO(진성민): API-CTR-29 newSchedule 은 「안 끝난 회차 전부」라 변경 요청 PR 에서 다 갚은 줄을 빼는 함수를 더한다
-  const toItem = ({ label: itemLabel, dueDate, amount }: ScheduleItem): ScheduleItem => ({ label: itemLabel, dueDate, amount });
+  // TODO(진성민): API-CTR-29 newSchedule 은 「안 끝난 회차 전부」라 변경 요청 PR 에서 다 갚은 줄을 빼고 ScheduleItem 으로 바꾸는 함수를 더한다
   const pieces: ScheduleItem[] = parts.map((part, i) => ({
     label: `${label}-${i + 1}`,
     dueDate: part.dueDate,
     amount: part.amount,
   }));
-  return [...items.slice(0, index).map(toItem), ...pieces, ...items.slice(index + 1).map(toItem)];
+  return [...items.slice(0, index), ...pieces, ...items.slice(index + 1)];
 }
 
 /** 회차 label 정렬용. 하이픈 단계마다 숫자로 비교하고 깊이 제한이 없다: '2' < '2-1' < '2-1-1' < '2-1-2' < '2-2' < '3' */
