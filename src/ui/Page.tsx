@@ -6,8 +6,8 @@
 // 스크롤을 끌면 키보드가 내려가고, 키보드가 떠 있어도 버튼은 한 번에 눌린다(keyboardShouldPersistTaps).
 
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { styles } from './Page.styles';
@@ -27,9 +27,27 @@ type Props = {
   scroll?: boolean;
 };
 
+/** 키보드가 떠 있는지. iOS 는 뜨기 시작할 때(will), 안드로이드는 뜬 뒤(did) 알려 준다 */
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setShown(true));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setShown(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return shown;
+}
+
 export function Page({ title, onBack, progress, children, footer, scroll = true }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // 키보드가 떠 있으면 아래 안전 영역(홈 막대)은 키보드 뒤라 footer 아래 여백에서 뺀다
+  const keyboardShown = useKeyboardShown();
+  const bottomInset = keyboardShown ? 0 : insets.bottom;
   const back = onBack ?? (router.canGoBack() ? () => router.back() : undefined);
 
   return (
@@ -48,14 +66,13 @@ export function Page({ title, onBack, progress, children, footer, scroll = true 
             contentContainerStyle={[styles.content, !footer && { paddingBottom: spacing.gutter + insets.bottom }]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-            automaticallyAdjustKeyboardInsets={false}
           >
             {children}
           </ScrollView>
         ) : (
           <View style={[styles.scroll, !footer && { paddingBottom: insets.bottom }]}>{children}</View>
         )}
-        {footer ? <View style={[styles.footer, { paddingBottom: spacing.gutter + insets.bottom }]}>{footer}</View> : null}
+        {footer ? <View style={[styles.footer, { paddingBottom: spacing.gutter + bottomInset }]}>{footer}</View> : null}
       </KeyboardAvoidingView>
     </View>
   );
