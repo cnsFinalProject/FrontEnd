@@ -98,7 +98,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   connectRejected: '상대가 아니라고 함(F2a a2, F2d a3)',
   inviteeNotFound: '없는 아이디(F2b a1)',
   inviteExpired: '초대 만료(F2b a4, F2c a1)',
-  inviteWithdrawn: '초대 거둬짐(F2c a1)',
+  inviteWithdrawn: '초대 거둬짐(F2c 알림창은 화면 PR에서 정함)',
   inviteDeclined: '초대 거절당함(F2b a5)',
   notInvitee: '내 초대 아님(F2c a2)',
 };
