@@ -1,0 +1,511 @@
+// 공통 부품 갤러리(개발용), 주인 진성민
+// src/ui 부품을 상태별로 한 화면에 세로로 늘어놓는다. 피그마 「1208 프론트」 12.15 결과 나란히 비교할 때 쓴다.
+// 주소 app/dev/ui.tsx 가 __DEV__ 에서만 그린다. 이름은 가상 인물(이하린, 박도윤)만 쓴다.
+
+import { useRouter } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import Bell from '../../assets/icons/bell.svg';
+import DocumentIcon from '../../assets/icons/icon-document.svg';
+import ReceiveIcon from '../../assets/icons/icon-receive.svg';
+import { Avatar } from '@/ui/Avatar';
+import { Button } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { Choice } from '@/ui/Choice';
+import { ContextBand } from '@/ui/ContextBand';
+import { CountdownRow } from '@/ui/CountdownRow';
+import { Field } from '@/ui/Field';
+import { Highlight } from '@/ui/Highlight';
+import { InfoPill } from '@/ui/InfoPill';
+import { InstallmentList, type ScheduleItem } from '@/ui/InstallmentList';
+import { NoticeBar } from '@/ui/NoticeBar';
+import { CROPPED_POSES, OTTER_POSES, Otter } from '@/ui/Otter';
+import { ProfilePill } from '@/ui/ProfilePill';
+import { Segmented } from '@/ui/Segmented';
+import { Page } from '@/ui/Page';
+import { Row, RowPill } from '@/ui/Row';
+import { Sheet } from '@/ui/Sheet';
+import { StepCard } from '@/ui/StepCard';
+import { StepProgress } from '@/ui/StepProgress';
+import { SumRow } from '@/ui/SumRow';
+import { toast } from '@/ui/toast';
+import { colors, layout, radius, size, spacing, typography } from '@/ui/theme';
+
+const FLOW = ['연결', '협상', '서명', '송금'];
+const CHANGE = ['고치기', '확인', '답 기다림', '새 차용증'];
+const REVIEW = ['보기', '답하기', '새 차용증'];
+
+type SheetCase = 'confirm' | 'warn' | 'danger' | 'three' | 'tag' | null;
+
+// 남은 시간 행을 늘 같은 글로 보이게 하는 고정 시각(2027-02-10 20:14 한국 시간)
+const FIXED_NOW = Date.parse('2027-02-10T11:14:00Z');
+const REASONS = [
+  { value: 'MORE_INSTALLMENTS', label: '회차가 늘어나요' },
+  { value: 'DATE', label: '날짜' },
+  { value: 'AMOUNT', label: '금액' },
+  { value: 'OTHER', label: '기타' },
+] as const;
+type Reason = (typeof REASONS)[number]['value'];
+
+const SPLIT: ScheduleItem[] = [
+  { key: '1', name: '1회차', date: '1월 31일', amount: '10만 원', paid: '냈어요' },
+  {
+    key: '2',
+    name: '2회차',
+    date: '2월 28일',
+    amount: '10만 원',
+    strike: true,
+    badge: { label: '둘로 나눠요', tone: 'split' },
+    children: [
+      { key: '2-1', name: '2-1회차', date: '2월 28일', amount: '7만 2천 원' },
+      { key: '2-2', name: '2-2회차', date: '3월 5일', amount: '2만 8천 원' },
+    ],
+  },
+  { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원' },
+];
+
+// 빌려준 사람(받은 쪽) 화면: 「받았어요」, 살구 칸 = 바꾸려는 회차(F7a s1 고른 회차)
+const CHANGE_PICK: ScheduleItem[] = [
+  { key: '1', name: '1회차', date: '1월 31일', amount: '10만 원', paid: '받았어요' },
+  { key: '2', name: '2회차', date: '2월 28일', amount: '10만 원', tone: 'change', badge: { label: '바꿀 회차', tone: 'change' } },
+  { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원' },
+];
+
+// F7c 지금 일정: 거절된 안은 흰 칸 + 회색 줄기 + 나뉜 금액 줄 긋기
+const REJECTED: ScheduleItem[] = [
+  {
+    key: '2',
+    name: '2회차',
+    date: '2월 28일',
+    amount: '10만 원',
+    badge: { label: '거절된 안', tone: 'rejected' },
+    childTone: 'rejected',
+    children: [
+      { key: '2-1', name: '2-1회차', date: '2월 28일', amount: '7만 2천 원' },
+      { key: '2-2', name: '2-2회차', date: '3월 5일', amount: '2만 8천 원' },
+    ],
+  },
+  { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원' },
+];
+
+/** buttons 면 버튼처럼 화면 좌우 20(layout.bottomButtonX), 아니면 판처럼 좌우 12(layout.plateX) */
+function Section({ title, children, buttons }: { title: string; children: ReactNode; buttons?: boolean }) {
+  // 제목은 모든 구역에서 같은 왼쪽 여백, 버튼 구역은 내용만 좌우 20
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={[styles.sectionBody, buttons ? styles.buttonX : null]}>{children}</View>
+    </View>
+  );
+}
+
+function Caption({ children }: { children: string }) {
+  return <Text style={styles.caption}>{children}</Text>;
+}
+
+export function UiGallery() {
+  const router = useRouter();
+  const [sheet, setSheet] = useState<SheetCase>(null);
+  const [busy, setBusy] = useState(false);
+  const [role, setRole] = useState<'lend' | 'borrow'>('lend');
+  const [message, setMessage] = useState('나머지 2만 8천 원은 3월 2일까지 보내 주세요.');
+  const [userId, setUserId] = useState('');
+  const [reasons, setReasons] = useState<Reason[]>(['DATE']);
+  // 짧은 남은 시간(QR)은 실제 시계로 3분
+  const [qrDeadline] = useState(() => new Date(Date.now() + 3 * 60_000).toISOString());
+  const [pressed, setPressed] = useState('');
+  const close = () => setSheet(null);
+  const tap = (what: string) => () => setPressed(what);
+  // 주소로 바로 열면 돌아갈 화면이 없어 원형 뒤로 버튼이 숨으므로, 갤러리는 늘 보이게 홈으로 보낸다
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'));
+
+  return (
+    <Page title="공통 부품 (개발용)" onBack={back} progress={<StepProgress steps={FLOW} current={2} />}>
+      <View style={styles.body}>
+        <Caption>{pressed ? `누름: ${pressed}` : '부품을 누르면 여기에 이름이 나와요'}</Caption>
+
+        <Section title="Button" buttons>
+          <Caption>주 버튼</Caption>
+          <Button label="서명하기" onPress={tap('주 버튼')} />
+          <Caption>처리 중(누르면 2초)</Caption>
+          <Button
+            label="30만 원 보내기"
+            busy={busy}
+            onPress={() => {
+              setBusy(true);
+              setTimeout(() => setBusy(false), 2000);
+            }}
+          />
+          <Caption>꺼짐</Caption>
+          <Button label="서명하기" disabled onPress={tap('꺼진 버튼')} />
+          <Caption>흰 입체 버튼, 그림 있음 / 위험 글자 / 꺼짐</Caption>
+          <Button kind="white" label="홈에서 기다리기" icon={<DocumentIcon width={size.icon} height={size.icon} />} onPress={tap('흰 버튼')} />
+          <Button kind="white" danger label="연결 끊기" onPress={tap('흰 버튼 위험')} />
+          <Button kind="white" disabled label="홈에서 기다리기" onPress={tap('흰 버튼 꺼짐')} />
+          <Caption>밑줄 글자 버튼 / 위험 / 꺼짐</Caption>
+          <Button kind="text" label="질문으로 돌아가기" onPress={tap('글자 버튼')} />
+          <Button kind="text" danger label="약속 취소" onPress={tap('글자 버튼 위험')} />
+          <Button kind="text" disabled label="취소 요청 거두기" onPress={tap('글자 버튼 꺼짐')} />
+        </Section>
+
+        <Section title="StepProgress">
+          <Caption>4칸, 첫 칸</Caption>
+          <StepProgress steps={FLOW} current={0} />
+          <Caption>4칸, 셋째 칸</Caption>
+          <StepProgress steps={FLOW} current={2} />
+          <Caption>4칸, 모두 끝</Caption>
+          <StepProgress steps={FLOW} current={4} />
+          <Caption>F7a 라벨</Caption>
+          <StepProgress steps={CHANGE} current={1} />
+          <Caption>3칸</Caption>
+          <StepProgress steps={REVIEW} current={1} />
+        </Section>
+
+        <Section title="StepCard (판) + Card + Row">
+          <Caption>판 머리 글 + 행 타일 오른쪽 다섯 가지(체크, 기다림, ›, 알약, 멈춤)</Caption>
+          <StepCard label="서명 상태">
+            <Card>
+              <Row icon={<DocumentIcon width={size.icon} height={size.icon} />} title="박도윤 서명" sub="11월 19일 18:42:10" right="check" />
+            </Card>
+            <Card>
+              <Row icon={<DocumentIcon width={size.icon} height={size.icon} />} title="이하린 서명" sub="기다리는 중" right="wait" />
+            </Card>
+            <Card>
+              <Row
+                icon={<DocumentIcon width={size.icon} height={size.icon} />}
+                title="차용증"
+                sub="이제 내려받을 수 있어요"
+                right="chevron"
+                onPress={tap('행 타일 ›')}
+              />
+            </Card>
+            <Card>
+              <Row
+                icon={<DocumentIcon width={size.icon} height={size.icon} />}
+                title="박도윤 서명"
+                sub="먼저 서명해요"
+                right={<RowPill label="내 차례" />}
+              />
+            </Card>
+            <Card>
+              <Row icon={<ReceiveIcon width={size.icon} height={size.icon} />} title="송금 멈춤" sub="취소 요청을 보냈어요" right="x" />
+            </Card>
+          </StepCard>
+
+          <Caption>판 제목 + 체크, 노랑 칩, 오른쪽 큰 값</Caption>
+          <StepCard title="앱이 확인한 것" checked>
+            <Card>
+              <Row
+                tone="warn"
+                icon={<Bell width={size.icon} height={size.icon} />}
+                title="23시간 55분 남았어요"
+                sub="11월 20일 18:53까지"
+              />
+            </Card>
+            <Card>
+              <Row title="빌릴 돈" sub="3번에 나눠 갚아요" right={<Text style={styles.value}>30만 원</Text>} />
+            </Card>
+          </StepCard>
+
+          <Caption>나눈 타일(divided), 아이콘 없는 줄</Caption>
+          <StepCard>
+            <Card divided>
+              <Row title="본인인증" sub="이하린, 11월 19일" right="check" />
+              <Row title="주계좌" sub="모의은행" right="check" />
+              <Row title="차용증 원문" sub="제1조~제6조" right="chevron" onPress={tap('나눈 줄 ›')} />
+            </Card>
+          </StepCard>
+
+          <Caption>옛 머리줄(header, F2 12.10 틀) 끝남 / 아직</Caption>
+          <StepCard header={{ index: 1, total: 5, title: '상대 확인', done: true }}>
+            <Card padded>
+              <Text style={styles.text}>머리줄은 선택이에요. 기본은 없음.</Text>
+            </Card>
+          </StepCard>
+          <StepCard header={{ index: 2, total: 5, title: 'QR 보여 주기' }}>
+            <Card padded>
+              <Text style={styles.text}>배지에 번호, 오른쪽에 「2 / 5」.</Text>
+            </Card>
+          </StepCard>
+        </Section>
+
+        <Section title="Sheet (알림창)" buttons>
+          <Button kind="white" label="확인 알림창" onPress={() => setSheet('confirm')} />
+          <Button kind="white" label="예외 알림창" onPress={() => setSheet('warn')} />
+          <Button kind="white" label="위험 버튼 알림창" onPress={() => setSheet('danger')} />
+          <Button kind="white" label="버튼 3개, 머리 없음" onPress={() => setSheet('three')} />
+          <Button kind="white" label="머리 글 직접(tag), 위에 토스트" onPress={() => setSheet('tag')} />
+        </Section>
+
+        <Section title="NoticeBar (도착 띠)">
+          <NoticeBar text="하린님이 QR을 찍었어요" onPress={tap('도착 띠')} />
+          <NoticeBar text="도윤님이 서명했어요" progress={0.58} onPress={tap('도착 띠, 남은 시간')} />
+          <NoticeBar text="하린님이 조건을 보냈어요" icon={<Bell width={size.icon} height={size.icon} />} onPress={tap('도착 띠, 종')} />
+        </Section>
+
+        <Section title="toast (토스트)" buttons>
+          <Button kind="white" label="글만" onPress={() => toast('저장했어요')} />
+          <Button
+            kind="white"
+            label="두 줄"
+            onPress={() => toast('거절을 보냈어요', { sub: '하린님은 2월 27일까지 고쳐서 다시 보낼 수 있어요' })}
+          />
+          <Button
+            kind="white"
+            label="누를 것(4초)"
+            onPress={() => toast('새 차용증 PDF가 준비됐어요', { action: { label: 'PDF 보기', onPress: () => setPressed('토스트 PDF 보기') } })}
+          />
+          <Button kind="white" label="되돌리기" onPress={() => toast('지웠어요', { undo: () => setPressed('토스트 되돌리기') })} />
+        </Section>
+
+        <Section title="Avatar, ProfilePill">
+          <View style={styles.inline}>
+            <Avatar name="이하린" />
+            <Avatar name="박도윤" size="md" />
+            <Avatar name="이하린" size="lg" />
+          </View>
+          <ProfilePill name="이하린" after="님에게 먼저 제안해요" />
+          <ProfilePill name="박도윤" right={<InfoPill text="변경 3번 남음" strong="3번" />} />
+        </Section>
+
+        <Section title="ContextBand (맥락 띠)">
+          <View style={styles.fullWidth}>
+            <ContextBand name="이하린" line="30만 원 빌려주는 약속" tag="처음 맺는 약속" />
+          </View>
+          <View style={styles.fullWidth}>
+            <ContextBand name="박도윤" line="30만 원 빌리는 약속" />
+          </View>
+        </Section>
+
+        <Section title="InfoPill (정보 알약)">
+          <InfoPill text="변경 3번 남음" strong="3번" />
+          <InfoPill text="요청 1번 씀" />
+        </Section>
+
+        <Section title="Segmented (고르기 탭)">
+          <Segmented
+            options={[
+              { value: 'lend', label: '나는 빌려줘요' },
+              { value: 'borrow', label: '나는 빌려요' },
+            ]}
+            value={role}
+            onChange={setRole}
+            accessibilityLabel="역할 고르기"
+          />
+        </Section>
+
+        <Section title="Field (입력칸)">
+          <StepCard>
+            <Card padded>
+              <Field
+                label="도윤님께 보낼 말"
+                value={message}
+                onChangeText={setMessage}
+                multiline
+                maxLength={100}
+                showCount
+              />
+            </Card>
+            <Card padded>
+              <Field label="상대 아이디" value={userId} onChangeText={setUserId} placeholder="예: harin_lee" help="영문 소문자와 숫자" />
+            </Card>
+            <Card padded>
+              <Field label="상대 아이디" value="harin" onChangeText={() => undefined} error="찾는 사람이 없어요" />
+            </Card>
+            <Card padded>
+              <Field label="꺼진 입력칸" value="수정할 수 없어요" onChangeText={() => undefined} disabled />
+            </Card>
+          </StepCard>
+        </Section>
+
+        <Section title="Choice (고르기 칩)">
+          <StepCard>
+            <Card padded>
+              <Choice title="거절 이유" hint="고르지 않아도 돼요" options={REASONS} selected={reasons} onChange={setReasons} />
+            </Card>
+          </StepCard>
+          <Caption>꺼진 칩(disabled)</Caption>
+          <StepCard>
+            <Card padded>
+              <Choice
+                options={[
+                  { value: 'A', label: '고를 수 있어요' },
+                  { value: 'B', label: '고를 수 없어요', disabled: true },
+                ]}
+                selected={[]}
+                onChange={() => undefined}
+                accessibilityLabel="꺼진 칩 예시"
+              />
+            </Card>
+          </StepCard>
+          <Caption>{`고른 것: ${reasons.join(', ') || '없음'}`}</Caption>
+        </Section>
+
+        <Section title="CountdownRow (남은 시간 행)">
+          <StepCard>
+            <Card>
+              <CountdownRow deadline="2027-02-11T11:09:00Z" now={FIXED_NOW} note="답이 없으면 지금 일정대로예요" />
+            </Card>
+            <Card>
+              <CountdownRow tone="warn" deadline="2027-02-11T11:14:00Z" now={FIXED_NOW} note="안 보내면 자동으로 취소돼요" />
+            </Card>
+            <Card>
+              <CountdownRow clock deadline={qrDeadline} note="QR이 바뀌어요" />
+            </Card>
+            <Card>
+              <CountdownRow deadline="2027-02-10T10:00:00Z" now={FIXED_NOW} />
+            </Card>
+            <Card>
+              <CountdownRow deadline="기한 없음" now={FIXED_NOW} note="(잘못된 기한 예시)" />
+            </Card>
+          </StepCard>
+        </Section>
+
+        <Section title="Highlight (형광 밑줄)">
+          <Text style={styles.text}>
+            하나라도 「네」를 고르면 <Highlight>서명을 멈춰요</Highlight>
+          </Text>
+          <Text style={styles.text}>
+            안 보내면 <Highlight>자동으로 취소</Highlight>돼요
+          </Text>
+        </Section>
+
+        <Section title="InstallmentList (회차 목록 칸)">
+          <Caption>나누기: 냈어요, 둘로 나눠요 + 노랑 줄기, 지운 금액</Caption>
+          <StepCard>
+            <InstallmentList items={SPLIT} />
+            <Card>
+              <SumRow label="남은 돈" ok okText="그대로예요" amount="20만 원" />
+            </Card>
+          </StepCard>
+          <Caption>바꿀 회차 고르기(받은 쪽): 받았어요, 살구 칸</Caption>
+          <StepCard>
+            <InstallmentList items={CHANGE_PICK} />
+          </StepCard>
+          <Caption>거절된 안(F7c): 흰 칸 + 회색 줄기 + 나뉜 금액 줄 긋기</Caption>
+          <StepCard>
+            <InstallmentList items={REJECTED} />
+            <Card>
+              <SumRow label="남은 돈" ok okText="그대로예요" amount="20만 원" />
+            </Card>
+          </StepCard>
+        </Section>
+
+        <Section title="SumRow (합계 줄)">
+          <StepCard>
+            <Card>
+              <SumRow label="합계" ok amount="10만 원" />
+            </Card>
+            <Card>
+              <SumRow label="합계" ok={false} badText="1만 원 모자라요" amount="9만 원" />
+            </Card>
+            <Card>
+              <SumRow label="합계" ok={false} badText="1만 원 넘어요" amount="11만 원" />
+            </Card>
+          </StepCard>
+        </Section>
+
+        <Section title="Otter (수달 자리)">
+          <Caption>큰 문장 오른쪽, 판 윗선에 걸침(side)</Caption>
+          <View>
+            <View style={styles.headlineRow}>
+              <Text style={styles.headline}>{'어느 회차를\n바꿀까요?'}</Text>
+              <Otter pose="paper" />
+            </View>
+            <StepCard>
+              <Card padded>
+                <Text style={styles.text}>수달 앞발이 판 위에 얹혀요</Text>
+              </Card>
+            </StepCard>
+          </View>
+          <Caption>끝 화면 가운데(center)</Caption>
+          <Otter pose="handsUp" place="center" />
+          <Text style={[styles.headline, styles.center]}>{'2회차 일정이\n바뀌었어요'}</Text>
+          <Caption>{`모든 포즈 ${OTTER_POSES.length}개(이름 뒤 * = 원본 잘림)`}</Caption>
+          <View style={styles.poseGrid}>
+            {OTTER_POSES.map((pose) => (
+              <View key={pose} style={styles.poseCell}>
+                <View style={styles.poseImage}>
+                  <Otter pose={pose} place="center" width={64} />
+                </View>
+                <Text style={styles.poseName} numberOfLines={1}>
+                  {CROPPED_POSES.includes(pose) ? `${pose}*` : pose}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </Section>
+      </View>
+
+      <Sheet
+        visible={sheet === 'confirm'}
+        title="약속을 취소할까요?"
+        body={'하린님이 서명하기 전이라 취소할 수 있어요.\n차용증은 만들어지지 않아요.'}
+        primary={{ label: '약속 취소하기', onPress: close }}
+        secondary={{ label: '계속 기다리기', onPress: close }}
+        onClose={close}
+      />
+      <Sheet
+        visible={sheet === 'warn'}
+        tone="warn"
+        title="본인 확인이 안 됐어요"
+        body="이름과 휴대폰 번호를 다시 확인해 주세요."
+        primary={{ label: '다시 확인하기', onPress: close }}
+        secondary={{ label: '원문으로 돌아가기', onPress: close }}
+        onClose={close}
+      />
+      <Sheet
+        visible={sheet === 'danger'}
+        title="연결을 끊을까요?"
+        body="끊으면 처음부터 다시 연결해야 해요."
+        primary={{ label: '연결 끊기', danger: true, onPress: close }}
+        secondary={{ label: '계속 연결하기', onPress: close }}
+        onClose={close}
+      />
+      <Sheet
+        visible={sheet === 'three'}
+        tone="done"
+        title="계좌를 바꿀까요?"
+        body="바꾼 계좌는 다음 회차부터 써요."
+        primary={{ label: '바꾸기', onPress: close }}
+        secondary={{ label: '지금 계좌 쓰기', onPress: close }}
+        tertiary={{ label: '나중에', onPress: close }}
+        onClose={close}
+      />
+      <Sheet
+        visible={sheet === 'tag'}
+        tag="되돌리기"
+        title="연결을 되돌릴까요?"
+        body="주 버튼을 누르면 알림창 위에 토스트가 떠요."
+        primary={{ label: '토스트 띄우기', onPress: () => toast('알림창 위에도 보여요', { sub: '알림창이 열려 있을 때' }) }}
+        secondary={{ label: '닫기', onPress: close }}
+        onClose={close}
+      />
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({
+  // 아래 여백: DEV 둥근 버튼(아래 72 + 높이 32)이 마지막 부품을 가리지 않게
+  body: { paddingHorizontal: layout.plateX, paddingTop: spacing.xl, paddingBottom: layout.bottomBar + spacing.gutter, gap: spacing.section },
+  section: { gap: spacing.md },
+  sectionBody: { gap: spacing.md },
+  buttonX: { paddingHorizontal: layout.bottomButtonX - layout.plateX },
+  sectionTitle: { ...typography.headline, color: colors.ink, paddingHorizontal: spacing.md },
+  caption: { ...typography.caption, color: colors.mutedSoft, paddingHorizontal: spacing.md },
+  text: { ...typography.body, color: colors.muted },
+  inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, paddingHorizontal: spacing.md },
+  // 맥락 띠는 화면 폭 전체지만, 갤러리에서는 오른쪽 아래 떠 있는 DEV 버튼(오른쪽 12 + 폭 약 52)이 태그를 가리지 않게 오른쪽을 비운다
+  fullWidth: { marginLeft: -layout.plateX, marginRight: size.avatarLg + spacing.xl },
+  // 수달이 아래 판 위로 걸치려면 큰 문장 줄이 판보다 앞(zIndex)이어야 한다
+  headlineRow: { zIndex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingLeft: spacing.md, paddingRight: spacing.sm },
+  headline: { ...typography.headline, color: colors.ink, paddingBottom: spacing.md },
+  center: { textAlign: 'center' },
+  poseGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s, paddingHorizontal: spacing.sm },
+  poseCell: { width: '31%', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.s, borderRadius: radius.md, backgroundColor: colors.field },
+  // 그림 높이가 달라도 칸 높이를 같게(폭 64 일 때 가장 긴 그림 약 81)
+  poseImage: { height: size.avatarLg * 2, justifyContent: 'center' },
+  poseName: { ...typography.caption, color: colors.muted, textAlign: 'center' },
+  value: { ...typography.amountMd, color: colors.ink },
+});

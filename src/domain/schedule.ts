@@ -59,6 +59,11 @@ export function sumAmount(installments: readonly { amount: number }[]): number {
   return installments.reduce((total, item) => total + item.amount, 0);
 }
 
+/** 회차 합계 - 원금. 0 이면 맞음, 양수면 넘침, 음수면 모자람 (SumRow 「맞아요」 / 「1만 원 모자라요」) */
+export function balanceGap(installments: readonly { amount: number }[], principal: number): number {
+  return sumAmount(installments) - principal;
+}
+
 /** 회차 합계가 원금과 같은지 (InstallmentEditor 의 저장 조건) */
 export function isBalanced(installments: readonly { amount: number }[], principal: number): boolean {
   return sumAmount(installments) === principal;

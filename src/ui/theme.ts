@@ -1,5 +1,6 @@
-// 디자인 토큰 · 값은 피그마 1208 실측(12.09, 진성민), 근거 docs/design-tokens.md, 이후 주인 탁유진
+// 디자인 토큰, 값은 피그마 1208 실측(12.09, 진성민), 근거 docs/design-tokens.md, 주인 진성민(12.15 조정)
 // 피그마 화면에 스타일·변수가 연결돼 있지 않아서 앱 화면 노드의 실제 값을 세어 정했다.
+// 12.15 결 반영: 판, 타일, 주 버튼, 꺼진 버튼, 알림창 값은 12.15 결(F4a 1848:1650 등)로 바꿨다(design-tokens.md 7절).
 // 실제 부품(Button 등)은 src/ui/README.md 참고. 이 파일은 RN 을 import 하지 않는다(node 테스트에서 읽음).
 
 /** 색. 그라데이션은 아래 gradients, 그림자 색은 shadow 문자열 안에 있다. */
@@ -31,6 +32,8 @@ export const colors = {
   unit: '#4A4F3E',
   /** 입력칸 안내문 (47회) */
   placeholder: '#A2A693',
+  /** 판 머리 글, 값 타일 라벨 14 Bold (12.15 결) */
+  labelStrong: '#3F4730',
 
   // 올리브(주 색)
   /** 올리브. 링크·로고 글자 854회 + 배지·채운 PIN 점 면 884회. 주 버튼은 gradients.action */
@@ -49,6 +52,10 @@ export const colors = {
   chip: '#EEEFE6',
   /** 빈 PIN 점, 남은 단계 막대 (316회) */
   dotEmpty: '#DDDFD0',
+  /** 빈 고르기 원, 기다림 원 테두리 2 (12.15 결) */
+  ringEmpty: '#C5CAAE',
+  /** 기다림 원 안 점 3개 (12.15 결 F4e) */
+  waitDot: '#A3A792',
 
   // 선
   /** 기본 테두리 1.33: 입력칸, 프로필 알약 (419회) */
@@ -132,13 +139,63 @@ export const colors = {
   /** 서명 전 회차 막대 점선 (2회) */
   unsigned: '#8C97B8',
 
+  // 입력, 맥락 띠, 토스트 (12.15 결)
+  /** 입력칸 면, 맥락 띠 면 (F7a .msg .box, F4a .band) */
+  field: '#F6F7EF',
+  /** 입력칸 테두리 1.5 (F7a .msg .box) */
+  fieldLine: '#E1E4D3',
+  /** 맥락 띠 위아래 선 (F4a .band) */
+  bandLine: '#E6E8DA',
+  /** 형광 밑줄 (F4a, F7a mark) */
+  highlight: '#FFE07A',
+  /** 토스트 둘째 줄 (F7b a6) */
+  toastSub: '#C9CBBE',
+  /** 흐린 글자: 낸 회차, 글자 수, 지운 금액 (12.15 결) */
+  faint: '#A3A792',
+  /** 회차 날짜 글자 (F7a 목록 .sr .c span) */
+  dateText: '#7A806C',
+
+  // 갚는 중 변경 F7 (12.15 결, 현재_F7a.md E절. 색마다 뜻 하나)
+  /** 살구 = 지금 바꾸려는 회차. 칸 그라데 위 */
+  changeTop: '#FFF6EE',
+  /** 살구 칸 그라데 아래 */
+  changeBottom: '#FDEBDD',
+  /** 살구 칸 두께 */
+  changeShade: '#E0B98F',
+  /** 살구 배지 면 「바꿀 회차」 */
+  changeBadgeBg: '#FEF7EC',
+  /** 살구 배지 테두리 */
+  changeBadgeLine: '#F3DEC9',
+  /** 노랑 = 새로 생기는 일정. 배지 면 「둘로 나눠요」 */
+  newBg: '#FEF1CE',
+  /** 새 일정 글자 「2-1회차」 */
+  newText: '#734D13',
+  /** 새 일정 칸 테두리 */
+  newLine: '#F2D98A',
+  /** 새 일정 칸 면 */
+  newTile: '#FFFAEA',
+  /** 노랑 줄기 (F7a 목록 .kid) */
+  newStem: '#E2BE55',
+  /** 연두 = 끝났거나 맞음. 합계 줄 면(「냈어요」는 꼬리표 없는 faint 글자) */
+  okSoft: '#E4ECD4',
+  /** 합계 줄 테두리 */
+  okSoftLine: '#B9CC9C',
+  /** 그대로인 회차 면 (F7a A1-2) */
+  keepBg: '#FAFBF6',
+  /** 그대로인 회차 테두리 */
+  keepLine: '#E0E6D6',
+  /** 거절된 안 배지 면 (F7c) */
+  rejectBg: '#F1F2EA',
+  /** 거절된 안 배지 테두리 (F7c) */
+  rejectLine: '#E1E3D6',
+
   // 기타
-  /** 비활성 주 버튼 면 (30회) */
-  disabled: '#C9CCBC',
-  /** 비활성 주 버튼 글자 */
-  disabledText: '#6A6E5E',
-  /** 비활성 주 버튼 두께 */
-  disabledShade: '#A9AD9A',
+  /** 꺼진 주 버튼 면 (12.15 결 F4a `.off`, 1208 #C9CCBC 에서 바꿈) */
+  disabled: '#E4E6DA',
+  /** 꺼진 주 버튼 글자 (12.15 결, 1208 #6A6E5E 에서 바꿈) */
+  disabledText: '#A3A792',
+  /** 꺼진 주 버튼 두께 (12.15 결, 1208 #A9AD9A 에서 바꿈) */
+  disabledShade: '#D3D6C4',
   /** 알림창 덮개 (161회) */
   dim: 'rgba(0,0,0,0.45)',
   /** 카카오 버튼 면 */
@@ -167,6 +224,10 @@ export const gradients = {
   panel: ['#EEF1E1', '#E3E7D2'],
   /** 원형 뒤로·종 버튼 (254회) */
   round: ['#F1F3E6', '#DCE0C8'],
+  /** 행 타일 아이콘 칩 44 (12.15 결 F4a s4) */
+  iconChip: ['#F1F3E6', '#E2E6D0'],
+  /** 행 타일 아이콘 칩, 봐야 할 것(노랑, 12.15 결 F4a s5) */
+  iconChipWarn: ['#FFF6D6', '#FCEBB3'],
   /** 수달 말풍선 (252회) */
   bubble: ['#FFFFFF', '#F7F7F1'],
   /** 흰 입체 버튼, 켜진 방향 탭 (175회) */
@@ -177,6 +238,10 @@ export const gradients = {
   lend: ['#F4F8FF', '#E6EEFC'],
   /** 갚을 돈 타일, 보낸 제안 카드 (86회) */
   repay: ['#FFF8F2', '#FDEBDD'],
+  /** 살구 칸 = 지금 바꾸려는 회차 (F7a s1 .apcard) */
+  change: ['#FFF6EE', '#FDEBDD'],
+  /** 고르기 탭 켜진 칸 (F7a .tabs span.on) = 흰 입체 버튼과 같은 값 */
+  segmentOn: ['#FFFFFF', '#F4F4EE'],
   /** 낸 회차 막대 채움 (43회) */
   paid: ['#76805A', '#4E5738'],
   /** 하단 탭 선택 알약 (5회) */
@@ -219,8 +284,10 @@ type TextToken = {
 export const typography = {
   /** 카드 안 큰 질문 (327회) */
   display: { fontFamily: fonts.jua, fontSize: 22, lineHeight: 28.6 },
-  /** 헤더 제목 (342회) */
-  title: { fontFamily: fonts.jua, fontSize: 20 },
+  /** 앱바 제목. 1208 은 Jua 20(342회), 12.15 결은 Jua 21 */
+  title: { fontFamily: fonts.jua, fontSize: 21, letterSpacing: -0.2 },
+  /** 구역 큰 문장 한두 줄 (12.15 결 F4e, F4f Jua 24) */
+  headline: { fontFamily: fonts.jua, fontSize: 24, lineHeight: 31.2, letterSpacing: -0.2 },
   /** 말풍선 본문, 알림창 제목 (457회) */
   bubble: { fontFamily: fonts.jua, fontSize: 21, lineHeight: 27.3 },
   /** 홈 시안 v2 말풍선 */
@@ -231,6 +298,44 @@ export const typography = {
   body: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
   /** 목록 값 (692회) */
   bodyStrong: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 21 },
+  /** 행 타일 제목. 시안 800 은 Noto 700 으로, 줄 높이는 피그마 글 상자 24.9 (12.15 결 F7a s4) */
+  rowTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 25 },
+  /** 행 타일 둘째 줄 (12.15 결) */
+  rowSub: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19.6 },
+  /** 행 타일 오른쪽 알약 「내 차례」 (12.15 결) */
+  rowPill: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
+  /** 입력칸 라벨, 정보 알약 글자 (F7a .msg .k 13.5 Bold) */
+  fieldLabel: { fontFamily: fonts.bold, fontSize: 13.5, lineHeight: 19.5 },
+  /** 여러 줄 입력값. 시안 CSS 는 15 지만 피그마 F7b s2 「덧붙이는 말」을 재면 14 (한 줄에 「…보내 주세요.」가 들어감) */
+  fieldText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
+  /** 글자 수 「28 / 100」 (F7a .msg2 .n) */
+  count: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17 },
+  /** 맥락 띠 둘째 줄, 판 아래 안내, 토스트 둘째 줄 13 Medium (F4a .band) */
+  note: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18.85 },
+  /** 사람 알약 이름 17 Bold (결 규칙 2절) */
+  profileName: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 24 },
+  /** 이름 첫 글자 원 32 (Jua 16) */
+  avatarSm: { fontFamily: fonts.jua, fontSize: 16 },
+  /** 이름 첫 글자 원 36 (Jua 17) */
+  avatarMd: { fontFamily: fonts.jua, fontSize: 17 },
+  /** 이름 첫 글자 원 44 (Jua 20) */
+  avatarLg: { fontFamily: fonts.jua, fontSize: 20 },
+  /** 토스트 첫 줄, 고르기 칩 글자 15 Bold (F7b a6, .chips2) */
+  toastTitle: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21 },
+  /** 흰 타일 안 제목 「거절 이유」 (F7b .rs .h b 15.5, 800 은 700 으로) */
+  cardTitle: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 20 },
+  /** 회차 이름 「2회차」 (F7a 목록 .sr .c b 15.5, 800 은 700 으로) */
+  scheduleName: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 20 },
+  /** 나뉜 회차 이름 「2-1회차」 (.kid .c b 14.5) */
+  scheduleKid: { fontFamily: fonts.bold, fontSize: 14.5, lineHeight: 19 },
+  /** 회차 금액 (.sr .a Black 17) */
+  scheduleAmount: { fontFamily: fonts.black, fontSize: 17, lineHeight: 22 },
+  /** 나뉜 회차 금액 (.kid .a Black 16) */
+  scheduleKidAmount: { fontFamily: fonts.black, fontSize: 16, lineHeight: 21 },
+  /** 배지 「둘로 나눠요」 「거절된 안」 (.bd 12.5, 800 은 700 으로) */
+  badge: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17 },
+  /** 도착 띠 글자 (12.10 F2d 띠) */
+  notice: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   /** 입력값 (343회) */
   value: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 24 },
   /** 입력 라벨, 칩 (1,264회) */
@@ -249,6 +354,12 @@ export const typography = {
   buttonAlert: { fontFamily: fonts.bold, fontSize: 15 },
   /** 흰 버튼, 프로필 이름 (316회) */
   buttonWhite: { fontFamily: fonts.bold, fontSize: 16 },
+  /** 큰 흰 입체 버튼 58 (12.15 결 F4e 「홈에서 기다리기」) */
+  buttonWhiteLg: { fontFamily: fonts.doHyeon, fontSize: 20 },
+  /** 행 타일 오른쪽 「›」 (12.15 결 .chev) */
+  chevron: { fontFamily: fonts.regular, fontSize: 20, lineHeight: 24 },
+  /** 밑줄 글자 버튼 「약속 취소」 (12.15 결) */
+  link: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 24 },
   /** 글자 버튼 (397회) */
   buttonText: { fontFamily: fonts.bold, fontSize: 13 },
   /** 타일 큰 숫자 「30」「3시간」 (104회) */
@@ -299,9 +410,18 @@ export const radius = {
   dialog: 26,
   /** 단계 카드(판), 홈 판 (795회) */
   plate: 28,
+  /** 배지 「둘로 나눠요」 (F7a .bd r9) */
+  badge: 9,
+  /** 고르기 탭 켜진 칸 (F7a .tabs span r13) */
+  segment: 13,
+  /** 진행바 칸 6 높이 (12.15 결) */
+  bar: 3,
   /** 칩, 배지 */
   pill: 999,
 } as const;
+
+/** 형광 밑줄: 글자 아래 52%~92% 만 칠한다(F4a, F7a mark). 웹은 backgroundImage, 앱은 backgroundColor highlight 로 대신 */
+export const highlightMark = 'linear-gradient(180deg, transparent 52%, #FFE07A 52%, #FFE07A 92%, transparent 92%)';
 
 /** 말풍선 모서리 18/18/18/6 (287회) */
 export const bubbleCorners = {
@@ -317,23 +437,63 @@ export const bubbleCorners = {
  * 쓰는 법: `style={{ boxShadow: shadow.tile }}`
  */
 export const shadow = {
-  /** 흰 타일 카드 (1,044회) */
-  tile: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #CDD1B8, 0 8px 14px rgba(78,87,56,0.12)',
+  /** 흰 타일 카드. 12.15 결(F4a, F4e .tile). 1208 은 두께 3 #CDD1B8 */
+  tile: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D7BF, 0 9px 14px rgba(78,87,56,0.13)',
   /** 홈 약속 카드 (19회) */
   tileHome: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #CDD1B8, 0 10px 18px rgba(78,87,56,0.15)',
-  /** 단계 카드(판) (522회) */
-  plate:
-    'inset 0 3px 0 rgba(255,255,255,0.75), inset 0 -4px 0 rgba(78,87,56,0.12), 0 5px 0 #C5CAAE, 0 12px 22px rgba(78,87,56,0.16)',
-  /** 하단 큰 주 버튼 (312회) */
-  cta: 'inset 0 2px 0 rgba(255,255,255,0.25), inset 0 -2px 0 rgba(0,0,0,0.12), 0 6px 0 #353C24, 0 14px 22px rgba(53,60,36,0.35)',
-  /** 알림창 주 버튼 (161회) */
-  ctaSm: 'inset 0 2px 0 rgba(255,255,255,0.25), 0 4px 0 #353C24',
+  /** 판. 12.15 결(F4a, F4e .tray). 1208 은 두께 5 #C5CAAE */
+  plate: 'inset 0 3px 0 rgba(255,255,255,0.8), 0 6px 0 #CDD2B5, 0 14px 22px rgba(78,87,56,0.14)',
+  /** 큰 주 버튼. 12.15 결(F4a, F4e .btn, 피그마 0 5 0 #353C24). 1208 은 두께 6 */
+  cta: 'inset 0 2px 0 rgba(255,255,255,0.25), 0 5px 0 #353C24, 0 10px 16px rgba(53,60,36,0.25)',
+  /** 큰 주 버튼 누르는 동안(두께를 줄여 눌린 모양) */
+  ctaPressed: 'inset 0 2px 0 rgba(255,255,255,0.25), 0 2px 0 #353C24, 0 4px 8px rgba(53,60,36,0.2)',
+  /** 알림창 주 버튼 (12.15 결 .dlg .b1) */
+  ctaSm: 'inset 0 2px 0 rgba(255,255,255,0.22), 0 4px 0 #353C24',
+  /** 알림창 위험 주 버튼(빨강). 12.15 시안에 없어 ctaSm 모양에 dangerDeep 두께 */
+  ctaSmDanger: 'inset 0 2px 0 rgba(255,255,255,0.22), 0 4px 0 #9A2A1A',
   /** 수달 말풍선 (252회) */
   bubble: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #D9DACB, 0 8px 16px rgba(78,87,56,0.16)',
-  /** 원형 뒤로 버튼 (251회) */
-  round: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #C9CDB4',
+  /** 원형 뒤로 버튼 (12.15 결 .back, 퍼짐 더함) */
+  round: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #C9CDB4, 0 6px 10px rgba(78,87,56,0.16)',
   /** 흰 입체 버튼, ± (88 + 77회, 두께 3~4) */
   whiteButton: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #C9CDB4',
+  /** 큰 흰 입체 버튼 58 (12.15 결 F4e .btn.w, 흰 타일과 같은 두께) */
+  whiteButtonLg: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D7BF, 0 9px 14px rgba(78,87,56,0.13)',
+  /** 행 타일 아이콘 칩 (12.15 결 .ic) */
+  iconChip: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #CDD1B8',
+  /** 행 타일 노랑 아이콘 칩 (12.15 결 .row.y .ic) */
+  iconChipWarn: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #E8CF7A',
+  /** 행 타일 오른쪽 체크 원 26 (12.15 결 .ck) */
+  check: '0 2px 0 #3A4229',
+  /** 행 타일 오른쪽 기다림 원 26, 빈 고르기 원 (테두리 2 대신 안쪽 그림자) */
+  ringEmpty: 'inset 0 0 0 2px #C5CAAE',
+  /** 입력칸 테두리 1.5 (F7a .msg .box) / 입력 중 / 오류 */
+  field: 'inset 0 0 0 1.5px #E1E4D3',
+  fieldFocus: 'inset 0 0 0 1.5px #4E5738',
+  fieldError: 'inset 0 0 0 1.5px #C0392B',
+  /** 흰 테두리 알약: 사람 알약, 정보 알약, 고르기 칩 (1.5 #CDD1B8) */
+  pillLine: 'inset 0 0 0 1.5px #CDD1B8',
+  /** 고르기 탭 바닥 (F7a .tabs) */
+  segmentTrack: 'inset 0 2px 4px rgba(78,87,56,0.22)',
+  /** 고르기 탭 켜진 칸 (F7a .tabs span.on) */
+  segmentOn: 'inset 0 1px 0 #FFFFFF, 0 3px 0 #C9CDB4, 0 6px 10px rgba(78,87,56,0.15)',
+  /** 이유 칩 꺼짐 / 켜짐 (F7b .chips2) */
+  choice: 'inset 0 0 0 1.5px #E1E4D3',
+  choiceOn: 'inset 0 2px 0 rgba(255,255,255,0.22), 0 3px 0 #353C24',
+  /** 살구 칸 (F7a .apcard) */
+  change: 'inset 0 2px 0 rgba(255,255,255,0.8), 0 4px 0 #E0B98F, 0 10px 18px rgba(78,87,56,0.14)',
+  /** 새 일정 칸 테두리 (F7a .grp) */
+  newTile: 'inset 0 0 0 1.5px #F2D98A',
+  /** 합계 줄 칸 테두리 (F7a .f2.sumr .in) */
+  okSoft: 'inset 0 0 0 1.5px #B9CC9C',
+  /** 그대로인 회차 칸 테두리 (F7a A1-2) */
+  keep: 'inset 0 0 0 1px #E0E6D6',
+  /** 합계 줄 안 맞음 칸 테두리(12.15 시안에 없어 기한 지남 칸 색) */
+  sumBad: 'inset 0 0 0 1.5px #E8A79B',
+  /** 거절된 안 배지 테두리 (F7c) */
+  rejectBadge: 'inset 0 0 0 1px #E1E3D6',
+  /** 살구 배지 테두리 (F7a .bdg.ap) */
+  changeBadge: 'inset 0 0 0 1px #F3DEC9',
   /** PIN 키 (315회) */
   key: '0 2px 0 #D5D8C4',
   /** 입력칸 (290회) */
@@ -352,8 +512,8 @@ export const shadow = {
   dueRingStep: '0 0 0 1.5px #C99A12',
   /** 하단 탭 v2 판 */
   tabbar: '0 3px 0 rgba(212,217,202,0.85), 0 8px 13px rgba(60,67,44,0.16), inset 0 2px 0 rgba(255,255,255,0.75)',
-  /** 비활성 주 버튼 (24회) */
-  disabled: '0 4px 0 #A9AD9A',
+  /** 꺼진 주 버튼 (12.15 결 F4a `.btn.off`, 1208 은 0 4 0 #A9AD9A) */
+  disabled: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D6C4',
 } as const;
 
 /** 간격. 피그마에 자동 레이아웃이 거의 없어 좌표로 잰 값 */
@@ -381,10 +541,20 @@ export const layout = {
   screen: { width: 390, height: 844 },
   statusBar: 44,
   header: 56,
+  /** 앱바 높이(12.15 결 .ab 52, 원형 뒤로 44 + 제목) */
+  appBar: 52,
+  /** 앱바, 진행바 좌우 여백 (12.15 결 16/16) */
+  appBarX: 16,
   /** 하단 고정 바 = 버튼 58 + 위 14 + 아래 여유 */
   bottomBar: 98,
   /** 긴 화면 좌우 여백 = 판 12 + 판 안 12 (24/24, 1,650회) */
   screenX: 24,
+  /** 맥락 띠 안쪽 좌우 (F4a .band 20) */
+  bandX: 20,
+  /** 토스트 아래 여백(하단 탭 위) */
+  toastBottom: 96,
+  /** 개발 모드에서 토스트를 DEV 버튼(아래 72 + 높이 32) 위로 더 올리는 값 */
+  devButtonLift: 56,
   /** 단계 카드(판) 좌우 여백 (12/12, 528회) */
   plateX: 12,
   /** 홈 시안 v2 좌우 여백 (16/16) */
@@ -395,8 +565,76 @@ export const layout = {
   dialogX: 32,
 } as const;
 
+/** 부품 크기 (12.15 결) */
+export const size = {
+  /** 큰 주 버튼, 흰 입체 버튼 높이 (350x58) */
+  button: 58,
+  /** 알림창 주 버튼 높이 (286x50) */
+  buttonDialog: 50,
+  /** 글자 버튼, 알림창 보조 버튼 누르는 높이(손가락 크기) */
+  touch: 44,
+  /** 원형 뒤로 버튼 */
+  roundButton: 44,
+  /** 뒤로 아이콘 */
+  backIcon: 20,
+  /** 행 타일 아이콘 칩 */
+  iconChip: 44,
+  /** 옛 판 머리줄 번호 배지 */
+  badge: 24,
+  /** 행 타일 아이콘 칩 안 그림 */
+  icon: 24,
+  /** 행 타일 오른쪽 체크 원, 기다림 원 */
+  checkCircle: 26,
+  /** 체크 원 안 체크 */
+  checkIcon: 15,
+  /** 기다림 원 안 점 */
+  waitDot: 3.5,
+  /** 진행바 칸 높이 */
+  progressBar: 6,
+  /** 알림창 카드 폭 */
+  dialog: 326,
+  /** 도착 띠 아래 남은 시간 줄 */
+  noticeProgress: 3,
+  /** 이름 첫 글자 원 */
+  avatarSm: 32,
+  avatarMd: 36,
+  avatarLg: 44,
+  /** 사람 알약 높이 (108x42) */
+  profilePill: 42,
+  /** 한 줄 입력칸 높이 (F7a .fld .in 46) */
+  field: 46,
+  /** 고르기 탭 칸 높이 (F7a .tabs span 40) */
+  segment: 40,
+  /** 이유 칩 높이 (F7b .chips2 46) */
+  choice: 46,
+  /** 정보 알약 높이 (F7a .cnt2 30) */
+  infoPill: 30,
+  /** 행 타일 오른쪽 알약 높이 (F7b .me 28) */
+  rowPill: 28,
+  /** 합계 줄 칸 높이 (F7b .f2.sumr .in 44) */
+  sumBox: 44,
+  /** 합계 줄 라벨 폭 (F7a .f2 .k 58) */
+  sumLabel: 58,
+  /** 합계 줄 체크 (피그마 F7a 합계 줄 svg 16, 선 3/24) */
+  sumCheck: 16,
+  /** 합계 줄 상태 칸 : 금액 칸 폭 비율 (피그마 F7a s3 남은 돈 줄 124 : 110, flex 값으로 쓴다) */
+  sumState: 124,
+  sumAmount: 110,
+  /** 회차 줄기 가로 길이, 굵기, 왼쪽 위치 (F7a .kid) */
+  stemWidth: 12,
+  stemLine: 2,
+  stemX: 24,
+  /** 나뉜 회차 줄 왼쪽 여백 (.kid padding-left 44) */
+  kidX: 44,
+  /** 기본 수달 폭 (오른쪽 큰 문장 옆 88~116, 가운데 끝 화면 120) */
+  otterSide: 104,
+  otterCenter: 120,
+} as const;
+
 /** 테두리 굵기. 피그마는 1.33(=4/3) */
 export const borderWidth = {
   hairline: 1.33,
+  /** 사람 알약, 링크 알약, 테두리 태그 (12.15 결) */
+  pill: 1.5,
   selected: 2,
 } as const;

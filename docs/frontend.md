@@ -9,7 +9,7 @@
 | 런타임 | Expo SDK 58, React Native 0.88, TypeScript(`.tsx`) |
 | 라우팅 | expo-router(파일 하나 = 화면 하나) |
 | 서버 상태 | TanStack Query. 목업에서 실제 API로 바꿔도 화면 코드는 그대로다 |
-| 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)만 있다. 로그인 토큰 `session`은 아직 없다(탁유진) |
+| 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)와 토스트(`src/ui/toast.ts`)가 있다. 로그인 토큰 `session`은 아직 없다(탁유진) |
 | 실행 | 화면 개발은 웹(`expo start --web`). 카카오만 개발 빌드(`expo-dev-client`)에서 확인한다. 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
 | 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사와 Expo 웹 빌드(`npm run build:web`)를 돌린다 |
 | 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
@@ -54,7 +54,7 @@ src/
   lib/kakao.ts                카카오 SDK 호출 (구현 예정, 아직 없음)
   lib/session.ts              로그인 토큰 저장(expo-secure-store, 구현 예정, 아직 없음)
   store/devState.ts           예외 상태 스위치
-  dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx)
+  dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx), 부품 갤러리(UiGallery.tsx, 주소 app/dev/ui.tsx)
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
 ```
 
@@ -70,23 +70,43 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 
 ## 공통 부품
 
+12.15 1차 묶음(4.1.2, #16). 이후 화면(F2~F7) 작업에서 계속 바뀔 수 있음. 바뀌면 이 표와 갤러리(`/dev/ui`, `src/dev/UiGallery.tsx`)를 같이 고친다.
+
 | 부품 | 모양(props) | 쓰는 곳 |
 | --- | --- | --- |
-| `Button`, `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle`, `Money`, `Empty` | 프로토타입 FlowKit 그대로 | 전부 |
-| `Page` | `{title, onBack?, children, footer?}` 하단 고정 버튼은 `footer` | 전부 |
-| `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', primary:{label,onPress,danger?}, secondary?:{label,onPress}, tertiary?:{label,onPress}, onClose}`. 확인은 `confirm`, 예외는 `warn`. 버튼 3개는 F1g a1(`tertiary`, 또는 `actions[]`) | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
-| `toast(msg, {undo?})` | 2초. 되돌리기가 있으면 `undo`(또는 `UndoSnackbar` 부품) | 전부. 되돌리기는 F5c s4 「지우기」 |
-| `PinPad` | `{onComplete(pin), tries?:{used, max:5}, onForgot?(), summary?}` 6자리가 다 들어가면 바로 `onComplete`(「6자리가 다 들어가면 바로 넘어가요」). 「입력」 버튼 없음. 숫자판은 열 때마다 재배열, 지우기 있음. 「틀린 횟수 0/5」, 「PIN을 잊었어요」 → F1j | F1d, F1i(PIN 알림창 그 자체), F1j, F10g, F4f, F6 |
-| `AccountChip` | `{owner:'me'\|'peer', peerName?, showMasked?}` → 「내 주계좌」, 「내 주계좌 모의은행 110-***-482910」, 「하린님 주계좌」. 계좌번호는 내 계좌만 가려서 보여 준다 | F1c, F1d s3, F1i, F5a, F5c, F8b, F10a. F10b는 계좌 카드(따로) |
-| `InstallmentBar` | `{installments: Installment[], emphasis:'paid'\|'remaining'}` 상태는 이번 차례, 기한 지남, 예정. 강조 방향은 F5b ✎(최다인, 「다 받은 칸만 진하게 + 체크·다 받음」)와 F5a 12.07(「다 받은 회차는 흐리게」)이 달라 팀 확인 | F5a, F5b, F5c, 7번 |
-| `Otter` | `{mood:'peek'\|'hand'\|'sad'}` | 전부 |
-| `SignDocument` | `{doc, mode:'contract'\|'replace', requiredChecks?, replaces?, changes?, signers, onSign, onRenegotiate?}`. 계약 서명(`contract`) = 요약 → 「원문 보고 서명하기」 → 원문 + 필수 체크 2개(「차용증 원문(제1~6조)을 모두 읽고 이해했어요」, 「위 내용에 동의하고 전자서명으로 기명날인을 갈음해요」) + 손글씨 서명칸 「여기에 손으로 이름을 써 주세요」 → 포트원 인증(실패 「본인 확인이 안 됐어요」). 「합의를 풀고 다시 협상해요」는 `onRenegotiate`. 새 차용증(`replace`, 7번) = 요약 카드 + 「원문 보고 서명하기」 한 단계, 대체하는 차용증 · 지금까지 거래 · 바뀌는 내용 전/후 · 서명 상태 | F4c, F4h, 7번 새 차용증, 7k s3 |
-| `InstallmentEditor` | `{value: Installment[], total, onChange, locked?, editDates?, suggested?, maxCount?}`. F3a·F3b = 회차 수 −/+(최대 12), 갚을 기한, 「균등으로 되돌리기」(토스트 「10만원씩 똑같이 나눴어요」), 합계가 안 맞으면 알림창 a1(F3b는 a7). 7o = 균등·회차 수 없음, 그대로인 회차 잠금(`locked`), −/+, 「바꿈」, 「AI 추천, 원래 10만원」(`suggested`), a1 합계 / a2 날짜 순서 | F3a, F3b, 7o |
-| `ChangeQuota` | `{used, by?, preview?:'send'\|'withdraw', contracts?}`. 피그마 표시: 「변경 요청 남은 횟수 \| 3번 (약속마다 3번까지)」, 「2번 (3번 중 1번 씀)」, 「2번 (도윤님 요청으로 1번 씀)」, 「보내면 변경 요청 1번을 써요. 남은 횟수 2번」, 「더 바꿀 수 없어요」, 7j는 약속별(`contracts`). 나누기 한도는 「남은 나누기 N번(두 사람 공용, 다 쓰면 미루기만)」. 나누기 한도(split) 전달은 다음 타입 PR(시트 v0.18 F-CTR-27: 변경 3번 + 변경 하나 안에서 요청 3번, 수락 때만 변경 1번) | F5c, F6a, 7번, F5d. F5a s1에는 이 줄이 없다 |
+| `Button` | `{label, onPress, kind?:'primary'\|'white'\|'text', danger?, disabled?, busy?, icon?, accessibilityHint?}`. 기본 `primary`(큰 주 버튼 58). `white` = 흰 입체 버튼, `text` = 밑줄 글자 버튼. `danger`는 `white`, `text` 글자를 빨강으로(「약속 취소」, 「연결 끊기」). `busy`면 도는 표시를 보이고 잠근다(아래 「화면 규칙」). 화면 좌우 여백 20(`layout.bottomButtonX`)은 쓰는 화면이 준다 | 전부 |
+| `Page` | `{title, onBack?, progress?, children, footer?, scroll?}`. 앱바 = `RoundBackButton` + 제목(하려는 일 짧게). `progress`에 `StepProgress`. 12.15 결은 주 버튼을 판 바로 아래 흐름(`children`)에 두고, `footer`(아래 고정)는 꼭 필요한 화면만. `onBack`이 없으면 돌아갈 화면이 있을 때만 뒤로 버튼을 보인다. 키보드가 뜨면 본문과 `footer`를 키보드 위로 올리고, 스크롤을 끌면 키보드가 내려간다 | 탭 아닌 모든 화면 |
+| `StepProgress` | `{steps: string[], current: number}`. 라벨은 흐름마다 넘긴다(번호는 부품이 붙임). `current`는 0부터, 칸 수 이상이면 모두 끝. 예: `['연결','협상','서명','송금']`, F7a `['고치기','확인','답 기다림','새 차용증']` | 연결부터 송금까지, 7번 |
+| `StepCard`(판) | `{children, label?, title?, checked?, header?:{index, total, title, done?}}`. 구역 하나 = 판 하나, 안에 흰 타일 1~3개. 12.15 결은 머리줄이 없다. `label` = 판 머리 글(14 Bold), `title` = 판 제목(Jua 22) + `checked`면 체크 원. `header`는 옛 머리줄(배지, 구역 이름, 「n / N」)이고 F2a~F2d 12.10 틀에만 쓴다 | 흐름 화면 전부 |
+| `Card`(흰 타일) | `{children, divided?, padded?}`. `divided`면 안의 줄 사이에 1px 선 | 전부 |
+| `Row`(행 타일 안 줄) | `{title, sub?, icon?, tone?:'default'\|'warn', right?:'check'\|'wait'\|'chevron'\|'x'\|ReactNode, onPress?}`. `Card` 안에 넣는다. `check` 끝남, `wait` 기다림(점 3개), `chevron` 「›」 이동, `x` 멈춤. 큰 값은 `right`에 직접, 「내 차례」 알약은 `right={<RowPill label="내 차례" />}` | 서명 상태, 앱이 확인한 것, 남은 시간 등 |
+| `NoticeBar`(도착 띠) | `{text, onPress, actionLabel?, icon?, progress?}`. 어두운 띠 + 「바로 보기 ›」(기본). 띠 전체를 누른다. `progress`(0~1)는 아래 노랑 줄 | 아래 「화면 사이 이동」의 「바로 보기」 띠(F2a, F3, F4h) |
+| `Field`(입력칸) | `{label?, value, onChangeText, placeholder?, multiline?, maxLength?, showCount?, error?, help?, disabled?, inputProps?}`. 면 #F6F7EF + 1.5 테두리, 입력 중 올리브 테두리(웹 브라우저 포커스 테두리는 없앰), 오류 빨강과 아래 글. 여러 줄은 한 줄 높이에서 시작해 글이 늘면 칸도 늘어난다. `showCount`면 「28 / 100」. 글자 수와 자르기는 코드 포인트 단위(`fieldCount.ts`, TextInput `maxLength`는 쓰지 않음) | F1, F2b 아이디, F2c, F7a, F7b 보낼 말 |
+| `Avatar` | `{name, size?:'sm'\|'md'\|'lg'}`. 이름 첫 글자 원 32, 36, 44. 사진은 쓰지 않는다 | 사람 알약, 맥락 띠, 서명 줄 |
+| `ProfilePill`(사람 알약) | `{name, after?, right?}`. 흰 알약 42 + 이름 원 32 + 이름 17 Bold, 옆에 Jua 21 문장(`after`, 「님에게 먼저 제안해요」), 오른쪽 끝(`right`, 정보 알약 등) | 입력 화면 맥락(F3a, F4c, F4e, F7a, F7b) |
+| `ContextBand`(맥락 띠) | `{name, line?, tag?}`. 화면 폭 전체 띠 + 이름 원 44 + 이름 + 한 줄 + 오른쪽 테두리 태그. 판 밖 위에 한 번 | 판단 화면 맥락(F4a, F4f, F4h) |
+| `InfoPill`(정보 알약) | `{text, strong?}`. 흰 테두리 알약 30, `strong` 낱말만 굵은 숫자. 예: `text="변경 3번 남음" strong="3번"` | F7a, F7b(아래 `ChangeQuota` 짧은 표시) |
+| `Segmented`(고르기 탭) | `{options:{value,label}[], value, onChange, accessibilityLabel?}`. 바닥 #ECEBE3 + 켜진 칸 흰 입체. 읽기 도구는 radiogroup / radio(Choice 와 같음) | F2a s1 「나는 빌려줘요 / 나는 빌려요」, F7a 「회차 나누기 / 날짜 미루기」 |
+| `Choice`(고르기 칩) | `{options:{value,label,disabled?}[], selected: T[], onChange, multiple?, required?, columns?:1\|2, title?, hint?}`. 흰 타일(`Card padded`) 안에 넣는다. `title`, `hint`를 주면 같은 타일 안 칩 위에 머리(「거절 이유」 / 「고르지 않아도 돼요」). 2열 칩 46, 고른 칩은 주 버튼 그라데 + 흰 체크. 기본은 하나만, 다시 누르면 비움 | F7b s2 거절 이유 |
+| `CountdownRow`(남은 시간 행) | `{deadline, note?, tone?:'default'\|'warn', clock?, expiredTitle?, now?}`. 행 타일 + 시계 칩. 「23시간 55분 남았어요 / 2월 11일 20:14까지 {note}」, `clock`이면 「2:59 남았어요」. 기한은 서버 값을 글로만 바꾼다(`src/domain/remaining.ts`, 한국 시간). 기한이 비었거나 날짜가 아니면 「남은 시간을 알 수 없어요」(화면이 멈추지 않음). `now`는 갤러리처럼 시각을 고정할 때만. 둘째 줄은 낱말 중간에서 끊지 않는다(웹, iOS. 안드로이드는 화면에서 줄을 나눈다, `src/ui/textWrap.ts`). F7은 노랑을 새 일정에 써서 기본 칩, F4f 송금 기한은 `warn` | F4f, F4i, F7a s3, F7b s1, F2a QR |
+| `Highlight`(형광 밑줄) | `<Text>` 안에 `<Highlight>자동으로 취소</Highlight>`. 경고 상자 대신 봐야 할 낱말에만. 웹은 글자 아래만, 앱은 글자 상자 전체를 칠한다 | F4a s3, F4f, F4h |
+| `InstallmentList`(회차 목록 칸) | `{items: ScheduleItem[]}`. 회차마다 흰 칸 하나. 항목 = `{key, name, date, amount, paid?, tone?:'default'\|'change'\|'keep', badge?:{label, tone:'split'\|'rejected'\|'change'}, strike?, children?, childTone?:'new'\|'rejected'}`. 나뉜 회차는 칸 안 노랑 줄기와 「둘로 나눠요」 배지, 낸 회차는 금액 자리에 꼬리표 없는 회색 글자(「냈어요」, 받은 쪽 「받았어요」), 지운 금액 줄 긋기, 살구 칸 = 바꾸려는 회차. 거절된 안(`childTone: 'rejected'`, F7c)은 흰 칸 그대로, 맨 위 회차 이름 살구 글자, 회색 줄기, 나뉜 회차 금액 줄 긋기. 읽기 도구는 「지운 금액」, 「거절된 안」을 붙여 읽는다. API 회차를 칸으로 묶는 건 `src/domain/installmentGroups.ts`의 `groupInstallments` | F3a, F4c s1, F4j, F7a, F7b, F7c, F7d |
+| `SumRow`(합계 줄) | `{label, amount, ok, okText?, badText?}`. 「남은 돈 / ✓ 그대로예요 / 20만 원」 형식, 체크는 원 없는 체크(시안 svg 16, 선 3). 상태 칸 : 금액 칸 = 124 : 110(피그마 F7a s3, `size.sumState`, `size.sumAmount`). 안 맞으면 빨강 칸, 글(「1만 원 모자라요」, 「1만 원 넘어요」)은 잘리지 않게 상태 칸이 글 폭만큼 넓어진다. 맞는지는 서버 값이나 `isBalanced`, `balanceGap`(`src/domain/schedule.ts`) | F7a, F7b, F3a 합계 |
+| `Badge` | 아직 없음. 회차 배지는 `InstallmentList`, 테두리 태그는 `ContextBand` 안에 있다. 따로 쓸 곳이 생기면 그때 만든다 | |
+| `Note`, `Toggle`, `Money`, `Empty` | 아직 없음. 4.1.2 범위 밖(#16)이라 쓰는 화면 작업 때 만들고 props를 이 표에 적는다 | 전부 |
+| `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', tag?: string \| null, primary:{label,onPress,danger?,busy?}, secondary?:{label,onPress}, tertiary?:{label,onPress}, onClose}`. 머리 글은 `tone`이 정한다: `confirm` 「확인」(기본), `warn` 「예외」, `done`은 머리 글 없음. `tag`를 주면 그 글을 먼저 쓴다(F2 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」), `null`이면 머리 글 없음. 캐릭터 없음. 버튼 3개는 F1g a1(`tertiary`). 덮개를 누르거나 안드로이드 뒤로, 웹 Esc면 `onClose`. `primary.busy` 동안은 닫히지 않고 보조 버튼도 잠긴다. 열려 있는 동안 토스트는 알림창 위에 뜬다. 큰 글자나 작은 화면에서는 카드가 화면 안에 머물고 머리, 본문, 버튼이 함께 스크롤된다. 읽기 도구 범위는 덮개와 토스트까지(iOS accessibilityViewIsModal) | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
+| `toast(msg, {sub?, action?, undo?})` | 어두운 띠 두 줄(F7b a6). 2초, 누를 것(`action` 「PDF 보기」, `undo` 「되돌리기」)이 있으면 4초. 한 번에 하나. 그리는 곳은 `app/_layout.tsx`의 `ToastHost`. 알림창(RN Modal)이 열려 있으면 Modal 이 앱을 덮어서, `Sheet`가 Modal 안에 둔 `ToastHost`가 대신 그린다(알림창 위에 보임). iOS 는 읽기 도구에 읽어 준다 | 전부. 되돌리기는 F5c s4 「지우기」, F7b a6, F7d PDF 준비 |
+| `PinPad` | 아직 없음(4.1.2 범위 밖). `{onComplete(pin), tries?:{used, max:5}, onForgot?(), summary?}` 6자리가 다 들어가면 바로 `onComplete`(「6자리가 다 들어가면 바로 넘어가요」). 「입력」 버튼 없음. 숫자판은 열 때마다 재배열, 지우기 있음. 「틀린 횟수 0/5」, 「PIN을 잊었어요」 → F1j | F1d, F1i(PIN 알림창 그 자체), F1j, F10g, F4f, F6 |
+| `AccountChip` | 아직 없음(4.1.2 범위 밖). `{owner:'me'\|'peer', peerName?, showMasked?}` → 「내 주계좌」, 「내 주계좌 모의은행 110-***-482910」, 「하린님 주계좌」. 계좌번호는 내 계좌만 가려서 보여 준다 | F1c, F1d s3, F1i, F5a, F5c, F8b, F10a. F10b는 계좌 카드(따로) |
+| `InstallmentBar` | 아직 없음(4.1.2 범위 밖, 홈 회차 막대). `{installments: Installment[], emphasis:'paid'\|'remaining'}` 상태는 이번 차례, 기한 지남, 예정. 강조 방향은 F5b ✎(최다인, 「다 받은 칸만 진하게 + 체크, 다 받음」)와 F5a 12.07(「다 받은 회차는 흐리게」)이 달라 팀 확인 | F5a, F5b, F5c, 7번 |
+| `Otter`(수달 자리) | `{pose: OtterPose, place?:'side'\|'center', width?}`. 말풍선 없음. `side` = 큰 문장 오른쪽, 판 윗선에 걸쳐 판 앞(감싼 줄에 `zIndex`), `center` = 끝 화면 가운데. `pose`는 33개(그림 파일 30장, 옛 이름 `peekHome`, `sad`, `pinky`는 `peek`, `comfort`, `pinkyFull` 파일을 함께 씀) 중 하나: `peek`, `peekHome`, `peekSweat`, `comfort`, `sad`, `pinkyFull`, `pinky`, `handshake`, `handshakeFlat`, `paper`, `paperMagnifier`, `phone`, `document`, `glassesRead`, `handsUp`, `wave`, `wallet`, `magnifier`, `card`, `chin`, `scratchSweat`, `coin`, `bell`, `bellHalf`, `calendar`, `dash`, `kakao`, `profile`, `laptopId`, `laptopPassword`, `bankbook`, `pin`, `findId`(그림과 쓰인 흐름은 `src/ui/README.md`). `bankbook`, `pin`, `findId`(위, 아래, 오른쪽)와 `pinkyFull`, `pinky`(아래)는 원본 그림이 잘려 있어(`CROPPED_POSES`) 판 뒤에 걸치는 자리에만 쓴다 | 입력 화면(큰 문장 옆), 끝 화면 |
+| `SignDocument` | 아직 없음(4.1.2 범위 밖: 손글씨 서명칸과 차용증 문서 API-DOC 연동이 필요해 F4c 화면 작업 때). `{doc, mode:'contract'\|'replace', requiredChecks?, replaces?, changes?, signers, onSign, onRenegotiate?}`. 계약 서명(`contract`) = 요약 → 「원문 보고 서명하기」 → 원문 + 필수 체크 2개(「차용증 원문(제1~6조)을 모두 읽고 이해했어요」, 「위 내용에 동의하고 전자서명으로 기명날인을 갈음해요」) + 손글씨 서명칸 「여기에 손으로 이름을 써 주세요」 → 포트원 인증(실패 「본인 확인이 안 됐어요」). 「합의를 풀고 다시 협상해요」는 `onRenegotiate`. 새 차용증(`replace`, 7번) = 요약 카드 + 「원문 보고 서명하기」 한 단계, 대체하는 차용증, 지금까지 거래, 바뀌는 내용 전/후, 서명 상태 | F4c, F4h, 7번 새 차용증, 7k s3 |
+| `InstallmentEditor` | 아직 없음(4.1.2 범위 밖: F3a 12.10 틀, 7o 는 12.15 결 전). 회차 칸 모양은 `InstallmentList`, 합계는 `SumRow`를 쓴다. `{value: Installment[], total, onChange, locked?, editDates?, suggested?, maxCount?}`. F3a, F3b = 회차 수 −/+(최대 12), 갚을 기한, 「균등으로 되돌리기」(토스트 「10만원씩 똑같이 나눴어요」), 합계가 안 맞으면 알림창 a1(F3b는 a7). 7o = 균등, 회차 수 없음, 그대로인 회차 잠금(`locked`), −/+, 「바꿈」, 「AI 추천, 원래 10만원」(`suggested`), a1 합계 / a2 날짜 순서 | F3a, F3b, 7o |
+| `ChangeQuota` | 짧은 표시 「변경 3번 남음」은 `InfoPill`로 그린다(12.15 F7a, F7b). 아래 긴 표시와 미리보기는 아직 없음(4.1.2 범위 밖). `{used, by?, preview?:'send'\|'withdraw', contracts?}`. 피그마 표시: 「변경 요청 남은 횟수 \| 3번 (약속마다 3번까지)」, 「2번 (3번 중 1번 씀)」, 「2번 (도윤님 요청으로 1번 씀)」, 「보내면 변경 요청 1번을 써요. 남은 횟수 2번」, 「더 바꿀 수 없어요」, 7j는 약속별(`contracts`). 나누기 한도는 「남은 나누기 N번(두 사람 공용, 다 쓰면 미루기만)」. 나누기 한도(split) 전달은 다음 타입 PR(시트 v0.18 F-CTR-27: 변경 3번 + 변경 하나 안에서 요청 3번, 수락 때만 변경 1번) | F5c, F6a, 7번, F5d. F5a s1에는 이 줄이 없다 |
 
 - 영수증 화면(`contract/[id]/receipt/[no]`)을 만들 때 이자·지연손해금 줄은 잠김(disabled) 상태로 넣는다. 흐린 색, 값 계산·입력 없음(12.09 프론트 합의, 송금 · 갚기 연동 #19).
 
-부품의 크기·둥글기·그림자·상태별 색은 [디자인 토큰](design-tokens.md) 「부품 실측」 표를 따른다.
+부품의 크기, 둥글기, 그림자, 상태별 색은 [디자인 토큰](design-tokens.md) 「부품 실측」 표를 따른다. 개발 모드에서 `/dev/ui`(웹 `http://localhost:8081/dev/ui`)를 열면 만든 부품을 상태별로 한 화면에서 본다(`src/dev/UiGallery.tsx`, 배포 빌드에서는 홈으로 감).
 
 화면 문구는 공유 시안 v2 데이터 문구를 그대로 쓴다. 피그마 1208은 12.09에 탁유진이 계좌 용어를 「주계좌」로 모두 바꿨다. 공유 시안 v2 데이터 문구에 남은 「대표계좌」만 「주계좌」로 바꿔 쓴다(12.09 팀 확정). 카카오 a1도 아래 카카오 절을 따른다.
 

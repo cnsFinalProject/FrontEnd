@@ -1,14 +1,62 @@
 # src/ui
 
+12.15 1차 묶음(4.1.2, #16). 이후 화면(F2~F7) 작업에서 계속 바뀔 수 있음. 바뀌면 이 표와 갤러리(`/dev/ui`, `src/dev/UiGallery.tsx`)를 같이 고친다.
+
 **주인: 진성민**(12.15 조정, `theme.ts`와 `sign/` 포함). 코드는 다른 멤버가 쓰고 주인이 검토한다([docs/structure.md](../../docs/structure.md) 4-0절).
 
-공통 부품의 이름과 props 는 [docs/frontend.md](../../docs/frontend.md) 「공통 부품」 표를 따른다. 파일 이름과 부품 목록은 [docs/structure.md](../../docs/structure.md) 8절에 있다. 지금 이 폴더에는 `theme.ts`, `theme.test.ts`, 이 README만 있다.
+공통 부품의 이름과 props 는 [docs/frontend.md](../../docs/frontend.md) 「공통 부품」 표를 따른다. 파일 이름과 부품 목록은 [docs/structure.md](../../docs/structure.md) 8절에 있다. 지금 있는 부품(4.1.2, #16):
+
+- 틀과 버튼: `Page`(키보드 처리), `RoundBackButton`, `StepProgress`(칸 상태 계산 `stepStates.ts`), `Button`, `Sheet`(알림창), `toast`와 `ToastHost`(시간 `toastTiming.ts`), `NoticeBar`(도착 띠)
+- 판과 타일: `StepCard`(판), `Card`(흰 타일), `Row`(행 타일 안 줄, 오른쪽 알약 `RowPill`), `CountdownRow`(남은 시간 행, `useNow.ts`, 글은 `src/domain/remaining.ts`)
+- 입력과 사람: `Field`(글자 수 `fieldCount.ts`), `Segmented`(고르기 탭), `Choice`(고르기 칩, `choiceState.ts`), `Avatar`, `ProfilePill`(사람 알약), `ContextBand`(맥락 띠), `InfoPill`(정보 알약)
+- 회차: `InstallmentList`(회차 목록 칸, 묶기는 `src/domain/installmentGroups.ts`), `SumRow`(합계 줄, `src/domain/schedule.ts` 의 `balanceGap`)
+- 글과 그림: `Highlight`(형광 밑줄), `Otter`(수달 자리), 작은 표시 `Marks.tsx`(체크, 엑스, 시계), 한국어 줄바꿈 `textWrap.ts`(낱말 중간에서 끊지 않기)
+
+개발 모드에서 `/dev/ui`로 모두 본다.
+
+`Otter` 그림은 `assets/otter` 30장이다(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판). 포즈는 33개로, 옛 이름 `peekHome`, `sad`, `pinky` 는 파일이 따로 없고 `peek`, `comfort`, `pinkyFull` 의 파일을 함께 쓴다. 포즈 이름은 파일 이름(`otter-` 뒤)을 낱말마다 대문자로 이은 것이다. 예외는 `handshake`(`otter-handshake-duo`), `handshakeFlat`(`otter-handshake-duo-flat`)과 옛 이름 셋. 원본이 잘린 포즈(`bankbook`, `pin`, `findId`, `pinkyFull`, `pinky`)는 `CROPPED_POSES`로, 판 뒤에 걸치는 자리(side)에만 쓴다. 개발 모드 `/dev/ui` 「Otter」 구역에서 모두 본다.
+
+| 포즈 | 파일 | 그림 | 쓰인 흐름 | 메모 |
+| --- | --- | --- | --- | --- |
+| `peek` | `otter-peek` | 판 위로 고개 내밈, 체크 배지(기본) | 7번, F1~F10 대부분(노드 715개) | 12.15 600x581 판으로 바꿈(흰 테두리 정리) |
+| `peekHome` | `otter-peek`(파일 따로 없음) | peek 와 같은 그림 | 홈 시안 v2 | 옛 이름. 12.09 `otter-peek-home` 은 바이트까지 같아 지움 |
+| `peekSweat` | `otter-peek-sweat` | 판 위로 고개, 땀 흘리는 아쉬운 얼굴 | 7b, F1, F10 |  |
+| `comfort` | `otter-comfort` | 걱정스런 얼굴로 두 손 모음(토닥), 전신 | 7c, F3c, F3d, F4b, F4m, F8, F10f | @3x 업스케일 |
+| `sad` | `otter-comfort`(파일 따로 없음) | comfort 와 같은 그림 | 7c | 옛 이름. 12.09 `otter-sad` 은 아래가 잘리고 조각이 붙어 지움 |
+| `pinkyFull` | `otter-pinky-full` | 새끼손가락 약속, 전신 | 7d, F2a, F4c, F4e, F4h | @3x 업스케일. 원본 잘림(아래가 캔버스 끝에서 평평하게) |
+| `pinky` | `otter-pinky-full`(파일 따로 없음) | pinkyFull 과 같은 그림 | 7d | 옛 이름. 12.09 `otter-pinky` 는 아래가 잘리고 조각이 붙어 지움. 원본 잘림(pinkyFull 과 같음) |
+| `handshake` | `otter-handshake-duo` | 악수하는 두 수달, 그림자 포함 | F1a | 12.09 내보냄, 그대로. 이름 규칙 예외(파일은 -duo) |
+| `handshakeFlat` | `otter-handshake-duo-flat` | 악수하는 두 수달, 그림자 없음 | F1a | @3x 업스케일. 이름 규칙 예외(파일은 -duo-flat) |
+| `paper` | `otter-paper` | 종이와 연필 | 7a s1 s2, 7b s2 |  |
+| `paperMagnifier` | `otter-paper-magnifier` | 종이와 돋보기(입금 확인) | F6c |  |
+| `phone` | `otter-phone` | 휴대폰 들기, 전신 | 7a s3, 7b s1, F2, F3, F4e, F4f |  |
+| `document` | `otter-document` | 서명된 서류와 통장 | 7d, F10b, F1c, F4h |  |
+| `glassesRead` | `otter-glasses-read` | 안경 쓰고 서류 읽기 | 바로바로 ⑧ |  |
+| `handsUp` | `otter-hands-up` | 만세(기쁨) | F1, F4f, F6b, F9c |  |
+| `wave` | `otter-wave` | 손 흔들기(인사) | F1b, F2c | @3x 업스케일 |
+| `wallet` | `otter-wallet` | 지갑 | F1c, F4j | @3x 업스케일 |
+| `magnifier` | `otter-magnifier` | 돋보기 들고 반짝 | F1h, F2b, F4k | @3x 업스케일 |
+| `card` | `otter-card` | 카드와 엄지척 | F3a, F3b, F6a | @3x 업스케일 |
+| `chin` | `otter-chin` | 턱 괴고 생각 | F3a, F3b, F5d | @2x, @3x 업스케일 |
+| `scratchSweat` | `otter-scratch-sweat` | 머리 긁적이며 땀(곤란), 허리 위 | F5d | @2x, @3x 업스케일 |
+| `coin` | `otter-coin` | 금색 동전 | 바로바로 ⑥ |  |
+| `bell` | `otter-bell` | 종 울리는 수달, 전신 | (시안 참고) | @3x 업스케일 |
+| `bellHalf` | `otter-bell-half` | 종과 수달 상반신(알림함) | F9a, F9b | @2x, @3x 업스케일 |
+| `calendar` | `otter-calendar` | 달력 28일 → 9일 | 7j |  |
+| `dash` | `otter-dash` | 엎드려 나는 전신, 가로로 긴 그림 | F4c, F4h |  |
+| `kakao` | `otter-kakao` | 카카오톡 폰 들고 윙크 | F10c |  |
+| `profile` | `otter-profile` | 프로필 배지와 연필 | F10a |  |
+| `laptopId` | `otter-laptop-id` | 노트북 + 아이디 말풍선(책상 포함) | F1h |  |
+| `laptopPassword` | `otter-laptop-password` | 노트북 + 비밀번호 말풍선 | F10d, F10g, F1h, F1i |  |
+| `bankbook` | `otter-bankbook` | 파란 통장과 돈다발 | F1c | 원본 잘림(위, 아래, 오른쪽) |
+| `pin` | `otter-pin` | 자물쇠 PIN 폰과 돈다발 | F1d | 원본 잘림(위, 아래, 오른쪽) |
+| `findId` | `otter-find-id` | 돋보기 화면 폰과 돈다발(아이디 찾기) | F1h | 원본 잘림(위, 아래, 오른쪽) |
 
 - `src/ui/sign/`(`SignDocument`, `InstallmentEditor`, `ChangeQuota`)도 같은 표를 따른다(아직 없음).
 
 ## 토큰 (`theme.ts`)
 
-피그마 「1208 프론트」에서 잰 값이다(12.09 진성민). 값마다 근거(횟수, 노드 id)는 [docs/design-tokens.md](../../docs/design-tokens.md)에 있다. 이후 이름과 단계 조정은 진성민이 한다.
+피그마 「1208 프론트」에서 잰 값이다(12.09 진성민). 판, 타일, 주 버튼, 꺼진 버튼, 앱바 제목은 12.15 결 값으로 바꿨다(4.1.2, #16). 값마다 근거(횟수, 노드 id)는 [docs/design-tokens.md](../../docs/design-tokens.md)에 있다. 이후 이름과 단계 조정은 진성민이 한다.
 
 | 묶음 | 쓰는 법 |
 | --- | --- |
@@ -23,3 +71,4 @@
 - 화면 코드에 `#` 색값과 숫자 글자 크기를 직접 쓰지 않는다. 없는 값이 필요하면 토큰을 먼저 더하고 docs/design-tokens.md 에 근거를 적는다.
 - 그림은 `assets/` 에서 가져온다. PNG 는 `require('../../assets/otter/otter-peek.png')`(파일은 `@2x`·`@3x` 만 있어도 된다), SVG 는 `import Bell from '../../assets/icons/bell.svg'` 로 컴포넌트가 된다.
 - `theme.test.ts` 가 색 형식, 글꼴 로드, 그림자 문자열 형식을 검사한다.
+- `styleRules.test.ts` 가 이 폴더의 `.tsx`, `.styles.ts` 에 `#` 색값, rgb 색, 색 자리의 CSS 색 이름(`'red'`, `"white"` 등), 숫자 `fontSize`(스타일 `fontSize: 14` 와 JSX `fontSize={14}`)가 없는지 검사한다(주석은 뺌, 여러 줄에 걸친 속성도 잡음).

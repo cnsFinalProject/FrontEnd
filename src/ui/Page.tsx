@@ -1,0 +1,79 @@
+// 화면 틀: 앱바(원형 뒤로 + Jua 21 제목) + 진행바 자리 + 스크롤 본문 + 아래 고정 영역(선택), 주인 진성민
+// 12.15 결: 주 버튼은 판 바로 아래 흐름에 둔다(children 안). footer 는 아래 고정이 꼭 필요한 화면만.
+// onBack 을 안 주면 돌아갈 화면이 있을 때만 router.back(), 없으면 뒤로 버튼을 숨긴다.
+// 키보드: KeyboardAvoidingView 로 본문과 아래 고정 영역을 키보드 위로 올린다. Expo 58 안드로이드는 화면 끝까지 그리기(edge-to-edge)라
+// 창이 줄지 않아 iOS 와 같이 padding 으로 올린다(실기기 확인 전). 웹은 브라우저에 맡긴다.
+// 스크롤을 끌면 키보드가 내려가고, 키보드가 떠 있어도 버튼은 한 번에 눌린다(keyboardShouldPersistTaps).
+
+import { useRouter } from 'expo-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { styles } from './Page.styles';
+import { RoundBackButton } from './RoundBackButton';
+import { spacing } from './theme';
+
+type Props = {
+  /** 하려는 일 짧게(괄호, 역할 표기 없이). 예: 「서명 전 안전 확인」 */
+  title: string;
+  onBack?: () => void;
+  /** 앱바 아래 진행바. 보통 <StepProgress /> */
+  progress?: ReactNode;
+  children: ReactNode;
+  /** 아래 고정 영역(선택) */
+  footer?: ReactNode;
+  /** false 면 스크롤 없이 그린다(본문이 스스로 스크롤할 때) */
+  scroll?: boolean;
+};
+
+/** 키보드가 떠 있는지. iOS 는 뜨기 시작할 때(will), 안드로이드는 뜬 뒤(did) 알려 준다 */
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setShown(true));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setShown(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return shown;
+}
+
+export function Page({ title, onBack, progress, children, footer, scroll = true }: Props) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  // 키보드가 떠 있으면 아래 안전 영역(홈 막대)은 키보드 뒤라 footer 아래 여백에서 뺀다
+  const keyboardShown = useKeyboardShown();
+  const bottomInset = keyboardShown ? 0 : insets.bottom;
+  const back = onBack ?? (router.canGoBack() ? () => router.back() : undefined);
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <View style={styles.appBar}>
+        {back ? <RoundBackButton onPress={back} /> : null}
+        <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+          {title}
+        </Text>
+      </View>
+      {progress ? <View style={styles.progress}>{progress}</View> : null}
+      <KeyboardAvoidingView style={styles.scroll} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+        {scroll ? (
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={[styles.content, !footer && { paddingBottom: spacing.gutter + insets.bottom }]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          >
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={[styles.scroll, !footer && { paddingBottom: insets.bottom }]}>{children}</View>
+        )}
+        {footer ? <View style={[styles.footer, { paddingBottom: spacing.gutter + bottomInset }]}>{footer}</View> : null}
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
