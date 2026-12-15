@@ -16,14 +16,16 @@
 // 연결 중 상태(상대 이름, 차례, 끝난 이유)는 API-CTR-02 getContract(src/api/contract.ts)로 다시 읽는다.
 // 상대가 끊어서 끝난 연결(CONNECT_REJECTED, CONNECT_CANCELLED)은 F2a a2, F2d a3 「연결이 끊겼어요」, 내가 끊은 뒤는 F2e 「연결 안 됨」.
 // 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 받은 초대를 다시 읽는다.
-// 단 초대 수락, 거절이 성공하면 그 초대 조회만 다시 읽지 않는다(다시 부르면 INVALID_STATE 라 F2c s3 이 오류로 바뀜).
-// 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음).
+// 단 초대 수락, 거절이 성공하면 그 초대를 「받거나 거절함」으로 표시하고(src/api/connectRefresh.ts), 그 초대 조회는 그 뒤로 다시 읽지 않는다.
+// 다시 부르면 INVALID_STATE(409)라 F2c s3 이 오류로 바뀌기 때문이다. useInvite 가 표시된 초대를 꺼 두어(enabled false, 비활성)
+// 다시 마운트, 창 포커스, 나중의 connectKeys 무효화에서도 부르지 않는다. 화면은 따로 챙길 것이 없다.
+// 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
 
 import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
 import { contractKeys } from '@/api/contract';
-import { refreshAfterConnectChange } from '@/api/connectRefresh';
+import { inviteQueryEnabled, refreshAfterConnectChange, settledHandledInvite } from '@/api/connectRefresh';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/connect';
 import type {
@@ -91,7 +93,7 @@ export async function findInvitee(loginId: string): Promise<Invitee> {
   return request<Invitee>('/join/invitee', { query: { loginId } });
 }
 
-/** API-CTR-12 초대 조회. NOT_INVITEE(403) → F2c a2, INVITE_EXPIRED(410) → F2c a1, INVITE_WITHDRAWN(410) → F2c 알림창은 화면 PR에서 정함 */
+/** API-CTR-12 초대 조회. NOT_INVITEE(403) → F2c a2, INVITE_EXPIRED(410) → F2c a1, INVITE_WITHDRAWN(410) → F2c 알림창 미정(a1 을 같이 쓸지 화면 PR 에서) */
 export async function getInvite(contractId: number): Promise<Invite> {
   if (USE_MOCK) return mockCall((flags) => store.getInvite(contractId, flags));
   return request<Invite>(contractPath(contractId, 'invite'));
@@ -114,12 +116,17 @@ export const connectKeys = {
   invite: (contractId: number) => ['connect', 'invite', contractId] as const,
 };
 
-/** 받은 초대(F2c). 초대받은 아이디로 로그인한 뒤에만 부른다(F-CTR-08) */
-export function useInvite(contractId: number | undefined) {
+/**
+ * 받은 초대(F2c). 초대받은 아이디로 로그인한 뒤에만 부른다(F-CTR-08). options.enabled 로 화면이 더 끌 수 있다.
+ * 이 기기에서 이 초대를 받거나 거절한 뒤(useAcceptInvite, useDeclineInvite 성공)에는 enabled 가 false 가 되어 다시 부르지 않고,
+ * 받아 둔 값은 그대로 보인다. 다른 초대 번호는 따로 부른다. 표시는 DEV 패널 「연결 목업 처음으로」나 쿼리가 캐시에서 지워질 때 풀린다
+ */
+export function useInvite(contractId: number | undefined, options?: { enabled?: boolean }) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: connectKeys.invite(contractId ?? 0),
     queryFn: () => getInvite(contractId as number),
-    enabled: contractId !== undefined,
+    enabled: inviteQueryEnabled(queryClient, (options?.enabled ?? true) && contractId !== undefined),
     // 만료와 거둔 초대(410), 다른 계정(403)은 다시 불러도 같은 답이라 재시도하지 않는다
     retry: false,
   });
@@ -128,7 +135,7 @@ export function useInvite(contractId: number | undefined) {
 /**
  * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
  * 실패해도 다시 읽는다: INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
- * handledInvite 를 주면 성공했을 때 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
+ * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
  */
 function useConnectMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
@@ -141,7 +148,7 @@ function useConnectMutation<TVariables, TResult>(
       refreshAfterConnectChange(
         queryClient,
         [contractKeys.all, connectKeys.all],
-        error === null && handledInvite ? handledInvite(variables) : undefined,
+        settledHandledInvite(error, variables, handledInvite),
       ),
   });
 }

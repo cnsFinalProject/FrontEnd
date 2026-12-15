@@ -1,22 +1,50 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 
-import { refreshAfterConnectChange } from './connectRefresh.ts';
+import {
+  clearHandledInvites,
+  inviteQueryEnabled,
+  isInviteHandled,
+  refreshAfterConnectChange,
+  settledHandledInvite,
+} from './connectRefresh.ts';
 
 // connect.ts 의 contractKeys.all, connectKeys.all, connectKeys.invite 와 같은 모양
 const contractsAll = ['contracts'] as const;
 const connectAll = ['connect'] as const;
 const invite = (contractId: number) => ['connect', 'invite', contractId] as const;
+// app/_layout.tsx 의 기본 staleTime
+const STALE_TIME = 30_000;
 
-/** 화면이 보고 있는 쿼리처럼 observer 를 붙이고, 부른 횟수를 센다 */
+afterEach(() => {
+  mock.timers.reset();
+  focusManager.setFocused(undefined);
+});
+
+/** 화면이 보고 있는 쿼리처럼 observer 를 붙이고, 부른 횟수를 센다. 초대 조회는 useInvite 처럼 inviteQueryEnabled 를 쓴다 */
 async function watch(client: QueryClient, queryKey: readonly unknown[]) {
   let calls = 0;
-  const observer = new QueryObserver(client, { queryKey, queryFn: async () => (calls += 1), retry: false });
-  const unsubscribe = observer.subscribe(() => undefined);
-  await client.getQueryCache().find({ queryKey, exact: true })?.promise;
-  return { calls: () => calls, unsubscribe };
+  const subscriptions: (() => void)[] = [];
+  const mount = async () => {
+    const observer = new QueryObserver(client, {
+      queryKey,
+      queryFn: async () => (calls += 1),
+      retry: false,
+      staleTime: STALE_TIME,
+      enabled: queryKey[1] === 'invite' ? inviteQueryEnabled(client, true) : true,
+    });
+    subscriptions.push(observer.subscribe(() => undefined));
+    await client.getQueryCache().find({ queryKey, exact: true })?.promise;
+  };
+  await mount();
+  return { calls: () => calls, mount, unsubscribe: () => subscriptions.forEach((unsubscribe) => unsubscribe()) };
+}
+
+/** 다시 부른 요청이 끝날 때까지 기다린다 */
+async function settle(client: QueryClient) {
+  await Promise.all(client.getQueryCache().getAll().map((query) => query.promise));
 }
 
 test('초대를 받거나 거절한 뒤: 그 초대 조회는 다시 부르지 않고, 계약 목록과 다른 초대는 다시 읽는다', async () => {
@@ -28,22 +56,100 @@ test('초대를 받거나 거절한 뒤: 그 초대 조회는 다시 부르지 �
   await refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7001));
 
   assert.equal(handled.calls(), 1);
-  assert.equal(client.getQueryState(invite(7001))?.isInvalidated, false);
+  assert.equal(isInviteHandled(client, invite(7001)), true);
   assert.equal(other.calls(), 2);
   assert.equal(contracts.calls(), 2);
   [handled, other, contracts].forEach((watched) => watched.unsubscribe());
   client.clear();
 });
 
-test('다른 요청이나 실패 뒤(handledInvite 없음): 받은 초대까지 모두 다시 읽는다(INVALID_STATE 는 GET 다시)', async () => {
+test('받은 뒤 나중의 connectKeys 무효화(실시간 알림 등)에도 그 초대는 다시 부르지 않고, 다른 연결 쿼리는 다시 읽는다', async () => {
+  const client = new QueryClient();
+  const handled = await watch(client, invite(7001));
+  const other = await watch(client, invite(7002));
+  await refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7001));
+
+  await client.invalidateQueries({ queryKey: connectAll });
+  await settle(client);
+
+  assert.equal(handled.calls(), 1);
+  assert.equal(other.calls(), 3);
+  [handled, other].forEach((watched) => watched.unsubscribe());
+  client.clear();
+});
+
+test('받은 뒤 staleTime 이 지나 창 포커스가 돌아와도 그 초대는 다시 부르지 않고, 다른 초대는 다시 읽는다', async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const client = new QueryClient();
+  client.mount();
+  const handled = await watch(client, invite(7001));
+  const other = await watch(client, invite(7002));
+  await refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7001));
+  await settle(client);
+  assert.equal(other.calls(), 2);
+
+  mock.timers.tick(STALE_TIME + 1);
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  await settle(client);
+
+  assert.equal(handled.calls(), 1);
+  assert.equal(other.calls(), 3);
+  [handled, other].forEach((watched) => watched.unsubscribe());
+  client.unmount();
+  client.clear();
+});
+
+test('받은 뒤 staleTime 이 지나 화면이 다시 마운트돼도 그 초대는 다시 부르지 않고, 새 초대 번호는 부른다', async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const client = new QueryClient();
+  const handled = await watch(client, invite(7001));
+  await refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7001));
+  handled.unsubscribe();
+
+  mock.timers.tick(STALE_TIME + 1);
+  await handled.mount();
+  const fresh = await watch(client, invite(7003));
+
+  assert.equal(handled.calls(), 1);
+  assert.equal(client.getQueryData(invite(7001)), 1);
+  assert.equal(fresh.calls(), 1);
+  [handled, fresh].forEach((watched) => watched.unsubscribe());
+  client.clear();
+});
+
+test('요청이 실패하면 받은 초대 표시 없이 받은 초대까지 모두 다시 읽는다(INVALID_STATE 는 GET 다시)', async () => {
   const client = new QueryClient();
   const opened = await watch(client, invite(7001));
   const contracts = await watch(client, contractsAll);
+  const error = new Error('INVALID_STATE');
 
-  await refreshAfterConnectChange(client, [contractsAll, connectAll]);
+  assert.deepEqual(settledHandledInvite(null, 7001, invite), invite(7001));
+  await refreshAfterConnectChange(client, [contractsAll, connectAll], settledHandledInvite(error, 7001, invite));
 
+  assert.equal(isInviteHandled(client, invite(7001)), false);
   assert.equal(opened.calls(), 2);
   assert.equal(contracts.calls(), 2);
   [opened, contracts].forEach((watched) => watched.unsubscribe());
+  client.clear();
+});
+
+test('「연결 목업 처음으로」(clearHandledInvites) 뒤에는 같은 초대를 다시 부르고, 캐시에서 지워진 초대는 표시가 풀린다', async () => {
+  const client = new QueryClient();
+  const handled = await watch(client, invite(7001));
+  await refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7001));
+
+  clearHandledInvites(client);
+  await client.invalidateQueries();
+  await settle(client);
+
+  assert.equal(isInviteHandled(client, invite(7001)), false);
+  assert.equal(handled.calls(), 2);
+
+  await refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7001));
+  handled.unsubscribe();
+  client.removeQueries({ queryKey: invite(7001), exact: true });
+  assert.equal(isInviteHandled(client, invite(7001)), false);
   client.clear();
 });

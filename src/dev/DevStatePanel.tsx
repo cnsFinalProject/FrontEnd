@@ -2,12 +2,14 @@
 // app/_layout.tsx 가 개발 모드(__DEV__)에서만 그린다. 공통 UI 부품이 나오기 전이라 기본 RN 부품만 쓴다.
 // 스위치를 바꾸면 모든 쿼리를 무효화해 열린 화면이 목업을 바로 다시 불러온다.
 // 「연결 목업 처음으로」는 실제 시계로 3분이 지나 끝난 연결 목업(받은 초대 7001 포함)을 앱을 다시 켜지 않고 처음 상태로 되돌린다.
+// 받거나 거절한 초대 표시(src/api/connectRefresh.ts)도 함께 지워, 같은 초대를 다시 열고 받아 볼 수 있다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { clearHandledInvites } from '@/api/connectRefresh';
 import { resetConnectMock } from '@/api/mock/fixtures/connect';
 import { DEV_FLAG_LABELS, useDevState, type DevFlag } from '@/store/devState';
 import { colors, fonts, radius, typography } from '@/ui/theme';
@@ -32,6 +34,7 @@ export function DevStatePanel() {
   };
   const resetConnect = () => {
     resetConnectMock();
+    clearHandledInvites(queryClient);
     void queryClient.invalidateQueries();
   };
 
