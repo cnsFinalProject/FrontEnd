@@ -39,7 +39,14 @@ export function toContract(detail: ContractDetail): Contract {
 function applyFlags(detail: ContractDetail, flags: DevFlags): ContractDetail {
   let next = detail;
   if (flags.changePending) {
-    next = { ...next, pendingChange: postponeRequest, changeLimits: next.changeLimits && { ...next.changeLimits, requestsInCurrent: 1 } };
+    // 연체도 켜져 있으면 요청의 before 2-2회차 기한도 회차 목록(getInstallments)과 같은 어제로 맞춘다
+    const pendingChange = flags.overdue
+      ? {
+          ...postponeRequest,
+          before: postponeRequest.before.map((item) => (item.label === '2-2' ? { ...item, dueDate: OVERDUE_DUE_DATE } : item)),
+        }
+      : postponeRequest;
+    next = { ...next, pendingChange, changeLimits: next.changeLimits && { ...next.changeLimits, requestsInCurrent: 1 } };
   } else if (flags.rejected) {
     // 거절된 요청은 열린 요청이 아니다(pendingChange = null). 같은 변경 안에서 요청 1번을 쓴 것으로 센다.
     // 거절 이유는 API-CTR-33 변경 이력(fixtures 의 rejectedRequest)에서 읽는다
