@@ -1,4 +1,5 @@
-// SumRow(합계 줄) 모양, 12.15 결 F7a .f2.sumr(라벨 14 Bold, 연두 칸 #E4ECD4 + 1.5 #B9CC9C 높이 44 r12, ✓ + 글, 금액 칸 Black 17), 주인 진성민
+// SumRow(합계 줄) 모양, 12.15 결 F7a .f2.sumr(라벨 14 Bold, 연두 칸 #E4ECD4 + 1.5 #B9CC9C 높이 44 r12, ✓ 글자 + 글, 금액 칸 Black 17), 주인 진성민
+// 칸 폭은 피그마 F7a s3 남은 돈 줄을 잰 값(상태 칸 124 : 금액 칸 110, 342 타일 안).
 
 import { StyleSheet } from 'react-native';
 
@@ -17,17 +18,10 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.okSoft,
     boxShadow: shadow.okSoft,
   },
-  state: { flex: 1 },
-  amountBox: { flex: 1.1, justifyContent: 'flex-end' },
+  state: { flex: 124 },
+  amountBox: { flex: 110, justifyContent: 'flex-end' },
   bad: { backgroundColor: colors.dangerTileBg, boxShadow: shadow.sumBad },
-  check: {
-    width: size.checkSm,
-    height: size.checkSm,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.action,
-  },
+  check: { ...typography.toastTitle, color: colors.action },
   stateText: { ...typography.toastTitle, flexShrink: 1, color: colors.action },
   stateTextBad: { color: colors.danger },
   amount: { ...typography.scheduleAmount, color: colors.ink },

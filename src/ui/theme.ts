@@ -611,8 +611,6 @@ export const size = {
   sumBox: 44,
   /** 합계 줄 라벨 폭 (F7a .f2 .k 58) */
   sumLabel: 58,
-  /** 합계 줄 체크 원 */
-  checkSm: 22,
   /** 회차 줄기 가로 길이, 굵기, 왼쪽 위치 (F7a .kid) */
   stemWidth: 12,
   stemLine: 2,
