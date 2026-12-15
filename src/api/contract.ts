@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
+import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
 import {
   baseInstallmentList,
   BORROWER_CONTRACT_ID,
@@ -76,7 +77,9 @@ function mockRepayingAction(detail: ContractDetail, flags: DevFlags): MyAction {
 
 function findMockContract(contractId: number, flags: DevFlags): ContractDetail | null {
   const fixture = contractFixtures.find((contract) => contract.contractId === contractId);
-  return fixture ? applyFlags(fixture, flags) : null;
+  if (fixture) return applyFlags(fixture, flags);
+  // 연결 단계(F2) 목업. 연결 목업은 실제 시계를 쓴다
+  return getConnectContract(contractId, flags);
 }
 
 /** API-CTR-02 계약 상세 */
@@ -140,7 +143,10 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
       const items =
         flags.emptyList || scope === 'CLOSED'
           ? []
-          : contractFixtures.map((contract) => toMockCard(applyFlags(contract, flags), MOCK_UPDATED_AT));
+          : [
+              ...contractFixtures.map((contract) => toMockCard(applyFlags(contract, flags), MOCK_UPDATED_AT)),
+              ...listConnectContracts(flags).map(({ detail, updatedAt }) => toMockCard(detail, updatedAt)),
+            ];
       return { items, nextCursor: null, totalCount: items.length };
     });
   }
@@ -148,10 +154,16 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
   return request<ContractListResponse>('/me/contracts', { query: { scope, includeCompleted, cursor, size } });
 }
 
+const EMPTY_INSTALLMENTS: InstallmentList = { principal: 0, paid: 0, remaining: 0, installments: [], pendingRepayment: null };
+
 /** API-TR-03 상환 회차. 대체된 회차(SUPERSEDED)는 기본으로 빼고 준다 */
 export async function getInstallments(contractId: number): Promise<InstallmentList> {
   if (USE_MOCK) {
     return mockCall((flags) => {
+      if (isConnectContract(contractId)) {
+        // 연결, 협상 단계 계약은 아직 회차가 없다. 명세에 이때의 응답이 없어 빈 회차로 둔다(src/api/MISSING.md)
+        return { ...EMPTY_INSTALLMENTS };
+      }
       if (contractId !== BORROWER_CONTRACT_ID && contractId !== LENDER_CONTRACT_ID) {
         return mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
       }

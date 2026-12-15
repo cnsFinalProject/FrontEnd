@@ -382,6 +382,80 @@ export type InstallmentList = {
   pendingRepayment?: TransferStatus | null;
 };
 
+// ─── 연결 (API-CTR-04~14) ───────────────────────────────
+
+/** API-CTR-04 POST /join 요청. QR 은 빌려주는 사람이 띄우므로 LENDER 만 */
+export type JoinRequest =
+  | { method: 'QR'; myRole: 'LENDER' }
+  | { method: 'INVITE'; myRole: PartyRole; inviteeLoginId: string };
+
+/** QR 값. 30초마다 바뀌고 연결은 처음 연 때부터 3분 */
+export type QrToken = {
+  /** QR 에 넣을 무작위 값. 이름, 금액 없음 */
+  token: string;
+  /** 30초 뒤 */
+  tokenExpiresAt: string;
+  /** 연결 만료(3분 뒤) */
+  expiresAt: string;
+};
+
+/** API-CTR-04 응답. token, tokenExpiresAt 은 QR 만 */
+export type JoinResponse = {
+  contractId: number;
+  status: 'WAITING_PEER';
+  token?: string;
+  tokenExpiresAt?: string;
+  expiresAt: string;
+};
+
+/** API-CTR-06 POST /join/{token} 응답(찍은 사람) */
+export type ScanResult = {
+  contractId: number;
+  /** 띄운 사람(빌려주는 사람) 이름, 생년월일 일부, 휴대폰 일부 */
+  peer: Peer;
+  /** 고르지 않고 보여 주기만 */
+  myPrimaryAccount: AccountView;
+  /** 연결된 시각(서버 시계) */
+  joinedAt: string;
+};
+
+/** API-CTR-07 상대 확인 응답 */
+export type PeerConfirmResult = { status: 'PEER_CONFIRMED'; confirmedAt: string };
+
+/** API-CTR-08 연결 승인, API-CTR-13 초대 수락 응답. 첫 차례는 빌리는 사람 */
+export type ConnectedResult = { status: 'NEGOTIATING'; turnRole: PartyRole };
+
+/**
+ * API-CTR-09 연결 거절 응답. 명세 API 상세의 「status, endReason」 필수(Y), 값은 「연결 끊김 (코드 정의 탭 참고)」.
+ * 코드 정의에서 연결 단계에서 끊긴 것은 CANCELLED 이고 endReason 으로 나누므로 CANCELLED + CONNECT_REJECTED 로 받는다
+ */
+export type RejectConnectResult = { status: 'CANCELLED'; endReason: 'CONNECT_REJECTED' };
+
+/** API-CTR-10 연결 취소 응답. 「status, endReason」 필수(Y), endReason 은 CONNECT_CANCELLED 또는 INVITE_WITHDRAWN */
+export type CancelConnectResult = { status: 'CANCELLED'; endReason: Extract<ConnectEndReason, 'CONNECT_CANCELLED' | 'INVITE_WITHDRAWN'> };
+
+/**
+ * API-CTR-14 초대 거절 응답. 명세는 status(「연결 끊김」)만 있고 endReason 칸이 없다(src/api/MISSING.md).
+ * 끊긴 이유가 필요하면 API-CTR-02 의 endReason(INVITE_DECLINED)을 읽는다
+ */
+export type DeclineInviteResult = { status: 'CANCELLED' };
+
+/** API-CTR-11 GET /join/invitee */
+export type Invitee = {
+  /** 예: 이하* */
+  nameMasked: string;
+  phoneLast4: string;
+};
+
+/** API-CTR-12 GET /contracts/{contractId}/invite (초대받은 사람만) */
+export type Invite = {
+  /** 보낸 사람 이름, 휴대폰 일부 */
+  creator: Peer;
+  myRole: PartyRole;
+  /** 보낸 때부터 3분 */
+  expiresAt: string;
+};
+
 // ─── 실시간 알림 (내부·비동기 인터페이스 RT-01~19) ─────
 
 export type RealtimeSignalType =
