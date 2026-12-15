@@ -6,6 +6,7 @@ import { colors, radius, shadow, size, spacing, typography } from './theme';
 
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.s },
+  group: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.s },
   pill: {
     height: size.profilePill,
     flexDirection: 'row',

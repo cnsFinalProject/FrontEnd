@@ -17,12 +17,15 @@ type Props = {
 
 export function ProfilePill({ name, after, right }: Props) {
   return (
-    <View style={styles.row} accessible accessibilityLabel={after ? `${name}${after}` : name}>
-      <View style={styles.pill}>
-        <Avatar name={name} />
-        <Text style={styles.name}>{name}</Text>
+    <View style={styles.row}>
+      {/* 알약과 옆 문장만 한 덩어리로 읽고, 오른쪽(정보 알약 등)은 읽기 도구가 따로 읽는다 */}
+      <View style={styles.group} accessible accessibilityLabel={after ? `${name}${after}` : name}>
+        <View style={styles.pill}>
+          <Avatar name={name} />
+          <Text style={styles.name}>{name}</Text>
+        </View>
+        {after ? <Text style={styles.after}>{after}</Text> : null}
       </View>
-      {after ? <Text style={styles.after}>{after}</Text> : null}
       {right ?? null}
     </View>
   );
