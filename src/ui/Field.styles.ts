@@ -1,6 +1,6 @@
 // Field(입력칸) 모양, 12.15 결 F7a .msg(라벨 13.5 Bold, 면 #F6F7EF + 1.5 #E1E4D3 r14, 글자 수 12.5), 주인 진성민
 
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type TextStyle } from 'react-native';
 
 import { colors, radius, shadow, size, spacing, typography } from './theme';
 
@@ -15,12 +15,18 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.field,
     boxShadow: shadow.field,
   },
-  boxMulti: { minHeight: size.fieldMulti, paddingVertical: spacing.md, borderRadius: radius.lg, justifyContent: 'flex-start' },
+  boxMulti: { paddingVertical: spacing.md, borderRadius: radius.lg, justifyContent: 'flex-start' },
   boxFocus: { boxShadow: shadow.fieldFocus },
   boxError: { boxShadow: shadow.fieldError },
   boxOff: { opacity: 0.5 },
-  input: { ...typography.value, color: colors.ink, padding: 0, outlineWidth: 0 },
-  inputMulti: { ...typography.fieldText, textAlignVertical: 'top' },
+  input: {
+    ...typography.value,
+    color: colors.ink,
+    padding: 0,
+    // 웹 브라우저의 검은 포커스 테두리를 없앤다. 포커스는 칸의 올리브 테두리(boxFocus)로 보인다
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', wordBreak: 'keep-all' } as unknown as TextStyle) : null),
+  },
+  inputMulti: { ...typography.fieldText, minHeight: typography.fieldText.lineHeight, textAlignVertical: 'top' },
   foot: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
   help: { ...typography.caption, flex: 1, color: colors.muted },
   error: { ...typography.caption, flex: 1, color: colors.error },

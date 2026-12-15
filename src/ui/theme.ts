@@ -599,8 +599,6 @@ export const size = {
   profilePill: 42,
   /** 한 줄 입력칸 높이 (F7a .fld .in 46) */
   field: 46,
-  /** 여러 줄 입력칸 최소 높이 */
-  fieldMulti: 96,
   /** 고르기 탭 칸 높이 (F7a .tabs span 40) */
   segment: 40,
   /** 이유 칩 높이 (F7b .chips2 46) */
