@@ -142,6 +142,34 @@ export type Peer = {
   phoneMasked?: string;
 };
 
+// ─── 로그인 (API-USR-11) ────────────────────────────────
+
+/** 공통 데이터 정의 TokenPair. accessToken 은 JWT 15분, refreshToken 은 가안 14일이고 쓸 때마다 바뀐다 */
+export type TokenPair = {
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+};
+
+/** API-USR-11 POST /auth/login 요청 */
+export type LoginRequest = {
+  loginId: string;
+  password: string;
+};
+
+/**
+ * API-USR-11 POST /auth/login 응답. 카카오 로그인(API-USR-14)도 같은 모양이다.
+ * ACTIVE 는 일반 토큰과 nextStep=NONE, 가입을 덜 마친 PENDING 은 가입 전용 토큰과 nextStep=ACCOUNT(주계좌 선택부터 이어감).
+ */
+export type LoginResponse = {
+  tokens: TokenPair;
+  status: Me['status'];
+  nextStep: Me['nextStep'];
+  /** 다른 기기의 로그인을 끊었으면 true → 토스트 「다른 기기의 로그인을 끊었어요」 */
+  replacedOtherDevice: boolean;
+};
+
 // ─── 협상 ───────────────────────────────────────────────
 
 export type OfferInstallment = {
