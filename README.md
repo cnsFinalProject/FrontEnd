@@ -68,12 +68,12 @@ app/                          expo-router 화면 (파일 = 화면)
   connect/                    진성민  F2a~F2e 상대 연결 (F2f 신고는 넣지 않는 쪽(가안))
   contract/[id]/index.tsx     탁유진  F5a, F5c 약속 상세
   contract/[id]/negotiate/    진성민  F3a~F3f 협상
-  contract/[id]/sign/         진성민  F4a, F4b, F4c, F4e, F4h, F4m, F4n 서명
+  contract/[id]/sign/         진성민  F4a, F4b, F4c, F4e, F4h, F4m 서명, sign/document = F4n 차용증 보기(갚는 중 새 차용증이면 7n)
   contract/[id]/fund/         진성민  F4f, F4i, F4j, F4o 대여 송금
   contract/[id]/repay/        탁유진  F6a, F6b, F6f, F6g 갚기
   contract/[id]/received.tsx  탁유진  F5b, F6e 갚은 돈이 들어옴(빌려준 사람)
   contract/[id]/overdue/      탁유진  F8b, F8d 연체
-  contract/[id]/change/       진성민  7a~7f, 7h, 7n~7p 갚는 중 변경 (review = 7b 받는 쪽), 7j~7m 묶음 조정은 helper(docs/structure.md 4-12절)
+  contract/[id]/change/       진성민  7a~7f, 7h, 7o, 7p 갚는 중 변경 (7n은 sign/document, review = 7b 받는 쪽), 7j~7m 묶음 조정은 helper(docs/structure.md 4-12절)
   contract/[id]/receipt/[no]  탁유진  영수증
   contract/[id]/done.tsx      탁유진  F9c, F9e 완납
 src/

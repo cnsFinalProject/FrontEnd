@@ -6,7 +6,7 @@ body:
     id: wbs
     attributes:
       label: WBS 번호
-      description: WBS 확정 전 번호 규칙은 팀 결정 대기입니다
+      description: 바로바로_WBS(team-hub 문서 「WBS」)의 번호를 그대로 씁니다
       placeholder: "2.3.1"
     validations:
       required: true
