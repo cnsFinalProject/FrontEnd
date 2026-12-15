@@ -306,6 +306,44 @@
 | 흰 타일 카드 (`Card`) | 342 폭 r20, 테두리 없음, 안 나눔 1px `lineSoft` | `gradients.tile`, `shadow.tile` | — | F4a, 1258:27008 |
 | 옛 판 머리줄 (`StepCard header`) | 배지 24 원 + 제목 + 「1 / 5」. 12.15 결은 쓰지 않음(F2a~F2d 12.10 틀에만 남음) | 배지 끝남 `action`(흰 체크) / 아직 `khaki` | 제목 `section` `inkStrong`, 「1 / 5」 `meta` `stepMeta` | 1258:20161 |
 
+### 7-1. 4.1.2 에서 더한 토큰과 부품 (12.15 결)
+
+12.15 1차 묶음(4.1.2, #16). 이후 화면(F2~F7) 작업에서 계속 바뀔 수 있음. 바뀌면 이 표와 갤러리(`/dev/ui`)를 같이 고친다. 근거는 12.15 시안 CSS(F4a A3, F4e AL, F7a 4차_s1, 4차_s2나, F7b A1, AL)와 `12.15/F7a시안/현재_F7a.md` E절 색표다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 입력 | `colors.field`, `fieldLine`, `shadow.field` / `fieldFocus` / `fieldError` | #F6F7EF, #E1E4D3, 안쪽 1.5 테두리(기본, #4E5738, #C0392B) | 입력칸 면과 테두리, 맥락 띠 면 |
+| 맥락 띠 | `colors.bandLine`, `layout.bandX` | #E6E8DA, 20 | 위아래 선, 좌우 여백 |
+| 형광 | `colors.highlight`, `highlightMark` | #FFE07A, 글자 아래 52%~92% 그라데 | 봐야 할 낱말 |
+| 토스트 | `colors.toastSub`, `layout.toastBottom` | #C9CBBE, 96 | 둘째 줄, 하단 탭 위 |
+| 흐린 글자 | `colors.faint`, `dateText` | #A3A792, #7A806C | 낸 회차, 글자 수, 지운 금액 / 회차 날짜 |
+| 살구 | `colors.changeTop` → `changeBottom`, `changeShade`, `changeBadgeBg`, `changeBadgeLine`, `gradients.change`, `shadow.change`, `changeBadge` | #FFF6EE → #FDEBDD, #E0B98F, #FEF7EC, #F3DEC9 | 지금 바꾸려는 회차(글자는 `repay` #7A3A0E) |
+| 노랑 | `colors.newBg`, `newText`, `newLine`, `newTile`, `newStem`, `shadow.newTile` | #FEF1CE, #734D13, #F2D98A, #FFFAEA, #E2BE55 | 새로 생기는 일정, 줄기 |
+| 연두 | `colors.okSoft`, `okSoftLine`, `shadow.okSoft` | #E4ECD4, #B9CC9C | 끝났거나 맞음(「냈어요」, 합계 맞음) |
+| 그대로 | `colors.keepBg`, `keepLine`, `shadow.keep` | #FAFBF6, #E0E6D6 | 그대로인 회차 |
+| 거절된 안 | `colors.rejectBg`, `rejectLine`, `shadow.rejectBadge` | #F1F2EA, #E1E3D6 (줄기는 `line` #CDD1B8) | 거절된 안 배지, 회색 줄기 (F7c) |
+| 합계 안 맞음 | `shadow.sumBad` | 안쪽 1.5 #E8A79B (면 `dangerTileBg`) | 12.15 시안에 없어 기한 지남 칸 색 |
+| 알약, 탭, 칩 | `shadow.pillLine`, `segmentTrack`, `segmentOn`, `choice`, `choiceOn`, `gradients.segmentOn` | 안쪽 1.5 #CDD1B8 / 안쪽 0 2 4 .22 / 흰 입체 두께 3 #C9CDB4 / 안쪽 1.5 #E1E4D3 / 주 버튼 두께 3 | 사람, 정보 알약 / 고르기 탭 / 고르기 칩 |
+| 글자 | `fieldLabel` 13.5 Bold, `fieldText` 15 / 22.5, `count` Medium 12.5, `note` Medium 13, `profileName` 17 Bold, `avatarSm` / `Md` / `Lg` Jua 16 / 17 / 20, `toastTitle` 15 Bold, `scheduleName` 15.5 Bold, `scheduleKid` 14.5 Bold, `scheduleAmount` Black 17, `scheduleKidAmount` Black 16, `badge` 12.5 Bold | 시안 800 은 700 으로 | |
+| 크기 | `size.avatarSm` / `Md` / `Lg` 32 / 36 / 44, `profilePill` 42, `field` 46, `fieldMulti` 96, `segment` 40, `choice` 46, `infoPill` 30, `rowPill` 28, `sumBox` 44, `sumLabel` 58, `checkSm` 22, `stemWidth` 12, `stemLine` 2, `stemX` 24, `kidX` 44, `otterSide` 104, `otterCenter` 120 | | |
+| 둥글기 | `radius.badge` 9, `segment` 13 | | |
+
+| 부품 | 크기, 둥글기 | 면, 테두리, 그림자 | 글자 | 예 |
+| --- | --- | --- | --- | --- |
+| 입력칸 (`Field`) | 한 줄 높이 46 r12, 여러 줄 최소 96 r14, 안쪽 좌우 14 | `field` + `shadow.field`, 입력 중 `fieldFocus`, 오류 `fieldError` | 라벨 `fieldLabel` `labelStrong`, 값 `value` / 여러 줄 `fieldText` `ink`, 글자 수 `count` `faint`, 오류 `caption` `error` | F7a s2 「도윤님께 보낼 말」, F7b s2 |
+| 이름 원 (`Avatar`) | 32 / 36 / 44 원 | `gradients.avatar` | `avatarSm` / `Md` / `Lg` `action` | F3a, F4a, F7a |
+| 사람 알약 (`ProfilePill`) | 높이 42 r21, 왼쪽 5 오른쪽 14, 사이 8 | 흰 + `shadow.pillLine` | 이름 `profileName` `ink`, 옆 문장 `title` | F3a, F7a |
+| 맥락 띠 (`ContextBand`) | 폭 전체, 위아래 12 좌우 20, 사이 12. 태그 r12 1.5 | `field`, 위아래 1px `bandLine`, 태그 테두리 `line` | 이름 `value`, 한 줄 `note` `muted`, 태그 `label` `action` | F4a 1848:1651 |
+| 정보 알약 (`InfoPill`) | 높이 30, 좌우 12 | 흰 + `shadow.pillLine` | `rowPill` `labelStrong`, 숫자 `amountSm` `ink` | F7a 「변경 3번 남음」 |
+| 고르기 탭 (`Segmented`) | 바닥 안쪽 4 r16, 칸 높이 40 r13 | 바닥 `sunken` + `shadow.segmentTrack`, 켜진 칸 `gradients.segmentOn` + `shadow.segmentOn` | `toastTitle`(15 Bold) `muted`, 켜진 칸 `ink` | F7a 「회차 나누기 / 날짜 미루기」 |
+| 고르기 칩 (`Choice`) | 2열 사이 8, 높이 46 r14 | `field` + `shadow.choice`, 고른 칩 `gradients.action` + `shadow.choiceOn` + 흰 체크 15 | `toastTitle` `labelStrong`, 고른 칩 흰 | F7b s2 거절 이유 |
+| 남은 시간 행 (`CountdownRow`) | 행 타일과 같음, 시계 칩 | 기본 `iconChip`, `warn` 은 `iconChipWarn` | `rowTitle`, `rowSub` | F7a s3, F7b s1, F4f s1 |
+| 형광 밑줄 (`Highlight`) | 글자 안 | 웹 `highlightMark`, 앱 `highlight` 면 | Bold `ink` | F4a s3, F4f s1 |
+| 토스트 (`toast`) | r16, 위아래 13 좌우 16, 화면 좌우 16, 하단 탭 위 96 | `dark` | 첫 줄 `toastTitle` 흰, 둘째 줄 `note` `toastSub`, 누를 것 `toastTitle` `accentYellow` | F7b a6, F7d 토스트 1905:6198 |
+| 회차 목록 칸 (`InstallmentList`) | 칸 사이 8, 줄 위아래 13 좌우 16, 나뉜 줄 위아래 7 왼쪽 44, 줄기 왼쪽 24 폭 12 굵기 2 r8 | 흰 타일(`tile`), 살구 칸 `change`, 그대로 `keepBg` + `keep`. 줄기 `newStem`(거절된 안 `line`). 배지 r9: 나눔 `newBg`/`newText`, 냈어요 `okSoft`/`action`, 거절 `rejectBg`/`muted` | 이름 `scheduleName` `ink`(살구 칸 `repay`), 날짜 `note` `dateText`, 금액 `scheduleAmount`, 나뉜 회차 `scheduleKid` `newText`(거절 `mutedSoft`) + `scheduleKidAmount`, 지운 금액 15 Bold `faint` 줄 긋기 | F7a 최종 목록 1889:2145, F7c 1904:5006 |
+| 합계 줄 (`SumRow`) | 위아래 10 좌우 14, 라벨 폭 58, 칸 높이 44 r12, 상태 칸 1 : 금액 칸 1.1 | `okSoft` + `shadow.okSoft`, 체크 원 22 `action`. 안 맞으면 `dangerTileBg` + `sumBad` | 라벨 `bodyStrong` `action`, 상태 `toastTitle` `action`(안 맞음 `danger`), 금액 `scheduleAmount` `ink` | F7a s1 합계 줄, s2 남은 돈 줄 |
+| 수달 자리 (`Otter`) | 큰 문장 옆 104(88~116), 가운데 120. 옆이면 아래 10 을 판 윗선에 걸침 | 그림자 없음 | — | F4f s1, F7a s1, F7d s1 |
+
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
 ### 옛 theme.ts (프로토타입 colors.js 값)

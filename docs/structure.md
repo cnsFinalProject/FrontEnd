@@ -55,7 +55,7 @@ src/
       shared/                둘 다 보는 화면
         parts/               두 역할 화면이 같이 쓰는 조각 (그 기능 안에서만)
       hooks/                 그 기능에서만 쓰는 화면 동작 (스크롤, 입력 상태 등)
-  ui/                        모든 기능이 같이 쓰는 부품. 지금 있는 것은 theme.ts, 8-1절 1차 부품(4.1.2 #16), 테스트, README.md
+  ui/                        모든 기능이 같이 쓰는 부품. 지금 있는 것은 theme.ts, 8-1절 부품 중 4.1.2(#16)로 만든 것, 테스트, README.md
                              (roleColors.ts, roleText.ts, 8절 나머지 부품은 만들 것)
     sign/                    서명 부품 (이름은 정해짐, 진성민, 아직 없음)
   api/                       서버 부르기
@@ -460,7 +460,9 @@ export const roleText = {
 
 ## 8. 같이 쓰는 부품 `src/ui/`
 
-주인은 진성민이다(4-0절, 12.15 조정). 부품을 쓰다가 고칠 곳이 생기면 다른 멤버가 고치고 진성민이 검토한다. 4.1.2 1차(#16)로 `Page`, `RoundBackButton`, `StepProgress`, `StepCard`, `Button`, `Sheet`, `Card`, `Row`, `NoticeBar`가 있다. 나머지는 아직 없다. props는 [frontend.md](frontend.md) 「공통 부품」 표에 있다.
+주인은 진성민이다(4-0절, 12.15 조정). 부품을 쓰다가 고칠 곳이 생기면 다른 멤버가 고치고 진성민이 검토한다. 4.1.2(#16)로 `Page`, `RoundBackButton`, `StepProgress`, `StepCard`, `Button`, `Sheet`, `toast`(+`ToastHost`), `Card`, `Row`(+`RowPill`), `NoticeBar`, `Field`, `Avatar`, `ProfilePill`, `Segmented`, `Otter`, `ContextBand`, `InfoPill`, `CountdownRow`, `Highlight`, `Choice`, `InstallmentList`, `SumRow`가 있다. 나머지는 아직 없다. props는 [frontend.md](frontend.md) 「공통 부품」 표에 있다.
+
+12.15 1차 묶음(4.1.2, #16). 이후 화면(F2~F7) 작업에서 계속 바뀔 수 있음. 바뀌면 이 표와 갤러리(`/dev/ui`, `src/dev/UiGallery.tsx`)를 같이 고친다.
 
 ### 8-1. 부품 목록
 모두 `이름.tsx` + `이름.styles.ts` 짝. 피그마에서 여러 섹션에 반복되는 것만 골랐다.
@@ -474,10 +476,18 @@ export const roleText = {
 | `Button` | 큰 주 버튼, 흰 버튼, 글자 버튼 (`kind`로 고름) | 전부 |
 | `RoundBackButton` | 원형 뒤로 | `Page` 안 |
 | `Sheet` | 알림창 (ConfirmSheet) | 모든 `.dialogs.tsx` |
-| `toast` | 잠깐 되돌리기 (UndoSnackbar) | 내 정보 결과 등 |
+| `toast` | 어두운 띠 두 줄 토스트, 되돌리기와 「PDF 보기」 (F7b a6, F7d). 그리는 곳 `ToastHost` | 내 정보 결과, 거절 보냄, PDF 준비 등 |
 | `PinSheet` + `PinPad` | PIN 판 (F1i), 숫자 섞기, 5번 틀리면 잠김 | 송금, 갚기, PIN 바꾸기 |
-| `Otter` `{mood}` | 수달 + 말풍선 (`mood`: peek, hand, sad) | 환영, 완료, 기다림 |
-| `ProfilePill` | 이름 첫 글자 원 + 이름 알약 | 상세, 협상, 서명 |
+| `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 그림 없는 포즈는 빈 자리 | 입력 화면, 끝 화면 |
+| `Avatar` | 이름 첫 글자 원 32, 36, 44 | 사람 알약, 맥락 띠, 서명 줄 |
+| `ProfilePill` | 이름 첫 글자 원 + 이름 알약 + 옆 Jua 문장 | 협상, 서명, 변경(입력 화면 맥락) |
+| `ContextBand` | 맥락 띠: 폭 전체 띠 + 이름 원 44 + 이름 + 한 줄 + 태그 (F4a) | 판단 화면(F4a, F4f, F4h) |
+| `InfoPill` | 정보 알약 「변경 3번 남음」 (F7a, F7b) | 7번 |
+| `Segmented` | 고르기 탭 「나는 빌려줘요 / 나는 빌려요」 | F2a, 7a |
+| `CountdownRow` | 남은 시간 행 「23시간 55분 남았어요」 | F4f, F4i, 7번, F2a QR |
+| `Highlight` | 형광 밑줄 | F4a, F4f, F4h |
+| `InstallmentList` | 회차마다 칸, 노랑 줄기, 「둘로 나눠요」, 「냈어요」, 거절된 안 회색 줄기 | F3a, F4c, F4j, 7번 |
+| `SumRow` | 합계 줄 「남은 돈 / ✓ 그대로예요 / 20만 원」 | 7번, F3a |
 | `StatusPill` | 「기다리는 중」「연체 12일」 | 홈 카드, 상세 |
 | `MoneyTile` | 받을 돈(파랑) / 갚을 돈(살구) 타일 | 홈, 캘린더, 상세 |
 | `Money` | 「30만원」 표기, 영수증은 아래 작게 「100,000원」 | 전부 |
@@ -488,12 +498,13 @@ export const roleText = {
 | `TabBar` | 하단 4탭 v2 | `app/(tabs)/_layout.tsx` |
 | `Empty` | 빈 목록 (「아직 약속이 없어요」) | 홈, 알림함, 끝난 약속 |
 | `LoadingScreen`, `ErrorScreen` | 불러오는 중, 실패 | 전부 |
-| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 행 타일 안 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칸, 켜기 끄기 | 전부 |
+| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 행 타일 안 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칩, 켜기 끄기 | 전부 |
 | `RoleRoute` | 역할 고르기 (3-1절) | 역할 주소 파일 전부 |
 | `useStepScroll` | 다음 구역으로 자동 스크롤 | 흐름 화면 전부 |
 
 - 이름과 props는 [frontend.md](frontend.md) 「공통 부품」 표가 기준이다. 표에 없는 부품을 만들면 그 표와 이 목록에 같이 더한다.
-- 서명 부품 `ui/sign/SignDocument`, `InstallmentEditor`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다.
+- 서명 부품 `ui/sign/SignDocument`, `InstallmentEditor`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다(4.1.2 범위 밖). `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다.
+- 4.1.2에서 빼고 화면 작업 때 만드는 것: `PinPad`, `PinSheet`, `AccountChip`, `AccountRegisterCard`, `MoneyTile`, `TabBar`, `InstallmentBar`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Toggle`, `Note`, `StatusPill`, `RoleRoute`, `useStepScroll`.
 
 ### 8-2. 역할 색 = `src/ui/roleColors.ts`
 ```ts
@@ -633,11 +644,15 @@ src/features/
 
 src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  NoticeBar
           Button  Card  Row(+RowPill)  Badge  Note  Field  Choice  Toggle  Money  Empty  RoundBackButton
-          Sheet  toast  PinSheet  PinPad  Otter  ProfilePill  StatusPill  MoneyTile
+          Sheet  toast(+ToastHost)  PinSheet  PinPad  Otter  Avatar  ProfilePill  StatusPill  MoneyTile
+          Segmented  ContextBand  InfoPill  CountdownRow  Highlight  InstallmentList  SumRow
           InstallmentBar  AccountChip  AccountRegisterCard  StepProgress  TabBar  LoadingScreen  ErrorScreen
           sign/ (SignDocument  InstallmentEditor  ChangeQuota)
           (지금 있는 것: theme.ts, Page, RoundBackButton, StepProgress(+stepStates.ts), StepCard, Button,
-           Card, Row(+RowPill), Sheet, NoticeBar, Marks.tsx, 테스트. 나머지는 만들 것. BottomBar 는 만들지 않음, 8-1절)
+           Card, Row(+RowPill), Sheet, toast(+ToastHost, toastTiming.ts), NoticeBar, Field(+fieldCount.ts),
+           Avatar, ProfilePill, Segmented, Otter, ContextBand, InfoPill, CountdownRow(+useNow.ts), Highlight,
+           Choice(+choiceState.ts), InstallmentList, SumRow, Marks.tsx, 테스트. 나머지는 만들 것.
+           BottomBar 는 만들지 않음, 8-1절)
 
 화면 하나 = 화면.tsx + 화면.styles.ts (+ 화면.dialogs.tsx)
 큰 화면   = 폴더 하나 (대표 파일 + 구역 S1, S2 … + 알림창)
