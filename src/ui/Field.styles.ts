@@ -15,7 +15,8 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.field,
     boxShadow: shadow.field,
   },
-  boxMulti: { paddingVertical: spacing.md, borderRadius: radius.lg, justifyContent: 'flex-start' },
+  // 피그마 F7b s2 「덧붙이는 말」: 안쪽 좌우 16, 위아래 13
+  boxMulti: { paddingVertical: spacing.md + 1, paddingHorizontal: spacing.lg, borderRadius: radius.lg, justifyContent: 'flex-start' },
   boxFocus: { boxShadow: shadow.fieldFocus },
   boxError: { boxShadow: shadow.fieldError },
   boxOff: { opacity: 0.5 },
