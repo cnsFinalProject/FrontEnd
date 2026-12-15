@@ -17,23 +17,34 @@ const COLOR_NAMES =
 const COLOR_KEY = String.raw`\b(?:[a-zA-Z]*[cC]olor|stroke|fill)`;
 const NAMED_COLOR = new RegExp(String.raw`${COLOR_KEY}\s*(?::|=\{?)\s*['"\x60](?:${COLOR_NAMES})['"\x60]`, 'i');
 
+/** 주석을 지운다. 여러 줄 주석은 줄바꿈만 남겨 줄 번호가 그대로이게 한다 */
 function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  return source.replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
 }
 
-/** 한 파일 내용에서 규칙 위반 줄을 찾는다 */
+const RULES: { label: string; pattern: RegExp }[] = [
+  { label: '색값', pattern: /#[0-9A-Fa-f]{3,8}\b/g },
+  { label: 'rgb 색', pattern: /\brgba?\(|\bhsla?\(/g },
+  { label: '색 이름', pattern: new RegExp(NAMED_COLOR.source, 'gi') },
+  { label: '글자 크기', pattern: /fontSize\s*:\s*-?\d/g },
+  { label: 'JSX 글자 크기', pattern: /fontSize\s*=\s*\{?\s*['"]?-?\d/g },
+];
+
+/**
+ * 한 파일 내용에서 규칙 위반을 찾는다. 줄로 나누지 않고 전체 소스에 정규식을 돌려,
+ * fontSize:\n 14 나 stroke={\n 'red' } 처럼 여러 줄에 걸친 속성도 잡는다. 줄 번호는 맞은 위치에서 센다.
+ */
 export function findProblems(name: string, source: string): string[] {
+  const clean = stripComments(source);
+  const lines = clean.split('\n');
+  const lineOf = (index: number) => clean.slice(0, index).split('\n').length;
   const problems: string[] = [];
-  stripComments(source)
-    .split('\n')
-    .forEach((line, index) => {
-      const where = `${name}:${index + 1}`;
-      if (/#[0-9A-Fa-f]{3,8}\b/.test(line)) problems.push(`${where} 색값 ${line.trim()}`);
-      if (/\brgba?\(|\bhsla?\(/.test(line)) problems.push(`${where} rgb 색 ${line.trim()}`);
-      if (NAMED_COLOR.test(line)) problems.push(`${where} 색 이름 ${line.trim()}`);
-      if (/fontSize\s*:\s*-?\d/.test(line)) problems.push(`${where} 글자 크기 ${line.trim()}`);
-      if (/fontSize\s*=\s*\{?\s*['"]?-?\d/.test(line)) problems.push(`${where} JSX 글자 크기 ${line.trim()}`);
-    });
+  for (const { label, pattern } of RULES) {
+    for (const match of clean.matchAll(pattern)) {
+      const line = lineOf(match.index ?? 0);
+      problems.push(`${name}:${line} ${label} ${lines[line - 1].trim()}`);
+    }
+  }
   return problems;
 }
 
@@ -61,6 +72,15 @@ test('검사기가 위반을 잡는다', () => {
     '<Text fontSize="14" />',
   ];
   for (const line of cases) assert.equal(findProblems('x.tsx', line).length, 1, line);
+});
+
+test('여러 줄에 걸친 속성도 잡고 줄 번호를 맞게 센다', () => {
+  const fontSize = findProblems('x.styles.ts', 'const a = {\n  fontSize:\n    14,\n};');
+  assert.equal(fontSize.length, 1);
+  assert.match(fontSize[0], /^x\.styles\.ts:2 글자 크기/);
+  const stroke = findProblems('x.tsx', "/* 머리\n   주석 */\n<Path\n  stroke={\n    'red'\n  }\n/>");
+  assert.equal(stroke.length, 1);
+  assert.match(stroke[0], /^x\.tsx:4 색 이름/);
 });
 
 test('검사기가 정상 코드는 넘긴다', () => {
