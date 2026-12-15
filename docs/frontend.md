@@ -307,8 +307,8 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 | 상황 | 흐름 |
 | --- | --- |
 | 가입 끝 | F1d(PIN, 가입 끝) 뒤, 홈 전에 「카카오톡 연동하시겠어요?」 알림창. 선택이다. 건너뛰어도 된다. 이 알림창은 피그마에 없어 새로 만든다(문구 `// TODO`) |
-| 내 정보 | F10c 카카오 연결. SDK `login()` → 카카오 액세스 토큰을 연동 API(API-USR-15)로 보냄 → F10a로 돌아옴 |
-| 로그인(연동됨) | F1a 「카카오로 로그인」 → SDK `login()` → 카카오 로그인 API(API-USR-14) → 바로바로 토큰 → 홈 |
+| 내 정보 | F10c 카카오 연결. SDK `login()` → 카카오 액세스 토큰을 연동 API(API-USR-15)로 보냄 → F10a로 돌아옴 (요청 값 협의 중, 명세는 `authorizationCode`와 `redirectUri`, `src/api/MISSING.md`) |
+| 로그인(연동됨) | F1a 「카카오로 로그인」 → SDK `login()` → 카카오 로그인 API(API-USR-14) → 바로바로 토큰 → 홈 (요청 값 협의 중, 명세는 `authorizationCode`와 `redirectUri`, `src/api/MISSING.md`) |
 | 로그인(연동 안 됨) | API-USR-14 가 `KAKAO_NOT_LINKED`(404) → 알림창 a1 「아직 연결 안 됐어요」 → 회원가입(F1b) 또는 아이디로 로그인 뒤 F10c |
 | 연결 끊기 | 앱에 없다. 카카오 쪽 연결 관리에서 끊는다 |
 
