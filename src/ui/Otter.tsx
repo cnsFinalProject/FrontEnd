@@ -2,6 +2,7 @@
 // 결 규칙 1절: ① 끝, 결과 화면 = 가운데 큰 수달 + 아래 큰 제목, ② 입력 화면 = 큰 문장 오른쪽 수달(판 앞, 앞발이 판 윗선에 걸침),
 // ③ 판단 화면 = 수달 없음. 그림은 assets/otter 에 있는 것만 쓴다. 12.15 피그마의 새 포즈 중 assets 에 없는 것은
 // 같은 크기 빈 자리로 두고(MISSING_POSES), 그림이 들어오면 SOURCES 에 한 줄 더한다.
+// side 로 판 윗선에 걸치려면 수달을 담은 줄(큰 문장 줄)에 zIndex 를 줘 다음 판보다 앞에 그린다(갤러리 headlineRow).
 
 import { Image, View, type ImageSourcePropType } from 'react-native';
 

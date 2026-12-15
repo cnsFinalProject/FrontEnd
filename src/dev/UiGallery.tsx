@@ -9,14 +9,27 @@ import { StyleSheet, Text, View } from 'react-native';
 import Bell from '../../assets/icons/bell.svg';
 import DocumentIcon from '../../assets/icons/icon-document.svg';
 import ReceiveIcon from '../../assets/icons/icon-receive.svg';
+import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { Choice } from '@/ui/Choice';
+import { ContextBand } from '@/ui/ContextBand';
+import { CountdownRow } from '@/ui/CountdownRow';
+import { Field } from '@/ui/Field';
+import { Highlight } from '@/ui/Highlight';
+import { InfoPill } from '@/ui/InfoPill';
+import { InstallmentList, type ScheduleItem } from '@/ui/InstallmentList';
 import { NoticeBar } from '@/ui/NoticeBar';
+import { MISSING_POSES, Otter } from '@/ui/Otter';
+import { ProfilePill } from '@/ui/ProfilePill';
+import { Segmented } from '@/ui/Segmented';
 import { Page } from '@/ui/Page';
 import { Row, RowPill } from '@/ui/Row';
 import { Sheet } from '@/ui/Sheet';
 import { StepCard } from '@/ui/StepCard';
 import { StepProgress } from '@/ui/StepProgress';
+import { SumRow } from '@/ui/SumRow';
+import { toast } from '@/ui/toast';
 import { colors, layout, size, spacing, typography } from '@/ui/theme';
 
 const FLOW = ['연결', '협상', '서명', '송금'];
@@ -24,6 +37,50 @@ const CHANGE = ['고치기', '확인', '답 기다림', '새 차용증'];
 const REVIEW = ['보기', '답하기', '새 차용증'];
 
 type SheetCase = 'confirm' | 'warn' | 'danger' | 'three' | null;
+
+// 남은 시간 행을 늘 같은 글로 보이게 하는 고정 시각(2027-02-10 20:14 한국 시간)
+const FIXED_NOW = Date.parse('2027-02-10T11:14:00Z');
+const REASONS = [
+  { value: 'MORE_INSTALLMENTS', label: '회차가 늘어나요' },
+  { value: 'DATE', label: '날짜' },
+  { value: 'AMOUNT', label: '금액' },
+  { value: 'OTHER', label: '기타', disabled: true },
+] as const;
+type Reason = (typeof REASONS)[number]['value'];
+
+const SPLIT: ScheduleItem[] = [
+  { key: '1', name: '1회차', date: '1월 31일', amount: '10만 원', paid: '냈어요' },
+  {
+    key: '2',
+    name: '2회차',
+    date: '2월 28일',
+    amount: '10만 원',
+    strike: true,
+    badge: { label: '둘로 나눠요', tone: 'split' },
+    children: [
+      { key: '2-1', name: '2-1회차', date: '2월 28일', amount: '7만 2천 원' },
+      { key: '2-2', name: '2-2회차', date: '3월 5일', amount: '2만 8천 원' },
+    ],
+  },
+  { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원' },
+];
+
+const REJECTED: ScheduleItem[] = [
+  {
+    key: '2',
+    name: '2회차',
+    date: '2월 28일',
+    amount: '10만 원',
+    tone: 'change',
+    badge: { label: '거절된 안', tone: 'rejected' },
+    childTone: 'rejected',
+    children: [
+      { key: '2-1', name: '2-1회차', date: '2월 28일', amount: '7만 2천 원' },
+      { key: '2-2', name: '2-2회차', date: '3월 5일', amount: '2만 8천 원' },
+    ],
+  },
+  { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원', tone: 'keep', badge: { label: '그대로', tone: 'done' } },
+];
 
 /** buttons 면 버튼처럼 화면 좌우 20(layout.bottomButtonX), 아니면 판처럼 좌우 12(layout.plateX) */
 function Section({ title, children, buttons }: { title: string; children: ReactNode; buttons?: boolean }) {
@@ -43,6 +100,12 @@ export function UiGallery() {
   const router = useRouter();
   const [sheet, setSheet] = useState<SheetCase>(null);
   const [busy, setBusy] = useState(false);
+  const [role, setRole] = useState<'lend' | 'borrow'>('lend');
+  const [message, setMessage] = useState('나머지 2만 8천 원은 3월 2일까지 보내 주세요.');
+  const [userId, setUserId] = useState('');
+  const [reasons, setReasons] = useState<Reason[]>(['DATE']);
+  // 짧은 남은 시간(QR)은 실제 시계로 3분
+  const [qrDeadline] = useState(() => new Date(Date.now() + 3 * 60_000).toISOString());
   const [pressed, setPressed] = useState('');
   const close = () => setSheet(null);
   const tap = (what: string) => () => setPressed(what);
@@ -171,6 +234,171 @@ export function UiGallery() {
           <NoticeBar text="도윤님이 서명했어요" progress={0.58} onPress={tap('도착 띠, 남은 시간')} />
           <NoticeBar text="하린님이 조건을 보냈어요" icon={<Bell width={size.icon} height={size.icon} />} onPress={tap('도착 띠, 종')} />
         </Section>
+
+        <Section title="toast (토스트)" buttons>
+          <Button kind="white" label="글만" onPress={() => toast('저장했어요')} />
+          <Button
+            kind="white"
+            label="두 줄"
+            onPress={() => toast('거절을 보냈어요', { sub: '하린님은 2월 27일까지 고쳐서 다시 보낼 수 있어요' })}
+          />
+          <Button
+            kind="white"
+            label="누를 것(4초)"
+            onPress={() => toast('새 차용증 PDF가 준비됐어요', { action: { label: 'PDF 보기', onPress: () => setPressed('토스트 PDF 보기') } })}
+          />
+          <Button kind="white" label="되돌리기" onPress={() => toast('지웠어요', { undo: () => setPressed('토스트 되돌리기') })} />
+        </Section>
+
+        <Section title="Avatar, ProfilePill">
+          <View style={styles.inline}>
+            <Avatar name="이하린" />
+            <Avatar name="박도윤" size="md" />
+            <Avatar name="이하린" size="lg" />
+          </View>
+          <ProfilePill name="이하린" after="님에게 먼저 제안해요" />
+          <ProfilePill name="박도윤" right={<InfoPill text="변경 3번 남음" strong="3번" />} />
+        </Section>
+
+        <Section title="ContextBand (맥락 띠)">
+          <View style={styles.fullWidth}>
+            <ContextBand name="이하린" line="30만 원 빌려주는 약속" tag="처음 맺는 약속" />
+          </View>
+          <View style={styles.fullWidth}>
+            <ContextBand name="박도윤" line="30만 원 빌리는 약속" />
+          </View>
+        </Section>
+
+        <Section title="InfoPill (정보 알약)">
+          <InfoPill text="변경 3번 남음" strong="3번" />
+          <InfoPill text="요청 1번 씀" />
+        </Section>
+
+        <Section title="Segmented (고르기 탭)">
+          <Segmented
+            options={[
+              { value: 'lend', label: '나는 빌려줘요' },
+              { value: 'borrow', label: '나는 빌려요' },
+            ]}
+            value={role}
+            onChange={setRole}
+            accessibilityLabel="역할 고르기"
+          />
+        </Section>
+
+        <Section title="Field (입력칸)">
+          <StepCard>
+            <Card padded>
+              <Field
+                label="도윤님께 보낼 말"
+                value={message}
+                onChangeText={setMessage}
+                multiline
+                maxLength={100}
+                showCount
+              />
+            </Card>
+            <Card padded>
+              <Field label="상대 아이디" value={userId} onChangeText={setUserId} placeholder="예: harin_lee" help="영문 소문자와 숫자" />
+            </Card>
+            <Card padded>
+              <Field label="상대 아이디" value="harin" onChangeText={() => undefined} error="찾는 사람이 없어요" />
+            </Card>
+            <Card padded>
+              <Field label="꺼진 입력칸" value="수정할 수 없어요" onChangeText={() => undefined} disabled />
+            </Card>
+          </StepCard>
+        </Section>
+
+        <Section title="Choice (고르기 칩)">
+          <StepCard label="거절 이유">
+            <Card padded>
+              <Choice options={REASONS} selected={reasons} onChange={setReasons} accessibilityLabel="거절 이유" />
+            </Card>
+          </StepCard>
+          <Caption>{`고른 것: ${reasons.join(', ') || '없음'}`}</Caption>
+        </Section>
+
+        <Section title="CountdownRow (남은 시간 행)">
+          <StepCard>
+            <Card>
+              <CountdownRow deadline="2027-02-11T11:09:00Z" now={FIXED_NOW} note="답이 없으면 지금 일정대로예요" />
+            </Card>
+            <Card>
+              <CountdownRow tone="warn" deadline="2027-02-11T11:14:00Z" now={FIXED_NOW} note="안 보내면 자동으로 취소돼요" />
+            </Card>
+            <Card>
+              <CountdownRow clock deadline={qrDeadline} note="QR이 바뀌어요" />
+            </Card>
+            <Card>
+              <CountdownRow deadline="2027-02-10T10:00:00Z" now={FIXED_NOW} />
+            </Card>
+          </StepCard>
+        </Section>
+
+        <Section title="Highlight (형광 밑줄)">
+          <Text style={styles.text}>
+            하나라도 「네」를 고르면 <Highlight>서명을 멈춰요</Highlight>
+          </Text>
+          <Text style={styles.text}>
+            안 보내면 <Highlight>자동으로 취소</Highlight>돼요
+          </Text>
+        </Section>
+
+        <Section title="InstallmentList (회차 목록 칸)">
+          <Caption>나누기: 냈어요, 둘로 나눠요 + 노랑 줄기, 지운 금액</Caption>
+          <StepCard>
+            <InstallmentList items={SPLIT} />
+            <Card>
+              <SumRow label="남은 돈" ok okText="그대로예요" amount="20만 원" />
+            </Card>
+          </StepCard>
+          <Caption>거절된 안: 살구 칸 + 회색 줄기, 그대로인 칸</Caption>
+          <StepCard>
+            <InstallmentList items={REJECTED} />
+          </StepCard>
+        </Section>
+
+        <Section title="SumRow (합계 줄)">
+          <StepCard>
+            <Card>
+              <SumRow label="합계" ok amount="10만 원" />
+            </Card>
+            <Card>
+              <SumRow label="합계" ok={false} badText="1만 원 모자라요" amount="9만 원" />
+            </Card>
+          </StepCard>
+        </Section>
+
+        <Section title="Otter (수달 자리)">
+          <Caption>큰 문장 오른쪽, 판 윗선에 걸침(side)</Caption>
+          <View>
+            <View style={styles.headlineRow}>
+              <Text style={styles.headline}>{'어느 회차를\n바꿀까요?'}</Text>
+              <Otter pose="peek" />
+            </View>
+            <StepCard>
+              <Card padded>
+                <Text style={styles.text}>수달 앞발이 판 위에 얹혀요</Text>
+              </Card>
+            </StepCard>
+          </View>
+          <Caption>끝 화면 가운데(center)</Caption>
+          <Otter pose="pinky" place="center" />
+          <Text style={[styles.headline, styles.center]}>{'2회차 일정이\n바뀌었어요'}</Text>
+          <Caption>있는 그림: peek, peekHome, sad, pinky, handshake</Caption>
+          <View style={styles.inline}>
+            <Otter pose="peekHome" place="center" width={72} />
+            <Otter pose="sad" place="center" width={72} />
+            <Otter pose="handshake" place="center" width={96} />
+          </View>
+          <Caption>{`그림이 아직 없는 포즈(빈 자리): ${MISSING_POSES.join(', ')}`}</Caption>
+          <View style={styles.inline}>
+            {MISSING_POSES.map((pose) => (
+              <Otter key={pose} pose={pose} place="center" width={72} />
+            ))}
+          </View>
+        </Section>
       </View>
 
       <Sheet
@@ -220,5 +448,11 @@ const styles = StyleSheet.create({
   sectionTitle: { ...typography.headline, color: colors.ink, paddingHorizontal: spacing.md },
   caption: { ...typography.caption, color: colors.mutedSoft, paddingHorizontal: spacing.md },
   text: { ...typography.body, color: colors.muted },
+  inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, paddingHorizontal: spacing.md },
+  fullWidth: { marginHorizontal: -layout.plateX },
+  // 수달이 아래 판 위로 걸치려면 큰 문장 줄이 판보다 앞(zIndex)이어야 한다
+  headlineRow: { zIndex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingLeft: spacing.md, paddingRight: spacing.sm },
+  headline: { ...typography.headline, color: colors.ink, paddingBottom: spacing.md },
+  center: { textAlign: 'center' },
   value: { ...typography.amountMd, color: colors.ink },
 });

@@ -38,9 +38,10 @@ export const styles = StyleSheet.create({
   waitDot: { width: size.waitDot, height: size.waitDot, borderRadius: radius.pill, backgroundColor: colors.waitDot },
   cross: { backgroundColor: colors.dangerBg },
   chevron: { ...typography.chevron, color: colors.mutedSoft },
-  // 오른쪽 알약 「내 차례」: 흰 면 + 1.5 테두리
+  // 오른쪽 알약 「내 차례」: 높이 28, 흰 면 + 1.5 테두리 (F7b .me)
   pill: {
-    paddingVertical: spacing.xs + 1,
+    minHeight: size.rowPill,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     borderWidth: borderWidth.pill,
