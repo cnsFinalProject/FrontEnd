@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { formatClock, formatDeadline, formatRemaining, remainingMs } from './remaining.ts';
+
+const H = 3_600_000;
+const M = 60_000;
+
+test('남은 시간 글', () => {
+  assert.equal(formatRemaining(23 * H + 55 * M + 30_000), '23시간 55분');
+  assert.equal(formatRemaining(11 * H + 4 * M), '11시간 4분');
+  assert.equal(formatRemaining(3 * H), '3시간');
+  assert.equal(formatRemaining(5 * M + 59_000), '5분');
+  assert.equal(formatRemaining(59_000), '1분 미만');
+  assert.equal(formatRemaining(0), '0분');
+  assert.equal(formatRemaining(26 * H + 10 * M), '1일 2시간');
+  assert.equal(formatRemaining(48 * H), '2일');
+});
+
+test('QR 짧은 남은 시간', () => {
+  assert.equal(formatClock(179_999), '2:59');
+  assert.equal(formatClock(180_000), '3:00');
+  assert.equal(formatClock(5_000), '0:05');
+  assert.equal(formatClock(-1), '0:00');
+  assert.equal(formatClock(H + 2 * M + 3_000), '1:02:03');
+});
+
+test('남은 밀리초는 지나면 0, 잘못된 기한은 막는다', () => {
+  const now = Date.parse('2027-02-10T11:14:00Z');
+  assert.equal(remainingMs('2027-02-11T11:14:00Z', now), 24 * H);
+  assert.equal(remainingMs('2027-02-10T11:00:00Z', now), 0);
+  assert.throws(() => remainingMs('어제', now), RangeError);
+});
+
+test('기한은 한국 시간으로', () => {
+  assert.equal(formatDeadline('2027-02-11T11:14:00Z'), '2월 11일 20:14');
+  assert.equal(formatDeadline('2027-02-11T20:14:00+09:00'), '2월 11일 20:14');
+  assert.equal(formatDeadline('2027-01-31T15:05:00Z'), '2월 1일 00:05');
+});
