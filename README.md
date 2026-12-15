@@ -65,7 +65,7 @@ app/                          expo-router 화면 (파일 = 화면)
   (tabs)/helper.tsx           진성민  F5d 상환 일정 도우미
   (tabs)/calendar.tsx         탁유진  F5f
   (tabs)/me/                  탁유진  F10a~F10h, closed = F9d 끝난 약속 보기(임시 위치)
-  connect/                    진성민  F2a~F2e 상대 연결 (F2f 신고는 만들지 않음)
+  connect/                    진성민  F2a~F2e 상대 연결 (F2f 신고는 넣지 않는 쪽(가안))
   contract/[id]/index.tsx     탁유진  F5a, F5c 약속 상세
   contract/[id]/negotiate/    진성민  F3a~F3f 협상
   contract/[id]/sign/         진성민  F4a, F4b, F4c, F4e, F4h, F4m, F4n 서명

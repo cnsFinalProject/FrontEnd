@@ -11,7 +11,7 @@
 | 서버 상태 | TanStack Query. 목업에서 실제 API로 바꿔도 화면 코드는 그대로다 |
 | 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)만 있다. 로그인 토큰 `session`은 아직 없다(탁유진) |
 | 실행 | 화면 개발은 웹(`expo start --web`). 카카오만 개발 빌드(`expo-dev-client`)에서 확인한다. 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
-| 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사를 돌린다 |
+| 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사와 Expo 웹 빌드(`npm run build:web`)를 돌린다 |
 | 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
 
 설치·실행·빌드 명령과 환경 변수 예시는 [README](../README.md)에 있다.
@@ -28,7 +28,7 @@ app/                          expo-router 화면 (파일 = 화면)
   (tabs)/helper.tsx           F5d 상환 일정 도우미
   (tabs)/calendar.tsx         F5f
   (tabs)/me/…                 F10a~F10h, closed.tsx = F9d 끝난 약속 보기(임시 위치)
-  connect/…                   F2a~F2e 상대 연결 (F2f 신고는 만들지 않음)
+  connect/…                   F2a~F2e 상대 연결 (F2f 신고는 넣지 않는 쪽(가안))
   contract/[id]/index.tsx     F5a(빌려준 사람), F5c(빌린 사람) 약속 상세
   contract/[id]/negotiate/…   F3a~F3f 협상
   contract/[id]/sign/…        F4a, F4b, F4c, F4e, F4h, F4m, F4n 서명
@@ -43,11 +43,11 @@ app/                          expo-router 화면 (파일 = 화면)
 src/
   features/                   진짜 화면, 기능과 역할 폴더별 (아직 없음, structure.md)
   ui/                         공통 부품
-  ui/sign/                    서명 원문, 회차 편집표, 남은 횟수 표시
+  ui/sign/                    서명 원문, 회차 편집표, 남은 횟수 표시 (아직 없음)
   types/                      도메인 타입
   api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
-  api/<기능>.ts               contract, connect(있음), user(getMe만 있음). change, sign, helper, fund, account, repay, notice, auth는 구현 예정(아직 없음). fund = 대여 송금, 진성민
+  api/<기능>.ts               contract, connect(있음), user(getMe, useMe만 있음). change, sign, helper, fund, account, repay, notice, auth는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
   api/mock/fixtures/          목업 데이터
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것

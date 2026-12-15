@@ -4,7 +4,7 @@
 >
 > **기준 버전:** 기능명세서 v0.25 (12-14), API 명세서 초안 v0.6.15 (12-14), 요구사항 명세서 v4.2(12-15), 피그마 「1208 프론트」 12.15 상태 (F4a, F4b 새 모양, 계좌 등록 단계, 알림창 #81~#88 반영 뒤)
 >
-> **「확인 필요(탁유진)」** 가 붙은 줄은 아직 정하지 않은 것이다. 탁유진 확인 전까지 주인과 수정 규칙은 [README](../README.md) 「폴더와 주인」을 따른다.
+> **「확인 필요(탁유진)」** 가 붙은 줄은 아직 정하지 않은 것이다. 확인 필요 줄은 확인 전까지 README 주인 규칙([README](../README.md) 「폴더와 주인」)을 따른다.
 
 > **이 문서대로 만든다.** 코드를 쓰는 사람은 화면 하나를 만들 때 이 문서의 표에서 파일 이름과 위치를 찾아 그대로 쓴다.
 >
@@ -152,7 +152,6 @@ export default function ContractDetailRoute() {
 | `src/api/<영역>.ts` | 7-1절 | 저장소 README 표 |
 | `assets/`, `src/lib/` | 탁유진 | 저장소 README 표 그대로 |
 
-- 화면 코드는 12.15(화)부터 탁유진이 먼저 만든다. 진성민은 피그마 남은 디자인을 끝낸 뒤 합류한다.
 - 「다른 멤버가 코드를 쓰고 주인이 검토한다」는 규칙은 저장소 README의 「주인 아닌 파일은 고치지 말고 주인에게 요청한다」와 다르다. 이 규칙으로 바꿀지 **확인 필요(탁유진)**. 정해지기 전에는 README 문장을 따르고, 정해지면 README 문장도 같이 고친다.
 
 ### 4-1. 가입, 로그인 `auth/` (주인 탁유진)
@@ -264,7 +263,7 @@ export default function ContractDetailRoute() {
 | F5c | 갚을 약속 상세 | borrower | `contract/borrower/F5cBorrowerDetail.tsx` | a1, a2 |
 
 - 같이 쓰는 조각: `contract/shared/parts/PeerHeader.tsx`(상대 이름 알약, 남은 돈), `contract/shared/parts/InstallmentLedger.tsx`(회차 원장).
-- F5a s2~s4는 회차별 영수증 예시다. 영수증 본문은 `repay/shared/parts/ReceiptCard.tsx`(4-8절)를 쓴다. 그래서 구역은 4개지만 작은 화면이다.
+- F5a s2~s4는 회차별 영수증 예시다. 영수증 본문은 `repay/shared/parts/ReceiptCard.tsx`(4-8절, 확인 필요(탁유진))를 쓴다. 그래서 구역은 4개지만 작은 화면이다.
 
 ### 4-8. 갚기, 들어옴, 영수증 `repay/` (주인 탁유진)
 
@@ -324,13 +323,14 @@ export default function ContractDetailRoute() {
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
 | F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, 구역 12개) | a1~a3 |
-| 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 4개) | a1, a2 |
+| 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 4개, 확인 필요(탁유진)) | a1, a2 |
 | 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress.tsx` | a1~a3 |
 | 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled.tsx` | - |
-| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개) | a1~a4 |
+| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개, 확인 필요(탁유진)) | a1~a4 |
 
 - 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 빈 화면 `helper/shared/HelperEmpty.tsx`. **피그마에 없는 화면**이라 `ui/Empty`로 한 줄만 보여 주고, 디자인이 나오면 바꾼다.
-- 7j~7m 묶음 조정은 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11(탁유진)에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
+- 7j~7m 묶음 조정은 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
+- 7j~7m은 **확인 필요(탁유진)**. `helper/` 주인은 README에 진성민인데 WBS 4.6.8~4.6.11 담당은 탁유진이라 서로 부딪친다. README, [frontend.md](frontend.md), [requirements.md](requirements.md)는 아직 「검토 중」으로 적고 있고, 만들지와 누가 맡을지가 정해지면 같이 고친다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
 
 ### 4-13. 내 정보 `me/` (주인 탁유진)
 
@@ -344,7 +344,7 @@ export default function ContractDetailRoute() {
 | F10g | PIN 바꾸기 | `me/F10gPin.tsx` | a1~a3 | 1681:435 |
 | F10h | 알림 설정 (켜기, 끄기만) | `me/F10hNotifications.tsx` | - | - |
 
-- **F10b 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** 「주계좌 바꾸기」 → 「s2 앞」 계좌 등록(1845:1347) → 웹뷰 → s2 새 계좌. 실패하면 a2 「계좌를 등록하지 못했어요」. 모의 모드는 바로 s2. 카드와 버튼은 F1c s0과 같은 `ui/AccountRegisterCard`. 웹뷰와 돌아올 주소는 4-1절 F1c와 같다.
+- **F10b 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12, 확인 필요(탁유진)):** 「주계좌 바꾸기」 → 「s2 앞」 계좌 등록(1845:1347) → 웹뷰 → s2 새 계좌. 실패하면 a2 「계좌를 등록하지 못했어요」. 모의 모드는 바로 s2. 카드와 버튼은 F1c s0과 같은 `ui/AccountRegisterCard`(확인 필요(탁유진)). 웹뷰와 돌아올 주소는 4-1절 F1c와 같다.
 - F10e 휴대폰 번호 바꾸기는 9절(지금 만들지 않음)에 적었다. 9절에 두는 것은 **확인 필요(탁유진)**.
 
 ---
@@ -375,7 +375,8 @@ repay/borrower/F6aRepay/
 ```
 - 폴더 안 대표 파일 이름은 폴더 이름과 같게(`F6aRepay/F6aRepay.tsx`). `index.tsx`로 하지 않는다. 검색하면 이름이 바로 보인다.
 - 구역 수는 피그마 긴 화면의 구역 라벨(s1, s2, s3b …)로 센다. 같은 모양의 예시 구역(F1m 약관 종류, F5a 회차별 영수증)은 하나로 센다.
-- 이 기준으로 큰 화면인 것: F1b, F1j, F2aShowQr, F2c, F2d, F3a, F3b, F4a, F4c, F4f(알림창), F4h, F4n, F5d, F6a, F8b, F10f, 7a, 7b, 7e, 7h, 7p. 4절 표에도 모두 적었다.
+- 이 기준으로 큰 화면인 것: F1b, F1j, F2aShowQr, F2c, F2d, F3a, F3b, F4a, F4c, F4f(알림창), F4h, F4n, F5d, F6a, F8b, F10f, 7a, 7b, 7e, 7h, 7j, 7m, 7p. 4절 표에도 모두 적었다.
+- 이 가운데 F1b, F1j, F8b, F10f(탁유진 화면)와 7j, 7m(4-12절)은 **확인 필요(탁유진)**.
 
 ### 5-3. 알림창 파일
 ```tsx
@@ -426,7 +427,7 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `connect.ts` | 진성민 | 있음(#13). 연결 API-CTR-04~14 |
 | `connectRefresh.ts` | 진성민 | 있음(#13). 연결 훅이 요청을 마친 뒤 다시 읽을 것과 받거나 거절한 초대 표시 |
 | `user.ts` | 탁유진 | getMe, useMe(API-USR-19)만 있음. 연결 a0에 필요해 진성민이 먼저 만듦. 나머지를 탁유진이 이어받는지 **확인 필요(탁유진)** |
-| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `repay.ts`, `notice.ts` | 탁유진 | 아직 없음 |
+| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함, 확인 필요(탁유진)), `repay.ts`, `notice.ts` | 탁유진 | 아직 없음 |
 | 협상, 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
 
 - 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일 이름과 주인은 **확인 필요(탁유진)**.
@@ -516,12 +517,12 @@ export const roleColors = {
 |---|---|---|
 | F10c 「끊기」 부분 | 카카오 연결 끊기 빠짐 | 기능명세 v0.15 |
 | F2f 모르는 사람 신고 (「모르는 사람이에요」) | 신고는 넣지 않는 쪽(가안). 모르는 사람이면 거절과 연결 끊기만 | 기능명세 v0.25 미정 사항 F-CTR-08 |
-| F10e 휴대폰 번호 바꾸기 | 기능명세 v0.25 F-USR-12 제외, API 초안 12-15 에서 휴대폰 변경 API 삭제(API-USR-20 없음). 요구사항 USR-12 포함, WBS 4.2.14 할 일과 다름 → 팀 합의 대기 | 기능명세 v0.25 F-USR-12, API 초안 12-15 「API 목록」. 9절에 두는 것은 확인 필요(탁유진) |
+| F10e 휴대폰 번호 바꾸기 | 기능명세 v0.25 F-USR-12 제외, API v0.6.15(12-15 갱신분)에서 휴대폰 변경 API 삭제(API-USR-20 없음). 요구사항 USR-12 포함, WBS 4.2.14 할 일과 다름 → 팀 합의 대기 | 기능명세 v0.25 F-USR-12, API v0.6.15(12-15 갱신분) 「API 목록」. 9절에 두는 것은 확인 필요(탁유진) |
 | 피그마 「없앤 화면」 카드에 적힌 화면 전부 | 다른 화면 상태로 합쳐짐 | 피그마 각 묶음 끝 노란 카드 |
 | F1k 비밀번호 재설정 (12.04판) | 12.10 새 판 「F1h 이어서」와 같은 일. F1h로 하나만 만든다 | 피그마 F1k, F1h 이어서 비교 |
 | F4g, F4k, F5g, F6c, F6d, F6h, F8a, F8c, 7g, 7i | 12.07 회의에서 지운 흐름 (앱 밖 송금, 일부 납부, 상환 요청, 감액 등) | 피그마 「12.07 회의 반영」 |
 
-- F10e가 들어오기로 정해지면 `me/F10ePhone/`(구역 4개, 큰 화면), 주소 `app/(tabs)/me/phone.tsx`로 만든다. 지금은 기능명세 v0.25 F-USR-12 제외, API 초안 12-15 에서 휴대폰 변경 API 삭제(API-USR-20 없음). 요구사항 USR-12 포함, WBS 4.2.14 할 일과 다름 → 팀 합의 대기.
+- F10e가 들어오기로 정해지면 `me/F10ePhone/`(구역 4개, 큰 화면), 주소 `app/(tabs)/me/phone.tsx`로 만든다. 지금은 기능명세 v0.25 F-USR-12 제외, API v0.6.15(12-15 갱신분)에서 휴대폰 변경 API 삭제(API-USR-20 없음). 요구사항 USR-12 포함, WBS 4.2.14 할 일과 다름 → 팀 합의 대기.
 
 ---
 
@@ -582,6 +583,8 @@ export const roleColors = {
 ---
 
 ## 12. 한 장 요약
+
+확인 필요 항목 포함(4절 표의 「확인 필요(탁유진)」 줄). 확인 전까지는 README 주인 규칙을 따른다.
 
 ```
 src/features/
