@@ -244,10 +244,12 @@ export const typography = {
   body: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
   /** 목록 값 (692회) */
   bodyStrong: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 21 },
-  /** 행 타일 제목. 시안 800 은 Noto 700 으로 (12.15 결) */
-  rowTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 21.25 },
+  /** 행 타일 제목. 시안 800 은 Noto 700 으로, 줄 높이는 피그마 글 상자 24.9 (12.15 결 F7a s4) */
+  rowTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 25 },
   /** 행 타일 둘째 줄 (12.15 결) */
-  rowSub: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19.5 },
+  rowSub: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19.6 },
+  /** 행 타일 오른쪽 알약 「내 차례」 (12.15 결) */
+  rowPill: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   /** 도착 띠 글자 (12.10 F2d 띠) */
   notice: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   /** 입력값 (343회) */

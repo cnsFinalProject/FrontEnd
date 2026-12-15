@@ -1,6 +1,6 @@
 // 행 타일 안 한 줄: 왼쪽 아이콘 칩 + 제목 + 부연 한 줄 + 오른쪽 표시, 주인 진성민
 // 흰 타일(Card) 안에 넣는다. right: check(끝남) / wait(기다림, 점 3개) / chevron(「›」 누르면 이동) / x(멈춤) / 다른 그림.
-// 큰 값(Black 28 등)은 right 에 직접 넣는다.
+// 큰 값(Black 28 등)은 right 에 직접 넣는다. 「내 차례」 같은 알약은 right={<RowPill label="내 차례" />}.
 
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -52,6 +52,15 @@ function RightMark({ kind }: { kind: RowRight }) {
   return <Text style={styles.chevron}>›</Text>;
 }
 
+/** 행 타일 오른쪽 작은 알약(「내 차례」). Row 의 right 에만 쓴다 */
+export function RowPill({ label }: { label: string }) {
+  return (
+    <View style={styles.pill}>
+      <Text style={styles.pillLabel}>{label}</Text>
+    </View>
+  );
+}
+
 export function Row({ title, sub, icon, tone = 'default', right, onPress }: Props) {
   const rightLabel = isRowRight(right) ? RIGHT_LABEL[right] : undefined;
   // 오른쪽에 다른 그림(큰 값 등)을 넣으면 읽기 도구가 그 글도 읽게 라벨을 덮지 않는다
@@ -59,12 +68,12 @@ export function Row({ title, sub, icon, tone = 'default', right, onPress }: Prop
   const a11yLabel = customRight ? undefined : [title, sub, rightLabel].filter(Boolean).join(', ');
   const content = (
     <>
-      {icon && <View style={[styles.chip, tone === 'warn' && styles.chipWarn]}>{icon}</View>}
+      {icon ? <View style={[styles.chip, tone === 'warn' && styles.chipWarn]}>{icon}</View> : null}
       <View style={styles.text}>
         <Text style={styles.title}>{title}</Text>
-        {sub && <Text style={styles.sub}>{sub}</Text>}
+        {sub ? <Text style={styles.sub}>{sub}</Text> : null}
       </View>
-      {right != null && <View style={styles.right}>{isRowRight(right) ? <RightMark kind={right} /> : right}</View>}
+      {right != null ? <View style={styles.right}>{isRowRight(right) ? <RightMark kind={right} /> : right}</View> : null}
     </>
   );
 

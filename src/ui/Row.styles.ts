@@ -2,7 +2,7 @@
 
 import { StyleSheet } from 'react-native';
 
-import { colors, gradients, linearGradient, radius, shadow, size, spacing, typography } from './theme';
+import { borderWidth, colors, gradients, linearGradient, radius, shadow, size, spacing, typography } from './theme';
 
 export const styles = StyleSheet.create({
   root: { flexDirection: 'row', alignItems: 'center', gap: spacing.md + 1, paddingVertical: spacing.md + 1, paddingHorizontal: spacing.base },
@@ -38,4 +38,14 @@ export const styles = StyleSheet.create({
   waitDot: { width: size.waitDot, height: size.waitDot, borderRadius: radius.pill, backgroundColor: colors.waitDot },
   cross: { backgroundColor: colors.dangerBg },
   chevron: { ...typography.chevron, color: colors.mutedSoft },
+  // 오른쪽 알약 「내 차례」: 흰 면 + 1.5 테두리
+  pill: {
+    paddingVertical: spacing.xs + 1,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: borderWidth.pill,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  pillLabel: { ...typography.rowPill, color: colors.ink },
 });
