@@ -47,7 +47,9 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
   };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={requestClose} statusBarTranslucent>
-      <View style={styles.dim}>
+      {/* 읽기 도구 범위(accessibilityViewIsModal)는 dim 전체: 덮개 「알림창 닫기」와 알림창 위 토스트 버튼도 읽힌다.
+          RN Modal 이 iOS 에서 따로 뜬 화면이라 앱 바깥은 어차피 읽히지 않는다 */}
+      <View style={styles.dim} accessibilityViewIsModal>
         {/* 덮개와 카드를 형제로 두어 카드 안을 눌러도 닫히지 않고, 카드 안 버튼을 읽기 도구가 하나씩 읽는다 */}
         <Pressable
           style={styles.backdrop}
@@ -57,7 +59,7 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
           accessibilityLabel="알림창 닫기"
           accessibilityState={{ disabled: busy }}
         />
-        <View style={styles.card} accessibilityViewIsModal accessibilityRole="alert">
+        <View style={styles.card} accessibilityRole="alert">
           {tag ? <Text style={styles.tag}>{tag}</Text> : null}
           <Text style={styles.title} accessibilityRole="header">
             {title}
