@@ -45,7 +45,7 @@ export function Field({ label, value, onChangeText, placeholder, multiline, maxL
           placeholderTextColor={colors.placeholder}
           multiline={multiline}
           editable={!disabled}
-          accessibilityLabel={label ?? placeholder}
+          accessibilityLabel={inputProps?.accessibilityLabel ?? label ?? placeholder}
           accessibilityHint={error ?? inputProps?.accessibilityHint}
           onContentSizeChange={(event) => {
             if (multiline) setContentHeight(event.nativeEvent.contentSize.height);
