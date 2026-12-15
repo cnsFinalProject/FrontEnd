@@ -82,12 +82,15 @@ type ConnectRecord = {
 let records = new Map<number, ConnectRecord>();
 let nextId = 5001;
 let tokenSeq = 0;
+/** 이 목업이 띄운 QR 값과 그 계약. 지난 값, 끝난 연결의 값을 찍으면 JOIN_EXPIRED 로 막는다 */
+let issuedTokens = new Map<string, number>();
 
 /** 목업 상태를 처음으로 되돌린다(테스트, 개발용) */
 export function resetConnectMock(): void {
   records = new Map();
   nextId = 5001;
   tokenSeq = 0;
+  issuedTokens = new Map();
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -202,14 +205,20 @@ function requireAccount(flags: DevFlags): void {
 
 function issueToken(record: ConnectRecord, now: number): QrToken {
   tokenSeq += 1;
+  // 앞 값은 record.token 에서 빠져 바로 버려진다(API-CTR-05 「앞 값은 바로 버린다」)
   record.token = `mock-qr-${record.detail.contractId}-${tokenSeq}`;
+  issuedTokens.set(record.token, record.detail.contractId);
   record.tokenExpiresAt = iso(Math.min(now + QR_TTL_MS, Date.parse(record.expiresAt)));
   return { token: record.token, tokenExpiresAt: record.tokenExpiresAt, expiresAt: record.expiresAt };
 }
 
 // ─── 읽기 ───────────────────────────────────────────────
 
-/** API-CTR-02 의 연결 단계 계약. 없으면 null (다른 목업을 찾게) */
+/**
+ * API-CTR-02 의 연결 단계 계약. 없으면 null (다른 목업을 찾게).
+ * 「내 초대 아님」(notInvitee) 스위치는 읽지 않는다. API-CTR-02 오류는 NOT_PARTY, CONTRACT_NOT_FOUND 뿐이고
+ * NOT_INVITEE 는 초대 조회, 수락, 거절(API-CTR-12~14)의 오류라서, 스위치는 그 셋만 바꾼다
+ */
 export function getConnectContract(contractId: number, flags: DevFlags, now = Date.now()): ContractDetail | null {
   if (contractId === MOCK_INVITE_CONTRACT_ID) ensureIncomingInvite(now);
   const record = records.get(contractId);
@@ -290,14 +299,27 @@ export function approveConnect(contractId: number, flags: DevFlags, now = Date.n
 
 // ─── 받는 쪽 (F2d, F2c) ─────────────────────────────────
 
-/** API-CTR-06 POST /join/{token} */
+/**
+ * API-CTR-06 POST /join/{token}.
+ * 이 목업이 띄운 값(issuedTokens)은 지금 값이고 30초 안이며 연결이 기다리는 중일 때만 유효하다. 그때 찍으면 내 QR(SELF_SCAN),
+ * 지난 값(갱신으로 버린 값)이나 끝난, 이미 붙은 연결의 값은 JOIN_EXPIRED(명세 API-CTR-05 「앞 값은 바로 버린다」).
+ * 목업이 띄우지 않은 값은 박도윤이 띄운 QR 로 보고 받는다(실제로는 서버가 판단)
+ */
 export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanResult {
-  if (flags.qrExpired) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
+  if (flags.qrExpired || !token) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
   if (flags.qrAlreadyUsed) fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
-  const own = [...records.values()].some((record) => record.side === 'starter' && record.token === token);
-  if (flags.qrSelfScan || own) fail('SELF_SCAN', '내 QR은 찍을 수 없어요.', 409);
+  if (flags.qrSelfScan) fail('SELF_SCAN', '내 QR은 찍을 수 없어요.', 409);
+  const ownerId = issuedTokens.get(token);
+  if (ownerId !== undefined) {
+    const owner = records.get(ownerId);
+    const live = owner !== undefined
+      && owner.token === token
+      && now < Date.parse(owner.tokenExpiresAt ?? '')
+      && view(owner, flags, now).status === 'WAITING_PEER';
+    if (!live) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
+    fail('SELF_SCAN', '내 QR은 찍을 수 없어요.', 409);
+  }
   requireAccount(flags);
-  if (!token) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
 
   const contractId = nextId;
   nextId += 1;
@@ -387,14 +409,18 @@ export function rejectConnect(contractId: number, flags: DevFlags, now = Date.no
   return { status: 'CANCELLED', endReason: 'CONNECT_REJECTED' };
 }
 
-/** API-CTR-10 POST /contracts/{contractId}/cancel. 확인 기다리는 중 연결 끊기, 또는 열기 전 보낸 초대 거두기 */
+/**
+ * API-CTR-10 POST /contracts/{contractId}/cancel. 확인을 기다리는 동안 연결 끊기(F-CTR-06), 또는 열기 전 보낸 초대 거두기.
+ * QR 연결은 내가 기다리는 차례(myAction = WAIT_PEER)에만 받는다. 확인할 차례(CONFIRM_PEER)면 「아니에요」(API-CTR-09)를 쓰고 여기는 INVALID_STATE.
+ * 초대는 보낸 사람이 기다리는 동안(WAITING_PEER, WAIT_PEER)만 거둔다
+ */
 export function cancelConnect(contractId: number, flags: DevFlags, now = Date.now()): CancelConnectResult {
   const record = find(contractId);
   const detail = view(record, flags, now);
   const isInvite = detail.method === 'INVITE';
   const cancellable = isInvite
     ? record.side === 'starter' && detail.status === 'WAITING_PEER'
-    : ['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED'].includes(detail.status);
+    : ['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED'].includes(detail.status) && detail.myAction === 'WAIT_PEER';
   if (!cancellable) invalidState(detail);
   const endReason: CancelConnectResult['endReason'] = isInvite ? 'INVITE_WITHDRAWN' : 'CONNECT_CANCELLED';
   save(record, ended(detail, endReason, detail.myRole, iso(now)), now);
