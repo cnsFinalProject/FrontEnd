@@ -325,7 +325,7 @@
 | 합계 안 맞음 | `shadow.sumBad` | 안쪽 1.5 #E8A79B (면 `dangerTileBg`) | 12.15 시안에 없어 기한 지남 칸 색 |
 | 알약, 탭, 칩 | `shadow.pillLine`, `segmentTrack`, `segmentOn`, `choice`, `choiceOn`, `gradients.segmentOn` | 안쪽 1.5 #CDD1B8 / 안쪽 0 2 4 .22 / 흰 입체 두께 3 #C9CDB4 / 안쪽 1.5 #E1E4D3 / 주 버튼 두께 3 | 사람, 정보 알약 / 고르기 탭 / 고르기 칩 |
 | 글자 | `cardTitle` 15.5 Bold, `fieldLabel` 13.5 Bold, `fieldText` 14 / 21(시안 CSS 15, 피그마 F7b 실측 14), `count` Medium 12.5, `note` Medium 13, `profileName` 17 Bold, `avatarSm` / `Md` / `Lg` Jua 16 / 17 / 20, `toastTitle` 15 Bold, `scheduleName` 15.5 Bold, `scheduleKid` 14.5 Bold, `scheduleAmount` Black 17, `scheduleKidAmount` Black 16, `badge` 12.5 Bold | 시안 800 은 700 으로 | |
-| 크기 | `size.avatarSm` / `Md` / `Lg` 32 / 36 / 44, `profilePill` 42, `field` 46, `segment` 40, `choice` 46, `infoPill` 30, `rowPill` 28, `sumBox` 44, `sumLabel` 58, `sumState` 124, `sumAmount` 110, `stemWidth` 12, `stemLine` 2, `stemX` 24, `kidX` 44, `otterSide` 104, `otterCenter` 120 | | |
+| 크기 | `size.avatarSm` / `Md` / `Lg` 32 / 36 / 44, `profilePill` 42, `field` 46, `segment` 40, `choice` 46, `infoPill` 30, `rowPill` 28, `sumBox` 44, `sumLabel` 58, `sumCheck` 16, `sumState` 124, `sumAmount` 110, `stemWidth` 12, `stemLine` 2, `stemX` 24, `kidX` 44, `otterSide` 104, `otterCenter` 120 | | |
 | 둥글기 | `radius.badge` 9, `segment` 13 | | |
 
 | 부품 | 크기, 둥글기 | 면, 테두리, 그림자 | 글자 | 예 |
@@ -341,7 +341,7 @@
 | 형광 밑줄 (`Highlight`) | 글자 안 | 웹 `highlightMark`, 앱 `highlight` 면 | Bold `ink` | F4a s3, F4f s1 |
 | 토스트 (`toast`) | r16, 위아래 13 좌우 16, 화면 좌우 16, 하단 탭 위 96 | `dark` | 첫 줄 `toastTitle` 흰, 둘째 줄 `note` `toastSub`, 누를 것 `toastTitle` `accentYellow` | F7b a6, F7d 토스트 1905:6198 |
 | 회차 목록 칸 (`InstallmentList`) | 칸 사이 8, 줄 위아래 13 좌우 16, 나뉜 줄 위아래 7 왼쪽 44, 줄기 왼쪽 24 폭 12 굵기 2 r8. 배지는 이름과 날짜 묶음 오른쪽 세로 가운데 | 흰 타일(`tile`), 살구 칸 `change`, 그대로 `keepBg` + `keep`. 줄기 `newStem`(거절된 안 `line`, 칸은 흰색 그대로). 배지 r9: 나눔 `newBg`/`newText`, 거절 `rejectBg`/`muted`, 바꿀 회차 `changeBadgeBg`/`repay` | 이름 `scheduleName` `ink`(살구 칸과 거절된 안 맨 위 회차는 `repay`), 날짜 `note` `dateText`, 금액 `scheduleAmount`, 낸 회차는 금액 자리에 꼬리표 없는 `bodyStrong` `faint`(「냈어요」, 「받았어요」), 나뉜 회차 `scheduleKid` `newText`(거절 `mutedSoft`) + `scheduleKidAmount`(거절은 15 Bold `faint` 줄 긋기), 지운 금액 15 Bold `faint` 줄 긋기 | F7a 최종 목록 1889:2145, F7c 1904:5006 |
-| 합계 줄 (`SumRow`) | 위아래 10 좌우 14, 라벨 폭 58, 칸 높이 44 r12, 상태 칸 : 금액 칸 = `size.sumState` 124 : `size.sumAmount` 110(피그마 F7a s3). 안 맞으면 상태 칸을 글 폭보다 줄이지 않음 | `okSoft` + `shadow.okSoft`. 안 맞으면 `dangerTileBg` + `sumBad` | 라벨 `bodyStrong` `action`, 체크(Marks, 원 없이 15) `action`, 상태 `toastTitle` `action`(안 맞음 `danger`, 체크 없음), 금액 `scheduleAmount` `ink` | F7a s1 합계 줄, s2 s3 남은 돈 줄 |
+| 합계 줄 (`SumRow`) | 위아래 10 좌우 14, 라벨 폭 58, 칸 높이 44 r12, 상태 칸 : 금액 칸 = `size.sumState` 124 : `size.sumAmount` 110(피그마 F7a s3). 안 맞으면 상태 칸을 글 폭보다 줄이지 않음 | `okSoft` + `shadow.okSoft`. 안 맞으면 `dangerTileBg` + `sumBad` | 라벨 `bodyStrong` `action`, 체크(Marks, 원 없이 `sumCheck` 16, 선 3) `action`, 상태 `toastTitle` `action`(안 맞음 `danger`, 체크 없음), 금액 `scheduleAmount` `ink` | F7a s1 합계 줄, s2 s3 남은 돈 줄 |
 | 수달 자리 (`Otter`) | 큰 문장 옆 104(88~116), 가운데 120. 옆이면 아래 10 을 판 윗선에 걸침 | 그림자 없음 | — | F4f s1, F7a s1, F7d s1 |
 
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
