@@ -26,9 +26,10 @@ afterEach(() => {
 /** 화면이 보고 있는 쿼리처럼 observer 를 붙이고, 부른 횟수를 센다. 초대 조회는 useInvite 처럼 inviteQueryEnabled 를 쓴다 */
 async function watch(client: QueryClient, queryKey: readonly unknown[]) {
   let calls = 0;
+  let observer: QueryObserver<number> | undefined;
   const subscriptions: (() => void)[] = [];
   const mount = async () => {
-    const observer = new QueryObserver(client, {
+    observer = new QueryObserver(client, {
       queryKey,
       queryFn: async () => (calls += 1),
       retry: false,
@@ -39,7 +40,12 @@ async function watch(client: QueryClient, queryKey: readonly unknown[]) {
     await client.getQueryCache().find({ queryKey, exact: true })?.promise;
   };
   await mount();
-  return { calls: () => calls, mount, unsubscribe: () => subscriptions.forEach((unsubscribe) => unsubscribe()) };
+  return {
+    calls: () => calls,
+    mount,
+    result: () => observer?.getCurrentResult(),
+    unsubscribe: () => subscriptions.forEach((unsubscribe) => unsubscribe()),
+  };
 }
 
 /** 다시 부른 요청이 끝날 때까지 기다린다 */
@@ -192,5 +198,32 @@ test('받아 둔 값이 없는 첫 계약 조회가 요청 전 상태를 늦게 
   assert.equal(client.getQueryData([...contractsAll, 'list']), 'CONNECTED');
   unsubscribeSlow();
   unsubscribeLoaded();
+  client.clear();
+});
+
+test('받은 초대는 화면을 떠나 기본 gcTime(5분)이 지나도 지워지지 않아, 다시 마운트하면 다시 부르지 않고 받아 둔 값을 그린다', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  // 브라우저 기본 gcTime. node 에서는 서버로 보여 기본값이 Infinity 라 직접 준다
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 5 * 60_000 } } });
+  const handled = await watch(client, invite(7001));
+  await refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7001));
+  handled.unsubscribe();
+  // 요청이 끝나기 전에 화면을 떠난 초대(지우기가 이미 잡힘)도 같다
+  const left = await watch(client, invite(7002));
+  left.unsubscribe();
+  await refreshAfterConnectChange(client, [contractsAll, connectAll], invite(7002));
+
+  mock.timers.tick(5 * 60_000 + 1);
+  await handled.mount();
+  await left.mount();
+
+  for (const [watched, contractId] of [[handled, 7001], [left, 7002]] as const) {
+    assert.equal(isInviteHandled(client, invite(contractId)), true);
+    assert.equal(watched.calls(), 1);
+    assert.equal(watched.result()?.status, 'success');
+    assert.equal(watched.result()?.isLoading, false);
+    assert.equal(watched.result()?.data, 1);
+  }
+  [handled, left].forEach((watched) => watched.unsubscribe());
   client.clear();
 });

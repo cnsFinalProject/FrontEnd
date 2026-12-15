@@ -18,7 +18,7 @@
 // 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 받은 초대를 다시 읽는다.
 // 단 초대 수락, 거절이 성공하면 그 초대를 「받거나 거절함」으로 표시하고(src/api/connectRefresh.ts), 그 초대 조회는 그 뒤로 다시 읽지 않는다.
 // 다시 부르면 INVALID_STATE(409)라 F2c s3 이 오류로 바뀌기 때문이다. useInvite 가 표시된 초대를 꺼 두어(enabled false, 비활성)
-// 다시 마운트, 창 포커스, 나중의 connectKeys 무효화에서도 부르지 않는다. 화면은 따로 챙길 것이 없다.
+// 다시 마운트, 창 포커스, 나중의 connectKeys 무효화에서도 부르지 않고, 받아 둔 초대 값은 화면을 떠나도 캐시에 남긴다. 화면은 따로 챙길 것이 없다.
 // 다시 읽기 전에 하던 조회를 먼저 멈춘다. 요청 전 상태를 받던 첫 조회가 요청 뒤 상태를 덮지 않게 하려는 것이다.
 // 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
 
@@ -120,7 +120,9 @@ export const connectKeys = {
 /**
  * 받은 초대(F2c). 초대받은 아이디로 로그인한 뒤에만 부른다(F-CTR-08). options.enabled 로 화면이 더 끌 수 있다.
  * 이 기기에서 이 초대를 받거나 거절한 뒤(useAcceptInvite, useDeclineInvite 성공)에는 enabled 가 false 가 되어 다시 부르지 않고,
- * 받아 둔 값은 그대로 보인다. 다른 초대 번호는 따로 부른다. 표시는 DEV 패널 「연결 목업 처음으로」나 쿼리가 캐시에서 지워질 때 풀린다
+ * 받아 둔 값은 그대로 보인다. 그 값은 화면을 떠나 오래 지나도(기본 gcTime 5분) 지우지 않아(gcTime Infinity) 다시 열어도 그대로다.
+ * 받아 둔 값이 없으면(첫 조회가 끝나기 전에 수락 성공) 화면은 수락 응답으로 그린다. 다른 초대 번호는 따로 부른다.
+ * 표시는 DEV 패널 「연결 목업 처음으로」나 removeQueries, clear 로 쿼리를 직접 지울 때 풀린다
  */
 export function useInvite(contractId: number | undefined, options?: { enabled?: boolean }) {
   const queryClient = useQueryClient();

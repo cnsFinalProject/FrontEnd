@@ -1,12 +1,14 @@
 // 연결 훅(src/api/connect.ts)이 요청을 마친 뒤 다시 읽을 것, 받거나 거절한 초대 표시 · 주인: 진성민
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import { hashKey, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { hashKey, QueryObserver, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
 /**
  * 받거나 거절한 초대 조회(connectKeys.invite)의 queryHash. QueryClient 마다 따로 둔다.
  * 그 초대를 다시 부르면 INVALID_STATE(409)라, 표시된 초대 조회는 useInvite 가 꺼 둔다(inviteQueryEnabled).
- * 캐시에서 그 쿼리가 지워지면(gc, clear) 표시도 지운다. 받아 둔 값이 없는데 꺼 두면 화면이 계속 로딩이라서다
+ * 표시한 초대 조회는 gcTime 을 Infinity 로 바꿔 화면을 떠나 오래 지나도(기본 5분) 받아 둔 값과 표시가 함께 남는다(keepInviteData).
+ * 그래서 쿼리가 캐시에서 지워지는 것은 removeQueries, clear 로 직접 지울 때뿐이고, 그때만 표시도 지운다.
+ * 받아 둔 값이 없는데 꺼 두면 화면이 계속 로딩이라서다
  */
 const handledInvites = new WeakMap<QueryClient, Set<string>>();
 
@@ -23,9 +25,30 @@ function handledSet(queryClient: QueryClient): Set<string> {
   return handled;
 }
 
-/** 초대 수락, 거절이 성공했다고 표시한다. 이 뒤로 그 초대 조회는 다시 부르지 않는다 */
+/**
+ * 표시한 초대 조회가 gc 로 지워지지 않게 gcTime 을 Infinity 로 바꾼다. gcTime 은 큰 값이 남아 화면이 다시 붙어도 줄지 않는다.
+ * 화면이 이미 떠나 지우기가 잡혀 있으면, 잠깐 붙였다 떼어 새 gcTime 으로 다시 잡는다(Infinity 라 잡지 않음).
+ * 받아 둔 값이 없으면(첫 GET 이 끝나기 전에 수락이 성공) 화면은 수락 응답으로 F2c s3 을 그린다
+ */
+function keepInviteData(queryClient: QueryClient, inviteKey: QueryKey): void {
+  const query = queryClient.getQueryCache().find({ queryKey: inviteKey, exact: true });
+  if (!query) return;
+  query.setOptions({ ...query.options, gcTime: Infinity });
+  if (query.getObserversCount() === 0) {
+    const observer = new QueryObserver(queryClient, {
+      queryKey: inviteKey,
+      queryFn: query.options.queryFn,
+      gcTime: Infinity,
+      enabled: false,
+    });
+    observer.subscribe(() => undefined)();
+  }
+}
+
+/** 초대 수락, 거절이 성공했다고 표시한다. 이 뒤로 그 초대 조회는 다시 부르지 않고, 받아 둔 값은 캐시에 남긴다 */
 export function markInviteHandled(queryClient: QueryClient, inviteKey: QueryKey): void {
   handledSet(queryClient).add(hashKey(inviteKey));
+  keepInviteData(queryClient, inviteKey);
 }
 
 export function isInviteHandled(queryClient: QueryClient, inviteKey: QueryKey): boolean {
@@ -40,6 +63,7 @@ export function clearHandledInvites(queryClient: QueryClient): void {
 /**
  * useInvite 의 enabled. 표시된 초대 조회는 false 라 쿼리가 비활성(inactive)이 되어, TanStack Query v5 가
  * 다시 마운트(refetchOnMount), 창 포커스(refetchOnWindowFocus), 무효화(refetchType 'active')에서 다시 부르지 않는다.
+ * 꺼져 있어도 받아 둔 값이 있으면 화면은 그 값을 그린다(status 'success').
  * 함수라서 화면이 다시 그려지기 전에도 바로 적용된다
  */
 export function inviteQueryEnabled(queryClient: QueryClient, enabled: boolean) {
