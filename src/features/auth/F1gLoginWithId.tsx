@@ -1,0 +1,123 @@
+// F1g 아이디로 로그인, 피그마 1208 프론트 1649:462(12.10 흰 배경 새 판), 로그인 전 화면(역할 없음), 주인 탁유진
+// 기능: F-USR-03 로그인, F-USR-14 한 기기 로그인. API: API-USR-11 POST /auth/login(src/api/auth.ts).
+// 구역 s1 하나: 수달 + 판(아이디, 비밀번호 입력칸) + 아래 고정 영역(「로그인」, 「아이디 찾기 | 비밀번호 재설정」).
+// 흐름(피그마 오른쪽 글): 「로그인」 → 홈 F1f(약속이 없으면 F1e), 「아이디 찾기」, 「비밀번호 재설정」 → F1h.
+// 틀렸을 때(1649:505): 비밀번호 칸 빨강 테두리 + 「아이디나 비밀번호가 맞지 않아요」. 고쳐서 다시 「로그인」.
+// 피그마는 12.10 판이고 부품(Page, StepCard, Field, Button, Otter)은 12.15 결 값이라, 입력칸과 수달 크기는 12.15 결 모양으로 보인다.
+
+import { useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { type TextInputInstance, View } from 'react-native';
+
+import { useLogin } from '@/api/auth';
+import { AccountHelpLinks } from '@/features/auth/parts/AccountHelpLinks';
+import { Button } from '@/ui/Button';
+import { Field } from '@/ui/Field';
+import { Otter } from '@/ui/Otter';
+import { Page } from '@/ui/Page';
+import { StepCard } from '@/ui/StepCard';
+import { toast } from '@/ui/toast';
+
+import { styles } from './F1gLoginWithId.styles';
+import { canSubmitLogin, loginErrorText, toLoginRequest } from './hooks/loginForm';
+
+export function F1gLoginWithId() {
+  const router = useRouter();
+  const loginMutation = useLogin();
+  const [loginId, setLoginId] = useState('');
+  const [password, setPassword] = useState('');
+  // 아이디 칸에서 「다음」을 누르면 비밀번호 칸으로 넘어간다
+  const passwordRef = useRef<TextInputInstance>(null);
+  // 화면이 다시 그려지기 전에 두 번 눌러도 요청은 한 번만 간다(busy 는 다시 그린 뒤에야 바뀐다)
+  const sending = useRef(false);
+
+  const busy = loginMutation.isPending;
+  const error = loginMutation.isError ? loginErrorText(loginMutation.error) : undefined;
+  const ready = canSubmitLogin(loginId, password);
+
+  // 고치기 시작하면 빨강 표시를 지운다(피그마 「고쳐서 다시 로그인」)
+  const edit = (setter: (value: string) => void) => (value: string) => {
+    setter(value);
+    if (loginMutation.isError) loginMutation.reset();
+  };
+
+  const submit = () => {
+    if (!ready || busy || sending.current) return;
+    sending.current = true;
+    loginMutation.mutate(toLoginRequest(loginId, password), {
+      onSettled: () => {
+        sending.current = false;
+      },
+      onSuccess: (result) => {
+        if (result.status === 'PENDING') {
+          // F-USR-03: 가입을 덜 마친 계정은 홈 대신 남은 가입 단계(주계좌 선택 F1c)부터
+          router.replace('/(auth)/account');
+          return;
+        }
+        if (result.replacedOtherDevice) toast('다른 기기의 로그인을 끊었어요');
+        router.replace('/(tabs)/home');
+      },
+    });
+  };
+
+  const openFindAccount = () => router.push('/(auth)/find');
+
+  return (
+    <Page
+      title="아이디로 로그인"
+      footer={
+        <View style={styles.footer}>
+          <Button label="로그인" onPress={submit} disabled={!ready} busy={busy} />
+          <AccountHelpLinks
+            links={[
+              { label: '아이디 찾기', onPress: openFindAccount },
+              { label: '비밀번호 재설정', onPress: openFindAccount },
+            ]}
+          />
+        </View>
+      }
+    >
+      <View style={styles.body}>
+        <View style={styles.otterRow}>
+          <Otter pose="peek" />
+        </View>
+        <StepCard>
+          <Field
+            label="아이디"
+            value={loginId}
+            onChangeText={edit(setLoginId)}
+            disabled={busy}
+            inputProps={{
+              autoCapitalize: 'none',
+              autoCorrect: false,
+              spellCheck: false,
+              autoComplete: 'username',
+              textContentType: 'username',
+              returnKeyType: 'next',
+              submitBehavior: 'submit',
+              onSubmitEditing: () => passwordRef.current?.focus(),
+            }}
+          />
+          <Field
+            label="비밀번호"
+            value={password}
+            onChangeText={edit(setPassword)}
+            error={error}
+            disabled={busy}
+            inputRef={passwordRef}
+            inputProps={{
+              secureTextEntry: true,
+              autoCapitalize: 'none',
+              autoCorrect: false,
+              spellCheck: false,
+              autoComplete: 'current-password',
+              textContentType: 'password',
+              returnKeyType: 'go',
+              onSubmitEditing: submit,
+            }}
+          />
+        </StepCard>
+      </View>
+    </Page>
+  );
+}
