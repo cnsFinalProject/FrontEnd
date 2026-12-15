@@ -1,0 +1,643 @@
+# 바로바로 앱 폴더와 파일 나누기 (확정판, 피그마 「1208 프론트」 기준, 2026-12-15 수정)
+
+> 작성 탁유진, 수정 진성민 (2026-12-15)
+>
+> **기준 버전:** 기능명세서 v0.25 (12-14), API 명세서 초안 v0.6.15 (12-14), 요구사항 명세서 v4.2(12-15), 피그마 「1208 프론트」 12.15 상태 (F4a, F4b 새 모양, 계좌 등록 단계, 알림창 #81~#88 반영 뒤)
+>
+> **「확인 필요(탁유진)」** 가 붙은 줄은 아직 정하지 않은 것이다. 탁유진 확인 전까지 주인과 수정 규칙은 [README](../README.md) 「폴더와 주인」을 따른다.
+
+> **이 문서대로 만든다.** 코드를 쓰는 사람은 화면 하나를 만들 때 이 문서의 표에서 파일 이름과 위치를 찾아 그대로 쓴다.
+>
+> **한 줄 요약**
+> 1. 화면은 **기능 폴더 15개**에 나눈다.
+> 2. 기능 폴더 안은 **빌려준 사람 `lender/` / 빌린 사람 `borrower/` / 둘 다 `shared/`** 로 나눈다(연결 단계만 `starter/` / `joiner/`).
+> 3. 화면 하나 = 화면 `.tsx` + 모양 `.styles.ts`(CSS 역할). 알림창이 있으면 `.dialogs.tsx`까지 **최대 세 개**.
+> 4. 파일 이름은 **피그마 번호로 시작**한다(`F5aLenderDetail.tsx`). 피그마 번호로 검색하면 코드가 바로 나온다.
+
+**근거:** 피그마 「1208 프론트」(1257:2) 섹션 91개의 긴 화면, 알림창, 구역 글자 전부와 「없앤 화면과 팀 결정 대기」 카드 5장, 「12.07 회의 반영」, 「읽는 법」, 12.12와 12.15 고친 내용(비대면 서명 연결, F9e 버튼, F4a, F4b, 계좌 등록 단계, 알림창 추가). 기능명세 v0.25(12-14)의 「화면 ID」와 「화면 (구역)」 열. API 명세서 초안 v0.6.15(12-14)의 「API 목록」. FrontEnd 저장소 develop(e793d3d, #12 타입과 #13 연결 API 머지 뒤)의 `app/`, `src/`, README, AGENTS.md, docs, `package.json`, `tsconfig.json`.
+
+---
+
+## 목차
+
+1. 기본 원칙 5가지
+2. 전체 폴더 모양
+3. 역할을 나누는 규칙 (가장 중요)
+4. 화면별 파일 표 (전부)
+5. 화면 하나 안의 구성
+6. 이름 짓는 규칙
+7. 데이터, 상태, 문구는 어디에
+8. 같이 쓰는 부품 `src/ui`
+9. 지금 만들지 않는 화면
+10. 새로 만들 주소 파일 목록
+11. 화면 하나 만들 때 확인표
+12. 한 장 요약
+
+---
+
+## 1. 기본 원칙 5가지
+
+1. **「클래스」 대신 「컴포넌트 파일」로 나눈다.** React Native + TypeScript는 `class`를 쓰지 않는다. 화면 하나 = 함수 하나 = 파일 하나.
+2. **모양은 `.styles.ts`에 따로 둔다.** React Native에는 `.css` 파일이 없다. `StyleSheet.create`로 쓰고, 화면 파일과 나란히 둔다.
+3. **모양 값은 `src/ui/theme.ts`에서만 가져온다.** `.styles.ts`에도 `#` 색값, 숫자 글자 크기를 직접 쓰지 않는다(저장소 `src/ui/README.md` 규칙).
+4. **`app/`은 주소만, `src/features/`가 진짜 화면.** `app/` 파일은 10줄 안팎으로, 데이터 하나 불러와 역할에 맞는 화면을 고르기만 한다.
+5. **서버 부르기는 `src/api/`에서만.** 화면과 기능 폴더 안에서 `fetch`를 쓰지 않는다(저장소 AGENTS.md 규칙).
+
+---
+
+## 2. 전체 폴더 모양
+
+```
+app/                         주소 파일 (expo-router). 지금 저장소 구조 그대로 + 10절의 새 주소
+src/
+  features/                  ★ 새로 만든다(아직 없음). 진짜 화면
+    <기능>/
+      lender/                빌려준 사람만 보는 화면
+      borrower/              빌린 사람만 보는 화면
+      shared/                둘 다 보는 화면
+        parts/               두 역할 화면이 같이 쓰는 조각 (그 기능 안에서만)
+      hooks/                 그 기능에서만 쓰는 화면 동작 (스크롤, 입력 상태 등)
+  ui/                        모든 기능이 같이 쓰는 부품. 지금 있는 것은 theme.ts, theme.test.ts, README.md
+                             (roleColors.ts, roleText.ts, 8절 부품은 만들 것)
+    sign/                    서명 부품 (이름은 정해짐, 진성민, 아직 없음)
+  api/                       서버 부르기
+                             지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts(진성민),
+                             user.ts(getMe, useMe만 있음), MISSING.md
+    mock/                    목업 틀 (지금 있는 index.ts)
+      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts)
+  types/                     공통 타입 (지금 있는 index.ts)
+  store/                     앱 안 상태 (지금 있는 devState.ts)
+  lib/                       카카오, 세션 토큰 저장 (kakao.ts, session.ts, 탁유진, 아직 없음)
+  dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx)
+```
+- 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
+- 불러올 때는 `@/` 별칭을 쓴다(`tsconfig.json`에 `@/* → src/*`가 이미 있음). 예: `import { F5aLenderDetail } from '@/features/contract/lender/F5aLenderDetail'`.
+- 폴더마다 `index.ts`로 모아 내보내기(배럴)는 **만들지 않는다.** 파일을 직접 불러온다. 서로 불러오는 고리가 생기는 것을 막고, 검색이 쉽다.
+
+---
+
+## 3. 역할을 나누는 규칙 (가장 중요)
+
+### 3-1. 역할은 사람이 아니라 약속마다 정해진다
+- 피그마 F1f 홈을 보면 도윤님 한 사람이 **받을 돈과 갚을 돈을 같이** 가진다.
+- 그래서 역할은 약속 데이터의 `contract.me`(`'lender' | 'borrower'`, `src/types/index.ts`)로 정한다.
+- **주소는 하나, 화면 파일은 역할별.**
+
+```tsx
+// app/contract/[id]/index.tsx  (주소 파일은 이 모양 그대로)
+import { useLocalSearchParams } from 'expo-router';
+
+import { parseContractId, useContract } from '@/api/contract';
+import { F5aLenderDetail } from '@/features/contract/lender/F5aLenderDetail';
+import { F5cBorrowerDetail } from '@/features/contract/borrower/F5cBorrowerDetail';
+import { RoleRoute } from '@/ui/RoleRoute';
+
+export default function ContractDetailRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <RoleRoute query={useContract(parseContractId(id))} lender={F5aLenderDetail} borrower={F5cBorrowerDetail} />;
+}
+```
+- `RoleRoute`는 `src/ui/RoleRoute.tsx`에 한 번만 만든다. 불러오는 중이면 `LoadingScreen`, 실패면 `ErrorScreen`, 성공이면 `contract.me`에 맞는 화면을 그린다. 모든 역할 주소가 이걸 쓴다.
+- 약속 번호는 API v0.6.15부터 숫자(`contractId`)다. 주소의 `id` 글자는 `parseContractId`로 바꿔 넘긴다(`src/api/contract.ts`).
+
+### 3-2. 연결 단계(F2)는 약속이 아직 없다 → `starter/` / `joiner/`
+- 피그마 F2a 첫 구역에서 시작한 사람이 「나는 빌려줘요 / 나는 빌려요」를 고른다(기능명세 F-CTR-04). 아직 약속이 없어서 `contract.me`가 없다.
+- 그래서 연결 단계만 **시작한 사람 `starter/`, 상대 `joiner/`** 로 나눈다.
+- 만나서 연결(QR): QR을 띄우는 쪽은 빌려주는 사람, 찍는 쪽은 빌리는 사람(기능명세 F-CTR-05). 떨어져서 연결(아이디 초대): 보낸 쪽이 starter, 연 쪽이 joiner.
+
+### 3-3. 피그마에 한쪽만 그려진 「둘 다 보는 화면」
+아래 화면은 피그마에 한쪽 예시만 있지만 두 사람이 다 본다. `shared/`에 두고, 글자만 역할에 따라 바꾼다(7-3절 `roleText`).
+
+| 피그마 | 그려진 쪽 | 다른 쪽에서 바뀌는 글자 |
+|---|---|---|
+| F3e 협상 기록 | 빌려준 사람 | 「첫 받는 날」→「첫 갚는 날」, 「받을 곳」→ 없음 |
+| F3c 협상 종료, 내가 끝냄 | 빌린 사람 | 거절한 사람이 본다. 역할과 상관없음 (F3a a5, F3b a3 둘 다 이 화면으로) |
+| F3d 협상 종료, 상대가 끝냄 | 빌려준 사람 | 거절당한 사람이 본다. 역할과 상관없음 |
+| F3f 협상 종료, 이유별 | 빌려준 사람 | 「역제안 거둠」 구역은 거둔 사람에게만 |
+| F4n 차용증 보기 | 둘 다 같음 | 없음 |
+| F4o 송금 기록 | 빌려준 사람 | 보낸 돈과 받은 돈 낱말. 피그마에 빌린 사람 쪽이 없어 글자는 팀 확인 (송금 내역 조회 API-TR-06은 당사자 기준) |
+| F6f 영수증 | 빌린 사람 | 「갚았어요」→「받았어요」 |
+| F9e 끝난 약속 상세 | 빌려준 사람 | 「받은 돈」→「갚은 돈」 |
+| 7d 변경 완료 | 둘 다 같음 | 없음 |
+| 7n 새 차용증 보기 | 둘 다 같음 | 없음 |
+
+### 3-4. 피그마에 두 쪽이 다 그려진 화면은 파일을 나눈다
+- **F9c 완납:** 구역 1은 빌려준 사람(「모두 받았어요」), 구역 2는 「하린님 쪽, 다 갚았어요」. → `done/lender/F9cPaidOffLender.tsx`, `done/borrower/F9cPaidOffBorrower.tsx`. 완납 확인서 카드는 `done/shared/parts/PaidOffCertificate.tsx`로 같이 쓴다.
+- **F5a / F5c 약속 상세:** 회차 목록, 상대 머리 부분이 같다. → `contract/shared/parts/`에 빼고 두 화면이 같이 쓴다.
+
+### 3-5. 같은 화면의 다른 예시는 파일 하나
+- **F6a와 F6g:** 둘 다 「앱으로 갚기」. 「2-2회차 3만원」과 「2회차 10만원」 예시일 뿐 → `F6aRepay/` 하나. 알림창 번호도 a1~a9로 같다(12.15 기준).
+- **F5b와 F6e:** 둘 다 「갚은 돈 들어옴」, 구역 모양이 같고 회차 번호만 다름 → `F5bMoneyIn.tsx` 하나.
+- **F9a와 F9b:** 둘 다 알림함. 위의 「받을 약속 / 갚을 약속」 탭 예시 → `F9Inbox.tsx` 하나.
+
+---
+
+## 4. 화면별 파일 표 (전부)
+
+- 경로는 모두 `src/features/` 아래.
+- 「알림창」은 피그마 섹션 안 알림창 번호. 있으면 같은 이름의 `.dialogs.tsx`를 만든다.
+- 「새 판」은 12.10 흰 배경 새 판 섹션 번호. 있으면 **새 판 기준**으로 만든다.
+- 「큰 화면」은 5-2절 기준(구역 4개 이상, 또는 알림창 10개 넘음). 표에 「큰 화면」이 있으면 파일 대신 폴더 하나로 만든다.
+- 「주인」은 아래 4-0절 주인 표 기준. 바뀌는 줄은 탁유진 확인 전까지 README 표를 따른다.
+
+### 4-0. 주인 표 (12.15 제안, 확인 필요(탁유진))
+
+| 범위 | 주인 | 근거 |
+|---|---|---|
+| `auth/`, `home/`, `calendar/`, `inbox/`, `contract/`, `repay/`, `overdue/`, `done/`, `me/` | 탁유진 | 저장소 README 표 그대로 |
+| `connect/`, `negotiate/`, `sign/`, `fund/`, `change/`, `helper/` | 진성민 | 저장소 README 표 그대로 |
+| `src/ui/` 전부 (`theme.ts`, `roleColors.ts`, `roleText.ts`, `RoleRoute`, `useStepScroll`, 8절 부품, `sign/`) | 진성민 (제안) | 저장소 README와 `src/ui/README.md`는 지금 탁유진(`ui/sign/`만 진성민). `theme.ts`까지 넘기는지 포함 **확인 필요(탁유진)** |
+| 문서 (이 문서, `docs/`, README 폴더 표, AGENTS.md) | 진성민 (제안) | `docs/design-tokens.md`는 README에 탁유진으로 적혀 있음. 넘기는지 **확인 필요(탁유진)** |
+| `src/api/<영역>.ts` | 7-1절 | 저장소 README 표 |
+| `assets/`, `src/lib/` | 탁유진 | 저장소 README 표 그대로 |
+
+- 화면 코드는 12.15(화)부터 탁유진이 먼저 만든다. 진성민은 피그마 남은 디자인을 끝낸 뒤 합류한다.
+- 「다른 멤버가 코드를 쓰고 주인이 검토한다」는 규칙은 저장소 README의 「주인 아닌 파일은 고치지 말고 주인에게 요청한다」와 다르다. 이 규칙으로 바꿀지 **확인 필요(탁유진)**. 정해지기 전에는 README 문장을 따르고, 정해지면 README 문장도 같이 고친다.
+
+### 4-1. 가입, 로그인 `auth/` (주인 탁유진)
+
+| 피그마 | 화면 | 파일 | 알림창 | 새 판 |
+|---|---|---|---|---|
+| F1a | 시작, 가입과 로그인 고르기 | `auth/F1aStart.tsx` | a1, a2 | 1648:29 |
+| F1b | 가입, 아이디부터 본인인증까지 | `auth/F1bSignup/` (큰 화면, 확인 필요(탁유진)) | a1~a8 | 1648:87 |
+| F1c | 주계좌 등록 (s0 계좌 등록, 12.15, 확인 필요(탁유진)) | `auth/F1cMainAccount.tsx` | a2, a3 | 1648:445 |
+| F1d | PIN 정하고 가입 끝 | `auth/F1dSetPin.tsx` | a1~a4 (a3 = 카카오톡 연동) | 1681:43 |
+| F1g | 아이디로 로그인 | `auth/F1gLoginWithId.tsx` | - | 1649:462 |
+| F1h | 계정 찾기, 아이디 확인 | `auth/F1hFindAccount/F1hFindAccount.tsx` | a1~a3 | 1649:540 |
+| F1h 이어서 | 새 비밀번호 설정 | `auth/F1hFindAccount/F1hNewPassword.tsx` | a1, a2 (따로 `F1hNewPassword.dialogs.tsx`) | 1649:816 |
+| F1i | PIN 확인 | 화면 아님 → `ui/PinSheet.tsx` | a1, a2 | 1649:1028 |
+| F1j | PIN 다시 정하기 | `auth/F1jResetPin/` (큰 화면, 확인 필요(탁유진)) | a1~a3 | 1681:181 |
+| F1l | 본인인증 창 | `auth/F1lVerify.tsx` (창으로 띄움) | a1~a3 | - |
+| F1m | 약관 원문 | `auth/F1mTerms.tsx` | - | - |
+
+- 로그인 전 화면이라 역할 폴더가 없다.
+- F1a 알림창: a1 「아직 연결 안 됐어요」(카카오로 로그인했는데 연결된 아이디가 없을 때, F-USR-02), a2 「다른 기기에서 로그인해서 로그아웃되었어요」(F-USR-14, F-NTF-05).
+- F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
+- 「카카오톡 연동하시겠어요?」는 피그마 F1d 알림창 a3이다 → `F1dSetPin.dialogs.tsx`의 `A3KakaoLink`(12.09 결정, 문구는 시안 v2).
+- F1h는 피그마 섹션이 둘(아이디 확인, 새 비밀번호)이라 알림창 번호가 겹친다. 그래서 폴더 하나에 화면 파일 둘, 알림창 파일 둘로 나눈다.
+- F1k(12.04판 비밀번호 재설정)는 12.10 새 판 「F1h 이어서」와 같은 일이다(본인인증 → 아이디 확인 → 새 비밀번호, 같은 알림창 문구). **F1h 새 판 하나로 만든다.** 로그인 화면 「비밀번호를 잊었어요」도 F1h로 간다.
+- F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
+- F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)으로 적었다. 탁유진 화면이라 폴더로 만들지 **확인 필요(탁유진)**.
+- **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12, 확인 필요(탁유진)):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」(1845:1042)이 생겼다. 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(웹뷰, 앱 밖) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 없이 답함). F10b 「s2 앞」과 같은 카드라 `ui/AccountRegisterCard`(8절)를 같이 쓴다.
+  - 실제 연동 때는 웹뷰 패키지(또는 `expo-web-browser`)와 돌아올 딥링크 주소(`app.json` scheme `barobaro`)가 필요하다. 지금 `package.json`에 없다. 정해지면 10절에 주소 파일을 더한다.
+  - 피그마 이름 「s0」, 「s2 앞」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
+  - 정식 구역 번호, 실패 알림창(F1c a3, F10b a2) 모양, 웹뷰 패키지와 딥링크 주소는 탁유진 흐름이라 **확인 필요(탁유진)**.
+
+### 4-2. 홈 `home/`, 캘린더 `calendar/`, 알림함 `inbox/`
+
+| 피그마 | 화면 | 파일 | 새 판 | 주인 |
+|---|---|---|---|---|
+| F1e | 홈, 약속 없음 | `home/shared/F1eHomeEmpty.tsx` | 1681:807 | 탁유진 |
+| F1f | 홈, 약속 있음 | `home/shared/F1fHome.tsx` | 1649:209 | 탁유진 |
+| F5f | 상환 캘린더 | `calendar/shared/F5fCalendar.tsx` | - | 탁유진 |
+| F9a, F9b | 알림함 (받을 약속 / 갚을 약속 탭) | `inbox/shared/F9Inbox.tsx` | - | 탁유진 (위치 미정) |
+
+- 홈 주소 파일은 목록이 비면 F1e, 있으면 F1f를 그린다.
+- 홈 카드 한 장은 `home/shared/parts/ContractCard.tsx`. 카드 안 금액 색은 `roleColors`(8-2절)로 받을 돈 파랑, 갚을 돈 살구.
+
+### 4-3. 연결 `connect/` (주인 진성민)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| F2a s1 | 역할과 방식 고르기 | starter | `connect/starter/F2aChoose.tsx` | a0 |
+| F2a s2~s5 | QR 띄우기, 상대 확인 기다림, 연결됨 | starter (빌려주는 사람) | `connect/starter/F2aShowQr/` (큰 화면) | a1~a4 |
+| F2b | 아이디로 초대 보내기 | starter | `connect/starter/F2bInviteById.tsx` | a1, a1b, a2~a5 |
+| F2c | 초대 열기 | joiner | `connect/joiner/F2cOpenInvite/` (큰 화면) | a1~a3 |
+| F2d | QR 찍고 확인 | joiner (빌리는 사람) | `connect/joiner/F2dScanQr/` (큰 화면) | a1~a4 |
+| F2e | 연결 안 됨 | shared | `connect/shared/F2eNotConnected.tsx` | - |
+
+- 상대 확인 카드(이름, 휴대폰 뒤 4자리)는 F2a, F2c, F2d가 같이 쓴다 → `connect/shared/parts/PeerConfirmCard.tsx`.
+- F2c 구역: s1 로그인 전 안내, s1b 로그인하고 초대 열기, s2 초대 확인, s3 연결됨(기능명세 F-CTR-08). 초대는 링크가 없고 앱 알림과 푸시로만 온다(API-CTR-04). 로그인 전에는 API를 부르지 않고 푸시 글자만 보인다(API-CTR-12).
+
+### 4-4. 협상 `negotiate/` (주인 진성민)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| F3a | 먼저 제안, 역제안 받음 | borrower | `negotiate/borrower/F3aPropose/` (큰 화면) | a1, a2, a2b, a3, a3b, a4~a9 |
+| F3b | 제안 받고 답함, 역제안 | lender | `negotiate/lender/F3bRespond/` (큰 화면) | a1~a10 |
+| F3c | 협상 종료, 내가 끝냄 | shared (거절한 사람) | `negotiate/shared/F3cIEnded.tsx` | - |
+| F3d | 협상 종료, 상대가 끝냄 | shared (거절당한 사람) | `negotiate/shared/F3dPeerEnded.tsx` | - |
+| F3e | 협상 기록 | shared | `negotiate/shared/F3eHistory.tsx` | - |
+| F3f | 협상 종료, 이유별 | shared | `negotiate/shared/F3fEndedReason.tsx` | - |
+
+- 12.07 결정: 빌리는 사람이 먼저 제안, 빌려주는 사람이 역제안(5번까지). 피그마 F3a(하린님이 도윤님에게 먼저 제안)와 같다.
+- F3c와 F3d는 역할이 아니라 **누가 끝냈는지**로 고른다. 빌린 사람(F3a a5)도 빌려준 사람(F3b a3)도 거절할 수 있다.
+- F3c와 F3d의 r2, r3 상태 화면(12.10)은 같은 파일 안 상태로 처리한다.
+- 조건 카드(금액, 회차, 날짜)는 F3a, F3b, F3e가 같이 쓴다 → `negotiate/shared/parts/TermsCard.tsx`.
+- F3a, F3b 본화면은 디자인이 끝났고 알림창은 아직 손보는 중이다. 알림창 번호는 피그마가 바뀌면 따라간다.
+
+### 4-5. 서명 `sign/` (주인 진성민)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| F4a | 서명 전 안전 확인 (질문 3개, 앱이 확인한 것, 알아둘 것) | lender | `sign/lender/F4aSafetyCheck/` (큰 화면) | a1, a2 |
+| F4b | 안전 확인 멈춤, 협상을 끝냈어요와 도움받을 곳 | lender | `sign/lender/F4bSafetyStop.tsx` | - |
+| F4c | 요약본, 원문 읽고 서명 (대면, 비대면) | lender | `sign/lender/F4cReadAndSign/` (큰 화면) | a1~a3 |
+| F4h | 안전 확인, 요약본, 원문, 서명 (7구역) | borrower | `sign/borrower/F4hSafetyToSign/` (큰 화면) | a1~a4 |
+| F4m | 안전 확인 멈춤, 도움받을 곳 | borrower | `sign/borrower/F4mSafetyStop.tsx` | - |
+| F4e | 서명 진행 (비대면), 상대 서명 기다림 | lender | `sign/lender/F4eSignProgress.tsx` | a1 |
+| F4n | 차용증 보기 (서명본) | shared | `sign/shared/F4nDocument/` (큰 화면) | a1 |
+
+- 빌린 사람은 안전 확인부터 서명, 상대 서명 기다림까지가 **한 흐름(F4h)** 이고 바로 F4i(돈 받기)로 간다. 빌려준 사람은 **대면과 비대면 모두 안전 확인(F4a) → 원문 읽고 서명(F4c, 본인인증 포함)** 이다. 그 뒤 대면은 F4c s3(상대 서명 기다림)과 s4(체결), 비대면은 **F4e에서 상대 서명을 기다리고** 송금(F4f)으로 간다. F4e는 「내 서명을 마쳤어요」에서 시작하므로 원문 읽기와 서명은 늘 F4c에서 한다(12.12 피그마 연결 고침, F4c 제목 「대면, 비대면」).
+- F4a는 12.15에 새 모양이 됐다(본문 1848:1650). s1~s3 질문 3개, s4 앱이 확인한 것, s5 서명 전에 알아둘 것. s3의 「앱이 확인한 것 ›」, 「알아둘 것 3가지 ›」 링크가 s4, s5로 간다. 수달은 없다.
+- F4b는 12.15에 새 모양이 됐다(본문 1856:2007). 수달, 두 줄 제목 「서명을 멈추고 협상을 끝냈어요」, 「하린님에게는 이유를 알리지 않아요」, 경찰 112와 금융감독원 1332 번호 행, 「홈으로」. 법률 조항 자리는 뺐다. F4m은 아직 옛 모양이다.
+- 같이 쓰는 조각: 요약본 카드 `sign/shared/parts/SummaryCard.tsx`, 멈춤 화면 본문 `sign/shared/parts/SafetyStopBody.tsx`(F4b, F4m). F4m을 F4b 새 모양으로 맞출지는 팀 확인이고, 맞추기 전까지는 F4b 기준으로 만든다. 원문과 서명칸은 이미 정해진 `ui/sign/SignDocument`.
+
+### 4-6. 대여 송금 `fund/` (주인 진성민)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| F4f | 대여 송금 | lender | `fund/lender/F4fSendMoney/` (큰 화면) | a1~a13 (a4, a9 없음) |
+| F4o | 송금 기록 | shared | `fund/shared/F4oTransferLog.tsx` | - |
+| F4i | 돈 받기, 송금 기다림 | borrower | `fund/borrower/F4iWaitMoney.tsx` | a1~a6, a9 |
+| F4j | 돈 받았어요 | borrower | `fund/borrower/F4jMoneyReceived.tsx` | - |
+
+- F4f 알림창 a11 「확인하고 있어요」(12.12), a12 「은행 연결이 잠시 안 돼요」(PIN 직후), a13 「보내는 계좌와 받는 계좌가 같아요」(송금 결과 실패로 옴)가 더해졌다(12.15). a9는 12.12에 지웠다(자동 취소).
+- F4o는 송금 내역 조회(API-TR-06)가 당사자 기준이라 두 사람이 다 볼 수 있게 `shared/`에 둔다(12.12 리뷰 제안). 빌린 사람 쪽 글자는 3-3절. `lender/`에서 옮긴 것과 빌린 사람 쪽 글자는 **확인 필요(탁유진)**.
+
+### 4-7. 약속 상세 `contract/` (주인 탁유진)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| F5a | 받을 약속 상세와 영수증 | lender | `contract/lender/F5aLenderDetail.tsx` | - |
+| F5c | 갚을 약속 상세 | borrower | `contract/borrower/F5cBorrowerDetail.tsx` | a1, a2 |
+
+- 같이 쓰는 조각: `contract/shared/parts/PeerHeader.tsx`(상대 이름 알약, 남은 돈), `contract/shared/parts/InstallmentLedger.tsx`(회차 원장).
+- F5a s2~s4는 회차별 영수증 예시다. 영수증 본문은 `repay/shared/parts/ReceiptCard.tsx`(4-8절)를 쓴다. 그래서 구역은 4개지만 작은 화면이다.
+
+### 4-8. 갚기, 들어옴, 영수증 `repay/` (주인 탁유진)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| F6a + F6g | 앱으로 갚기 (회차 하나) | borrower | `repay/borrower/F6aRepay/` (큰 화면) | a1~a9 |
+| F6b | 한 번에 갚기 | borrower | `repay/borrower/F6bRepayOnce.tsx` | a1~a7 |
+| F5b + F6e | 갚은 돈 들어옴, 회차 다 받음 | lender | `repay/lender/F5bMoneyIn.tsx` | - |
+| F6f | 영수증 | shared | `repay/shared/F6fReceipt.tsx` | - |
+
+- 영수증은 F5a(빌려준 사람)와 F6f(빌린 사람)에서 다 연다 → shared. 주소 `/contract/[id]/receipt/[no]`.
+- F6a와 F6b의 「보낼 돈 확인」 카드는 `repay/shared/parts/SendSummary.tsx`.
+- 영수증 본문(회차, 금액, 남은 돈, 「PDF 저장」 버튼)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`. 「PDF 저장」은 「PDF 준비 중」 잠김 모양으로 시작해 PDF가 만들어지면 저절로 풀린다(12.15 피그마 #87, #88, 7d와 같은 모양, API-DOC-03 주소가 null이면 잠김). 새 조각 이름과 위치는 **확인 필요(탁유진)**.
+- 알림창 추가: F6a, F6g는 a7 「확인하고 있어요」(12.12), a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). F6b는 a5 「확인하고 있어요」(12.12), a6 같은 계좌, a7 은행 연결(12.15). 세 알림창 모두 PIN 직후에 뜬다. 「확인」 뒤에 가는 구역(F6a s2, F6b와 F6g s1)은 가안이다.
+
+### 4-9. 연체 `overdue/` (주인 탁유진)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| F8b | 연체 안내, 사정 알리기 | borrower | `overdue/borrower/F8bOverdueNotice/` (큰 화면, 확인 필요(탁유진)) | a1 |
+| F8d | 사정 알림 받기 | lender | `overdue/lender/F8dReasonReceived.tsx` | a1 |
+
+### 4-10. 완납, 끝난 약속 `done/` (주인 탁유진)
+
+| 피그마 | 화면 | 쪽 | 파일 |
+|---|---|---|---|
+| F9c 구역 1 | 완납 (모두 받았어요) | lender | `done/lender/F9cPaidOffLender.tsx` |
+| F9c 구역 2 | 완납 (다 갚았어요) | borrower | `done/borrower/F9cPaidOffBorrower.tsx` |
+| F9d | 끝난 약속 목록 | shared | `done/shared/F9dClosedList.tsx` |
+| F9e | 끝난 약속 상세 | shared | `done/shared/F9eClosedDetail.tsx` |
+
+- 같이 쓰는 조각: `done/shared/parts/PaidOffCertificate.tsx`(완납 확인서 카드).
+- F9e는 s1 완납한 옛 약속, s2 취소된 약속 두 상태다(기능명세 F-CTR-01). s1 아래 버튼은 12.12에 4개(원문 PDF, 영수증 PDF, 완납 확인서 PDF, 거래 내역 증명서 PDF)로 늘고 흰 버튼 모양으로 통일했다. s2(취소된 약속)의 「약정서 PDF」는 뺐다. 버튼은 문서 목록 조회(API-DOC-02)에 있는 문서 종류만 그린다.
+- 완납 뒤 영수증, 완납 확인서, 거래 내역 증명서는 끝난 약속 상세에서 받는다(기능명세 F-TR-11, F-TR-24).
+
+### 4-11. 갚는 중 변경 `change/` (주인 진성민)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| 7a | 변경 요청 보내기 | borrower | `change/borrower/R7aSendRequest/` (큰 화면) | a1~a7 |
+| 7c | 거절 결과와 다시 제안 | borrower | `change/borrower/R7cRejected.tsx` | - |
+| 7h | 날짜 미뤄 주기, 나눠 받기 제안 받기 | borrower | `change/borrower/R7hOfferReceived/` (큰 화면) | a1~a4 |
+| 7o | 회차 직접 고치기 | borrower | `change/borrower/R7oEditInstallments.tsx` | a1, a2 |
+| 7b | 받은 변경 제안에 답하기 | lender | `change/lender/R7bRespond/` (큰 화면) | a1, a3~a5 |
+| 7e | 다시 온 제안 받기 | lender | `change/lender/R7eResent/` (큰 화면) | a1~a3 |
+| 7f | 조건 바꿔 주기 요청 | lender | `change/lender/R7fOffer.tsx` | a1~a5 |
+| 7p | 빌려준 사람이 일정 바꿔 주기 | lender | `change/lender/R7pLenderChange/` (큰 화면) | a1~a4 |
+| 7d | 변경 완료 | shared | `change/shared/R7dChanged.tsx` | - |
+| 7n | 새 차용증 보기 | shared | `change/shared/R7nNewDocument.tsx` | a1 |
+
+- 피그마 7d, 7n 제목은 「변경 합의서」지만 화면 글자는 이미 「새 차용증」이다(기능명세 v0.15부터 합의서 없음). 코드 이름도 `NewDocument`.
+- 바뀌기 전 / 후 회차 비교 카드는 `change/shared/parts/BeforeAfter.tsx`(7a, 7b, 7d, 7e, 7h, 7n).
+- 7a와 7b는 12.12에 새 차용증 서명 구역이 늘었다(7a s4b 원문 읽기, s4c 본인인증과 서명 / 7b s3b 원문 읽기, s3c 본인인증과 서명). 7b는 구역 5개라 큰 화면이다.
+
+### 4-12. 도우미 `helper/` (주인 진성민)
+
+| 피그마 | 화면 | 쪽 | 파일 | 알림창 |
+|---|---|---|---|---|
+| F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, 구역 12개) | a1~a3 |
+| 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 4개) | a1, a2 |
+| 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress.tsx` | a1~a3 |
+| 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled.tsx` | - |
+| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개) | a1~a4 |
+
+- 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 빈 화면 `helper/shared/HelperEmpty.tsx`. **피그마에 없는 화면**이라 `ui/Empty`로 한 줄만 보여 주고, 디자인이 나오면 바꾼다.
+- 7j~7m 묶음 조정은 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11(탁유진)에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
+
+### 4-13. 내 정보 `me/` (주인 탁유진)
+
+| 피그마 | 화면 | 파일 | 알림창 | 새 판 |
+|---|---|---|---|---|
+| F10a | 내 정보 | `me/F10aMe.tsx` | - | 1649:29 |
+| F10b | 계좌 관리 (「s2 앞」 계좌 등록, 12.15, 확인 필요(탁유진)) | `me/F10bAccount.tsx` | a1, a2 | 1649:140 |
+| F10c | 카카오 연결 (끊기 없음) | `me/F10cKakao.tsx` | a1, a2 | 1649:408 |
+| F10d | 비밀번호 바꾸기 | `me/F10dPassword.tsx` | a1 | 1649:674 |
+| F10f | 회원 탈퇴 | `me/F10fWithdraw/` (큰 화면, 확인 필요(탁유진)) | a1, a2 | 1649:1149 |
+| F10g | PIN 바꾸기 | `me/F10gPin.tsx` | a1~a3 | 1681:435 |
+| F10h | 알림 설정 (켜기, 끄기만) | `me/F10hNotifications.tsx` | - | - |
+
+- **F10b 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** 「주계좌 바꾸기」 → 「s2 앞」 계좌 등록(1845:1347) → 웹뷰 → s2 새 계좌. 실패하면 a2 「계좌를 등록하지 못했어요」. 모의 모드는 바로 s2. 카드와 버튼은 F1c s0과 같은 `ui/AccountRegisterCard`. 웹뷰와 돌아올 주소는 4-1절 F1c와 같다.
+- F10e 휴대폰 번호 바꾸기는 9절(지금 만들지 않음)에 적었다. 9절에 두는 것은 **확인 필요(탁유진)**.
+
+---
+
+## 5. 화면 하나 안의 구성
+
+피그마 「읽는 법」: 한 흐름 = 세로로 긴 화면 하나. 왼쪽 초록 글자 s1, s2 … = 구역. 버튼을 누르면 다음 구역으로 자동 스크롤. 오른쪽 = 알림창 a1, a2 ….
+
+### 5-1. 작은 화면 (구역 1~3개) = 파일 2~3개
+```
+repay/lender/
+  F5bMoneyIn.tsx            화면 (구역을 위에서 아래로)
+  F5bMoneyIn.styles.ts      모양
+```
+
+### 5-2. 큰 화면 (구역 4개 이상, 또는 알림창 10개 넘음, 표에 「큰 화면」) = 폴더 하나
+```
+repay/borrower/F6aRepay/
+  F6aRepay.tsx              구역을 순서대로 붙이기만 함 (주소 파일이 이걸 불러옴)
+  F6aRepay.styles.ts
+  F6aRepay.dialogs.tsx      알림창 a1~a9
+  S1Installment.tsx         피그마 s1 구역
+  S1Installment.styles.ts
+  S2Confirm.tsx             피그마 s2 구역
+  S2Confirm.styles.ts
+  S3Result.tsx              피그마 s3 구역
+  S3Result.styles.ts
+```
+- 폴더 안 대표 파일 이름은 폴더 이름과 같게(`F6aRepay/F6aRepay.tsx`). `index.tsx`로 하지 않는다. 검색하면 이름이 바로 보인다.
+- 구역 수는 피그마 긴 화면의 구역 라벨(s1, s2, s3b …)로 센다. 같은 모양의 예시 구역(F1m 약관 종류, F5a 회차별 영수증)은 하나로 센다.
+- 이 기준으로 큰 화면인 것: F1b, F1j, F2aShowQr, F2c, F2d, F3a, F3b, F4a, F4c, F4f(알림창), F4h, F4n, F5d, F6a, F8b, F10f, 7a, 7b, 7e, 7h, 7p. 4절 표에도 모두 적었다.
+
+### 5-3. 알림창 파일
+```tsx
+// F6aRepay.dialogs.tsx
+// 모양은 ui/Sheet 하나로. 이 파일에는 문구와 버튼만 쓴다.
+export function A1InsufficientBalance(props: DialogProps) { … }
+export function A2DailyLimit(props: DialogProps) { … }
+```
+- 이름: `A번호` + 뜻(영어). 피그마 번호와 같게 해서, 번호가 비어 있으면(예: a4 없음) 코드도 비운다.
+
+### 5-4. 파일 맨 위 한 줄
+```tsx
+// F6a 앱으로 갚기, 피그마 1208 프론트 1258:8508, 빌린 사람 화면, 주인 탁유진
+```
+- 큰 화면의 구역 파일은 `// F6a s2 보낼 돈 확인` 처럼 구역 번호까지.
+- 가운데 점 기호는 쓰지 않는다(팀 규칙). 쉼표로 나눈다.
+
+---
+
+## 6. 이름 짓는 규칙
+
+| 무엇 | 규칙 | 예 |
+|---|---|---|
+| 기능 폴더 | 영어 소문자 한 단어 | `repay`, `change` |
+| 역할 폴더 | `lender` `borrower` `shared` (연결만 `starter` `joiner`) | |
+| F 화면 | `F번호` + 뜻(영어, 대문자 시작) | `F5aLenderDetail` |
+| ⑦ 화면 | `R7번호` + 뜻 (숫자로 시작하는 이름은 못 씀, R = 갚는 중) | `R7aSendRequest` |
+| 구역 | `S번호` + 뜻 | `S2Confirm` |
+| 알림창 | `A번호` + 뜻 | `A1InsufficientBalance` |
+| 모양 파일 | 화면 이름 + `.styles.ts`, 안에서 `export const styles` | `F5aLenderDetail.styles.ts` |
+| 알림창 파일 | 화면 이름 + `.dialogs.tsx` | `F6aRepay.dialogs.tsx` |
+| 같이 쓰는 조각 | 뜻만 (번호 없음), `shared/parts/` | `InstallmentLedger` |
+| 화면 동작 | `use` + 뜻, `hooks/` | `useRepayFlow` |
+| 내보내기 | 이름 붙은 내보내기(`export function`). 기본 내보내기는 `app/` 주소 파일만 | |
+
+---
+
+## 7. 데이터, 상태, 문구는 어디에
+
+### 7-1. 서버 데이터 = `src/api/<영역>.ts`
+- 지금 있는 `src/api/contract.ts` 모양을 그대로 따른다: 함수(`getContract`) + 키(`contractKeys`) + 훅(`useContract`) + 목업 분기. 목업 데이터는 `src/api/mock/fixtures/<영역>.ts`.
+- 경로와 응답 모양은 API 명세서 초안 v0.6.15를 따른다(`/api/v1` 아래, 번호 API-USR, API-CTR, API-DOC, API-TR, API-NTF, API-AI).
+- 파일과 주인(README):
+
+| 파일 | 주인 | 지금 |
+|---|---|---|
+| `client.ts`, `contract.ts` | 진성민 | 있음 |
+| `connect.ts` | 진성민 | 있음(#13). 연결 API-CTR-04~14 |
+| `connectRefresh.ts` | 진성민 | 있음(#13). 연결 훅이 요청을 마친 뒤 다시 읽을 것과 받거나 거절한 초대 표시 |
+| `user.ts` | 탁유진 | getMe, useMe(API-USR-19)만 있음. 연결 a0에 필요해 진성민이 먼저 만듦. 나머지를 탁유진이 이어받는지 **확인 필요(탁유진)** |
+| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `repay.ts`, `notice.ts` | 탁유진 | 아직 없음 |
+| 협상, 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
+
+- 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일 이름과 주인은 **확인 필요(탁유진)**.
+- 기능 폴더 안에서 `fetch`, `request`를 부르지 않는다. 늘 `src/api`의 훅을 쓴다.
+
+### 7-2. 화면 동작 = `features/<기능>/hooks/`
+- 「지금 몇 번째 구역인지」, 「입력값」, 「버튼 잠금」처럼 그 화면에서만 쓰는 상태.
+- 예: `repay/hooks/useRepayFlow.ts` (구역 이동, 보내기 중 잠금, 결과 모르면 조회로 넘어가기).
+- 구역 자동 스크롤은 모든 화면이 같이 쓰므로 `src/ui/useStepScroll.ts` 하나.
+
+### 7-3. 역할에 따라 바뀌는 글자 = `src/ui/roleText.ts`
+```ts
+// 보는 사람 기준 낱말. 화면마다 따로 쓰지 않는다
+export const roleText = {
+  lender: { money: '받을 돈', day: '받는 날', done: '다 받았어요', peerAction: '갚았어요' },
+  borrower: { money: '갚을 돈', day: '갚는 날', done: '다 갚았어요', peerAction: '받았어요' },
+} as const;
+```
+- 화면 고유 문장(「하린님에게서 1번째로 10만원 들어왔어요」)은 화면 파일에 그대로 쓴다. 따로 문구 파일로 빼지 않는다(피그마와 대조하기 쉽게).
+
+### 7-4. 계산 = `src/domain/`
+- 회차 나누기, 합계 확인 같은 계산은 지금 있는 `schedule.ts`처럼 `src/domain/`에. 화면 파일 안에 계산 함수를 두지 않는다.
+- 단, 금액, 상태, 남은 횟수처럼 **서버가 주는 값은 앱이 계산하지 않는다**(AGENTS.md).
+
+### 7-5. 테스트
+- 지금 `npm test`는 `src/**/*.test.ts`(TypeScript 파일)만 돈다. 화면(`.tsx`) 테스트 도구는 아직 없다.
+- 그래서 테스트는 **계산(`domain`), 서버 호출(`api`), 목업 데이터(`api/mock/fixtures`)** 옆에 `이름.test.ts`로 둔다. React Native를 불러오지 않는 훅의 순수 함수만 `hooks` 옆에 둘 수 있다.
+- node 테스트는 `@/` 별칭을 못 읽는다. 테스트하는 파일과 테스트 파일은 **상대 경로 + `.ts` 확장자**로 불러온다(지금 `schedule.ts`가 `../types/index.ts`로 쓰는 것처럼).
+- 화면은 PR에 피그마 그림과 웹 목업 그림을 나란히 붙여 확인한다(CONTRIBUTING).
+
+---
+
+## 8. 같이 쓰는 부품 `src/ui/`
+
+주인을 진성민으로 옮기는 것은 제안이다(4-0절, **확인 필요(탁유진)**). 정해지기 전에는 README와 `src/ui/README.md`대로 탁유진이 주인이다. 지금 `src/ui/`에는 `theme.ts`와 테스트, README만 있고 아래 부품은 아직 없다.
+
+### 8-1. 부품 목록
+모두 `이름.tsx` + `이름.styles.ts` 짝. 피그마에서 여러 섹션에 반복되는 것만 골랐다.
+
+| 부품 | 피그마에서 | 쓰는 곳 |
+|---|---|---|
+| `Page` | 위 뒤로 버튼 + 제목 + 아래 고정 영역 | 탭 아닌 모든 화면 |
+| `StepCard` | 「1 / 5」 단계 카드(판) = 구역 하나 | 거의 모든 흐름 화면 |
+| `BottomBar` | 「하단 고정 영역 (구역 N)」 | 모든 흐름 화면 |
+| `Button` | 큰 주 버튼, 흰 버튼, 글자 버튼 (`kind`로 고름) | 전부 |
+| `RoundBackButton` | 원형 뒤로 | `Page` 안 |
+| `Sheet` | 알림창 (ConfirmSheet) | 모든 `.dialogs.tsx` |
+| `toast` | 잠깐 되돌리기 (UndoSnackbar) | 내 정보 결과 등 |
+| `PinSheet` + `PinPad` | PIN 판 (F1i), 숫자 섞기, 5번 틀리면 잠김 | 송금, 갚기, PIN 바꾸기 |
+| `Otter` `{mood}` | 수달 + 말풍선 (`mood`: peek, hand, sad) | 환영, 완료, 기다림 |
+| `ProfilePill` | 이름 첫 글자 원 + 이름 알약 | 상세, 협상, 서명 |
+| `StatusPill` | 「기다리는 중」「연체 12일」 | 홈 카드, 상세 |
+| `MoneyTile` | 받을 돈(파랑) / 갚을 돈(살구) 타일 | 홈, 캘린더, 상세 |
+| `Money` | 「30만원」 표기, 영수증은 아래 작게 「100,000원」 | 전부 |
+| `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리) | 홈, 상세, 갚기 |
+| `AccountChip` | 「내 주계좌」 칩 | 송금, 갚기, 내 정보 |
+| `AccountRegisterCard` | 「계좌 등록」 카드와 버튼, 누르면 계좌 등록 화면을 열고 결과를 받음 (12.15, 이름과 위치 확인 필요(탁유진)) | F1c s0, F10b 「s2 앞」 |
+| `StepProgress` | 위 「1 연결 2 협상 3 서명 4 송금」 | 연결부터 송금까지 |
+| `TabBar` | 하단 4탭 v2 | `app/(tabs)/_layout.tsx` |
+| `Empty` | 빈 목록 (「아직 약속이 없어요」) | 홈, 알림함, 끝난 약속 |
+| `LoadingScreen`, `ErrorScreen` | 불러오는 중, 실패 | 전부 |
+| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 목록 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칸, 켜기 끄기 | 전부 |
+| `RoleRoute` | 역할 고르기 (3-1절) | 역할 주소 파일 전부 |
+| `useStepScroll` | 다음 구역으로 자동 스크롤 | 흐름 화면 전부 |
+
+- 이름은 `src/ui/README.md`(12.08 분업 문서 3절)와 같게 한다. 위 표에서 README에 없던 것(`StepCard`, `BottomBar`, `RoleRoute`, `AccountRegisterCard` 등)만 새로 더한다.
+- 서명 부품 `ui/sign/SignDocument`, `InstallmentEditor`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다.
+
+### 8-2. 역할 색 = `src/ui/roleColors.ts`
+```ts
+import type { Role } from '@/types';
+import { colors, gradients, shadow } from './theme';
+
+/** 보는 사람 기준: 빌려줬으면 받을 돈(파랑), 빌렸으면 갚을 돈(살구) */
+export const roleColors = {
+  lender: { text: colors.lend, tile: gradients.lend, shadow: shadow.lendTile },
+  borrower: { text: colors.repay, tile: gradients.repay, shadow: shadow.repayTile },
+} satisfies Record<Role, unknown>;
+```
+- 방향 색은 요약 타일, 상태 알약, 금액 타일 배경에만 쓴다(디자인 규칙). 화면 전체를 칠하지 않는다.
+
+---
+
+## 9. 지금 만들지 않는 화면
+
+| 피그마 | 이유 | 근거 |
+|---|---|---|
+| F10c 「끊기」 부분 | 카카오 연결 끊기 빠짐 | 기능명세 v0.15 |
+| F2f 모르는 사람 신고 (「모르는 사람이에요」) | 신고는 넣지 않는 쪽(가안). 모르는 사람이면 거절과 연결 끊기만 | 기능명세 v0.25 미정 사항 F-CTR-08 |
+| F10e 휴대폰 번호 바꾸기 | 기능명세 v0.25 F-USR-12 제외, API 초안 12-15 에서 휴대폰 변경 API 삭제(API-USR-20 없음). 요구사항 USR-12 포함, WBS 4.2.14 할 일과 다름 → 팀 합의 대기 | 기능명세 v0.25 F-USR-12, API 초안 12-15 「API 목록」. 9절에 두는 것은 확인 필요(탁유진) |
+| 피그마 「없앤 화면」 카드에 적힌 화면 전부 | 다른 화면 상태로 합쳐짐 | 피그마 각 묶음 끝 노란 카드 |
+| F1k 비밀번호 재설정 (12.04판) | 12.10 새 판 「F1h 이어서」와 같은 일. F1h로 하나만 만든다 | 피그마 F1k, F1h 이어서 비교 |
+| F4g, F4k, F5g, F6c, F6d, F6h, F8a, F8c, 7g, 7i | 12.07 회의에서 지운 흐름 (앱 밖 송금, 일부 납부, 상환 요청, 감액 등) | 피그마 「12.07 회의 반영」 |
+
+- F10e가 들어오기로 정해지면 `me/F10ePhone/`(구역 4개, 큰 화면), 주소 `app/(tabs)/me/phone.tsx`로 만든다. 지금은 기능명세 v0.25 F-USR-12 제외, API 초안 12-15 에서 휴대폰 변경 API 삭제(API-USR-20 없음). 요구사항 USR-12 포함, WBS 4.2.14 할 일과 다름 → 팀 합의 대기.
+
+---
+
+## 10. 새로 만들 주소 파일 목록
+
+지금 저장소에 있는 주소 파일은 그대로 두고, 아래만 더한다.
+
+| 주소 파일 | 그리는 화면 |
+|---|---|
+| `app/(auth)/signup.tsx` | F1b |
+| `app/(auth)/account.tsx` | F1c |
+| `app/(auth)/pin.tsx` | F1d |
+| `app/(auth)/login-id.tsx` | F1g |
+| `app/(auth)/find.tsx` | F1h |
+| `app/(auth)/reset-pin.tsx` | F1j |
+| `app/(auth)/verify.tsx` (창) | F1l |
+| `app/(auth)/terms/[id].tsx` | F1m |
+| `app/(tabs)/me/account.tsx` | F10b |
+| `app/(tabs)/me/kakao.tsx` | F10c |
+| `app/(tabs)/me/password.tsx` | F10d |
+| `app/(tabs)/me/withdraw.tsx` | F10f |
+| `app/(tabs)/me/pin.tsx` | F10g |
+| `app/(tabs)/me/notifications.tsx` | F10h |
+| `app/inbox.tsx` | F9a, F9b. **알림함 위치 팀 결정 뒤에 만든다**(README). 그 전에는 화면 파일 `F9Inbox`만 만들고 홈 종 버튼은 비워 둔다 |
+| `app/connect/qr.tsx` | F2a s2~ (starter) |
+| `app/connect/invite.tsx` | F2b |
+| `app/connect/open/[contractId].tsx` | F2c (가안, 확인 필요(탁유진)) [^f2c] |
+| `app/connect/scan.tsx` | F2d |
+| `app/connect/failed.tsx` | F2e |
+| `app/contract/[id]/sign/document.tsx` | F4n (갚는 중 새 차용증이면 7n). 진성민 폴더 |
+| `app/contract/[id]/negotiate/history.tsx` | F3e. 진성민 폴더 |
+| `app/contract/[id]/fund/transfers.tsx` | F4o (두 역할). 진성민 폴더 |
+
+[^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 앱 알림과 푸시로만 온다(API-CTR-04). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞추는 쪽을 제안한다(확인 필요(탁유진)).
+
+- **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
+- **계좌 등록 결과로 돌아오는 주소(F1c s0, F10b 「s2 앞」):** 모의 모드에는 필요 없다. 실제 연동 때 웹뷰 방식과 딥링크 주소(API-TR-12가 `result=SUCCESS` 또는 `FAILED`를 붙여 돌려보냄)를 백엔드와 정한 뒤 더한다.
+- `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+
+---
+
+## 11. 화면 하나 만들 때 확인표
+
+- [ ] 4절 표의 파일 이름, 위치, 역할 폴더 그대로인가 (「큰 화면」이면 폴더로)
+- [ ] 12.10 새 판이 있으면 새 판 기준으로 만들었나
+- [ ] 화면 / 모양 / 알림창 파일이 나뉘었나 (`.styles.ts`, `.dialogs.tsx`)
+- [ ] 파일 맨 위에 피그마 번호, 노드 id, 역할, 주인을 적었나
+- [ ] 색과 글자 크기를 `theme.ts`에서만 가져왔나 (`#`, 숫자 글자 크기 없음)
+- [ ] 받을 돈, 갚을 돈 색과 낱말을 `roleColors`, `roleText`에서 가져왔나
+- [ ] 서버 데이터는 `src/api` 훅으로만 불렀나 (API 명세서 초안 v0.6.15 번호를 PR에 적었나)
+- [ ] 두 역할 화면에 같은 덩어리가 있으면 `shared/parts/`로 뺐나
+- [ ] 피그마의 알림창 번호가 모두 `A번호`로 있나
+- [ ] 불러오는 중, 빈 목록, 실패, 확인 중 상태를 devState로 열어 봤나
+- [ ] 9절의 만들지 않는 화면이 들어가지 않았나
+- [ ] `npm run check` 통과
+
+---
+
+## 12. 한 장 요약
+
+```
+src/features/
+  auth/             F1aStart  F1bSignup/  F1cMainAccount  F1dSetPin  F1gLoginWithId
+                    F1hFindAccount/ (F1hFindAccount  F1hNewPassword)  F1jResetPin/  F1lVerify  F1mTerms
+  home/shared/      F1eHomeEmpty  F1fHome  parts/ContractCard
+  calendar/shared/  F5fCalendar
+  inbox/shared/     F9Inbox (F9a F9b)
+  connect/
+    starter/        F2aChoose  F2aShowQr/  F2bInviteById
+    joiner/         F2cOpenInvite/  F2dScanQr/
+    shared/         F2eNotConnected  parts/PeerConfirmCard
+  negotiate/
+    lender/         F3bRespond/
+    borrower/       F3aPropose/
+    shared/         F3cIEnded  F3dPeerEnded  F3eHistory  F3fEndedReason  parts/TermsCard
+  sign/
+    lender/         F4aSafetyCheck/  F4bSafetyStop  F4cReadAndSign/  F4eSignProgress
+    borrower/       F4hSafetyToSign/  F4mSafetyStop
+    shared/         F4nDocument/  parts/SummaryCard  parts/SafetyStopBody
+  fund/
+    lender/         F4fSendMoney/
+    borrower/       F4iWaitMoney  F4jMoneyReceived
+    shared/         F4oTransferLog
+  contract/
+    lender/         F5aLenderDetail
+    borrower/       F5cBorrowerDetail
+    shared/parts/   PeerHeader  InstallmentLedger
+  repay/
+    lender/         F5bMoneyIn (F5b F6e)
+    borrower/       F6aRepay/ (F6a F6g)  F6bRepayOnce
+    shared/         F6fReceipt  parts/SendSummary  parts/ReceiptCard
+  overdue/
+    lender/         F8dReasonReceived
+    borrower/       F8bOverdueNotice/
+  done/
+    lender/         F9cPaidOffLender
+    borrower/       F9cPaidOffBorrower
+    shared/         F9dClosedList  F9eClosedDetail  parts/PaidOffCertificate
+  change/
+    lender/         R7bRespond/  R7eResent/  R7fOffer  R7pLenderChange/
+    borrower/       R7aSendRequest/  R7cRejected  R7hOfferReceived/  R7oEditInstallments
+    shared/         R7dChanged  R7nNewDocument  parts/BeforeAfter
+  helper/
+    lender/         R7mBundleReceived/
+    borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress  R7lBundleCanceled
+    shared/         HelperEmpty
+  me/               F10aMe  F10bAccount  F10cKakao  F10dPassword  F10fWithdraw/  F10gPin  F10hNotifications
+
+src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  BottomBar
+          Button  Card  Row  Badge  Note  Field  Choice  Toggle  Money  Empty  RoundBackButton
+          Sheet  toast  PinSheet  PinPad  Otter  ProfilePill  StatusPill  MoneyTile
+          InstallmentBar  AccountChip  AccountRegisterCard  StepProgress  TabBar  LoadingScreen  ErrorScreen
+          sign/ (SignDocument  InstallmentEditor  ChangeQuota)
+          (지금 있는 것은 theme.ts 하나. 나머지는 만들 것)
+
+화면 하나 = 화면.tsx + 화면.styles.ts (+ 화면.dialogs.tsx)
+큰 화면   = 폴더 하나 (대표 파일 + 구역 S1, S2 … + 알림창)
+```
