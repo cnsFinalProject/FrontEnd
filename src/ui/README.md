@@ -14,18 +14,43 @@
 
 개발 모드에서 `/dev/ui`로 모두 본다.
 
-`Otter` 그림은 `assets/otter` 다섯 장만 있다. 12.15 피그마에 쓰인 아래 포즈는 그림이 없어 같은 크기 빈 자리(`MISSING_POSES`)로 둔다. 그림을 `assets/otter`에 넣으면 `Otter.tsx` 의 `SOURCES` 에 한 줄 더한다.
+`Otter` 그림은 `assets/otter` 33장이다(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 옛 판 4장). 포즈 이름은 파일 이름(`otter-` 뒤)을 낱말마다 대문자로 이은 것이다. 원본이 잘린 3장은 `CROPPED_POSES`. 개발 모드 `/dev/ui` 「Otter」 구역에서 모두 본다.
 
-| 포즈 | 피그마 노드 | 쓰는 곳 |
-| --- | --- | --- |
-| `paper` 종이와 연필 | 678:245 (11.28 S22-A) | F7a s1 s2, F7b s2 |
-| `phone` 휴대폰 | 882:750 (11.28 D1) | F7a s3, F7b s1 |
-| `comfort` 토닥 | 1663:869 | F3c, F4b, F4m |
-| `document` 서류 든 | 1611:41 | F4h |
-| (확인 필요) 아쉬운 토닥 | 1278:31803 | F7c. 지금은 `sad`(1258:19397)로 대신, 같은 그림인지 확인 |
-| (확인 필요) 새끼손가락 | 1278:31644 | F7d. 지금은 `pinky`(1258:19238)로 대신, 같은 그림인지 확인 |
-
-F4f, F4i, F4j 수달(116x112, 원본 비율 128:124)은 `peek` 와 같은 비율이라 `peek` 로 쓴다.
+| 포즈 | 파일 | 그림 | 쓰인 흐름 | 메모 |
+| --- | --- | --- | --- | --- |
+| `peek` | `otter-peek` | 판 위로 고개 내밈, 체크 배지(기본) | 7번, F1~F10 대부분(노드 715개) | 12.15 600x581 판으로 바꿈(흰 테두리 정리) |
+| `peekHome` | `otter-peek-home` | peek 와 같은 그림 | 홈 시안 v2 | 12.15 에 peek 와 같은 파일로 바꿈 |
+| `peekSweat` | `otter-peek-sweat` | 판 위로 고개, 땀 흘리는 아쉬운 얼굴 | 7b, F1, F10 |  |
+| `comfort` | `otter-comfort` | 걱정스런 얼굴로 두 손 모음(토닥), 전신 | 7c, F3c, F3d, F4b, F4m, F8, F10f | @3x 업스케일 |
+| `sad` | `otter-sad` | comfort 를 아래 잘라 낸 판 | 7c(12.09) | 12.09 내보냄, 그대로 |
+| `pinkyFull` | `otter-pinky-full` | 새끼손가락 약속, 전신 | 7d, F2a, F4c, F4e, F4h | @3x 업스케일 |
+| `pinky` | `otter-pinky` | 새끼손가락 약속, 아래 잘린 판 | 7d(12.09) | 12.09 내보냄, 그대로 |
+| `handshake` | `otter-handshake-duo` | 악수하는 두 수달, 그림자 포함 | F1a | 12.09 내보냄, 그대로 |
+| `handshakeFlat` | `otter-handshake-duo-flat` | 악수하는 두 수달, 그림자 없음 | F1a | @3x 업스케일 |
+| `paper` | `otter-paper` | 종이와 연필 | 7a s1 s2, 7b s2 |  |
+| `paperMagnifier` | `otter-paper-magnifier` | 종이와 돋보기(입금 확인) | F6c |  |
+| `phone` | `otter-phone` | 휴대폰 들기, 전신 | 7a s3, 7b s1, F2, F3, F4e, F4f |  |
+| `document` | `otter-document` | 서명된 서류와 통장 | 7d, F10b, F1c, F4h |  |
+| `glassesRead` | `otter-glasses-read` | 안경 쓰고 서류 읽기 | 바로바로 ⑧ |  |
+| `handsUp` | `otter-hands-up` | 만세(기쁨) | F1, F4f, F6b, F9c |  |
+| `wave` | `otter-wave` | 손 흔들기(인사) | F1b, F2c | @3x 업스케일 |
+| `wallet` | `otter-wallet` | 지갑 | F1c, F4j | @3x 업스케일 |
+| `magnifier` | `otter-magnifier` | 돋보기 들고 반짝 | F1h, F2b, F4k | @3x 업스케일 |
+| `card` | `otter-card` | 카드와 엄지척 | F3a, F3b, F6a | @3x 업스케일 |
+| `chin` | `otter-chin` | 턱 괴고 생각 | F3a, F3b, F5d | @2x, @3x 업스케일 |
+| `scratchSweat` | `otter-scratch-sweat` | 머리 긁적이며 땀(곤란), 허리 위 | F5d | @2x, @3x 업스케일 |
+| `coin` | `otter-coin` | 금색 동전 | 바로바로 ⑥ |  |
+| `bell` | `otter-bell` | 종 울리는 수달, 전신 | (시안 참고) | @3x 업스케일 |
+| `bellHalf` | `otter-bell-half` | 종과 수달 상반신(알림함) | F9a, F9b | @2x, @3x 업스케일 |
+| `calendar` | `otter-calendar` | 달력 28일 → 9일 | 7j |  |
+| `dash` | `otter-dash` | 엎드려 나는 전신, 가로로 긴 그림 | F4c, F4h |  |
+| `kakao` | `otter-kakao` | 카카오톡 폰 들고 윙크 | F10c |  |
+| `profile` | `otter-profile` | 프로필 배지와 연필 | F10a |  |
+| `laptopId` | `otter-laptop-id` | 노트북 + 아이디 말풍선(책상 포함) | F1h |  |
+| `laptopPassword` | `otter-laptop-password` | 노트북 + 비밀번호 말풍선 | F10d, F10g, F1h, F1i |  |
+| `bankbook` | `otter-bankbook` | 파란 통장과 돈다발 | F1c | 원본 잘림(위, 아래, 오른쪽) |
+| `pin` | `otter-pin` | 자물쇠 PIN 폰과 돈다발 | F1d | 원본 잘림(위, 아래, 오른쪽) |
+| `findId` | `otter-find-id` | 돋보기 화면 폰과 돈다발(아이디 찾기) | F1h | 원본 잘림(위, 아래, 오른쪽) |
 
 - `src/ui/sign/`(`SignDocument`, `InstallmentEditor`, `ChangeQuota`)도 같은 표를 따른다(아직 없음).
 

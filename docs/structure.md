@@ -478,7 +478,7 @@ export const roleText = {
 | `Sheet` | 알림창 (ConfirmSheet) | 모든 `.dialogs.tsx` |
 | `toast` | 어두운 띠 두 줄 토스트, 되돌리기와 「PDF 보기」 (F7b a6, F7d). 그리는 곳 `ToastHost` | 내 정보 결과, 거절 보냄, PDF 준비 등 |
 | `PinSheet` + `PinPad` | PIN 판 (F1i), 숫자 섞기, 5번 틀리면 잠김 | 송금, 갚기, PIN 바꾸기 |
-| `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 그림 없는 포즈는 빈 자리 | 입력 화면, 끝 화면 |
+| `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 포즈는 `assets/otter` 33장(목록은 `src/ui/README.md`) | 입력 화면, 끝 화면 |
 | `Avatar` | 이름 첫 글자 원 32, 36, 44 | 사람 알약, 맥락 띠, 서명 줄 |
 | `ProfilePill` | 이름 첫 글자 원 + 이름 알약 + 옆 Jua 문장 | 협상, 서명, 변경(입력 화면 맥락) |
 | `ContextBand` | 맥락 띠: 폭 전체 띠 + 이름 원 44 + 이름 + 한 줄 + 태그 (F4a) | 판단 화면(F4a, F4f, F4h) |

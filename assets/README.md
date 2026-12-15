@@ -14,13 +14,43 @@
 
 ## 수달 (`otter/`)
 
-| 파일 | 피그마 노드 | 쓰인 곳 | 화면 | 메모 |
+12.15 에 피그마 NOD 목업의 수달 이미지 칠 65종을 같은 그림끼리 묶어 29종을 더했다(진성민). 묶음마다 가장 큰 원본을 받아 투명 여백을 자르고, 본체 밖 점과 가장자리 흰 띠를 정리했다. 한 마리 수달은 긴 변 1x 160(@2x 320, @3x 480), 장면 그림은 240, 카카오, 프로필, 달력은 200, 악수 둘은 352. 원본이 3배보다 작으면 업스케일했다(아래 메모). `otter-peek`, `otter-peek-home` 은 진한 바탕에서 흰 테두리가 보이던 12.09 판을 이 판으로 바꿨다(두 이름 모두 같은 그림). 12.09 판 `otter-sad`, `otter-pinky`, `otter-handshake-duo` 는 그대로 두고, 같은 그림의 새 판은 `otter-comfort`, `otter-pinky-full`, `otter-handshake-duo-flat` 이다. 코드에서 쓰는 이름(포즈)은 [src/ui/README.md](../src/ui/README.md).
+
+| 포즈 | 파일(@2x, @3x) | 그림 | 쓰인 흐름 | 메모 |
 | --- | --- | --- | --- | --- |
-| `otter/otter-peek@2x.png · otter-peek@3x.png` | 1258:19964 | 245 | 7a · 7a 긴 화면, 7a · a1 알림창 (12.08), 7a · a2 알림창 (12.08) 외 37장 | 기본 수달(카드 모서리에 고개 내밈, 체크 배지). 원본 256x248 = @2x 원본, @3x 는 업스케일 |
-| `otter/otter-peek-home@2x.png · otter-peek-home@3x.png` | 1397:556 | 3 | AI · 입구 · 홈 (하단 탭 알림 → 도우미), F1e · F1e 긴 화면, F1f · F1f 긴 화면 | 홈 시안 v2 수달(웃는 얼굴, 카드 위로 고개). 원본 264x256 |
-| `otter/otter-pinky@2x.png · otter-pinky@3x.png` | 1258:19238 | 2 | AI · 7d s1 변경 완료 (베이스 그대로), AI · 변경 완료 · 여러 장 묶음 (제안) | 새끼손가락 약속(손 동작, 바뀐 약속 축하). 원본 272x300 |
-| `otter/otter-sad@2x.png · otter-sad@3x.png` | 1258:19397 | 1 | AI · 7c 긴 화면 | 아쉬운 얼굴로 손 내밀어 토닥(거절됨). 원본 238x300 |
-| `otter/otter-handshake-duo@2x.png · otter-handshake-duo@3x.png` | 1258:17876 | 1 | F1a · F1a 새 안 화면 | 악수하는 두 수달(시작 화면). 원본 994x810. 노드 그림자(0 4 4 #4E5738 25%) 포함해 내보냄 |
+| `peek` | `otter-peek` | 판 위로 고개 내밈, 체크 배지(기본) | 7번, F1~F10 대부분(노드 715개) | 12.15 600x581 판으로 바꿈(흰 테두리 정리) |
+| `peekHome` | `otter-peek-home` | peek 와 같은 그림 | 홈 시안 v2 | 12.15 에 peek 와 같은 파일로 바꿈 |
+| `peekSweat` | `otter-peek-sweat` | 판 위로 고개, 땀 흘리는 아쉬운 얼굴 | 7b, F1, F10 |  |
+| `comfort` | `otter-comfort` | 걱정스런 얼굴로 두 손 모음(토닥), 전신 | 7c, F3c, F3d, F4b, F4m, F8, F10f | @3x 업스케일 |
+| `sad` | `otter-sad` | comfort 를 아래 잘라 낸 판 | 7c(12.09) | 12.09 내보냄, 그대로 |
+| `pinkyFull` | `otter-pinky-full` | 새끼손가락 약속, 전신 | 7d, F2a, F4c, F4e, F4h | @3x 업스케일 |
+| `pinky` | `otter-pinky` | 새끼손가락 약속, 아래 잘린 판 | 7d(12.09) | 12.09 내보냄, 그대로 |
+| `handshake` | `otter-handshake-duo` | 악수하는 두 수달, 그림자 포함 | F1a | 12.09 내보냄, 그대로 |
+| `handshakeFlat` | `otter-handshake-duo-flat` | 악수하는 두 수달, 그림자 없음 | F1a | @3x 업스케일 |
+| `paper` | `otter-paper` | 종이와 연필 | 7a s1 s2, 7b s2 |  |
+| `paperMagnifier` | `otter-paper-magnifier` | 종이와 돋보기(입금 확인) | F6c |  |
+| `phone` | `otter-phone` | 휴대폰 들기, 전신 | 7a s3, 7b s1, F2, F3, F4e, F4f |  |
+| `document` | `otter-document` | 서명된 서류와 통장 | 7d, F10b, F1c, F4h |  |
+| `glassesRead` | `otter-glasses-read` | 안경 쓰고 서류 읽기 | 바로바로 ⑧ |  |
+| `handsUp` | `otter-hands-up` | 만세(기쁨) | F1, F4f, F6b, F9c |  |
+| `wave` | `otter-wave` | 손 흔들기(인사) | F1b, F2c | @3x 업스케일 |
+| `wallet` | `otter-wallet` | 지갑 | F1c, F4j | @3x 업스케일 |
+| `magnifier` | `otter-magnifier` | 돋보기 들고 반짝 | F1h, F2b, F4k | @3x 업스케일 |
+| `card` | `otter-card` | 카드와 엄지척 | F3a, F3b, F6a | @3x 업스케일 |
+| `chin` | `otter-chin` | 턱 괴고 생각 | F3a, F3b, F5d | @2x, @3x 업스케일 |
+| `scratchSweat` | `otter-scratch-sweat` | 머리 긁적이며 땀(곤란), 허리 위 | F5d | @2x, @3x 업스케일 |
+| `coin` | `otter-coin` | 금색 동전 | 바로바로 ⑥ |  |
+| `bell` | `otter-bell` | 종 울리는 수달, 전신 | (시안 참고) | @3x 업스케일 |
+| `bellHalf` | `otter-bell-half` | 종과 수달 상반신(알림함) | F9a, F9b | @2x, @3x 업스케일 |
+| `calendar` | `otter-calendar` | 달력 28일 → 9일 | 7j |  |
+| `dash` | `otter-dash` | 엎드려 나는 전신, 가로로 긴 그림 | F4c, F4h |  |
+| `kakao` | `otter-kakao` | 카카오톡 폰 들고 윙크 | F10c |  |
+| `profile` | `otter-profile` | 프로필 배지와 연필 | F10a |  |
+| `laptopId` | `otter-laptop-id` | 노트북 + 아이디 말풍선(책상 포함) | F1h |  |
+| `laptopPassword` | `otter-laptop-password` | 노트북 + 비밀번호 말풍선 | F10d, F10g, F1h, F1i |  |
+| `bankbook` | `otter-bankbook` | 파란 통장과 돈다발 | F1c | 원본 잘림(위, 아래, 오른쪽) |
+| `pin` | `otter-pin` | 자물쇠 PIN 폰과 돈다발 | F1d | 원본 잘림(위, 아래, 오른쪽) |
+| `findId` | `otter-find-id` | 돋보기 화면 폰과 돈다발(아이디 찾기) | F1h | 원본 잘림(위, 아래, 오른쪽) |
 
 ## 프로필 사진 (`avatar/`)
 
