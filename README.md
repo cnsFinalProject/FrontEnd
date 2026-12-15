@@ -32,6 +32,7 @@ npx expo run:android
 | --- | --- |
 | 맡은 화면의 사용자·권한·완료 조건 찾기 | [요구사항 목록](docs/requirements.md) |
 | 화면을 나누고 두 사람의 상태를 맞추기 | [프론트 구현·연동 가이드](docs/frontend.md) |
+| 화면 파일 이름과 위치 찾기 | [앱 폴더와 파일 나누기](docs/structure.md) |
 | 색·글꼴·둥글기·그림자 값과 피그마 근거 | [디자인 토큰](docs/design-tokens.md) |
 | 작업 이슈 작성, 브랜치 생성, PR과 CodeRabbit 리뷰 | [기여 가이드](CONTRIBUTING.md) |
 | AI 코딩 도구에 작업 맡기기 | [AGENTS.md](AGENTS.md) |
@@ -64,7 +65,7 @@ app/                          expo-router 화면 (파일 = 화면)
   (tabs)/helper.tsx           진성민  F5d 상환 일정 도우미
   (tabs)/calendar.tsx         탁유진  F5f
   (tabs)/me/                  탁유진  F10a~F10h, closed = F9d 끝난 약속 보기(임시 위치)
-  connect/                    진성민  F2a~F2f 상대 연결
+  connect/                    진성민  F2a~F2e 상대 연결 (F2f 신고는 만들지 않음)
   contract/[id]/index.tsx     탁유진  F5a, F5c 약속 상세
   contract/[id]/negotiate/    진성민  F3a~F3f 협상
   contract/[id]/sign/         진성민  F4a, F4b, F4c, F4e, F4h, F4m, F4n 서명
@@ -76,16 +77,18 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/receipt/[no]  탁유진  영수증
   contract/[id]/done.tsx      탁유진  F9c, F9e 완납
 src/
+  features/                   각자    진짜 화면, 기능 폴더 주인대로 (아직 없음, docs/structure.md)
   types/                      진성민  도메인 타입 (Role, Installment, Contract, ChangeRequest)
   api/client.ts, api/mock/    진성민  fetch 래퍼, 목업 틀
+  api/connectRefresh.ts       진성민  연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
   api/<도메인>.ts             각자    contract·connect·change·helper·sign·fund 진성민 / user·account·repay·notice·auth 탁유진 (user.ts 의 getMe 는 연결용으로 진성민이 먼저 만듦)
   api/mock/fixtures/          각자    자기 api 파일의 목업 데이터와 상태(연결 목업 connect.ts 는 실제 시계로 3분 만료)
   domain/                     진성민  회차 계산
   store/devState.ts           진성민  예외 상태 스위치
   dev/                        진성민  DEV 패널, 화면 자리 표시
   ui/                         탁유진  디자인 토큰, 공통 부품
-  ui/sign/                    진성민  서명 원문, 회차 편집표, 남은 횟수
-  lib/kakao.ts, lib/session.ts 탁유진 카카오, 로그인 토큰
+  ui/sign/                    진성민  서명 원문, 회차 편집표, 남은 횟수 (아직 없음)
+  lib/kakao.ts, lib/session.ts 탁유진 카카오, 로그인 토큰 (아직 없음)
 assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
   brand/                              앱 아이콘, 파비콘, 로고(svg·png)
   otter/                              수달 그림 @2x·@3x
@@ -94,7 +97,7 @@ assets/                       탁유진  그림 자원 (목록·피그마 노드
 docs/design-tokens.md         탁유진  디자인 토큰 값과 피그마 1208 근거, 부품 실측
 ```
 
-지금 화면 파일은 화면 번호와 주인만 보이는 자리다. 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.
+지금 화면 파일은 화면 번호와 주인만 보이는 자리다. 진짜 화면은 `src/features/`에 만든다([docs/structure.md](docs/structure.md)). 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.
 
 ## 목업과 실제 API
 
