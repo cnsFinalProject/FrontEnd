@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatClock, formatDeadline, formatRemaining, parseDeadline, remainingMs } from './remaining.ts';
+import { formatClock, formatDeadline, formatRemaining, parseDeadline, remainingMs, toTime } from './remaining.ts';
 
 const H = 3_600_000;
 const M = 60_000;
@@ -38,6 +38,17 @@ test('잘못된 기한은 던지지 않고 null', () => {
   assert.equal(parseDeadline(''), null);
   assert.equal(parseDeadline(null), null);
   assert.equal(parseDeadline(undefined), null);
+});
+
+test('달력에 없는 날짜는 잘못된 값', () => {
+  assert.equal(parseDeadline('2027-02-30T11:14:00Z'), null);
+  assert.equal(parseDeadline('2027-04-31T00:00:00Z'), null);
+  assert.ok(Number.isNaN(toTime('2027-02-29T00:00:00Z')));
+  assert.throws(() => formatDeadline('2027-02-30T11:14:00Z'), RangeError);
+  assert.throws(() => remainingMs('2027-02-30T11:14:00Z', 0), RangeError);
+  assert.equal(formatDeadline('2027-02-28T11:14:00Z'), '2월 28일 20:14');
+  assert.equal(parseDeadline('2028-02-29T00:00:00Z'), Date.parse('2028-02-29T00:00:00Z'));
+  assert.equal(toTime(Date.parse('2027-02-28T00:00:00Z')), Date.parse('2027-02-28T00:00:00Z'));
 });
 
 test('기한 연말 경계', () => {

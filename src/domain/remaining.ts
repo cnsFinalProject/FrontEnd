@@ -7,9 +7,23 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const KST_OFFSET = 9 * HOUR;
 
+/**
+ * 기한을 밀리초로. 문자열이면 'YYYY-MM-DD' 부분을 되읽어 달력에 있는 날짜인지 확인한다.
+ * JS Date 는 '2027-02-30' 을 3월 2일로 넘겨 버리므로, 그런 값은 잘못된 값(NaN)으로 본다.
+ */
+export function toTime(deadline: string | number | Date): number {
+  const time = new Date(deadline).getTime();
+  if (typeof deadline !== 'string' || Number.isNaN(time)) return time;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(deadline);
+  if (!match) return time;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day ? time : NaN;
+}
+
 /** 기한까지 남은 밀리초. 지났으면 0 */
 export function remainingMs(deadline: string | number | Date, now: number): number {
-  const end = new Date(deadline).getTime();
+  const end = toTime(deadline);
   if (Number.isNaN(end)) throw new RangeError(`deadline: ${String(deadline)}`);
   return Math.max(0, end - now);
 }
@@ -17,7 +31,7 @@ export function remainingMs(deadline: string | number | Date, now: number): numb
 /** 기한 글자가 날짜로 읽히면 밀리초, 아니면 null(화면이 멈추지 않게 던지지 않는 판) */
 export function parseDeadline(deadline: string | number | Date | null | undefined): number | null {
   if (deadline == null || deadline === '') return null;
-  const time = new Date(deadline).getTime();
+  const time = toTime(deadline);
   return Number.isNaN(time) ? null : time;
 }
 
@@ -45,7 +59,7 @@ export function formatClock(ms: number): string {
 
 /** 기한 「2월 11일 20:14」(한국 시간) */
 export function formatDeadline(deadline: string | number | Date): string {
-  const time = new Date(deadline).getTime();
+  const time = toTime(deadline);
   if (Number.isNaN(time)) throw new RangeError(`deadline: ${String(deadline)}`);
   const kst = new Date(time + KST_OFFSET);
   const hh = String(kst.getUTCHours()).padStart(2, '0');
