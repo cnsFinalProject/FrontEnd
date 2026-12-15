@@ -1,0 +1,28 @@
+// Field(입력칸) 모양, 12.15 결 F7a .msg(라벨 13.5 Bold, 면 #F6F7EF + 1.5 #E1E4D3 r14, 글자 수 12.5), 주인 진성민
+
+import { StyleSheet } from 'react-native';
+
+import { colors, radius, shadow, size, spacing, typography } from './theme';
+
+export const styles = StyleSheet.create({
+  root: { gap: spacing.s },
+  label: { ...typography.fieldLabel, color: colors.labelStrong },
+  box: {
+    minHeight: size.field,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.base,
+    borderRadius: radius.md,
+    backgroundColor: colors.field,
+    boxShadow: shadow.field,
+  },
+  boxMulti: { minHeight: size.fieldMulti, paddingVertical: spacing.md, borderRadius: radius.lg, justifyContent: 'flex-start' },
+  boxFocus: { boxShadow: shadow.fieldFocus },
+  boxError: { boxShadow: shadow.fieldError },
+  boxOff: { opacity: 0.5 },
+  input: { ...typography.value, color: colors.ink, padding: 0, outlineWidth: 0 },
+  inputMulti: { ...typography.fieldText, textAlignVertical: 'top' },
+  foot: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
+  help: { ...typography.caption, flex: 1, color: colors.muted },
+  error: { ...typography.caption, flex: 1, color: colors.error },
+  count: { ...typography.count, marginLeft: 'auto', color: colors.faint },
+});
