@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { CheckMark, CrossMark } from './Marks';
 import { styles } from './Row.styles';
+import { hangulWord, keepAll } from './textWrap';
 import { colors, size } from './theme';
 
 export type RowRight = 'check' | 'wait' | 'chevron' | 'x';
@@ -70,8 +71,14 @@ export function Row({ title, sub, icon, tone = 'default', right, onPress }: Prop
     <>
       {icon ? <View style={[styles.chip, tone === 'warn' && styles.chipWarn]}>{icon}</View> : null}
       <View style={styles.text}>
-        <Text style={styles.title}>{title}</Text>
-        {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+        <Text style={[styles.title, keepAll]} {...hangulWord}>
+          {title}
+        </Text>
+        {sub ? (
+          <Text style={[styles.sub, keepAll]} {...hangulWord}>
+            {sub}
+          </Text>
+        ) : null}
       </View>
       {right != null ? <View style={styles.right}>{isRowRight(right) ? <RightMark kind={right} /> : right}</View> : null}
     </>

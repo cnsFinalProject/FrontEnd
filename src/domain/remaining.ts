@@ -14,6 +14,13 @@ export function remainingMs(deadline: string | number | Date, now: number): numb
   return Math.max(0, end - now);
 }
 
+/** 기한 글자가 날짜로 읽히면 밀리초, 아니면 null(화면이 멈추지 않게 던지지 않는 판) */
+export function parseDeadline(deadline: string | number | Date | null | undefined): number | null {
+  if (deadline == null || deadline === '') return null;
+  const time = new Date(deadline).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
 /** 「1일 2시간」, 「23시간 55분」, 「3시간」, 「5분」, 「1분 미만」, 지났으면 「0분」. 분 아래는 버린다 */
 export function formatRemaining(ms: number): string {
   if (ms <= 0) return '0분';

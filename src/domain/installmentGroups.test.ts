@@ -16,6 +16,11 @@ test('다시 나뉜 회차도 맨 위 부모 칸으로', () => {
   assert.deepEqual(labels(groupInstallments(items)), [['2', '2-1', '2-2', '2-2-1', '2-2-2']]);
 });
 
+test('두 자리 회차 「10」, 「2-10」을 숫자 순서로', () => {
+  const items = ['10', '2-10', '2', '2-2', '1', '10-1'].map((label) => ({ label }));
+  assert.deepEqual(labels(groupInstallments(items)), [['1'], ['2', '2-2', '2-10'], ['10', '10-1']]);
+});
+
 test('부모가 목록에 없으면 각자 칸', () => {
   const items = ['1', '2-1', '2-2'].map((label) => ({ label }));
   assert.deepEqual(labels(groupInstallments(items)), [['1'], ['2-1'], ['2-2']]);

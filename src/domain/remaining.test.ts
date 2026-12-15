@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatClock, formatDeadline, formatRemaining, remainingMs } from './remaining.ts';
+import { formatClock, formatDeadline, formatRemaining, parseDeadline, remainingMs } from './remaining.ts';
 
 const H = 3_600_000;
 const M = 60_000;
@@ -30,6 +30,19 @@ test('남은 밀리초는 지나면 0, 잘못된 기한은 막는다', () => {
   assert.equal(remainingMs('2027-02-11T11:14:00Z', now), 24 * H);
   assert.equal(remainingMs('2027-02-10T11:00:00Z', now), 0);
   assert.throws(() => remainingMs('어제', now), RangeError);
+});
+
+test('잘못된 기한은 던지지 않고 null', () => {
+  assert.equal(parseDeadline('2027-02-11T11:14:00Z'), Date.parse('2027-02-11T11:14:00Z'));
+  assert.equal(parseDeadline('어제'), null);
+  assert.equal(parseDeadline(''), null);
+  assert.equal(parseDeadline(null), null);
+  assert.equal(parseDeadline(undefined), null);
+});
+
+test('기한 연말 경계', () => {
+  assert.equal(formatDeadline('2026-12-31T15:00:00Z'), '1월 1일 00:00');
+  assert.equal(formatDeadline('2026-12-31T14:59:00Z'), '12월 31일 23:59');
 });
 
 test('기한은 한국 시간으로', () => {
