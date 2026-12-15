@@ -458,7 +458,8 @@ function nextNegotiationAction(myRole: PartyRole) {
 
 /**
  * 상대가 할 일을 한 단계 한다. 실제 API 에는 없는 개발용 함수다.
- * - 띄운 QR: 하린이 찍음(PEER_JOINED) → 하린이 맞아요(PEER_CONFIRMED, 내 차례)
+ * - 띄운 QR: 하린이 찍음(PEER_JOINED) → 하린이 맞아요(PEER_CONFIRMED, 내 차례).
+ *   찍을 때 지금 QR 값이 30초를 넘겼으면 JOIN_EXPIRED 로 막고 WAITING_PEER 그대로(API-CTR-05, 06). refreshQr 로 새 값을 받으면 다시 찍는다
  * - 보낸 초대: 하린이 받음(NEGOTIATING)
  * - 찍은 QR: 도윤이 맞아요(NEGOTIATING)
  */
@@ -468,7 +469,8 @@ export function simulatePeer(contractId: number, flags: DevFlags, now = Date.now
   const at = iso(now);
   if (record.side === 'starter' && detail.method === 'QR') {
     if (detail.status === 'WAITING_PEER') {
-      if (record.token) joinedTokens.add(record.token);
+      if (!record.token || now >= Date.parse(record.tokenExpiresAt ?? '')) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
+      joinedTokens.add(record.token);
       record.token = null;
       return save(record, { ...detail, status: 'PEER_JOINED', peer: harinAsPeer, joinedAt: at, myAction: 'WAIT_PEER' }, now);
     }

@@ -218,6 +218,22 @@ test('F2d a1: 목업이 띄우지 않은 QR 값으로 붙은 연결이 끊기면
   assert.equal(listConnectContracts(off, T0 + 3_000).length, count);
 });
 
+test('F2a: 30초 지난 QR 값으로는 상대가 붙지 않고(JOIN_EXPIRED, WAITING_PEER 그대로) 새 값을 받으면 붙는다 (API-CTR-05, 06)', () => {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  rejectsWith(() => simulatePeer(join.contractId, off, T0 + 31_000), 'JOIN_EXPIRED', 409);
+  // 딱 30초도 지난 값
+  rejectsWith(() => simulatePeer(join.contractId, off, T0 + 30_000), 'JOIN_EXPIRED', 409);
+  const waiting = getConnectContract(join.contractId, off, T0 + 31_000);
+  assert.equal(waiting?.status, 'WAITING_PEER');
+  assert.equal(waiting?.myAction, 'WAIT_PEER');
+
+  const next = refreshQr(join.contractId, off, T0 + 31_000);
+  const joined = simulatePeer(join.contractId, off, T0 + 32_000);
+  assert.equal(joined.status, 'PEER_JOINED');
+  // 붙은 값은 이미 쓴 값
+  rejectsWith(() => scanQr(next.token, off, T0 + 33_000), 'JOIN_ALREADY_USED', 409);
+});
+
 test('연결 끊기(API-CTR-10)는 확인을 기다리는 쪽(WAIT_PEER)만: 확인할 차례(CONFIRM_PEER)면 INVALID_STATE', () => {
   // 찍은 사람: 찍은 직후는 내가 확인할 차례라 끊기 대신 「아니에요」
   const scan = scanQr('qr', off, T0);
