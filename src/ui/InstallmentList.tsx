@@ -8,7 +8,7 @@ import { Text, View } from 'react-native';
 
 import { styles } from './InstallmentList.styles';
 
-export type ScheduleBadgeTone = 'split' | 'done' | 'rejected' | 'change';
+export type ScheduleBadgeTone = 'split' | 'rejected' | 'change';
 
 export type ScheduleLine = {
   key: string;

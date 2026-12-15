@@ -55,8 +55,6 @@ export const styles = StyleSheet.create({
   badgeText: { ...typography.badge },
   badge_split: { backgroundColor: colors.newBg },
   badgeText_split: { color: colors.newText },
-  badge_done: { backgroundColor: colors.okSoft },
-  badgeText_done: { color: colors.action },
   badge_rejected: { backgroundColor: colors.rejectBg, boxShadow: shadow.rejectBadge },
   badgeText_rejected: { color: colors.muted },
   badge_change: { backgroundColor: colors.changeBadgeBg, boxShadow: shadow.changeBadge },
