@@ -52,7 +52,7 @@ export type DevFlags = {
 
 export type DevFlag = keyof DevFlags;
 
-/** 패널에 보이는 순서와 이름 */
+/** 패널에 보이는 순서와 이름. 읽는 목업이 아직 없는 스위치는 끝에 「(목업 없음)」을 붙이고, 목업을 연결하는 PR 에서 뗀다 */
 export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   networkError: '네트워크 오류',
   emptyList: '약속 없음(빈 목록)',
@@ -60,11 +60,11 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   changePending: '변경 요청 답 기다림',
   rejected: '거절됨(변경 요청, 7c)',
   changeQuotaUsedUp: '변경 3번 다 씀',
-  expired: '만료됨(변경 요청)',
-  helperOff: '도우미 꺼짐',
-  insufficientBalance: '잔액 부족',
-  kakaoNotLinked: '카카오 미연동 로그인(a1)',
-  noMainAccount: '주계좌 없음(F2a a0)',
+  expired: '만료됨(변경 요청) (목업 없음)',
+  helperOff: '도우미 꺼짐 (목업 없음)',
+  insufficientBalance: '잔액 부족 (목업 없음)',
+  kakaoNotLinked: '카카오 미연동 로그인(a1) (목업 없음)',
+  noMainAccount: '주계좌 없음(F2a a0) (목업 없음)',
 };
 
 const initialFlags: DevFlags = {
