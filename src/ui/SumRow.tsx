@@ -26,7 +26,7 @@ export function SumRow({ label, amount, ok, okText = '맞아요', badText = '합
     <View style={styles.row} accessible accessibilityLabel={`${label}, ${state}, ${amount}`}>
       <Text style={styles.label}>{label}</Text>
       <View style={[styles.box, styles.state, !ok && styles.bad, !ok && styles.stateFit]}>
-        {ok ? <CheckMark size={size.checkIcon} color={colors.action} /> : null}
+        {ok ? <CheckMark size={size.sumCheck} color={colors.action} /> : null}
         <Text style={[styles.stateText, !ok && styles.stateTextBad]}>
           {state}
         </Text>

@@ -615,6 +615,8 @@ export const size = {
   sumBox: 44,
   /** 합계 줄 라벨 폭 (F7a .f2 .k 58) */
   sumLabel: 58,
+  /** 합계 줄 체크 (피그마 F7a 합계 줄 svg 16, 선 3/24) */
+  sumCheck: 16,
   /** 합계 줄 상태 칸 : 금액 칸 폭 비율 (피그마 F7a s3 남은 돈 줄 124 : 110, flex 값으로 쓴다) */
   sumState: 124,
   sumAmount: 110,
