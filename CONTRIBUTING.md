@@ -3,7 +3,7 @@
 ## 시작
 
 1. [작업 이슈](https://github.com/cnsFinalProject/FrontEnd/issues/new/choose)를 연다. 이슈 하나 = 화면 묶음 하나 = 담당 한 명이다. 제목은 `[WBS번호] F6a 앱으로 갚기`처럼 쓴다. 본문에 관련 **기능 ID**(예: F-TR-04)와 **화면 번호**(피그마 「1208 프론트」), 역할, 완료를 판정할 예시를 적는다. WBS 확정 전 번호 규칙은 팀 결정 대기다.
-2. API 연동이면 기준 API 문서(지금은 v0.5 시트)의 API ID와 응답 상태를 함께 적는다. 명세에 없으면 목업에서 검증할 범위와 `src/api/MISSING.md`에 적은 항목을 나눈다.
+2. API 연동이면 기준 API 문서(지금은 [API 명세서 초안 v0.6.15 시트](https://docs.google.com/spreadsheets/d/1nfnk0jAO105-nyPKWJTR9U83tyCmRBeI0baBh3F-f0k))의 API ID와 응답 상태를 함께 적는다. 명세에 없으면 목업에서 검증할 범위와 `src/api/MISSING.md`에 적은 항목을 나눈다.
 3. 로컬 변경 사항을 확인하고 최신 `develop`에서 분기한다. 아래 `2.3.1`은 명령 형식을 보여 주는 예시다.
 
 ```powershell
