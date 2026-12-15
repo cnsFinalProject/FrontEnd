@@ -33,3 +33,4 @@ knowledge_base:
     filePatterns:
       - "AGENTS.md"
       - "docs/frontend.md"
+      - "docs/structure.md"

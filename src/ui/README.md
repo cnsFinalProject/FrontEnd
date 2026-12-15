@@ -1,17 +1,14 @@
 # src/ui
 
-**주인: 탁유진.** 공통 부품은 12.08 프론트 분업 문서 3절의 이름과 props 대로 만든다.
+**주인: 진성민**(12.15 조정, `theme.ts`와 `sign/` 포함). 코드는 다른 멤버가 쓰고 주인이 검토한다([docs/structure.md](../../docs/structure.md) 4-0절).
 
-- `Button`, `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle`, `Money`, `Empty`: 프로토타입 FlowKit 그대로
-- `Page` `{title, onBack?, children, footer?}`
-- `Sheet` `{visible, title, body, tone?, primary, secondary?, onClose}`
-- `toast(msg)`, `PinPad` `{onComplete(pin)}`, `AccountChip` `{name}`, `InstallmentBar` `{installments}`, `Otter` `{mood}`
+공통 부품의 이름과 props 는 [docs/frontend.md](../../docs/frontend.md) 「공통 부품」 표를 따른다. 파일 이름과 부품 목록은 [docs/structure.md](../../docs/structure.md) 8절에 있다. 지금 이 폴더에는 `theme.ts`, `theme.test.ts`, 이 README만 있다.
 
-`src/ui/sign/`(`SignDocument`, `InstallmentEditor`, `ChangeQuota`)는 진성민 담당이다.
+- `src/ui/sign/`(`SignDocument`, `InstallmentEditor`, `ChangeQuota`)도 같은 표를 따른다(아직 없음).
 
 ## 토큰 (`theme.ts`)
 
-피그마 「1208 프론트」에서 잰 값이다(12.09 진성민). 값마다 근거(횟수, 노드 id)는 [docs/design-tokens.md](../../docs/design-tokens.md)에 있다. 이후 이름·단계 조정은 탁유진이 한다.
+피그마 「1208 프론트」에서 잰 값이다(12.09 진성민). 값마다 근거(횟수, 노드 id)는 [docs/design-tokens.md](../../docs/design-tokens.md)에 있다. 이후 이름과 단계 조정은 진성민이 한다.
 
 | 묶음 | 쓰는 법 |
 | --- | --- |

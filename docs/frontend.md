@@ -9,51 +9,56 @@
 | 런타임 | Expo SDK 58, React Native 0.88, TypeScript(`.tsx`) |
 | 라우팅 | expo-router(파일 하나 = 화면 하나) |
 | 서버 상태 | TanStack Query. 목업에서 실제 API로 바꿔도 화면 코드는 그대로다 |
-| 앱 상태 | zustand 작은 스토어 2개: `session`(로그인 토큰), `devState`(예외 상태 스위치) |
+| 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)만 있다. 로그인 토큰 `session`은 아직 없다(탁유진) |
 | 실행 | 화면 개발은 웹(`expo start --web`). 카카오만 개발 빌드(`expo-dev-client`)에서 확인한다. 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
-| 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사를 돌린다 |
+| 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사와 Expo 웹 빌드(`npm run build:web`)를 돌린다 |
 | 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
 
 설치·실행·빌드 명령과 환경 변수 예시는 [README](../README.md)에 있다.
 
 ## 폴더 구조
 
+화면 파일 하나하나의 이름과 위치는 [앱 폴더와 파일 나누기](structure.md)에 있다.
+
 ```
 app/                          expo-router 화면 (파일 = 화면)
   (auth)/                     F1a~F1m 로그인, 가입, PIN 설정, 계정 찾기
   (tabs)/_layout.tsx          하단 탭 4개: 홈, 도우미, 캘린더, 내 정보
   (tabs)/home.tsx             F1e, F1f
-  (tabs)/helper.tsx           F5d 상환 일정 도우미
+  (tabs)/helper.tsx           F5d 상환 일정 도우미, 7j~7m 묶음 조정
   (tabs)/calendar.tsx         F5f
   (tabs)/me/…                 F10a~F10h, closed.tsx = F9d 끝난 약속 보기(임시 위치)
-  connect/…                   F2a~F2f 상대 연결
+  connect/…                   F2a~F2e 상대 연결 (F2f 신고는 넣지 않는 쪽(가안))
   contract/[id]/index.tsx     F5a(빌려준 사람), F5c(빌린 사람) 약속 상세
   contract/[id]/negotiate/…   F3a~F3f 협상
-  contract/[id]/sign/…        F4a, F4b, F4c, F4e, F4h, F4m, F4n 서명
+  contract/[id]/sign/…        F4a, F4b, F4c, F4e, F4h, F4m 서명, sign/document = F4n 차용증 보기(갚는 중 새 차용증이면 7n)
   contract/[id]/fund/…        F4f, F4i, F4j, F4o 대여 송금
   contract/[id]/repay/…       F6a, F6b, F6f, F6g 갚기
   contract/[id]/received.tsx  F5b, F6e 갚은 돈이 들어옴(빌려준 사람)
   contract/[id]/overdue/…     F8b, F8d 연체
-  contract/[id]/change/…      7a~7f, 7h, 7n~7p 갚는 중 변경 (review.tsx = 7b 받는 쪽, 7j~7m 묶음 조정은 검토 중)
+  contract/[id]/change/…      7a~7f, 7h, 7o, 7p 갚는 중 변경 (7n은 sign/document, review.tsx = 7b 받는 쪽, 7j~7m 묶음 조정은 helper, structure.md 4-12절)
   contract/[id]/receipt/[no]  회차 영수증 (F5a s2~s4, F6f)
   contract/[id]/done.tsx      F9c, F9e 완납
-  inbox.tsx                   F9a, F9b 알림함
+  inbox.tsx                   F9a, F9b 알림함 (위치 결정 뒤, 아직 없음)
 src/
+  features/                   진짜 화면, 기능과 역할 폴더별 (아직 없음, structure.md)
   ui/                         공통 부품
-  ui/sign/                    서명 원문, 회차 편집표, 남은 횟수 표시
+  ui/sign/                    서명 원문, 회차 편집표, 남은 횟수 표시 (아직 없음)
   types/                      도메인 타입
   api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
-  api/<기능>.ts               contract, connect(있음), user(getMe만 있음). change, sign, helper, fund, account, repay, notice, auth는 구현 예정(아직 없음). fund = 대여 송금, 진성민
+  api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
+  api/<기능>.ts               contract, connect(있음), user(getMe, useMe만 있음, 나머지도 진성민). change, sign, helper, fund, account, repay, notice, auth는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
   api/mock/fixtures/          목업 데이터
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것
   lib/kakao.ts                카카오 SDK 호출 (구현 예정, 아직 없음)
   lib/session.ts              로그인 토큰 저장(expo-secure-store, 구현 예정, 아직 없음)
   store/devState.ts           예외 상태 스위치
+  dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx)
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
 ```
 
-- 파일마다 맡은 사람이 있다. 남이 맡은 파일을 고쳐야 하면 먼저 맡은 사람에게 요청한다. 급하게 고쳤으면 PR 본문에 고친 파일과 이유를 적는다.
+- 파일마다 맡은 사람이 있다. 코드는 다른 멤버가 쓰고 주인이 검토한다([structure.md](structure.md) 4-0절). 남이 맡은 파일을 고쳤으면 PR 본문에 고친 파일과 이유를 적는다.
 - 공통 파일(`app/_layout.tsx`, `package.json`, `app.json`)에 패키지를 더하면 PR 제목에 `[deps]`를 붙인다.
 - 알림함 위치는 미정(팀 결정 대기)이다. 임시로 홈 오른쪽 위 종에서 연다.
 
@@ -219,10 +224,10 @@ type ChangeRequest = {
 | F4o · F4f s4 도착 | 「약속 보기」 | `/contract/[id]` (F5a s1) | `id` |
 | F4j 돈 받았어요 | 「약속 보기」 | `/contract/[id]` (F5c s1) | `id` |
 | F4i a6 | 「갚기 일정 보기」 | `/contract/[id]` (F5c). `// TODO` | `id` |
-| F5a 「차용증」 · F5c · F6a 「차용증 보기」 | 누름 | `/contract/[id]/sign` (F4n s1) | `id` |
+| F5a 「차용증」 · F5c · F6a 「차용증 보기」 | 누름 | `/contract/[id]/sign/document` (F4n s1) | `id` |
 | F5c 약속 상세 | 「일정 바꾸기 요청」 | `/contract/[id]/change` (7a) | `id` |
 | F6a | 「일정 바꾸기 요청」(피그마 「날짜 바꾸기 요청」, ✎ 손호성 글자 통일) | `/contract/[id]/change` (7a s1) | `id` |
-| F6a | 「새 차용증 보기」 | `/contract/[id]/change` (7n s1) | `id` |
+| F6a | 「새 차용증 보기」 | `/contract/[id]/sign/document` (7n s1, 갚는 중 새 차용증) | `id` |
 | F5a 약속 상세(빌려준 사람) | 「일정 바꾸자고 하기」 | `/contract/[id]/change` (7f) | `id` |
 | F5c 약속 상세 | 도우미 카드 「열기 ›」 | `/(tabs)/helper?contractId=[id]`. 도우미가 꺼져 있으면 F5c s3 켜기 동의 → 알림창 a1 「켜기」 → 도우미 | `contractId` |
 | F5c s4 | 「고치기」 | `/(tabs)/helper` (F5d s2) | `contractId` |
@@ -236,9 +241,9 @@ type ChangeRequest = {
 | 7d 변경 완료 | 「약속 보기」 | `/contract/[id]` | `id` |
 | 7p s2 · s5 | 「약속 보기」 | `/contract/[id]` (F5a s1) | `id` |
 | F5b · F6e 갚은 돈이 들어옴 | 「영수증 보기 ›」 · 「약속 보기」 | `/contract/[id]/receipt/[no]` (F5a s3) · `/contract/[id]` (F5a s1) | `id`, `no` |
-| 알림함 | 변경 요청 알림(받는 쪽) | 7b `/contract/[id]/change/review`, 7e · 7h는 `change/` 안, 7m(묶음)은 검토 중 | `id`, `requestId` |
+| 알림함 | 변경 요청 알림(받는 쪽) | 7b `/contract/[id]/change/review`, 7e · 7h는 `change/` 안, 7m(묶음)은 helper 안(structure.md 4-12절) | `id`, `requestId` |
 | F9a 알림함 | 서명 할 일 | `/contract/[id]/sign` (F4h · F4e) | `id` |
-| F9a 알림함 | 「약속 초대를 보냈어요」 | `/connect` (F2c, 추정) | 초대 |
+| F9a 알림함 | 「약속 초대를 보냈어요」 | `/connect/open/[contractId]` (F2c) | `contractId` |
 | F9a 알림함 | 상환 알림 | `/contract/[id]` (F5c, 12.07). 1208 시연 상태는 F6a s1 | `id` |
 | F9b 알림함 | 연체 알림(최민재) | `/contract/[id]` (F5a) | `id` |
 | F9b 알림함 | 빌린 사람 사정 알림 | `/contract/[id]/overdue` (F8d s1) | `id` |
