@@ -176,7 +176,7 @@ export const colors = {
   newTile: '#FFFAEA',
   /** 노랑 줄기 (F7a 목록 .kid) */
   newStem: '#E2BE55',
-  /** 연두 = 끝났거나 맞음. 「냈어요」 배지, 합계 줄 면 */
+  /** 연두 = 끝났거나 맞음. 합계 줄 면(「냈어요」는 꼬리표 없는 faint 글자) */
   okSoft: '#E4ECD4',
   /** 합계 줄 테두리 */
   okSoftLine: '#B9CC9C',
@@ -332,7 +332,7 @@ export const typography = {
   scheduleAmount: { fontFamily: fonts.black, fontSize: 17, lineHeight: 22 },
   /** 나뉜 회차 금액 (.kid .a Black 16) */
   scheduleKidAmount: { fontFamily: fonts.black, fontSize: 16, lineHeight: 21 },
-  /** 배지 「둘로 나눠요」 「냈어요」 (.bd 12.5, 800 은 700 으로) */
+  /** 배지 「둘로 나눠요」 「거절된 안」 (.bd 12.5, 800 은 700 으로) */
   badge: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17 },
   /** 도착 띠 글자 (12.10 F2d 띠) */
   notice: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },

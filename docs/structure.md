@@ -63,7 +63,7 @@ src/
                              user.ts(getMe, useMe만 있음), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
       fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장 (kakao.ts, session.ts, 탁유진, 아직 없음)
@@ -486,7 +486,7 @@ export const roleText = {
 | `Segmented` | 고르기 탭 「나는 빌려줘요 / 나는 빌려요」 | F2a, 7a |
 | `CountdownRow` | 남은 시간 행 「23시간 55분 남았어요」 | F4f, F4i, 7번, F2a QR |
 | `Highlight` | 형광 밑줄 | F4a, F4f, F4h |
-| `InstallmentList` | 회차마다 칸, 노랑 줄기, 「둘로 나눠요」, 「냈어요」, 거절된 안 회색 줄기 | F3a, F4c, F4j, 7번 |
+| `InstallmentList` | 회차마다 칸, 노랑 줄기, 「둘로 나눠요」, 회색 글자 「냈어요」, 거절된 안 회색 줄기와 줄 그은 금액 | F3a, F4c, F4j, 7번 |
 | `SumRow` | 합계 줄 「남은 돈 / ✓ 그대로예요 / 20만 원」 | 7번, F3a |
 | `StatusPill` | 「기다리는 중」「연체 12일」 | 홈 카드, 상세 |
 | `MoneyTile` | 받을 돈(파랑) / 갚을 돈(살구) 타일 | 홈, 캘린더, 상세 |
@@ -651,7 +651,7 @@ src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  
           (지금 있는 것: theme.ts, Page, RoundBackButton, StepProgress(+stepStates.ts), StepCard, Button,
            Card, Row(+RowPill), Sheet, toast(+ToastHost, toastTiming.ts), NoticeBar, Field(+fieldCount.ts),
            Avatar, ProfilePill, Segmented, Otter, ContextBand, InfoPill, CountdownRow(+useNow.ts), Highlight,
-           Choice(+choiceState.ts), InstallmentList, SumRow, Marks.tsx, 테스트. 나머지는 만들 것.
+           Choice(+choiceState.ts), InstallmentList, SumRow, Marks.tsx, textWrap.ts, 테스트. 나머지는 만들 것.
            BottomBar 는 만들지 않음, 8-1절)
 
 화면 하나 = 화면.tsx + 화면.styles.ts (+ 화면.dialogs.tsx)

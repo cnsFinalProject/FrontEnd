@@ -10,7 +10,7 @@
 - 판과 타일: `StepCard`(판), `Card`(흰 타일), `Row`(행 타일 안 줄, 오른쪽 알약 `RowPill`), `CountdownRow`(남은 시간 행, `useNow.ts`, 글은 `src/domain/remaining.ts`)
 - 입력과 사람: `Field`(글자 수 `fieldCount.ts`), `Segmented`(고르기 탭), `Choice`(고르기 칩, `choiceState.ts`), `Avatar`, `ProfilePill`(사람 알약), `ContextBand`(맥락 띠), `InfoPill`(정보 알약)
 - 회차: `InstallmentList`(회차 목록 칸, 묶기는 `src/domain/installmentGroups.ts`), `SumRow`(합계 줄, `src/domain/schedule.ts` 의 `balanceGap`)
-- 글과 그림: `Highlight`(형광 밑줄), `Otter`(수달 자리), 작은 표시 `Marks.tsx`(체크, 엑스, 시계)
+- 글과 그림: `Highlight`(형광 밑줄), `Otter`(수달 자리), 작은 표시 `Marks.tsx`(체크, 엑스, 시계), 한국어 줄바꿈 `textWrap.ts`(낱말 중간에서 끊지 않기)
 
 개발 모드에서 `/dev/ui`로 모두 본다.
 
