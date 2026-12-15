@@ -21,7 +21,6 @@ import type {
   ContractDetail,
   DeclineInviteResult,
   Invite,
-  InviteCreator,
   Invitee,
   JoinRequest,
   JoinResponse,
@@ -30,7 +29,6 @@ import type {
   PeerConfirmResult,
   QrToken,
   RejectConnectResult,
-  ScanPeer,
   ScanResult,
 } from '../../../types/index.ts';
 import { doyunAsPeer, harinAsPeer } from './contract.ts';
@@ -59,11 +57,11 @@ const harinAccount: AccountView = {
   maskedNumber: '110-***-***730',
 };
 
-/** QR 을 찍은 사람이 받는 띄운 사람(API-CTR-06 peer). 명세 칸(이름, 생년월일 일부, 휴대폰 일부)만 */
-const doyunScanPeer: ScanPeer = { name: '박도윤', birthDateMasked: '1990.05.**', phoneMasked: '010-****-1234' };
+/** QR 을 찍은 사람이 받는 띄운 사람(API-CTR-06 peer, 타입 Peer). 이 응답은 이름, 생년월일 일부, 휴대폰 일부만 채움 */
+const doyunScanPeer: ScanResult['peer'] = { name: '박도윤', birthDateMasked: '1990.05.**', phoneMasked: '010-****-1234' };
 
-/** 초대받은 사람이 받는 보낸 사람(API-CTR-12 creator). 명세 칸(이름, 휴대폰 일부)만 */
-const doyunInviteCreator: InviteCreator = { name: '박도윤', phoneMasked: '010-****-1234' };
+/** 초대받은 사람이 받는 보낸 사람(API-CTR-12 creator, 타입 Peer). 이 응답은 이름, 휴대폰 일부만 채움 */
+const doyunInviteCreator: Invite['creator'] = { name: '박도윤', phoneMasked: '010-****-1234' };
 
 type Side = 'starter' | 'joiner';
 
@@ -84,6 +82,8 @@ let nextId = 5001;
 let tokenSeq = 0;
 /** 이 목업이 띄운 QR 값과 그 계약. 지난 값, 끝난 연결의 값을 찍으면 JOIN_EXPIRED 로 막는다 */
 let issuedTokens = new Map<string, number>();
+/** 상대가 찍어서 연결이 붙은 QR 값. 연결이 안 끝났으면 다시 찍을 때 JOIN_ALREADY_USED */
+let joinedTokens = new Set<string>();
 
 /** 목업 상태를 처음으로 되돌린다(테스트, 개발용) */
 export function resetConnectMock(): void {
@@ -91,6 +91,7 @@ export function resetConnectMock(): void {
   nextId = 5001;
   tokenSeq = 0;
   issuedTokens = new Map();
+  joinedTokens = new Set();
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -119,6 +120,9 @@ function newDetail(contractId: number, base: Pick<ContractDetail, 'method' | 'my
     version: 1,
     peer: base.peer,
     turnRole: null,
+    turnExpiresAt: null,
+    latestOffer: null,
+    counterRemaining: null,
     joinedAt: null,
     endedAt: null,
     endedByRole: null,
@@ -301,8 +305,9 @@ export function approveConnect(contractId: number, flags: DevFlags, now = Date.n
 
 /**
  * API-CTR-06 POST /join/{token}.
- * 이 목업이 띄운 값(issuedTokens)은 지금 값이고 30초 안이며 연결이 기다리는 중일 때만 유효하다. 그때 찍으면 내 QR(SELF_SCAN),
- * 지난 값(갱신으로 버린 값)이나 끝난, 이미 붙은 연결의 값은 JOIN_EXPIRED(명세 API-CTR-05 「앞 값은 바로 버린다」).
+ * 이 목업이 띄운 값(issuedTokens)은 지금 값이고 30초 안이며 연결이 기다리는 중일 때만 유효하다. 그때 찍으면 내 QR(SELF_SCAN).
+ * 상대가 이미 찍어 붙은 연결의 값은 JOIN_ALREADY_USED(409, 오류 코드 「이미 다른 사람이 찍은 QR」, API-CTR-06).
+ * 지난 값(갱신으로 버린 값, 30초 지난 값)이나 끝난 연결의 값은 JOIN_EXPIRED(409, 오류 코드 「지난 QR 값이거나 연결 3분이 지남」, API-CTR-05, 06).
  * 목업이 띄우지 않은 값은 박도윤이 띄운 QR 로 보고 받는다(실제로는 서버가 판단)
  */
 export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanResult {
@@ -312,6 +317,9 @@ export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanRe
   const ownerId = issuedTokens.get(token);
   if (ownerId !== undefined) {
     const owner = records.get(ownerId);
+    if (owner !== undefined && joinedTokens.has(token) && view(owner, flags, now).status !== 'CANCELLED') {
+      fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
+    }
     const live = owner !== undefined
       && owner.token === token
       && now < Date.parse(owner.tokenExpiresAt ?? '')
@@ -447,6 +455,7 @@ export function simulatePeer(contractId: number, flags: DevFlags, now = Date.now
   const at = iso(now);
   if (record.side === 'starter' && detail.method === 'QR') {
     if (detail.status === 'WAITING_PEER') {
+      if (record.token) joinedTokens.add(record.token);
       record.token = null;
       return save(record, { ...detail, status: 'PEER_JOINED', peer: harinAsPeer, joinedAt: at, myAction: 'WAIT_PEER' }, now);
     }
