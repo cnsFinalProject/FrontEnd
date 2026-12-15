@@ -18,6 +18,8 @@ type Props = {
   body: string | ReactNode;
   /** 머리 글: confirm 「확인」, warn 「예외」, done 은 머리 글 없음. 기본 confirm */
   tone?: SheetTone;
+  /** 머리 글을 직접 정한다(tone 보다 먼저). F2 피그마 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」. null 이면 머리 글 없음 */
+  tag?: string | null;
   primary: SheetAction & { danger?: boolean; busy?: boolean };
   secondary?: SheetAction;
   tertiary?: SheetAction;
@@ -26,8 +28,8 @@ type Props = {
 
 const TAG: Record<SheetTone, string | undefined> = { confirm: '확인', warn: '예외', done: undefined };
 
-export function Sheet({ visible, title, body, tone = 'confirm', primary, secondary, tertiary, onClose }: Props) {
-  const tag = TAG[tone];
+export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, primary, secondary, tertiary, onClose }: Props) {
+  const tag = tagProp === undefined ? TAG[tone] : tagProp;
   const busy = Boolean(primary.busy);
   // 처리 중에는 닫지 않는다(요청 결과를 모른 채 화면을 떠나지 않게). 웹 Esc 도 onRequestClose 로 온다
   const requestClose = () => {
