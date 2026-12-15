@@ -4,7 +4,7 @@
 
 import { Text, View } from 'react-native';
 
-import { stepProgressLabel, stepStates } from './stepStates';
+import { stepProgressLabel, stepProgressValue, stepStates } from './stepStates';
 import { styles } from './StepProgress.styles';
 
 type Props = {
@@ -17,7 +17,13 @@ type Props = {
 export function StepProgress({ steps, current }: Props) {
   const states = stepStates(steps.length, current);
   return (
-    <View style={styles.root} accessible accessibilityRole="progressbar" accessibilityLabel={stepProgressLabel(steps, current)}>
+    <View
+      style={styles.root}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={stepProgressLabel(steps, current)}
+      accessibilityValue={stepProgressValue(steps.length, current)}
+    >
       {steps.map((label, index) => {
         const state = states[index];
         return (

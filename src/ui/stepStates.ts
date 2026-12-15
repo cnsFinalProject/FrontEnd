@@ -18,6 +18,11 @@ export function stepStates(count: number, current: number): StepState[] {
   });
 }
 
+/** 읽기 도구 진행 값: 지금까지 들어온 칸 수(0 ~ 칸 수). 시작 전 0, 지금 칸까지 포함, 모두 끝이면 칸 수 */
+export function stepProgressValue(count: number, current: number): { min: number; max: number; now: number } {
+  return { min: 0, max: count, now: Math.min(count, Math.max(0, current + 1)) };
+}
+
 /** 화면 읽기 도구가 읽는 글. 예: 「4단계 중 3단계, 서명」 */
 export function stepProgressLabel(steps: readonly string[], current: number): string {
   if (steps.length === 0) return '';
