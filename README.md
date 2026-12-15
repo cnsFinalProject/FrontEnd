@@ -49,7 +49,7 @@ npx expo run:android
 | `npm run check` | typecheck, lint, test 를 차례로. PR 전에 돌린다 |
 | `npm run build:web` | `dist/` 로 웹 정적 빌드 |
 
-PR(develop 대상)마다 `app-check` 워크플로가 `npm ci` 뒤 typecheck, lint, test 를 돌린다.
+`develop`과 `main` 대상 PR 및 push에서 `app-check`가 `npm ci` 뒤 타입 검사, 린트, 테스트와 Expo 웹 빌드를 실행한다.
 
 ## 폴더와 주인
 

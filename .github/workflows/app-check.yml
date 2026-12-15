@@ -2,13 +2,15 @@ name: app-check
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: app-check-${{ github.event.pull_request.number }}
+  group: app-check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -17,8 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
           cache: npm
@@ -29,3 +33,5 @@ jobs:
         run: npm run lint
       - name: 테스트
         run: npm test
+      - name: Expo 웹 빌드
+        run: npm run build:web
