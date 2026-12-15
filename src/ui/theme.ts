@@ -486,6 +486,8 @@ export const shadow = {
   okSoft: 'inset 0 0 0 1.5px #B9CC9C',
   /** 그대로인 회차 칸 테두리 (F7a A1-2) */
   keep: 'inset 0 0 0 1px #E0E6D6',
+  /** 합계 줄 안 맞음 칸 테두리(12.15 시안에 없어 기한 지남 칸 색) */
+  sumBad: 'inset 0 0 0 1.5px #E8A79B',
   /** 거절된 안 배지 테두리 (F7c) */
   rejectBadge: 'inset 0 0 0 1px #E1E3D6',
   /** 살구 배지 테두리 (F7a .bdg.ap) */
@@ -609,6 +611,8 @@ export const size = {
   rowPill: 28,
   /** 합계 줄 칸 높이 (F7b .f2.sumr .in 44) */
   sumBox: 44,
+  /** 합계 줄 라벨 폭 (F7a .f2 .k 58) */
+  sumLabel: 58,
   /** 합계 줄 체크 원 */
   checkSm: 22,
   /** 회차 줄기 가로 길이, 굵기, 왼쪽 위치 (F7a .kid) */
