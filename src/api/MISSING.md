@@ -16,6 +16,11 @@
 | 지금 할 일(myAction)이 겹칠 때 | 목업은 변경 답하기(`RESPOND_CHANGE`) > 갚기(`REPAY`) > 변경 기다림(`WAIT_CHANGE`) > 상환 기다림(`WAIT_REPAYMENT`) 순으로 하나를 준다 | 코드 정의는 값마다 뜻만 있고, 연체 회차를 갚아야 하는데 변경 요청에도 답해야 하는 것처럼 둘이 겹칠 때 무엇을 주는지 없음 | F1f, F5a, F5c | 이우진 | 진성민 |
 | 초대 거절 응답의 끊긴 이유 | 앱은 API-CTR-14 응답을 `{status: 'CANCELLED'}` 로만 받고, 이유가 필요하면 API-CTR-02 의 `endReason`(`INVITE_DECLINED`)을 읽는다 | API-CTR-09, 10 은 「status, endReason」 필수인데 14 는 status(「연결 끊김」)만 있음. 09 의 값도 「연결 끊김 (코드 정의 탭 참고)」라서 앱은 코드 정의대로 `CANCELLED` + `CONNECT_REJECTED` 로 가정 | F2c a3 | 이우진 | 진성민 |
 | 연결, 협상 단계 계약의 회차 조회 | 목업은 API-TR-03 에 빈 회차(`principal` 0, `installments` [])를 준다 | API-TR-03 오류는 `NOT_PARTY` 뿐이고, 송금 전이라 trade 에 회차가 없는 계약을 부르면 빈 목록인지 404 인지 없음 | F2a~F2d 뒤 약속 상세 | 최다인 | 진성민 |
+| 초대받은 사람의 연결 대기 할 일 | 목업은 초대받은 사람의 `WAITING_PEER` 를 `myAction` = `CONFIRM_PEER` 로 준다(보낸 사람을 확인할 차례, F-CTR-06 「떨어져서 연결할 때는 초대를 연 사람이 보낸 사람을 확인한다」). 보낸 사람은 `WAIT_PEER` | 코드 정의 `myAction` 은 값마다 뜻만 있고, 같은 `WAITING_PEER` 에서 보낸 사람과 받은 사람이 각각 무엇을 받는지 없음 | F2b, F2c | 이우진 | 진성민 |
+| 「아니에요」(연결 거절)를 누를 수 있는 때 | 목업은 상대 확인 중 내 차례(`myAction` = `CONFIRM_PEER`)에만 받고, 확인을 기다리는 쪽이 부르면 `INVALID_STATE`(409). 기다리는 쪽은 연결 끊기(API-CTR-10)를 쓴다 | API-CTR-09 접근은 「당사자」뿐이라 두 사람 모두 부를 수 있게 읽힘. 오류는 `INVALID_STATE` 하나 | F2a a3, F2d a2 | 이우진 | 진성민 |
+| 초대 거절이 거둔 초대에 내는 오류 | 목업은 거둔 초대에 API-CTR-14(초대 거절)를 부르면 API-CTR-12, 13 처럼 `INVITE_WITHDRAWN`(410)을 준다 | API 목록의 API-CTR-14 오류는 `NOT_INVITEE`, `INVITE_EXPIRED` 뿐. 오류 코드 탭은 `INVITE_EXPIRED / INVITE_WITHDRAWN`(410)을 API-CTR-12, 13, 14 에 적어 두 탭이 다름 | F2c a1, a3 | 이우진 | 진성민 |
+| 받은 초대의 만료 기준 | 목업의 받은 초대(7001)는 목업이 처음 읽힌 때(홈 목록, 계약 상세, 초대 열기 중 먼저)부터 3분. 보낸 때가 목업에 없어서다 | API-CTR-12 `expiresAt` 은 「보낸 때부터 3분」. 실제 서버는 보낸 때 기준이므로 화면은 `expiresAt` 값만 믿고 남은 시간을 잰다 | F2c s2 | 이우진 | 진성민 |
+| 내 정보 응답 모양 | 앱은 API-USR-19 응답을 봉투 없는 `Me` 그대로 받는다(공통 규칙 「성공 응답」 결과 객체를 그대로, 봉투 없음) | API 상세의 API-USR-19 응답 칸 이름이 `me`(타입 Me)라 `{ me: Me }` 로도 읽힘 | F2a a0, F10a, F10b | 손수연 | 진성민 |
 | 초대 대상 조회의 아이디가 주소에 들어감 | 앱은 명세대로 `GET /join/invitee?loginId=` 로 부른다 | 공통 규칙 「개인정보」는 「이름, 휴대폰, 계좌번호를 URL에 넣지 않는다」이고, 「개인정보 열」은 아이디도 개인정보로 센다. API-CTR-11 은 아이디(개인정보 열 Y)를 query 로 받아 gateway 접근 기록 등에 남을 수 있음. POST 본문으로 옮길지, 아이디는 URL 에 넣어도 되는지 | F2b s1 | 이우진 | 진성민 |
 
 ## 화면에 필요한데 명세에 없는 값 (목업에도 아직 넣지 않음)
