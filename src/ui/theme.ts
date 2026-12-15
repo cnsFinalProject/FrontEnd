@@ -306,8 +306,8 @@ export const typography = {
   rowPill: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   /** 입력칸 라벨, 정보 알약 글자 (F7a .msg .k 13.5 Bold) */
   fieldLabel: { fontFamily: fonts.bold, fontSize: 13.5, lineHeight: 19.5 },
-  /** 여러 줄 입력값 (F7a .msg .box 15 / 1.5) */
-  fieldText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22.5 },
+  /** 여러 줄 입력값. 시안 CSS 는 15 지만 피그마 F7b s2 「덧붙이는 말」을 재면 14 (한 줄에 「…보내 주세요.」가 들어감) */
+  fieldText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
   /** 글자 수 「28 / 100」 (F7a .msg2 .n) */
   count: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17 },
   /** 맥락 띠 둘째 줄, 판 아래 안내, 토스트 둘째 줄 13 Medium (F4a .band) */
@@ -553,6 +553,8 @@ export const layout = {
   bandX: 20,
   /** 토스트 아래 여백(하단 탭 위) */
   toastBottom: 96,
+  /** 개발 모드에서 토스트를 DEV 버튼(아래 72 + 높이 32) 위로 더 올리는 값 */
+  devButtonLift: 56,
   /** 단계 카드(판) 좌우 여백 (12/12, 528회) */
   plateX: 12,
   /** 홈 시안 v2 좌우 여백 (16/16) */
@@ -613,6 +615,9 @@ export const size = {
   sumBox: 44,
   /** 합계 줄 라벨 폭 (F7a .f2 .k 58) */
   sumLabel: 58,
+  /** 합계 줄 상태 칸 : 금액 칸 폭 비율 (피그마 F7a s3 남은 돈 줄 124 : 110, flex 값으로 쓴다) */
+  sumState: 124,
+  sumAmount: 110,
   /** 회차 줄기 가로 길이, 굵기, 왼쪽 위치 (F7a .kid) */
   stemWidth: 12,
   stemLine: 2,

@@ -4,7 +4,9 @@
 
 import { Text, View } from 'react-native';
 
+import { CheckMark } from './Marks';
 import { styles } from './SumRow.styles';
+import { colors, size } from './theme';
 
 type Props = {
   /** 「남은 돈」, 「합계」 */
@@ -23,17 +25,13 @@ export function SumRow({ label, amount, ok, okText = '맞아요', badText = '합
   return (
     <View style={styles.row} accessible accessibilityLabel={`${label}, ${state}, ${amount}`}>
       <Text style={styles.label}>{label}</Text>
-      <View style={[styles.box, styles.state, !ok && styles.bad]}>
-        {ok ? (
-          <Text style={styles.check} aria-hidden>
-            ✓
-          </Text>
-        ) : null}
-        <Text style={[styles.stateText, !ok && styles.stateTextBad]} numberOfLines={1}>
+      <View style={[styles.box, styles.state, !ok && styles.bad, !ok && styles.stateFit]}>
+        {ok ? <CheckMark size={size.checkIcon} color={colors.action} /> : null}
+        <Text style={[styles.stateText, !ok && styles.stateTextBad]}>
           {state}
         </Text>
       </View>
-      <View style={[styles.box, styles.amountBox, !ok && styles.bad]}>
+      <View style={[styles.box, styles.amountBox, !ok && styles.bad, !ok && styles.amountFit]}>
         <Text style={styles.amount}>{amount}</Text>
       </View>
     </View>
