@@ -139,6 +139,56 @@ export const colors = {
   /** 서명 전 회차 막대 점선 (2회) */
   unsigned: '#8C97B8',
 
+  // 입력, 맥락 띠, 토스트 (12.15 결)
+  /** 입력칸 면, 맥락 띠 면 (F7a .msg .box, F4a .band) */
+  field: '#F6F7EF',
+  /** 입력칸 테두리 1.5 (F7a .msg .box) */
+  fieldLine: '#E1E4D3',
+  /** 맥락 띠 위아래 선 (F4a .band) */
+  bandLine: '#E6E8DA',
+  /** 형광 밑줄 (F4a, F7a mark) */
+  highlight: '#FFE07A',
+  /** 토스트 둘째 줄 (F7b a6) */
+  toastSub: '#C9CBBE',
+  /** 흐린 글자: 낸 회차, 글자 수, 지운 금액 (12.15 결) */
+  faint: '#A3A792',
+  /** 회차 날짜 글자 (F7a 목록 .sr .c span) */
+  dateText: '#7A806C',
+
+  // 갚는 중 변경 F7 (12.15 결, 현재_F7a.md E절. 색마다 뜻 하나)
+  /** 살구 = 지금 바꾸려는 회차. 칸 그라데 위 */
+  changeTop: '#FFF6EE',
+  /** 살구 칸 그라데 아래 */
+  changeBottom: '#FDEBDD',
+  /** 살구 칸 두께 */
+  changeShade: '#E0B98F',
+  /** 살구 배지 면 「바꿀 회차」 */
+  changeBadgeBg: '#FEF7EC',
+  /** 살구 배지 테두리 */
+  changeBadgeLine: '#F3DEC9',
+  /** 노랑 = 새로 생기는 일정. 배지 면 「둘로 나눠요」 */
+  newBg: '#FEF1CE',
+  /** 새 일정 글자 「2-1회차」 */
+  newText: '#734D13',
+  /** 새 일정 칸 테두리 */
+  newLine: '#F2D98A',
+  /** 새 일정 칸 면 */
+  newTile: '#FFFAEA',
+  /** 노랑 줄기 (F7a 목록 .kid) */
+  newStem: '#E2BE55',
+  /** 연두 = 끝났거나 맞음. 「냈어요」 배지, 합계 줄 면 */
+  okSoft: '#E4ECD4',
+  /** 합계 줄 테두리 */
+  okSoftLine: '#B9CC9C',
+  /** 그대로인 회차 면 (F7a A1-2) */
+  keepBg: '#FAFBF6',
+  /** 그대로인 회차 테두리 */
+  keepLine: '#E0E6D6',
+  /** 거절된 안 배지 면 (F7c) */
+  rejectBg: '#F1F2EA',
+  /** 거절된 안 배지 테두리 (F7c) */
+  rejectLine: '#E1E3D6',
+
   // 기타
   /** 꺼진 주 버튼 면 (12.15 결 F4a `.off`, 1208 #C9CCBC 에서 바꿈) */
   disabled: '#E4E6DA',
@@ -188,6 +238,10 @@ export const gradients = {
   lend: ['#F4F8FF', '#E6EEFC'],
   /** 갚을 돈 타일, 보낸 제안 카드 (86회) */
   repay: ['#FFF8F2', '#FDEBDD'],
+  /** 살구 칸 = 지금 바꾸려는 회차 (F7a s1 .apcard) */
+  change: ['#FFF6EE', '#FDEBDD'],
+  /** 고르기 탭 켜진 칸 (F7a .tabs span.on) = 흰 입체 버튼과 같은 값 */
+  segmentOn: ['#FFFFFF', '#F4F4EE'],
   /** 낸 회차 막대 채움 (43회) */
   paid: ['#76805A', '#4E5738'],
   /** 하단 탭 선택 알약 (5회) */
@@ -250,6 +304,34 @@ export const typography = {
   rowSub: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19.6 },
   /** 행 타일 오른쪽 알약 「내 차례」 (12.15 결) */
   rowPill: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
+  /** 입력칸 라벨, 정보 알약 글자 (F7a .msg .k 13.5 Bold) */
+  fieldLabel: { fontFamily: fonts.bold, fontSize: 13.5, lineHeight: 19.5 },
+  /** 여러 줄 입력값 (F7a .msg .box 15 / 1.5) */
+  fieldText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22.5 },
+  /** 글자 수 「28 / 100」 (F7a .msg2 .n) */
+  count: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17 },
+  /** 맥락 띠 둘째 줄, 판 아래 안내, 토스트 둘째 줄 13 Medium (F4a .band) */
+  note: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18.85 },
+  /** 사람 알약 이름 17 Bold (결 규칙 2절) */
+  profileName: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 24 },
+  /** 이름 첫 글자 원 32 (Jua 16) */
+  avatarSm: { fontFamily: fonts.jua, fontSize: 16 },
+  /** 이름 첫 글자 원 36 (Jua 17) */
+  avatarMd: { fontFamily: fonts.jua, fontSize: 17 },
+  /** 이름 첫 글자 원 44 (Jua 20) */
+  avatarLg: { fontFamily: fonts.jua, fontSize: 20 },
+  /** 토스트 첫 줄, 고르기 칩 글자 15 Bold (F7b a6, .chips2) */
+  toastTitle: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21 },
+  /** 회차 이름 「2회차」 (F7a 목록 .sr .c b 15.5, 800 은 700 으로) */
+  scheduleName: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 20 },
+  /** 나뉜 회차 이름 「2-1회차」 (.kid .c b 14.5) */
+  scheduleKid: { fontFamily: fonts.bold, fontSize: 14.5, lineHeight: 19 },
+  /** 회차 금액 (.sr .a Black 17) */
+  scheduleAmount: { fontFamily: fonts.black, fontSize: 17, lineHeight: 22 },
+  /** 나뉜 회차 금액 (.kid .a Black 16) */
+  scheduleKidAmount: { fontFamily: fonts.black, fontSize: 16, lineHeight: 21 },
+  /** 배지 「둘로 나눠요」 「냈어요」 (.bd 12.5, 800 은 700 으로) */
+  badge: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17 },
   /** 도착 띠 글자 (12.10 F2d 띠) */
   notice: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   /** 입력값 (343회) */
@@ -326,11 +408,18 @@ export const radius = {
   dialog: 26,
   /** 단계 카드(판), 홈 판 (795회) */
   plate: 28,
+  /** 배지 「둘로 나눠요」 (F7a .bd r9) */
+  badge: 9,
+  /** 고르기 탭 켜진 칸 (F7a .tabs span r13) */
+  segment: 13,
   /** 진행바 칸 6 높이 (12.15 결) */
   bar: 3,
   /** 칩, 배지 */
   pill: 999,
 } as const;
+
+/** 형광 밑줄: 글자 아래 52%~92% 만 칠한다(F4a, F7a mark). 웹은 backgroundImage, 앱은 backgroundColor highlight 로 대신 */
+export const highlightMark = 'linear-gradient(180deg, transparent 52%, #FFE07A 52%, #FFE07A 92%, transparent 92%)';
 
 /** 말풍선 모서리 18/18/18/6 (287회) */
 export const bubbleCorners = {
@@ -376,6 +465,29 @@ export const shadow = {
   check: '0 2px 0 #3A4229',
   /** 행 타일 오른쪽 기다림 원 26, 빈 고르기 원 (테두리 2 대신 안쪽 그림자) */
   ringEmpty: 'inset 0 0 0 2px #C5CAAE',
+  /** 입력칸 테두리 1.5 (F7a .msg .box) / 입력 중 / 오류 */
+  field: 'inset 0 0 0 1.5px #E1E4D3',
+  fieldFocus: 'inset 0 0 0 1.5px #4E5738',
+  fieldError: 'inset 0 0 0 1.5px #C0392B',
+  /** 흰 테두리 알약: 사람 알약, 정보 알약, 고르기 칩 (1.5 #CDD1B8) */
+  pillLine: 'inset 0 0 0 1.5px #CDD1B8',
+  /** 고르기 탭 바닥 (F7a .tabs) */
+  segmentTrack: 'inset 0 2px 4px rgba(78,87,56,0.22)',
+  /** 고르기 탭 켜진 칸 (F7a .tabs span.on) */
+  segmentOn: 'inset 0 1px 0 #FFFFFF, 0 3px 0 #C9CDB4, 0 6px 10px rgba(78,87,56,0.15)',
+  /** 이유 칩 꺼짐 / 켜짐 (F7b .chips2) */
+  choice: 'inset 0 0 0 1.5px #E1E4D3',
+  choiceOn: 'inset 0 2px 0 rgba(255,255,255,0.22), 0 3px 0 #353C24',
+  /** 살구 칸 (F7a .apcard) */
+  change: 'inset 0 2px 0 rgba(255,255,255,0.8), 0 4px 0 #E0B98F, 0 10px 18px rgba(78,87,56,0.14)',
+  /** 새 일정 칸 테두리 (F7a .grp) */
+  newTile: 'inset 0 0 0 1.5px #F2D98A',
+  /** 합계 줄 칸 테두리 (F7a .f2.sumr .in) */
+  okSoft: 'inset 0 0 0 1.5px #B9CC9C',
+  /** 거절된 안 배지 테두리 (F7c) */
+  rejectBadge: 'inset 0 0 0 1px #E1E3D6',
+  /** 살구 배지 테두리 (F7a .bdg.ap) */
+  changeBadge: 'inset 0 0 0 1px #F3DEC9',
   /** PIN 키 (315회) */
   key: '0 2px 0 #D5D8C4',
   /** 입력칸 (290회) */
@@ -431,6 +543,10 @@ export const layout = {
   bottomBar: 98,
   /** 긴 화면 좌우 여백 = 판 12 + 판 안 12 (24/24, 1,650회) */
   screenX: 24,
+  /** 맥락 띠 안쪽 좌우 (F4a .band 20) */
+  bandX: 20,
+  /** 토스트 아래 여백(하단 탭 위) */
+  toastBottom: 96,
   /** 단계 카드(판) 좌우 여백 (12/12, 528회) */
   plateX: 12,
   /** 홈 시안 v2 좌우 여백 (16/16) */
@@ -471,6 +587,37 @@ export const size = {
   dialog: 326,
   /** 도착 띠 아래 남은 시간 줄 */
   noticeProgress: 3,
+  /** 이름 첫 글자 원 */
+  avatarSm: 32,
+  avatarMd: 36,
+  avatarLg: 44,
+  /** 사람 알약 높이 (108x42) */
+  profilePill: 42,
+  /** 한 줄 입력칸 높이 (F7a .fld .in 46) */
+  field: 46,
+  /** 여러 줄 입력칸 최소 높이 */
+  fieldMulti: 96,
+  /** 고르기 탭 칸 높이 (F7a .tabs span 40) */
+  segment: 40,
+  /** 이유 칩 높이 (F7b .chips2 46) */
+  choice: 46,
+  /** 정보 알약 높이 (F7a .cnt2 30) */
+  infoPill: 30,
+  /** 행 타일 오른쪽 알약 높이 (F7b .me 28) */
+  rowPill: 28,
+  /** 합계 줄 칸 높이 (F7b .f2.sumr .in 44) */
+  sumBox: 44,
+  /** 합계 줄 체크 원 */
+  checkSm: 22,
+  /** 회차 줄기 가로 길이, 굵기, 왼쪽 위치 (F7a .kid) */
+  stemWidth: 12,
+  stemLine: 2,
+  stemX: 24,
+  /** 나뉜 회차 줄 왼쪽 여백 (.kid padding-left 44) */
+  kidX: 44,
+  /** 기본 수달 폭 (오른쪽 큰 문장 옆 88~116, 가운데 끝 화면 120) */
+  otterSide: 104,
+  otterCenter: 120,
 } as const;
 
 /** 테두리 굵기. 피그마는 1.33(=4/3) */
