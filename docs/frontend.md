@@ -36,7 +36,7 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/repay/…       F6a, F6b, F6f, F6g 갚기
   contract/[id]/received.tsx  F5b, F6e 갚은 돈이 들어옴(빌려준 사람)
   contract/[id]/overdue/…     F8b, F8d 연체
-  contract/[id]/change/…      7a~7f, 7h, 7n~7p 갚는 중 변경 (review.tsx = 7b 받는 쪽, 7j~7m 묶음 조정은 검토 중)
+  contract/[id]/change/…      7a~7f, 7h, 7n~7p 갚는 중 변경 (review.tsx = 7b 받는 쪽, 7j~7m 묶음 조정은 helper, structure.md 4-12절)
   contract/[id]/receipt/[no]  회차 영수증 (F5a s2~s4, F6f)
   contract/[id]/done.tsx      F9c, F9e 완납
   inbox.tsx                   F9a, F9b 알림함 (위치 결정 뒤, 아직 없음)
@@ -47,7 +47,7 @@ src/
   types/                      도메인 타입
   api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
-  api/<기능>.ts               contract, connect(있음), user(getMe, useMe만 있음). change, sign, helper, fund, account, repay, notice, auth는 구현 예정(아직 없음). fund = 대여 송금, 진성민
+  api/<기능>.ts               contract, connect(있음), user(getMe, useMe만 있음, 나머지도 진성민). change, sign, helper, fund, account, repay, notice, auth는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
   api/mock/fixtures/          목업 데이터
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것
@@ -58,7 +58,7 @@ src/
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
 ```
 
-- 파일마다 맡은 사람이 있다. 남이 맡은 파일을 고쳐야 하면 먼저 맡은 사람에게 요청한다. 급하게 고쳤으면 PR 본문에 고친 파일과 이유를 적는다.
+- 파일마다 맡은 사람이 있다. 코드는 다른 멤버가 쓰고 주인이 검토한다([structure.md](structure.md) 4-0절). 남이 맡은 파일을 고쳤으면 PR 본문에 고친 파일과 이유를 적는다.
 - 공통 파일(`app/_layout.tsx`, `package.json`, `app.json`)에 패키지를 더하면 PR 제목에 `[deps]`를 붙인다.
 - 알림함 위치는 미정(팀 결정 대기)이다. 임시로 홈 오른쪽 위 종에서 연다.
 
@@ -241,9 +241,9 @@ type ChangeRequest = {
 | 7d 변경 완료 | 「약속 보기」 | `/contract/[id]` | `id` |
 | 7p s2 · s5 | 「약속 보기」 | `/contract/[id]` (F5a s1) | `id` |
 | F5b · F6e 갚은 돈이 들어옴 | 「영수증 보기 ›」 · 「약속 보기」 | `/contract/[id]/receipt/[no]` (F5a s3) · `/contract/[id]` (F5a s1) | `id`, `no` |
-| 알림함 | 변경 요청 알림(받는 쪽) | 7b `/contract/[id]/change/review`, 7e · 7h는 `change/` 안, 7m(묶음)은 검토 중 | `id`, `requestId` |
+| 알림함 | 변경 요청 알림(받는 쪽) | 7b `/contract/[id]/change/review`, 7e · 7h는 `change/` 안, 7m(묶음)은 helper 안(structure.md 4-12절) | `id`, `requestId` |
 | F9a 알림함 | 서명 할 일 | `/contract/[id]/sign` (F4h · F4e) | `id` |
-| F9a 알림함 | 「약속 초대를 보냈어요」 | `/connect/open/[contractId]` (F2c, 가안, 탁유진 확인) | `contractId` |
+| F9a 알림함 | 「약속 초대를 보냈어요」 | `/connect/open/[contractId]` (F2c) | `contractId` |
 | F9a 알림함 | 상환 알림 | `/contract/[id]` (F5c, 12.07). 1208 시연 상태는 F6a s1 | `id` |
 | F9b 알림함 | 연체 알림(최민재) | `/contract/[id]` (F5a) | `id` |
 | F9b 알림함 | 빌린 사람 사정 알림 | `/contract/[id]/overdue` (F8d s1) | `id` |

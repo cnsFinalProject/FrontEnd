@@ -54,7 +54,7 @@ npx expo run:android
 
 ## 폴더와 주인
 
-주인 아닌 파일은 고치지 말고 주인에게 요청한다. 급하면 고치고 PR 본문에 「○○님 파일 수정: 이유」를 적는다. 공통 파일(`app/_layout.tsx`, `package.json`, `app.json`)에 패키지를 더할 때는 PR 제목에 `[deps]` 를 붙인다.
+코드는 다른 멤버가 쓰고 주인이 검토한다([docs/structure.md](docs/structure.md) 4-0절). 주인 아닌 파일을 고쳤으면 PR 본문에 「○○님 파일 수정: 이유」를 적고 주인에게 리뷰를 받는다. 공통 파일(`app/_layout.tsx`, `package.json`, `app.json`)에 패키지를 더할 때는 PR 제목에 `[deps]` 를 붙인다.
 
 ```
 app/                          expo-router 화면 (파일 = 화면)
@@ -62,7 +62,7 @@ app/                          expo-router 화면 (파일 = 화면)
   (auth)/                     탁유진  F1a~F1m 로그인, 가입, PIN, 계정 찾기
   (tabs)/_layout.tsx          탁유진  하단 탭: 홈, 도우미, 캘린더, 내 정보
   (tabs)/home.tsx             탁유진  F1e, F1f
-  (tabs)/helper.tsx           진성민  F5d 상환 일정 도우미
+  (tabs)/helper.tsx           진성민  F5d 상환 일정 도우미, 7j~7m 묶음 조정
   (tabs)/calendar.tsx         탁유진  F5f
   (tabs)/me/                  탁유진  F10a~F10h, closed = F9d 끝난 약속 보기(임시 위치)
   connect/                    진성민  F2a~F2e 상대 연결 (F2f 신고는 넣지 않는 쪽(가안))
@@ -73,7 +73,7 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/repay/        탁유진  F6a, F6b, F6f, F6g 갚기
   contract/[id]/received.tsx  탁유진  F5b, F6e 갚은 돈이 들어옴(빌려준 사람)
   contract/[id]/overdue/      탁유진  F8b, F8d 연체
-  contract/[id]/change/       진성민  7a~7f, 7h, 7n~7p 갚는 중 변경 (review = 7b 받는 쪽), 7j~7m 묶음 조정은 검토 중
+  contract/[id]/change/       진성민  7a~7f, 7h, 7n~7p 갚는 중 변경 (review = 7b 받는 쪽), 7j~7m 묶음 조정은 helper(docs/structure.md 4-12절)
   contract/[id]/receipt/[no]  탁유진  영수증
   contract/[id]/done.tsx      탁유진  F9c, F9e 완납
 src/
@@ -81,12 +81,12 @@ src/
   types/                      진성민  도메인 타입 (Role, Installment, Contract, ChangeRequest)
   api/client.ts, api/mock/    진성민  fetch 래퍼, 목업 틀
   api/connectRefresh.ts       진성민  연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
-  api/<도메인>.ts             각자    contract·connect·change·helper·sign·fund 진성민 / user·account·repay·notice·auth 탁유진 (user.ts 의 getMe 는 연결용으로 진성민이 먼저 만듦)
+  api/<도메인>.ts             각자    contract, connect, change, helper, sign, fund, user, document 진성민 / account, repay, notice, auth 탁유진
   api/mock/fixtures/          각자    자기 api 파일의 목업 데이터와 상태(연결 목업 connect.ts 는 실제 시계로 3분 만료)
   domain/                     진성민  회차 계산
   store/devState.ts           진성민  예외 상태 스위치
   dev/                        진성민  DEV 패널, 화면 자리 표시
-  ui/                         탁유진  디자인 토큰, 공통 부품
+  ui/                         진성민  디자인 토큰, 공통 부품
   ui/sign/                    진성민  서명 원문, 회차 편집표, 남은 횟수 (아직 없음)
   lib/kakao.ts, lib/session.ts 탁유진 카카오, 로그인 토큰 (아직 없음)
 assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
@@ -94,7 +94,7 @@ assets/                       탁유진  그림 자원 (목록·피그마 노드
   otter/                              수달 그림 @2x·@3x
   avatar/                             프로필 기본·예시 사진 @2x·@3x
   icons/                              종, 화면 아이콘, 하단 탭 v2 아이콘(svg)
-docs/design-tokens.md         탁유진  디자인 토큰 값과 피그마 1208 근거, 부품 실측
+docs/                         진성민  문서 (design-tokens.md 포함, 디자인 토큰 값과 피그마 1208 근거, 부품 실측)
 ```
 
 지금 화면 파일은 화면 번호와 주인만 보이는 자리다. 진짜 화면은 `src/features/`에 만든다([docs/structure.md](docs/structure.md)). 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.

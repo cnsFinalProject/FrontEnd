@@ -3,8 +3,6 @@
 > 작성 탁유진, 수정 진성민 (2026-12-15)
 >
 > **기준 버전:** 기능명세서 v0.25 (12-14), API 명세서 초안 v0.6.15 (12-14), 요구사항 명세서 v4.2(12-15), 피그마 「1208 프론트」 12.15 상태 (F4a, F4b 새 모양, 계좌 등록 단계, 알림창 #81~#88 반영 뒤)
->
-> **「확인 필요(탁유진)」** 가 붙은 줄은 아직 정하지 않은 것이다. 확인 필요 줄은 확인 전까지 README 주인 규칙([README](../README.md) 「폴더와 주인」)을 따른다.
 
 > **이 문서대로 만든다.** 코드를 쓰는 사람은 화면 하나를 만들 때 이 문서의 표에서 파일 이름과 위치를 찾아 그대로 쓴다.
 >
@@ -139,34 +137,34 @@ export default function ContractDetailRoute() {
 - 「알림창」은 피그마 섹션 안 알림창 번호. 있으면 같은 이름의 `.dialogs.tsx`를 만든다.
 - 「새 판」은 12.10 흰 배경 새 판 섹션 번호. 있으면 **새 판 기준**으로 만든다.
 - 「큰 화면」은 5-2절 기준(구역 4개 이상, 또는 알림창 10개 넘음). 표에 「큰 화면」이 있으면 파일 대신 폴더 하나로 만든다.
-- 「주인」은 아래 4-0절 주인 표 기준. 바뀌는 줄은 탁유진 확인 전까지 README 표를 따른다.
+- 「주인」은 아래 4-0절 주인 표 기준(코드는 다른 멤버가 쓰고, 주인이 검토).
 
-### 4-0. 주인 표 (12.15 제안, 확인 필요(탁유진))
+### 4-0. 주인 표 (12.15 조정)
 
 | 범위 | 주인 | 근거 |
 |---|---|---|
 | `auth/`, `home/`, `calendar/`, `inbox/`, `contract/`, `repay/`, `overdue/`, `done/`, `me/` | 탁유진 | 저장소 README 표 그대로 |
 | `connect/`, `negotiate/`, `sign/`, `fund/`, `change/`, `helper/` | 진성민 | 저장소 README 표 그대로 |
-| `src/ui/` 전부 (`theme.ts`, `roleColors.ts`, `roleText.ts`, `RoleRoute`, `useStepScroll`, 8절 부품, `sign/`) | 진성민 (제안) | 저장소 README와 `src/ui/README.md`는 지금 탁유진(`ui/sign/`만 진성민). `theme.ts`까지 넘기는지 포함 **확인 필요(탁유진)** |
-| 문서 (이 문서, `docs/`, README 폴더 표, AGENTS.md) | 진성민 (제안) | `docs/design-tokens.md`는 README에 탁유진으로 적혀 있음. 넘기는지 **확인 필요(탁유진)** |
+| `src/ui/` 전부 (`theme.ts`, `roleColors.ts`, `roleText.ts`, `RoleRoute`, `useStepScroll`, 8절 부품, `sign/`) | 진성민 | 12.15 조정. README와 `src/ui/README.md`도 같이 고침 |
+| 문서 (이 문서, `docs/` 전부(`docs/design-tokens.md` 포함), README 폴더 표, AGENTS.md) | 진성민 | 12.15 조정 |
 | `src/api/<영역>.ts` | 7-1절 | 저장소 README 표 |
 | `assets/`, `src/lib/` | 탁유진 | 저장소 README 표 그대로 |
 
-- 「다른 멤버가 코드를 쓰고 주인이 검토한다」는 규칙은 저장소 README의 「주인 아닌 파일은 고치지 말고 주인에게 요청한다」와 다르다. 이 규칙으로 바꿀지 **확인 필요(탁유진)**. 정해지기 전에는 README 문장을 따르고, 정해지면 README 문장도 같이 고친다.
+- 코드는 다른 멤버가 쓰고 주인이 검토한다. README 「폴더와 주인」 문장도 같은 규칙이다.
 
 ### 4-1. 가입, 로그인 `auth/` (주인 탁유진)
 
 | 피그마 | 화면 | 파일 | 알림창 | 새 판 |
 |---|---|---|---|---|
 | F1a | 시작, 가입과 로그인 고르기 | `auth/F1aStart.tsx` | a1, a2 | 1648:29 |
-| F1b | 가입, 아이디부터 본인인증까지 | `auth/F1bSignup/` (큰 화면, 확인 필요(탁유진)) | a1~a8 | 1648:87 |
-| F1c | 주계좌 등록 (s0 계좌 등록, 12.15, 확인 필요(탁유진)) | `auth/F1cMainAccount.tsx` | a2, a3 | 1648:445 |
+| F1b | 가입, 아이디부터 본인인증까지 | `auth/F1bSignup/` (큰 화면) | a1~a8 | 1648:87 |
+| F1c | 주계좌 등록 (s0 계좌 등록, 12.15) | `auth/F1cMainAccount.tsx` | a2, a3 | 1648:445 |
 | F1d | PIN 정하고 가입 끝 | `auth/F1dSetPin.tsx` | a1~a4 (a3 = 카카오톡 연동) | 1681:43 |
 | F1g | 아이디로 로그인 | `auth/F1gLoginWithId.tsx` | - | 1649:462 |
 | F1h | 계정 찾기, 아이디 확인 | `auth/F1hFindAccount/F1hFindAccount.tsx` | a1~a3 | 1649:540 |
 | F1h 이어서 | 새 비밀번호 설정 | `auth/F1hFindAccount/F1hNewPassword.tsx` | a1, a2 (따로 `F1hNewPassword.dialogs.tsx`) | 1649:816 |
 | F1i | PIN 확인 | 화면 아님 → `ui/PinSheet.tsx` | a1, a2 | 1649:1028 |
-| F1j | PIN 다시 정하기 | `auth/F1jResetPin/` (큰 화면, 확인 필요(탁유진)) | a1~a3 | 1681:181 |
+| F1j | PIN 다시 정하기 | `auth/F1jResetPin/` (큰 화면) | a1~a3 | 1681:181 |
 | F1l | 본인인증 창 | `auth/F1lVerify.tsx` (창으로 띄움) | a1~a3 | - |
 | F1m | 약관 원문 | `auth/F1mTerms.tsx` | - | - |
 
@@ -177,11 +175,10 @@ export default function ContractDetailRoute() {
 - F1h는 피그마 섹션이 둘(아이디 확인, 새 비밀번호)이라 알림창 번호가 겹친다. 그래서 폴더 하나에 화면 파일 둘, 알림창 파일 둘로 나눈다.
 - F1k(12.04판 비밀번호 재설정)는 12.10 새 판 「F1h 이어서」와 같은 일이다(본인인증 → 아이디 확인 → 새 비밀번호, 같은 알림창 문구). **F1h 새 판 하나로 만든다.** 로그인 화면 「비밀번호를 잊었어요」도 F1h로 간다.
 - F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
-- F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)으로 적었다. 탁유진 화면이라 폴더로 만들지 **확인 필요(탁유진)**.
-- **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12, 확인 필요(탁유진)):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」(1845:1042)이 생겼다. 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(웹뷰, 앱 밖) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 없이 답함). F10b 「s2 앞」과 같은 카드라 `ui/AccountRegisterCard`(8절)를 같이 쓴다.
+- F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)이다.
+- **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」(1845:1042)이 생겼다. 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(웹뷰, 앱 밖) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 없이 답함). F10b 「s2 앞」과 같은 카드라 `ui/AccountRegisterCard`(8절)를 같이 쓴다.
   - 실제 연동 때는 웹뷰 패키지(또는 `expo-web-browser`)와 돌아올 딥링크 주소(`app.json` scheme `barobaro`)가 필요하다. 지금 `package.json`에 없다. 정해지면 10절에 주소 파일을 더한다.
   - 피그마 이름 「s0」, 「s2 앞」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
-  - 정식 구역 번호, 실패 알림창(F1c a3, F10b a2) 모양, 웹뷰 패키지와 딥링크 주소는 탁유진 흐름이라 **확인 필요(탁유진)**.
 
 ### 4-2. 홈 `home/`, 캘린더 `calendar/`, 알림함 `inbox/`
 
@@ -253,7 +250,7 @@ export default function ContractDetailRoute() {
 | F4j | 돈 받았어요 | borrower | `fund/borrower/F4jMoneyReceived.tsx` | - |
 
 - F4f 알림창 a11 「확인하고 있어요」(12.12), a12 「은행 연결이 잠시 안 돼요」(PIN 직후), a13 「보내는 계좌와 받는 계좌가 같아요」(송금 결과 실패로 옴)가 더해졌다(12.15). a9는 12.12에 지웠다(자동 취소).
-- F4o는 송금 내역 조회(API-TR-06)가 당사자 기준이라 두 사람이 다 볼 수 있게 `shared/`에 둔다(12.12 리뷰 제안). 빌린 사람 쪽 글자는 3-3절. `lender/`에서 옮긴 것과 빌린 사람 쪽 글자는 **확인 필요(탁유진)**.
+- F4o는 송금 내역 조회(API-TR-06)가 당사자 기준이라 두 사람이 다 볼 수 있게 `shared/`에 둔다(12.12 리뷰 제안). 빌린 사람 쪽 글자는 3-3절.
 
 ### 4-7. 약속 상세 `contract/` (주인 탁유진)
 
@@ -263,7 +260,7 @@ export default function ContractDetailRoute() {
 | F5c | 갚을 약속 상세 | borrower | `contract/borrower/F5cBorrowerDetail.tsx` | a1, a2 |
 
 - 같이 쓰는 조각: `contract/shared/parts/PeerHeader.tsx`(상대 이름 알약, 남은 돈), `contract/shared/parts/InstallmentLedger.tsx`(회차 원장).
-- F5a s2~s4는 회차별 영수증 예시다. 영수증 본문은 `repay/shared/parts/ReceiptCard.tsx`(4-8절, 확인 필요(탁유진))를 쓴다. 그래서 구역은 4개지만 작은 화면이다.
+- F5a s2~s4는 회차별 영수증 예시다. 영수증 본문은 `repay/shared/parts/ReceiptCard.tsx`(4-8절)를 쓴다. 그래서 구역은 4개지만 작은 화면이다.
 
 ### 4-8. 갚기, 들어옴, 영수증 `repay/` (주인 탁유진)
 
@@ -276,14 +273,14 @@ export default function ContractDetailRoute() {
 
 - 영수증은 F5a(빌려준 사람)와 F6f(빌린 사람)에서 다 연다 → shared. 주소 `/contract/[id]/receipt/[no]`.
 - F6a와 F6b의 「보낼 돈 확인」 카드는 `repay/shared/parts/SendSummary.tsx`.
-- 영수증 본문(회차, 금액, 남은 돈, 「PDF 저장」 버튼)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`. 「PDF 저장」은 「PDF 준비 중」 잠김 모양으로 시작해 PDF가 만들어지면 저절로 풀린다(12.15 피그마 #87, #88, 7d와 같은 모양, API-DOC-03 주소가 null이면 잠김). 새 조각 이름과 위치는 **확인 필요(탁유진)**.
+- 영수증 본문(회차, 금액, 남은 돈, 「PDF 저장」 버튼)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`. 「PDF 저장」은 「PDF 준비 중」 잠김 모양으로 시작해 PDF가 만들어지면 저절로 풀린다(12.15 피그마 #87, #88, 7d와 같은 모양, API-DOC-03 주소가 null이면 잠김).
 - 알림창 추가: F6a, F6g는 a7 「확인하고 있어요」(12.12), a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). F6b는 a5 「확인하고 있어요」(12.12), a6 같은 계좌, a7 은행 연결(12.15). 세 알림창 모두 PIN 직후에 뜬다. 「확인」 뒤에 가는 구역(F6a s2, F6b와 F6g s1)은 가안이다.
 
 ### 4-9. 연체 `overdue/` (주인 탁유진)
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
-| F8b | 연체 안내, 사정 알리기 | borrower | `overdue/borrower/F8bOverdueNotice/` (큰 화면, 확인 필요(탁유진)) | a1 |
+| F8b | 연체 안내, 사정 알리기 | borrower | `overdue/borrower/F8bOverdueNotice/` (큰 화면) | a1 |
 | F8d | 사정 알림 받기 | lender | `overdue/lender/F8dReasonReceived.tsx` | a1 |
 
 ### 4-10. 완납, 끝난 약속 `done/` (주인 탁유진)
@@ -323,29 +320,29 @@ export default function ContractDetailRoute() {
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
 | F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, 구역 12개) | a1~a3 |
-| 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 4개, 확인 필요(탁유진)) | a1, a2 |
+| 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 4개) | a1, a2 |
 | 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress.tsx` | a1~a3 |
 | 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled.tsx` | - |
-| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개, 확인 필요(탁유진)) | a1~a4 |
+| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개) | a1~a4 |
 
 - 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 빈 화면 `helper/shared/HelperEmpty.tsx`. **피그마에 없는 화면**이라 `ui/Empty`로 한 줄만 보여 주고, 디자인이 나오면 바꾼다.
-- 7j~7m 묶음 조정은 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
-- 7j~7m은 **확인 필요(탁유진)**. `helper/` 주인은 README에 진성민인데 WBS 4.6.8~4.6.11 담당은 탁유진이라 서로 부딪친다. README, [frontend.md](frontend.md), [requirements.md](requirements.md)는 아직 「검토 중」으로 적고 있고, 만들지와 누가 맡을지가 정해지면 같이 고친다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
+- 7j~7m 묶음 조정은 만든다. 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
+- `helper/` 주인은 진성민이다(7j~7m 포함, 12.15 조정). WBS 4.6.8~4.6.11 담당 칸은 아직 탁유진으로 적혀 있어 시트를 따로 맞춘다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
 
 ### 4-13. 내 정보 `me/` (주인 탁유진)
 
 | 피그마 | 화면 | 파일 | 알림창 | 새 판 |
 |---|---|---|---|---|
 | F10a | 내 정보 | `me/F10aMe.tsx` | - | 1649:29 |
-| F10b | 계좌 관리 (「s2 앞」 계좌 등록, 12.15, 확인 필요(탁유진)) | `me/F10bAccount.tsx` | a1, a2 | 1649:140 |
+| F10b | 계좌 관리 (「s2 앞」 계좌 등록, 12.15) | `me/F10bAccount.tsx` | a1, a2 | 1649:140 |
 | F10c | 카카오 연결 (끊기 없음) | `me/F10cKakao.tsx` | a1, a2 | 1649:408 |
 | F10d | 비밀번호 바꾸기 | `me/F10dPassword.tsx` | a1 | 1649:674 |
-| F10f | 회원 탈퇴 | `me/F10fWithdraw/` (큰 화면, 확인 필요(탁유진)) | a1, a2 | 1649:1149 |
+| F10f | 회원 탈퇴 | `me/F10fWithdraw/` (큰 화면) | a1, a2 | 1649:1149 |
 | F10g | PIN 바꾸기 | `me/F10gPin.tsx` | a1~a3 | 1681:435 |
 | F10h | 알림 설정 (켜기, 끄기만) | `me/F10hNotifications.tsx` | - | - |
 
-- **F10b 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12, 확인 필요(탁유진)):** 「주계좌 바꾸기」 → 「s2 앞」 계좌 등록(1845:1347) → 웹뷰 → s2 새 계좌. 실패하면 a2 「계좌를 등록하지 못했어요」. 모의 모드는 바로 s2. 카드와 버튼은 F1c s0과 같은 `ui/AccountRegisterCard`(확인 필요(탁유진)). 웹뷰와 돌아올 주소는 4-1절 F1c와 같다.
-- F10e 휴대폰 번호 바꾸기는 9절(지금 만들지 않음)에 적었다. 9절에 두는 것은 **확인 필요(탁유진)**.
+- **F10b 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** 「주계좌 바꾸기」 → 「s2 앞」 계좌 등록(1845:1347) → 웹뷰 → s2 새 계좌. 실패하면 a2 「계좌를 등록하지 못했어요」. 모의 모드는 바로 s2. 카드와 버튼은 F1c s0과 같은 `ui/AccountRegisterCard`. 웹뷰와 돌아올 주소는 4-1절 F1c와 같다.
+- F10e 휴대폰 번호 바꾸기는 9절(지금 만들지 않음)에 적었다.
 
 ---
 
@@ -376,7 +373,6 @@ repay/borrower/F6aRepay/
 - 폴더 안 대표 파일 이름은 폴더 이름과 같게(`F6aRepay/F6aRepay.tsx`). `index.tsx`로 하지 않는다. 검색하면 이름이 바로 보인다.
 - 구역 수는 피그마 긴 화면의 구역 라벨(s1, s2, s3b …)로 센다. 같은 모양의 예시 구역(F1m 약관 종류, F5a 회차별 영수증)은 하나로 센다.
 - 이 기준으로 큰 화면인 것: F1b, F1j, F2aShowQr, F2c, F2d, F3a, F3b, F4a, F4c, F4f(알림창), F4h, F4n, F5d, F6a, F8b, F10f, 7a, 7b, 7e, 7h, 7j, 7m, 7p. 4절 표에도 모두 적었다.
-- 이 가운데 F1b, F1j, F8b, F10f(탁유진 화면)와 7j, 7m(4-12절)은 **확인 필요(탁유진)**.
 
 ### 5-3. 알림창 파일
 ```tsx
@@ -426,11 +422,12 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `client.ts`, `contract.ts` | 진성민 | 있음 |
 | `connect.ts` | 진성민 | 있음(#13). 연결 API-CTR-04~14 |
 | `connectRefresh.ts` | 진성민 | 있음(#13). 연결 훅이 요청을 마친 뒤 다시 읽을 것과 받거나 거절한 초대 표시 |
-| `user.ts` | 탁유진 | getMe, useMe(API-USR-19)만 있음. 연결 a0에 필요해 진성민이 먼저 만듦. 나머지를 탁유진이 이어받는지 **확인 필요(탁유진)** |
-| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함, 확인 필요(탁유진)), `repay.ts`, `notice.ts` | 탁유진 | 아직 없음 |
+| `user.ts` | 진성민 | getMe, useMe(API-USR-19)만 있음. 나머지 user API도 진성민(12.15 조정) |
+| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `repay.ts`, `notice.ts` | 탁유진 | 아직 없음 |
+| `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 아직 없음 |
 | 협상, 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
 
-- 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일 이름과 주인은 **확인 필요(탁유진)**.
+- 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일은 `document.ts` 하나, 주인은 진성민(12.15 조정).
 - 기능 폴더 안에서 `fetch`, `request`를 부르지 않는다. 늘 `src/api`의 훅을 쓴다.
 
 ### 7-2. 화면 동작 = `features/<기능>/hooks/`
@@ -462,7 +459,7 @@ export const roleText = {
 
 ## 8. 같이 쓰는 부품 `src/ui/`
 
-주인을 진성민으로 옮기는 것은 제안이다(4-0절, **확인 필요(탁유진)**). 정해지기 전에는 README와 `src/ui/README.md`대로 탁유진이 주인이다. 지금 `src/ui/`에는 `theme.ts`와 테스트, README만 있고 아래 부품은 아직 없다.
+주인은 진성민이다(4-0절, 12.15 조정). 부품을 쓰다가 고칠 곳이 생기면 다른 멤버가 고치고 진성민이 검토한다. 지금 `src/ui/`에는 `theme.ts`와 테스트, README만 있고 아래 부품은 아직 없다.
 
 ### 8-1. 부품 목록
 모두 `이름.tsx` + `이름.styles.ts` 짝. 피그마에서 여러 섹션에 반복되는 것만 골랐다.
@@ -484,7 +481,7 @@ export const roleText = {
 | `Money` | 「30만원」 표기, 영수증은 아래 작게 「100,000원」 | 전부 |
 | `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리) | 홈, 상세, 갚기 |
 | `AccountChip` | 「내 주계좌」 칩 | 송금, 갚기, 내 정보 |
-| `AccountRegisterCard` | 「계좌 등록」 카드와 버튼, 누르면 계좌 등록 화면을 열고 결과를 받음 (12.15, 이름과 위치 확인 필요(탁유진)) | F1c s0, F10b 「s2 앞」 |
+| `AccountRegisterCard` | 「계좌 등록」 카드와 버튼, 누르면 계좌 등록 화면을 열고 결과를 받음 (12.15) | F1c s0, F10b 「s2 앞」 |
 | `StepProgress` | 위 「1 연결 2 협상 3 서명 4 송금」 | 연결부터 송금까지 |
 | `TabBar` | 하단 4탭 v2 | `app/(tabs)/_layout.tsx` |
 | `Empty` | 빈 목록 (「아직 약속이 없어요」) | 홈, 알림함, 끝난 약속 |
@@ -517,7 +514,7 @@ export const roleColors = {
 |---|---|---|
 | F10c 「끊기」 부분 | 카카오 연결 끊기 빠짐 | 기능명세 v0.15 |
 | F2f 모르는 사람 신고 (「모르는 사람이에요」) | 신고는 넣지 않는 쪽(가안). 모르는 사람이면 거절과 연결 끊기만 | 기능명세 v0.25 미정 사항 F-CTR-08 |
-| F10e 휴대폰 번호 바꾸기 | 기능명세 v0.25 F-USR-12 제외, API v0.6.15(12-15 갱신분)에서 휴대폰 변경 API 삭제(API-USR-20 없음). 요구사항 USR-12 포함, WBS 4.2.14 할 일과 다름 → 팀 합의 대기 | 기능명세 v0.25 F-USR-12, API v0.6.15(12-15 갱신분) 「API 목록」. 9절에 두는 것은 확인 필요(탁유진) |
+| F10e 휴대폰 번호 바꾸기 | 기능명세 v0.25 F-USR-12 제외, API v0.6.15(12-15 갱신분)에서 휴대폰 변경 API 삭제(API-USR-20 없음). 요구사항 USR-12 포함, WBS 4.2.14 할 일과 다름 → 팀 합의 대기 | 기능명세 v0.25 F-USR-12, API v0.6.15(12-15 갱신분) 「API 목록」 |
 | 피그마 「없앤 화면」 카드에 적힌 화면 전부 | 다른 화면 상태로 합쳐짐 | 피그마 각 묶음 끝 노란 카드 |
 | F1k 비밀번호 재설정 (12.04판) | 12.10 새 판 「F1h 이어서」와 같은 일. F1h로 하나만 만든다 | 피그마 F1k, F1h 이어서 비교 |
 | F4g, F4k, F5g, F6c, F6d, F6h, F8a, F8c, 7g, 7i | 12.07 회의에서 지운 흐름 (앱 밖 송금, 일부 납부, 상환 요청, 감액 등) | 피그마 「12.07 회의 반영」 |
@@ -549,14 +546,14 @@ export const roleColors = {
 | `app/inbox.tsx` | F9a, F9b. **알림함 위치 팀 결정 뒤에 만든다**(README). 그 전에는 화면 파일 `F9Inbox`만 만들고 홈 종 버튼은 비워 둔다 |
 | `app/connect/qr.tsx` | F2a s2~ (starter) |
 | `app/connect/invite.tsx` | F2b |
-| `app/connect/open/[contractId].tsx` | F2c (가안, 확인 필요(탁유진)) [^f2c] |
+| `app/connect/open/[contractId].tsx` | F2c [^f2c] |
 | `app/connect/scan.tsx` | F2d |
 | `app/connect/failed.tsx` | F2e |
 | `app/contract/[id]/sign/document.tsx` | F4n (갚는 중 새 차용증이면 7n). 진성민 폴더 |
 | `app/contract/[id]/negotiate/history.tsx` | F3e. 진성민 폴더 |
 | `app/contract/[id]/fund/transfers.tsx` | F4o (두 역할). 진성민 폴더 |
 
-[^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 앱 알림과 푸시로만 온다(API-CTR-04). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞추는 쪽을 제안한다(확인 필요(탁유진)).
+[^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 앱 알림과 푸시로만 온다(API-CTR-04). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞춘다(12.15 확정).
 
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c s0, F10b 「s2 앞」):** 모의 모드에는 필요 없다. 실제 연동 때 웹뷰 방식과 딥링크 주소(API-TR-12가 `result=SUCCESS` 또는 `FAILED`를 붙여 돌려보냄)를 백엔드와 정한 뒤 더한다.
@@ -583,8 +580,6 @@ export const roleColors = {
 ---
 
 ## 12. 한 장 요약
-
-확인 필요 항목 포함(4절 표의 「확인 필요(탁유진)」 줄). 확인 전까지는 README 주인 규칙을 따른다.
 
 ```
 src/features/
