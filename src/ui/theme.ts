@@ -1,5 +1,6 @@
-// 디자인 토큰 · 값은 피그마 1208 실측(12.09, 진성민), 근거 docs/design-tokens.md, 이후 주인 탁유진
+// 디자인 토큰, 값은 피그마 1208 실측(12.09, 진성민), 근거 docs/design-tokens.md, 주인 진성민(12.15 조정)
 // 피그마 화면에 스타일·변수가 연결돼 있지 않아서 앱 화면 노드의 실제 값을 세어 정했다.
+// 12.15 결 반영: 판, 타일, 주 버튼, 꺼진 버튼, 알림창 값은 12.15 결(F4a 1848:1650 등)로 바꿨다(design-tokens.md 7절).
 // 실제 부품(Button 등)은 src/ui/README.md 참고. 이 파일은 RN 을 import 하지 않는다(node 테스트에서 읽음).
 
 /** 색. 그라데이션은 아래 gradients, 그림자 색은 shadow 문자열 안에 있다. */
@@ -31,6 +32,8 @@ export const colors = {
   unit: '#4A4F3E',
   /** 입력칸 안내문 (47회) */
   placeholder: '#A2A693',
+  /** 판 머리 글, 값 타일 라벨 14 Bold (12.15 결) */
+  labelStrong: '#3F4730',
 
   // 올리브(주 색)
   /** 올리브. 링크·로고 글자 854회 + 배지·채운 PIN 점 면 884회. 주 버튼은 gradients.action */
@@ -49,6 +52,10 @@ export const colors = {
   chip: '#EEEFE6',
   /** 빈 PIN 점, 남은 단계 막대 (316회) */
   dotEmpty: '#DDDFD0',
+  /** 빈 고르기 원, 기다림 원 테두리 2 (12.15 결) */
+  ringEmpty: '#C5CAAE',
+  /** 기다림 원 안 점 3개 (12.15 결 F4e) */
+  waitDot: '#A3A792',
 
   // 선
   /** 기본 테두리 1.33: 입력칸, 프로필 알약 (419회) */
@@ -133,12 +140,12 @@ export const colors = {
   unsigned: '#8C97B8',
 
   // 기타
-  /** 비활성 주 버튼 면 (30회) */
-  disabled: '#C9CCBC',
-  /** 비활성 주 버튼 글자 */
-  disabledText: '#6A6E5E',
-  /** 비활성 주 버튼 두께 */
-  disabledShade: '#A9AD9A',
+  /** 꺼진 주 버튼 면 (12.15 결 F4a `.off`, 1208 #C9CCBC 에서 바꿈) */
+  disabled: '#E4E6DA',
+  /** 꺼진 주 버튼 글자 (12.15 결, 1208 #6A6E5E 에서 바꿈) */
+  disabledText: '#A3A792',
+  /** 꺼진 주 버튼 두께 (12.15 결, 1208 #A9AD9A 에서 바꿈) */
+  disabledShade: '#D3D6C4',
   /** 알림창 덮개 (161회) */
   dim: 'rgba(0,0,0,0.45)',
   /** 카카오 버튼 면 */
@@ -167,6 +174,10 @@ export const gradients = {
   panel: ['#EEF1E1', '#E3E7D2'],
   /** 원형 뒤로·종 버튼 (254회) */
   round: ['#F1F3E6', '#DCE0C8'],
+  /** 행 타일 아이콘 칩 44 (12.15 결 F4a s4) */
+  iconChip: ['#F1F3E6', '#E2E6D0'],
+  /** 행 타일 아이콘 칩, 봐야 할 것(노랑, 12.15 결 F4a s5) */
+  iconChipWarn: ['#FFF6D6', '#FCEBB3'],
   /** 수달 말풍선 (252회) */
   bubble: ['#FFFFFF', '#F7F7F1'],
   /** 흰 입체 버튼, 켜진 방향 탭 (175회) */
@@ -219,8 +230,10 @@ type TextToken = {
 export const typography = {
   /** 카드 안 큰 질문 (327회) */
   display: { fontFamily: fonts.jua, fontSize: 22, lineHeight: 28.6 },
-  /** 헤더 제목 (342회) */
-  title: { fontFamily: fonts.jua, fontSize: 20 },
+  /** 앱바 제목. 1208 은 Jua 20(342회), 12.15 결은 Jua 21 */
+  title: { fontFamily: fonts.jua, fontSize: 21, letterSpacing: -0.2 },
+  /** 구역 큰 문장 한두 줄 (12.15 결 F4e, F4f Jua 24) */
+  headline: { fontFamily: fonts.jua, fontSize: 24, lineHeight: 31.2, letterSpacing: -0.2 },
   /** 말풍선 본문, 알림창 제목 (457회) */
   bubble: { fontFamily: fonts.jua, fontSize: 21, lineHeight: 27.3 },
   /** 홈 시안 v2 말풍선 */
@@ -231,6 +244,12 @@ export const typography = {
   body: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
   /** 목록 값 (692회) */
   bodyStrong: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 21 },
+  /** 행 타일 제목. 시안 800 은 Noto 700 으로 (12.15 결) */
+  rowTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 21.25 },
+  /** 행 타일 둘째 줄 (12.15 결) */
+  rowSub: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19.5 },
+  /** 도착 띠 글자 (12.10 F2d 띠) */
+  notice: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   /** 입력값 (343회) */
   value: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 24 },
   /** 입력 라벨, 칩 (1,264회) */
@@ -249,6 +268,12 @@ export const typography = {
   buttonAlert: { fontFamily: fonts.bold, fontSize: 15 },
   /** 흰 버튼, 프로필 이름 (316회) */
   buttonWhite: { fontFamily: fonts.bold, fontSize: 16 },
+  /** 큰 흰 입체 버튼 58 (12.15 결 F4e 「홈에서 기다리기」) */
+  buttonWhiteLg: { fontFamily: fonts.doHyeon, fontSize: 20 },
+  /** 행 타일 오른쪽 「›」 (12.15 결 .chev) */
+  chevron: { fontFamily: fonts.regular, fontSize: 20, lineHeight: 24 },
+  /** 밑줄 글자 버튼 「약속 취소」 (12.15 결) */
+  link: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 24 },
   /** 글자 버튼 (397회) */
   buttonText: { fontFamily: fonts.bold, fontSize: 13 },
   /** 타일 큰 숫자 「30」「3시간」 (104회) */
@@ -299,6 +324,8 @@ export const radius = {
   dialog: 26,
   /** 단계 카드(판), 홈 판 (795회) */
   plate: 28,
+  /** 진행바 칸 6 높이 (12.15 결) */
+  bar: 3,
   /** 칩, 배지 */
   pill: 999,
 } as const;
@@ -317,23 +344,36 @@ export const bubbleCorners = {
  * 쓰는 법: `style={{ boxShadow: shadow.tile }}`
  */
 export const shadow = {
-  /** 흰 타일 카드 (1,044회) */
-  tile: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #CDD1B8, 0 8px 14px rgba(78,87,56,0.12)',
+  /** 흰 타일 카드. 12.15 결(F4a, F4e .tile). 1208 은 두께 3 #CDD1B8 */
+  tile: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D7BF, 0 9px 14px rgba(78,87,56,0.13)',
   /** 홈 약속 카드 (19회) */
   tileHome: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #CDD1B8, 0 10px 18px rgba(78,87,56,0.15)',
-  /** 단계 카드(판) (522회) */
-  plate:
-    'inset 0 3px 0 rgba(255,255,255,0.75), inset 0 -4px 0 rgba(78,87,56,0.12), 0 5px 0 #C5CAAE, 0 12px 22px rgba(78,87,56,0.16)',
-  /** 하단 큰 주 버튼 (312회) */
-  cta: 'inset 0 2px 0 rgba(255,255,255,0.25), inset 0 -2px 0 rgba(0,0,0,0.12), 0 6px 0 #353C24, 0 14px 22px rgba(53,60,36,0.35)',
-  /** 알림창 주 버튼 (161회) */
-  ctaSm: 'inset 0 2px 0 rgba(255,255,255,0.25), 0 4px 0 #353C24',
+  /** 판. 12.15 결(F4a, F4e .tray). 1208 은 두께 5 #C5CAAE */
+  plate: 'inset 0 3px 0 rgba(255,255,255,0.8), 0 6px 0 #CDD2B5, 0 14px 22px rgba(78,87,56,0.14)',
+  /** 큰 주 버튼. 12.15 결(F4a, F4e .btn, 피그마 0 5 0 #353C24). 1208 은 두께 6 */
+  cta: 'inset 0 2px 0 rgba(255,255,255,0.25), 0 5px 0 #353C24, 0 10px 16px rgba(53,60,36,0.25)',
+  /** 큰 주 버튼 누르는 동안(두께를 줄여 눌린 모양) */
+  ctaPressed: 'inset 0 2px 0 rgba(255,255,255,0.25), 0 2px 0 #353C24, 0 4px 8px rgba(53,60,36,0.2)',
+  /** 알림창 주 버튼 (12.15 결 .dlg .b1) */
+  ctaSm: 'inset 0 2px 0 rgba(255,255,255,0.22), 0 4px 0 #353C24',
+  /** 알림창 위험 주 버튼(빨강). 12.15 시안에 없어 ctaSm 모양에 dangerDeep 두께 */
+  ctaSmDanger: 'inset 0 2px 0 rgba(255,255,255,0.22), 0 4px 0 #9A2A1A',
   /** 수달 말풍선 (252회) */
   bubble: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #D9DACB, 0 8px 16px rgba(78,87,56,0.16)',
-  /** 원형 뒤로 버튼 (251회) */
-  round: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #C9CDB4',
+  /** 원형 뒤로 버튼 (12.15 결 .back, 퍼짐 더함) */
+  round: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #C9CDB4, 0 6px 10px rgba(78,87,56,0.16)',
   /** 흰 입체 버튼, ± (88 + 77회, 두께 3~4) */
   whiteButton: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #C9CDB4',
+  /** 큰 흰 입체 버튼 58 (12.15 결 F4e .btn.w, 흰 타일과 같은 두께) */
+  whiteButtonLg: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D7BF, 0 9px 14px rgba(78,87,56,0.13)',
+  /** 행 타일 아이콘 칩 (12.15 결 .ic) */
+  iconChip: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #CDD1B8',
+  /** 행 타일 노랑 아이콘 칩 (12.15 결 .row.y .ic) */
+  iconChipWarn: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #E8CF7A',
+  /** 행 타일 오른쪽 체크 원 26 (12.15 결 .ck) */
+  check: '0 2px 0 #3A4229',
+  /** 행 타일 오른쪽 기다림 원 26, 빈 고르기 원 (테두리 2 대신 안쪽 그림자) */
+  ringEmpty: 'inset 0 0 0 2px #C5CAAE',
   /** PIN 키 (315회) */
   key: '0 2px 0 #D5D8C4',
   /** 입력칸 (290회) */
@@ -352,8 +392,8 @@ export const shadow = {
   dueRingStep: '0 0 0 1.5px #C99A12',
   /** 하단 탭 v2 판 */
   tabbar: '0 3px 0 rgba(212,217,202,0.85), 0 8px 13px rgba(60,67,44,0.16), inset 0 2px 0 rgba(255,255,255,0.75)',
-  /** 비활성 주 버튼 (24회) */
-  disabled: '0 4px 0 #A9AD9A',
+  /** 꺼진 주 버튼 (12.15 결 F4a `.btn.off`, 1208 은 0 4 0 #A9AD9A) */
+  disabled: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D6C4',
 } as const;
 
 /** 간격. 피그마에 자동 레이아웃이 거의 없어 좌표로 잰 값 */
@@ -381,6 +421,10 @@ export const layout = {
   screen: { width: 390, height: 844 },
   statusBar: 44,
   header: 56,
+  /** 앱바 높이(12.15 결 .ab 52, 원형 뒤로 44 + 제목) */
+  appBar: 52,
+  /** 앱바, 진행바 좌우 여백 (12.15 결 16/16) */
+  appBarX: 16,
   /** 하단 고정 바 = 버튼 58 + 위 14 + 아래 여유 */
   bottomBar: 98,
   /** 긴 화면 좌우 여백 = 판 12 + 판 안 12 (24/24, 1,650회) */
@@ -395,8 +439,42 @@ export const layout = {
   dialogX: 32,
 } as const;
 
+/** 부품 크기 (12.15 결) */
+export const size = {
+  /** 큰 주 버튼, 흰 입체 버튼 높이 (350x58) */
+  button: 58,
+  /** 알림창 주 버튼 높이 (286x50) */
+  buttonDialog: 50,
+  /** 글자 버튼, 알림창 보조 버튼 누르는 높이(손가락 크기) */
+  touch: 44,
+  /** 원형 뒤로 버튼 */
+  roundButton: 44,
+  /** 뒤로 아이콘 */
+  backIcon: 20,
+  /** 행 타일 아이콘 칩 */
+  iconChip: 44,
+  /** 옛 판 머리줄 번호 배지 */
+  badge: 24,
+  /** 행 타일 아이콘 칩 안 그림 */
+  icon: 24,
+  /** 행 타일 오른쪽 체크 원, 기다림 원 */
+  checkCircle: 26,
+  /** 체크 원 안 체크 */
+  checkIcon: 15,
+  /** 기다림 원 안 점 */
+  waitDot: 3.5,
+  /** 진행바 칸 높이 */
+  progressBar: 6,
+  /** 알림창 카드 폭 */
+  dialog: 326,
+  /** 도착 띠 아래 남은 시간 줄 */
+  noticeProgress: 3,
+} as const;
+
 /** 테두리 굵기. 피그마는 1.33(=4/3) */
 export const borderWidth = {
   hairline: 1.33,
+  /** 사람 알약, 링크 알약, 테두리 태그 (12.15 결) */
+  pill: 1.5,
   selected: 2,
 } as const;
