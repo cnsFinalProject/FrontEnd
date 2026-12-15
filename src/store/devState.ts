@@ -66,7 +66,7 @@ export type DevFlags = {
   inviteeNotFound: boolean;
   /** 초대 만료: 보낸 초대는 INVITE_EXPIRED 로 끝나고(F2b a4), 받은 초대 열기는 INVITE_EXPIRED(410, F2c a1) */
   inviteExpired: boolean;
-  /** 초대 거둠: 받은 초대가 INVITE_WITHDRAWN 으로 끝나고 열기는 410 → F2c a1 (거둔 초대 알림창이 피그마에 따로 없어 a1 을 같이 쓸지 화면 PR 에서 정함) */
+  /** 초대 거둠: 받은 초대가 INVITE_WITHDRAWN 으로 끝나고 열기는 410 → F2c 알림창 미정(a1 을 같이 쓸지 화면 PR 에서) */
   inviteWithdrawn: boolean;
   /** 초대 거절당함: 보낸 초대가 INVITE_DECLINED 로 끝남 → F2b a5 */
   inviteDeclined: boolean;
@@ -98,7 +98,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   connectRejected: '상대가 아니라고 함(F2a a2, F2d a3)',
   inviteeNotFound: '없는 아이디(F2b a1)',
   inviteExpired: '초대 만료(F2b a4, F2c a1)',
-  inviteWithdrawn: '초대 거둬짐(F2c 알림창은 화면 PR에서 정함)',
+  inviteWithdrawn: '초대 거둬짐(F2c 미정)',
   inviteDeclined: '초대 거절당함(F2b a5)',
   notInvitee: '내 초대 아님(F2c a2)',
 };
