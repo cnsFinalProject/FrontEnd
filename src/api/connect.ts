@@ -15,7 +15,7 @@
 //   API-CTR-14  POST /contracts/{contractId}/invite/decline 초대 거절(F2c a3 「이 초대를 거절할까요?」)
 // 연결 중 상태(상대 이름, 차례, 끝난 이유)는 API-CTR-02 getContract(src/api/contract.ts)로 다시 읽는다.
 // 상대가 끊어서 끝난 연결(CONNECT_REJECTED, CONNECT_CANCELLED)은 F2a a2, F2d a3 「연결이 끊겼어요」, 내가 끊은 뒤는 F2e 「연결 안 됨」.
-// 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공 뒤 계약 상세, 목록, 받은 초대를 다시 읽는다.
+// 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 받은 초대를 다시 읽는다.
 // 실시간 알림 RT-01~05 를 받을 때도 contractKeys 를 무효화한다(실시간 연결은 아직 없음).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

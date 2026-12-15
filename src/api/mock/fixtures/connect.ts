@@ -21,6 +21,7 @@ import type {
   ContractDetail,
   DeclineInviteResult,
   Invite,
+  InviteCreator,
   Invitee,
   JoinRequest,
   JoinResponse,
@@ -29,6 +30,7 @@ import type {
   PeerConfirmResult,
   QrToken,
   RejectConnectResult,
+  ScanPeer,
   ScanResult,
 } from '../../../types/index.ts';
 import { doyunAsPeer, harinAsPeer } from './contract.ts';
@@ -56,6 +58,12 @@ const harinAccount: AccountView = {
   productName: '모의은행 입출금',
   maskedNumber: '110-***-***730',
 };
+
+/** QR 을 찍은 사람이 받는 띄운 사람(API-CTR-06 peer). 명세 칸(이름, 생년월일 일부, 휴대폰 일부)만 */
+const doyunScanPeer: ScanPeer = { name: '박도윤', birthDateMasked: '1990.05.**', phoneMasked: '010-****-1234' };
+
+/** 초대받은 사람이 받는 보낸 사람(API-CTR-12 creator). 명세 칸(이름, 휴대폰 일부)만 */
+const doyunInviteCreator: InviteCreator = { name: '박도윤', phoneMasked: '010-****-1234' };
 
 type Side = 'starter' | 'joiner';
 
@@ -129,7 +137,7 @@ function ended(detail: ContractDetail, endReason: ConnectEndReason, endedByRole:
   };
 }
 
-/** 받은 초대(F2c)를 처음 볼 때 만든다. 만료는 그때부터 3분 */
+/** 받은 초대(F2c)를 목업이 처음 읽힐 때(홈 목록, 계약 상세, 초대 열기 중 먼저) 만든다. 만료는 그때부터 3분(src/api/MISSING.md) */
 function ensureIncomingInvite(now: number): void {
   if (records.has(MOCK_INVITE_CONTRACT_ID)) return;
   records.set(MOCK_INVITE_CONTRACT_ID, {
@@ -150,16 +158,18 @@ function view(record: ConnectRecord, flags: DevFlags, now: number): ContractDeta
   const { detail } = record;
   const at = iso(now);
   const expired = now >= Date.parse(record.expiresAt);
+  // 3분이 지나 끝났으면 끝난 시각은 만료 시각, 스위치로 끝냈으면 지금 시각
+  const expiredAt = expired ? record.expiresAt : at;
   const peerRole = otherRole(detail.myRole);
   if (detail.status === 'WAITING_PEER') {
     if (detail.method === 'QR') {
-      if (flags.qrExpired || expired) return ended(detail, 'CONNECT_EXPIRED', null, record.expiresAt);
+      if (flags.qrExpired || expired) return ended(detail, 'CONNECT_EXPIRED', null, expiredAt);
     } else if (record.side === 'starter') {
       if (flags.inviteDeclined) return ended(detail, 'INVITE_DECLINED', peerRole, at);
-      if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, record.expiresAt);
+      if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, expiredAt);
     } else {
       if (flags.inviteWithdrawn) return ended(detail, 'INVITE_WITHDRAWN', peerRole, at);
-      if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, record.expiresAt);
+      if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, expiredAt);
     }
   }
   if (flags.connectRejected && (detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED')) {
@@ -211,8 +221,9 @@ export function isConnectContract(contractId: number): boolean {
   return contractId === MOCK_INVITE_CONTRACT_ID || records.has(contractId);
 }
 
-/** 홈 카드에 올릴 연결 단계 계약(끊긴 것 빼고)과 마지막으로 바뀐 시각 */
+/** 홈 카드에 올릴 연결 단계 계약(끊긴 것 빼고)과 마지막으로 바뀐 시각. 받은 초대 7001 도 처음부터 올린다 */
 export function listConnectContracts(flags: DevFlags, now = Date.now()): { detail: ContractDetail; updatedAt: string }[] {
+  ensureIncomingInvite(now);
   return [...records.values()]
     .map((record) => ({ detail: view(record, flags, now), updatedAt: record.updatedAt }))
     .filter(({ detail }) => detail.status !== 'CANCELLED');
@@ -305,7 +316,7 @@ export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanRe
     expiresAt: iso(now + CONNECT_TTL_MS),
     updatedAt: joinedAt,
   });
-  return { contractId, peer: doyunAsPeer, myPrimaryAccount: harinAccount, joinedAt };
+  return { contractId, peer: doyunScanPeer, myPrimaryAccount: harinAccount, joinedAt };
 }
 
 /** API-CTR-07 POST /contracts/{contractId}/confirm. 찍은 사람이 먼저 */
@@ -337,7 +348,7 @@ function openInvite(contractId: number, flags: DevFlags, now: number): { record:
 /** API-CTR-12 GET /contracts/{contractId}/invite */
 export function getInvite(contractId: number, flags: DevFlags, now = Date.now()): Invite {
   const { record, detail } = openInvite(contractId, flags, now);
-  return { creator: doyunAsPeer, myRole: detail.myRole, expiresAt: record.expiresAt };
+  return { creator: doyunInviteCreator, myRole: detail.myRole, expiresAt: record.expiresAt };
 }
 
 /** API-CTR-13 POST /contracts/{contractId}/invite/accept. 받으면 바로 협상, 차례는 빌리는 사람 */

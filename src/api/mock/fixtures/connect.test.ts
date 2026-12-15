@@ -99,7 +99,21 @@ test('F2a QR: 3분이 지나면 CONNECT_EXPIRED 로 끝나고 QR 갱신은 JOIN_
   const detail = getConnectContract(join.contractId, off, later);
   assert.equal(detail?.status, 'CANCELLED');
   assert.equal(detail?.endReason, 'CONNECT_EXPIRED');
-  assert.deepEqual(listConnectContracts(off, later), []);
+  assert.equal(detail?.endedAt, join.expiresAt);
+  // 끝난 QR 은 홈 목록에서 빠진다(남는 것은 받은 초대 7001 뿐)
+  assert.deepEqual(
+    listConnectContracts(off, later).map(({ detail: item }) => item.contractId),
+    [MOCK_INVITE_CONTRACT_ID],
+  );
+});
+
+test('QR 만료 스위치로 끝낸 연결은 끝난 시각이 지금 시각', () => {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  const now = T0 + 20_000;
+  const detail = getConnectContract(join.contractId, on({ qrExpired: true }), now);
+  assert.equal(detail?.endReason, 'CONNECT_EXPIRED');
+  assert.equal(detail?.endedAt, new Date(now).toISOString());
+  assert.equal(detail?.closedAt, new Date(now).toISOString());
 });
 
 test('F2a a0: 주계좌가 없으면 ONBOARDING_INCOMPLETE(details.nextStep=ACCOUNT)', () => {
@@ -117,6 +131,8 @@ test('F2a a0: 주계좌가 없으면 ONBOARDING_INCOMPLETE(details.nextStep=ACCO
 test('F2d QR 찍기: 찍음 → 내가 맞아요 → 도윤이 승인하면 협상, 첫 제안은 나 (API-CTR-06, 07)', () => {
   const scan = scanQr('qr-from-doyun', off, T0);
   assert.equal(scan.peer.name, '박도윤');
+  // 명세 API-CTR-06 peer 는 이름, 생년월일 일부, 휴대폰 일부만
+  assert.deepEqual(Object.keys(scan.peer).sort(), ['birthDateMasked', 'name', 'phoneMasked']);
   assert.match(scan.myPrimaryAccount.maskedNumber, /\*/);
 
   const before = getConnectContract(scan.contractId, off, T0);
@@ -187,6 +203,8 @@ test('F2b a1, a1b, a3, a4, a5: 없는 아이디, 내 아이디, 거두기, 만�
 test('F2c 받은 초대: 열기 → 수락하면 바로 협상, 첫 제안은 나 (API-CTR-12, 13)', () => {
   const invite = getInvite(MOCK_INVITE_CONTRACT_ID, off, T0);
   assert.equal(invite.creator.name, '박도윤');
+  // 명세 API-CTR-12 creator 는 이름, 휴대폰 일부만
+  assert.deepEqual(Object.keys(invite.creator).sort(), ['name', 'phoneMasked']);
   assert.equal(invite.myRole, 'BORROWER');
   assert.equal(Date.parse(invite.expiresAt) - T0, CONNECT_TTL_MS);
 
@@ -262,8 +280,10 @@ test('받은 초대 7001 은 만료 뒤에도 resetConnectMock(DEV 패널 「연
 test('홈 카드용 목록은 끊긴 연결을 빼고 마지막으로 바뀐 시각을 준다', () => {
   const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
   simulatePeer(join.contractId, off, T0 + 10_000);
-  const [card] = listConnectContracts(off, T0 + 20_000);
-  assert.equal(card.detail.contractId, join.contractId);
+  const cards = listConnectContracts(off, T0 + 20_000);
+  // 받은 초대 7001 은 초대를 열기 전에도 홈 목록에 있다
+  assert.deepEqual(cards.map(({ detail }) => detail.contractId).sort(), [join.contractId, MOCK_INVITE_CONTRACT_ID].sort());
+  const card = cards.find(({ detail }) => detail.contractId === join.contractId)!;
   assert.equal(card.updatedAt, new Date(T0 + 10_000).toISOString());
   assert.ok(isConnectContract(join.contractId));
   assert.ok(isConnectContract(MOCK_INVITE_CONTRACT_ID));

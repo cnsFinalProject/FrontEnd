@@ -408,11 +408,14 @@ export type JoinResponse = {
   expiresAt: string;
 };
 
+/** API-CTR-06 응답의 peer. 명세는 「띄운 사람(빌려주는 사람) 이름, 생년월일 일부, 휴대폰 일부」라 Peer 중 이 세 칸만 */
+export type ScanPeer = Required<Pick<Peer, 'name' | 'birthDateMasked' | 'phoneMasked'>>;
+
 /** API-CTR-06 POST /join/{token} 응답(찍은 사람) */
 export type ScanResult = {
   contractId: number;
   /** 띄운 사람(빌려주는 사람) 이름, 생년월일 일부, 휴대폰 일부 */
-  peer: Peer;
+  peer: ScanPeer;
   /** 고르지 않고 보여 주기만 */
   myPrimaryAccount: AccountView;
   /** 연결된 시각(서버 시계) */
@@ -447,10 +450,13 @@ export type Invitee = {
   phoneLast4: string;
 };
 
+/** API-CTR-12 응답의 creator. 명세는 「보낸 사람 이름, 휴대폰 일부」라 Peer 중 이 두 칸만 */
+export type InviteCreator = Required<Pick<Peer, 'name' | 'phoneMasked'>>;
+
 /** API-CTR-12 GET /contracts/{contractId}/invite (초대받은 사람만) */
 export type Invite = {
   /** 보낸 사람 이름, 휴대폰 일부 */
-  creator: Peer;
+  creator: InviteCreator;
   myRole: PartyRole;
   /** 보낸 때부터 3분 */
   expiresAt: string;
