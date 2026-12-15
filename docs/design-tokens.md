@@ -115,7 +115,7 @@
 | `disabled` / `disabledText` / `disabledShade` | #E4E6DA / #A3A792 / #D3D6C4 (12.15 결, 1208 은 #C9CCBC / #6A6E5E / #A9AD9A) | 30 / 24 / 24 (1208) | F4a 시안 `.btn.off`, 1208 은 1258:23409 「탈퇴하기」 | 꺼진 주 버튼 |
 | `labelStrong` | #3F4730 | — | F3a 값 타일 라벨, 판 머리 글 (12.15 결) | 판 머리 글 14 Bold |
 | `ringEmpty` / `waitDot` | #C5CAAE / #A3A792 | — | F4a 빈 고르기 원, F4e 기다림 원 (12.15 결) | 빈 원 테두리 2, 기다림 점 3개 |
-| `dim` | rgba(0,0,0,0.45) | 161 | 1258:20205 | 알림창 덮개 |
+| `dim` | rgba(0,0,0,0.45) | 161 | 1258:20205, 12.15 F7b 알림창 1258:40281 도 #000000 45% | 알림창 덮개 (뒤 화면이 올리브라 올리브 톤으로 보인다) |
 | `kakao` / `kakaoText` / `kakaoShade` | #FEE500 / #191600 / #D8C200 | 1 | 1258:17870 | 카카오로 로그인 |
 | `tabLabel` | #4C5443 | 26 | 1397:505 「도우미」 | 하단 탭 라벨 |
 | `tabIcon` | #59664D 선 1.74 | 51 | 1397:503 | 하단 탭 아이콘(비선택) |
@@ -156,8 +156,9 @@
 | `section` | Jua 17 | 495 | 1258:19969 「아이디, 비밀번호」 | 단계 카드 제목 |
 | `body` | Noto Regular 14 / 21 | 1,060 | 1258:20010 | 목록 줄, 알림창 본문 |
 | `bodyStrong` | Noto Bold 14 / 21 | 692 | 1258:20023 | 목록 값, 판 머리 글 |
-| `rowTitle` | Noto Bold 17 / 21.25 | — | F4a s4, F4e 행 타일 (12.15 결, 시안 800 은 700 으로) | 행 타일 제목 |
-| `rowSub` | Noto Regular 13.5 / 19.5 | — | F4a s4, F4e 행 타일 (12.15 결) | 행 타일 둘째 줄 |
+| `rowTitle` | Noto Bold 17 / 25 | — | F4a s4, F4e 행 타일, 줄 높이는 F7a s4 피그마 글 상자 24.9 (12.15 결, 시안 800 은 700 으로) | 행 타일 제목 |
+| `rowSub` | Noto Regular 13.5 / 19.6 | — | F4a s4, F4e 행 타일 (12.15 결) | 행 타일 둘째 줄 |
+| `rowPill` | Noto Bold 13 / 18 | — | F7a s4 「내 차례」 (12.15 결) | 행 타일 오른쪽 알약 |
 | `notice` | Noto Bold 13 / 18 | — | F2d 띠 (12.10) | 도착 띠 글자, 「바로 보기」 |
 | `value` | Noto Bold 16 / 24 | 343 | 1258:19973 「doyun99」 | 입력값 |
 | `label` | Noto Bold 12 / 18 | 1,264 | 1258:19962 「가입」 | 입력 라벨, 칩 |
@@ -169,7 +170,7 @@
 | `buttonAlert` | Noto Bold 15 | 318 | 1258:20211 「이 아이디로 정하기」 | 알림창 버튼 |
 | `buttonWhite` | Noto Bold 16 | 316 | 1397:575 「최민재」 | 흰 버튼, 프로필 이름 |
 | `buttonWhiteLg` | Do Hyeon 20 | — | F4e 「홈에서 기다리기」 (12.15 결) | 큰 흰 입체 버튼 58 |
-| `link` | Noto Bold 16 / 24, 밑줄 | — | F4a 「약속 취소」 (12.15 결) | 밑줄 글자 버튼 |
+| `link` | Noto Bold 16 / 24, 밑줄 | — | F4a 「약속 취소」, F7a s4 「나중에 하기」 #4E5738 (12.15 결) | 밑줄 글자 버튼(색 `action`, 위험 `danger`) |
 | `chevron` | Noto Regular 20 | — | F4a 링크 알약 「›」 (12.15 결) | 행 타일 오른쪽 「›」 |
 | `buttonText` | Noto Bold 13 | 397 | 1258:20020 「약관 원문 보기 ›」 | 글자 버튼 |
 | `amountXL` | Noto Black 40 / 44, -1 | 104 | 1258:27005 「30」 | 타일 큰 숫자 |
@@ -285,7 +286,7 @@
 | 앱바 (`Page`, `RoundBackButton`) | 높이 52, 좌우 16, 사이 12. 원형 뒤로 44 r22, 아이콘 20 | `gradients.round`, `shadow.round` | 제목 `title` `ink` | F4a 1258:30540 |
 | 진행바 (`StepProgress`) | 칸 사이 6, 칸 높이 6 r3, 라벨 위 5. 앱바 아래 좌우 16, 위 6 | 끝 `action`, 지금 `due`, 남은 `dotEmpty` | 라벨 `meta`, 지금 칸만 `ink`, 나머지 `mutedSoft` | F4a 1258:30546, F7a 1886:1741 |
 | 판 (`StepCard`) | 366 폭 r28, 안쪽 위아래 16 좌우 12, 타일 사이 12. 머리줄 없음 | `gradients.plate`, `shadow.plate` | 판 머리 글 `bodyStrong` `labelStrong`, 판 제목 `display` `ink` + 체크 원 26 | F4a 1848:1650, F4b |
-| 행 타일 (`Card` + `Row`) | 줄 안쪽 13/14, 사이 13. 아이콘 칩 44 r14, 오른쪽 원 26 | 칩 `gradients.iconChip` + `shadow.iconChip`(노랑 `iconChipWarn`), 체크 원 `action` + `shadow.check`, 기다림 원 `shadow.ringEmpty` + 점 3.5 `waitDot` | 제목 `rowTitle` `ink`, 부연 `rowSub` `muted`, 「›」 `chevron` `mutedSoft` | F4a s4 1848:1707, F4e s1 |
+| 행 타일 (`Card` + `Row`) | 줄 안쪽 13/14, 사이 13. 아이콘 칩 44 r14, 오른쪽 원 26 | 칩 `gradients.iconChip` + `shadow.iconChip`(노랑 `iconChipWarn`), 체크 원 `action` + `shadow.check`, 기다림 원 `shadow.ringEmpty` + 점 3.5 `waitDot` | 제목 `rowTitle` `ink`, 부연 `rowSub` `muted`, 「›」 `chevron` `mutedSoft`. 오른쪽 알약(`RowPill`) = 흰 면 + 1.5 `line` 테두리, `rowPill` `ink` | F4a s4 1848:1707, F4e s1, F7a s4 |
 | 도착 띠 (`NoticeBar`) | r16, 안쪽 11/14, 사이 10. 아래 남은 시간 줄 3 | `dark`, 줄 `accentYellow` | `notice` 흰색, 「바로 보기 ›」 `accentYellow` | F2d s1 (12.10) |
 | 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26. 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
 | 입력칸 | 342x51(50.67), r14 | 흰, 테두리 1.33: 기본 `line` / 입력 중 `action` / 오류 `error`, `shadow.inputInset` | 값 `value` `ink`, 라벨 `label` `muted`, 안내문 `placeholder`, 도움말 `caption`(확인 `okText`, 오류 `error`) | 1258:20167, 1258:19972 |

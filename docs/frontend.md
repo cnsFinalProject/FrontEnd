@@ -72,15 +72,16 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 
 | 부품 | 모양(props) | 쓰는 곳 |
 | --- | --- | --- |
-| `Button` | `{label, onPress, kind?:'primary'\|'white'\|'text', danger?, disabled?, busy?, icon?, accessibilityHint?}`. 기본 `primary`(큰 주 버튼 58). `white` = 흰 입체 버튼, `text` = 밑줄 글자 버튼. `danger`는 `white`, `text` 글자를 빨강으로(「약속 취소」, 「연결 끊기」). `busy`면 도는 표시를 보이고 잠근다(아래 「화면 규칙」) | 전부 |
+| `Button` | `{label, onPress, kind?:'primary'\|'white'\|'text', danger?, disabled?, busy?, icon?, accessibilityHint?}`. 기본 `primary`(큰 주 버튼 58). `white` = 흰 입체 버튼, `text` = 밑줄 글자 버튼. `danger`는 `white`, `text` 글자를 빨강으로(「약속 취소」, 「연결 끊기」). `busy`면 도는 표시를 보이고 잠근다(아래 「화면 규칙」). 화면 좌우 여백 20(`layout.bottomButtonX`)은 쓰는 화면이 준다 | 전부 |
 | `Page` | `{title, onBack?, progress?, children, footer?, scroll?}`. 앱바 = `RoundBackButton` + 제목(하려는 일 짧게). `progress`에 `StepProgress`. 12.15 결은 주 버튼을 판 바로 아래 흐름(`children`)에 두고, `footer`(아래 고정)는 꼭 필요한 화면만. `onBack`이 없으면 돌아갈 화면이 있을 때만 뒤로 버튼을 보인다 | 탭 아닌 모든 화면 |
 | `StepProgress` | `{steps: string[], current: number}`. 라벨은 흐름마다 넘긴다(번호는 부품이 붙임). `current`는 0부터, 칸 수 이상이면 모두 끝. 예: `['연결','협상','서명','송금']`, F7a `['고치기','확인','답 기다림','새 차용증']` | 연결부터 송금까지, 7번 |
 | `StepCard`(판) | `{children, label?, title?, checked?, header?:{index, total, title, done?}}`. 구역 하나 = 판 하나, 안에 흰 타일 1~3개. 12.15 결은 머리줄이 없다. `label` = 판 머리 글(14 Bold), `title` = 판 제목(Jua 22) + `checked`면 체크 원. `header`는 옛 머리줄(배지, 구역 이름, 「n / N」)이고 F2a~F2d 12.10 틀에만 쓴다 | 흐름 화면 전부 |
 | `Card`(흰 타일) | `{children, divided?, padded?}`. `divided`면 안의 줄 사이에 1px 선 | 전부 |
-| `Row`(행 타일 안 줄) | `{title, sub?, icon?, tone?:'default'\|'warn', right?:'check'\|'wait'\|'chevron'\|'x'\|ReactNode, onPress?}`. `Card` 안에 넣는다. `check` 끝남, `wait` 기다림(점 3개), `chevron` 「›」 이동, `x` 멈춤. 큰 값은 `right`에 직접 | 서명 상태, 앱이 확인한 것, 남은 시간 등 |
+| `Row`(행 타일 안 줄) | `{title, sub?, icon?, tone?:'default'\|'warn', right?:'check'\|'wait'\|'chevron'\|'x'\|ReactNode, onPress?}`. `Card` 안에 넣는다. `check` 끝남, `wait` 기다림(점 3개), `chevron` 「›」 이동, `x` 멈춤. 큰 값은 `right`에 직접, 「내 차례」 알약은 `right={<RowPill label="내 차례" />}` | 서명 상태, 앱이 확인한 것, 남은 시간 등 |
 | `NoticeBar`(도착 띠) | `{text, onPress, actionLabel?, icon?, progress?}`. 어두운 띠 + 「바로 보기 ›」(기본). 띠 전체를 누른다. `progress`(0~1)는 아래 노랑 줄 | 아래 「화면 사이 이동」의 「바로 보기」 띠(F2a, F3, F4h) |
-| `Badge`, `Note`, `Field`, `Choice`, `Toggle`, `Money`, `Empty` | 아직 없음. props는 만들 때 이 표에 적는다(4.1.2 다음 PR) | 전부 |
-| `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', primary:{label,onPress,danger?,busy?}, secondary?:{label,onPress}, tertiary?:{label,onPress}, onClose}`. 머리 글은 `tone`이 정한다: `confirm` 「확인」(기본), `warn` 「예외」, `done`은 머리 글 없음. 캐릭터 없음. 버튼 3개는 F1g a1(`tertiary`). 덮개를 누르거나 안드로이드 뒤로면 `onClose` | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
+| `Field`, `Badge`, `Choice` | 아직 없음. 4.1.2 다음 PR(`Field`는 1b, `Badge`와 `Choice`는 2차)에서 만들고 props를 이 표에 적는다 | 전부 |
+| `Note`, `Toggle`, `Money`, `Empty` | 아직 없음. 4.1.2 범위 밖(#16)이라 쓰는 화면 작업 때 만들고 props를 이 표에 적는다 | 전부 |
+| `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', primary:{label,onPress,danger?,busy?}, secondary?:{label,onPress}, tertiary?:{label,onPress}, onClose}`. 머리 글은 `tone`이 정한다: `confirm` 「확인」(기본), `warn` 「예외」, `done`은 머리 글 없음. 캐릭터 없음. 버튼 3개는 F1g a1(`tertiary`). 덮개를 누르거나 안드로이드 뒤로, 웹 Esc면 `onClose`. `primary.busy` 동안은 닫히지 않고 보조 버튼도 잠긴다 | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
 | `toast(msg, {undo?})` | 2초. 되돌리기가 있으면 `undo`(또는 `UndoSnackbar` 부품) | 전부. 되돌리기는 F5c s4 「지우기」 |
 | `PinPad` | `{onComplete(pin), tries?:{used, max:5}, onForgot?(), summary?}` 6자리가 다 들어가면 바로 `onComplete`(「6자리가 다 들어가면 바로 넘어가요」). 「입력」 버튼 없음. 숫자판은 열 때마다 재배열, 지우기 있음. 「틀린 횟수 0/5」, 「PIN을 잊었어요」 → F1j | F1d, F1i(PIN 알림창 그 자체), F1j, F10g, F4f, F6 |
 | `AccountChip` | `{owner:'me'\|'peer', peerName?, showMasked?}` → 「내 주계좌」, 「내 주계좌 모의은행 110-***-482910」, 「하린님 주계좌」. 계좌번호는 내 계좌만 가려서 보여 준다 | F1c, F1d s3, F1i, F5a, F5c, F8b, F10a. F10b는 계좌 카드(따로) |
