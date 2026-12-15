@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useToastStore } from './toast';
 import { styles } from './ToastHost.styles';
-import { layout, spacing } from './theme';
+import { layout } from './theme';
 
 type Props = {
   /** root = 앱 뿌리(알림창이 없을 때), overlay = Sheet Modal 안(알림창이 열렸을 때). 기본 root */
@@ -32,7 +32,7 @@ export function ToastHost({ layer = 'root' }: Props) {
   }, [current, hide, layer]);
 
   if (!current || !mine) return null;
-  const devLift = __DEV__ ? spacing.dialog + spacing.s : 0;
+  const devLift = __DEV__ ? layout.devButtonLift : 0;
   const act = current.action;
   return (
     <View pointerEvents="box-none" style={[styles.root, { bottom: insets.bottom + layout.toastBottom + devLift }]}>
