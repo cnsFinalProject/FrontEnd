@@ -20,7 +20,7 @@ import { Highlight } from '@/ui/Highlight';
 import { InfoPill } from '@/ui/InfoPill';
 import { InstallmentList, type ScheduleItem } from '@/ui/InstallmentList';
 import { NoticeBar } from '@/ui/NoticeBar';
-import { MISSING_POSES, Otter } from '@/ui/Otter';
+import { CROPPED_POSES, OTTER_POSES, Otter } from '@/ui/Otter';
 import { ProfilePill } from '@/ui/ProfilePill';
 import { Segmented } from '@/ui/Segmented';
 import { Page } from '@/ui/Page';
@@ -30,7 +30,7 @@ import { StepCard } from '@/ui/StepCard';
 import { StepProgress } from '@/ui/StepProgress';
 import { SumRow } from '@/ui/SumRow';
 import { toast } from '@/ui/toast';
-import { colors, layout, size, spacing, typography } from '@/ui/theme';
+import { colors, layout, radius, size, spacing, typography } from '@/ui/theme';
 
 const FLOW = ['연결', '협상', '서명', '송금'];
 const CHANGE = ['고치기', '확인', '답 기다림', '새 차용증'];
@@ -405,7 +405,7 @@ export function UiGallery() {
           <View>
             <View style={styles.headlineRow}>
               <Text style={styles.headline}>{'어느 회차를\n바꿀까요?'}</Text>
-              <Otter pose="peek" />
+              <Otter pose="paper" />
             </View>
             <StepCard>
               <Card padded>
@@ -414,18 +414,15 @@ export function UiGallery() {
             </StepCard>
           </View>
           <Caption>끝 화면 가운데(center)</Caption>
-          <Otter pose="pinky" place="center" />
+          <Otter pose="pinkyFull" place="center" />
           <Text style={[styles.headline, styles.center]}>{'2회차 일정이\n바뀌었어요'}</Text>
-          <Caption>있는 그림: peek, peekHome, sad, pinky, handshake</Caption>
-          <View style={styles.inline}>
-            <Otter pose="peekHome" place="center" width={72} />
-            <Otter pose="sad" place="center" width={72} />
-            <Otter pose="handshake" place="center" width={96} />
-          </View>
-          <Caption>{`그림이 아직 없는 포즈(빈 자리): ${MISSING_POSES.join(', ')}`}</Caption>
-          <View style={styles.inline}>
-            {MISSING_POSES.map((pose) => (
-              <Otter key={pose} pose={pose} place="center" width={72} />
+          <Caption>{`모든 포즈 ${OTTER_POSES.length}장(이름 아래, 원본 잘림 표시)`}</Caption>
+          <View style={styles.poseGrid}>
+            {OTTER_POSES.map((pose) => (
+              <View key={pose} style={styles.poseCell}>
+                <Otter pose={pose} place="center" width={64} />
+                <Text style={styles.poseName}>{CROPPED_POSES.includes(pose) ? `${pose} (원본 잘림)` : pose}</Text>
+              </View>
             ))}
           </View>
         </Section>
@@ -493,5 +490,8 @@ const styles = StyleSheet.create({
   headlineRow: { zIndex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingLeft: spacing.md, paddingRight: spacing.sm },
   headline: { ...typography.headline, color: colors.ink, paddingBottom: spacing.md },
   center: { textAlign: 'center' },
+  poseGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s, paddingHorizontal: spacing.sm },
+  poseCell: { width: '31%', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.s, borderRadius: radius.md, backgroundColor: colors.field },
+  poseName: { ...typography.caption, color: colors.muted, textAlign: 'center' },
   value: { ...typography.amountMd, color: colors.ink },
 });

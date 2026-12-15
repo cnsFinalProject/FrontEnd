@@ -1,65 +1,108 @@
 // 수달 자리: 큰 문장 오른쪽(side) 또는 끝 화면 가운데(center), 말풍선 없음, 주인 진성민
 // 결 규칙 1절: ① 끝, 결과 화면 = 가운데 큰 수달 + 아래 큰 제목, ② 입력 화면 = 큰 문장 오른쪽 수달(판 앞, 앞발이 판 윗선에 걸침),
-// ③ 판단 화면 = 수달 없음. 그림은 assets/otter 에 있는 것만 쓴다. 12.15 피그마의 새 포즈 중 assets 에 없는 것은
-// 같은 크기 빈 자리로 두고(MISSING_POSES), 그림이 들어오면 SOURCES 에 한 줄 더한다.
+// ③ 판단 화면 = 수달 없음. 그림은 assets/otter 33장(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 옛 판 4장, 목록은 src/ui/README.md).
 // side 로 판 윗선에 걸치려면 수달을 담은 줄(큰 문장 줄)에 zIndex 를 줘 다음 판보다 앞에 그린다(갤러리 headlineRow).
 
-import { Image, View, type ImageSourcePropType } from 'react-native';
+import { Image, type ImageSourcePropType } from 'react-native';
 
 import { styles } from './Otter.styles';
 import { size } from './theme';
 
-/** assets/otter 에 있는 포즈 */
-export type OtterPose = 'peek' | 'peekHome' | 'sad' | 'pinky' | 'handshake';
-
-/** 12.15 피그마에 있지만 assets 에 아직 없는 포즈(피그마 노드) */
-export type MissingOtterPose =
-  /** 종이와 연필 S22-A 678:245 (F7a s1 s2, F7b s2) */
-  | 'paper'
-  /** 휴대폰 D1 882:750 (F7a s3, F7b s1) */
-  | 'phone'
-  /** 토닥 comfort 1663:869 (F3c, F4b, F4m) */
-  | 'comfort'
-  /** 서류 든 1611:41 (F4h) */
-  | 'document';
-
-const SOURCES: Record<OtterPose, { source: ImageSourcePropType; ratio: number }> = {
-  peek: { source: require('../../assets/otter/otter-peek.png'), ratio: 256 / 248 },
-  peekHome: { source: require('../../assets/otter/otter-peek-home.png'), ratio: 264 / 256 },
+/** 포즈 이름 = assets/otter 파일 이름(otter- 뒤, 낱말은 대문자로 이음). ratio = @2x 폭 / 높이 */
+const SOURCES = {
+  /** 판 위로 고개 내밈, 체크 배지(기본). 7번, F1~F10 대부분 */
+  peek: { source: require('../../assets/otter/otter-peek.png'), ratio: 320 / 310 },
+  /** peek 와 같은 그림(옛 이름 유지) */
+  peekHome: { source: require('../../assets/otter/otter-peek-home.png'), ratio: 320 / 310 },
+  /** 판 위로 고개, 땀 흘리는 아쉬운 얼굴. 7b, F1, F10 */
+  peekSweat: { source: require('../../assets/otter/otter-peek-sweat.png'), ratio: 320 / 310 },
+  /** comfort 를 아래 잘라 낸 판(12.09 내보냄) */
   sad: { source: require('../../assets/otter/otter-sad.png'), ratio: 238 / 200 },
+  /** 걱정스런 얼굴로 두 손 모음, 전신. 7c, F3c, F4b, F4m, F8 */
+  comfort: { source: require('../../assets/otter/otter-comfort.png'), ratio: 254 / 320 },
+  /** 새끼손가락 약속, 아래 잘린 판(12.09 내보냄) */
   pinky: { source: require('../../assets/otter/otter-pinky.png'), ratio: 272 / 244 },
+  /** 새끼손가락 약속, 전신. 7d, F2a, F4c, F4e, F4h */
+  pinkyFull: { source: require('../../assets/otter/otter-pinky-full.png'), ratio: 290 / 320 },
+  /** 악수하는 두 수달, 그림자 포함. F1a */
   handshake: { source: require('../../assets/otter/otter-handshake-duo.png'), ratio: 704 / 576 },
-};
+  /** 악수하는 두 수달, 그림자 없음 */
+  handshakeFlat: { source: require('../../assets/otter/otter-handshake-duo-flat.png'), ratio: 704 / 572 },
+  /** 종이와 연필. 7a s1 s2, 7b s2 */
+  paper: { source: require('../../assets/otter/otter-paper.png'), ratio: 308 / 320 },
+  /** 종이와 돋보기(입금 확인). F6c */
+  paperMagnifier: { source: require('../../assets/otter/otter-paper-magnifier.png'), ratio: 307 / 320 },
+  /** 휴대폰 들기, 전신. 7a s3, 7b s1, F2, F3, F4e, F4f */
+  phone: { source: require('../../assets/otter/otter-phone.png'), ratio: 255 / 320 },
+  /** 서명된 서류와 통장. 7d, F10b, F1c */
+  document: { source: require('../../assets/otter/otter-document.png'), ratio: 285 / 320 },
+  /** 안경 쓰고 서류 읽기 */
+  glassesRead: { source: require('../../assets/otter/otter-glasses-read.png'), ratio: 307 / 320 },
+  /** 만세(기쁨). F1, F4f, F6b, F9c */
+  handsUp: { source: require('../../assets/otter/otter-hands-up.png'), ratio: 293 / 320 },
+  /** 손 흔들기(인사). F1b, F2c */
+  wave: { source: require('../../assets/otter/otter-wave.png'), ratio: 268 / 320 },
+  /** 지갑. F1c, F4j */
+  wallet: { source: require('../../assets/otter/otter-wallet.png'), ratio: 265 / 320 },
+  /** 돋보기 들고 반짝. F1h, F2b */
+  magnifier: { source: require('../../assets/otter/otter-magnifier.png'), ratio: 272 / 320 },
+  /** 카드와 엄지척. F3a, F3b, F6a */
+  card: { source: require('../../assets/otter/otter-card.png'), ratio: 276 / 320 },
+  /** 턱 괴고 생각. F3a, F3b, F5d */
+  chin: { source: require('../../assets/otter/otter-chin.png'), ratio: 252 / 320 },
+  /** 머리 긁적이며 땀(곤란), 허리 위. F5d */
+  scratchSweat: { source: require('../../assets/otter/otter-scratch-sweat.png'), ratio: 266 / 320 },
+  /** 금색 동전 */
+  coin: { source: require('../../assets/otter/otter-coin.png'), ratio: 317 / 320 },
+  /** 종 울리는 수달, 전신 */
+  bell: { source: require('../../assets/otter/otter-bell.png'), ratio: 284 / 320 },
+  /** 종과 수달 상반신(알림함). F9a, F9b */
+  bellHalf: { source: require('../../assets/otter/otter-bell-half.png'), ratio: 480 / 359 },
+  /** 달력 28일 → 9일. 7j */
+  calendar: { source: require('../../assets/otter/otter-calendar.png'), ratio: 400 / 302 },
+  /** 엎드려 나는 전신, 가로로 긴 그림. F4c, F4h */
+  dash: { source: require('../../assets/otter/otter-dash.png'), ratio: 480 / 287 },
+  /** 카카오톡 폰 들고 윙크. F10c */
+  kakao: { source: require('../../assets/otter/otter-kakao.png'), ratio: 400 / 347 },
+  /** 프로필 배지와 연필. F10a */
+  profile: { source: require('../../assets/otter/otter-profile.png'), ratio: 400 / 388 },
+  /** 노트북 + 아이디 말풍선(책상 포함). F1h */
+  laptopId: { source: require('../../assets/otter/otter-laptop-id.png'), ratio: 480 / 319 },
+  /** 노트북 + 비밀번호 말풍선. F10d, F10g, F1h, F1i */
+  laptopPassword: { source: require('../../assets/otter/otter-laptop-password.png'), ratio: 480 / 359 },
+  /** 파란 통장과 돈다발. F1c. 원본 잘림 */
+  bankbook: { source: require('../../assets/otter/otter-bankbook.png'), ratio: 320 / 317 },
+  /** 자물쇠 PIN 폰과 돈다발. F1d. 원본 잘림 */
+  pin: { source: require('../../assets/otter/otter-pin.png'), ratio: 320 / 318 },
+  /** 돋보기 화면 폰과 돈다발. F1h. 원본 잘림 */
+  findId: { source: require('../../assets/otter/otter-find-id.png'), ratio: 320 / 318 },
+} satisfies Record<string, { source: ImageSourcePropType; ratio: number }>;
 
-/** 빈 자리 크기(피그마 폭 x 높이 비율) */
-const MISSING_RATIO: Record<MissingOtterPose, number> = {
-  paper: 112 / 103,
-  phone: 84 / 106,
-  comfort: 118 / 149,
-  document: 104 / 109,
-};
+export type OtterPose = keyof typeof SOURCES;
 
-export const MISSING_POSES = Object.keys(MISSING_RATIO) as MissingOtterPose[];
+/** 모든 포즈(갤러리용) */
+export const OTTER_POSES = Object.keys(SOURCES) as OtterPose[];
+
+/** 원본 그림 자체가 위, 아래, 오른쪽에서 잘린 포즈. 다시 받기 전까지 판 뒤에 걸치는 자리에만 쓴다 */
+export const CROPPED_POSES: readonly OtterPose[] = ['bankbook', 'pin', 'findId'];
 
 type Props = {
-  pose: OtterPose | MissingOtterPose;
+  pose: OtterPose;
   /** side = 큰 문장 오른쪽, 판 윗선에 걸침. center = 끝 화면 가운데. 기본 side */
   place?: 'side' | 'center';
   /** 폭. 기본 side 104, center 120 */
   width?: number;
 };
 
-function isMissing(pose: Props['pose']): pose is MissingOtterPose {
-  return pose in MISSING_RATIO;
-}
-
 export function Otter({ pose, place = 'side', width }: Props) {
   const w = width ?? (place === 'center' ? size.otterCenter : size.otterSide);
-  const placeStyle = place === 'center' ? styles.center : styles.side;
-  if (isMissing(pose)) {
-    const h = w / MISSING_RATIO[pose];
-    return <View style={[placeStyle, styles.missing, __DEV__ && styles.missingDev, { width: w, height: h }]} aria-hidden />;
-  }
   const { source, ratio } = SOURCES[pose];
-  return <Image source={source} style={[placeStyle, { width: w, height: w / ratio }]} resizeMode="contain" aria-hidden />;
+  return (
+    <Image
+      source={source}
+      style={[place === 'center' ? styles.center : styles.side, { width: w, height: w / ratio }]}
+      resizeMode="contain"
+      aria-hidden
+    />
+  );
 }
