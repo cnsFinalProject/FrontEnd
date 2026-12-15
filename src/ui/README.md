@@ -2,7 +2,7 @@
 
 **주인: 진성민**(12.15 조정, `theme.ts`와 `sign/` 포함). 코드는 다른 멤버가 쓰고 주인이 검토한다([docs/structure.md](../../docs/structure.md) 4-0절).
 
-공통 부품의 이름과 props 는 [docs/frontend.md](../../docs/frontend.md) 「공통 부품」 표를 따른다. 파일 이름과 부품 목록은 [docs/structure.md](../../docs/structure.md) 8절에 있다. 지금 이 폴더에는 `theme.ts`, `theme.test.ts`, 이 README만 있다.
+공통 부품의 이름과 props 는 [docs/frontend.md](../../docs/frontend.md) 「공통 부품」 표를 따른다. 파일 이름과 부품 목록은 [docs/structure.md](../../docs/structure.md) 8절에 있다. 지금 있는 부품(4.1.2 1차, #16): `Button`, `Page`, `RoundBackButton`, `StepProgress`(칸 상태 계산은 `stepStates.ts`), `StepCard`(판), `Card`(흰 타일), `Row`(행 타일 안 줄), `Sheet`(알림창), `NoticeBar`(도착 띠), 작은 표시 `Marks.tsx`(체크, 엑스). 개발 모드에서 `/dev/ui`로 모두 본다.
 
 - `src/ui/sign/`(`SignDocument`, `InstallmentEditor`, `ChangeQuota`)도 같은 표를 따른다(아직 없음).
 
@@ -23,3 +23,4 @@
 - 화면 코드에 `#` 색값과 숫자 글자 크기를 직접 쓰지 않는다. 없는 값이 필요하면 토큰을 먼저 더하고 docs/design-tokens.md 에 근거를 적는다.
 - 그림은 `assets/` 에서 가져온다. PNG 는 `require('../../assets/otter/otter-peek.png')`(파일은 `@2x`·`@3x` 만 있어도 된다), SVG 는 `import Bell from '../../assets/icons/bell.svg'` 로 컴포넌트가 된다.
 - `theme.test.ts` 가 색 형식, 글꼴 로드, 그림자 문자열 형식을 검사한다.
+- `styleRules.test.ts` 가 이 폴더의 `.tsx`, `.styles.ts` 에 `#` 색값, rgb 색, 숫자 `fontSize` 가 없는지 검사한다(주석은 뺌).

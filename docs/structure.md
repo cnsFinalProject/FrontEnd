@@ -460,16 +460,17 @@ export const roleText = {
 
 ## 8. 같이 쓰는 부품 `src/ui/`
 
-주인은 진성민이다(4-0절, 12.15 조정). 부품을 쓰다가 고칠 곳이 생기면 다른 멤버가 고치고 진성민이 검토한다. 지금 `src/ui/`에는 `theme.ts`와 테스트, README만 있고 아래 부품은 아직 없다.
+주인은 진성민이다(4-0절, 12.15 조정). 부품을 쓰다가 고칠 곳이 생기면 다른 멤버가 고치고 진성민이 검토한다. 4.1.2 1차(#16)로 `Page`, `RoundBackButton`, `StepProgress`, `StepCard`, `Button`, `Sheet`, `Card`, `Row`, `NoticeBar`가 있다. 나머지는 아직 없다. props는 [frontend.md](frontend.md) 「공통 부품」 표에 있다.
 
 ### 8-1. 부품 목록
 모두 `이름.tsx` + `이름.styles.ts` 짝. 피그마에서 여러 섹션에 반복되는 것만 골랐다.
 
 | 부품 | 피그마에서 | 쓰는 곳 |
 |---|---|---|
-| `Page` | 위 뒤로 버튼 + 제목 + 아래 고정 영역 | 탭 아닌 모든 화면 |
-| `StepCard` | 「1 / 5」 단계 카드(판) = 구역 하나 | 거의 모든 흐름 화면 |
-| `BottomBar` | 「하단 고정 영역 (구역 N)」 | 모든 흐름 화면 |
+| `Page` | 위 뒤로 버튼 + 제목 + 진행바 자리 (+ 아래 고정 영역, 선택) | 탭 아닌 모든 화면 |
+| `StepCard` | 판 = 구역 하나. 12.15 결은 머리줄(「1 / 5」) 없음, 옛 머리줄은 `header`로만 | 거의 모든 흐름 화면 |
+| `BottomBar` | 「하단 고정 영역 (구역 N)」. 12.15 결은 주 버튼을 판 아래 흐름에 두어 따로 만들지 않고 `Page footer`로 대신한다 | 만들지 않음 |
+| `NoticeBar` | 도착 띠: 어두운 띠 + 「바로 보기 ›」 (12.15 추가) | 상대 행동이 도착한 화면(F2a, F3, F4h) |
 | `Button` | 큰 주 버튼, 흰 버튼, 글자 버튼 (`kind`로 고름) | 전부 |
 | `RoundBackButton` | 원형 뒤로 | `Page` 안 |
 | `Sheet` | 알림창 (ConfirmSheet) | 모든 `.dialogs.tsx` |
@@ -487,11 +488,11 @@ export const roleText = {
 | `TabBar` | 하단 4탭 v2 | `app/(tabs)/_layout.tsx` |
 | `Empty` | 빈 목록 (「아직 약속이 없어요」) | 홈, 알림함, 끝난 약속 |
 | `LoadingScreen`, `ErrorScreen` | 불러오는 중, 실패 | 전부 |
-| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 목록 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칸, 켜기 끄기 | 전부 |
+| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 행 타일 안 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칸, 켜기 끄기 | 전부 |
 | `RoleRoute` | 역할 고르기 (3-1절) | 역할 주소 파일 전부 |
 | `useStepScroll` | 다음 구역으로 자동 스크롤 | 흐름 화면 전부 |
 
-- 이름은 `src/ui/README.md`(12.08 분업 문서 3절)와 같게 한다. 위 표에서 README에 없던 것(`StepCard`, `BottomBar`, `RoleRoute`, `AccountRegisterCard` 등)만 새로 더한다.
+- 이름과 props는 [frontend.md](frontend.md) 「공통 부품」 표가 기준이다. 표에 없는 부품을 만들면 그 표와 이 목록에 같이 더한다.
 - 서명 부품 `ui/sign/SignDocument`, `InstallmentEditor`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다.
 
 ### 8-2. 역할 색 = `src/ui/roleColors.ts`
