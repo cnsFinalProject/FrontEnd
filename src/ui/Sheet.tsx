@@ -1,6 +1,6 @@
 // 알림창: 머리 「확인」/「예외」 + 제목 + 본문 + 주 버튼 + 보조 글자 버튼. 캐릭터 없음(12.10 결정), 주인 진성민
 // 화면마다 .dialogs.tsx 에 문구와 버튼만 쓰고 모양은 이 부품 하나로(structure.md 5-3).
-// 덮개를 누르거나 안드로이드 뒤로 버튼을 누르면 onClose.
+// 덮개를 누르거나 안드로이드 뒤로 버튼, 웹 Esc 를 누르면 onClose. 주 버튼이 처리 중(primary.busy)이면 닫히지 않는다.
 
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
@@ -28,49 +28,57 @@ const TAG: Record<SheetTone, string | undefined> = { confirm: '확인', warn: '�
 
 export function Sheet({ visible, title, body, tone = 'confirm', primary, secondary, tertiary, onClose }: Props) {
   const tag = TAG[tone];
+  const busy = Boolean(primary.busy);
+  // 처리 중에는 닫지 않는다(요청 결과를 모른 채 화면을 떠나지 않게). 웹 Esc 도 onRequestClose 로 온다
+  const requestClose = () => {
+    if (!busy) onClose();
+  };
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={requestClose} statusBarTranslucent>
       <View style={styles.dim}>
         {/* 덮개와 카드를 형제로 두어 카드 안을 눌러도 닫히지 않고, 카드 안 버튼을 읽기 도구가 하나씩 읽는다 */}
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="알림창 닫기" />
+        <Pressable
+          style={styles.backdrop}
+          onPress={requestClose}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="알림창 닫기"
+          accessibilityState={{ disabled: busy }}
+        />
         <View style={styles.card} accessibilityViewIsModal accessibilityRole="alert">
-          {tag && <Text style={styles.tag}>{tag}</Text>}
+          {tag ? <Text style={styles.tag}>{tag}</Text> : null}
           <Text style={styles.title} accessibilityRole="header">
             {title}
           </Text>
           {typeof body === 'string' ? <Text style={styles.body}>{body}</Text> : body}
           <Pressable
             onPress={primary.onPress}
-            disabled={primary.busy}
+            disabled={busy}
             accessibilityRole="button"
             accessibilityLabel={primary.label}
-            accessibilityState={{ disabled: Boolean(primary.busy), busy: Boolean(primary.busy) }}
-            style={({ pressed }) => [
-              styles.primary,
-              primary.danger && styles.primaryDanger,
-              pressed && !primary.busy && styles.primaryPressed,
-            ]}
+            accessibilityState={{ disabled: busy, busy }}
+            style={({ pressed }) => [styles.primary, primary.danger && styles.primaryDanger, pressed && !busy && styles.primaryPressed]}
           >
-            {primary.busy ? (
+            {busy ? (
               <ActivityIndicator color={colors.surface} accessibilityLabel="처리 중" />
             ) : (
               <Text style={styles.primaryLabel}>{primary.label}</Text>
             )}
           </Pressable>
-          {[secondary, tertiary].map(
-            (action) =>
-              action && (
-                <Pressable
-                  key={action.label}
-                  onPress={action.onPress}
-                  disabled={primary.busy}
-                  accessibilityRole="button"
-                  accessibilityLabel={action.label}
-                  style={({ pressed }) => [styles.secondary, pressed && styles.secondaryPressed]}
-                >
-                  <Text style={styles.secondaryLabel}>{action.label}</Text>
-                </Pressable>
-              ),
+          {[secondary, tertiary].map((action) =>
+            action ? (
+              <Pressable
+                key={action.label}
+                onPress={action.onPress}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                accessibilityState={{ disabled: busy }}
+                style={({ pressed }) => [styles.secondary, busy && styles.secondaryOff, pressed && !busy && styles.secondaryPressed]}
+              >
+                <Text style={styles.secondaryLabel}>{action.label}</Text>
+              </Pressable>
+            ) : null,
           )}
         </View>
       </View>

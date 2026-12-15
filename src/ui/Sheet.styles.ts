@@ -44,5 +44,7 @@ export const styles = StyleSheet.create({
   primaryLabel: { ...typography.buttonAlert, color: colors.surface },
   secondary: { minHeight: size.touch, marginTop: spacing.xs, alignItems: 'center', justifyContent: 'center' },
   secondaryPressed: { opacity: 0.6 },
+  /** 주 버튼 처리 중에는 보조 버튼도 잠기고 흐려진다 */
+  secondaryOff: { opacity: 0.4 },
   secondaryLabel: { ...typography.buttonAlert, color: colors.muted },
 });
