@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+import type { TokenPair } from '../types/index.ts';
+import {
+  clearTokens,
+  configureSessionStorage,
+  createDeviceId,
+  createMemoryStorage,
+  getAccessToken,
+  getDeviceId,
+  hasSession,
+  parseTokens,
+  saveTokens,
+  SESSION_KEYS,
+  type SessionStorage,
+} from './session.ts';
+
+const tokens: TokenPair = {
+  accessToken: 'test-access',
+  accessTokenExpiresAt: '2027-02-19T10:15:00+09:00',
+  refreshToken: 'test-refresh',
+  refreshTokenExpiresAt: '2027-03-05T10:00:00+09:00',
+};
+
+let storage: SessionStorage;
+
+beforeEach(() => {
+  storage = createMemoryStorage();
+  configureSessionStorage(storage);
+});
+
+test('기기 번호: UUID v4 모양이고 만들 때마다 다르다', () => {
+  const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const a = createDeviceId();
+  const b = createDeviceId();
+  assert.match(a, pattern);
+  assert.notEqual(a, b);
+});
+
+test('기기 번호: 처음 한 번 만들어 저장하고, 다시 켜도(저장소를 다시 읽어도) 같은 값', async () => {
+  const first = await getDeviceId();
+  assert.equal(await getDeviceId(), first);
+  assert.equal(await storage.get(SESSION_KEYS.deviceId), first);
+  configureSessionStorage(storage);
+  assert.equal(await getDeviceId(), first);
+});
+
+test('기기 번호: 동시에 여러 요청이 물어도 하나만 만든다', async () => {
+  const ids = await Promise.all([getDeviceId(), getDeviceId(), getDeviceId()]);
+  assert.equal(new Set(ids).size, 1);
+});
+
+test('토큰: 저장 전에는 없고, 저장하면 다시 켜도 남고, 지우면 기기 번호만 남는다', async () => {
+  assert.equal(await getAccessToken(), null);
+  assert.equal(await hasSession(), false);
+  await saveTokens(tokens);
+  assert.equal(await getAccessToken(), 'test-access');
+  configureSessionStorage(storage);
+  assert.equal(await getAccessToken(), 'test-access');
+  const deviceId = await getDeviceId();
+  await clearTokens();
+  assert.equal(await getAccessToken(), null);
+  assert.equal(await storage.get(SESSION_KEYS.tokens), null);
+  assert.equal(await getDeviceId(), deviceId);
+});
+
+test('토큰: 저장된 글이 깨졌거나 모양이 다르면 없는 것으로 본다', () => {
+  assert.equal(parseTokens(null), null);
+  assert.equal(parseTokens('{'), null);
+  assert.equal(parseTokens(JSON.stringify({ accessToken: 'a' })), null);
+  assert.deepEqual(parseTokens(JSON.stringify(tokens)), tokens);
+});
+
+test('저장소 읽기에 실패하면 오류를 넘기고, 다음 호출에서 다시 읽는다', async () => {
+  let fail = true;
+  configureSessionStorage({
+    ...storage,
+    get: async (key) => {
+      if (fail) throw new Error('읽기 실패');
+      return storage.get(key);
+    },
+  });
+  await assert.rejects(getDeviceId());
+  fail = false;
+  assert.ok((await getDeviceId()).length > 0);
+});
+
+test('기기 번호 저장에 실패해도 이번 실행 동안은 같은 번호를 쓴다', async () => {
+  configureSessionStorage({
+    ...storage,
+    set: async () => {
+      throw new Error('저장 실패');
+    },
+  });
+  const id = await getDeviceId();
+  assert.equal(await getDeviceId(), id);
+});

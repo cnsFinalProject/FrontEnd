@@ -18,8 +18,12 @@ import { useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DevStatePanel } from '@/dev/DevStatePanel';
+import { installSession } from '@/lib/sessionStorage';
 import { colors } from '@/ui/theme';
 import { ToastHost } from '@/ui/ToastHost';
+
+// 로그인 세션 저장소와 API 호출 층(토큰, X-Device-Id)을 앱 시작 때 한 번 잇는다(src/lib/sessionStorage.ts, 탁유진)
+installSession();
 
 export default function RootLayout() {
   const [queryClient] = useState(

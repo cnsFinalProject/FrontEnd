@@ -15,8 +15,10 @@ export const API_PREFIX = '/api/v1';
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
 type TokenProvider = () => string | null | Promise<string | null>;
+type DeviceIdProvider = () => string | null | Promise<string | null>;
 
 let tokenProvider: TokenProvider = () => null;
+let deviceIdProvider: DeviceIdProvider = () => null;
 
 /**
  * 로그인 토큰을 넣는 곳. 세션(src/lib/session.ts, 유진 담당)이 앱 시작 때 한 번 등록한다.
@@ -24,6 +26,14 @@ let tokenProvider: TokenProvider = () => null;
  */
 export function setTokenProvider(provider: TokenProvider): void {
   tokenProvider = provider;
+}
+
+/**
+ * 기기 번호를 넣는 곳. 세션(src/lib/sessionStorage.ts installSession, 유진 담당)이 앱 시작 때 한 번 등록한다.
+ * v0.6.15 공통 규칙 「기기와 세션」: 앱은 로그인 전 API 를 포함한 모든 요청에 X-Device-Id 를 보낸다.
+ */
+export function setDeviceIdProvider(provider: DeviceIdProvider): void {
+  deviceIdProvider = provider;
 }
 
 export function apiError(code: string, message: string, status = 0): ApiError {
@@ -76,6 +86,7 @@ function pickApiErrorExtras(payload: Record<string, unknown>): Partial<ApiError>
  * - 타임아웃: TIMEOUT (status 0). 본문을 다 읽을 때까지 타이머가 돈다
  * - 네트워크 끊김·본문 읽기 실패: NETWORK_ERROR (status 0)
  * - 토큰 공급자(setTokenProvider)가 실패: TOKEN_PROVIDER_FAILED (status 0)
+ * - 기기 번호 공급자(setDeviceIdProvider)가 실패: DEVICE_ID_FAILED (status 0)
  */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, query, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, auth = true } = options;
@@ -86,7 +97,14 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   const finalHeaders: Record<string, string> = { Accept: 'application/json', ...headers };
   if (body !== undefined) finalHeaders['Content-Type'] = 'application/json';
-  // TODO(탁유진): v0.6.15 공통 규칙 「기기와 세션」 — 모든 요청에 X-Device-Id 헤더. 기기 ID 는 src/lib/session.ts 가 만들어 넘긴다.
+  // v0.6.15 공통 규칙 「기기와 세션」: 로그인 전 API 를 포함한 모든 요청에 X-Device-Id 헤더(src/lib/session.ts 가 만든 값)
+  let deviceId: string | null;
+  try {
+    deviceId = await deviceIdProvider();
+  } catch {
+    throw apiError('DEVICE_ID_FAILED', '기기 정보를 읽지 못했어요. 앱을 다시 열어 주세요.', 0);
+  }
+  if (deviceId) finalHeaders['X-Device-Id'] = deviceId;
   if (auth) {
     let token: string | null;
     try {

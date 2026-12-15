@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 // API_BASE_URL 은 모듈을 읽을 때 정해지므로 환경 변수를 먼저 넣고 불러온다
 process.env.EXPO_PUBLIC_API_BASE_URL = 'http://localhost:0';
-const { request, setTokenProvider, isApiError } = await import('./client.ts');
+const { request, setTokenProvider, setDeviceIdProvider, isApiError } = await import('./client.ts');
 
 test('토큰 공급자가 실패하면 fetch 전에 ApiError(TOKEN_PROVIDER_FAILED)로 바뀐다', async () => {
   const originalFetch = globalThis.fetch;
@@ -54,5 +54,44 @@ test('경로 앞에 /api/v1 을 붙이고, 실패 응답 Error 의 값을 그대
     assert.equal(calledUrl, 'http://localhost:0/api/v1/join');
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('기기 번호를 로그인 전 API 에도 X-Device-Id 헤더로 붙인다(v0.6.15 공통 규칙 「기기와 세션」)', async () => {
+  const originalFetch = globalThis.fetch;
+  let sentHeaders: Record<string, string> = {};
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    sentHeaders = (init?.headers ?? {}) as Record<string, string>;
+    return new Response('{}');
+  }) as typeof fetch;
+  setDeviceIdProvider(async () => 'device-1');
+  try {
+    await request('/auth/login', { method: 'POST', body: {}, auth: false });
+    assert.equal(sentHeaders['X-Device-Id'], 'device-1');
+    assert.equal(sentHeaders.Authorization, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+    setDeviceIdProvider(() => null);
+  }
+});
+
+test('기기 번호 공급자가 실패하면 fetch 전에 ApiError(DEVICE_ID_FAILED)로 바뀐다', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetched = false;
+  globalThis.fetch = (async () => {
+    fetched = true;
+    return new Response('{}');
+  }) as typeof fetch;
+  setDeviceIdProvider(() => Promise.reject(new Error('secure-store 읽기 실패')));
+  try {
+    await assert.rejects(request('/auth/login', { method: 'POST', auth: false }), (error: unknown) => {
+      assert.ok(isApiError(error));
+      assert.equal(error.code, 'DEVICE_ID_FAILED');
+      return true;
+    });
+    assert.equal(fetched, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    setDeviceIdProvider(() => null);
   }
 });
