@@ -251,7 +251,8 @@ export function listConnectContracts(flags: DevFlags, now = Date.now()): { detai
 export function findInvitee(loginId: string, flags: DevFlags): Invitee {
   if (flags.inviteeNotFound) fail('INVITEE_NOT_FOUND', '없는 아이디예요.', 404);
   if (loginId === MOCK_STARTER_LOGIN_ID) fail('SELF_INVITE', '내 아이디는 초대할 수 없어요.', 409);
-  const found = INVITEES[loginId];
+  // Object.prototype 에 있는 이름('constructor', 'toString')이 아이디로 통과하지 않게 자기 키만 본다
+  const found = Object.hasOwn(INVITEES, loginId) ? INVITEES[loginId] : undefined;
   if (!found) fail('INVITEE_NOT_FOUND', '없는 아이디예요.', 404);
   return found;
 }

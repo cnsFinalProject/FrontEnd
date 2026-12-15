@@ -293,6 +293,9 @@ test('F2b a1, a1b, a3, a4, a5: 없는 아이디, 내 아이디, 거두기, 만�
   rejectsWith(() => findInvitee('harin_le', off), 'INVITEE_NOT_FOUND', 404);
   rejectsWith(() => findInvitee('harin_lee', on({ inviteeNotFound: true })), 'INVITEE_NOT_FOUND', 404);
   rejectsWith(() => findInvitee(MOCK_STARTER_LOGIN_ID, off), 'SELF_INVITE', 409);
+  // Object.prototype 에 있는 이름은 아이디가 아니다
+  rejectsWith(() => findInvitee('constructor', off), 'INVITEE_NOT_FOUND', 404);
+  rejectsWith(() => findInvitee('toString', off), 'INVITEE_NOT_FOUND', 404);
 
   const join = createJoin({ method: 'INVITE', myRole: 'LENDER', inviteeLoginId: 'harin_lee' }, off, T0);
   assert.equal(getConnectContract(join.contractId, on({ inviteDeclined: true }), T0)?.endReason, 'INVITE_DECLINED');
