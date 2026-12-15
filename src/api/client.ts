@@ -29,7 +29,7 @@ export function setTokenProvider(provider: TokenProvider): void {
 }
 
 /**
- * 기기 번호를 넣는 곳. 세션(src/lib/sessionStorage.ts installSession, 유진 담당)이 앱 시작 때 한 번 등록한다.
+ * 기기 번호를 넣는 곳. 세션(src/lib/sessionSetup.ts installSession, 유진 담당)이 앱 시작 때 한 번 등록한다.
  * v0.6.15 공통 규칙 「기기와 세션」: 앱은 로그인 전 API 를 포함한 모든 요청에 X-Device-Id 를 보낸다.
  */
 export function setDeviceIdProvider(provider: DeviceIdProvider): void {

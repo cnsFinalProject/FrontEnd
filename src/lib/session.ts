@@ -2,7 +2,7 @@
 // 기준: API 명세 초안 v0.6.15 「개요·공통 규칙」 기기와 세션, 공통 데이터 정의 TokenPair.
 // - 기기 번호(X-Device-Id): 처음 쓸 때 한 번 만들어 저장하고 계속 같은 값을 쓴다. 한 계정 한 기기(F-USR-14)를 서버가 이 값으로 가른다
 // - 토큰(TokenPair): 로그인(API-USR-11) 성공 때 저장하고, 로그아웃이나 세션 끝(SESSION_REPLACED)에 지운다
-// 어디에 저장할지는 sessionStorage.ts 가 정한다(휴대폰은 expo-secure-store, 웹 미리 보기는 메모리). 이 파일은 React Native 를 부르지 않아 node 테스트로 검사한다.
+// 어디에 저장할지는 sessionSetup.ts 가 정한다(휴대폰은 expo-secure-store, 웹 미리 보기는 메모리). 이 파일은 React Native 를 부르지 않아 node 테스트로 검사한다.
 // 토큰과 기기 번호는 로그, 오류 리포트, 화면에 남기지 않는다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -16,7 +16,7 @@ export const SESSION_KEYS = {
 
 export type SessionKey = (typeof SESSION_KEYS)[keyof typeof SESSION_KEYS];
 
-/** 세션 값을 넣고 빼는 곳. 휴대폰과 웹이 다르게 구현한다(sessionStorage.ts) */
+/** 세션 값을 넣고 빼는 곳. 휴대폰과 웹이 다르게 구현한다(sessionSetup.ts) */
 export type SessionStorage = {
   get: (key: SessionKey) => Promise<string | null>;
   set: (key: SessionKey, value: string) => Promise<void>;
@@ -42,7 +42,7 @@ type SessionState = { deviceId: string; tokens: TokenPair | null };
 let storage: SessionStorage = createMemoryStorage();
 let loading: Promise<SessionState> | null = null;
 
-/** 저장소를 바꾼다. 앱 시작 때 한 번(sessionStorage.ts installSession), 테스트에서 매번 */
+/** 저장소를 바꾼다. 앱 시작 때 한 번(sessionSetup.ts installSession), 테스트에서 매번 */
 export function configureSessionStorage(next: SessionStorage): void {
   storage = next;
   loading = null;
