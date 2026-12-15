@@ -14,19 +14,19 @@
 
 개발 모드에서 `/dev/ui`로 모두 본다.
 
-`Otter` 그림은 `assets/otter` 33장이다(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 옛 판 4장). 포즈 이름은 파일 이름(`otter-` 뒤)을 낱말마다 대문자로 이은 것이다. 원본이 잘린 3장은 `CROPPED_POSES`. 개발 모드 `/dev/ui` 「Otter」 구역에서 모두 본다.
+`Otter` 그림은 `assets/otter` 30장이다(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판). 포즈는 33개로, 옛 이름 `peekHome`, `sad`, `pinky` 는 파일이 따로 없고 `peek`, `comfort`, `pinkyFull` 의 파일을 함께 쓴다. 포즈 이름은 파일 이름(`otter-` 뒤)을 낱말마다 대문자로 이은 것이다. 예외는 `handshake`(`otter-handshake-duo`), `handshakeFlat`(`otter-handshake-duo-flat`)과 옛 이름 셋. 원본이 잘린 3장은 `CROPPED_POSES`. 개발 모드 `/dev/ui` 「Otter」 구역에서 모두 본다.
 
 | 포즈 | 파일 | 그림 | 쓰인 흐름 | 메모 |
 | --- | --- | --- | --- | --- |
 | `peek` | `otter-peek` | 판 위로 고개 내밈, 체크 배지(기본) | 7번, F1~F10 대부분(노드 715개) | 12.15 600x581 판으로 바꿈(흰 테두리 정리) |
-| `peekHome` | `otter-peek-home` | peek 와 같은 그림 | 홈 시안 v2 | 12.15 에 peek 와 같은 파일로 바꿈 |
+| `peekHome` | `otter-peek`(파일 따로 없음) | peek 와 같은 그림 | 홈 시안 v2 | 옛 이름. 12.09 `otter-peek-home` 은 바이트까지 같아 지움 |
 | `peekSweat` | `otter-peek-sweat` | 판 위로 고개, 땀 흘리는 아쉬운 얼굴 | 7b, F1, F10 |  |
 | `comfort` | `otter-comfort` | 걱정스런 얼굴로 두 손 모음(토닥), 전신 | 7c, F3c, F3d, F4b, F4m, F8, F10f | @3x 업스케일 |
-| `sad` | `otter-sad` | comfort 를 아래 잘라 낸 판 | 7c(12.09) | 12.09 내보냄, 그대로 |
+| `sad` | `otter-comfort`(파일 따로 없음) | comfort 와 같은 그림 | 7c | 옛 이름. 12.09 `otter-sad` 은 아래가 잘리고 조각이 붙어 지움 |
 | `pinkyFull` | `otter-pinky-full` | 새끼손가락 약속, 전신 | 7d, F2a, F4c, F4e, F4h | @3x 업스케일 |
-| `pinky` | `otter-pinky` | 새끼손가락 약속, 아래 잘린 판 | 7d(12.09) | 12.09 내보냄, 그대로 |
-| `handshake` | `otter-handshake-duo` | 악수하는 두 수달, 그림자 포함 | F1a | 12.09 내보냄, 그대로 |
-| `handshakeFlat` | `otter-handshake-duo-flat` | 악수하는 두 수달, 그림자 없음 | F1a | @3x 업스케일 |
+| `pinky` | `otter-pinky-full`(파일 따로 없음) | pinkyFull 과 같은 그림 | 7d | 옛 이름. 12.09 `otter-pinky` 는 아래가 잘리고 조각이 붙어 지움 |
+| `handshake` | `otter-handshake-duo` | 악수하는 두 수달, 그림자 포함 | F1a | 12.09 내보냄, 그대로. 이름 규칙 예외(파일은 -duo) |
+| `handshakeFlat` | `otter-handshake-duo-flat` | 악수하는 두 수달, 그림자 없음 | F1a | @3x 업스케일. 이름 규칙 예외(파일은 -duo-flat) |
 | `paper` | `otter-paper` | 종이와 연필 | 7a s1 s2, 7b s2 |  |
 | `paperMagnifier` | `otter-paper-magnifier` | 종이와 돋보기(입금 확인) | F6c |  |
 | `phone` | `otter-phone` | 휴대폰 들기, 전신 | 7a s3, 7b s1, F2, F3, F4e, F4f |  |
