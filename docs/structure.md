@@ -37,7 +37,7 @@
 
 1. **「클래스」 대신 「컴포넌트 파일」로 나눈다.** React Native + TypeScript는 `class`를 쓰지 않는다. 화면 하나 = 함수 하나 = 파일 하나.
 2. **모양은 `.styles.ts`에 따로 둔다.** React Native에는 `.css` 파일이 없다. `StyleSheet.create`로 쓰고, 화면 파일과 나란히 둔다.
-3. **모양 값은 `src/ui/theme.ts`에서만 가져온다.** `.styles.ts`에도 `#` 색값, 숫자 글자 크기를 직접 쓰지 않는다(저장소 `src/ui/README.md` 규칙).
+3. **모양 값은 `src/ui/theme.ts`에서만 가져온다.** `.styles.ts`에도 `#` 색값, 색 이름, 숫자 글자 크기를 직접 쓰지 않는다(저장소 `src/ui/README.md` 규칙, `src/ui`는 `styleRules.test.ts`가 검사).
 4. **`app/`은 주소만, `src/features/`가 진짜 화면.** `app/` 파일은 10줄 안팎으로, 데이터 하나 불러와 역할에 맞는 화면을 고르기만 한다.
 5. **서버 부르기는 `src/api/`에서만.** 화면과 기능 폴더 안에서 `fetch`를 쓰지 않는다(저장소 AGENTS.md 규칙).
 
@@ -55,8 +55,8 @@ src/
       shared/                둘 다 보는 화면
         parts/               두 역할 화면이 같이 쓰는 조각 (그 기능 안에서만)
       hooks/                 그 기능에서만 쓰는 화면 동작 (스크롤, 입력 상태 등)
-  ui/                        모든 기능이 같이 쓰는 부품. 지금 있는 것은 theme.ts, theme.test.ts, README.md
-                             (roleColors.ts, roleText.ts, 8절 부품은 만들 것)
+  ui/                        모든 기능이 같이 쓰는 부품. 지금 있는 것은 theme.ts, 8-1절 1차 부품(4.1.2 #16), 테스트, README.md
+                             (roleColors.ts, roleText.ts, 8절 나머지 부품은 만들 것)
     sign/                    서명 부품 (이름은 정해짐, 진성민, 아직 없음)
   api/                       서버 부르기
                              지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts(진성민),
@@ -67,7 +67,7 @@ src/
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts)
   lib/                       카카오, 세션 토큰 저장 (kakao.ts, session.ts, 탁유진, 아직 없음)
-  dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx)
+  dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
 - 불러올 때는 `@/` 별칭을 쓴다(`tsconfig.json`에 `@/* → src/*`가 이미 있음). 예: `import { F5aLenderDetail } from '@/features/contract/lender/F5aLenderDetail'`.
@@ -631,12 +631,13 @@ src/features/
     shared/         HelperEmpty
   me/               F10aMe  F10bAccount  F10cKakao  F10dPassword  F10fWithdraw/  F10gPin  F10hNotifications
 
-src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  BottomBar
-          Button  Card  Row  Badge  Note  Field  Choice  Toggle  Money  Empty  RoundBackButton
+src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  NoticeBar
+          Button  Card  Row(+RowPill)  Badge  Note  Field  Choice  Toggle  Money  Empty  RoundBackButton
           Sheet  toast  PinSheet  PinPad  Otter  ProfilePill  StatusPill  MoneyTile
           InstallmentBar  AccountChip  AccountRegisterCard  StepProgress  TabBar  LoadingScreen  ErrorScreen
           sign/ (SignDocument  InstallmentEditor  ChangeQuota)
-          (지금 있는 것은 theme.ts 하나. 나머지는 만들 것)
+          (지금 있는 것: theme.ts, Page, RoundBackButton, StepProgress(+stepStates.ts), StepCard, Button,
+           Card, Row(+RowPill), Sheet, NoticeBar, Marks.tsx, 테스트. 나머지는 만들 것. BottomBar 는 만들지 않음, 8-1절)
 
 화면 하나 = 화면.tsx + 화면.styles.ts (+ 화면.dialogs.tsx)
 큰 화면   = 폴더 하나 (대표 파일 + 구역 S1, S2 … + 알림창)

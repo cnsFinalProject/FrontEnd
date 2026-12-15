@@ -54,7 +54,7 @@ src/
   lib/kakao.ts                카카오 SDK 호출 (구현 예정, 아직 없음)
   lib/session.ts              로그인 토큰 저장(expo-secure-store, 구현 예정, 아직 없음)
   store/devState.ts           예외 상태 스위치
-  dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx)
+  dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx), 부품 갤러리(UiGallery.tsx, 주소 app/dev/ui.tsx)
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
 ```
 
