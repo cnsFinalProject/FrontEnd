@@ -36,7 +36,7 @@ const FLOW = ['연결', '협상', '서명', '송금'];
 const CHANGE = ['고치기', '확인', '답 기다림', '새 차용증'];
 const REVIEW = ['보기', '답하기', '새 차용증'];
 
-type SheetCase = 'confirm' | 'warn' | 'danger' | 'three' | null;
+type SheetCase = 'confirm' | 'warn' | 'danger' | 'three' | 'tag' | null;
 
 // 남은 시간 행을 늘 같은 글로 보이게 하는 고정 시각(2027-02-10 20:14 한국 시간)
 const FIXED_NOW = Date.parse('2027-02-10T11:14:00Z');
@@ -44,7 +44,7 @@ const REASONS = [
   { value: 'MORE_INSTALLMENTS', label: '회차가 늘어나요' },
   { value: 'DATE', label: '날짜' },
   { value: 'AMOUNT', label: '금액' },
-  { value: 'OTHER', label: '기타', disabled: true },
+  { value: 'OTHER', label: '기타' },
 ] as const;
 type Reason = (typeof REASONS)[number]['value'];
 
@@ -65,13 +65,20 @@ const SPLIT: ScheduleItem[] = [
   { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원' },
 ];
 
+// 빌려준 사람(받은 쪽) 화면: 「받았어요」, 살구 칸 = 바꾸려는 회차(F7a s1 고른 회차)
+const CHANGE_PICK: ScheduleItem[] = [
+  { key: '1', name: '1회차', date: '1월 31일', amount: '10만 원', paid: '받았어요' },
+  { key: '2', name: '2회차', date: '2월 28일', amount: '10만 원', tone: 'change', badge: { label: '바꿀 회차', tone: 'change' } },
+  { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원' },
+];
+
+// F7c 지금 일정: 거절된 안은 흰 칸 + 회색 줄기 + 나뉜 금액 줄 긋기
 const REJECTED: ScheduleItem[] = [
   {
     key: '2',
     name: '2회차',
     date: '2월 28일',
     amount: '10만 원',
-    tone: 'change',
     badge: { label: '거절된 안', tone: 'rejected' },
     childTone: 'rejected',
     children: [
@@ -79,15 +86,16 @@ const REJECTED: ScheduleItem[] = [
       { key: '2-2', name: '2-2회차', date: '3월 5일', amount: '2만 8천 원' },
     ],
   },
-  { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원', tone: 'keep', badge: { label: '그대로', tone: 'done' } },
+  { key: '3', name: '3회차', date: '3월 31일', amount: '10만 원' },
 ];
 
 /** buttons 면 버튼처럼 화면 좌우 20(layout.bottomButtonX), 아니면 판처럼 좌우 12(layout.plateX) */
 function Section({ title, children, buttons }: { title: string; children: ReactNode; buttons?: boolean }) {
+  // 제목은 모든 구역에서 같은 왼쪽 여백, 버튼 구역은 내용만 좌우 20
   return (
-    <View style={[styles.section, buttons ? styles.buttonX : null]}>
+    <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
+      <View style={[styles.section, buttons ? styles.buttonX : null]}>{children}</View>
     </View>
   );
 }
@@ -227,6 +235,7 @@ export function UiGallery() {
           <Button kind="white" label="예외 알림창" onPress={() => setSheet('warn')} />
           <Button kind="white" label="위험 버튼 알림창" onPress={() => setSheet('danger')} />
           <Button kind="white" label="버튼 3개, 머리 없음" onPress={() => setSheet('three')} />
+          <Button kind="white" label="머리 글 직접(tag), 위에 토스트" onPress={() => setSheet('tag')} />
         </Section>
 
         <Section title="NoticeBar (도착 띠)">
@@ -311,9 +320,23 @@ export function UiGallery() {
         </Section>
 
         <Section title="Choice (고르기 칩)">
-          <StepCard label="거절 이유">
+          <StepCard>
             <Card padded>
-              <Choice options={REASONS} selected={reasons} onChange={setReasons} accessibilityLabel="거절 이유" />
+              <Choice title="거절 이유" hint="고르지 않아도 돼요" options={REASONS} selected={reasons} onChange={setReasons} />
+            </Card>
+          </StepCard>
+          <Caption>꺼진 칩(disabled)</Caption>
+          <StepCard>
+            <Card padded>
+              <Choice
+                options={[
+                  { value: 'A', label: '고를 수 있어요' },
+                  { value: 'B', label: '고를 수 없어요', disabled: true },
+                ]}
+                selected={[]}
+                onChange={() => undefined}
+                accessibilityLabel="꺼진 칩 예시"
+              />
             </Card>
           </StepCard>
           <Caption>{`고른 것: ${reasons.join(', ') || '없음'}`}</Caption>
@@ -353,9 +376,16 @@ export function UiGallery() {
               <SumRow label="남은 돈" ok okText="그대로예요" amount="20만 원" />
             </Card>
           </StepCard>
-          <Caption>거절된 안: 살구 칸 + 회색 줄기, 그대로인 칸</Caption>
+          <Caption>바꿀 회차 고르기(받은 쪽): 받았어요, 살구 칸</Caption>
+          <StepCard>
+            <InstallmentList items={CHANGE_PICK} />
+          </StepCard>
+          <Caption>거절된 안(F7c): 흰 칸 + 회색 줄기 + 나뉜 금액 줄 긋기</Caption>
           <StepCard>
             <InstallmentList items={REJECTED} />
+            <Card>
+              <SumRow label="남은 돈" ok okText="그대로예요" amount="20만 원" />
+            </Card>
           </StepCard>
         </Section>
 
@@ -434,6 +464,15 @@ export function UiGallery() {
         primary={{ label: '바꾸기', onPress: close }}
         secondary={{ label: '지금 계좌 쓰기', onPress: close }}
         tertiary={{ label: '나중에', onPress: close }}
+        onClose={close}
+      />
+      <Sheet
+        visible={sheet === 'tag'}
+        tag="되돌리기"
+        title="연결을 되돌릴까요?"
+        body="주 버튼을 누르면 알림창 위에 토스트가 떠요."
+        primary={{ label: '토스트 띄우기', onPress: () => toast('알림창 위에도 보여요', { sub: '알림창이 열려 있을 때' }) }}
+        secondary={{ label: '닫기', onPress: close }}
         onClose={close}
       />
     </Page>
