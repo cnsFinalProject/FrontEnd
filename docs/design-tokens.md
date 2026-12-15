@@ -112,7 +112,9 @@
 
 | 토큰 | 값 | 횟수 | 예 | 쓰는 곳 |
 | --- | --- | --- | --- | --- |
-| `disabled` / `disabledText` / `disabledShade` | #C9CCBC / #6A6E5E / #A9AD9A | 30 / 24 / 24 | 1258:23409 「탈퇴하기」 | 비활성 주 버튼 |
+| `disabled` / `disabledText` / `disabledShade` | #E4E6DA / #A3A792 / #D3D6C4 (12.15 결, 1208 은 #C9CCBC / #6A6E5E / #A9AD9A) | 30 / 24 / 24 (1208) | F4a 시안 `.btn.off`, 1208 은 1258:23409 「탈퇴하기」 | 꺼진 주 버튼 |
+| `labelStrong` | #3F4730 | — | F3a 값 타일 라벨, 판 머리 글 (12.15 결) | 판 머리 글 14 Bold |
+| `ringEmpty` / `waitDot` | #C5CAAE / #A3A792 | — | F4a 빈 고르기 원, F4e 기다림 원 (12.15 결) | 빈 원 테두리 2, 기다림 점 3개 |
 | `dim` | rgba(0,0,0,0.45) | 161 | 1258:20205 | 알림창 덮개 |
 | `kakao` / `kakaoText` / `kakaoShade` | #FEE500 / #191600 / #D8C200 | 1 | 1258:17870 | 카카오로 로그인 |
 | `tabLabel` | #4C5443 | 26 | 1397:505 「도우미」 | 하단 탭 라벨 |
@@ -129,6 +131,7 @@
 | `plate` | #EEF1E1 → #DDE2C9 | 534 | 1258:19965 | 단계 카드(판), 로그인 입력 판, PIN 시트 |
 | `action` | #6A7650 → #4E5738 | 513 | 1258:19992 | 주 버튼 |
 | `round` | #F1F3E6 → #DCE0C8 | 254 | 1258:20132 | 원형 뒤로·종 버튼 |
+| `iconChip` / `iconChipWarn` | #F1F3E6 → #E2E6D0 / #FFF6D6 → #FCEBB3 | — | F4a s4, s5 (12.15 결) | 행 타일 아이콘 칩 44, 노랑은 봐야 할 것 |
 | `bubble` | #FFFFFF → #F7F7F1 | 252 | 1258:19961 | 수달 말풍선 |
 | `whiteButton` | #FFFFFF → #F4F4EE | 175 | 1397:563 | 흰 입체 버튼, 켜진 방향 탭 |
 | `avatar` | #E8EBDA → #D3D8BE | 113 | 1258:20102 | 이름 첫 글자 원 |
@@ -146,12 +149,16 @@
 | 토큰 | 글꼴 · 크기 / 줄높이 · 자간 | 횟수 | 예 | 쓰는 곳 |
 | --- | --- | --- | --- | --- |
 | `display` | Jua 22 / 28.6 | 327 | 1258:20000 「약관에 동의해 주세요」 | 카드 안 큰 질문 |
-| `title` | Jua 20 | 342 | 1258:20103 | 헤더 제목 |
+| `title` | Jua 21, -0.2 (12.15 결, 1208 은 Jua 20 342회) | — | F4a 앱바 1258:30540 「서명 전 안전 확인」 | 앱바 제목 |
+| `headline` | Jua 24 / 31.2, -0.2 | — | F4e, F4f 큰 문장 (12.15 결) | 구역 큰 문장 한두 줄 |
 | `bubble` | Jua 21 / 27.3 | 457 | 1258:19963 | 말풍선 본문, 알림창 제목 |
 | `bubbleHome` | Jua 19 / 24.7 | — | 홈 시안 v2 | 홈 말풍선 |
 | `section` | Jua 17 | 495 | 1258:19969 「아이디, 비밀번호」 | 단계 카드 제목 |
 | `body` | Noto Regular 14 / 21 | 1,060 | 1258:20010 | 목록 줄, 알림창 본문 |
-| `bodyStrong` | Noto Bold 14 / 21 | 692 | 1258:20023 | 목록 값 |
+| `bodyStrong` | Noto Bold 14 / 21 | 692 | 1258:20023 | 목록 값, 판 머리 글 |
+| `rowTitle` | Noto Bold 17 / 21.25 | — | F4a s4, F4e 행 타일 (12.15 결, 시안 800 은 700 으로) | 행 타일 제목 |
+| `rowSub` | Noto Regular 13.5 / 19.5 | — | F4a s4, F4e 행 타일 (12.15 결) | 행 타일 둘째 줄 |
+| `notice` | Noto Bold 13 / 18 | — | F2d 띠 (12.10) | 도착 띠 글자, 「바로 보기」 |
 | `value` | Noto Bold 16 / 24 | 343 | 1258:19973 「doyun99」 | 입력값 |
 | `label` | Noto Bold 12 / 18 | 1,264 | 1258:19962 「가입」 | 입력 라벨, 칩 |
 | `caption` | Noto Regular 12 / 18 | 1,021 | 1258:19974 | 도움말, 설명 |
@@ -161,6 +168,9 @@
 | `buttonHome` | Do Hyeon 21 | 14 | 1397:487 | 시작·홈 주 버튼 |
 | `buttonAlert` | Noto Bold 15 | 318 | 1258:20211 「이 아이디로 정하기」 | 알림창 버튼 |
 | `buttonWhite` | Noto Bold 16 | 316 | 1397:575 「최민재」 | 흰 버튼, 프로필 이름 |
+| `buttonWhiteLg` | Do Hyeon 20 | — | F4e 「홈에서 기다리기」 (12.15 결) | 큰 흰 입체 버튼 58 |
+| `link` | Noto Bold 16 / 24, 밑줄 | — | F4a 「약속 취소」 (12.15 결) | 밑줄 글자 버튼 |
+| `chevron` | Noto Regular 20 | — | F4a 링크 알약 「›」 (12.15 결) | 행 타일 오른쪽 「›」 |
 | `buttonText` | Noto Bold 13 | 397 | 1258:20020 「약관 원문 보기 ›」 | 글자 버튼 |
 | `amountXL` | Noto Black 40 / 44, -1 | 104 | 1258:27005 「30」 | 타일 큰 숫자 |
 | `amount` | Noto Black 38, -1 | 3장 | 홈 카드 「9만원」 | 홈 약속 카드 금액 |
@@ -201,14 +211,20 @@
 
 | 토큰 | 값 | 횟수 | 예 | 쓰는 곳 |
 | --- | --- | --- | --- | --- |
-| `tile` | inset 0 2 0 rgba(255,255,255,.9), 0 3 0 #CDD1B8, 0 8 14 rgba(78,87,56,.12) | 1,044 | 1258:20001 | 흰 타일 카드 |
+| `tile` | inset 0 2 0 #FFF, 0 4 0 #D3D7BF, 0 9 14 rgba(78,87,56,.13) (12.15 결. 1208 은 0 3 0 #CDD1B8, 0 8 14 .12 로 1,044회) | — | F4a, F4e `.tile` | 흰 타일 카드 |
 | `tileHome` | inset 0 2 0 rgba(255,255,255,.9), 0 4 0 #CDD1B8, 0 10 18 rgba(78,87,56,.15) | 19 | 1397:570 | 홈 약속 카드 |
-| `plate` | inset 0 3 0 rgba(255,255,255,.75), inset 0 -4 0 rgba(78,87,56,.12), 0 5 0 #C5CAAE, 0 12 22 rgba(78,87,56,.16) | 522 | 1258:19965 | 단계 카드 |
-| `cta` | inset 0 2 0 rgba(255,255,255,.25), inset 0 -2 0 rgba(0,0,0,.12), 0 6 0 #353C24, 0 14 22 rgba(53,60,36,.35) | 312 (+29 시작 화면) | 1258:19992 | 하단 큰 주 버튼 |
-| `ctaSm` | inset 0 2 0 rgba(255,255,255,.25), 0 4 0 #353C24 | 161 | 1258:20210 | 알림창 주 버튼 |
+| `plate` | inset 0 3 0 rgba(255,255,255,.8), 0 6 0 #CDD2B5, 0 14 22 rgba(78,87,56,.14) (12.15 결. 1208 은 두께 5 #C5CAAE, 522회) | — | F4a, F4e `.tray` | 판 |
+| `cta` | inset 0 2 0 rgba(255,255,255,.25), 0 5 0 #353C24, 0 10 16 rgba(53,60,36,.25) (12.15 결. 1208 은 두께 6, 312회) | — | F4a, F4e `.btn`, F4i 피그마 0 5 0 | 큰 주 버튼 |
+| `ctaPressed` | inset 0 2 0 rgba(255,255,255,.25), 0 2 0 #353C24, 0 4 8 rgba(53,60,36,.2) | — | 앱에서 정함 | 주 버튼 누르는 동안 |
+| `ctaSm` | inset 0 2 0 rgba(255,255,255,.22), 0 4 0 #353C24 | — | 12.15 알림창 시안 `.dlg .b1` (1208 은 .25) | 알림창 주 버튼 |
+| `ctaSmDanger` | inset 0 2 0 rgba(255,255,255,.22), 0 4 0 #9A2A1A | — | 시안 없음, 앱에서 정함 | 알림창 위험 주 버튼(빨강) |
 | `bubble` | inset 0 2 0 #FFF, 0 3 0 #D9DACB, 0 8 16 rgba(78,87,56,.16) | 252 | 1258:19961 | 수달 말풍선 |
-| `round` | inset 0 2 0 rgba(255,255,255,.9), 0 3 0 #C9CDB4 | 251 | 1258:20132 | 원형 뒤로 버튼 |
-| `whiteButton` | inset 0 2 0 #FFF, 0 3 0 #C9CDB4 (58 높이는 0 4 0) | 88 + 77 | 1258:22621, 1258:21520 | 흰 입체 버튼, ± |
+| `round` | inset 0 2 0 #FFF, 0 3 0 #C9CDB4, 0 6 10 rgba(78,87,56,.16) (12.15 결 `.back`, 퍼짐 더함) | 251 (1208) | 1258:20132 | 원형 뒤로 버튼 |
+| `whiteButton` | inset 0 2 0 #FFF, 0 3 0 #C9CDB4 (58 높이는 0 4 0) | 88 + 77 | 1258:22621, 1258:21520 | 작은 흰 입체 버튼, ± |
+| `whiteButtonLg` | inset 0 2 0 #FFF, 0 4 0 #D3D7BF, 0 9 14 rgba(78,87,56,.13) | — | F4e `.btn.w` (12.15 결) | 큰 흰 입체 버튼 58 |
+| `iconChip` / `iconChipWarn` | inset 0 2 0 #FFF, 0 3 0 #CDD1B8 / #E8CF7A | — | F4a `.ic`, `.row.y .ic` (12.15 결) | 행 타일 아이콘 칩 |
+| `check` | 0 2 0 #3A4229 | — | F4a, F4e `.ck` (12.15 결) | 체크 원 26 |
+| `ringEmpty` | inset 0 0 0 2 #C5CAAE | — | F4e `.wt`, F4a `.r` (12.15 결) | 기다림 원, 빈 고르기 원 |
 | `key` | 0 2 0 #D5D8C4 | 315 | 1258:20950 | PIN 키 |
 | `inputInset` | inset 0 2 3 rgba(78,87,56,.10) | 290 | 1258:19972 | 입력칸 |
 | `dotInset` | inset 0 2 3 rgba(78,87,56,.25) | 158 | 1258:20931 | 빈 PIN 점 |
@@ -217,7 +233,7 @@
 | `dueRing` | 0 0 0 2 #E8B21C | 3 | 1397:584 | 홈 회차 막대 이번 차례 고리 |
 | `dueRingStep` | 0 0 0 1.5 #C99A12 | 85 | 1258:24304 | 단계 진행 막대 지금 단계 고리 |
 | `tabbar` | 0 3 0 rgba(212,217,202,.85), 0 8 13 rgba(60,67,44,.16), inset 0 2 0 rgba(255,255,255,.75) | — | 1397:629 | 하단 탭 v2 판 |
-| `disabled` | 0 4 0 #A9AD9A | 24 | 1258:23409 | 비활성 주 버튼 |
+| `disabled` | inset 0 2 0 #FFF, 0 4 0 #D3D6C4 (12.15 결 `.btn.off`, 1208 은 0 4 0 #A9AD9A 24회) | — | F4a 시안 | 꺼진 주 버튼 |
 
 알림창 예시 카드의 `0 12 30 rgba(15,26,51,.25)`(23회)는 예시판에만 있고 실화면 알림창(a1~)에는 없어서 토큰에 넣지 않았다.
 
@@ -257,13 +273,21 @@
 
 부품 주인이 `src/ui` 부품을 만들 때 기준으로 쓴다. 숫자는 피그마 원본 그대로.
 
+12.15 결(피그마 F4a `1848:1650`, F4b, F4c, F4e, F4f, F4i, F4j, F7a, F7b 반영본과 시안 CSS)로 판, 타일, 주 버튼, 꺼진 버튼, 원형 뒤로, 알림창 주 버튼 값을 바꿨다(4.1.2, #16). 1208 값은 위 표의 괄호에 남겼다. 시안 글꼴 Pretendard 는 쓰지 않고 Noto Sans KR 그대로, 시안 굵기 800 은 700 으로 읽는다(피그마도 Noto 로 넣음).
+
 | 부품 | 크기 · 둥글기 | 면 · 테두리 · 그림자 | 글자 | 예 |
 | --- | --- | --- | --- | --- |
-| 하단 큰 주 버튼 | 346x58(구역 안, 186) / 350x58(하단 바, 104), r17. 하단 바 98 높이, 좌우 20, 위 14 | `gradients.action`, `shadow.cta` | `button` 흰색 | 1258:19992, 1258:20186 |
+| 큰 주 버튼 (`Button`) | 350x58, r17. 12.15 결은 판 바로 아래 흐름에 둔다(하단 고정 점선 없음) | `gradients.action`, `shadow.cta`, 누르는 동안 `ctaPressed` | `button` 흰색 | F4a 1848:1703, 1208 1258:19992 |
 | 시작·홈 주 버튼 | 342x54~56, r16 | `gradients.action`, `shadow.cta`(시작 화면은 마지막 .38) | `buttonHome` 흰색 | 1397:487 |
-| 비활성 주 버튼 | 346x58, r17 | `disabled`, `shadow.disabled` | `button` `disabledText` | 1258:23409 |
-| 흰 입체 버튼 | 346x58 / 269x44 | `gradients.whiteButton`, `shadow.whiteButton`(58 은 두께 4) | `buttonWhite` `inkStrong` | 1258:21520, 1258:22621 |
-| 알림창 | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20 · 위 26. 주 버튼 286x50 r15 + 글자 버튼 286x40 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | 1258:20206, 1258:20210 |
+| 꺼진 주 버튼 (`Button disabled`) | 350x58, r17 | `disabled`, `shadow.disabled` | `button` `disabledText` | F4a 시안 `.off`, F4f s1b |
+| 흰 입체 버튼 (`Button kind="white"`) | 350x58 r17 / 작은 것 269x44 | `gradients.whiteButton`, 58 은 `shadow.whiteButtonLg`, 작은 것은 `shadow.whiteButton` | 58 은 `buttonWhiteLg` `ink`(위험은 `danger`), 작은 것은 `buttonWhite` `inkStrong` | F4e 「홈에서 기다리기」, 1258:22621 |
+| 밑줄 글자 버튼 (`Button kind="text"`) | 누르는 높이 44, 가운데 | — | `link` 밑줄, `action`(위험은 `danger`) | F4a 「약속 취소」, F4j 「홈으로」 |
+| 앱바 (`Page`, `RoundBackButton`) | 높이 52, 좌우 16, 사이 12. 원형 뒤로 44 r22, 아이콘 20 | `gradients.round`, `shadow.round` | 제목 `title` `ink` | F4a 1258:30540 |
+| 진행바 (`StepProgress`) | 칸 사이 6, 칸 높이 6 r3, 라벨 위 5. 앱바 아래 좌우 16, 위 6 | 끝 `action`, 지금 `due`, 남은 `dotEmpty` | 라벨 `meta`, 지금 칸만 `ink`, 나머지 `mutedSoft` | F4a 1258:30546, F7a 1886:1741 |
+| 판 (`StepCard`) | 366 폭 r28, 안쪽 위아래 16 좌우 12, 타일 사이 12. 머리줄 없음 | `gradients.plate`, `shadow.plate` | 판 머리 글 `bodyStrong` `labelStrong`, 판 제목 `display` `ink` + 체크 원 26 | F4a 1848:1650, F4b |
+| 행 타일 (`Card` + `Row`) | 줄 안쪽 13/14, 사이 13. 아이콘 칩 44 r14, 오른쪽 원 26 | 칩 `gradients.iconChip` + `shadow.iconChip`(노랑 `iconChipWarn`), 체크 원 `action` + `shadow.check`, 기다림 원 `shadow.ringEmpty` + 점 3.5 `waitDot` | 제목 `rowTitle` `ink`, 부연 `rowSub` `muted`, 「›」 `chevron` `mutedSoft` | F4a s4 1848:1707, F4e s1 |
+| 도착 띠 (`NoticeBar`) | r16, 안쪽 11/14, 사이 10. 아래 남은 시간 줄 3 | `dark`, 줄 `accentYellow` | `notice` 흰색, 「바로 보기 ›」 `accentYellow` | F2d s1 (12.10) |
+| 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26. 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
 | 입력칸 | 342x51(50.67), r14 | 흰, 테두리 1.33: 기본 `line` / 입력 중 `action` / 오류 `error`, `shadow.inputInset` | 값 `value` `ink`, 라벨 `label` `muted`, 안내문 `placeholder`, 도움말 `caption`(확인 `okText`, 오류 `error`) | 1258:20167, 1258:19972 |
 | PIN 숫자판 | 흰 타일 342x248 r20. 키 101x46 r12, 가로·세로 간격 6 | 판 `gradients.tile` + `shadow.tile`. 키 흰 + `shadow.key` | 숫자 `pin` `inkStrong`. 아래줄 「재배열」·0·「지우기」 `buttonText` `muted`, 안내 `caption` `muted` | 1258:20948, 1258:20950 |
 | PIN 점 | 18x18 r9, 가운데 기준 간격 30 | 빈 칸 `dotEmpty` + `shadow.dotInset`, 채운 칸 `action` + inset 0 2 0 흰 30% | — | 1258:20931 |
@@ -278,8 +302,8 @@
 | 하단 탭 v2 | 흰 판 358x64 (화면 x 16, 바닥 8 여유). 칸 4개 86x54 r16 | `shadow.tabbar`. 선택 = 알약 54x28 `gradients.tabActive` + 두께 rgba(182,190,158,.8) 0 2 | 아이콘 선 `tabIcon` 1.74, 약 18~20(선택은 `action`). 라벨 Noto Bold 12.6 `tabLabel` | 1397:629, 1397:646 |
 | 프로필 알약 | 118x46 r23, 사진 36 r18, 사진-이름 8. 작은 판(7d) 102x40 r20, 사진 30 | 흰 75% + 테두리 `line` 1.33 + 두께 #E2E4D4 0 2. 사진 바닥 `soft` + 안쪽 흰 80% 0 2, 안쪽 rgba(78,87,56,.12) 0 -2 | 이름 `buttonWhite` `ink` | 1397:572, 1258:19240 |
 | 받을/갚을 돈 타일 (홈) | 161x87 r20, 판 358x129 r28 안에 사이 8 | 받을 `gradients.lend` + `shadow.lendTile`, 갚을 `gradients.repay` + `shadow.repayTile` | 아이콘 26, 라벨 `label`(`lend`/`repay`), 「약속 2건」 Medium 11 `muted`, 금액 `amountTile` + `amountTileUnit` `ink` | 1397:534, 1397:545 |
-| 흰 타일 카드 | 342 폭 r20 | `gradients.tile`, `shadow.tile` | — | 1258:27008 |
-| 단계 카드(판) | 366 폭 r28, 안쪽 12. 머리 = 배지 24 원 + 제목 + 「1 / 5」 | `gradients.plate`, `shadow.plate`. 배지 끝남 `action`(흰 체크 14) / 아직 `khaki` | 제목 `section` `inkStrong`, 「1 / 5」 `meta` `stepMeta` | 1258:20161 |
+| 흰 타일 카드 (`Card`) | 342 폭 r20, 테두리 없음, 안 나눔 1px `lineSoft` | `gradients.tile`, `shadow.tile` | — | F4a, 1258:27008 |
+| 옛 판 머리줄 (`StepCard header`) | 배지 24 원 + 제목 + 「1 / 5」. 12.15 결은 쓰지 않음(F2a~F2d 12.10 틀에만 남음) | 배지 끝남 `action`(흰 체크) / 아직 `khaki` | 제목 `section` `inkStrong`, 「1 / 5」 `meta` `stepMeta` | 1258:20161 |
 
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
