@@ -152,7 +152,7 @@ type ChangeRequest = {
 - 함수 안은 `EXPO_PUBLIC_USE_MOCK=1`이면 `src/api/mock/`, 아니면 실제 호출이다. 실제 호출은 `request<T>(명세 Path)`이고 앞의 `/api/v1`은 `client.ts`가 붙인다. 응답이 명세 모양 그대로라 지금 있는 함수는 변환 없이 연다(`getContract`만 앱 역할 `me`를 붙인다).
 - 목업 지연은 300ms로 통일한다(로딩 화면 확인용).
 - 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 명세에 null 규칙이 없는 칸, 연결 화면의 내 확인 시각.
-- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`), 주계좌 없음(`noMainAccount`, F2a 알림창 a0). 도우미 꺼짐, 잔액 부족, 카카오 미연동, 주계좌 없음은 지금 목업에서 읽는 곳이 없다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
+- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`), 주계좌 없음(`noMainAccount`, F2a 알림창 a0). 만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동, 주계좌 없음은 지금 목업에서 읽는 곳이 없다(만료됨은 변경 PR 에서 연결). 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
 - 기본 목업 데이터: 이하린(빌린 사람) ↔ 박도윤(빌려준 사람), 30만원 3회(1/31, 2/28, 3/31 각 10만원). 1회차 완납. 2회차를 2-1회차(7만원 2/5), 2-2회차(3만원 2/26)로 나눴다(변경 1번 씀, 남은 2번). 2-1회차 완납. 오늘 = 2/19. 차용증 번호 L-20261119-0042 → 새 차용증 L-20261119-0042-2, 영수증 R-20270131-0001, R-20270205-0002(시안 v2 값).
 - 7번 화면 회차 번호: 피그마 7a~7p에는 「2회차」, 「2-2회차」로 적혀 있지만 앱은 `2-1`, `2-2` 규칙으로 만든다. 기본 목업은 이미 나눈 뒤라서, 7a~7p 시작 상태(나누기 전, 남은 변경 3번)용 목업을 따로 만든다.
 
@@ -291,6 +291,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다. 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
 5. 첫 조회, 0건, 처리 중, 접근 거부, 재시도 가능한 실패, 결과 확인 중을 구분한다. 버튼을 잠그는 것만으로 서버 쪽 중복 방지를 확인한 것으로 보지 않는다.
 6. 실연동 PR에는 가상 계정 두 개의 사전 조건, 재현 순서, 양쪽 최종 상태, 명령 결과를 남긴다. 목업에서만 확인했으면 남은 실제 API 검증을 적는다.
+7. 실제 호출 전 `X-Device-Id` 헤더가 필요하다. 명세 「개요·공통 규칙」 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 ID는 세션 담당 `src/lib/session.ts`(탁유진)가 만들고 `client.ts`가 붙인다(지금은 `client.ts`의 TODO).
 
 ## 화면 규칙
 
@@ -314,7 +315,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - 네이티브 SDK(`@react-native-kakao/core`, `@react-native-kakao/user`)를 쓴다. Expo Go와 웹에서는 돌지 않는다. 개발 빌드(`expo-dev-client`)에서 확인한다. `npx expo run:android`(로컬)와 EAS 둘 다 된다. `eas.json`은 카카오 설정 때 만든다.
 - 키는 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`로만 넣는다. 클라이언트 시크릿과 어드민 키는 앱에 넣지 않는다.
 - `src/lib/kakao.ts`에는 SDK 호출 하나(`getKakaoAccessToken()`)만 두고, 로그인과 연동이 같이 쓴다. 웹·목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려주게 한다(auth 목업을 만들 때 연결).
-- `kakaoNotLinked`, `insufficientBalance`, `helperOff`, `noMainAccount` 스위치는 정의만 있고 읽는 목업이 아직 없다(각 화면·API 작업 때 연결).
+- `expired`, `kakaoNotLinked`, `insufficientBalance`, `helperOff`, `noMainAccount` 스위치는 정의만 있고 읽는 목업이 아직 없다(각 화면·API 작업 때 연결, `expired`는 변경 PR).
 - 로그인·연동 API에는 카카오 액세스 토큰만 보낸다(요청 값은 백엔드와 맞추는 중). 리프레시 토큰과 프로필은 보내지 않는다. 토큰은 로그와 오류 리포트에 남기지 않는다.
 - Android 패키지명과 서명 키의 키 해시, iOS 번들 ID를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
 - 백엔드와 맞출 것: 환경별 API 주소. API-USR-14(로그인)·15(연동) 요청 값. v0.6.15는 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 명세에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).
