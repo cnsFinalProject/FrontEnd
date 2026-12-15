@@ -37,7 +37,7 @@ body:
     attributes:
       label: API (있으면)
       description: 기준 API 문서의 API ID. 명세에 없으면 src/api/MISSING.md에 적은 항목
-      placeholder: "API-CONTRACT-14, API-CONTRACT-16 / MISSING: 변경 요청 남은 횟수"
+      placeholder: "API-CTR-29, API-CTR-30 / MISSING: 앱이 null 로 가정한 칸"
   - type: input
     id: due
     attributes:

@@ -87,83 +87,102 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 
 ## 도메인 타입
 
-`src/types/`가 기준이다. 바꾸면 PR 제목에 `[types]`를 붙인다.
+`src/types/`가 기준이다. 바꾸면 PR 제목에 `[types]`를 붙인다. 서버가 주는 모양은 API 명세 초안 v0.6.15 「공통 데이터 정의」, 「코드 정의」의 이름과 값(대문자 코드)을 그대로 쓴다. 아래는 화면에서 자주 쓰는 칸만 줄인 것이고 전체와 주석은 `src/types/index.ts`에 있다.
 
 ```ts
-type Role = 'lender' | 'borrower';
+type Role = 'lender' | 'borrower';          // 앱 역할. RoleRoute, roleText 의 열쇠
+type PartyRole = 'LENDER' | 'BORROWER';     // 서버 역할(myRole, requesterRole, turnRole). toRole() 로 바꾼다
 
-type Installment = {
-  no: string;            // '1', '2-1', '2-2', '3' (나눈 회차는 하이픈)
-  amount: number;        // 원
-  dueDate: string;       // 'YYYY-MM-DD'
-  status: 'paid' | 'due' | 'overdue' | 'upcoming';
-  paidAt?: string;
-  receiptNo?: string;    // 다 갚은 회차만 있음
+type Installment = {                        // API-TR-03 회차 한 줄
+  installmentId: number;
+  label: string;                            // '1', '2', '2-1', '2-2' (나눈 회차는 하이픈)
+  dueDate: string;                          // 'YYYY-MM-DD'
+  amount: number;                           // 원
+  status: 'SCHEDULED' | 'PAID' | 'OVERDUE' | 'SUPERSEDED';
+  overdueDays: number;
+  paidAt?: string | null;
+  payable: boolean;                         // 지금 갚을 수 있으면 true. 갚기 버튼은 이 값으로 켠다
+  receiptDocumentId?: number | null;        // 영수증이 있으면
 };
 
-type Contract = {
-  id: string;
-  docNo: string;         // 'L-20261119-0042-2' (새 차용증이면 끝 번호 증가)
-  replacedDocNos: string[];  // 대체된 이전 차용증
-  status: 'connecting' | 'negotiating' | 'signing' | 'funding' | 'repaying' | 'overdue' | 'done' | 'canceled';
-  principal: number;
-  me: Role;
-  peer: { name: string };    // 상대 계좌는 보여 주지 않는다
-  installments: Installment[];
-  change: {
-    used: number; limit: 3; pending?: ChangeRequest;
-    split?: { used: number; limit: number | null };     // 회차 나누기 한도(F-CTR-27), 숫자 미정
-    withdraw?: { used: number; limit: number | null };  // 요청 거두기. 거둔 요청 셈 팀 확인 필요
-  };
+type ContractDetail = {                     // API-CTR-02. 회차는 없고 API-TR-03 에서 따로 받는다
+  contractId: number;
+  contractNo: string | null;                // 'L-20261119-0042-2' (새 차용증이면 끝 번호 증가). 합의 전이면 null
+  method: 'QR' | 'INVITE';
+  status: ContractStatus;                   // 아래 「상태는 서버가 확정한다」 표
+  endReason: EndReason | null;
+  myRole: PartyRole;
+  myAction: MyAction;                       // 지금 할 일. 화면은 이 값으로 고른다
+  version: number;
+  peer: Peer | null;                        // 상대 계좌는 오지 않는다
+  pendingCancel: CancelRequest | null;
+  pendingChange: ChangeRequest | null;      // 열린 변경 요청
+  changeLimits?: ChangeLimits | null;       // 남은 변경 횟수(상환 중일 때). 앱은 계산하지 않는다
+  // 협상, 서명, 송금 칸(turnRole, latestOffer, document, concludedAt 등)은 src/types 참고
+};
+
+type Contract = ContractDetail & { me: Role };  // getContract() 가 돌려주는 모양
+
+type ChangeLimits = {
+  changesUsed: number; changesMax: number;          // 수락된 변경 / 3
+  requestsInCurrent: number; requestsMax: number;   // 지금 변경 안 요청(거둔 것 포함) / 3
+  splitsUsed: number; splitsMax: number;            // 수락된 회차 나누기 / 3
 };
 
 type ChangeRequest = {
-  id: string;
-  kind: 'split' | 'postpone';
-  from: Role;
-  before: Installment[];
-  after: Installment[];
-  reason?: string;       // 100자까지
-  expiresAt: string;     // 보낸 뒤 24시간
-  status: 'pending' | 'accepted' | 'signing' | 'done' | 'rejected' | 'expired' | 'withdrawn';
+  changeId: number; changeGroupId: number; requestNo: number;  // requestNo 는 변경 하나 안에서 1~3
+  type: 'SPLIT' | 'POSTPONE';
+  requesterRole: PartyRole;
+  before: ScheduleItem[];                   // {label, dueDate, amount}. 요청 때 안 끝난 회차 전부
+  after: ScheduleItem[];
+  message?: string;
+  status: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'REJECTED' | 'WITHDRAWN' | 'EXPIRED';
+  expiresAt: string;                        // 답 기한(보낸 뒤 24시간)
+  rejectReasonCode?: 'MORE_INSTALLMENTS' | 'DATE' | 'AMOUNT' | 'OTHER' | null;
 };
 ```
 
+- 목록(API-CTR-01)은 `ContractCard`(`peerName`, `amount`, `installmentCount`, `myAction`, `changePending` 등)의 `items`와 `nextCursor`, `totalCount`다.
+- 오류는 언제나 `ApiError` `{code, message, status, fieldErrors?, details?, traceId?}`로 던진다. v0.5의 `nextAction`은 없어졌다.
+- 명세에 null 규칙이 없어 앱이 `null`로 가정한 칸은 `src/api/MISSING.md` 「백엔드와 맞출 것」에 있다.
+
 ## 목업
 
-- 화면은 `src/api/*.ts` 함수만 부른다. 예: `getContract(id)`(있음), `sendChangeRequest(id, req)`(`change.ts`, 구현 예정, 아직 없음), `repay(id, { installmentNo, approvalToken })`(`repay.ts`, 구현 예정, 아직 없음). 대여 송금(API-PAYMENT-04)·갚기(API-PAYMENT-05) 본문은 v0.5 기준 `pinApprovalToken`(05는 `amount`도)이고 앱 매퍼에서 바꾼다.
-- 함수 안은 `EXPO_PUBLIC_USE_MOCK=1`이면 `src/api/mock/`, 아니면 실제 호출이다. 실제 호출부는 응답 변환 함수를 만들 때 채우고, 그 전에는 `NOT_IMPLEMENTED` 오류로 막는다.
+- 화면은 `src/api/*.ts` 함수만 부른다. 예: `getContract(contractId)`, `listContracts(scope)`, `getInstallments(contractId)`(있음), `sendChangeRequest(id, req)`(`change.ts`, 구현 예정, 아직 없음), `repay(installmentId, { approvalToken, amount })`(`repay.ts`, 구현 예정, 아직 없음). 대여 송금(API-CTR-23)·갚기(API-TR-04) 본문은 v0.6.15 기준 `approvalToken`(API-TR-04는 `amount`도)이고 `Idempotency-Key` 헤더를 보낸다.
+- 함수 안은 `EXPO_PUBLIC_USE_MOCK=1`이면 `src/api/mock/`, 아니면 실제 호출이다. 실제 호출은 `request<T>(명세 Path)`이고 앞의 `/api/v1`은 `client.ts`가 붙인다. 응답이 명세 모양 그대로라 지금 있는 함수는 변환 없이 연다(`getContract`만 앱 역할 `me`를 붙인다).
 - 목업 지연은 300ms로 통일한다(로딩 화면 확인용).
-- 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 변경 요청 남은 횟수, 새 차용증 대체, 도우미 상태.
-- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 연체, 거절됨, 만료됨, 도우미 꺼짐, 변경 3번 다 씀, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`), 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 주계좌 없음(`noMainAccount`, F2a 알림창 a0. 지금 목업에서 읽는 곳은 없다). 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
+- 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 명세에 null 규칙이 없는 칸, 연결 화면의 내 확인 시각.
+- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`), 주계좌 없음(`noMainAccount`, F2a 알림창 a0). 만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동, 주계좌 없음은 지금 목업에서 읽는 곳이 없다(만료됨은 변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
 - 기본 목업 데이터: 이하린(빌린 사람) ↔ 박도윤(빌려준 사람), 30만원 3회(1/31, 2/28, 3/31 각 10만원). 1회차 완납. 2회차를 2-1회차(7만원 2/5), 2-2회차(3만원 2/26)로 나눴다(변경 1번 씀, 남은 2번). 2-1회차 완납. 오늘 = 2/19. 차용증 번호 L-20261119-0042 → 새 차용증 L-20261119-0042-2, 영수증 R-20270131-0001, R-20270205-0002(시안 v2 값).
 - 7번 화면 회차 번호: 피그마 7a~7p에는 「2회차」, 「2-2회차」로 적혀 있지만 앱은 `2-1`, `2-2` 규칙으로 만든다. 기본 목업은 이미 나눈 뒤라서, 7a~7p 시작 상태(나누기 전, 남은 변경 3번)용 목업을 따로 만든다.
 
 ## API 층과 기준 문서
 
-- **현재 기준 API 문서는 [API 명세서 v0.5 시트](https://docs.google.com/spreadsheets/d/1PXlOaxmVe7pISnPr6hHHe0gc74AbD7DFpw2nIo9Uw-I)(2026-11-30)다.** 백엔드가 갱신하기를 기다리는 중이다. 함수 이름과 응답 모양은 v0.5를 따른다.
-- v0.5의 `payment` 서비스(API-PAYMENT-*)는 지금의 `trade`와 같은 서비스다.
-- v0.5에는 12-07에 뺀 기능의 API가 남아 있다. 1원 인증(API-USER-16, 17), 직접 체크(API-PAYMENT-07~09), 상환 요청(API-PAYMENT-10)은 부르지 않는다. 회차 상태 `PARTIAL`(일부 납부)도 쓰지 않는다.
-- v0.5에 없는 것은 `src/api/MISSING.md`에 적는다. 확인 날짜와 기준 문서를 PR에 남긴다.
+- **현재 기준 API 문서는 [API 명세서 초안 v0.6.15 시트](https://docs.google.com/spreadsheets/d/1nfnk0jAO105-nyPKWJTR9U83tyCmRBeI0baBh3F-f0k)(2026-12-14)다.** 함수 이름과 응답 모양은 v0.6.15 「API 목록」, 「API 상세」, 「공통 데이터 정의」, 「코드 정의」를 따른다. 예전 [v0.5 시트](https://docs.google.com/spreadsheets/d/1PXlOaxmVe7pISnPr6hHHe0gc74AbD7DFpw2nIo9Uw-I)(2026-11-30)는 쓰지 않는다.
+- API ID는 서비스별이다: `API-USR-*`(user), `API-CTR-*`(contract, 연결부터 변경까지), `API-TR-*`(trade, 송금·갚기·회차), `API-DOC-*`(문서). v0.5의 `API-CONTRACT-*`, `API-PAYMENT-*`, `API-USER-*` 번호는 쓰지 않는다.
+- 모든 경로는 gateway의 `/api/v1` 아래다. 함수에는 명세의 Path(예: `/me/contracts`)만 넘긴다.
+- 12-07에 뺀 기능(1원 인증, 직접 체크, 상환 요청, 일부 납부)은 v0.6.15에 없다. 부르지 않는다.
+- v0.6.15에 없는 것은 `src/api/MISSING.md`에 적는다. 확인 날짜와 기준 문서를 PR에 남긴다.
 
 ## 상태는 서버가 확정한다
 
-약속 상태, 회차, 남은 돈, 문서 버전, 남은 변경 횟수, 송금 결과는 서버 응답으로만 바꾼다. 화면은 계산하지 않고 받은 값을 보여 준다. 서버 값과 앱 타입의 변환은 `src/api/` 한 곳에서 한다.
+약속 상태, 회차, 남은 돈, 문서 버전, 남은 변경 횟수, 송금 결과는 서버 응답으로만 바꾼다. 화면은 계산하지 않고 받은 값을 보여 준다. 앱 타입은 서버 값(대문자 코드)을 그대로 쓰고, 앱 역할 `me`만 `src/api/` 한 곳에서 붙인다.
 
-| 서버 값 (v0.5) | 앱 `Contract.status` | 화면 표시 |
+| 서버 `status` (v0.6.15 코드 정의) | 화면 표시 | 뜻 |
 | --- | --- | --- |
-| `CONNECTING` | `connecting` | 연결 대기 |
-| `NEGOTIATING` | `negotiating` | 협상 중 |
-| `AWAITING_SIGNATURE` | `signing` | 서명 대기 |
-| `AWAITING_FUNDING`, `DISBURSING` | `funding` | 송금 대기 / 송금 처리 중 |
-| `REPAYING` (+ `openChangeRequest`) | `repaying` | 상환 중 / 변경 요청 중 |
-| `OVERDUE` | `overdue` | 연체 |
-| `PAID_OFF` | `done` | 완납 |
-| `CANCELLED` | `canceled` | 취소됨 |
-| `ENDED` | 미정 | 협상 종료(계약 파기 포함). 앱 타입에 아직 없다 |
+| `WAITING_PEER` | 연결 대기 | QR을 열었거나 초대를 보냄. 3분 지나면 끝 |
+| `PEER_JOINED`, `PEER_CONFIRMED` | 상대 확인 중 | 상대가 QR을 찍음 / 찍은 사람이 맞아요, 띄운 사람 확인을 기다림 |
+| `NEGOTIATING` | 협상 중 | 연결됨. 첫 제안은 빌리는 사람 |
+| `SIGNING` | 서명 대기 | 합의해 원문이 생김 |
+| `CONCLUDED` | 송금 대기 | 두 사람 서명. 24시간 안에 송금이 없으면 `CANCELLED`(`UNSENT_24H`) |
+| `DISBURSING` | 보내는 중 | 송금 시작. 이때는 취소할 수 없음 |
+| `REPAYING` | 상환 중 | 연체는 회차 상태(`OVERDUE`)라 계약은 그대로 `REPAYING`. 열린 변경 요청은 `pendingChange` |
+| `COMPLETED` | 완납 | |
+| `CANCELLED` | 취소됨 | 서명 뒤 송금 전에 취소. 연결 단계에서 끊긴 것도 이 값이고 `endReason`(`CONNECT_*`, `INVITE_*`)으로 나눔 |
+| `ENDED` | 협상 종료 | 서명 전에 끝남(계약 파기 `COUNTER_LIMIT` 포함). 원문과 기록은 30일 뒤 삭제 |
 
-- 서명 완료 상태의 DB 이름(`CONCLUDED` / `SIGNED`)은 미정(팀 결정 대기)이다. 「대체됨」 `SUPERSEDED`는 v0.5 상태값(회차 상태, 버전 상태)에는 있고, 앱 타입에는 아직 없다.
-- 지금 할 일은 서버의 `nextAction`(예: `PROPOSE_TERMS`, `SIGN`, `SEND_MONEY`, `REPAY`, `RESPOND_CHANGE`, `SIGN_CHANGE`)으로 정한다.
+- 「대체됨」은 회차 상태 `SUPERSEDED`와 문서 버전 상태로 온다. 회차 조회(API-TR-03)는 기본으로 대체된 회차를 빼고 준다.
+- 지금 할 일은 서버의 `myAction`(예: `CONFIRM_PEER`, `PROPOSE`, `SIGN`, `SEND_MONEY`, `REPAY`, `RESPOND_CHANGE`, `SIGN_CHANGE`, `NONE`)으로 정한다. 둘이 겹칠 때의 순서는 명세에 없어 `MISSING.md`에 적었다.
 
 ## 화면 경계 검증표
 
@@ -231,7 +250,7 @@ type ChangeRequest = {
 - F5d는 피그마 「AI 흐름 · 상환 일정 도우미 (12.08 확정안)」 프레임도 기준이지만 글자는 F5d 12구역을 따른다(프레임 안 「변경 합의서」 등은 옛 글자).
 - 피그마 주석에 남은 F8c 연결(F1f, F5f, F10f, F9b 최민재)은 F5a로 읽는다. 1208에 없는 번호는 [요구사항](requirements.md) 「기준 문서」에 있다.
 - 피그마 F6g 옛 알림창 「주계좌에 돈이 부족해요」의 「회차 나누기 요청」 버튼은 지운 것이다. 잔액 부족은 알림만 한다.
-- 약속 상세 F5c는 `contract.change.used`와 `pending`으로 `ChangeQuota`를 그린다. F5a s1에는 이 줄이 없다.
+- 약속 상세 F5c는 `contract.changeLimits`와 `pendingChange`로 `ChangeQuota`를 그린다. F5a s1에는 이 줄이 없다.
 
 ### 홈(F1e·F1f) 기준
 
@@ -251,7 +270,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 | #12 | 확정 거절의 HTTP 상태 | 200 + 실패 결과 / 422 중 하나. 화면은 두 경우 모두 실패 이유와 다음 할 일을 보여 준다 | 미정(팀 결정 대기) |
 | #12 | 실패 이유 목록(`fail_reason`) | 잔액 부족, 하루 한도, 은행 점검, 같은 계좌 등. 문구는 목업에 두고 `MISSING.md`에 적는다 | 미정(팀 결정 대기) |
 | #14 | 원금 1,000만 원 넘는 차용증 | 하루 출금 한도 때문에 송금이 늘 실패한다. 체결 때 1,000만 원으로 막는다(F3a 원금 입력) | 기본값(contract) |
-| #16 | 갚기 PIN 확인 방법 | 요청에 승인 토큰 칸을 둔다(PIN 확인 API-USER-21로 받음, v0.5 본문 이름 `pinApprovalToken`). 개발 서버는 검사를 통과시킨다. 서버 순서는 「같은 키 확인 → PIN → 계좌 조회」 | 미정(팀 결정 대기) |
+| #16 | 갚기 PIN 확인 방법 | 요청에 승인 토큰 칸을 둔다(PIN 확인 API-USR-09로 받음, v0.6.15 본문 이름 `approvalToken`). 개발 서버는 검사를 통과시킨다. 서버 순서는 「같은 키 확인 → PIN → 계좌 조회」 | 미정(팀 결정 대기) |
 | #4 | 요청번호(멱등 키) | 버튼을 누를 때 앱이 UUID v4를 만든다. 같은 요청의 재시도는 같은 키를 쓴다. 같은 키에 다른 금액·회차면 422 `IDEMPOTENCY_KEY_REUSED` | 제안(팀 확정 전) |
 | #20 | 화면 거래번호 | `T-yyyyMMdd-NNNN`. `transfer_id`로 앱 매퍼에서 만든다 | 미정(팀 결정 대기) |
 | #20-1 | 거래 내역 · 회차 장부 응답 | 20건씩. 표시 이름 완료 · 확인 중 · 실패 · 돌려받음. 대체된 회차는 이력 보기에서만 | 미정(팀 결정 대기) |
@@ -259,8 +278,8 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 | #19 | 영수증 칸 | 계좌 없음은 확정(F-CTR-26, 용어집 46). S18 시안의 가린 계좌번호만 지우면 된다. 피그마 영수증 칸: 영수증 번호 `R-yyyyMMdd-NNNN`, 원금 · 이자 · 지연손해금, 차용증 번호(나눈 회차는 새 차용증 번호). 이자·지연손해금 칸은 보이지만 잠김(흐린 색, 값 계산·입력 없음). 1차 영수증은 갚은 원금과 남은 돈만 계산(F-CTR-26). 12.09 프론트 합의(진성민·탁유진). 시트 미정 사항 F-CTR-26 가안(뺀다)과 다르니 시트 갱신 필요 | 정함(칸 잠김은 12.09 프론트 합의, 시트 갱신 전) |
 | - | 확인 중 화면 | 시안에 없다. 공통 로딩 뒤 「확인 중」 안내와 상태 조회. 출처는 기능명세 미정 사항 F-TR-23 | 미정(팀 결정 대기) |
 
-- 송금 상태 조회 API-PAYMENT-06은 `src/api/fund.ts`(진성민, 아직 없음)에 두고 갚기(`repay.ts`) 쪽이 가져다 쓴다(제안).
-- 결과를 모르면 같은 요청을 다시 보내지 않는다. 송금 상태(API-PAYMENT-06)를 조회해 정리한다.
+- 송금 상태 조회 API-TR-05는 `src/api/fund.ts`(진성민, 아직 없음)에 두고 갚기(`repay.ts`) 쪽이 가져다 쓴다(제안).
+- 결과를 모르면 같은 요청을 다시 보내지 않는다. 송금 상태(API-TR-05)를 조회해 정리한다.
 - 확인 중인 갚기는 회차를 갚음으로 바꾸지 않는다. 상대에게도 알리지 않는다.
 - 반환이 끝날 때까지 약속은 「송금 대기(처리 중)」이고, 이 동안 다시 보내기와 취소를 열지 않는다.
 
@@ -272,6 +291,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다. 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
 5. 첫 조회, 0건, 처리 중, 접근 거부, 재시도 가능한 실패, 결과 확인 중을 구분한다. 버튼을 잠그는 것만으로 서버 쪽 중복 방지를 확인한 것으로 보지 않는다.
 6. 실연동 PR에는 가상 계정 두 개의 사전 조건, 재현 순서, 양쪽 최종 상태, 명령 결과를 남긴다. 목업에서만 확인했으면 남은 실제 API 검증을 적는다.
+7. 실제 호출 전 `X-Device-Id` 헤더가 필요하다. 명세 「개요·공통 규칙」 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 ID는 세션 담당 `src/lib/session.ts`(탁유진)가 만들고 `client.ts`가 붙인다(지금은 `client.ts`의 TODO).
 
 ## 화면 규칙
 
@@ -287,18 +307,18 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 | 상황 | 흐름 |
 | --- | --- |
 | 가입 끝 | F1d(PIN, 가입 끝) 뒤, 홈 전에 「카카오톡 연동하시겠어요?」 알림창. 선택이다. 건너뛰어도 된다. 이 알림창은 피그마에 없어 새로 만든다(문구 `// TODO`) |
-| 내 정보 | F10c 카카오 연결. SDK `login()` → 카카오 액세스 토큰을 연동 API(API-USER-09)로 보냄 → F10a로 돌아옴 |
-| 로그인(연동됨) | F1a 「카카오로 로그인」 → SDK `login()` → 카카오 로그인 API(API-USER-08) → 바로바로 토큰 → 홈 |
-| 로그인(연동 안 됨) | API-USER-08 이 `KAKAO_NOT_LINKED`(404) → 알림창 a1 「아직 연결 안 됐어요」 → 회원가입(F1b) 또는 아이디로 로그인 뒤 F10c |
+| 내 정보 | F10c 카카오 연결. SDK `login()` → 카카오 액세스 토큰을 연동 API(API-USR-15)로 보냄 → F10a로 돌아옴 (요청 값 협의 중, 명세는 `authorizationCode`와 `redirectUri`, `src/api/MISSING.md`) |
+| 로그인(연동됨) | F1a 「카카오로 로그인」 → SDK `login()` → 카카오 로그인 API(API-USR-14) → 바로바로 토큰 → 홈 (요청 값 협의 중, 명세는 `authorizationCode`와 `redirectUri`, `src/api/MISSING.md`) |
+| 로그인(연동 안 됨) | API-USR-14 가 `KAKAO_NOT_LINKED`(404) → 알림창 a1 「아직 연결 안 됐어요」 → 회원가입(F1b) 또는 아이디로 로그인 뒤 F10c |
 | 연결 끊기 | 앱에 없다. 카카오 쪽 연결 관리에서 끊는다 |
 
 - 네이티브 SDK(`@react-native-kakao/core`, `@react-native-kakao/user`)를 쓴다. Expo Go와 웹에서는 돌지 않는다. 개발 빌드(`expo-dev-client`)에서 확인한다. `npx expo run:android`(로컬)와 EAS 둘 다 된다. `eas.json`은 카카오 설정 때 만든다.
 - 키는 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`로만 넣는다. 클라이언트 시크릿과 어드민 키는 앱에 넣지 않는다.
 - `src/lib/kakao.ts`에는 SDK 호출 하나(`getKakaoAccessToken()`)만 두고, 로그인과 연동이 같이 쓴다. 웹·목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려주게 한다(auth 목업을 만들 때 연결).
-- `kakaoNotLinked`, `insufficientBalance`, `helperOff`, `noMainAccount` 스위치는 정의만 있고 읽는 목업이 아직 없다(각 화면·API 작업 때 연결).
+- `expired`, `kakaoNotLinked`, `insufficientBalance`, `helperOff`, `noMainAccount` 스위치는 정의만 있고 읽는 목업이 아직 없다(각 화면·API 작업 때 연결, `expired`는 변경 PR). 패널 레이블 끝의 「(목업 없음)」은 연결하는 PR 에서 뗀다.
 - 로그인·연동 API에는 카카오 액세스 토큰만 보낸다(요청 값은 백엔드와 맞추는 중). 리프레시 토큰과 프로필은 보내지 않는다. 토큰은 로그와 오류 리포트에 남기지 않는다.
 - Android 패키지명과 서명 키의 키 해시, iOS 번들 ID를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
-- 백엔드와 맞출 것: 환경별 API 주소. API-USER-08(로그인)·09(연동) 요청 값. v0.5는 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 v0.5에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).
+- 백엔드와 맞출 것: 환경별 API 주소. API-USR-14(로그인)·15(연동) 요청 값. v0.6.15는 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 명세에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).
 - 완료 확인: Android/iOS 개발 빌드에서 카카오 로그인 뒤 앱으로 돌아온다. 카카오톡 설치·미설치 기기 모두 된다. 로그인 취소·토큰 만료·네트워크 오류에서 원래 화면으로 돌아온다. F10c로 연동한 뒤 그 카카오로 로그인된다.
 
 ## 팀 결정 대기라 자리만 둘 것

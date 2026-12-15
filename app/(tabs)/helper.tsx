@@ -16,7 +16,7 @@ export default function HelperScreen() {
     ? '목업 불러오는 중…'
     : contracts.error
       ? `목업 오류: ${contracts.error.message}`
-      : `목업 약속 ${contracts.data?.length ?? 0}건`;
+      : `목업 약속 ${contracts.data?.items.length ?? 0}건`;
 
   return (
     <ScreenPlaceholder title="F5d 상환 일정 도우미" owner="진성민">

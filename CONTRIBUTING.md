@@ -3,7 +3,7 @@
 ## 시작
 
 1. [작업 이슈](https://github.com/cnsFinalProject/FrontEnd/issues/new/choose)를 연다. 이슈 하나 = 화면 묶음 하나 = 담당 한 명이다. 제목은 `[WBS번호] F6a 앱으로 갚기`처럼 쓴다. 본문에 관련 **기능 ID**(예: F-TR-04)와 **화면 번호**(피그마 「1208 프론트」), 역할, 완료를 판정할 예시를 적는다. WBS 확정 전 번호 규칙은 팀 결정 대기다.
-2. API 연동이면 기준 API 문서(지금은 v0.5 시트)의 API ID와 응답 상태를 함께 적는다. 명세에 없으면 목업에서 검증할 범위와 `src/api/MISSING.md`에 적은 항목을 나눈다.
+2. API 연동이면 기준 API 문서(지금은 [API 명세서 초안 v0.6.15 시트](https://docs.google.com/spreadsheets/d/1nfnk0jAO105-nyPKWJTR9U83tyCmRBeI0baBh3F-f0k))의 API ID와 응답 상태를 함께 적는다. 명세에 없으면 목업에서 검증할 범위와 `src/api/MISSING.md`에 적은 항목을 나눈다.
 3. 로컬 변경 사항을 확인하고 최신 `develop`에서 분기한다. 아래 `2.3.1`은 명령 형식을 보여 주는 예시다.
 
 ```powershell
@@ -37,4 +37,4 @@ PR 대상은 `develop`, 제목은 작업 이슈 제목과 같게 쓴다. 본문�
 - 봇이 지적한 문제는 요구사항과 실제 코드로 재현해 고친다. 제안이 맞지 않으면 해당 계약이나 테스트를 근거로 답한다. 작성자 외 FE 한 명이 결과를 확인하고 승인한다. 배포나 워크플로 변경은 인프라 담당자와도 확인한다.
 - 문서만 바꾼 PR은 상대 링크, 기능 ID·화면 번호, 예시 명령과 설정 파일을 검증한다. 요구사항·범위가 바뀌면 결정 이슈의 결론과 관련 문서를 함께 갱신한다.
 
-[팀 공통 브랜치·커밋·리뷰 규칙](https://github.com/cnsFinalProject/Backend/blob/develop/docs/협업규칙.md)
+[팀 공통 브랜치·커밋·리뷰 규칙](https://github.com/cnsFinalProject/.github/blob/main/CONTRIBUTING.md)

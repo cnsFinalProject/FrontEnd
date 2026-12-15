@@ -1,14 +1,28 @@
-# API 명세 v0.5 에 없는 것
+# API 명세 v0.6.15 에 없는 것
 
-목업에 먼저 만든 응답 중 명세 v0.5 에 없는 것을 한 줄씩 적는다. 백엔드와 맞출 때 이 목록을 넘긴다.
+기준: API 명세 초안 v0.6.15(2026-12-14). 목업에 먼저 만든 응답 중 명세에 없는 것과, 화면에 필요한데 명세에 없는 값을 한 줄씩 적는다. 백엔드와 맞출 때 이 목록을 넘긴다.
 
-| 무엇 | 목업에서 쓰는 모양 | 쓰는 화면 | 넘길 사람 | 적은 사람 |
+## 목업과 앱이 명세와 다르게 쓰는 것
+
+| 무엇 | 목업이나 앱에서 쓰는 모양 | 쓰는 화면 | 넘길 사람 | 적은 사람 |
 | --- | --- | --- | --- | --- |
-| 변경 요청 남은 횟수 | `contract.change.used`, `contract.change.limit`(3) | F5c, F6a, 7번, F5d | 이우진·최다인 | 진성민 |
-| 새 차용증 대체 | `contract.docNo` 끝 번호 증가, `contract.replacedDocNos` | 7d, 7n, F4n | 이우진 | 진성민 |
-| 도우미 상태 | 도우미 켜짐/꺼짐(devState `helperOff`) | F5d | 현준혁 | 진성민 |
-| 카카오 로그인·연동 요청 값 | API-USER-08(로그인)·09(연동) 둘 다 v0.5 는 `authorizationCode`+`redirectUri` 를 받는데 앱 SDK 흐름은 카카오 액세스 토큰을 보냄 — 08·09 둘 다 백엔드와 맞출 것(담당 탁유진). `KAKAO_NOT_LINKED`(404)는 v0.5 에 있음. 토큰 만료·실패 구분은 아직 `KAKAO_AUTH_FAILED` 하나 | F1a, F10c | 손수연 | 진성민 |
-| 회차 나누기 한도(남은 나누기 횟수) | `contract.change.split`(`{ used, limit }`, limit 은 숫자 미정이라 null 가능). 두 사람 공용, 다 쓰면 날짜 미루기만(F-CTR-27) | F5a, F5c, 7a, 7o | 이우진·최다인 | 진성민 |
-| 요청 거두기 횟수 | `contract.change.withdraw`(`{ used, limit }`). 거둔 요청 셈 팀 확인 필요(피그마 = 변경 요청 1번 씀, 기능명세 12-09 = 거두기 3번 별도) | 7a, 7f, 7p, F5d | 이우진 | 진성민 |
-| 거래 내역 증명서 PDF | 완납 확인서와 함께 내려받는 PDF(F-TR-24). v0.5 에 내려받기 API 없음 | F9c | 최다인·이우진 | 진성민 |
-| 「주계좌 없음」 상태 | 주계좌를 등록하지 않은 사람의 응답 모양(devState `noMainAccount`, 후보) | F2a a0 | 손수연 | 진성민 |
+| 카카오 로그인, 연동 요청 값 | API-USR-14(로그인), 15(연동) 둘 다 `authorizationCode`+`redirectUri` 를 받는데 앱 SDK 흐름은 카카오 액세스 토큰을 보냄. 14, 15 둘 다 백엔드와 맞출 것(담당 탁유진). 토큰 만료와 실패 구분은 아직 `KAKAO_AUTH_FAILED` 하나 | F1a, F10c | 손수연 | 진성민 |
+
+## 백엔드와 맞출 것 (명세에 규칙이 없어 앱이 가정한 것)
+
+| 무엇 | 앱이 가정한 것 | 지금 명세 | 쓰는 화면 | 넘길 사람 | 적은 사람 |
+| --- | --- | --- | --- | --- | --- |
+| 빈 값(null) 규칙 | 아래 칸은 값이 없을 때 `null` 이 온다고 보고 타입에 `\| null` 을 붙였다. `ContractDetail` 의 `contractNo`, `endReason`, `peer`, `turnRole`, `turnExpiresAt`, `latestOffer`, `counterRemaining`, `checks`, `document`, `concludedAt`, `disburseDueAt`, `joinedAt`, `offersPurgeAt`, `changeLimits` / `ContractCard.amount`(제안 전) / `Offer.respondedAt` / `CancelRequest.answeredAt` / `ChangeRequest` 의 `rejectReasonCode`, `rejectMessage`, `answeredAt`, `appliedAt` / `Installment` 의 `paidAt`, `receiptDocumentId` / `TransferStatus` 의 `installmentId`, `failureCode`, `failureMessage`, `withdrawnAt`, `depositedAt` / `InstallmentList.pendingRepayment` | 공통 데이터 정의에 null 이 적힌 칸은 `Me.primaryAccount`, `Peer.birthDate`, `ContractCard` 의 `contractNo`, `endReason`, `peerName`, `paidTotal`, `installmentCount`, `closedAt`, `ContractDetail` 의 `endedAt`, `endedByRole`, `closedAt`, `pendingCancel`, `pendingChange`, `ChangeRequest.batchId`, 목록의 `nextCursor` 뿐. 나머지는 「협상 중일 때」, 「상환 중일 때」, 「FAILED 일 때」처럼 언제 있는지만 적혀 있고, 없을 때 null 인지 칸을 빼는지 없음 | 전부 | 이우진, 최다인 | 진성민 |
+| 지금 할 일(myAction)이 겹칠 때 | 목업은 변경 답하기(`RESPOND_CHANGE`) > 갚기(`REPAY`) > 변경 기다림(`WAIT_CHANGE`) > 상환 기다림(`WAIT_REPAYMENT`) 순으로 하나를 준다 | 코드 정의는 값마다 뜻만 있고, 연체 회차를 갚아야 하는데 변경 요청에도 답해야 하는 것처럼 둘이 겹칠 때 무엇을 주는지 없음 | F1f, F5a, F5c | 이우진 | 진성민 |
+| 초대 대상 조회의 아이디가 주소에 들어감 | 연결 API(4.1.10)에서 명세대로 `GET /join/invitee?loginId=` 로 부를 예정 | 공통 규칙 「개인정보」는 「이름, 휴대폰, 계좌번호를 URL에 넣지 않는다」이고, 「개인정보 열」은 아이디도 개인정보로 센다. API-CTR-11 은 아이디(개인정보 열 Y)를 query 로 받아 gateway 접근 기록 등에 남을 수 있음. POST 본문으로 옮길지, 아이디는 URL 에 넣어도 되는지 | F2b s1 | 이우진 | 진성민 |
+
+## 화면에 필요한데 명세에 없는 값 (목업에도 아직 넣지 않음)
+
+화면 PR 에서 쓸 때 목업에 더하고 위 표로 옮긴다.
+
+| 무엇 | 화면에 보이는 것 | 지금 명세 | 쓰는 화면 | 넘길 사람 | 적은 사람 |
+| --- | --- | --- | --- | --- | --- |
+| 내가 상대를 확인한 시각 | 「내 확인 18:40:08」 | API-CTR-07 응답 `confirmedAt` 에만 있고 API-CTR-02 상세에는 없음. 화면을 다시 열면 알 수 없음(API-CTR-03 진행 기록은 화면 없음, 2순위) | F2d s3 | 이우진 | 진성민 |
+| 연결된 시각 | 「연결됐어요 18:40」 | `ContractDetail.joinedAt` 은 「QR 찍음, 초대 수락」 시각. 대면은 찍은 시각과 두 사람 확인이 끝난 시각이 다름. 어느 값을 보여 줄지 | F2a s5, F2b s3, F2c s3, F2d s4 | 이우진 | 진성민 |
+| 연결 만료 알림 | 3분이 지나 끝난 QR, 초대 | 실시간 알림 RT-01~05 에 만료 신호가 없음. 앱이 `expiresAt` 으로 시간을 재고 API-CTR-02 를 다시 부르는 것으로 둠 | F2a a1, F2b a4 | 이우진, 손수연 | 진성민 |
+| 로그인 전 초대 안내와 푸시로 열기 | 「박도*님이 보냈어요」, 푸시를 누르면 초대 확인(F2c s2) | 로그인 전에는 API 를 부르지 않고 푸시 문구만 보임(API-CTR-12). 푸시를 눌러 열 때 받는 `Notification.link` 의 `screen` 은 `TRANSFER_RESULT`, `CONTRACT_DETAIL` 만 있어 초대 열기 화면 값이 없음. `Notification.contractId` 는 원문이 「계약과 관련된 알림의 식별자. 비계약 알림의 null·생략 규칙은 확인 필요.」 | F2c s1, s2 | 손수연 | 진성민 |

@@ -102,20 +102,19 @@ docs/design-tokens.md         탁유진  디자인 토큰 값과 피그마 1208 
 
 | 값 | 동작 |
 | --- | --- |
-| `EXPO_PUBLIC_USE_MOCK=1` (기본) | `mockCall` 로 300ms 뒤 `src/api/mock/fixtures/` 데이터를 돌려준다. DEV 스위치(연체, 거절됨, 네트워크 오류 등)를 반영한다 |
-| `EXPO_PUBLIC_USE_MOCK=0` (또는 값 없음) | `request()` 로 `EXPO_PUBLIC_API_BASE_URL` 을 호출한다. 실패는 언제나 `{code, message, status}`(서버가 주면 `nextAction`, `fieldErrors`, `details`, `traceId` 도)로 던진다. 응답 변환 함수가 없는 API는 `NOT_IMPLEMENTED` 로 막혀 있다 |
+| `EXPO_PUBLIC_USE_MOCK=1` (기본) | `mockCall` 로 300ms 뒤 `src/api/mock/fixtures/` 데이터를 돌려준다. DEV 스위치(연체, 변경 요청 답 기다림, 네트워크 오류 등)를 반영한다 |
+| `EXPO_PUBLIC_USE_MOCK=0` (또는 값 없음) | `request()` 로 `EXPO_PUBLIC_API_BASE_URL` + `/api/v1` + 명세 Path 를 호출한다. 실패는 언제나 `{code, message, status}`(서버가 주면 `fieldErrors`, `details`, `traceId` 도)로 던진다 |
 
 `.env` 를 바꾼 뒤에는 개발 서버를 다시 켠다. 기본 목업은 시안 v2 이야기(이하린 ↔ 박도윤, 30만원 3회, 오늘 2027-02-19)다.
 
 새 API 파일을 더하는 순서는 `src/api/contract.ts` 를 본뜬다.
 
 1. `src/api/mock/fixtures/<도메인>.ts` 에 목업 데이터, `src/api/<도메인>.ts` 에 함수: `if (USE_MOCK) return mockCall((flags) => …)`
-2. 응답 변환 함수가 생기기 전까지 실제 분기는 `NOT_IMPLEMENTED` 오류로 막는다(`contract.ts` 의 `notImplemented`)
-3. 서버 응답 → 앱 타입 변환 함수(`toContract` 등)를 만든 뒤 실제 분기를 `request<T>(경로)` 와 변환 함수로 연결한다
-4. 같은 파일에 Query 훅(`useXxx`)과 query key
-5. 명세 v0.5 에 없는 응답이면 [src/api/MISSING.md](src/api/MISSING.md) 에 한 줄
+2. 실제 분기는 `request<T>(명세 Path, { method, body, query })`. 응답 타입은 `src/types` 의 명세 이름(`ContractDetail` 등)을 그대로 쓰고, 앱 값이 더 필요할 때만 변환 함수(`contract.ts` 의 `toContract` 는 앱 역할 `me` 를 붙임)를 둔다
+3. 같은 파일에 Query 훅(`useXxx`)과 query key(`contractKeys` 처럼)
+4. 명세 v0.6.15 에 없는 응답이면 [src/api/MISSING.md](src/api/MISSING.md) 에 한 줄
 
-함수 이름과 응답 모양은 API 명세 v0.5 를 따른다. [백엔드 API 문서](https://github.com/cnsFinalProject/Backend/tree/develop/docs/api) · [팀 협업 규칙](https://github.com/cnsFinalProject/Backend/blob/develop/docs/협업규칙.md)
+함수 이름과 응답 모양은 [API 명세서 초안 v0.6.15](https://docs.google.com/spreadsheets/d/1nfnk0jAO105-nyPKWJTR9U83tyCmRBeI0baBh3F-f0k)(2026-12-14)를 따른다. 서비스별 백엔드 레포에는 아직 API 문서가 없어 이 시트가 정본이다. [팀 협업 규칙](https://github.com/cnsFinalProject/.github/blob/main/CONTRIBUTING.md)
 
 ## 디자인
 
