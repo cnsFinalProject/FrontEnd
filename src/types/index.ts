@@ -1,117 +1,460 @@
 // 도메인 타입 · 주인: 진성민
-// 기준: 12.08 프론트 분업 문서 4절. 바꿀 때는 PR 제목에 [types] 를 붙인다.
+// 기준: API 명세 초안 v0.6.15(2026-12-14) 「공통 데이터 정의」, 「코드 정의」, 「API 상세」 탭.
+// 서버가 주는 모양은 명세의 이름과 값(대문자 코드)을 그대로 쓴다. 바꿀 때는 PR 제목에 [types] 를 붙인다.
+// 빈 값 규칙: 명세 설명에 「없으면 null」, 「합의 전이면 null」, 「진행 중이면 null」처럼 null 이 적힌 칸은 `| null` 이다.
+// 명세에 null 규칙이 없지만 계약 단계에 따라 값이 없을 수 있는 칸(예: ContractDetail 의 peer, turnRole, latestOffer, checks,
+// document, concludedAt, changeLimits)도 앱은 null 로 받는다고 가정하고 `| null` 을 붙였다. 이 가정은
+// src/api/MISSING.md 「백엔드와 맞출 것」에 적었다. 명세에 필수 여부가 없는 칸은 선택(?)이다.
 
+// ─── 역할 ───────────────────────────────────────────────
+
+/** 앱 안에서 쓰는 역할. 화면 고르기(RoleRoute)와 roleText, roleColors 의 열쇠 */
 export type Role = 'lender' | 'borrower';
 
-export type InstallmentStatus = 'paid' | 'due' | 'overdue' | 'upcoming';
+/** 서버가 주는 역할(myRole, requesterRole, turnRole 등) */
+export type PartyRole = 'LENDER' | 'BORROWER';
 
-export type Installment = {
-  /** '1', '2-1', '2-2', '3' (나눈 회차는 하이픈. 다시 나누면 '2-1-1') */
-  no: string;
-  /** 원 */
-  amount: number;
-  /** 'YYYY-MM-DD' */
-  dueDate: string;
-  status: InstallmentStatus;
-  /** 갚은 시각, UTC ISO ('2027-01-31T05:07:22Z') */
-  paidAt?: string;
-  /** 다 갚은 회차만 있음 */
-  receiptNo?: string;
+export function toRole(role: PartyRole): Role {
+  return role === 'LENDER' ? 'lender' : 'borrower';
+}
+
+export function toPartyRole(role: Role): PartyRole {
+  return role === 'lender' ? 'LENDER' : 'BORROWER';
+}
+
+// ─── 코드 (코드 정의 탭) ─────────────────────────────────
+
+/** 연결 방식. QR = 만나서(대면), INVITE = 아이디로 초대(비대면) */
+export type ContractMethod = 'QR' | 'INVITE';
+
+/**
+ * 계약 상태(contract.status). 연체는 계약 상태가 아니라 회차 상태(OVERDUE)라 계약은 REPAYING 그대로다.
+ * 연결 단계에서 끊기면 CANCELLED 이고 endReason(CONNECT_*, INVITE_*)으로 나눈다.
+ */
+export type ContractStatus =
+  | 'WAITING_PEER'
+  | 'PEER_JOINED'
+  | 'PEER_CONFIRMED'
+  | 'NEGOTIATING'
+  | 'SIGNING'
+  | 'CONCLUDED'
+  | 'DISBURSING'
+  | 'REPAYING'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'ENDED';
+
+/** 연결 단계에서 끊긴 이유 */
+export type ConnectEndReason =
+  | 'CONNECT_REJECTED'
+  | 'CONNECT_CANCELLED'
+  | 'CONNECT_EXPIRED'
+  | 'INVITE_DECLINED'
+  | 'INVITE_WITHDRAWN'
+  | 'INVITE_EXPIRED';
+
+/** 끝난 이유(endReason). 진행 중이면 null. SAFETY_STOP 은 상대에게 다른 협상 종료와 구분되지 않게 보여 준다 */
+export type EndReason =
+  | ConnectEndReason
+  | 'REJECTED'
+  | 'PEER_DENIED'
+  | 'EXPIRED'
+  | 'COUNTER_LIMIT'
+  | 'SAFETY_STOP'
+  | 'QUIT'
+  | 'CANCEL_AGREED'
+  | 'UNSENT_24H';
+
+/** 지금 할 일(myAction) */
+export type MyAction =
+  // 연결, 협상
+  | 'CONFIRM_PEER'
+  | 'WAIT_PEER'
+  | 'PROPOSE'
+  | 'RESPOND_OFFER'
+  | 'WAIT_OFFER'
+  // 서명
+  | 'SAFETY_CHECK'
+  | 'SIGN'
+  | 'WAIT_PEER_SIGN'
+  // 송금 대기
+  | 'SEND_MONEY'
+  | 'WAIT_MONEY'
+  | 'RESPOND_CANCEL'
+  // 상환, 변경
+  | 'REPAY'
+  | 'WAIT_REPAYMENT'
+  | 'RESPOND_CHANGE'
+  | 'SIGN_CHANGE'
+  | 'WAIT_CHANGE'
+  // 끝난 계약
+  | 'NONE';
+
+// ─── 내 정보, 계좌, 상대 ────────────────────────────────
+
+/** 남은 가입 단계. USER 조회(Me) 기준 PENDING 은 ACCOUNT, ACTIVE 는 NONE. TERMS, IDENTITY 는 가입 요청 단계에서만 */
+export type OnboardingStep = 'TERMS' | 'IDENTITY' | 'ACCOUNT' | 'NONE';
+
+/** 계좌 보기. 계좌번호 원문은 오지 않는다 */
+export type AccountView = {
+  /** 서버가 만든 참조값 */
+  accountRef: string;
+  bankCode: string;
+  bankName: string;
+  /** 예: 모의은행 입출금 */
+  productName: string;
+  /** 예: 110-***-***890 */
+  maskedNumber: string;
 };
 
-export type ContractStatus =
-  | 'connecting'
-  | 'negotiating'
-  | 'signing'
-  | 'funding'
-  | 'repaying'
-  | 'overdue'
-  | 'done'
-  | 'canceled';
+/** API-USR-19 GET /me */
+export type Me = {
+  userId: number;
+  loginId: string;
+  status: 'PENDING' | 'ACTIVE';
+  nextStep: Extract<OnboardingStep, 'ACCOUNT' | 'NONE'>;
+  name: string;
+  phoneMasked: string;
+  /** 'YYYY-MM-DD' */
+  birthDate: string;
+  /** 없으면 null (차용증 쓰기 전 확인, F2a a0) */
+  primaryAccount: AccountView | null;
+  pinSet: boolean;
+  pinLocked: boolean;
+  kakaoLinked: boolean;
+  /** 0~5. 5면 pinLocked */
+  pinFailedCount: number;
+};
 
-export type ChangeRequestStatus =
-  | 'pending'
-  | 'accepted'
-  | 'signing'
-  | 'done'
-  | 'rejected'
-  | 'expired'
-  | 'withdrawn';
+/**
+ * 상대. 이름은 상대 확인에서는 실명 전체, 초대 찾기와 초대를 보낸 뒤 상대가 받기 전(WAITING_PEER, INVITE)에는 일부(이하*).
+ * 명세에 필수 여부가 없어 이름 말고는 선택으로 둔다.
+ */
+export type Peer = {
+  name: string;
+  /** @ 없이 */
+  loginId?: string;
+  /** 예: 1999.03.** */
+  birthDateMasked?: string;
+  /** 서명 전 확인 화면(ContractDetail.peer)에서만 채우고 나머지는 null */
+  birthDate?: string | null;
+  /** 예: 010-****-5678 */
+  phoneMasked?: string;
+};
+
+// ─── 협상 ───────────────────────────────────────────────
+
+export type OfferInstallment = {
+  /** 1부터 */
+  seq: number;
+  dueDate: string;
+  amount: number;
+};
+
+export type OfferTerms = {
+  /** 원금(원) */
+  amount: number;
+  /** 갚을 기한 'YYYY-MM-DD' */
+  dueDate: string;
+  installments: OfferInstallment[];
+};
+
+export type OfferStatus = 'PROPOSED' | 'ACCEPTED' | 'REJECTED' | 'COUNTERED' | 'WITHDRAWN' | 'EXPIRED';
+
+export type Offer = {
+  offerId: number;
+  /** 1부터 */
+  round: number;
+  proposerRole: PartyRole;
+  terms: OfferTerms;
+  /** 100자 */
+  message?: string;
+  /** 직전 제안과 달라진 칸 (amount, dueDate, installments[2].amount 등) */
+  changedFields: string[];
+  status: OfferStatus;
+  createdAt: string;
+  respondedAt?: string | null;
+};
+
+// ─── 취소, 변경 ─────────────────────────────────────────
+
+export type CancelRequestStatus = 'REQUESTED' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
+
+export type CancelRequest = {
+  requestId: number;
+  requesterRole: PartyRole;
+  status: CancelRequestStatus;
+  createdAt: string;
+  answeredAt?: string | null;
+};
+
+/** 변경 요청과 새 일정의 한 줄. label 은 '1', '2', '2-1', '2-2' */
+export type ScheduleItem = {
+  label: string;
+  dueDate: string;
+  amount: number;
+};
+
+export type ChangeType = 'SPLIT' | 'POSTPONE';
+
+/** 답 기다림, 수락(새 차용증 서명 중), 적용, 거절, 거둠, 만료. APPLIED 는 두 사람이 새 차용증에 서명한 뒤 */
+export type ChangeRequestStatus = 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'REJECTED' | 'WITHDRAWN' | 'EXPIRED';
+
+export type ChangeRejectReason = 'MORE_INSTALLMENTS' | 'DATE' | 'AMOUNT' | 'OTHER';
 
 export type ChangeRequest = {
-  id: string;
-  kind: 'split' | 'postpone';
-  from: Role;
-  before: Installment[];
-  after: Installment[];
-  /** 0/100자 */
-  reason?: string;
-  /** 보낸 뒤 24시간 */
-  expiresAt: string;
+  changeId: number;
+  changeGroupId: number;
+  /** 변경 하나 안에서 1~3 */
+  requestNo: number;
+  type: ChangeType;
+  requesterRole: PartyRole;
+  before: ScheduleItem[];
+  after: ScheduleItem[];
+  message?: string;
   status: ChangeRequestStatus;
+  /** 답 기한(+24시간) */
+  expiresAt: string;
+  rejectReasonCode?: ChangeRejectReason | null;
+  rejectMessage?: string | null;
+  source: 'MANUAL' | 'AI';
+  createdAt: string;
+  answeredAt?: string | null;
+  appliedAt?: string | null;
+  /** 묶음 요청이면 묶음 번호, 아니면 null */
+  batchId: number | null;
 };
 
-/** 변경 요청은 약속마다 3번까지 */
-export const CHANGE_LIMIT = 3;
+/** 남은 횟수. 앱은 계산하지 않고 이 값을 그대로 쓴다 */
+export type ChangeLimits = {
+  /** 수락된 변경 수 / 3 */
+  changesUsed: number;
+  changesMax: number;
+  /** 지금 변경 안 요청 수(거둔 것 포함) / 3 */
+  requestsInCurrent: number;
+  requestsMax: number;
+  /** 수락된 회차 나누기 수 / 3. 수락 때만 줄어든다 */
+  splitsUsed: number;
+  splitsMax: number;
+};
 
-export type Contract = {
-  id: string;
-  /** 'L-20261119-0042-2' (새 차용증이면 끝 번호 증가) */
-  docNo: string;
-  /** 대체된 이전 차용증 */
-  replacedDocNos: string[];
+// ─── 계약 ───────────────────────────────────────────────
+
+/** API-CTR-01 GET /me/contracts 의 카드 한 장 */
+export type ContractCard = {
+  contractId: number;
+  /** 합의 전이면 null */
+  contractNo: string | null;
   status: ContractStatus;
-  principal: number;
-  me: Role;
-  /** 계좌는 안 보여 줌, 칩만 */
-  peer: { name: string };
-  installments: Installment[];
-  change: {
-    used: number;
-    limit: typeof CHANGE_LIMIT;
-    pending?: ChangeRequest;
-    /**
-     * 회차 나누기 한도(F-CTR-27): 한 약속에서 두 사람이 함께 쓴다. 다 쓰면 날짜 미루기만 요청.
-     * 숫자는 미정이라 limit 은 null 일 수 있다. API 명세 v0.5 에 없음(src/api/MISSING.md)
-     */
-    split?: { used: number; limit: number | null };
-    /**
-     * 요청 거두기 횟수. 거둔 요청 셈은 팀 확인 필요: 피그마 1208 은 「거두어도 변경 요청 1번을 쓴 것으로 센다」,
-     * 기능명세 12-09 는 「거두기 3번 별도」. 정해지기 전에는 화면 글자를 피그마대로 둔다
-     */
-    withdraw?: { used: number; limit: number | null };
-  };
+  endReason: EndReason | null;
+  myRole: PartyRole;
+  /** 상대가 아직 없으면 null */
+  peerName: string | null;
+  /** 합의 전이면 마지막 제안 금액 */
+  amount: number | null;
+  /** 완납(COMPLETED)만 채우고 나머지는 null */
+  paidTotal: number | null;
+  /** 합의 전이면 null */
+  installmentCount: number | null;
+  myAction: MyAction;
+  changePending: boolean;
+  updatedAt: string;
+  /** 진행 중이면 null */
+  closedAt: string | null;
 };
 
-/** 다음 할 일 (API 명세 v0.5 공통 객체 Error.nextAction) */
-export type ApiNextAction =
-  | 'RETRY'
-  | 'FIX_INPUT'
-  | 'LOGIN'
-  | 'VERIFY_IDENTITY'
-  | 'LINK_ACCOUNT'
-  | 'SET_PIN'
-  | 'RESET_PIN'
-  | 'RESET_PASSWORD'
-  | 'FIND_LOGIN_ID'
-  | 'RELOAD'
-  | 'WAIT'
-  | 'NONE';
+export type ContractListResponse = {
+  items: ContractCard[];
+  /** 마지막 쪽이면 null */
+  nextCursor: string | null;
+  totalCount: number;
+};
+
+export type SafetyCheckState = 'NONE' | 'PASS' | 'STOPPED';
+
+export type DocumentSignature = { role: PartyRole; signedAt: string };
+
+/** API-CTR-02 GET /contracts/{contractId} */
+export type ContractDetail = {
+  contractId: number;
+  /** 합의 전이면 null. 변경 새 차용증이면 끝 번호가 늘어난다(L-20261119-0042-2) */
+  contractNo: string | null;
+  method: ContractMethod;
+  status: ContractStatus;
+  endReason: EndReason | null;
+  myRole: PartyRole;
+  myAction: MyAction;
+  /** 협상 차례 대조용. 실시간 알림에도 실림 */
+  version: number;
+  /** 상대가 아직 없으면 null (QR 을 띄우고 아무도 안 찍었을 때) */
+  peer: Peer | null;
+  /** 협상 중일 때 차례와 답 기한 */
+  turnRole?: PartyRole | null;
+  turnExpiresAt?: string | null;
+  latestOffer?: Offer | null;
+  /** 두 사람 합쳐 남은 역제안 수 */
+  counterRemaining?: number | null;
+  /** 서명 전 화면의 앱이 확인한 것 */
+  checks?: { bothIdentityVerified: boolean; bothPrimaryAccount: boolean; documentMatchesOffer: boolean } | null;
+  /** true 면 안전 질문을 묻는다 */
+  firstWithPeer?: boolean;
+  mySafetyCheck?: SafetyCheckState;
+  document?: { version: number; signatures: DocumentSignature[]; signOrder?: PartyRole[] } | null;
+  /** 두 사람 서명이 끝난 시각 */
+  concludedAt?: string | null;
+  /** 송금 기한(concludedAt + 24시간) */
+  disburseDueAt?: string | null;
+  /** 상대가 연결된 시각 (QR 찍음, 초대 수락) */
+  joinedAt?: string | null;
+  /** 연결이나 협상이 끝난 시각과 끝낸 사람. 안 끝났으면 null */
+  endedAt?: string | null;
+  endedByRole?: PartyRole | null;
+  /** 끝난 날. 진행 중이면 null */
+  closedAt?: string | null;
+  /** 협상 기록을 지우는 날 (ENDED + 30일) */
+  offersPurgeAt?: string | null;
+  pendingCancel: CancelRequest | null;
+  pendingChange: ChangeRequest | null;
+  /** 상환 중일 때 */
+  changeLimits?: ChangeLimits | null;
+};
+
+/**
+ * 앱이 쓰는 계약 = 서버 상세 + 앱 역할(me).
+ * 역할 주소(RoleRoute)와 roleText 가 소문자 역할을 열쇠로 쓰므로 api 층이 myRole 을 바꿔 넣는다.
+ */
+export type Contract = ContractDetail & { me: Role };
+
+// ─── 회차, 송금 ─────────────────────────────────────────
+
+/** 예정, 다 갚음, 연체, 대체됨 */
+export type InstallmentStatus = 'SCHEDULED' | 'PAID' | 'OVERDUE' | 'SUPERSEDED';
+
+export type Installment = {
+  installmentId: number;
+  /** '1', '2', '2-1', '2-2' */
+  label: string;
+  /** 'YYYY-MM-DD' */
+  dueDate: string;
+  amount: number;
+  status: InstallmentStatus;
+  /** 연체 일수. 연체가 아니면 0 */
+  overdueDays: number;
+  paidAt?: string | null;
+  /** 지금 갚을 수 있으면 true. 앱은 이 값으로 갚기 버튼을 켠다 */
+  payable: boolean;
+  /** 영수증이 있으면 */
+  receiptDocumentId?: number | null;
+};
+
+/** 앱이 보는 송금 상태 */
+export type TransferState = 'REQUESTED' | 'CONFIRMING' | 'COMPLETED' | 'FAILED';
+
+/** 송금, 갚기 상태 객체(명세 이름 TransferStatus) */
+export type TransferStatus = {
+  transferId: number;
+  /** 예: T-20270131-0193 */
+  transferNo: string;
+  kind: 'DISBURSE' | 'REPAY';
+  contractId: number;
+  /** 갚기만 */
+  installmentId?: number | null;
+  amount: number;
+  status: TransferState;
+  /** FAILED 일 때 */
+  failureCode?: string | null;
+  /** 화면에 그대로 쓰는 문장 */
+  failureMessage?: string | null;
+  /** RETRY = 다시 보낼 수 있음, NONE = 할 일 없음, WAIT = 확인 중 안내를 보여 주고 기다림(반환 보류 포함) */
+  nextAction: 'RETRY' | 'NONE' | 'WAIT';
+  requestedAt: string;
+  withdrawnAt?: string | null;
+  depositedAt?: string | null;
+};
+
+/** API-TR-03 GET /contracts/{contractId}/installments */
+export type InstallmentList = {
+  principal: number;
+  paid: number;
+  remaining: number;
+  installments: Installment[];
+  /** 결과를 모르는 갚기가 있으면 */
+  pendingRepayment?: TransferStatus | null;
+};
+
+// ─── 실시간 알림 (내부·비동기 인터페이스 RT-01~19) ─────
+
+export type RealtimeSignalType =
+  // RT-01~05 연결
+  | 'CONNECT_INVITED'
+  | 'CONNECT_JOINED'
+  | 'CONNECT_PEER_CONFIRMED'
+  | 'CONNECT_CONFIRMED'
+  | 'CONNECT_REJECTED'
+  | 'CONNECT_CANCELLED'
+  // RT-06~08 협상, 서명
+  | 'OFFER_SENT'
+  | 'OFFER_WITHDRAWN'
+  | 'AGREED'
+  | 'REOPENED'
+  | 'ENDED'
+  | 'PEER_SIGNED'
+  | 'CONCLUDED'
+  // RT-09 문서
+  | 'DOCUMENT_READY'
+  // RT-10~12 송금, 취소, 갚기
+  | 'DISBURSE_STARTED'
+  | 'DISBURSED'
+  | 'DISBURSE_FAILED'
+  | 'UNSENT_24H'
+  | 'RETURN_HELD'
+  | 'CANCEL_REQUESTED'
+  | 'CANCEL_ANSWERED'
+  | 'CONTRACT_CANCELLED'
+  | 'REPAY_STARTED'
+  | 'REPAID'
+  | 'REPAY_FAILED'
+  | 'REPAY_RETURNED'
+  // RT-13~17 상환일, 연체, 변경, 완납, 은행
+  | 'DUE_ALERT'
+  | 'OVERDUE'
+  | 'OVERDUE_NOTE'
+  | 'OVERDUE_NOTE_ANSWERED'
+  | 'CHANGE_PROPOSED'
+  | 'CHANGE_WITHDRAWN'
+  | 'CHANGE_REJECTED'
+  | 'CHANGE_EXPIRED'
+  | 'CHANGE_ACCEPTED'
+  | 'CHANGE_APPLIED'
+  | 'FULLY_PAID'
+  | 'BANK_MAINTENANCE_ENDED'
+  // RT-18 도우미(가안)
+  | 'ASSISTANT_SHORTFALL'
+  | 'ASSISTANT_DRAFT_READY'
+  | 'ASSISTANT_DRAFT_FAILED';
+
+/** 계약 신호. 본문은 이것뿐이고 받은 앱은 그 화면의 GET 을 다시 부른다. RT-19 SESSION_REPLACED 는 {type} 만 */
+export type RealtimeSignal =
+  | { type: RealtimeSignalType; contractId: number; version: number }
+  | { type: 'SESSION_REPLACED' };
+
+// ─── 오류 ───────────────────────────────────────────────
 
 /**
  * API 오류 형태. 목업과 실제 호출이 같은 모양으로 던진다.
- * code·message·status 는 늘 있고, 나머지는 서버가 준 때만 있다(v0.5 공통 규칙 「실패 응답」).
+ * 명세 Error 는 {code, message, fieldErrors, details, traceId}. status 는 HTTP 상태로 앱이 붙인다.
+ * v0.5 의 nextAction 은 없어졌다. 다음 할 일은 ContractDetail.myAction, TransferStatus.nextAction, details 로 본다.
  */
 export type ApiError = {
   code: string;
+  /** 화면에 그대로 보여 줄 수 있는 문장 */
   message: string;
-  /** HTTP 상태. 네트워크 오류·타임아웃은 0 */
+  /** HTTP 상태. 네트워크 오류, 타임아웃은 0 */
   status: number;
-  nextAction?: ApiNextAction;
   /** 입력 오류일 때 항목별 이유 */
   fieldErrors?: { field: string; reason: string }[];
-  /** 오류별 추가 값 (예: remainingAttempts, nextAvailableAt) */
+  /** 오류별 추가 값 (예: ONBOARDING_INCOMPLETE 의 nextStep, INVALID_STATE 의 status) */
   details?: Record<string, unknown>;
-  /** 요청 번호. 사용자에게 안내하고 로그를 찾을 때 쓴다 */
+  /** 요청 번호(gateway 의 X-Trace-Id). 사용자에게 안내하고 로그를 찾을 때 쓴다 */
   traceId?: string;
 };

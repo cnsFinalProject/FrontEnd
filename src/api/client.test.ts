@@ -26,3 +26,33 @@ test('토큰 공급자가 실패하면 fetch 전에 ApiError(TOKEN_PROVIDER_FAIL
     setTokenProvider(() => null);
   }
 });
+
+test('경로 앞에 /api/v1 을 붙이고, 실패 응답 Error 의 값을 그대로 옮긴다(v0.6.15 공통 규칙)', async () => {
+  const originalFetch = globalThis.fetch;
+  let calledUrl = '';
+  globalThis.fetch = (async (url: string) => {
+    calledUrl = url;
+    return new Response(
+      JSON.stringify({
+        code: 'ONBOARDING_INCOMPLETE',
+        message: '주계좌를 먼저 등록해 주세요.',
+        details: { nextStep: 'ACCOUNT' },
+        traceId: 'trace-1',
+      }),
+      { status: 403 },
+    );
+  }) as typeof fetch;
+  try {
+    await assert.rejects(request('/join', { method: 'POST', body: { method: 'QR', myRole: 'LENDER' } }), (error: unknown) => {
+      assert.ok(isApiError(error));
+      assert.equal(error.code, 'ONBOARDING_INCOMPLETE');
+      assert.equal(error.status, 403);
+      assert.deepEqual(error.details, { nextStep: 'ACCOUNT' });
+      assert.equal(error.traceId, 'trace-1');
+      return true;
+    });
+    assert.equal(calledUrl, 'http://localhost:0/api/v1/join');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

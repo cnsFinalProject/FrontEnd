@@ -1,101 +1,203 @@
 // 약속(contract) API · 주인: 진성민
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
-// 경로 기준: API 명세 v0.5 「API 목록」 탭.
-//   API-CONTRACT-02 GET /api/contracts            약속 목록·검색 (scope=ACTIVE 홈, CLOSED 끝난 약속)
-//   API-CONTRACT-03 GET /api/contracts/{contractId} 약속 상세 (상환 원장은 API-PAYMENT-03 이 따로 준다)
-// 응답 모양이 src/types 의 Contract 와 다르다. 아래 TODO(명세) 자리에서 변환한다.
+// 경로 기준: API 명세 초안 v0.6.15 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다.
+//   API-CTR-01 GET /me/contracts                            계약 목록 (scope=ACTIVE 홈, CLOSED 끝난 약속)
+//   API-CTR-02 GET /contracts/{contractId}                  계약 상세 (상태, myRole, myAction, version, 상대, 열린 요청, 남은 횟수)
+//   API-TR-03  GET /contracts/{contractId}/installments     상환 회차 (약속 상세 F5a, F5c 가 같이 부른다)
+// 받을 돈, 갚을 돈 합계는 API-TR-01 GET /me/summary 를 contractId 로 합친다(홈, 탁유진).
 
 import { useQuery } from '@tanstack/react-query';
 
-import { apiError, USE_MOCK } from '@/api/client';
+import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
-import { contractFixtures, OVERDUE_DUE_DATE, postponeRequest } from '@/api/mock/fixtures/contract';
+import {
+  baseInstallmentList,
+  BORROWER_CONTRACT_ID,
+  contractFixtures,
+  LENDER_CONTRACT_ID,
+  MOCK_TODAY,
+  OVERDUE_DUE_DATE,
+  postponeRequest,
+} from '@/api/mock/fixtures/contract';
 import type { DevFlags } from '@/store/devState';
-import type { Contract } from '@/types';
+import {
+  toRole,
+  type Contract,
+  type ContractCard,
+  type ContractDetail,
+  type ContractListResponse,
+  type InstallmentList,
+  type MyAction,
+} from '@/types';
 
-/** 실제 API 응답 → 앱 타입 변환 함수가 아직 없을 때 */
-function notImplemented(api: string): never {
-  throw apiError('NOT_IMPLEMENTED', `${api} 실제 응답 변환이 아직 없어요. EXPO_PUBLIC_USE_MOCK=1 로 실행하세요.`);
+/** 서버 상세에 앱 역할(me)을 붙인다. 역할 주소(RoleRoute)가 contract.me 로 화면을 고른다 */
+export function toContract(detail: ContractDetail): Contract {
+  return { ...detail, me: toRole(detail.myRole) };
 }
 
-/** devState 스위치를 목업 약속에 반영한다 */
-function applyFlags(contract: Contract, flags: DevFlags): Contract {
-  let next = contract;
-  if (flags.overdue) {
-    // 이번 회차(due)를 오늘(MOCK_TODAY) 전날이 기한인 연체 회차로 바꾼다
-    next = {
-      ...next,
-      status: 'overdue',
-      installments: next.installments.map((item) =>
-        item.status === 'due' ? { ...item, status: 'overdue', dueDate: OVERDUE_DUE_DATE } : item,
-      ),
-    };
+/** 상환 중 목업 약속에 devState 스위치를 반영한다 */
+function applyFlags(detail: ContractDetail, flags: DevFlags): ContractDetail {
+  let next = detail;
+  if (flags.changePending) {
+    next = { ...next, pendingChange: postponeRequest, changeLimits: next.changeLimits && { ...next.changeLimits, requestsInCurrent: 1 } };
+  } else if (flags.rejected) {
+    // 거절된 요청은 열린 요청이 아니다(pendingChange = null). 같은 변경 안에서 요청 1번을 쓴 것으로 센다.
+    // 거절 이유는 API-CTR-33 변경 이력(fixtures 의 rejectedRequest)에서 읽는다
+    next = { ...next, pendingChange: null, changeLimits: next.changeLimits && { ...next.changeLimits, requestsInCurrent: 1 } };
   }
-  if (flags.changeQuotaUsedUp) {
-    next = { ...next, change: { ...next.change, used: next.change.limit } };
+  // 「만료됨」은 그 변경이 끝나(ENDED) 상세에는 바뀌는 칸이 없다. 만료된 요청은 API-CTR-33 변경 이력(expiredRequest)에서 읽는다
+  if (flags.changeQuotaUsedUp && next.changeLimits) {
+    next = { ...next, changeLimits: { ...next.changeLimits, changesUsed: next.changeLimits.changesMax } };
   }
-  if (flags.rejected || flags.expired) {
-    // 분업 문서 4절 타입에는 「마지막으로 끝난 요청」 칸이 없어서 거절·만료된 요청도 change.pending 에 넣는다.
-    // 화면은 pending.status 가 'pending' 일 때만 열린 요청으로 본다. 칸 이름은 [types] PR 로 정한다.
-    next = {
-      ...next,
-      change: { ...next.change, pending: { ...postponeRequest, status: flags.rejected ? 'rejected' : 'expired' } },
-    };
-  }
-  return next;
+  return { ...next, myAction: mockRepayingAction(next, flags) };
 }
 
-export async function getContract(id: string): Promise<Contract> {
+/**
+ * 목업의 지금 할 일. 명세 코드 정의는 값의 뜻만 있고 여러 개가 겹칠 때 무엇이 먼저인지 없다(src/api/MISSING.md).
+ * 목업은 변경 답하기 > 갚기 > 변경 기다림 > 상환 기다림 순으로 둔다.
+ */
+function mockRepayingAction(detail: ContractDetail, flags: DevFlags): MyAction {
+  const borrower = detail.myRole === 'BORROWER';
+  if (detail.pendingChange) {
+    const iRequested = detail.pendingChange.requesterRole === detail.myRole;
+    if (!iRequested) return 'RESPOND_CHANGE';
+    if (borrower && flags.overdue) return 'REPAY';
+    return 'WAIT_CHANGE';
+  }
+  return borrower && flags.overdue ? 'REPAY' : 'WAIT_REPAYMENT';
+}
+
+function findMockContract(contractId: number, flags: DevFlags): ContractDetail | null {
+  const fixture = contractFixtures.find((contract) => contract.contractId === contractId);
+  return fixture ? applyFlags(fixture, flags) : null;
+}
+
+/** API-CTR-02 계약 상세 */
+export async function getContract(contractId: number): Promise<Contract> {
   if (USE_MOCK) {
     return mockCall((flags) => {
-      const found = contractFixtures.find((contract) => contract.id === id);
+      const found = findMockContract(contractId, flags);
       if (!found) return mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
-      return applyFlags(found, flags);
+      return toContract(found);
     });
   }
-  // API-CONTRACT-03 GET /api/contracts/{contractId}
-  // TODO(명세): 응답은 { contractId(integer), docNo, method, status(CONNECTING…ENDED), myRole(LENDER|BORROWER),
-  //   counterpart, terms, signatures, funding, openChangeRequest, nextAction, stateVersion } 이고 회차가 없다.
-  //   회차(installments)는 API-PAYMENT-03 GET /api/contracts/{contractId}/ledger 로 받아 합친다.
-  //   toContract(detail, ledger) 변환 함수를 만들기 전까지는 실제 호출을 막는다(응답을 Contract 로 속이지 않는다).
-  //   변환 함수를 만들면: request<ContractDetail>(`/api/contracts/${encodeURIComponent(id)}`)
-  throw notImplemented('API-CONTRACT-03');
+  const detail = await request<ContractDetail>(`/contracts/${encodeURIComponent(String(contractId))}`);
+  return toContract(detail);
 }
 
-/** ACTIVE = 홈(진행 중), CLOSED = 끝난 약속(F9d) */
+/** ACTIVE = 홈(연결 대기부터 상환 중까지), CLOSED = 끝난 약속(F9d) */
 export type ContractScope = 'ACTIVE' | 'CLOSED';
 
-export async function listContracts(scope: ContractScope = 'ACTIVE'): Promise<Contract[]> {
+/**
+ * 상환 중 목업의 마지막 변경 시각. 목업 오늘(MOCK_TODAY 2027-02-19) 한국 10시.
+ * 상세의 joinedAt(연결된 시각, 2026-11-19)은 카드의 updatedAt 이 아니라서 쓰지 않는다
+ */
+const MOCK_UPDATED_AT = `${MOCK_TODAY}T01:00:00Z`;
+
+/** 목업 카드. 금액과 회차 수는 상환 중 이야기 값 */
+function toMockCard(detail: ContractDetail, updatedAt: string): ContractCard {
+  const repaying = detail.status === 'REPAYING';
+  return {
+    contractId: detail.contractId,
+    contractNo: detail.contractNo,
+    status: detail.status,
+    endReason: detail.endReason,
+    myRole: detail.myRole,
+    // 초대를 보낸 뒤 상대가 받기 전에는 이름 일부(Peer.name 규칙)
+    peerName: detail.peer?.name ?? null,
+    amount: repaying ? baseInstallmentList.principal : null,
+    paidTotal: null,
+    installmentCount: repaying ? baseInstallmentList.installments.length : null,
+    myAction: detail.myAction,
+    changePending: detail.pendingChange !== null,
+    updatedAt,
+    closedAt: detail.closedAt ?? null,
+  };
+}
+
+/** API-CTR-01 의 나머지 조건. CLOSED 검색 조건(closedType, peerLoginId, from, to)은 F9d 를 만들 때 더한다 */
+export type ContractListQuery = {
+  /** ACTIVE 에서 완납한 계약도 함께 보기. 기본 false */
+  includeCompleted?: boolean;
+  /** 앞 응답의 nextCursor */
+  cursor?: string;
+  size?: number;
+};
+
+/** API-CTR-01 계약 목록 */
+export async function listContracts(scope: ContractScope = 'ACTIVE', query: ContractListQuery = {}): Promise<ContractListResponse> {
   if (USE_MOCK) {
+    // 목업은 한 쪽뿐이라 cursor, size 를 보지 않고 nextCursor 는 null. 완납 목업이 없어 includeCompleted 도 결과가 같다
     // TODO(진성민): CLOSED 목업(끝난 약속)은 F9d 를 만들 때 fixture 를 더한다
-    return mockCall((flags) =>
-      flags.emptyList || scope === 'CLOSED' ? [] : contractFixtures.map((contract) => applyFlags(contract, flags)),
-    );
+    return mockCall((flags) => {
+      const items =
+        flags.emptyList || scope === 'CLOSED'
+          ? []
+          : contractFixtures.map((contract) => toMockCard(applyFlags(contract, flags), MOCK_UPDATED_AT));
+      return { items, nextCursor: null, totalCount: items.length };
+    });
   }
-  // API-CONTRACT-02 GET /api/contracts?scope=ACTIVE
-  // TODO(명세): 응답은 { items: ContractCard[], nextCursor } 이다. 금액 합계는 API-PAYMENT-01 GET /api/me/summary 와
-  //   contractId 로 합친다. ContractCard → Contract(카드에 필요한 필드만) 변환 함수 자리.
-  //   변환 함수를 만들면: request<ContractListResponse>('/api/contracts', { query: { scope } })
-  throw notImplemented(`API-CONTRACT-02 scope=${scope}`);
+  const { includeCompleted, cursor, size } = query;
+  return request<ContractListResponse>('/me/contracts', { query: { scope, includeCompleted, cursor, size } });
+}
+
+/** API-TR-03 상환 회차. 대체된 회차(SUPERSEDED)는 기본으로 빼고 준다 */
+export async function getInstallments(contractId: number): Promise<InstallmentList> {
+  if (USE_MOCK) {
+    return mockCall((flags) => {
+      if (contractId !== BORROWER_CONTRACT_ID && contractId !== LENDER_CONTRACT_ID) {
+        return mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+      }
+      if (!flags.overdue) return baseInstallmentList;
+      // 연체: 다음 회차(2-2)를 어제가 기한인 OVERDUE 회차로. 갚을 수 있는 건 빌린 사람만
+      const borrower = contractId === BORROWER_CONTRACT_ID;
+      return {
+        ...baseInstallmentList,
+        installments: baseInstallmentList.installments.map((item) =>
+          item.label === '2-2'
+            ? { ...item, status: 'OVERDUE' as const, dueDate: OVERDUE_DUE_DATE, overdueDays: 1, payable: borrower }
+            : item,
+        ),
+      };
+    });
+  }
+  return request<InstallmentList>(`/contracts/${encodeURIComponent(String(contractId))}/installments`);
 }
 
 export const contractKeys = {
   all: ['contracts'] as const,
-  list: (scope: ContractScope) => ['contracts', 'list', scope] as const,
-  detail: (id: string) => ['contracts', 'detail', id] as const,
+  list: (scope: ContractScope, query: ContractListQuery = {}) => ['contracts', 'list', scope, query] as const,
+  detail: (contractId: number) => ['contracts', 'detail', contractId] as const,
+  installments: (contractId: number) => ['contracts', 'installments', contractId] as const,
 };
 
-export function useContract(id: string | undefined) {
+/** 주소 파라미터(문자열)를 계약 번호로. 1 이상의 안전한 정수가 아니면(0, 앞자리 0, 너무 큰 수 포함) undefined */
+export function parseContractId(value: string | string[] | undefined): number | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw || !/^[1-9]\d*$/.test(raw)) return undefined;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
+export function useContract(contractId: number | undefined) {
   return useQuery({
-    queryKey: contractKeys.detail(id ?? ''),
-    queryFn: () => getContract(id as string),
-    enabled: Boolean(id),
+    queryKey: contractKeys.detail(contractId ?? 0),
+    queryFn: () => getContract(contractId as number),
+    enabled: contractId !== undefined,
   });
 }
 
-export function useContracts(scope: ContractScope = 'ACTIVE') {
+export function useContracts(scope: ContractScope = 'ACTIVE', query: ContractListQuery = {}) {
   return useQuery({
-    queryKey: contractKeys.list(scope),
-    queryFn: () => listContracts(scope),
+    queryKey: contractKeys.list(scope, query),
+    queryFn: () => listContracts(scope, query),
+  });
+}
+
+export function useInstallments(contractId: number | undefined) {
+  return useQuery({
+    queryKey: contractKeys.installments(contractId ?? 0),
+    queryFn: () => getInstallments(contractId as number),
+    enabled: contractId !== undefined,
   });
 }

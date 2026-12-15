@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { Installment } from '../types/index.ts';
 import {
-  compareInstallmentNo,
+  compareInstallmentLabel,
   isBalanced,
   makeSchedule,
   monthlyDate,
@@ -13,11 +14,11 @@ import {
 test('30만원 3회는 10만원씩, 말일 기준 1/31 → 2/28 → 3/31', () => {
   const schedule = makeSchedule(300_000, '2027-01-31', 3);
   assert.deepEqual(
-    schedule.map(({ no, amount, dueDate }) => [no, amount, dueDate]),
+    schedule.map(({ seq, amount, dueDate }) => [seq, amount, dueDate]),
     [
-      ['1', 100_000, '2027-01-31'],
-      ['2', 100_000, '2027-02-28'],
-      ['3', 100_000, '2027-03-31'],
+      [1, 100_000, '2027-01-31'],
+      [2, 100_000, '2027-02-28'],
+      [3, 100_000, '2027-03-31'],
     ],
   );
   assert.ok(isBalanced(schedule, 300_000));
@@ -31,6 +32,10 @@ test('나누어떨어지지 않으면 나머지는 마지막 회차에 더해 �
   );
   assert.ok(isBalanced(schedule, 100_000));
 });
+
+/** 제안 회차(seq)를 변경 일정 줄(label)로. 나누기 테스트의 시작 일정 */
+const asItems = (principal: number, first: string, count: number) =>
+  makeSchedule(principal, first, count).map(({ seq, dueDate, amount }) => ({ label: String(seq), dueDate, amount }));
 
 test('잘못된 조건이면 빈 일정', () => {
   assert.deepEqual(makeSchedule(300_000, '2027-02-30', 3), []);
@@ -47,14 +52,14 @@ test('말일이 아닌 날은 그 날짜를 유지하고 없으면 말일', () =
 });
 
 test('2회차를 2-1(7만원), 2-2(3만원)로 나눈다', () => {
-  const schedule = makeSchedule(300_000, '2027-01-31', 3);
+  const schedule = asItems(300_000, '2027-01-31', 3);
   const split = splitInstallment(schedule, '2', [
     { amount: 70_000, dueDate: '2027-02-05' },
     { amount: 30_000, dueDate: '2027-02-26' },
   ]);
   assert.ok(split);
   assert.deepEqual(
-    split.map(({ no, amount }) => [no, amount]),
+    split.map(({ label, amount }) => [label, amount]),
     [
       ['1', 100_000],
       ['2-1', 70_000],
@@ -66,7 +71,7 @@ test('2회차를 2-1(7만원), 2-2(3만원)로 나눈다', () => {
 });
 
 test('합이 안 맞거나 다 갚은 회차는 나누지 않는다', () => {
-  const schedule = makeSchedule(300_000, '2027-01-31', 3);
+  const schedule = asItems(300_000, '2027-01-31', 3);
   assert.equal(
     splitInstallment(schedule, '2', [
       { amount: 70_000, dueDate: '2027-02-05' },
@@ -74,7 +79,7 @@ test('합이 안 맞거나 다 갚은 회차는 나누지 않는다', () => {
     ]),
     null,
   );
-  const paid = schedule.map((item) => (item.no === '1' ? { ...item, status: 'paid' as const } : item));
+  const paid = schedule.map((item) => (item.label === '1' ? { ...item, status: 'PAID' as const } : item));
   assert.equal(
     splitInstallment(paid, '1', [
       { amount: 50_000, dueDate: '2027-01-20' },
@@ -85,11 +90,11 @@ test('합이 안 맞거나 다 갚은 회차는 나누지 않는다', () => {
 });
 
 test('회차 번호 정렬', () => {
-  assert.deepEqual(['3', '2-2', '1', '2-1'].sort(compareInstallmentNo), ['1', '2-1', '2-2', '3']);
+  assert.deepEqual(['3', '2-2', '1', '2-1'].sort(compareInstallmentLabel), ['1', '2-1', '2-2', '3']);
 });
 
 test('나눈 회차 2-2를 다시 나누면 2-2-1, 2-2-2 (F-CTR-27)', () => {
-  const schedule = makeSchedule(300_000, '2027-01-31', 3);
+  const schedule = asItems(300_000, '2027-01-31', 3);
   const once = splitInstallment(schedule, '2', [
     { amount: 70_000, dueDate: '2027-02-05' },
     { amount: 30_000, dueDate: '2027-02-26' },
@@ -101,7 +106,7 @@ test('나눈 회차 2-2를 다시 나누면 2-2-1, 2-2-2 (F-CTR-27)', () => {
   ]);
   assert.ok(twice);
   assert.deepEqual(
-    twice.map(({ no, amount }) => [no, amount]),
+    twice.map(({ label, amount }) => [label, amount]),
     [
       ['1', 100_000],
       ['2-1', 70_000],
@@ -115,25 +120,30 @@ test('나눈 회차 2-2를 다시 나누면 2-2-1, 2-2-2 (F-CTR-27)', () => {
 
 test('다시 나눈 번호도 깊이와 상관없이 정렬', () => {
   assert.deepEqual(
-    ['3', '2-2-2', '2-1', '10', '2-2-1', '2-2', '1'].sort(compareInstallmentNo),
+    ['3', '2-2-2', '2-1', '10', '2-2-1', '2-2', '1'].sort(compareInstallmentLabel),
     ['1', '2-1', '2-2', '2-2-1', '2-2-2', '3', '10'],
   );
 });
 
-test('연체 회차를 나누면 조각도 연체', () => {
-  const schedule = makeSchedule(300_000, '2027-01-31', 3).map((item) =>
-    item.no === '1' ? { ...item, status: 'overdue' as const } : item,
-  );
-  const split = splitInstallment(schedule, '1', [
+test('서버 회차를 그대로 넘겨 나눌 수 있고, 대체된 회차는 나누지 않는다', () => {
+  const installments: Installment[] = [
+    { installmentId: 1, label: '1', dueDate: '2027-01-31', amount: 100_000, status: 'OVERDUE', overdueDays: 3, payable: true },
+    { installmentId: 2, label: '2', dueDate: '2027-02-28', amount: 100_000, status: 'SUPERSEDED', overdueDays: 0, payable: false },
+  ];
+  const split = splitInstallment(installments, '1', [
     { amount: 50_000, dueDate: '2027-02-20' },
     { amount: 50_000, dueDate: '2027-03-05' },
   ]);
-  assert.ok(split);
-  assert.deepEqual(
-    split.slice(0, 2).map(({ no, status }) => [no, status]),
-    [
-      ['1-1', 'overdue'],
-      ['1-2', 'overdue'],
-    ],
+  // 조각의 상태는 서버가 다시 정하므로 돌려주는 줄은 label, dueDate, amount 뿐이다
+  assert.deepEqual(split?.slice(0, 2), [
+    { label: '1-1', dueDate: '2027-02-20', amount: 50_000 },
+    { label: '1-2', dueDate: '2027-03-05', amount: 50_000 },
+  ]);
+  assert.equal(
+    splitInstallment(installments, '2', [
+      { amount: 50_000, dueDate: '2027-03-10' },
+      { amount: 50_000, dueDate: '2027-03-20' },
+    ]),
+    null,
   );
 });

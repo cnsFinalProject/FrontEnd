@@ -1,5 +1,6 @@
 // API 호출 공통 층 · 주인: 진성민
 // 화면은 이 파일을 직접 부르지 않고 src/api/<도메인>.ts 함수만 부른다.
+// 기준: API 명세 초안 v0.6.15 「개요·공통 규칙」(주소, 인증, 기기와 세션, 실패 응답).
 
 import type { ApiError } from '@/types';
 
@@ -7,6 +8,9 @@ import type { ApiError } from '@/types';
 export const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === '1';
 
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').replace(/\/+$/, '');
+
+/** 모든 앱 API 는 gateway 의 /api/v1 아래에 있다(공통 규칙 「주소」). 함수에는 명세의 Path 만 넘긴다 */
+export const API_PREFIX = '/api/v1';
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -47,7 +51,7 @@ export type RequestOptions = {
 };
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
-  const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const url = `${API_BASE_URL}${API_PREFIX}${path.startsWith('/') ? path : `/${path}`}`;
   if (!query) return url;
   const params = Object.entries(query)
     .filter(([, value]) => value !== undefined)
@@ -58,7 +62,6 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
 
 function pickApiErrorExtras(payload: Record<string, unknown>): Partial<ApiError> {
   const extras: Partial<ApiError> = {};
-  if (typeof payload.nextAction === 'string') extras.nextAction = payload.nextAction as ApiError['nextAction'];
   if (Array.isArray(payload.fieldErrors)) extras.fieldErrors = payload.fieldErrors as ApiError['fieldErrors'];
   if (typeof payload.details === 'object' && payload.details !== null) {
     extras.details = payload.details as Record<string, unknown>;
@@ -69,7 +72,7 @@ function pickApiErrorExtras(payload: Record<string, unknown>): Partial<ApiError>
 
 /**
  * fetch 래퍼. 실패하면 언제나 ApiError 를 던진다.
- * - HTTP 오류: 서버 본문의 code·message(+ nextAction·fieldErrors·details·traceId)를 쓰고, 없으면 HTTP_<상태>
+ * - HTTP 오류: 서버 본문 Error 의 code, message(+ fieldErrors, details, traceId)를 쓰고, 없으면 HTTP_<상태>
  * - 타임아웃: TIMEOUT (status 0). 본문을 다 읽을 때까지 타이머가 돈다
  * - 네트워크 끊김·본문 읽기 실패: NETWORK_ERROR (status 0)
  * - 토큰 공급자(setTokenProvider)가 실패: TOKEN_PROVIDER_FAILED (status 0)
@@ -83,7 +86,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   const finalHeaders: Record<string, string> = { Accept: 'application/json', ...headers };
   if (body !== undefined) finalHeaders['Content-Type'] = 'application/json';
-  // TODO(탁유진): v0.5 공통 규칙 「기기 정보」 — 모든 요청에 X-Device-Id 헤더. 기기 ID 는 src/lib/session.ts 가 만들어 넘긴다.
+  // TODO(탁유진): v0.6.15 공통 규칙 「기기와 세션」 — 모든 요청에 X-Device-Id 헤더. 기기 ID 는 src/lib/session.ts 가 만들어 넘긴다.
   if (auth) {
     let token: string | null;
     try {
