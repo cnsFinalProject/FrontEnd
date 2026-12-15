@@ -2,11 +2,13 @@
 // 화면마다 .dialogs.tsx 에 문구와 버튼만 쓰고 모양은 이 부품 하나로(structure.md 5-3).
 // 덮개를 누르거나 안드로이드 뒤로 버튼, 웹 Esc 를 누르면 onClose. 주 버튼이 처리 중(primary.busy)이면 닫히지 않는다.
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
 
 import { styles } from './Sheet.styles';
 import { colors } from './theme';
+import { useToastStore } from './toast';
+import { ToastHost } from './ToastHost';
 
 export type SheetTone = 'confirm' | 'warn' | 'done';
 
@@ -31,6 +33,14 @@ const TAG: Record<SheetTone, string | undefined> = { confirm: '확인', warn: '�
 export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, primary, secondary, tertiary, onClose }: Props) {
   const tag = tagProp === undefined ? TAG[tone] : tagProp;
   const busy = Boolean(primary.busy);
+  const pushOverlay = useToastStore((state) => state.pushOverlay);
+  const popOverlay = useToastStore((state) => state.popOverlay);
+  // 열려 있는 동안 토스트를 이 Modal 안에서 그리게 한다(toast.ts)
+  useEffect(() => {
+    if (!visible) return;
+    pushOverlay();
+    return popOverlay;
+  }, [visible, pushOverlay, popOverlay]);
   // 처리 중에는 닫지 않는다(요청 결과를 모른 채 화면을 떠나지 않게). 웹 Esc 도 onRequestClose 로 온다
   const requestClose = () => {
     if (!busy) onClose();
@@ -83,6 +93,7 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
             ) : null,
           )}
         </View>
+        <ToastHost layer="overlay" />
       </View>
     </Modal>
   );
