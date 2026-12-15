@@ -1,0 +1,494 @@
+// 연결(F2) 목업 데이터와 상태 · 주인: 진성민
+// API-CTR-04~14 를 흉내 내는 메모리 저장소. 앱을 새로 열거나 DEV 패널 「연결 목업 처음으로」(resetConnectMock)를 누르면 처음으로 돌아간다.
+// 시각은 실제 시계(Date.now)로 잰다. 남은 시간 표시와 3분 만료를 화면에서 그대로 확인하기 위해서다.
+// 그래서 상환 중 목업(contract.ts, 오늘 2027-02-19 고정)과 날짜가 다르다. 홈 목록은 서버 순서 그대로 쓰고 updatedAt 으로 다시 줄 세우지 않는다.
+//
+// 목업에는 로그인한 사람이 없어서, 화면 기준 사람을 피그마 그림과 같게 둔다.
+// - 시작하는 흐름(F2a QR 띄우기, F2b 아이디로 초대): 나 = 박도윤(doyun_park), 상대 = 이하린
+// - 받는 흐름(F2d QR 찍기, F2c 초대 열기): 나 = 이하린(harin_lee), 상대 = 박도윤
+// 상대가 할 일(QR 찍기, 맞아요, 초대 받기)은 simulatePeer 로 한 단계씩 넘긴다.
+// devState 스위치는 저장된 상태를 바꾸지 않고 읽을 때만 덮어써서, 끄면 원래대로 돌아간다.
+// 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
+
+import { apiError } from '../../client.ts';
+import type { DevFlags } from '../../../store/devState.ts';
+import type {
+  AccountView,
+  ApiError,
+  CancelConnectResult,
+  ConnectedResult,
+  ConnectEndReason,
+  ContractDetail,
+  DeclineInviteResult,
+  Invite,
+  Invitee,
+  JoinRequest,
+  JoinResponse,
+  PartyRole,
+  Peer,
+  PeerConfirmResult,
+  QrToken,
+  RejectConnectResult,
+  ScanResult,
+} from '../../../types/index.ts';
+import { doyunAsPeer, harinAsPeer } from './contract.ts';
+
+/** 연결 유효 시간 3분, QR 값 30초 (API-CTR-04, 05) */
+export const CONNECT_TTL_MS = 3 * 60_000;
+export const QR_TTL_MS = 30_000;
+
+/** 알림함에서 여는 받은 초대(F2c). 박도윤 → 이하린 */
+export const MOCK_INVITE_CONTRACT_ID = 7001;
+
+/** 시작하는 흐름의 내 아이디. 이 아이디로 초대하면 SELF_INVITE */
+export const MOCK_STARTER_LOGIN_ID = 'doyun_park';
+
+/** 찾을 수 있는 아이디 (API-CTR-11) */
+const INVITEES: Record<string, Invitee> = {
+  harin_lee: { nameMasked: '이하*', phoneLast4: '7730' },
+};
+
+/** 받는 흐름(이하린)의 주계좌. 번호는 가린 값만 */
+const harinAccount: AccountView = {
+  accountRef: 'acc-harin-01',
+  bankCode: '088',
+  bankName: '모의은행',
+  productName: '모의은행 입출금',
+  maskedNumber: '110-***-***730',
+};
+
+/** QR 을 찍은 사람이 받는 띄운 사람(API-CTR-06 peer, 타입 Peer). 이 응답은 이름, 생년월일 일부, 휴대폰 일부만 채움 */
+const doyunScanPeer: ScanResult['peer'] = { name: '박도윤', birthDateMasked: '1990.05.**', phoneMasked: '010-****-1234' };
+
+/** 초대받은 사람이 받는 보낸 사람(API-CTR-12 creator, 타입 Peer). 이 응답은 이름, 휴대폰 일부만 채움 */
+const doyunInviteCreator: Invite['creator'] = { name: '박도윤', phoneMasked: '010-****-1234' };
+
+type Side = 'starter' | 'joiner';
+
+type ConnectRecord = {
+  side: Side;
+  detail: ContractDetail;
+  /** QR 만, 띄운 쪽 */
+  token: string | null;
+  tokenExpiresAt: string | null;
+  /** 연결 만료(3분) */
+  expiresAt: string;
+  /** 마지막으로 바뀐 시각(홈 카드 updatedAt) */
+  updatedAt: string;
+};
+
+let records = new Map<number, ConnectRecord>();
+let nextId = 5001;
+let tokenSeq = 0;
+/** 이 목업이 띄운 QR 값과 그 계약. 지난 값, 끝난 연결의 값을 찍으면 JOIN_EXPIRED 로 막는다 */
+let issuedTokens = new Map<string, number>();
+/** 상대가 찍어서 연결이 붙은 QR 값. 연결이 안 끝났으면 다시 찍을 때 JOIN_ALREADY_USED */
+let joinedTokens = new Set<string>();
+/** 목업이 띄우지 않은 QR 값을 처음 찍어 만든 계약. 같은 값을 다시 찍으면 연결이 살아 있으면 JOIN_ALREADY_USED, 끊겼으면 JOIN_EXPIRED */
+let scannedTokens = new Map<string, number>();
+
+/** 목업 상태를 처음으로 되돌린다(테스트, 개발용) */
+export function resetConnectMock(): void {
+  records = new Map();
+  nextId = 5001;
+  tokenSeq = 0;
+  issuedTokens = new Map();
+  joinedTokens = new Set();
+  scannedTokens = new Map();
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function fail(code: string, message: string, status: number, details?: Record<string, unknown>): never {
+  const error: ApiError = apiError(code, message, status);
+  if (details) error.details = details;
+  throw error;
+}
+
+const otherRole = (role: PartyRole): PartyRole => (role === 'LENDER' ? 'BORROWER' : 'LENDER');
+
+/**
+ * 연결 대기(WAITING_PEER)의 지금 할 일. 시작한 쪽은 상대를 기다리고(WAIT_PEER),
+ * 초대받은 쪽은 보낸 사람을 확인한다(CONFIRM_PEER. F-CTR-06 「떨어져서 연결할 때는 초대를 연 사람이 보낸 사람을 확인한다」)
+ */
+function newDetail(contractId: number, base: Pick<ContractDetail, 'method' | 'myRole' | 'peer'>, side: Side): ContractDetail {
+  return {
+    contractId,
+    contractNo: null,
+    method: base.method,
+    status: 'WAITING_PEER',
+    endReason: null,
+    myRole: base.myRole,
+    myAction: side === 'joiner' ? 'CONFIRM_PEER' : 'WAIT_PEER',
+    version: 1,
+    peer: base.peer,
+    turnRole: null,
+    turnExpiresAt: null,
+    latestOffer: null,
+    counterRemaining: null,
+    joinedAt: null,
+    endedAt: null,
+    endedByRole: null,
+    closedAt: null,
+    pendingCancel: null,
+    pendingChange: null,
+  };
+}
+
+function ended(detail: ContractDetail, endReason: ConnectEndReason, endedByRole: PartyRole | null, at: string): ContractDetail {
+  return {
+    ...detail,
+    status: 'CANCELLED',
+    endReason,
+    myAction: 'NONE',
+    endedAt: detail.endedAt ?? at,
+    endedByRole,
+    closedAt: detail.closedAt ?? at,
+  };
+}
+
+/** 받은 초대(F2c)를 목업이 처음 읽힐 때(홈 목록, 계약 상세, 초대 열기 중 먼저) 만든다. 만료는 그때부터 3분(src/api/MISSING.md) */
+function ensureIncomingInvite(now: number): void {
+  if (records.has(MOCK_INVITE_CONTRACT_ID)) return;
+  records.set(MOCK_INVITE_CONTRACT_ID, {
+    side: 'joiner',
+    detail: newDetail(MOCK_INVITE_CONTRACT_ID, { method: 'INVITE', myRole: 'BORROWER', peer: doyunAsPeer }, 'joiner'),
+    token: null,
+    tokenExpiresAt: null,
+    expiresAt: iso(now + CONNECT_TTL_MS),
+    updatedAt: iso(now),
+  });
+}
+
+/**
+ * 스위치와 시계를 반영한 지금 상태. 저장된 값은 바꾸지 않는다.
+ * 보낸 초대와 받은 초대, 띄운 QR 모두 같은 규칙(3분, 스위치)으로 끝난다
+ */
+function view(record: ConnectRecord, flags: DevFlags, now: number): ContractDetail {
+  const { detail } = record;
+  const at = iso(now);
+  const expired = now >= Date.parse(record.expiresAt);
+  // 3분이 지나 끝났으면 끝난 시각은 만료 시각, 스위치로 끝냈으면 지금 시각
+  const expiredAt = expired ? record.expiresAt : at;
+  const peerRole = otherRole(detail.myRole);
+  if (detail.status === 'WAITING_PEER') {
+    if (detail.method === 'QR') {
+      if (flags.qrExpired || expired) return ended(detail, 'CONNECT_EXPIRED', null, expiredAt);
+    } else if (record.side === 'starter') {
+      if (flags.inviteDeclined) return ended(detail, 'INVITE_DECLINED', peerRole, at);
+      if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, expiredAt);
+    } else {
+      if (flags.inviteWithdrawn) return ended(detail, 'INVITE_WITHDRAWN', peerRole, at);
+      if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, expiredAt);
+    }
+  }
+  if (flags.connectRejected && (detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED')) {
+    return ended(detail, 'CONNECT_REJECTED', peerRole, at);
+  }
+  return detail;
+}
+
+function find(contractId: number): ConnectRecord {
+  const record = records.get(contractId);
+  if (!record) fail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+  return record;
+}
+
+function invalidState(detail: ContractDetail): never {
+  return fail('INVALID_STATE', '지금 상태에서는 할 수 없어요.', 409, { status: detail.status });
+}
+
+function save(record: ConnectRecord, detail: ContractDetail, now: number): ContractDetail {
+  record.detail = { ...detail, version: record.detail.version + 1 };
+  record.updatedAt = iso(now);
+  return record.detail;
+}
+
+function requireAccount(flags: DevFlags): void {
+  if (flags.noMainAccount) {
+    fail('ONBOARDING_INCOMPLETE', '주계좌를 먼저 등록해 주세요.', 403, { nextStep: 'ACCOUNT' });
+  }
+}
+
+function issueToken(record: ConnectRecord, now: number): QrToken {
+  tokenSeq += 1;
+  // 앞 값은 record.token 에서 빠져 바로 버려진다(API-CTR-05 「앞 값은 바로 버린다」)
+  record.token = `mock-qr-${record.detail.contractId}-${tokenSeq}`;
+  issuedTokens.set(record.token, record.detail.contractId);
+  record.tokenExpiresAt = iso(Math.min(now + QR_TTL_MS, Date.parse(record.expiresAt)));
+  return { token: record.token, tokenExpiresAt: record.tokenExpiresAt, expiresAt: record.expiresAt };
+}
+
+// ─── 읽기 ───────────────────────────────────────────────
+
+/**
+ * API-CTR-02 의 연결 단계 계약. 없으면 null (다른 목업을 찾게).
+ * 「내 초대 아님」(notInvitee) 스위치는 읽지 않는다. API-CTR-02 오류는 NOT_PARTY, CONTRACT_NOT_FOUND 뿐이고
+ * NOT_INVITEE 는 초대 조회, 수락, 거절(API-CTR-12~14)의 오류라서, 스위치는 그 셋만 바꾼다
+ */
+export function getConnectContract(contractId: number, flags: DevFlags, now = Date.now()): ContractDetail | null {
+  if (contractId === MOCK_INVITE_CONTRACT_ID) ensureIncomingInvite(now);
+  const record = records.get(contractId);
+  return record ? view(record, flags, now) : null;
+}
+
+/** 연결 목업이 가진 계약인지 (회차 조회 목업이 빈 회차를 줄 때 쓴다) */
+export function isConnectContract(contractId: number): boolean {
+  return contractId === MOCK_INVITE_CONTRACT_ID || records.has(contractId);
+}
+
+/** 홈 카드에 올릴 연결 단계 계약(끊긴 것 빼고)과 마지막으로 바뀐 시각. 받은 초대 7001 도 처음부터 올린다 */
+export function listConnectContracts(flags: DevFlags, now = Date.now()): { detail: ContractDetail; updatedAt: string }[] {
+  ensureIncomingInvite(now);
+  return [...records.values()]
+    .map((record) => ({ detail: view(record, flags, now), updatedAt: record.updatedAt }))
+    .filter(({ detail }) => detail.status !== 'CANCELLED');
+}
+
+// ─── 시작하는 쪽 (F2a, F2b) ─────────────────────────────
+
+/** API-CTR-11 GET /join/invitee */
+export function findInvitee(loginId: string, flags: DevFlags): Invitee {
+  if (flags.inviteeNotFound) fail('INVITEE_NOT_FOUND', '없는 아이디예요.', 404);
+  if (loginId === MOCK_STARTER_LOGIN_ID) fail('SELF_INVITE', '내 아이디는 초대할 수 없어요.', 409);
+  // Object.prototype 에 있는 이름('constructor', 'toString')이 아이디로 통과하지 않게 자기 키만 본다
+  const found = Object.hasOwn(INVITEES, loginId) ? INVITEES[loginId] : undefined;
+  if (!found) fail('INVITEE_NOT_FOUND', '없는 아이디예요.', 404);
+  return found;
+}
+
+/** API-CTR-04 POST /join */
+export function createJoin(request: JoinRequest, flags: DevFlags, now = Date.now()): JoinResponse {
+  requireAccount(flags);
+  if (request.method === 'QR' && request.myRole !== 'LENDER') {
+    fail('ROLE_NOT_ALLOWED', 'QR은 빌려주는 사람이 띄워요.', 403);
+  }
+  let peer: Peer | null = null;
+  if (request.method === 'INVITE') {
+    const invitee = findInvitee(request.inviteeLoginId, flags);
+    // 초대를 보낸 뒤 상대가 받기 전에는 이름 일부만 (공통 데이터 정의 Peer.name)
+    peer = { name: invitee.nameMasked, loginId: request.inviteeLoginId };
+  }
+  const contractId = nextId;
+  nextId += 1;
+  const record: ConnectRecord = {
+    side: 'starter',
+    detail: newDetail(contractId, { method: request.method, myRole: request.myRole, peer }, 'starter'),
+    token: null,
+    tokenExpiresAt: null,
+    expiresAt: iso(now + CONNECT_TTL_MS),
+    updatedAt: iso(now),
+  };
+  records.set(contractId, record);
+  if (request.method === 'QR') {
+    const qr = issueToken(record, now);
+    return { contractId, status: 'WAITING_PEER', token: qr.token, tokenExpiresAt: qr.tokenExpiresAt, expiresAt: qr.expiresAt };
+  }
+  return { contractId, status: 'WAITING_PEER', expiresAt: record.expiresAt };
+}
+
+/** API-CTR-05 POST /contracts/{contractId}/qr */
+export function refreshQr(contractId: number, flags: DevFlags, now = Date.now()): QrToken {
+  const record = find(contractId);
+  const detail = view(record, flags, now);
+  if (detail.endReason === 'CONNECT_EXPIRED') fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
+  if (record.side !== 'starter' || detail.method !== 'QR' || detail.status !== 'WAITING_PEER') invalidState(detail);
+  return issueToken(record, now);
+}
+
+/** API-CTR-08 POST /contracts/{contractId}/approve. 찍은 사람이 먼저 맞아요를 누른 뒤에만 */
+export function approveConnect(contractId: number, flags: DevFlags, now = Date.now()): ConnectedResult {
+  const record = find(contractId);
+  const detail = view(record, flags, now);
+  if (record.side !== 'starter' || detail.status !== 'PEER_CONFIRMED') invalidState(detail);
+  save(record, { ...detail, status: 'NEGOTIATING', turnRole: 'BORROWER', myAction: nextNegotiationAction(detail.myRole) }, now);
+  return { status: 'NEGOTIATING', turnRole: 'BORROWER' };
+}
+
+// ─── 받는 쪽 (F2d, F2c) ─────────────────────────────────
+
+/**
+ * API-CTR-06 POST /join/{token}.
+ * 이 목업이 띄운 값(issuedTokens)은 지금 값이고 30초 안이며 연결이 기다리는 중일 때만 유효하다. 그때 찍으면 내 QR(SELF_SCAN).
+ * 상대가 이미 찍어 붙은 연결의 값은 JOIN_ALREADY_USED(409, 오류 코드 「이미 다른 사람이 찍은 QR」, API-CTR-06).
+ * 지난 값(갱신으로 버린 값, 30초 지난 값)이나 끝난 연결의 값은 JOIN_EXPIRED(409, 오류 코드 「지난 QR 값이거나 연결 3분이 지남」, API-CTR-05, 06).
+ * 목업이 띄우지 않은 값은 박도윤이 띄운 QR 로 보고 받는다(실제로는 서버가 판단). 이 값도 한 번만 쓴다(F-CTR-05 일회용 QR):
+ * 다시 찍으면 처음 찍어 만든 연결이 살아 있으면 JOIN_ALREADY_USED, 끊겼으면 JOIN_EXPIRED. 다시 찍어 보려면 「연결 목업 처음으로」
+ */
+export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanResult {
+  if (flags.qrExpired || !token) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
+  if (flags.qrAlreadyUsed) fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
+  if (flags.qrSelfScan) fail('SELF_SCAN', '내 QR은 찍을 수 없어요.', 409);
+  const ownerId = issuedTokens.get(token);
+  if (ownerId !== undefined) {
+    const owner = records.get(ownerId);
+    if (owner !== undefined && joinedTokens.has(token) && view(owner, flags, now).status !== 'CANCELLED') {
+      fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
+    }
+    const live = owner !== undefined
+      && owner.token === token
+      && now < Date.parse(owner.tokenExpiresAt ?? '')
+      && view(owner, flags, now).status === 'WAITING_PEER';
+    if (!live) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
+    fail('SELF_SCAN', '내 QR은 찍을 수 없어요.', 409);
+  }
+  const scannedId = scannedTokens.get(token);
+  if (scannedId !== undefined) {
+    const scanned = records.get(scannedId);
+    if (scanned !== undefined && view(scanned, flags, now).status !== 'CANCELLED') {
+      fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
+    }
+    fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
+  }
+  requireAccount(flags);
+
+  const contractId = nextId;
+  nextId += 1;
+  const joinedAt = iso(now);
+  const detail: ContractDetail = {
+    ...newDetail(contractId, { method: 'QR', myRole: 'BORROWER', peer: doyunAsPeer }, 'joiner'),
+    status: 'PEER_JOINED',
+    myAction: 'CONFIRM_PEER',
+    joinedAt,
+  };
+  records.set(contractId, {
+    side: 'joiner',
+    detail,
+    token: null,
+    tokenExpiresAt: null,
+    expiresAt: iso(now + CONNECT_TTL_MS),
+    updatedAt: joinedAt,
+  });
+  scannedTokens.set(token, contractId);
+  return { contractId, peer: doyunScanPeer, myPrimaryAccount: harinAccount, joinedAt };
+}
+
+/** API-CTR-07 POST /contracts/{contractId}/confirm. 찍은 사람이 먼저 */
+export function confirmPeer(contractId: number, flags: DevFlags, now = Date.now()): PeerConfirmResult {
+  const record = find(contractId);
+  const detail = view(record, flags, now);
+  if (record.side !== 'joiner' || detail.method !== 'QR' || detail.status !== 'PEER_JOINED') invalidState(detail);
+  save(record, { ...detail, status: 'PEER_CONFIRMED', myAction: 'WAIT_PEER' }, now);
+  return { status: 'PEER_CONFIRMED', confirmedAt: iso(now) };
+}
+
+/**
+ * 초대 열기 공통 검사 (API-CTR-12, 13, 14). 받는 사람인지 먼저 보고, 그다음 지금 상태(view)로 판단한다.
+ * 만료되거나 거둔 초대는 410, 이미 받거나 거절한 초대는 INVALID_STATE
+ */
+function openInvite(contractId: number, flags: DevFlags, now: number): { record: ConnectRecord; detail: ContractDetail } {
+  if (contractId === MOCK_INVITE_CONTRACT_ID) ensureIncomingInvite(now);
+  const record = find(contractId);
+  if (flags.notInvitee || record.side !== 'joiner' || record.detail.method !== 'INVITE') {
+    fail('NOT_INVITEE', '내게 온 초대가 아니에요.', 403);
+  }
+  const detail = view(record, flags, now);
+  if (detail.endReason === 'INVITE_WITHDRAWN') fail('INVITE_WITHDRAWN', '보낸 사람이 초대를 거뒀어요.', 410);
+  if (detail.endReason === 'INVITE_EXPIRED') fail('INVITE_EXPIRED', '초대 시간이 지났어요.', 410);
+  if (detail.status !== 'WAITING_PEER') invalidState(detail);
+  return { record, detail };
+}
+
+/** API-CTR-12 GET /contracts/{contractId}/invite */
+export function getInvite(contractId: number, flags: DevFlags, now = Date.now()): Invite {
+  const { record, detail } = openInvite(contractId, flags, now);
+  return { creator: doyunInviteCreator, myRole: detail.myRole, expiresAt: record.expiresAt };
+}
+
+/** API-CTR-13 POST /contracts/{contractId}/invite/accept. 받으면 바로 협상, 차례는 빌리는 사람 */
+export function acceptInvite(contractId: number, flags: DevFlags, now = Date.now()): ConnectedResult {
+  const { record, detail } = openInvite(contractId, flags, now);
+  requireAccount(flags);
+  save(record, {
+    ...detail,
+    status: 'NEGOTIATING',
+    turnRole: 'BORROWER',
+    myAction: nextNegotiationAction(detail.myRole),
+    joinedAt: iso(now),
+  }, now);
+  return { status: 'NEGOTIATING', turnRole: 'BORROWER' };
+}
+
+/** API-CTR-14 POST /contracts/{contractId}/invite/decline */
+export function declineInvite(contractId: number, flags: DevFlags, now = Date.now()): DeclineInviteResult {
+  const { record, detail } = openInvite(contractId, flags, now);
+  save(record, ended(detail, 'INVITE_DECLINED', detail.myRole, iso(now)), now);
+  return { status: 'CANCELLED' };
+}
+
+// ─── 끊기 (양쪽) ────────────────────────────────────────
+
+/**
+ * API-CTR-09 POST /contracts/{contractId}/reject. 상대 확인 중 내 차례(CONFIRM_PEER)에 「아니에요」.
+ * 찍은 사람은 PEER_JOINED 에서, 띄운 사람은 PEER_CONFIRMED 에서만 답한다. 기다리는 쪽은 연결 끊기(API-CTR-10)를 쓴다
+ */
+export function rejectConnect(contractId: number, flags: DevFlags, now = Date.now()): RejectConnectResult {
+  const record = find(contractId);
+  const detail = view(record, flags, now);
+  const confirming = detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED';
+  if (!confirming || detail.myAction !== 'CONFIRM_PEER') invalidState(detail);
+  save(record, ended(detail, 'CONNECT_REJECTED', detail.myRole, iso(now)), now);
+  return { status: 'CANCELLED', endReason: 'CONNECT_REJECTED' };
+}
+
+/**
+ * API-CTR-10 POST /contracts/{contractId}/cancel. 확인을 기다리는 동안 연결 끊기(F-CTR-06), 또는 열기 전 보낸 초대 거두기.
+ * QR 연결은 내가 기다리는 차례(myAction = WAIT_PEER)에만 받는다. 확인할 차례(CONFIRM_PEER)면 「아니에요」(API-CTR-09)를 쓰고 여기는 INVALID_STATE.
+ * 초대는 보낸 사람이 기다리는 동안(WAITING_PEER, WAIT_PEER)만 거둔다
+ */
+export function cancelConnect(contractId: number, flags: DevFlags, now = Date.now()): CancelConnectResult {
+  const record = find(contractId);
+  const detail = view(record, flags, now);
+  const isInvite = detail.method === 'INVITE';
+  const cancellable = isInvite
+    ? record.side === 'starter' && detail.status === 'WAITING_PEER'
+    : ['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED'].includes(detail.status) && detail.myAction === 'WAIT_PEER';
+  if (!cancellable) invalidState(detail);
+  const endReason: CancelConnectResult['endReason'] = isInvite ? 'INVITE_WITHDRAWN' : 'CONNECT_CANCELLED';
+  save(record, ended(detail, endReason, detail.myRole, iso(now)), now);
+  record.token = null;
+  return { status: 'CANCELLED', endReason };
+}
+
+// ─── 상대 흉내 (개발용) ─────────────────────────────────
+
+function nextNegotiationAction(myRole: PartyRole) {
+  // 첫 제안은 빌리는 사람(API-CTR-08, 13)
+  return myRole === 'BORROWER' ? ('PROPOSE' as const) : ('WAIT_OFFER' as const);
+}
+
+/**
+ * 상대가 할 일을 한 단계 한다. 실제 API 에는 없는 개발용 함수다.
+ * - 띄운 QR: 하린이 찍음(PEER_JOINED) → 하린이 맞아요(PEER_CONFIRMED, 내 차례).
+ *   찍을 때 지금 QR 값이 30초를 넘겼으면 JOIN_EXPIRED 로 막고 WAITING_PEER 그대로(API-CTR-05, 06). refreshQr 로 새 값을 받으면 다시 찍는다
+ * - 보낸 초대: 하린이 받음(NEGOTIATING)
+ * - 찍은 QR: 도윤이 맞아요(NEGOTIATING)
+ */
+export function simulatePeer(contractId: number, flags: DevFlags, now = Date.now()): ContractDetail {
+  const record = find(contractId);
+  const detail = view(record, flags, now);
+  const at = iso(now);
+  if (record.side === 'starter' && detail.method === 'QR') {
+    if (detail.status === 'WAITING_PEER') {
+      if (!record.token || now >= Date.parse(record.tokenExpiresAt ?? '')) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
+      joinedTokens.add(record.token);
+      record.token = null;
+      return save(record, { ...detail, status: 'PEER_JOINED', peer: harinAsPeer, joinedAt: at, myAction: 'WAIT_PEER' }, now);
+    }
+    if (detail.status === 'PEER_JOINED') return save(record, { ...detail, status: 'PEER_CONFIRMED', myAction: 'CONFIRM_PEER' }, now);
+  }
+  if (record.side === 'starter' && detail.method === 'INVITE' && detail.status === 'WAITING_PEER') {
+    return save(record, {
+      ...detail,
+      status: 'NEGOTIATING',
+      peer: harinAsPeer,
+      joinedAt: at,
+      turnRole: 'BORROWER',
+      myAction: nextNegotiationAction(detail.myRole),
+    }, now);
+  }
+  if (record.side === 'joiner' && detail.method === 'QR' && detail.status === 'PEER_CONFIRMED') {
+    return save(record, { ...detail, status: 'NEGOTIATING', turnRole: 'BORROWER', myAction: nextNegotiationAction(detail.myRole) }, now);
+  }
+  return invalidState(detail);
+}

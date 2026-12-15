@@ -78,8 +78,8 @@ app/                          expo-router 화면 (파일 = 화면)
 src/
   types/                      진성민  도메인 타입 (Role, Installment, Contract, ChangeRequest)
   api/client.ts, api/mock/    진성민  fetch 래퍼, 목업 틀
-  api/<도메인>.ts             각자    contract·change·helper·sign·fund 진성민 / user·account·repay·notice·auth 탁유진
-  api/mock/fixtures/          각자    자기 api 파일의 목업 데이터
+  api/<도메인>.ts             각자    contract·connect·change·helper·sign·fund 진성민 / user·account·repay·notice·auth 탁유진 (user.ts 의 getMe 는 연결용으로 진성민이 먼저 만듦)
+  api/mock/fixtures/          각자    자기 api 파일의 목업 데이터와 상태(연결 목업 connect.ts 는 실제 시계로 3분 만료)
   domain/                     진성민  회차 계산
   store/devState.ts           진성민  예외 상태 스위치
   dev/                        진성민  DEV 패널, 화면 자리 표시

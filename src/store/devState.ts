@@ -2,7 +2,8 @@
 // 개발 모드에서만 화면 오른쪽 아래 버튼(src/dev/DevStatePanel)으로 켜고 끈다.
 // 목업(src/api/mock)이 이 값을 읽어 예외 응답을 흉내 낸다. 실제 API 모드에서는 쓰지 않는다.
 // 시안의 「예외 보기」 버튼은 앱에 넣지 않고 이 스위치로 대신한다.
-// 「아직 읽는 목업 없음」 스위치는 다른 PR(변경)이나 다른 담당 화면(카카오 로그인, 송금과 갚기, 도우미)이 쓸 자리라 지우지 않는다.
+// 읽는 목업이 아직 없는 스위치(만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인)는 다른 PR(변경)이나 다른 담당 화면(카카오 로그인, 송금과 갚기, 도우미)이 쓸 자리라 지우지 않는다.
+// 아래 DevFlags 의 「───」 구분 주석은 코드 정리용이다. 패널에는 묶음 제목 없이 DEV_FLAG_LABELS 순서대로 한 줄씩 나온다.
 
 import { create } from 'zustand';
 
@@ -43,16 +44,42 @@ export type DevFlags = {
    * → F1a 알림창 a1 「아직 연결 안 됐어요」. 카카오로 가입하는 경로는 없다(12.09 팀 확정). auth 목업(탁유진)을 만들 때 읽는다
    */
   kakaoNotLinked: boolean;
+
+  // ─── 연결 F2 (src/api/mock/fixtures/connect.ts). 화면 번호는 피그마 「1208 프론트」 F2a~F2d 알림창 ───
   /**
-   * 주계좌 없음: 주계좌를 등록하지 않은 사람 → F2a 알림창 a0 「주계좌 등록하기」.
-   * 지금 목업에서 읽는 곳은 없다. 연결(F2a) 목업을 만들 때 읽는다
+   * 주계좌 없음: 차용증 쓰기 시작(API-CTR-04), QR 찍기(06), 초대 수락(13)이 ONBOARDING_INCOMPLETE(details.nextStep=ACCOUNT),
+   * 내 정보(API-USR-19)는 primaryAccount=null → F2a 알림창 a0 「주계좌를 먼저 등록해 주세요」
    */
   noMainAccount: boolean;
+  /** QR 만료: QR 갱신, QR 찍기가 JOIN_EXPIRED, 띄운 QR 은 CONNECT_EXPIRED 로 끝남 → F2a a1 「3분이 지났어요」, F2d a1 「이 QR은 쓸 수 없어요」 */
+  qrExpired: boolean;
+  /** 이미 쓴 QR: QR 찍기가 JOIN_ALREADY_USED → F2d a1 */
+  qrAlreadyUsed: boolean;
+  /** 내 QR: QR 찍기가 SELF_SCAN → F2d a1 */
+  qrSelfScan: boolean;
+  /**
+   * 상대가 아니라고 함: 상대 확인 중인 연결이 CONNECT_REJECTED(상대가 끊음)로 끝남 → F2a a2, F2d a3 「연결이 끊겼어요」.
+   * 내가 「아니에요」를 누르는 확인창(F2a a3, F2d a2)과 끊은 뒤 화면(F2e 연결 안 됨)은 스위치 없이 rejectConnect 로 본다
+   */
+  connectRejected: boolean;
+  /** 없는 아이디: 초대 대상 찾기가 INVITEE_NOT_FOUND → F2b a1 */
+  inviteeNotFound: boolean;
+  /** 초대 만료: 보낸 초대는 INVITE_EXPIRED 로 끝나고(F2b a4), 받은 초대 열기는 INVITE_EXPIRED(410, F2c a1) */
+  inviteExpired: boolean;
+  /** 초대 거둠: 받은 초대가 INVITE_WITHDRAWN 으로 끝나고 열기는 410 → F2c 알림창 미정(a1 을 같이 쓸지 화면 PR 에서) */
+  inviteWithdrawn: boolean;
+  /** 초대 거절당함: 보낸 초대가 INVITE_DECLINED 로 끝남 → F2b a5 */
+  inviteDeclined: boolean;
+  /** 내 초대 아님: 받은 초대 열기가 NOT_INVITEE → F2c a2 */
+  notInvitee: boolean;
 };
 
 export type DevFlag = keyof DevFlags;
 
-/** 패널에 보이는 순서와 이름. 읽는 목업이 아직 없는 스위치는 끝에 「(목업 없음)」을 붙이고, 목업을 연결하는 PR 에서 뗀다 */
+/**
+ * 패널에 보이는 순서와 이름. 묶음 제목 없이 이 순서대로 나열되고, 「주계좌 없음」부터 끝까지 연결 스위치 10개가 이어진다.
+ * 읽는 목업이 아직 없는 스위치는 끝에 「(목업 없음)」을 붙이고, 목업을 연결하는 PR 에서 뗀다
+ */
 export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   networkError: '네트워크 오류',
   emptyList: '약속 없음(빈 목록)',
@@ -64,7 +91,16 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   helperOff: '도우미 꺼짐 (목업 없음)',
   insufficientBalance: '잔액 부족 (목업 없음)',
   kakaoNotLinked: '카카오 미연동 로그인(a1) (목업 없음)',
-  noMainAccount: '주계좌 없음(F2a a0) (목업 없음)',
+  noMainAccount: '주계좌 없음(F2a a0)',
+  qrExpired: 'QR 만료(F2a a1, F2d a1)',
+  qrAlreadyUsed: '이미 쓴 QR(F2d a1)',
+  qrSelfScan: '내 QR 찍음(F2d a1)',
+  connectRejected: '상대가 아니라고 함(F2a a2, F2d a3)',
+  inviteeNotFound: '없는 아이디(F2b a1)',
+  inviteExpired: '초대 만료(F2b a4, F2c a1)',
+  inviteWithdrawn: '초대 거둬짐(F2c 미정)',
+  inviteDeclined: '초대 거절당함(F2b a5)',
+  notInvitee: '내 초대 아님(F2c a2)',
 };
 
 const initialFlags: DevFlags = {
@@ -79,6 +115,15 @@ const initialFlags: DevFlags = {
   insufficientBalance: false,
   kakaoNotLinked: false,
   noMainAccount: false,
+  qrExpired: false,
+  qrAlreadyUsed: false,
+  qrSelfScan: false,
+  connectRejected: false,
+  inviteeNotFound: false,
+  inviteExpired: false,
+  inviteWithdrawn: false,
+  inviteDeclined: false,
+  notInvitee: false,
 };
 
 type DevState = DevFlags & {

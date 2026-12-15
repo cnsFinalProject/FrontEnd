@@ -1,0 +1,174 @@
+// 상대 연결(F2a~F2d) API · 주인: 진성민
+// 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
+// 경로 기준: API 명세 초안 v0.6.15 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
+// 화면 번호는 피그마 「1208 프론트」 F2a~F2e(12.10 반영본)와 기능명세 F-CTR-04~09 화면 열 기준이다.
+//   API-CTR-04  POST /join                                  계약 생성(QR 열기 F2a s2, 아이디로 초대 F2b a2 「보낼까요?」)
+//   API-CTR-05  POST /contracts/{contractId}/qr             QR 갱신(30초마다, F2a s2)
+//   API-CTR-06  POST /join/{token}                          QR 스캔(F2d s1)
+//   API-CTR-07  POST /contracts/{contractId}/confirm        상대 확인, 찍은 사람이 먼저(F2d s2 「맞아요」)
+//   API-CTR-08  POST /contracts/{contractId}/approve        연결 승인, 띄운 사람(F2a s4 「맞아요」)
+//   API-CTR-09  POST /contracts/{contractId}/reject         연결 거절 「아니에요」 확인창(F2a a3, F2d a2) → F2e
+//   API-CTR-10  POST /contracts/{contractId}/cancel         연결 끊기 확인창(F2a a4, F2d a4) → F2e, 보낸 초대 거두기(F2b a3)
+//   API-CTR-11  GET  /join/invitee?loginId=                 초대 대상 조회(F2b s1)
+//   API-CTR-12  GET  /contracts/{contractId}/invite         초대 조회, 초대받은 사람만(F2c s2)
+//   API-CTR-13  POST /contracts/{contractId}/invite/accept  초대 수락(F2c s2 「맞아요, 시작할게요」)
+//   API-CTR-14  POST /contracts/{contractId}/invite/decline 초대 거절(F2c a3 「이 초대를 거절할까요?」)
+// 연결 중 상태(상대 이름, 차례, 끝난 이유)는 API-CTR-02 getContract(src/api/contract.ts)로 다시 읽는다.
+// 상대가 끊어서 끝난 연결(CONNECT_REJECTED, CONNECT_CANCELLED)은 F2a a2, F2d a3 「연결이 끊겼어요」, 내가 끊은 뒤는 F2e 「연결 안 됨」.
+// 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 받은 초대를 다시 읽는다.
+// 단 초대 수락, 거절이 성공하면 그 초대를 「받거나 거절함」으로 표시하고(src/api/connectRefresh.ts), 그 초대 조회는 그 뒤로 다시 읽지 않는다.
+// 다시 부르면 INVALID_STATE(409)라 F2c s3 이 오류로 바뀌기 때문이다. useInvite 가 표시된 초대를 꺼 두어(enabled false, 비활성)
+// 다시 마운트, 창 포커스, 나중의 connectKeys 무효화에서도 부르지 않고, 받아 둔 초대 값은 화면을 떠나도 캐시에 남긴다. 화면은 따로 챙길 것이 없다.
+// 다시 읽기 전에 하던 조회를 먼저 멈춘다. 요청 전 상태를 받던 첫 조회가 요청 뒤 상태를 덮지 않게 하려는 것이다.
+// 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
+
+import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { request, USE_MOCK } from '@/api/client';
+import { contractKeys } from '@/api/contract';
+import { inviteQueryEnabled, refreshAfterConnectChange, settledHandledInvite } from '@/api/connectRefresh';
+import { mockCall } from '@/api/mock';
+import * as store from '@/api/mock/fixtures/connect';
+import type {
+  CancelConnectResult,
+  ConnectedResult,
+  DeclineInviteResult,
+  Invite,
+  Invitee,
+  JoinRequest,
+  JoinResponse,
+  PeerConfirmResult,
+  QrToken,
+  RejectConnectResult,
+  ScanResult,
+} from '@/types';
+
+const contractPath = (contractId: number, action: string) => `/contracts/${encodeURIComponent(String(contractId))}/${action}`;
+
+/** API-CTR-04 계약 생성. 주계좌가 없으면 ONBOARDING_INCOMPLETE(403, details.nextStep) → F2a a0 */
+export async function createJoin(body: JoinRequest): Promise<JoinResponse> {
+  if (USE_MOCK) return mockCall((flags) => store.createJoin(body, flags));
+  return request<JoinResponse>('/join', { method: 'POST', body });
+}
+
+/** API-CTR-05 QR 갱신. 3분이 지나면 JOIN_EXPIRED → F2a a1 */
+export async function refreshQr(contractId: number): Promise<QrToken> {
+  if (USE_MOCK) return mockCall((flags) => store.refreshQr(contractId, flags));
+  return request<QrToken>(contractPath(contractId, 'qr'), { method: 'POST' });
+}
+
+/** API-CTR-06 QR 스캔. JOIN_EXPIRED, JOIN_ALREADY_USED, SELF_SCAN → F2d a1 */
+export async function scanQr(token: string): Promise<ScanResult> {
+  if (USE_MOCK) return mockCall((flags) => store.scanQr(token, flags));
+  return request<ScanResult>(`/join/${encodeURIComponent(token)}`, { method: 'POST' });
+}
+
+/** API-CTR-07 상대 확인(찍은 사람이 「맞아요」) */
+export async function confirmPeer(contractId: number): Promise<PeerConfirmResult> {
+  if (USE_MOCK) return mockCall((flags) => store.confirmPeer(contractId, flags));
+  return request<PeerConfirmResult>(contractPath(contractId, 'confirm'), { method: 'POST', body: { answer: 'YES' } });
+}
+
+/** API-CTR-08 연결 승인(띄운 사람이 「맞아요」). 찍은 사람이 먼저 답한 뒤에만 받는다 */
+export async function approveConnect(contractId: number): Promise<ConnectedResult> {
+  if (USE_MOCK) return mockCall((flags) => store.approveConnect(contractId, flags));
+  return request<ConnectedResult>(contractPath(contractId, 'approve'), { method: 'POST', body: { answer: 'YES' } });
+}
+
+/** API-CTR-09 연결 거절(상대 확인에서 내 차례에 「아니에요」). 내 차례가 아니면 INVALID_STATE */
+export async function rejectConnect(contractId: number): Promise<RejectConnectResult> {
+  if (USE_MOCK) return mockCall((flags) => store.rejectConnect(contractId, flags));
+  return request<RejectConnectResult>(contractPath(contractId, 'reject'), { method: 'POST' });
+}
+
+/** API-CTR-10 연결 끊기, 또는 상대가 열기 전 보낸 초대 거두기 */
+export async function cancelConnect(contractId: number): Promise<CancelConnectResult> {
+  if (USE_MOCK) return mockCall((flags) => store.cancelConnect(contractId, flags));
+  return request<CancelConnectResult>(contractPath(contractId, 'cancel'), { method: 'POST' });
+}
+
+/** API-CTR-11 초대 대상 조회. 아이디는 @ 없이. INVITEE_NOT_FOUND → F2b a1, SELF_INVITE → F2b a1b */
+export async function findInvitee(loginId: string): Promise<Invitee> {
+  if (USE_MOCK) return mockCall((flags) => store.findInvitee(loginId, flags));
+  // 명세가 아이디를 query 로 받는다. 개인정보 규칙과 맞는지 백엔드 확인 중(src/api/MISSING.md)
+  return request<Invitee>('/join/invitee', { query: { loginId } });
+}
+
+/** API-CTR-12 초대 조회. NOT_INVITEE(403) → F2c a2, INVITE_EXPIRED(410) → F2c a1, INVITE_WITHDRAWN(410) → F2c 알림창 미정(a1 을 같이 쓸지 화면 PR 에서) */
+export async function getInvite(contractId: number): Promise<Invite> {
+  if (USE_MOCK) return mockCall((flags) => store.getInvite(contractId, flags));
+  return request<Invite>(contractPath(contractId, 'invite'));
+}
+
+/** API-CTR-13 초대 수락(「맞아요, 시작할게요」). 받으면 바로 협상, 차례는 빌리는 사람 */
+export async function acceptInvite(contractId: number): Promise<ConnectedResult> {
+  if (USE_MOCK) return mockCall((flags) => store.acceptInvite(contractId, flags));
+  return request<ConnectedResult>(contractPath(contractId, 'invite/accept'), { method: 'POST' });
+}
+
+/** API-CTR-14 초대 거절(「제 상대가 아니에요」). 응답은 status 만 */
+export async function declineInvite(contractId: number): Promise<DeclineInviteResult> {
+  if (USE_MOCK) return mockCall((flags) => store.declineInvite(contractId, flags));
+  return request<DeclineInviteResult>(contractPath(contractId, 'invite/decline'), { method: 'POST' });
+}
+
+export const connectKeys = {
+  all: ['connect'] as const,
+  invite: (contractId: number) => ['connect', 'invite', contractId] as const,
+};
+
+/**
+ * 받은 초대(F2c). 초대받은 아이디로 로그인한 뒤에만 부른다(F-CTR-08). options.enabled 로 화면이 더 끌 수 있다.
+ * 이 기기에서 이 초대를 받거나 거절한 뒤(useAcceptInvite, useDeclineInvite 성공)에는 enabled 가 false 가 되어 다시 부르지 않고,
+ * 받아 둔 값은 그대로 보인다. 그 값은 화면을 떠나 오래 지나도(기본 gcTime 5분) 지우지 않아(gcTime Infinity) 다시 열어도 그대로다.
+ * 받아 둔 값이 없으면(첫 조회가 끝나기 전에 수락 성공) 화면은 수락 응답으로 그린다. 다른 초대 번호는 따로 부른다.
+ * 표시는 DEV 패널 「연결 목업 처음으로」나 removeQueries, clear 로 쿼리를 직접 지울 때 풀린다
+ */
+export function useInvite(contractId: number | undefined, options?: { enabled?: boolean }) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: connectKeys.invite(contractId ?? 0),
+    queryFn: () => getInvite(contractId as number),
+    enabled: inviteQueryEnabled(queryClient, (options?.enabled ?? true) && contractId !== undefined),
+    // 만료와 거둔 초대(410), 다른 계정(403)은 다시 불러도 같은 답이라 재시도하지 않는다
+    retry: false,
+  });
+}
+
+/**
+ * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
+ * 실패해도 다시 읽는다: INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
+ * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
+ */
+function useConnectMutation<TVariables, TResult>(
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+  handledInvite?: (variables: TVariables) => QueryKey,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSettled: (_data, error, variables) =>
+      refreshAfterConnectChange(
+        queryClient,
+        [contractKeys.all, connectKeys.all],
+        settledHandledInvite(error, variables, handledInvite),
+      ),
+  });
+}
+
+/** F2a s2, F2b a2 */
+export const useCreateJoin = () => useConnectMutation(createJoin);
+/** F2d s1 */
+export const useScanQr = () => useConnectMutation(scanQr);
+/** F2d s2 */
+export const useConfirmPeer = () => useConnectMutation(confirmPeer);
+/** F2a s4 */
+export const useApproveConnect = () => useConnectMutation(approveConnect);
+/** F2a a3, F2d a2 */
+export const useRejectConnect = () => useConnectMutation(rejectConnect);
+/** F2a a4, F2d a4, F2b a3 */
+export const useCancelConnect = () => useConnectMutation(cancelConnect);
+/** F2c s2 */
+export const useAcceptInvite = () => useConnectMutation(acceptInvite, connectKeys.invite);
+/** F2c a3 */
+export const useDeclineInvite = () => useConnectMutation(declineInvite, connectKeys.invite);

@@ -7,6 +7,8 @@
 | 무엇 | 목업이나 앱에서 쓰는 모양 | 쓰는 화면 | 넘길 사람 | 적은 사람 |
 | --- | --- | --- | --- | --- |
 | 카카오 로그인, 연동 요청 값 | API-USR-14(로그인), 15(연동) 둘 다 `authorizationCode`+`redirectUri` 를 받는데 앱 SDK 흐름은 카카오 액세스 토큰을 보냄. 14, 15 둘 다 백엔드와 맞출 것(담당 탁유진). 토큰 만료와 실패 구분은 아직 `KAKAO_AUTH_FAILED` 하나 | F1a, F10c | 손수연 | 진성민 |
+| 초대 거두기와 초대 열기 횟수 | 목업은 「상대가 열기 전에만 거두기」(API-CTR-10, F-CTR-07)와 「한 번만 열기」를 흉내 내지 않는다. 보낸 사람은 받은 사람이 열었든 말든 기다리는 동안 거둘 수 있고, 받은 초대는 몇 번이든 열린다 | F2b a3, F2c s2 | 이우진 | 진성민 |
+| QR 새로 받기와 상대 단계 다시 읽기 | QR 새로 받기(`refreshQr`, API-CTR-05)는 훅이 없다. 30초 갱신, 3분 만료, 상대 단계(찍음, 맞아요)는 화면이 직접 다시 불러야 한다(실시간 연결 없음, 앱 기본 staleTime 30초) | F2a s2~s4, F2b, F2d s3 | 이우진, 손수연 | 진성민 |
 
 ## 백엔드와 맞출 것 (명세에 규칙이 없어 앱이 가정한 것)
 
@@ -14,7 +16,15 @@
 | --- | --- | --- | --- | --- | --- |
 | 빈 값(null) 규칙 | 아래 칸은 값이 없을 때 `null` 이 온다고 보고 타입에 `\| null` 을 붙였다. `ContractDetail` 의 `contractNo`, `endReason`, `peer`, `turnRole`, `turnExpiresAt`, `latestOffer`, `counterRemaining`, `checks`, `document`, `concludedAt`, `disburseDueAt`, `joinedAt`, `offersPurgeAt`, `changeLimits` / `ContractCard.amount`(제안 전) / `Offer.respondedAt` / `CancelRequest.answeredAt` / `ChangeRequest` 의 `rejectReasonCode`, `rejectMessage`, `answeredAt`, `appliedAt` / `Installment` 의 `paidAt`, `receiptDocumentId` / `TransferStatus` 의 `installmentId`, `failureCode`, `failureMessage`, `withdrawnAt`, `depositedAt` / `InstallmentList.pendingRepayment` | 공통 데이터 정의에 null 이 적힌 칸은 `Me.primaryAccount`, `Peer.birthDate`, `ContractCard` 의 `contractNo`, `endReason`, `peerName`, `paidTotal`, `installmentCount`, `closedAt`, `ContractDetail` 의 `endedAt`, `endedByRole`, `closedAt`, `pendingCancel`, `pendingChange`, `ChangeRequest.batchId`, 목록의 `nextCursor` 뿐. 나머지는 「협상 중일 때」, 「상환 중일 때」, 「FAILED 일 때」처럼 언제 있는지만 적혀 있고, 없을 때 null 인지 칸을 빼는지 없음 | 전부 | 이우진, 최다인 | 진성민 |
 | 지금 할 일(myAction)이 겹칠 때 | 목업은 변경 답하기(`RESPOND_CHANGE`) > 갚기(`REPAY`) > 변경 기다림(`WAIT_CHANGE`) > 상환 기다림(`WAIT_REPAYMENT`) 순으로 하나를 준다 | 코드 정의는 값마다 뜻만 있고, 연체 회차를 갚아야 하는데 변경 요청에도 답해야 하는 것처럼 둘이 겹칠 때 무엇을 주는지 없음 | F1f, F5a, F5c | 이우진 | 진성민 |
-| 초대 대상 조회의 아이디가 주소에 들어감 | 연결 API(4.1.10)에서 명세대로 `GET /join/invitee?loginId=` 로 부를 예정 | 공통 규칙 「개인정보」는 「이름, 휴대폰, 계좌번호를 URL에 넣지 않는다」이고, 「개인정보 열」은 아이디도 개인정보로 센다. API-CTR-11 은 아이디(개인정보 열 Y)를 query 로 받아 gateway 접근 기록 등에 남을 수 있음. POST 본문으로 옮길지, 아이디는 URL 에 넣어도 되는지 | F2b s1 | 이우진 | 진성민 |
+| 초대 거절 응답의 끊긴 이유 | 앱은 API-CTR-14 응답을 `{status: 'CANCELLED'}` 로만 받고, 이유가 필요하면 API-CTR-02 의 `endReason`(`INVITE_DECLINED`)을 읽는다 | API-CTR-09, 10 은 「status, endReason」 필수인데 14 는 status(「연결 끊김」)만 있음. 09 의 값도 「연결 끊김 (코드 정의 탭 참고)」라서 앱은 코드 정의대로 `CANCELLED` + `CONNECT_REJECTED` 로 가정 | F2c a3 | 이우진 | 진성민 |
+| 연결, 협상 단계 계약의 회차 조회 | 목업은 API-TR-03 에 빈 회차(`principal` 0, `installments` [])를 준다 | API-TR-03 오류는 `NOT_PARTY` 뿐이고, 송금 전이라 trade 에 회차가 없는 계약을 부르면 빈 목록인지 404 인지 없음 | F2a~F2d 뒤 약속 상세 | 최다인 | 진성민 |
+| 초대받은 사람의 연결 대기 할 일 | 목업은 초대받은 사람의 `WAITING_PEER` 를 `myAction` = `CONFIRM_PEER` 로 준다(보낸 사람을 확인할 차례, F-CTR-06 「떨어져서 연결할 때는 초대를 연 사람이 보낸 사람을 확인한다」). 보낸 사람은 `WAIT_PEER` | 코드 정의 `myAction` 은 값마다 뜻만 있고, 같은 `WAITING_PEER` 에서 보낸 사람과 받은 사람이 각각 무엇을 받는지 없음 | F2b, F2c | 이우진 | 진성민 |
+| 「아니에요」(연결 거절)를 누를 수 있는 때 | 목업은 상대 확인 중 내 차례(`myAction` = `CONFIRM_PEER`)에만 받고, 확인을 기다리는 쪽이 부르면 `INVALID_STATE`(409). 기다리는 쪽(`WAIT_PEER`)은 연결 끊기(API-CTR-10)를 쓰고, 거꾸로 확인할 차례인 쪽이 연결 끊기를 부르면 `INVALID_STATE`(409) | API-CTR-09 접근은 「당사자」뿐이라 두 사람 모두 부를 수 있게 읽힘. 오류는 `INVALID_STATE` 하나. API-CTR-10 은 「확인을 기다리는 동안 연결 끊기」, F-CTR-06 은 「확인을 기다리는 동안 연결을 끊을 수 있다」 | F2a a3, F2d a2 | 이우진 | 진성민 |
+| 초대 거절이 거둔 초대에 내는 오류 | 목업은 거둔 초대에 API-CTR-14(초대 거절)를 부르면 API-CTR-12, 13 처럼 `INVITE_WITHDRAWN`(410)을 준다 | API 목록의 API-CTR-14 오류는 `NOT_INVITEE`, `INVITE_EXPIRED` 뿐. 오류 코드 탭은 `INVITE_EXPIRED / INVITE_WITHDRAWN`(410)을 API-CTR-12, 13, 14 에 적어 두 탭이 다름 | F2c a3 (거둔 초대 알림창은 화면 PR) | 이우진 | 진성민 |
+| 이미 받았거나 거절한 초대를 다시 열 때 | 이미 받았거나 거절한 초대를 API-CTR-12 로 열면 목업은 `INVALID_STATE`(409)를 준다. 앱은 이 기기에서 받거나 거절한 초대 조회를 그 뒤로 다시 부르지 않고(`useInvite` 가 끔, `src/api/connectRefresh.ts`), 받아 둔 초대 값은 화면을 떠나 오래 지나도 캐시에 남겨 다시 열면 그 값을 그린다 | API-CTR-12 오류는 `NOT_INVITEE`, `INVITE_EXPIRED`, `INVITE_WITHDRAWN` 뿐이라, 이미 받았거나 거절한 초대를 열면 무엇을 주는지 명세에 없음 | F2c | 이우진 | 진성민 |
+| 받은 초대의 만료 기준 | 목업의 받은 초대(7001)는 목업이 처음 읽힌 때(홈 목록, 계약 상세, 초대 열기 중 먼저)부터 3분. 보낸 때가 목업에 없어서다 | API-CTR-12 `expiresAt` 은 「보낸 때부터 3분」. 실제 서버는 보낸 때 기준이므로 화면은 `expiresAt` 값만 믿고 남은 시간을 잰다 | F2c s2 | 이우진 | 진성민 |
+| 내 정보 응답 모양 | 앱은 API-USR-19 응답을 봉투 없는 `Me` 그대로 받는다(공통 규칙 「성공 응답」 결과 객체를 그대로, 봉투 없음) | API 상세의 API-USR-19 응답 칸 이름이 `me`(타입 Me)라 `{ me: Me }` 로도 읽힘 | F2a a0, F10a, F10b | 손수연 | 진성민 |
+| 초대 대상 조회의 아이디가 주소에 들어감 | 앱은 명세대로 `GET /join/invitee?loginId=` 로 부른다(`src/api/connect.ts`) | 공통 규칙 「개인정보」는 「이름, 휴대폰, 계좌번호를 URL에 넣지 않는다」이고, 「개인정보 열」은 아이디도 개인정보로 센다. API-CTR-11 은 아이디(개인정보 열 Y)를 query 로 받아 gateway 접근 기록 등에 남을 수 있음. POST 본문으로 옮길지, 아이디는 URL 에 넣어도 되는지 | F2b s1 | 이우진 | 진성민 |
 
 ## 화면에 필요한데 명세에 없는 값 (목업에도 아직 넣지 않음)
 
@@ -26,3 +36,4 @@
 | 연결된 시각 | 「연결됐어요 18:40」 | `ContractDetail.joinedAt` 은 「QR 찍음, 초대 수락」 시각. 대면은 찍은 시각과 두 사람 확인이 끝난 시각이 다름. 어느 값을 보여 줄지 | F2a s5, F2b s3, F2c s3, F2d s4 | 이우진 | 진성민 |
 | 연결 만료 알림 | 3분이 지나 끝난 QR, 초대 | 실시간 알림 RT-01~05 에 만료 신호가 없음. 앱이 `expiresAt` 으로 시간을 재고 API-CTR-02 를 다시 부르는 것으로 둠 | F2a a1, F2b a4 | 이우진, 손수연 | 진성민 |
 | 로그인 전 초대 안내와 푸시로 열기 | 「박도*님이 보냈어요」, 푸시를 누르면 초대 확인(F2c s2) | 로그인 전에는 API 를 부르지 않고 푸시 문구만 보임(API-CTR-12). 푸시를 눌러 열 때 받는 `Notification.link` 의 `screen` 은 `TRANSFER_RESULT`, `CONTRACT_DETAIL` 만 있어 초대 열기 화면 값이 없음. `Notification.contractId` 는 원문이 「계약과 관련된 알림의 식별자. 비계약 알림의 null·생략 규칙은 확인 필요.」 | F2c s1, s2 | 손수연 | 진성민 |
+| 보낸 초대의 상대 휴대폰 뒤 4자리 | 보낸 뒤 화면의 상대 휴대폰 뒤 4자리 | 목업의 보낸 초대 상세(API-CTR-02) `peer` 는 이름 일부와 아이디만 채우고 휴대폰 일부가 없음. 명세 `Peer` 에 `phoneMasked` 칸은 있지만 보낸 뒤 받기 전(WAITING_PEER, INVITE)에 채우는지 없고, 뒤 4자리는 보내기 전 API-CTR-11 `phoneLast4` 에만 있음. F2b 보냄 화면에 필요하면 확인 | F2b | 이우진 | 진성민 |
