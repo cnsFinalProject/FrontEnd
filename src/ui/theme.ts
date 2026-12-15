@@ -484,6 +484,8 @@ export const shadow = {
   newTile: 'inset 0 0 0 1.5px #F2D98A',
   /** 합계 줄 칸 테두리 (F7a .f2.sumr .in) */
   okSoft: 'inset 0 0 0 1.5px #B9CC9C',
+  /** 그대로인 회차 칸 테두리 (F7a A1-2) */
+  keep: 'inset 0 0 0 1px #E0E6D6',
   /** 거절된 안 배지 테두리 (F7c) */
   rejectBadge: 'inset 0 0 0 1px #E1E3D6',
   /** 살구 배지 테두리 (F7a .bdg.ap) */
