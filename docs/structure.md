@@ -65,7 +65,7 @@ src/
       fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts와 각 *.test.ts)
   domain/                    계산 (지금 있는 schedule.ts)
   types/                     공통 타입 (지금 있는 index.ts)
-  store/                     앱 안 상태 (지금 있는 devState.ts)
+  store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장 (kakao.ts, session.ts, 탁유진, 아직 없음)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx)
 ```
