@@ -114,7 +114,7 @@ docs/design-tokens.md         탁유진  디자인 토큰 값과 피그마 1208 
 3. 같은 파일에 Query 훅(`useXxx`)과 query key(`contractKeys` 처럼)
 4. 명세 v0.6.15 에 없는 응답이면 [src/api/MISSING.md](src/api/MISSING.md) 에 한 줄
 
-함수 이름과 응답 모양은 [API 명세서 초안 v0.6.15](https://docs.google.com/spreadsheets/d/1nfnk0jAO105-nyPKWJTR9U83tyCmRBeI0baBh3F-f0k)(2026-12-14)를 따른다. [백엔드 API 문서](https://github.com/cnsFinalProject/Backend/tree/develop/docs/api) · [팀 협업 규칙](https://github.com/cnsFinalProject/Backend/blob/develop/docs/협업규칙.md)
+함수 이름과 응답 모양은 [API 명세서 초안 v0.6.15](https://docs.google.com/spreadsheets/d/1nfnk0jAO105-nyPKWJTR9U83tyCmRBeI0baBh3F-f0k)(2026-12-14)를 따른다. 서비스별 백엔드 레포에는 아직 API 문서가 없어 이 시트가 정본이다. [팀 협업 규칙](https://github.com/cnsFinalProject/.github/blob/main/CONTRIBUTING.md)
 
 ## 디자인
 
