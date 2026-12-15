@@ -95,7 +95,7 @@ function Section({ title, children, buttons }: { title: string; children: ReactN
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={[styles.section, buttons ? styles.buttonX : null]}>{children}</View>
+      <View style={[styles.sectionBody, buttons ? styles.buttonX : null]}>{children}</View>
     </View>
   );
 }
@@ -356,6 +356,9 @@ export function UiGallery() {
             <Card>
               <CountdownRow deadline="2027-02-10T10:00:00Z" now={FIXED_NOW} />
             </Card>
+            <Card>
+              <CountdownRow deadline="기한 없음" now={FIXED_NOW} note="(잘못된 기한 예시)" />
+            </Card>
           </StepCard>
         </Section>
 
@@ -416,12 +419,16 @@ export function UiGallery() {
           <Caption>끝 화면 가운데(center)</Caption>
           <Otter pose="pinkyFull" place="center" />
           <Text style={[styles.headline, styles.center]}>{'2회차 일정이\n바뀌었어요'}</Text>
-          <Caption>{`모든 포즈 ${OTTER_POSES.length}장(이름 아래, 원본 잘림 표시)`}</Caption>
+          <Caption>{`모든 포즈 ${OTTER_POSES.length}개(이름 뒤 * = 원본 잘림)`}</Caption>
           <View style={styles.poseGrid}>
             {OTTER_POSES.map((pose) => (
               <View key={pose} style={styles.poseCell}>
-                <Otter pose={pose} place="center" width={64} />
-                <Text style={styles.poseName}>{CROPPED_POSES.includes(pose) ? `${pose} (원본 잘림)` : pose}</Text>
+                <View style={styles.poseImage}>
+                  <Otter pose={pose} place="center" width={64} />
+                </View>
+                <Text style={styles.poseName} numberOfLines={1}>
+                  {CROPPED_POSES.includes(pose) ? `${pose}*` : pose}
+                </Text>
               </View>
             ))}
           </View>
@@ -480,6 +487,7 @@ const styles = StyleSheet.create({
   // 아래 여백: DEV 둥근 버튼(아래 72 + 높이 32)이 마지막 부품을 가리지 않게
   body: { paddingHorizontal: layout.plateX, paddingTop: spacing.xl, paddingBottom: layout.bottomBar + spacing.gutter, gap: spacing.section },
   section: { gap: spacing.md },
+  sectionBody: { gap: spacing.md },
   buttonX: { paddingHorizontal: layout.bottomButtonX - layout.plateX },
   sectionTitle: { ...typography.headline, color: colors.ink, paddingHorizontal: spacing.md },
   caption: { ...typography.caption, color: colors.mutedSoft, paddingHorizontal: spacing.md },
@@ -492,6 +500,8 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   poseGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s, paddingHorizontal: spacing.sm },
   poseCell: { width: '31%', alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.s, borderRadius: radius.md, backgroundColor: colors.field },
+  // 그림 높이가 달라도 칸 높이를 같게(폭 64 일 때 가장 긴 그림 약 81)
+  poseImage: { height: size.avatarLg * 2, justifyContent: 'center' },
   poseName: { ...typography.caption, color: colors.muted, textAlign: 'center' },
   value: { ...typography.amountMd, color: colors.ink },
 });
