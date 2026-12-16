@@ -16,12 +16,18 @@ export type ConnectStage =
   | { kind: 'peerEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
   /** 내가 끝냄(다른 기기, 새로고침 뒤 다시 연 경우 포함) → /connect/failed (F2e) */
   | { kind: 'iEnded' }
-  /** 연결 단계를 지남(SIGNING 등) → /contract/[id] */
-  | { kind: 'elsewhere' };
+  /** 연결 단계를 지났거나 연결 단계가 아닌 이유로 끝남(SIGNING, CANCEL_AGREED, UNSENT_24H, 초대 종료 등) → /contract/[id] */
+  | { kind: 'elsewhere' }
+  /** QR 을 띄운 빌려주는 사람 화면이 아님 → scan = QR 을 찍은 쪽(F2d), contract = 초대 연결 등(/contract/[id]) */
+  | { kind: 'otherFlow'; to: 'scan' | 'contract' };
 
-type StageInput = Pick<ContractDetail, 'status' | 'myAction' | 'endReason' | 'myRole'> & Partial<Pick<ContractDetail, 'endedByRole'>>;
+type StageInput = Pick<ContractDetail, 'status' | 'myAction' | 'endReason' | 'myRole'> &
+  Partial<Pick<ContractDetail, 'endedByRole' | 'method'>>;
 
 export function connectStage(detail: StageInput): ConnectStage {
+  // 이 화면(/connect/qr)은 QR 을 띄운 빌려주는 사람 것이다(F-CTR-05). 다른 흐름의 계약 번호로 열리면 맞는 곳으로
+  if (detail.method !== undefined && detail.method !== 'QR') return { kind: 'otherFlow', to: 'contract' };
+  if (detail.myRole !== 'LENDER') return { kind: 'otherFlow', to: 'scan' };
   switch (detail.status) {
     case 'WAITING_PEER':
       return { kind: 'section', section: 's2', offerArrived: false };
@@ -33,11 +39,12 @@ export function connectStage(detail: StageInput): ConnectStage {
       return { kind: 'section', section: 's5', offerArrived: detail.myAction === 'RESPOND_OFFER' };
     case 'CANCELLED': {
       if (detail.endReason === 'CONNECT_EXPIRED') return { kind: 'expired' };
-      const byPeer = detail.endedByRole != null && detail.endedByRole !== detail.myRole;
-      if (byPeer && (detail.endReason === 'CONNECT_REJECTED' || detail.endReason === 'CONNECT_CANCELLED')) {
-        return { kind: 'peerEnded', reason: detail.endReason };
+      if (detail.endReason === 'CONNECT_REJECTED' || detail.endReason === 'CONNECT_CANCELLED') {
+        const byPeer = detail.endedByRole != null && detail.endedByRole !== detail.myRole;
+        return byPeer ? { kind: 'peerEnded', reason: detail.endReason } : { kind: 'iEnded' };
       }
-      return { kind: 'iEnded' };
+      // 연결 단계가 아닌 이유(서명 뒤 합의 취소, 24시간 미송금, 초대 종료 등)는 F2e 가 아니라 약속 상세가 보여 준다
+      return { kind: 'elsewhere' };
     }
     default:
       return { kind: 'elsewhere' };

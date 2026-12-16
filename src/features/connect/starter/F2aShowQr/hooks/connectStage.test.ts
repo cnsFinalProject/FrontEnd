@@ -61,6 +61,25 @@ test('끝난 연결: 만료 a1, 상대가 끝냄 a2, 내가 끝냄 F2e', () => {
   assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: null }), { kind: 'iEnded' });
 });
 
+test('연결 단계가 아닌 이유로 끝난 CANCELLED 는 F2e 가 아니라 약속 상세로', () => {
+  const cancelled = { ...lender, status: 'CANCELLED' as const, myAction: 'NONE' as const };
+  for (const endReason of ['CANCEL_AGREED', 'UNSENT_24H', 'INVITE_DECLINED', 'INVITE_WITHDRAWN', 'INVITE_EXPIRED', null] as const) {
+    assert.deepEqual(connectStage({ ...cancelled, endReason, endedByRole: 'LENDER' }), { kind: 'elsewhere' }, String(endReason));
+  }
+});
+
+test('QR 을 띄운 빌려주는 사람 계약이 아니면 맞는 흐름으로', () => {
+  assert.deepEqual(connectStage({ ...lender, method: 'QR', myRole: 'BORROWER', status: 'PEER_JOINED', myAction: 'CONFIRM_PEER' }), {
+    kind: 'otherFlow',
+    to: 'scan',
+  });
+  assert.deepEqual(connectStage({ ...lender, method: 'INVITE', status: 'WAITING_PEER', myAction: 'WAIT_PEER' }), {
+    kind: 'otherFlow',
+    to: 'contract',
+  });
+  assert.equal(connectStage({ ...lender, method: 'QR', status: 'WAITING_PEER', myAction: 'WAIT_PEER' }).kind, 'section');
+});
+
 test('연결 단계를 지난 계약은 약속 상세로', () => {
   for (const status of ['SIGNING', 'CONCLUDED', 'REPAYING', 'ENDED'] as const) {
     assert.deepEqual(connectStage({ ...lender, status, myAction: 'NONE' }), { kind: 'elsewhere' });
