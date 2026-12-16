@@ -61,6 +61,7 @@
 | `lineSoft` | #EEEFE6 (아래 선만) | 846 | 1258:20024 | 목록 줄 구분선 |
 | `lineChip` | #D5D8C4 1.33 | 230 | 1258:20042 | 회색 칩 테두리 |
 | `lineTile` | #E3E5D6 1.33 | 246 | 1258:27009 | 남은 회차 칸, 흰 작은 칸 |
+| `lineDivider` | #DADDC8 1x12 | 2 | 1208 F1g 1649:499 | 로그인 글자 줄 가운데 세로선(F1a, F1g) |
 | 선택 테두리 | `action` 2 | 146 | 1258:20005 | 선택된 카드·칩 (`borderWidth.selected`) |
 | 입력 중 테두리 | `action` 1.33 | 60 | 1258:19972 | 입력 중인 칸 |
 
@@ -330,7 +331,7 @@
 
 | 부품 | 크기, 둥글기 | 면, 테두리, 그림자 | 글자 | 예 |
 | --- | --- | --- | --- | --- |
-| 입력칸 (`Field`) | 한 줄 높이 46 r12 안쪽 좌우 14, 여러 줄 r14 안쪽 위아래 13 좌우 16(피그마 F7b 실측, 한 줄 높이에서 시작해 글이 늘면 늘어남). 웹 브라우저 포커스 테두리 없음 | `field` + `shadow.field`, 입력 중 `fieldFocus`, 오류 `fieldError` | 라벨 `fieldLabel` `labelStrong`, 값 `value` / 여러 줄 `fieldText` `ink`, 글자 수 `count` `faint`, 오류 `caption` `error` | F7a s2 「도윤님께 보낼 말」, F7b s2 |
+| 입력칸 (`Field`) | 한 줄 높이 46 r12 안쪽 좌우 14, 여러 줄 r14 안쪽 위아래 13 좌우 16(피그마 F7b 실측, 한 줄 높이에서 시작해 글이 늘면 늘어남). 웹 브라우저 포커스 테두리 없음. `inputRef` 로 다음 칸을 코드로 누를 수 있음(F1g) | `field` + `shadow.field`, 입력 중 `fieldFocus`, 오류 `fieldError` | 라벨 `fieldLabel` `labelStrong`, 값 `value` / 여러 줄 `fieldText` `ink`, 글자 수 `count` `faint`, 오류 `caption` `error` | F7a s2 「도윤님께 보낼 말」, F7b s2 |
 | 이름 원 (`Avatar`) | 32 / 36 / 44 원 | `gradients.avatar` | `avatarSm` / `Md` / `Lg` `action` | F3a, F4a, F7a |
 | 사람 알약 (`ProfilePill`) | 높이 42 r21, 왼쪽 5 오른쪽 14, 사이 8 | 흰 + `shadow.pillLine` | 이름 `profileName` `ink`, 옆 문장 `title` | F3a, F7a |
 | 맥락 띠 (`ContextBand`) | 폭 전체, 위아래 12 좌우 20, 사이 12. 태그 r12 1.5 | `field`, 위아래 1px `bandLine`, 태그 테두리 `line` | 이름 `value`, 한 줄 `note` `muted`, 태그 `label` `action` | F4a 1848:1651 |

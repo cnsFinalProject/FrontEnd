@@ -66,7 +66,7 @@ src/
   domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
-  lib/                       카카오, 세션 토큰 저장 (kakao.ts, session.ts, 탁유진, 아직 없음)
+  lib/                       카카오, 세션 토큰 저장 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts 있음. kakao.ts 아직 없음, 탁유진)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
@@ -454,7 +454,7 @@ export const roleText = {
 
 ### 7-5. 테스트
 - 지금 `npm test`는 `src/**/*.test.ts`(TypeScript 파일)만 돈다. 화면(`.tsx`) 테스트 도구는 아직 없다.
-- 그래서 테스트는 **계산(`domain`), 서버 호출(`api`), 목업 데이터(`api/mock/fixtures`)** 옆에 `이름.test.ts`로 둔다. React Native를 불러오지 않는 훅의 순수 함수만 `hooks` 옆에 둘 수 있다.
+- 그래서 테스트는 **계산(`domain`), 서버 호출(`api`), 목업 데이터(`api/mock/fixtures`)** 옆에 `이름.test.ts`로 둔다. React Native를 불러오지 않는 훅의 순수 함수만 `hooks` 옆에, `lib`의 순수 파일(`session.ts`, `webSessionStorage.ts`, `oneAtATime.ts`)만 `lib` 옆에 둘 수 있다.
 - node 테스트는 `@/` 별칭을 못 읽는다. 테스트하는 파일과 테스트 파일은 **상대 경로 + `.ts` 확장자**로 불러온다(지금 `schedule.ts`가 `../types/index.ts`로 쓰는 것처럼).
 - 화면은 PR에 피그마 그림과 웹 목업 그림을 나란히 붙여 확인한다(CONTRIBUTING).
 

@@ -9,7 +9,7 @@
 | 런타임 | Expo SDK 58, React Native 0.88, TypeScript(`.tsx`) |
 | 라우팅 | expo-router(파일 하나 = 화면 하나) |
 | 서버 상태 | TanStack Query. 목업에서 실제 API로 바꿔도 화면 코드는 그대로다 |
-| 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)와 토스트(`src/ui/toast.ts`)가 있다. 로그인 토큰 `session`은 아직 없다(탁유진) |
+| 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)와 토스트(`src/ui/toast.ts`)가 있다. 로그인 세션(기기 번호, 토큰)은 zustand 가 아니라 `src/lib/session.ts`(탁유진)가 들고 있다 |
 | 실행 | 화면 개발은 웹(`expo start --web`). 카카오만 개발 빌드(`expo-dev-client`)에서 확인한다. 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
 | 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사와 Expo 웹 빌드(`npm run build:web`)를 돌린다 |
 | 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
@@ -47,12 +47,15 @@ src/
   types/                      도메인 타입
   api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
-  api/<기능>.ts               contract, connect(있음), user(getMe, useMe만 있음, 나머지도 진성민). change, sign, helper, fund, account, repay, notice, auth는 구현 예정(아직 없음). fund = 대여 송금, 진성민
+  api/<기능>.ts               contract, connect(있음), user(getMe, useMe만 있음, 나머지도 진성민). auth(login, useLogin 있음, 탁유진). change, sign, helper, fund, account, repay, notice는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
   api/mock/fixtures/          목업 데이터
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것
   lib/kakao.ts                카카오 SDK 호출 (구현 예정, 아직 없음)
-  lib/session.ts              로그인 토큰 저장(expo-secure-store, 구현 예정, 아직 없음)
+  lib/session.ts              기기 번호(X-Device-Id)와 로그인 토큰을 들고 있음(저장소는 바꿔 끼움, node 테스트 있음)
+  lib/sessionSetup.ts         저장소 고르기(휴대폰 expo-secure-store, 웹은 기기 번호만 localStorage, 토큰은 메모리. 브라우저가 저장소를 막으면 메모리)와 앱 시작 연결(installSession)
+  lib/oneAtATime.ts           같은 일을 앱 전체에서 한 번에 하나만(로그인이 요청부터 토큰 저장까지 씀, node 테스트 있음)
+  lib/webSessionStorage.ts    웹 미리 보기 저장소(기기 번호만 localStorage, 막히면 메모리, node 테스트 있음)
   store/devState.ts           예외 상태 스위치
   dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx), 부품 갤러리(UiGallery.tsx, 주소 app/dev/ui.tsx)
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
@@ -178,7 +181,7 @@ type ChangeRequest = {
 - 함수 안은 `EXPO_PUBLIC_USE_MOCK=1`이면 `src/api/mock/`, 아니면 실제 호출이다. 실제 호출은 `request<T>(명세 Path)`이고 앞의 `/api/v1`은 `client.ts`가 붙인다. 응답이 명세 모양 그대로라 지금 있는 함수는 변환 없이 연다(`getContract`만 앱 역할 `me`를 붙인다).
 - 목업 지연은 300ms로 통일한다(로딩 화면 확인용).
 - 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 명세에 null 규칙이 없는 칸, 연결 화면의 내 확인 시각.
-- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 패널에는 묶음 제목 없이 스위치 20개가 `DEV_FLAG_LABELS` 순서대로 한 줄씩 나열된다. 20개 중 앞 10개는 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`)이다. 만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인은 지금 목업에서 읽는 곳이 없다(만료됨은 변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 「주계좌 없음」부터 뒤 10개가 연결(F2, `src/api/mock/fixtures/connect.ts`) 스위치다: 주계좌 없음(`noMainAccount`, F2a a0), QR 만료(F2a a1, F2d a1), 이미 쓴 QR, 내 QR 찍음(F2d a1), 상대가 아니라고 함(F2a a2, F2d a3), 없는 아이디(F2b a1), 초대 만료(F2b a4, F2c a1), 초대 거둬짐(F2c 미정), 초대 거절당함(F2b a5), 내 초대 아님(F2c a2, 초대 조회·수락·거절만 바꾸고 계약 상세는 그대로). 연결 목업은 실제 시계로 3분이 지나면 끝나고, 패널의 「연결 목업 처음으로」로 다시 연다. 찍은 QR 값은 목업이 띄운 값이 아니어도 한 번만 쓰여서(F-CTR-05), 같은 값을 다시 찍어 보려면 이 버튼을 누른다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
+- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 패널에는 묶음 제목 없이 스위치 22개가 `DEV_FLAG_LABELS` 순서대로 한 줄씩 나열된다. 22개 중 앞 10개는 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`)이다. 만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인은 지금 목업에서 읽는 곳이 없다(만료됨은 변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 다음 2개는 로그인(F1g, `src/api/mock/fixtures/auth.ts`) 스위치다: 다른 기기 로그인 끊음(`replacedOtherDevice` true, 토스트), 로그인 너무 많이 시도(`RATE_LIMITED`). 목업 로그인 계정은 아이디 `doyun_park`, 비밀번호 `barobaro1!`(시험 값)이고 「주계좌 없음」을 켜면 PENDING 으로 로그인돼 F1c 로 간다. 「주계좌 없음」부터 뒤 10개가 연결(F2, `src/api/mock/fixtures/connect.ts`) 스위치다: 주계좌 없음(`noMainAccount`, F2a a0), QR 만료(F2a a1, F2d a1), 이미 쓴 QR, 내 QR 찍음(F2d a1), 상대가 아니라고 함(F2a a2, F2d a3), 없는 아이디(F2b a1), 초대 만료(F2b a4, F2c a1), 초대 거둬짐(F2c 미정), 초대 거절당함(F2b a5), 내 초대 아님(F2c a2, 초대 조회, 수락, 거절만 바꾸고 계약 상세는 그대로). 연결 목업은 실제 시계로 3분이 지나면 끝나고, 패널의 「연결 목업 처음으로」로 다시 연다. 찍은 QR 값은 목업이 띄운 값이 아니어도 한 번만 쓰여서(F-CTR-05), 같은 값을 다시 찍어 보려면 이 버튼을 누른다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
 - DEV 패널 「상대 한 단계(연결)」: 가장 최근에 만든 연결 목업(`latestConnectId`)에서 상대가 할 일을 한 단계 한다. F2a 는 띄운 QR → 하린이 찍음 → 하린이 맞아요 → (내가 맞아요 뒤) 하린이 조건 보냄(`RESPOND_OFFER`, `latestOffer`). 할 일이 없으면 토스트 「지금은 상대가 할 일이 없어요」. QR 값이 30초를 넘겼으면 목업이 `JOIN_EXPIRED` 로 막는다(화면이 2초 전에 새 값을 받으므로 보통은 통과).
 - 실시간 연결(4.1.5) 전에는 연결 화면이 `useContract(contractId, { refetchInterval })` 로 상세를 다시 읽는다. 간격은 지금 상세로 정한다(F2a: 연결 중 3초, 연결 뒤 조건 기다림 5초, 그 밖 멈춤, `src/features/connect/starter/F2aShowQr/hooks/connectStage.ts`). QR 값은 `useQrToken`(`src/api/connect.ts`)이 끝나기 2초 전에 새로 받고, 이 시각과 3분 막대는 서버 시계로 잰다(받은 QR 로 서버와 폰 시계 차이를 어림, F-CTR-05). QR 받기가 실패하면 1, 2, 4초 뒤 다시 해 보고 멈춘 뒤 「다시 받기」를 보인다. 다시 읽기는 화면이 보일 때만 돌고, 앱이 백그라운드면 멈춘다(`app/_layout.tsx` 가 AppState 를 TanStack Query focusManager 에 이어 줌, 공통 파일).
 - F2a s2 에서 서버가 아직 QR 을 기다리는 동안(WAITING_PEER) 화면을 떠나는 이동(앱 뒤로 버튼, 「비대면 계약으로 바꾸기」, 앱의 안드로이드 뒤로와 iOS 밀기)은 QR 계약을 먼저 닫고(API-CTR-10) 이어 한다. 앱은 `usePreventRemove` 로 가로채고, 웹은 가로채지 않는다(「사이트에서 나갈까요?」 창이 뜨므로). 웹 브라우저 뒤로로 화면이 사라지면 그때 닫고, 웹 새로고침은 닫지 않는다(3분 뒤 서버가 끝냄). 상대가 이미 찍은 뒤(도착 띠 3초 포함)에는 확인 없이 끊지 않는다: 띠 중 뒤로는 서버 구역으로 넘기고, 끊기는 s3 「연결 끊기」(a4)로만. 끊기 직전에도 상세를 한 번 다시 읽어 아직 `WAITING_PEER` 일 때만 끊는다(다시 읽기 3초 사이 상대가 찍은 경우). 웹 브라우저 뒤로를 띠 중에 누르면 가로채지 못해 화면은 s1 로 가지만 연결은 끊지 않고 남는다(홈에서 다시 들어옴). 화면이 스스로 떠나는 이동(F2e, 약속 상세, a1 새 QR 등)은 가로채기를 끄고 보낸다. a1 「새 QR 만들기」가 주계좌 없음으로 실패하면 `/connect?noAccount=1` 로 돌아가 a0 을 바로 연다.
@@ -328,7 +331,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다. 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
 5. 첫 조회, 0건, 처리 중, 접근 거부, 재시도 가능한 실패, 결과 확인 중을 구분한다. 버튼을 잠그는 것만으로 서버 쪽 중복 방지를 확인한 것으로 보지 않는다.
 6. 실연동 PR에는 가상 계정 두 개의 사전 조건, 재현 순서, 양쪽 최종 상태, 명령 결과를 남긴다. 목업에서만 확인했으면 남은 실제 API 검증을 적는다.
-7. 실제 호출 전 `X-Device-Id` 헤더가 필요하다. 명세 「개요·공통 규칙」 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 ID는 세션 담당 `src/lib/session.ts`(탁유진)가 만들고 `client.ts`가 붙인다(지금은 `client.ts`의 TODO).
+7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고(저장에 실패하면 그 요청을 멈추고 다음 요청에서 다시 만든다), `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급(API-USR-12)과 `SESSION_REPLACED` 처리는 아직 없다.
 
 ## 화면 규칙
 

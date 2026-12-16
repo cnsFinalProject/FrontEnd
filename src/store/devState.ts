@@ -45,6 +45,12 @@ export type DevFlags = {
    */
   kakaoNotLinked: boolean;
 
+  // ─── 로그인 F1g (src/api/mock/fixtures/auth.ts, 탁유진) ───
+  /** 다른 기기 로그인 끊음: 로그인 응답 replacedOtherDevice=true → F1g 토스트 「다른 기기의 로그인을 끊었어요」(F-USR-14) */
+  loginReplacedDevice: boolean;
+  /** 로그인 너무 많이 시도: 아이디, 비밀번호가 맞아도 RATE_LIMITED(429) → 비밀번호 칸 아래 서버 글 */
+  loginRateLimited: boolean;
+
   // ─── 연결 F2 (src/api/mock/fixtures/connect.ts). 화면 번호는 피그마 「1208 프론트」 F2a~F2d 알림창 ───
   /**
    * 주계좌 없음: 차용증 쓰기 시작(API-CTR-04), QR 찍기(06), 초대 수락(13)이 ONBOARDING_INCOMPLETE(details.nextStep=ACCOUNT),
@@ -91,6 +97,8 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   helperOff: '도우미 꺼짐 (목업 없음)',
   insufficientBalance: '잔액 부족 (목업 없음)',
   kakaoNotLinked: '카카오 미연동 로그인(a1) (목업 없음)',
+  loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
+  loginRateLimited: '로그인 너무 많이 시도(F1g)',
   noMainAccount: '주계좌 없음(F2a a0)',
   qrExpired: 'QR 만료(F2a a1, F2d a1)',
   qrAlreadyUsed: '이미 쓴 QR(F2d a1)',
@@ -114,6 +122,8 @@ const initialFlags: DevFlags = {
   helperOff: false,
   insufficientBalance: false,
   kakaoNotLinked: false,
+  loginReplacedDevice: false,
+  loginRateLimited: false,
   noMainAccount: false,
   qrExpired: false,
   qrAlreadyUsed: false,

@@ -3,8 +3,8 @@
 // 입력 중에는 올리브 테두리, 오류면 빨강 테두리와 아래 글. 글자 수 계산은 fieldCount.ts(테스트 있음).
 // 여러 줄은 한 줄 높이에서 시작해 글이 늘면 칸도 늘어난다(F7b 「덧붙이는 말」). 글자 수 제한은 clampChars 로만 한다.
 
-import { useState } from 'react';
-import { Text, TextInput, View, type TextInputProps } from 'react-native';
+import { type Ref, useState } from 'react';
+import { Text, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { clampChars, countLabel } from './fieldCount';
 import { styles } from './Field.styles';
@@ -25,11 +25,13 @@ type Props = {
   /** 도움말(오류가 없을 때) */
   help?: string;
   disabled?: boolean;
+  /** 칸을 코드로 누르게(focus) 할 때. 예: F1g 아이디 칸에서 「다음」을 누르면 비밀번호 칸으로 */
+  inputRef?: Ref<TextInputInstance>;
   /** 키보드 종류, 자동 완성 등 그 밖의 TextInput 설정 */
   inputProps?: Omit<TextInputProps, 'value' | 'onChangeText' | 'multiline' | 'maxLength' | 'editable' | 'placeholder' | 'style'>;
 };
 
-export function Field({ label, value, onChangeText, placeholder, multiline, maxLength, showCount, error, help, disabled, inputProps }: Props) {
+export function Field({ label, value, onChangeText, placeholder, multiline, maxLength, showCount, error, help, disabled, inputRef, inputProps }: Props) {
   const [focused, setFocused] = useState(false);
   const [contentHeight, setContentHeight] = useState(0);
   const note = error ?? help;
@@ -39,6 +41,7 @@ export function Field({ label, value, onChangeText, placeholder, multiline, maxL
       <View style={[styles.box, multiline && styles.boxMulti, focused && styles.boxFocus, error ? styles.boxError : null, disabled && styles.boxOff]}>
         <TextInput
           {...inputProps}
+          ref={inputRef}
           value={value}
           onChangeText={(next) => onChangeText(clampChars(next, maxLength))}
           placeholder={placeholder}

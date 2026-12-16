@@ -1,0 +1,140 @@
+// 로그인 세션(기기 번호와 토큰) 저장, 주인 탁유진
+// 기준: API 명세 초안 v0.6.15 「개요와 공통 규칙」 시트의 기기와 세션, 공통 데이터 정의 TokenPair.
+// - 기기 번호(X-Device-Id): 처음 쓸 때 한 번 만들어 저장하고 계속 같은 값을 쓴다. 한 계정 한 기기(F-USR-14)를 서버가 이 값으로 가른다
+// - 토큰(TokenPair): 로그인(API-USR-11) 성공 때 저장하고, 로그아웃이나 세션 끝(SESSION_REPLACED)에 지운다
+// 어디에 저장할지는 sessionSetup.ts 가 정한다(휴대폰은 expo-secure-store, 웹 미리 보기는 메모리). 이 파일은 React Native 를 부르지 않아 node 테스트로 검사한다.
+// 토큰과 기기 번호는 로그, 오류 리포트, 화면에 남기지 않는다.
+// 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
+
+import type { TokenPair } from '../types/index.ts';
+
+/** 저장소 키. expo-secure-store 키 규칙(영문, 숫자, . - _)을 지킨다 */
+export const SESSION_KEYS = {
+  deviceId: 'baro.deviceId',
+  tokens: 'baro.tokens',
+} as const;
+
+export type SessionKey = (typeof SESSION_KEYS)[keyof typeof SESSION_KEYS];
+
+/** 세션 값을 넣고 빼는 곳. 휴대폰과 웹이 다르게 구현한다(sessionSetup.ts) */
+export type SessionStorage = {
+  get: (key: SessionKey) => Promise<string | null>;
+  set: (key: SessionKey, value: string) => Promise<void>;
+  remove: (key: SessionKey) => Promise<void>;
+};
+
+/** 앱을 끄면 사라지는 저장소. 기본값이고 테스트에서 쓴다 */
+export function createMemoryStorage(): SessionStorage {
+  const values = new Map<SessionKey, string>();
+  return {
+    get: async (key) => values.get(key) ?? null,
+    set: async (key, value) => {
+      values.set(key, value);
+    },
+    remove: async (key) => {
+      values.delete(key);
+    },
+  };
+}
+
+type SessionState = { deviceId: string; tokens: TokenPair | null };
+
+let storage: SessionStorage = createMemoryStorage();
+let loading: Promise<SessionState> | null = null;
+
+/** 저장소를 바꾼다. 앱 시작 때 한 번(sessionSetup.ts installSession), 테스트에서 매번 */
+export function configureSessionStorage(next: SessionStorage): void {
+  storage = next;
+  loading = null;
+}
+
+/**
+ * 기기 번호를 새로 만든다. 비밀값이 아니라 기기를 가르는 이름표라 UUID v4 모양이면 된다.
+ * crypto.randomUUID 가 없는 환경(옛 Hermes)에서는 Math.random 으로 같은 모양을 만든다.
+ */
+export function createDeviceId(): string {
+  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    return (char === 'x' ? random : (random % 4) + 8).toString(16);
+  });
+}
+
+function isTokenPair(value: unknown): value is TokenPair {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.accessToken === 'string' &&
+    typeof v.accessTokenExpiresAt === 'string' &&
+    typeof v.refreshToken === 'string' &&
+    typeof v.refreshTokenExpiresAt === 'string'
+  );
+}
+
+/** 저장된 토큰 글을 읽는다. 깨졌거나 모양이 다르면 없는 것으로 본다 */
+export function parseTokens(raw: string | null): TokenPair | null {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return isTokenPair(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function load(): Promise<SessionState> {
+  // 토큰 읽기만 실패하면 로그인하지 않은 것으로 본다. 기기 번호까지 실패로 만들면 로그인 요청도 막히기 때문이다
+  const [savedDeviceId, rawTokens] = await Promise.all([
+    storage.get(SESSION_KEYS.deviceId),
+    storage.get(SESSION_KEYS.tokens).catch(() => null),
+  ]);
+  let deviceId = savedDeviceId;
+  if (!deviceId) {
+    deviceId = createDeviceId();
+    // 저장에 실패하면 여기서 멈춘다(오류를 넘김). 저장 안 된 번호로 로그인하면 다음 실행 때 번호가 바뀌어
+    // 받은 토큰과 기기 번호가 어긋난다(F-USR-14). 다음 호출에서 새로 만들어 다시 저장을 시도한다
+    await storage.set(SESSION_KEYS.deviceId, deviceId);
+  }
+  return { deviceId, tokens: parseTokens(rawTokens) };
+}
+
+/** 처음 한 번만 저장소에서 읽는다. 동시에 여러 요청이 와도 한 번만 읽고, 읽기에 실패하면 다음 호출에서 다시 읽는다 */
+function session(): Promise<SessionState> {
+  if (!loading) {
+    loading = load().catch((error: unknown) => {
+      loading = null;
+      throw error;
+    });
+  }
+  return loading;
+}
+
+/** X-Device-Id 헤더 값. client.ts 가 모든 요청에 붙인다 */
+export async function getDeviceId(): Promise<string> {
+  return (await session()).deviceId;
+}
+
+/** Authorization 헤더에 넣을 액세스 토큰. 로그인 전이면 null */
+export async function getAccessToken(): Promise<string | null> {
+  return (await session()).tokens?.accessToken ?? null;
+}
+
+/** 로그인했는지(토큰이 있는지). 만료 여부는 서버가 판단한다 */
+export async function hasSession(): Promise<boolean> {
+  return (await session()).tokens !== null;
+}
+
+/** 로그인(API-USR-11), 카카오 로그인(API-USR-14), 토큰 재발급(API-USR-12) 성공 때 새 토큰으로 바꾼다 */
+export async function saveTokens(tokens: TokenPair): Promise<void> {
+  const state = await session();
+  await storage.set(SESSION_KEYS.tokens, JSON.stringify(tokens));
+  state.tokens = tokens;
+}
+
+/** 로그아웃, 세션 끝(SESSION_REPLACED) 때 토큰만 지운다. 기기 번호는 기기에 남긴다 */
+export async function clearTokens(): Promise<void> {
+  const state = await session();
+  state.tokens = null;
+  await storage.remove(SESSION_KEYS.tokens);
+}
