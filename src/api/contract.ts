@@ -206,7 +206,8 @@ export type UseContractOptions = Pick<
 
 /**
  * API-CTR-02 계약 상세. options.refetchInterval 을 주면 그 간격으로 다시 읽는다(실시간 연결 4.1.5 전, F2a 연결 단계).
- * 함수로 주면 지금 상세(query.state.data)를 보고 간격을 정한다. 화면이 떠나거나 앱이 백그라운드면 멈춘다
+ * 함수로 주면 지금 상세(query.state.data)를 보고 간격을 정한다. 화면이 떠나면(쿼리 비활성) 멈추고, 앱이 백그라운드면
+ * app/_layout.tsx 가 AppState 를 focusManager 에 이어 주어 멈춘다(refetchIntervalInBackground 기본 false). 웹은 탭이 숨으면 멈춘다
  */
 export function useContract(contractId: number | undefined, options: UseContractOptions = {}) {
   return useQuery({
