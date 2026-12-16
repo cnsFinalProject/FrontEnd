@@ -8,7 +8,8 @@
 // 앱의 안드로이드 뒤로와 iOS 밀기)은 열린 QR 계약을 먼저 닫고(API-CTR-10) 이어 한다. 상대가 이미 찍은 뒤(도착 띠 3초 포함)에는
 // 확인 없이 끊지 않는다: 띠 중 뒤로는 서버 구역으로 먼저 넘기고, 끊기는 s3 「연결 끊기」(a4 확인창)로만.
 // 웹은 가로채기(usePreventRemove)를 쓰지 않는다(웹에서는 「사이트에서 나갈까요?」 창이 떠서). 웹 브라우저 뒤로로 QR 이 열린 채
-// 화면이 사라지면 사라질 때 닫는다. 웹 새로고침은 화면이 사라지는 것이 아니라서 닫지 않는다(3분 뒤 서버가 끝냄).
+// 화면이 사라지면 사라질 때 상세를 다시 읽고 아직 기다리는 중이면 닫는다.
+// 웹 새로고침은 화면이 사라지는 것이 아니라서 닫지 않는다(3분 뒤 서버가 끝냄).
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
@@ -17,7 +18,7 @@ import { Platform, Text, View } from 'react-native';
 
 import { cancelConnect, useApproveConnect, useCancelConnect, useCreateJoin, useQrToken, useRejectConnect } from '@/api/connect';
 import { refreshAfterConnectChange } from '@/api/connectRefresh';
-import { contractKeys, useContract } from '@/api/contract';
+import { contractKeys, getContract, useContract } from '@/api/contract';
 import { useMe } from '@/api/user';
 import { callName } from '@/domain/people';
 import { formatClock, formatTimeOfDay, parseDeadline } from '@/domain/remaining';
@@ -244,7 +245,9 @@ export function F2aShowQr({ contractId }: Props) {
   }, [focused, stageKind, otherTo, contractId, router, disablePrevention]);
 
   // 웹 브라우저 뒤로처럼 막을 수 없는 이동으로 QR 이 열린 채 화면이 사라지면, 사라질 때 그 계약을 닫아 둔다(결과는 기다리지 않음).
-  // 띠 중(서버는 이미 상대가 찍음)이면 닫지 않는다(확인 없이 끊지 않음, 연결은 남고 홈에서 다시 들어온다)
+  // 띠 중(서버는 이미 상대가 찍음)이면 닫지 않는다(확인 없이 끊지 않음, 연결은 남고 홈에서 다시 들어온다).
+  // 마지막으로 그린 상태는 최대 3초 늦으므로 닫기 전에 상세를 다시 읽어 아직 WAITING_PEER 일 때만 닫는다(closeQrThen 과 같은 규칙).
+  // 다시 읽기가 실패하면 닫지 않는다(모르는 상태에서 끊지 않음, 3분 뒤 서버가 끝냄)
   const qrOpenRef = useRef(false);
   useEffect(() => {
     qrOpenRef.current = qrOpen;
@@ -252,7 +255,8 @@ export function F2aShowQr({ contractId }: Props) {
   useEffect(
     () => () => {
       if (!qrOpenRef.current || leftRef.current || contractId === undefined) return;
-      void cancelConnect(contractId)
+      void getContract(contractId)
+        .then((fresh) => (closeQrDecision(fresh) === 'cancel' ? cancelConnect(contractId) : undefined))
         .catch(() => undefined)
         .then(() => refreshAfterConnectChange(queryClient, [contractKeys.all]));
     },
