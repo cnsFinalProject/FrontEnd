@@ -14,6 +14,7 @@ import {
   getConnectContract,
   getInvite,
   isConnectContract,
+  latestConnectId,
   listConnectContracts,
   MOCK_INVITE_CONTRACT_ID,
   MOCK_STARTER_LOGIN_ID,
@@ -396,4 +397,40 @@ test('홈 카드용 목록은 끊긴 연결을 빼고 마지막으로 바뀐 시
 test('없는 계약은 CONTRACT_NOT_FOUND', () => {
   assert.equal(getConnectContract(999, off, T0), null);
   rejectsWith(() => refreshQr(999, off, T0), 'CONTRACT_NOT_FOUND', 404);
+});
+
+test('latestConnectId: 가장 최근에 만든 연결 계약 번호, 처음으로 돌리면 null', () => {
+  assert.equal(latestConnectId(), null);
+  // 받은 초대 7001 은 읽기만 해도 생기지만 만든 계약이 아니다
+  getConnectContract(MOCK_INVITE_CONTRACT_ID, off, T0);
+  assert.equal(latestConnectId(), null);
+  const first = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  assert.equal(latestConnectId(), first.contractId);
+  const scan = scanQr('outside-qr-1', off, T0 + 1_000);
+  assert.equal(latestConnectId(), scan.contractId);
+  const second = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0 + 2_000);
+  assert.equal(latestConnectId(), second.contractId);
+  resetConnectMock();
+  assert.equal(latestConnectId(), null);
+});
+
+test('F2a s5: 연결된 뒤 상대 한 단계 = 하린이 조건 보냄(RESPOND_OFFER, latestOffer), 그다음은 INVALID_STATE', () => {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  simulatePeer(join.contractId, off, T0 + 5_000);
+  simulatePeer(join.contractId, off, T0 + 6_000);
+  approveConnect(join.contractId, off, T0 + 7_000);
+  const before = getConnectContract(join.contractId, off, T0 + 7_000)!;
+  assert.equal(before.myAction, 'WAIT_OFFER');
+  assert.equal(before.latestOffer, null);
+
+  const offered = simulatePeer(join.contractId, off, T0 + 8_000);
+  assert.equal(offered.status, 'NEGOTIATING');
+  assert.equal(offered.myAction, 'RESPOND_OFFER');
+  assert.equal(offered.turnRole, 'LENDER');
+  assert.equal(offered.latestOffer?.proposerRole, 'BORROWER');
+  assert.equal(offered.latestOffer?.terms.amount, 300_000);
+  assert.equal(offered.version, before.version + 1);
+  assert.equal(offered.turnExpiresAt, new Date(T0 + 8_000 + 24 * 60 * 60_000).toISOString());
+
+  rejectsWith(() => simulatePeer(join.contractId, off, T0 + 9_000), 'INVALID_STATE', 409);
 });

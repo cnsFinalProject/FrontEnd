@@ -24,6 +24,7 @@ import type {
   Invitee,
   JoinRequest,
   JoinResponse,
+  Offer,
   PartyRole,
   Peer,
   PeerConfirmResult,
@@ -80,6 +81,8 @@ type ConnectRecord = {
 let records = new Map<number, ConnectRecord>();
 let nextId = 5001;
 let tokenSeq = 0;
+/** 가장 최근에 만든 연결 계약(QR 띄우기, 초대 보내기, QR 찍기). DEV 패널 「상대 한 단계(연결)」가 이 번호를 넘긴다 */
+let lastCreatedId: number | null = null;
 /** 이 목업이 띄운 QR 값과 그 계약. 지난 값, 끝난 연결의 값을 찍으면 JOIN_EXPIRED 로 막는다 */
 let issuedTokens = new Map<string, number>();
 /** 상대가 찍어서 연결이 붙은 QR 값. 연결이 안 끝났으면 다시 찍을 때 JOIN_ALREADY_USED */
@@ -92,6 +95,7 @@ export function resetConnectMock(): void {
   records = new Map();
   nextId = 5001;
   tokenSeq = 0;
+  lastCreatedId = null;
   issuedTokens = new Map();
   joinedTokens = new Set();
   scannedTokens = new Map();
@@ -232,6 +236,11 @@ export function getConnectContract(contractId: number, flags: DevFlags, now = Da
   return record ? view(record, flags, now) : null;
 }
 
+/** 가장 최근에 만든 연결 계약 번호. 없으면 null (받은 초대 7001 은 만든 것이 아니라 넣지 않는다) */
+export function latestConnectId(): number | null {
+  return lastCreatedId;
+}
+
 /** 연결 목업이 가진 계약인지 (회차 조회 목업이 빈 회차를 줄 때 쓴다) */
 export function isConnectContract(contractId: number): boolean {
   return contractId === MOCK_INVITE_CONTRACT_ID || records.has(contractId);
@@ -280,6 +289,7 @@ export function createJoin(request: JoinRequest, flags: DevFlags, now = Date.now
     updatedAt: iso(now),
   };
   records.set(contractId, record);
+  lastCreatedId = contractId;
   if (request.method === 'QR') {
     const qr = issueToken(record, now);
     return { contractId, status: 'WAITING_PEER', token: qr.token, tokenExpiresAt: qr.tokenExpiresAt, expiresAt: qr.expiresAt };
@@ -360,6 +370,7 @@ export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanRe
     updatedAt: joinedAt,
   });
   scannedTokens.set(token, contractId);
+  lastCreatedId = contractId;
   return { contractId, peer: doyunScanPeer, myPrimaryAccount: harinAccount, joinedAt };
 }
 
@@ -457,9 +468,34 @@ function nextNegotiationAction(myRole: PartyRole) {
   return myRole === 'BORROWER' ? ('PROPOSE' as const) : ('WAIT_OFFER' as const);
 }
 
+/** 하린이 처음 보내는 제안(F3a s1 → F3b s1). 30만원 3회, 기본 목업 이야기와 같은 값 */
+function harinFirstOffer(at: string): Offer {
+  return {
+    offerId: 1,
+    round: 1,
+    proposerRole: 'BORROWER',
+    terms: {
+      amount: 300_000,
+      dueDate: '2027-03-31',
+      installments: [
+        { seq: 1, dueDate: '2027-01-31', amount: 100_000 },
+        { seq: 2, dueDate: '2027-02-28', amount: 100_000 },
+        { seq: 3, dueDate: '2027-03-31', amount: 100_000 },
+      ],
+    },
+    changedFields: [],
+    status: 'PROPOSED',
+    createdAt: at,
+    respondedAt: null,
+  };
+}
+
+/** 협상 답 기한 24시간 (F-CTR-11) */
+const OFFER_TTL_MS = 24 * 60 * 60_000;
+
 /**
  * 상대가 할 일을 한 단계 한다. 실제 API 에는 없는 개발용 함수다.
- * - 띄운 QR: 하린이 찍음(PEER_JOINED) → 하린이 맞아요(PEER_CONFIRMED, 내 차례).
+ * - 띄운 QR: 하린이 찍음(PEER_JOINED) → 하린이 맞아요(PEER_CONFIRMED, 내 차례) → (내가 맞아요 뒤) 하린이 조건 보냄(RESPOND_OFFER, F2a s5 띠).
  *   찍을 때 지금 QR 값이 30초를 넘겼으면 JOIN_EXPIRED 로 막고 WAITING_PEER 그대로(API-CTR-05, 06). refreshQr 로 새 값을 받으면 다시 찍는다
  * - 보낸 초대: 하린이 받음(NEGOTIATING)
  * - 찍은 QR: 도윤이 맞아요(NEGOTIATING)
@@ -476,6 +512,15 @@ export function simulatePeer(contractId: number, flags: DevFlags, now = Date.now
       return save(record, { ...detail, status: 'PEER_JOINED', peer: harinAsPeer, joinedAt: at, myAction: 'WAIT_PEER' }, now);
     }
     if (detail.status === 'PEER_JOINED') return save(record, { ...detail, status: 'PEER_CONFIRMED', myAction: 'CONFIRM_PEER' }, now);
+  }
+  if (record.side === 'starter' && detail.status === 'NEGOTIATING' && detail.myAction === 'WAIT_OFFER') {
+    return save(record, {
+      ...detail,
+      turnRole: detail.myRole,
+      turnExpiresAt: iso(now + OFFER_TTL_MS),
+      latestOffer: harinFirstOffer(at),
+      myAction: 'RESPOND_OFFER',
+    }, now);
   }
   if (record.side === 'starter' && detail.method === 'INVITE' && detail.status === 'WAITING_PEER') {
     return save(record, {
