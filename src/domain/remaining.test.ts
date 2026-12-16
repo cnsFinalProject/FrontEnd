@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatClock, formatDeadline, formatRemaining, parseDeadline, remainingMs, toTime } from './remaining.ts';
+import { formatClock, formatDeadline, formatRemaining, formatTimeOfDay, parseDeadline, remainingMs, toTime } from './remaining.ts';
 
 const H = 3_600_000;
 const M = 60_000;
@@ -60,4 +60,15 @@ test('기한은 한국 시간으로', () => {
   assert.equal(formatDeadline('2027-02-11T11:14:00Z'), '2월 11일 20:14');
   assert.equal(formatDeadline('2027-02-11T20:14:00+09:00'), '2월 11일 20:14');
   assert.equal(formatDeadline('2027-01-31T15:05:00Z'), '2월 1일 00:05');
+});
+
+test('시각만 「18:40」(한국 시간), 자정 앞뒤와 잘못된 값', () => {
+  assert.equal(formatTimeOfDay('2027-02-19T09:40:00Z'), '18:40');
+  assert.equal(formatTimeOfDay('2027-02-19T14:59:00Z'), '23:59');
+  assert.equal(formatTimeOfDay('2027-02-19T15:00:00Z'), '00:00');
+  assert.equal(formatTimeOfDay('2027-02-19T15:05:00+09:00'), '15:05');
+  assert.equal(formatTimeOfDay(null), null);
+  assert.equal(formatTimeOfDay(''), null);
+  assert.equal(formatTimeOfDay('2027-02-30T09:40:00Z'), null);
+  assert.equal(formatTimeOfDay('아무 글'), null);
 });

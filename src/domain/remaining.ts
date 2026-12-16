@@ -1,5 +1,5 @@
 // 남은 시간과 기한 표시, 서버가 준 기한(만료 시각)을 받아 글로만 바꾼다(기한 계산은 서버), 주인 진성민
-// 쓰는 곳: CountdownRow(「23시간 55분 남았어요」 「2월 11일 20:14까지」), F2a QR 남은 시간(「2:59」).
+// 쓰는 곳: CountdownRow(「23시간 55분 남았어요」 「2월 11일 20:14까지」), F2a QR 남은 시간(「2:59」), F2a 「연결 18:40」.
 // 표시는 한국 시간(UTC+9) 기준. 기기 시간대와 상관없이 같은 글이 나오게 UTC 값에 9시간을 더해 읽는다.
 
 const MINUTE = 60_000;
@@ -65,4 +65,12 @@ export function formatDeadline(deadline: string | number | Date): string {
   const hh = String(kst.getUTCHours()).padStart(2, '0');
   const mm = String(kst.getUTCMinutes()).padStart(2, '0');
   return `${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일 ${hh}:${mm}`;
+}
+
+/** 시각만 「18:40」(한국 시간). F2a 「연결 18:40」. 비었거나 날짜가 아니면 null(화면은 그 줄을 숨긴다) */
+export function formatTimeOfDay(at: string | number | Date | null | undefined): string | null {
+  const time = parseDeadline(at);
+  if (time === null) return null;
+  const kst = new Date(time + KST_OFFSET);
+  return `${String(kst.getUTCHours()).padStart(2, '0')}:${String(kst.getUTCMinutes()).padStart(2, '0')}`;
 }

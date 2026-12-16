@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { styles } from './Sheet.styles';
+import { hangulWord, keepAll } from './textWrap';
 import { colors } from './theme';
 import { useToastStore } from './toast';
 import { ToastHost } from './ToastHost';
@@ -66,7 +67,13 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
             <Text style={styles.title} accessibilityRole="header">
               {title}
             </Text>
-            {typeof body === 'string' ? <Text style={styles.body}>{body}</Text> : body}
+            {typeof body === 'string' ? (
+              <Text style={[styles.body, keepAll]} {...hangulWord}>
+                {body}
+              </Text>
+            ) : (
+              body
+            )}
             <Pressable
               onPress={primary.onPress}
               disabled={busy}

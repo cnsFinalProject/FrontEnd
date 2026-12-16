@@ -7,8 +7,16 @@ import {
   clearHandledInvites,
   inviteQueryEnabled,
   isInviteHandled,
+  QR_REFRESH_MIN_MS,
+  qrClockSkew,
+  qrRefreshDelay,
+  qrRefreshIn,
+  qrRetryDelay,
+  qrShouldRetry,
+  qrStaleTime,
   refreshAfterConnectChange,
   settledHandledInvite,
+  withSkew,
 } from './connectRefresh.ts';
 
 // connect.ts 의 contractKeys.all, connectKeys.all, connectKeys.invite 와 같은 모양
@@ -226,4 +234,65 @@ test('받은 초대는 화면을 떠나 기본 gcTime(5분)이 지나도 지워�
   }
   [handled, left].forEach((watched) => watched.unsubscribe());
   client.clear();
+});
+
+test('QR 값은 끝나기 2초 전에 새로 받고, 이미 지났거나 읽을 수 없으면 바닥 1초 (서버 시계)', () => {
+  const now = Date.parse('2027-02-19T09:40:00Z');
+  assert.equal(qrRefreshDelay(new Date(now + 30_000).toISOString(), now), 28_000);
+  assert.equal(qrRefreshDelay(new Date(now + 2_500).toISOString(), now), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshDelay(new Date(now - 5_000).toISOString(), now), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshDelay('not-a-date', now), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshDelay(null, now), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshIn(new Date(now + 1_000).toISOString(), now), -1_000);
+});
+
+test('서버 시계 차이: 폰 시계가 1분 빨라도 받은 뒤 28초에 새로 받는다', () => {
+  const server = Date.parse('2027-02-19T09:40:00Z');
+  const phone = server + 60_000;
+  const qr = { token: 't', tokenExpiresAt: new Date(server + 30_000).toISOString(), expiresAt: new Date(server + 150_000).toISOString() };
+  const view = withSkew(qr, phone);
+  assert.equal(view.skew, -60_000);
+  // 폰 시계로만 재면 이미 지난 값이라 1초마다 부르게 된다
+  assert.equal(qrRefreshDelay(qr.tokenExpiresAt, phone), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshDelay(qr.tokenExpiresAt, phone + view.skew), 28_000);
+  // 연결 끝에 잘린 마지막 값은 어림하지 않고 앞 차이를 쓴다
+  const last = { ...qr, tokenExpiresAt: qr.expiresAt };
+  assert.equal(qrClockSkew(last, phone), null);
+  assert.equal(withSkew(last, phone, -60_000).skew, -60_000);
+});
+
+test('QR 받기 다시 시도: 끝난 연결, 상태 바뀜은 다시 시도 안 함, 그 밖은 3번까지 1, 2, 4초', () => {
+  assert.equal(qrShouldRetry(0, { code: 'NETWORK_ERROR' }), true);
+  assert.equal(qrShouldRetry(3, { code: 'NETWORK_ERROR' }), false);
+  assert.equal(qrShouldRetry(0, { code: 'JOIN_EXPIRED' }), false);
+  assert.equal(qrShouldRetry(0, { code: 'INVALID_STATE' }), false);
+  assert.deepEqual([0, 1, 2, 5].map(qrRetryDelay), [1_000, 2_000, 4_000, 8_000]);
+});
+
+test('통신 지연 L: 늦게 받은 만큼 서버 시각을 이르게 봐 새로 받기가 L 만큼 늦어지지만 2초 앞당김 안이라 값이 끝나기 전에 받는다', () => {
+  const server = Date.parse('2027-02-19T09:40:00Z');
+  const latency = 800;
+  const qr = { token: 't', tokenExpiresAt: new Date(server + 30_000).toISOString(), expiresAt: new Date(server + 150_000).toISOString() };
+  // 폰 시계는 서버와 같고, 응답은 800ms 뒤에 받음
+  const receivedAt = server + latency;
+  const view = withSkew(qr, receivedAt);
+  assert.equal(view.skew, -latency);
+  const delay = qrRefreshDelay(qr.tokenExpiresAt, receivedAt + view.skew);
+  // 받은 뒤 28초에 다시 받음 = 실제 서버 시각으로는 값이 끝나기 1.2초 전
+  assert.equal(delay, 28_000);
+  assert.ok(receivedAt + delay < Date.parse(qr.tokenExpiresAt));
+});
+
+test('staleTime 은 받은 시각 기준: 받고 14초 뒤에도 낡지 않고(남은 14초 + 지난 14초 = 28초), 28초가 지나면 낡음', () => {
+  const server = Date.parse('2027-02-19T09:40:00Z');
+  const qr = withSkew(
+    { token: 't', tokenExpiresAt: new Date(server + 30_000).toISOString(), expiresAt: new Date(server + 150_000).toISOString() },
+    server,
+  );
+  // TanStack Query v5 timeUntilStale: max(dataUpdatedAt + staleTime - now, 0) 이 0 이면 낡음
+  const stale = (now: number) => Math.max(server + qrStaleTime(qr, server, now) - now, 0) === 0;
+  assert.equal(qrStaleTime(qr, server, server), 28_000);
+  assert.equal(qrStaleTime(qr, server, server + 14_000), 28_000);
+  assert.equal(stale(server + 14_000), false);
+  assert.equal(stale(server + 29_000), true);
 });

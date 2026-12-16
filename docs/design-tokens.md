@@ -345,6 +345,20 @@
 | 합계 줄 (`SumRow`) | 위아래 10 좌우 14, 라벨 폭 58, 칸 높이 44 r12, 상태 칸 : 금액 칸 = `size.sumState` 124 : `size.sumAmount` 110(피그마 F7a s3). 안 맞으면 상태 칸을 글 폭보다 줄이지 않음 | `okSoft` + `shadow.okSoft`. 안 맞으면 `dangerTileBg` + `sumBad` | 라벨 `bodyStrong` `action`, 체크(Marks, 원 없이 `sumCheck` 16, 선 3) `action`, 상태 `toastTitle` `action`(안 맞음 `danger`, 체크 없음), 금액 `scheduleAmount` `ink` | F7a s1 합계 줄, s2 s3 남은 돈 줄 |
 | 수달 자리 (`Otter`) | 큰 문장 옆 104(88~116), 가운데 120. 옆이면 아래 10 을 판 윗선에 걸침 | 그림자 없음 | — | F4f s1, F7a s1, F7d s1 |
 
+### 7-2. F2a 연결 화면에서 더한 토큰 (12.10 틀, 4.3.1)
+
+F2a 는 피그마 12.10 틀(판 머리줄, 대면 금색, 비대면 연파랑)로 그린다. 값은 12.10 확정 시안 CSS(`12.10/피그마작업/f2a_s34_final` s3 B1, s4 C3, s5 C3)와 피그마 F2a 긴 화면(1258:23923)에서 읽었다. 화면은 `src/features/connect/` 에서만 쓴다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 금색 카드 | `gradients.face`, `shadow.faceCard` / `faceCardOff`, `colors.faceShade` | #FFFDF4 → #FBF3D8, 흰 안선 + 올리브 2 테두리 + 두께 8 #D9BE62 / 고르지 않은 카드는 테두리 없이 두께 6 #E6D38E | 대면 카드, QR 판, 펄스 링 카드, 상대 확인 카드, 연결됨 카드 |
+| 금색 칩, 번호 | `gradients.goldChip`, `shadow.goldChip`, `goldRing`, `goldFill`, `colors.faceText`, `faceDivider` | #F8D864 → #F0BE26, 두께 4 #B98C0E / 안쪽 2 #E8CF7A / 두께 2 #B98C0E, #8A6A08, #F1E2AE | 「QR」 칩, 연필 타일, 단계 번호 원, 시각 알약, 카드 안 줄 |
+| QR 판 | `shadow.qrBoard`, `gradients.goldBar`, `shadow.goldTrack`, `size.qrCode` 200, `timeBar` 12, `typography.qrClock` Jua 30 | 안쪽 1.5 #F1DE9C + 두께 2 #EAD9A0, #F8D864 → #E8B21C | 흰 속판, 남은 시간 막대 「2:59」 |
+| 연파랑 | `gradients.nonFace`, `idChip`, `switchCard`, `shadow.nonFaceCard` / `nonFaceCardOff`, `idChip`, `switchCard`, `nonFaceRing`, `colors.nonFaceLine` | #F7FAFF → #E6EEFC, #7E9BDA → #5574BF, #F4F8FF → #E3ECFB, #A9BCE3 | 비대면 카드, 「ID」 칩, 「비대면 계약으로 바꾸기」 |
+| 펄스 링 | `colors.pulseOuter` / `pulseInner` / `pulseCore`, `gradients.pulseAvatar`, `shadow.pulseAvatar`, `size.pulseRing` 156 / `pulseRingInner` 124 / `pulseRingCore` 90 / `pulseAvatar` 84, `typography.pulseInitial` Jua 38 | 노랑 10%, 9%, #FFFCEF | s3 상대 응답 기다림 |
+| 머리 말풍선 | `size.bubble` 224, `size.otterHead` 128, `typography.bubble` Jua 21(기본), `bubbleSm` Jua 18 / 23.4(옛 12.10 틀), `size.avatarXs` 22 + `typography.avatarXs` Jua 12 | | `BubbleHeader` 기본값 = 12.16 새 규격(F2a 1961:327). 사람 줄 이름 원, 뒤 글은 `action` 올리브 |
+| 글자, 크기 | `typography.methodTitle` Jua 40, `headlineLg` Jua 26, `peerValue` Jua 28, `peerPhone` Jua 24, `size.methodChip` 52, `numCircle` 28, `iconTile` 60 | | 카드 제목, s3 가운데 문장, 상대 이름과 휴대폰 |
+
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
 ### 옛 theme.ts (프로토타입 colors.js 값)

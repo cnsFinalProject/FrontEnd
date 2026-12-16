@@ -3,16 +3,21 @@
 // 스위치를 바꾸면 모든 쿼리를 무효화해 열린 화면이 목업을 바로 다시 불러온다.
 // 「연결 목업 처음으로」는 실제 시계로 3분이 지나 끝난 연결 목업(받은 초대 7001 포함)을 앱을 다시 켜지 않고 처음 상태로 되돌린다.
 // 받거나 거절한 초대 표시(src/api/connectRefresh.ts)도 함께 지워, 같은 초대를 다시 열고 받아 볼 수 있다.
+// 「상대 한 단계(연결)」는 가장 최근에 만든 연결 목업에서 상대가 할 일을 한 단계 한다(F2a: 찍음 → 맞아요 → 조건 보냄).
+// 실제 API 에는 없는 개발용이다. 끝나면 계약 쿼리를 다시 읽어 열린 화면이 바로 바뀐다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isApiError } from '@/api/client';
 import { clearHandledInvites } from '@/api/connectRefresh';
-import { resetConnectMock } from '@/api/mock/fixtures/connect';
-import { DEV_FLAG_LABELS, useDevState, type DevFlag } from '@/store/devState';
+import { contractKeys } from '@/api/contract';
+import { latestConnectId, resetConnectMock, simulatePeer } from '@/api/mock/fixtures/connect';
+import { DEV_FLAG_LABELS, getDevFlags, useDevState, type DevFlag } from '@/store/devState';
 import { colors, fonts, radius, typography } from '@/ui/theme';
+import { toast } from '@/ui/toast';
 
 const FLAGS = Object.keys(DEV_FLAG_LABELS) as DevFlag[];
 
@@ -31,6 +36,23 @@ export function DevStatePanel() {
   const reset = () => {
     state.reset();
     void queryClient.invalidateQueries();
+  };
+  const stepPeer = () => {
+    const contractId = latestConnectId();
+    if (contractId === null) {
+      toast('지금은 상대가 할 일이 없어요', { sub: '먼저 연결을 시작해 주세요' });
+      return;
+    }
+    try {
+      simulatePeer(contractId, getDevFlags());
+    } catch (error) {
+      const code = isApiError(error) ? error.code : undefined;
+      if (code === 'JOIN_EXPIRED') toast('QR 값이 30초를 넘겼어요', { sub: '새 QR이 뜬 뒤 다시 눌러 주세요' });
+      else if (code === 'INVALID_STATE') toast('지금은 상대가 할 일이 없어요');
+      else toast('상대 한 단계를 하지 못했어요', { sub: code });
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: contractKeys.all });
   };
   const resetConnect = () => {
     resetConnectMock();
@@ -60,6 +82,9 @@ export function DevStatePanel() {
               </View>
             ))}
           </ScrollView>
+          <Pressable onPress={stepPeer} style={styles.reset} accessibilityRole="button">
+            <Text style={styles.resetText}>상대 한 단계(연결)</Text>
+          </Pressable>
           <Pressable onPress={resetConnect} style={styles.reset} accessibilityRole="button">
             <Text style={styles.resetText}>연결 목업 처음으로</Text>
           </Pressable>

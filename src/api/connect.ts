@@ -3,7 +3,7 @@
 // 경로 기준: API 명세 초안 v0.6.15 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
 // 화면 번호는 피그마 「1208 프론트」 F2a~F2e(12.10 반영본)와 기능명세 F-CTR-04~09 화면 열 기준이다.
 //   API-CTR-04  POST /join                                  계약 생성(QR 열기 F2a s2, 아이디로 초대 F2b a2 「보낼까요?」)
-//   API-CTR-05  POST /contracts/{contractId}/qr             QR 갱신(30초마다, F2a s2)
+//   API-CTR-05  POST /contracts/{contractId}/qr             QR 갱신(30초마다, F2a s2, useQrToken)
 //   API-CTR-06  POST /join/{token}                          QR 스캔(F2d s1)
 //   API-CTR-07  POST /contracts/{contractId}/confirm        상대 확인, 찍은 사람이 먼저(F2d s2 「맞아요」)
 //   API-CTR-08  POST /contracts/{contractId}/approve        연결 승인, 띄운 사람(F2a s4 「맞아요」)
@@ -22,11 +22,21 @@
 // 다시 읽기 전에 하던 조회를 먼저 멈춘다. 요청 전 상태를 받던 첫 조회가 요청 뒤 상태를 덮지 않게 하려는 것이다.
 // 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
 
-import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
 import { contractKeys } from '@/api/contract';
-import { inviteQueryEnabled, refreshAfterConnectChange, settledHandledInvite } from '@/api/connectRefresh';
+import {
+  inviteQueryEnabled,
+  qrRefreshDelay,
+  qrStaleTime,
+  qrRetryDelay,
+  qrShouldRetry,
+  type QrView,
+  refreshAfterConnectChange,
+  settledHandledInvite,
+  withSkew,
+} from '@/api/connectRefresh';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/connect';
 import type {
@@ -115,7 +125,49 @@ export async function declineInvite(contractId: number): Promise<DeclineInviteRe
 export const connectKeys = {
   all: ['connect'] as const,
   invite: (contractId: number) => ['connect', 'invite', contractId] as const,
+  /** 띄운 QR 값(F2a s2). 첫 값은 useCreateJoin 이 응답을 받은 순간 넣는다(seedQrToken) */
+  qr: (contractId: number) => ['connect', 'qr', contractId] as const,
 };
+
+/** 계약 생성(API-CTR-04) 응답의 첫 QR 값을 캐시에 넣는다. 그러면 s2 가 열릴 때 refreshQr 를 한 번 덜 부른다 */
+export function seedQrToken(queryClient: QueryClient, join: JoinResponse, receivedAt = Date.now()): void {
+  if (!join.token || !join.tokenExpiresAt) return;
+  const qr: QrToken = { token: join.token, tokenExpiresAt: join.tokenExpiresAt, expiresAt: join.expiresAt };
+  queryClient.setQueryData<QrView>(connectKeys.qr(join.contractId), withSkew(qr, receivedAt));
+}
+
+/**
+ * 띄운 QR 값(F2a s2, API-CTR-05). 값마다 서버 시계와 폰 시계의 차이(skew)를 붙여(connectRefresh.ts withSkew),
+ * 새로 받는 때(값의 끝 2초 전)와 화면의 3분 막대를 서버 시계로 잰다(F-CTR-05). 폰 시계가 어긋나도 30초마다 한 번만 부른다.
+ * 앱이 백그라운드에 있던 동안 받을 때를 지나쳤으면, 돌아왔을 때(포커스) 받은 시각 기준으로 낡았는지(qrStaleTime) 보고 바로 받는다.
+ * 첫 값이 캐시에 없으면(주소로 다시 열기, 새로고침) 바로 refreshQr 로 받는다. 토큰은 주소에 넣지 않는다(AGENTS.md 5).
+ * enabled 는 화면이 「기다리는 중(WAITING_PEER)」이고 화면에 보일 때만 켠다. 상대가 찍으면 끄고 더 받지 않는다(F-CTR-05 「한 번 찍힌 QR은 바로 버린다」).
+ * 실패하면 1, 2, 4초 뒤 3번까지 다시 해 보고(끝난 연결 JOIN_EXPIRED, 상태 바뀜 INVALID_STATE 는 바로 실패), 그래도 실패하면 멈춘다.
+ * 화면이 「다시 받기」(refetch)로 다시 부른다. 3분이 지나면 JOIN_EXPIRED → 화면이 계약 상세를 다시 읽어 a1 을 연다
+ */
+export function useQrToken(contractId: number | undefined, options?: { enabled?: boolean }) {
+  const queryClient = useQueryClient();
+  const key = connectKeys.qr(contractId ?? 0);
+  return useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const qr = await refreshQr(contractId as number);
+      return withSkew(qr, Date.now(), queryClient.getQueryData<QrView>(key)?.skew);
+    },
+    enabled: (options?.enabled ?? true) && contractId !== undefined,
+    // 받은 시각 기준(TanStack 규칙). 새로 받을 때가 되면 0 이 된다
+    staleTime: (query) => (query.state.data ? qrStaleTime(query.state.data, query.state.dataUpdatedAt, Date.now()) : 0),
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data || query.state.status === 'error') return false;
+      return qrRefreshDelay(data.tokenExpiresAt, Date.now() + data.skew);
+    },
+    // 포커스가 돌아오면 새로 받을 때가 지난 값(낡음)만 바로 다시 받는다
+    refetchOnWindowFocus: true,
+    retry: qrShouldRetry,
+    retryDelay: qrRetryDelay,
+  });
+}
 
 /**
  * 받은 초대(F2c). 초대받은 아이디로 로그인한 뒤에만 부른다(F-CTR-08). options.enabled 로 화면이 더 끌 수 있다.
@@ -157,7 +209,16 @@ function useConnectMutation<TVariables, TResult>(
 }
 
 /** F2a s2, F2b a2 */
-export const useCreateJoin = () => useConnectMutation(createJoin);
+export function useCreateJoin() {
+  const queryClient = useQueryClient();
+  // QR 첫 값은 응답을 받은 그 순간의 시각으로 캐시에 넣는다(서버 시계 어림, connectRefresh.ts qrClockSkew).
+  // 화면의 onSuccess 는 훅의 다시 읽기(onSettled)를 기다린 뒤에 불려 그 시각이 늦어지므로 여기서 넣는다
+  return useConnectMutation(async (body: JoinRequest) => {
+    const join = await createJoin(body);
+    seedQrToken(queryClient, join, Date.now());
+    return join;
+  });
+}
 /** F2d s1 */
 export const useScanQr = () => useConnectMutation(scanQr);
 /** F2d s2 */

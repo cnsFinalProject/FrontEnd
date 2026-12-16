@@ -14,6 +14,7 @@ import {
   getConnectContract,
   getInvite,
   isConnectContract,
+  latestConnectId,
   listConnectContracts,
   MOCK_INVITE_CONTRACT_ID,
   MOCK_STARTER_LOGIN_ID,
@@ -236,20 +237,25 @@ test('F2a: 30초 지난 QR 값으로는 상대가 붙지 않고(JOIN_EXPIRED, WA
   rejectsWith(() => scanQr(next.token, off, T0 + 33_000), 'JOIN_ALREADY_USED', 409);
 });
 
-test('연결 끊기(API-CTR-10)는 확인을 기다리는 쪽(WAIT_PEER)만: 확인할 차례(CONFIRM_PEER)면 INVALID_STATE', () => {
-  // 찍은 사람: 찍은 직후는 내가 확인할 차례라 끊기 대신 「아니에요」
+test('연결 끊기(API-CTR-10)는 QR 연결 단계 내내 받는다(확인할 차례여도), 연결 뒤에는 INVALID_STATE', () => {
+  // 찍은 사람: 찍은 직후(내가 확인할 차례)도 끊을 수 있다
   const scan = scanQr('qr', off, T0);
-  rejectsWith(() => cancelConnect(scan.contractId, off, T0 + 1_000), 'INVALID_STATE', 409);
-  assert.equal(getConnectContract(scan.contractId, off, T0 + 1_000)?.status, 'PEER_JOINED');
+  assert.deepEqual(cancelConnect(scan.contractId, off, T0 + 1_000), { status: 'CANCELLED', endReason: 'CONNECT_CANCELLED' });
 
-  // 띄운 사람: 하린이 찍고 확인하는 동안은 기다리는 쪽이라 끊을 수 있고, 하린이 맞아요를 누른 뒤(내 차례)는 못 끊는다
+  // 띄운 사람: 하린이 찍은 뒤, 하린이 맞아요를 누른 뒤(내 차례) 모두 끊을 수 있다
   const waiting = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
   simulatePeer(waiting.contractId, off, T0 + 5_000);
   assert.deepEqual(cancelConnect(waiting.contractId, off, T0 + 6_000), { status: 'CANCELLED', endReason: 'CONNECT_CANCELLED' });
   const confirming = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
   simulatePeer(confirming.contractId, off, T0 + 5_000);
   simulatePeer(confirming.contractId, off, T0 + 6_000);
-  rejectsWith(() => cancelConnect(confirming.contractId, off, T0 + 7_000), 'INVALID_STATE', 409);
+  assert.deepEqual(cancelConnect(confirming.contractId, off, T0 + 7_000), { status: 'CANCELLED', endReason: 'CONNECT_CANCELLED' });
+  // 연결된 뒤(NEGOTIATING)는 끊기가 아니다
+  const connected = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  simulatePeer(connected.contractId, off, T0 + 5_000);
+  simulatePeer(connected.contractId, off, T0 + 6_000);
+  approveConnect(connected.contractId, off, T0 + 7_000);
+  rejectsWith(() => cancelConnect(connected.contractId, off, T0 + 8_000), 'INVALID_STATE', 409);
 
   // 비대면: 보낸 사람이 기다리는 동안 거두기는 그대로, 받은 사람은 거둘 수 없다
   const invite = createJoin({ method: 'INVITE', myRole: 'LENDER', inviteeLoginId: 'harin_lee' }, off, T0);
@@ -398,4 +404,40 @@ test('홈 카드용 목록은 끊긴 연결을 빼고 마지막으로 바뀐 시
 test('없는 계약은 CONTRACT_NOT_FOUND', () => {
   assert.equal(getConnectContract(999, off, T0), null);
   rejectsWith(() => refreshQr(999, off, T0), 'CONTRACT_NOT_FOUND', 404);
+});
+
+test('latestConnectId: 가장 최근에 만든 연결 계약 번호, 처음으로 돌리면 null', () => {
+  assert.equal(latestConnectId(), null);
+  // 받은 초대 7001 은 읽기만 해도 생기지만 만든 계약이 아니다
+  getConnectContract(MOCK_INVITE_CONTRACT_ID, off, T0);
+  assert.equal(latestConnectId(), null);
+  const first = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  assert.equal(latestConnectId(), first.contractId);
+  const scan = scanQr('outside-qr-1', off, T0 + 1_000);
+  assert.equal(latestConnectId(), scan.contractId);
+  const second = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0 + 2_000);
+  assert.equal(latestConnectId(), second.contractId);
+  resetConnectMock();
+  assert.equal(latestConnectId(), null);
+});
+
+test('F2a s5: 연결된 뒤 상대 한 단계 = 하린이 조건 보냄(RESPOND_OFFER, latestOffer), 그다음은 INVALID_STATE', () => {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  simulatePeer(join.contractId, off, T0 + 5_000);
+  simulatePeer(join.contractId, off, T0 + 6_000);
+  approveConnect(join.contractId, off, T0 + 7_000);
+  const before = getConnectContract(join.contractId, off, T0 + 7_000)!;
+  assert.equal(before.myAction, 'WAIT_OFFER');
+  assert.equal(before.latestOffer, null);
+
+  const offered = simulatePeer(join.contractId, off, T0 + 8_000);
+  assert.equal(offered.status, 'NEGOTIATING');
+  assert.equal(offered.myAction, 'RESPOND_OFFER');
+  assert.equal(offered.turnRole, 'LENDER');
+  assert.equal(offered.latestOffer?.proposerRole, 'BORROWER');
+  assert.equal(offered.latestOffer?.terms.amount, 300_000);
+  assert.equal(offered.version, before.version + 1);
+  assert.equal(offered.turnExpiresAt, new Date(T0 + 8_000 + 24 * 60 * 60_000).toISOString());
+
+  rejectsWith(() => simulatePeer(join.contractId, off, T0 + 9_000), 'INVALID_STATE', 409);
 });
