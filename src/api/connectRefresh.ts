@@ -145,6 +145,15 @@ export function qrRefreshIn(tokenExpiresAt: string | null | undefined, serverNow
 }
 
 /**
+ * useQrToken 의 staleTime. TanStack Query 는 「받은 시각(dataUpdatedAt) + staleTime 이 지나면 낡음」으로 보므로,
+ * 지금부터 새로 받을 때까지 남은 시간에 받은 뒤 지난 시간을 더해 받은 시각 기준 값으로 돌려준다.
+ * 그래야 포커스가 돌아올 때 새로 받을 때가 된 값만 다시 받는다(받고 몇 초 뒤 포커스마다 다시 받지 않게)
+ */
+export function qrStaleTime(qr: QrView, dataUpdatedAt: number, now: number): number {
+  return Math.max(0, qrRefreshIn(qr.tokenExpiresAt, now + qr.skew)) + Math.max(0, now - dataUpdatedAt);
+}
+
+/**
  * 지금 QR 값을 언제 새로 받을지(밀리초 뒤, 서버 시계로 잰 값). tokenExpiresAt 2초 전, 이미 지났거나 읽을 수 없는 값이면 바닥 1초.
  * useQrToken(src/api/connect.ts)의 refetchInterval 이 쓴다
  */

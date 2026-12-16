@@ -13,6 +13,7 @@ import {
   qrRefreshIn,
   qrRetryDelay,
   qrShouldRetry,
+  qrStaleTime,
   refreshAfterConnectChange,
   settledHandledInvite,
   withSkew,
@@ -280,4 +281,18 @@ test('통신 지연 L: 늦게 받은 만큼 서버 시각을 이르게 봐 새�
   // 받은 뒤 28초에 다시 받음 = 실제 서버 시각으로는 값이 끝나기 1.2초 전
   assert.equal(delay, 28_000);
   assert.ok(receivedAt + delay < Date.parse(qr.tokenExpiresAt));
+});
+
+test('staleTime 은 받은 시각 기준: 받고 14초 뒤에도 낡지 않고(남은 14초 + 지난 14초 = 28초), 28초가 지나면 낡음', () => {
+  const server = Date.parse('2027-02-19T09:40:00Z');
+  const qr = withSkew(
+    { token: 't', tokenExpiresAt: new Date(server + 30_000).toISOString(), expiresAt: new Date(server + 150_000).toISOString() },
+    server,
+  );
+  // TanStack Query v5 timeUntilStale: max(dataUpdatedAt + staleTime - now, 0) 이 0 이면 낡음
+  const stale = (now: number) => Math.max(server + qrStaleTime(qr, server, now) - now, 0) === 0;
+  assert.equal(qrStaleTime(qr, server, server), 28_000);
+  assert.equal(qrStaleTime(qr, server, server + 14_000), 28_000);
+  assert.equal(stale(server + 14_000), false);
+  assert.equal(stale(server + 29_000), true);
 });
