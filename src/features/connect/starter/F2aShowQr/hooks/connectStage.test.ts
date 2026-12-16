@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import {
   advanceSection,
+  closeQrDecision,
   arrivalBetween,
   CONNECTING_REFETCH_MS,
   connectRefetchInterval,
@@ -130,4 +131,12 @@ test('보이는 구역: 처음은 바로, 상대가 한 일은 띠를 띄우고 
   assert.deepEqual(followSection({ shown: 's4', arrival: null, seen: 's4' }, 's5', 9_000), { shown: 's5', arrival: null, seen: 's5' });
   // 뒤 구역으로 돌아가면(INVALID_STATE 뒤 다시 고름) 바로
   assert.deepEqual(followSection({ shown: 's4', arrival: null, seen: 's4' }, 's3', 9_000), { shown: 's3', arrival: null, seen: 's3' });
+});
+
+test('QR 닫기 직전 다시 읽은 상태: 기다리는 중만 끊고, 상대가 찍었으면 끊지 않고 넘김, 못 읽으면 그대로', () => {
+  assert.equal(closeQrDecision({ status: 'WAITING_PEER' }), 'cancel');
+  assert.equal(closeQrDecision({ status: 'PEER_JOINED' }), 'advance');
+  assert.equal(closeQrDecision({ status: 'PEER_CONFIRMED' }), 'advance');
+  assert.equal(closeQrDecision({ status: 'CANCELLED' }), 'advance');
+  assert.equal(closeQrDecision(undefined), 'stay');
 });

@@ -37,6 +37,7 @@ import { styles } from './F2aShowQr.styles';
 import {
   advanceSection,
   ARRIVAL_MS,
+  closeQrDecision,
   connectRefetchInterval,
   connectStage,
   EMPTY_VIEW,
@@ -130,39 +131,14 @@ export function F2aShowQr({ contractId }: Props) {
     else if (focused) toastConnectError(qrError);
   }, [qrError, refetchContract, focused]);
 
-  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
-  const leftRef = useRef(false);
-  const stageKind = stage?.kind;
-  const otherTo = stage?.kind === 'otherFlow' ? stage.to : null;
-  useEffect(() => {
-    if (!focused || leftRef.current || contractId === undefined) return;
-    if (stageKind === 'iEnded') {
-      leftRef.current = true;
-      router.replace('/connect/failed');
-    } else if (stageKind === 'elsewhere' || otherTo === 'contract') {
-      leftRef.current = true;
-      router.replace({ pathname: '/contract/[id]', params: { id: String(contractId) } });
-    } else if (otherTo === 'scan') {
-      leftRef.current = true;
-      router.replace('/connect/scan');
-    }
-  }, [focused, stageKind, otherTo, contractId, router]);
-
   const [a1Closed, setA1Closed] = useState(false);
   const [a3Open, setA3Open] = useState(false);
   const [a4Open, setA4Open] = useState(false);
 
-  /** 이 화면이 스스로 떠나는 이동. 뒤로 가로채기(beforeRemove)를 지나가게 표시하고, 스택에 같은 화면이 쌓이지 않게 dismissTo */
-  const leave = (go: () => void) => {
-    leftRef.current = true;
-    go();
-  };
-  const goHome = () => leave(() => router.dismissTo('/(tabs)/home'));
-  const goChoose = () => leave(() => router.dismissTo('/connect'));
-  const goInvite = () => leave(() => router.replace({ pathname: '/connect/invite', params: { role: 'LENDER' } }));
-
-  // 나가는 중: QR 을 닫은 뒤 이어 할 이동은 가로채기를 끈 다음(다시 그린 뒤) 한다(usePreventRemove 규칙)
+  // 화면이 스스로 떠나는 중(leftRef: 효과, 가로채기에서 바로 읽음 / leaving: 다시 그려 가로채기 조건에 반영)
+  const leftRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
+  // QR 을 닫은 뒤 이어 할 이동. 가로채기를 끈 다음(다시 그린 뒤) 한다(usePreventRemove 규칙)
   const pendingNavRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!leaving) return;
@@ -171,42 +147,97 @@ export function F2aShowQr({ contractId }: Props) {
     go?.();
   }, [leaving]);
 
+  /** 방금 다시 읽은 상세의 구역으로 바로 넘긴다(띠 없이) */
+  const jumpTo = (fresh: Parameters<typeof connectStage>[0] | undefined) => {
+    const next = fresh ? connectStage(fresh) : null;
+    if (next?.kind !== 'section') return;
+    setView({ shown: next.section, arrival: null, seen: next.section });
+  };
+
   /**
    * 열어 둔 QR 계약을 닫고 이동(s2 뒤로, 「비대면 계약으로 바꾸기」, 앱의 하드웨어 뒤로).
-   * 그사이 상대가 찍었으면(서버가 INVALID_STATE, 또는 실서버가 받아 줘도 화면이 먼저 막음) 상세를 다시 읽어 서버 구역으로 넘긴다
+   * 끊기 전에 상세를 한 번 다시 읽어, 아직 기다리는 중(WAITING_PEER)일 때만 끊는다(closeQrDecision).
+   * 상대가 그새 찍었으면 확인 없이 끊지 않고 서버 구역으로 넘긴다. 끊기가 INVALID_STATE 여도 다시 읽고 넘긴다
    */
   const closeQrThen = (next: () => void) => {
     if (contractId === undefined) return;
     once((done) => {
-      // 훅이 끊은 뒤 상세를 먼저 다시 읽으므로(「내가 끝냄」→ F2e 로 보내는 효과) 미리 떠난다고 표시한다
-      leftRef.current = true;
-      cancel.mutate(contractId, {
-        onSuccess: () => {
-          pendingNavRef.current = next;
-          setLeaving(true);
-        },
-        onError: (error) => {
-          leftRef.current = false;
-          if (errorCode(error) === 'INVALID_STATE') {
-            void refetchContract().then(() => setView((current) => advanceSection(current)));
-          } else {
-            toastConnectError(error);
-          }
-        },
-        onSettled: done,
+      void refetchContract().then((result) => {
+        const decision = closeQrDecision(result.isError ? undefined : result.data);
+        if (decision !== 'cancel') {
+          done();
+          if (decision === 'advance') jumpTo(result.data);
+          else toastConnectError(result.error);
+          return;
+        }
+        // 훅이 끊은 뒤 상세를 먼저 다시 읽으므로(「내가 끝냄」→ F2e 로 보내는 효과) 미리 떠난다고 표시한다
+        leftRef.current = true;
+        cancel.mutate(contractId, {
+          onSuccess: () => {
+            pendingNavRef.current = next;
+            setLeaving(true);
+          },
+          onError: (error) => {
+            leftRef.current = false;
+            if (errorCode(error) === 'INVALID_STATE') void refetchContract().then((again) => jumpTo(again.data));
+            else toastConnectError(error);
+          },
+          onSettled: done,
+        });
       });
     });
   };
 
   // QR 이 열림 = 서버가 아직 기다리는 중(WAITING_PEER)이고 s2 를 보는 중. 도착 띠 중(서버는 이미 PEER_JOINED 등)은 열림이 아니다
   const qrOpen = shown === 's2' && serverSection === 's2' && !leaving;
-  // 앱(iOS, 안드로이드)에서만 화면을 지우는 이동을 가로챈다. 띠 중이면 끊지 않고 서버 구역으로 넘기기만 한다
-  usePreventRemove(Platform.OS !== 'web' && (qrOpen || (arrival !== null && !leaving)), ({ repeat }) => {
-    if (arrival !== null) advance();
+  // 앱(iOS, 안드로이드)에서만 하드웨어 뒤로와 밀기를 가로챈다. 화면이 스스로 떠나는 이동(leftRef)은 그대로 보내고,
+  // 띠 중이면 끊지 않고 서버 구역으로 넘기기만, QR 이 열려 있으면 닫은 뒤 이어 한다
+  const disablePrevention = usePreventRemove(Platform.OS !== 'web' && (qrOpen || (arrival !== null && !leaving)), ({ repeat }) => {
+    if (leftRef.current) repeat();
+    else if (arrival !== null) advance();
     else closeQrThen(repeat);
   });
 
-  // 웹 브라우저 뒤로처럼 막을 수 없는 이동으로 QR 이 열린 채 화면이 사라지면, 사라질 때 그 계약을 닫아 둔다(결과는 기다리지 않음)
+  /** 화면이 스스로 떠나기 시작: 가로채기를 끄고 표시. 요청이 실패하면 undoLeave 로 되돌린다 */
+  const startLeave = () => {
+    leftRef.current = true;
+    setLeaving(true);
+    disablePrevention();
+  };
+  const undoLeave = () => {
+    leftRef.current = false;
+    setLeaving(false);
+  };
+  const leave = (go: () => void) => {
+    startLeave();
+    go();
+  };
+  const goHome = () => leave(() => router.dismissTo('/(tabs)/home'));
+  const goChoose = () => leave(() => router.dismissTo('/connect'));
+  const goInvite = () => leave(() => router.replace({ pathname: '/connect/invite', params: { role: 'LENDER' } }));
+
+  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
+  const stageKind = stage?.kind;
+  const otherTo = stage?.kind === 'otherFlow' ? stage.to : null;
+  useEffect(() => {
+    if (!focused || leftRef.current || contractId === undefined) return;
+    const go =
+      stageKind === 'iEnded'
+        ? () => router.replace('/connect/failed')
+        : stageKind === 'elsewhere' || otherTo === 'contract'
+          ? () => router.replace({ pathname: '/contract/[id]', params: { id: String(contractId) } })
+          : otherTo === 'scan'
+            ? () => router.replace('/connect/scan')
+            : null;
+    if (!go) return;
+    // 스스로 떠나는 이동이라 가로채기(띠 중)를 끄고 보낸다
+    leftRef.current = true;
+    disablePrevention();
+    go();
+  }, [focused, stageKind, otherTo, contractId, router, disablePrevention]);
+
+  // 웹 브라우저 뒤로처럼 막을 수 없는 이동으로 QR 이 열린 채 화면이 사라지면, 사라질 때 그 계약을 닫아 둔다(결과는 기다리지 않음).
+  // 띠 중(서버는 이미 상대가 찍음)이면 닫지 않는다(확인 없이 끊지 않음, 연결은 남고 홈에서 다시 들어온다)
   const qrOpenRef = useRef(false);
   useEffect(() => {
     qrOpenRef.current = qrOpen;
@@ -239,9 +270,12 @@ export function F2aShowQr({ contractId }: Props) {
         {
           onSuccess: (join) => leave(() => router.replace({ pathname: '/connect/qr', params: { contractId: String(join.contractId) } })),
           onError: (error) => {
-            // 그사이 주계좌가 없어졌으면 방식 고르기로(그 화면이 a0 을 연다)
-            toastConnectError(error);
-            if (errorCode(error) === 'ONBOARDING_INCOMPLETE') goChoose();
+            // 그사이 주계좌가 없어졌으면 방식 고르기로 가서 들어오자마자 a0 을 연다(noAccount=1)
+            if (errorCode(error) === 'ONBOARDING_INCOMPLETE') {
+              leave(() => router.dismissTo({ pathname: '/connect', params: { noAccount: '1' } }));
+            } else {
+              toastConnectError(error);
+            }
           },
           onSettled: done,
         },
@@ -258,11 +292,12 @@ export function F2aShowQr({ contractId }: Props) {
   const endByMe = (run: (id: number, options: EndOptions) => void, closeDialog: () => void) => {
     if (contractId === undefined) return;
     once((done) => {
-      leftRef.current = true;
+      // 띠 중 가로채기에 막히지 않게 먼저 끈다
+      startLeave();
       run(contractId, {
         onSuccess: () => router.replace('/connect/failed'),
         onError: (error) => {
-          leftRef.current = false;
+          undoLeave();
           closeDialog();
           toastConnectError(error);
         },

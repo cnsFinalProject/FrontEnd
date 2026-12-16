@@ -116,3 +116,13 @@ export function followSection(view: SectionView, next: ConnectSection, now: numb
 export function advanceSection(view: SectionView): SectionView {
   return { shown: view.seen ?? view.shown, arrival: null, seen: view.seen };
 }
+
+/**
+ * 열어 둔 QR 을 닫으려 할 때(뒤로, 「비대면 계약으로 바꾸기」) 방금 다시 읽은 상세로 정한다.
+ * 서버가 아직 기다리는 중(WAITING_PEER)이면 끊기(API-CTR-10)를 보내고, 상대가 그새 찍었으면(PEER_JOINED 등) 확인 없이 끊지 않고
+ * 서버 구역으로 넘긴다(끊기는 s3 「연결 끊기」 a4 로만). 상세를 못 읽었으면 그대로 둔다
+ */
+export function closeQrDecision(fresh: Pick<ContractDetail, 'status'> | undefined): 'cancel' | 'advance' | 'stay' {
+  if (!fresh) return 'stay';
+  return fresh.status === 'WAITING_PEER' ? 'cancel' : 'advance';
+}

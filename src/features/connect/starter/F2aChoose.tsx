@@ -39,14 +39,15 @@ const NON_FACE_STEPS = ['상대 아이디를\n입력해요', '상대방 폰에\n
 
 type Method = 'face' | 'nonFace';
 
-export function F2aChoose() {
+/** openNoAccount: 들어오자마자 a0 을 연다(F2a a1 「새 QR 만들기」가 주계좌 없음으로 실패해 돌아온 경우, 주소 noAccount=1) */
+export function F2aChoose({ openNoAccount = false }: { openNoAccount?: boolean } = {}) {
   const router = useRouter();
   const me = useMe();
   const createJoin = useCreateJoin();
   const once = useSingleFlight();
   const [role, setRole] = useState<PartyRole>('LENDER');
   const [method, setMethod] = useState<Method>('face');
-  const [noAccount, setNoAccount] = useState(false);
+  const [noAccount, setNoAccount] = useState(openNoAccount);
 
   // 내 정보를 못 불러왔으면(불러오는 중, 실패) 앞 검사 없이 진행하고 서버가 다시 판단한다(403 → a0)
   const missingAccount = me.data !== undefined && me.data.primaryAccount === null;
