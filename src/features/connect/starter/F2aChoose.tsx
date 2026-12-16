@@ -135,9 +135,9 @@ export function F2aChoose({ openNoAccount = false }: { openNoAccount?: boolean }
         visible={noAccount}
         onClose={() => setNoAccount(false)}
         onRegister={() => {
-          // TODO(4.2.6 머지 뒤 F1c): Me.nextStep=ACCOUNT(가입 대기)라 F1c 주계좌 고르기 /(auth)/account 로 보낸다.
-          // 그 주소는 PR #19 가 만드는 중이라(typedRoutes 가 없는 주소를 막음) 지금은 닫기만 한다
+          // Me.nextStep=ACCOUNT(가입 대기)라 F1c 주계좌 고르기(/(auth)/account, #19)로 보낸다. 등록 뒤 돌아오는 길은 F1c 화면이 정한다
           setNoAccount(false);
+          router.push('/(auth)/account');
         }}
       />
     </Page>

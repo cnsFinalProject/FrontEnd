@@ -246,7 +246,7 @@ type ChangeRequest = {
 | F2a a1 3분이 지났어요 | 「새 QR 만들기」 · 「비대면 계약으로 바꾸기」 · 닫기 | 새 `/connect/qr` · `/connect/invite` · `/connect` (s1) | `contractId` · `role=LENDER` · 없음 |
 | F2a a2 연결이 끊겼어요 | 「홈으로」 | `/(tabs)/home` | 없음 |
 | F2a a3 · a4 (내가 「아니에요」, 「연결 끊기」) | 주 버튼 | `/connect/failed` (F2e) | 없음 |
-| F2a a0 주계좌 없음 | 「주계좌 등록하기」 | F1c `/(auth)/account`(가입 대기 `Me.nextStep=ACCOUNT`). 주소는 #19 가 만드는 중이라 지금은 닫기만. `// TODO(4.2.6 머지 뒤 F1c)` | 없음 |
+| F2a a0 주계좌 없음 | 「주계좌 등록하기」 | F1c `/(auth)/account`(가입 대기 `Me.nextStep=ACCOUNT`, #19 주소. 화면은 아직 자리 표시) | 없음 |
 | F2a s5 연결됨, 빌려주는 사람 | 「홈에서 기다리기」(피그마 F2a 12.10) | `/(tabs)/home` | 없음 |
 | F2b s3 연결됨, 빌려주는 사람 | 「홈에서 기다릴게요」 | `/(tabs)/home` | 없음 |
 | 위와 같음 | 조건이 오면 「하린님이 조건을 보냈어요」 띠 + 버튼 「바로 보기」 | `/contract/[id]/negotiate` (F3b s1) | `id` |
