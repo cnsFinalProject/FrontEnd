@@ -67,11 +67,11 @@ export function F2aShowQr({ contractId }: Props) {
   const focused = useIsFocused();
   const queryClient = useQueryClient();
   const contract = useContract(contractId, {
-    // 보이지 않거나 없는 약속(404, 403)이면 다시 읽지 않는다
+    // 보이지 않거나 없는 약속(404, 403)이면 다시 읽지 않는다. 앞서 읽은 상세가 있어도 같다(아래에서 「찾을 수 없어요」로 바꿈)
     refetchInterval: (query) => {
       if (!focused) return false;
       const code = errorCode(query.state.error);
-      if (!query.state.data && code && NOT_FOUND.has(code)) return false;
+      if (code && NOT_FOUND.has(code)) return false;
       return connectRefetchInterval(query.state.data);
     },
   });
@@ -321,9 +321,10 @@ export function F2aShowQr({ contractId }: Props) {
 
   const progress = <StepProgress steps={CONNECT_STEPS} current={0} />;
 
-  // 주소가 잘못됐거나 남의 약속, 지운 목업
+  // 주소가 잘못됐거나 남의 약속, 지운 목업. 다시 읽기에서 없음, 당사자 아님(404, 403)이 오면
+  // 앞서 읽은 상세(상대 이름, 휴대폰 일부, QR)가 있어도 더 보이지 않는다
   const loadCode = errorCode(contract.error);
-  if (contractId === undefined || (!detail && loadCode && NOT_FOUND.has(loadCode))) {
+  if (contractId === undefined || (loadCode && NOT_FOUND.has(loadCode))) {
     return (
       <Page title="약속 상대 연결" progress={progress} onBack={goChoose}>
         <View style={styles.message}>
