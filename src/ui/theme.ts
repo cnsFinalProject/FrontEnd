@@ -703,6 +703,8 @@ export const size = {
   otterCenter: 120,
   /** 머리 말풍선 폭 (옛, 새 머리 같음 224) */
   bubble: 224,
+  /** 머리 말풍선 수달 폭 (128×124, 12.16 새 규격) */
+  otterHead: 128,
   /** F2a 금색, 파랑 칩 「QR」「ID」 (s1) */
   methodChip: 52,
   /** F2a 단계 번호 원, 상대 확인 번호 원 */

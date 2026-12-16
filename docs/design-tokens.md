@@ -355,7 +355,7 @@ F2a 는 피그마 12.10 틀(판 머리줄, 대면 금색, 비대면 연파랑)�
 | QR 판 | `shadow.qrBoard`, `gradients.goldBar`, `shadow.goldTrack`, `size.qrCode` 200, `timeBar` 12, `typography.qrClock` Jua 30 | 안쪽 1.5 #F1DE9C + 두께 2 #EAD9A0, #F8D864 → #E8B21C | 흰 속판, 남은 시간 막대 「2:59」 |
 | 연파랑 | `gradients.nonFace`, `idChip`, `switchCard`, `shadow.nonFaceCard` / `nonFaceCardOff`, `idChip`, `switchCard`, `nonFaceRing`, `colors.nonFaceLine` | #F7FAFF → #E6EEFC, #7E9BDA → #5574BF, #F4F8FF → #E3ECFB, #A9BCE3 | 비대면 카드, 「ID」 칩, 「비대면 계약으로 바꾸기」 |
 | 펄스 링 | `colors.pulseOuter` / `pulseInner` / `pulseCore`, `gradients.pulseAvatar`, `shadow.pulseAvatar`, `size.pulseRing` 156 / `pulseRingInner` 124 / `pulseRingCore` 90 / `pulseAvatar` 84, `typography.pulseInitial` Jua 38 | 노랑 10%, 9%, #FFFCEF | s3 상대 응답 기다림 |
-| 머리 말풍선 | `size.bubble` 224, `typography.bubbleSm` Jua 18 / 23.4, `size.avatarXs` 22 + `typography.avatarXs` Jua 12 | | `BubbleHeader`: 옛 12.10 F2a 큰 문장, 사람 줄 이름 원(새 머리) |
+| 머리 말풍선 | `size.bubble` 224, `size.otterHead` 128, `typography.bubble` Jua 21(기본), `bubbleSm` Jua 18 / 23.4(옛 12.10 틀), `size.avatarXs` 22 + `typography.avatarXs` Jua 12 | | `BubbleHeader` 기본값 = 12.16 새 규격(F2a 1961:327). 사람 줄 이름 원, 뒤 글은 `action` 올리브 |
 | 글자, 크기 | `typography.methodTitle` Jua 40, `headlineLg` Jua 26, `peerValue` Jua 28, `peerPhone` Jua 24, `size.methodChip` 52, `numCircle` 28, `iconTile` 60 | | 카드 제목, s3 가운데 문장, 상대 이름과 휴대폰 |
 
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점

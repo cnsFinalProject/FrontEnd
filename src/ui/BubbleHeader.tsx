@@ -1,11 +1,13 @@
 // 머리 말풍선: 수달 + 말풍선(첫 줄 + 큰 문장), 주인 진성민
-// 피그마 1208 머리 말풍선. 말풍선 상자(폭 224, 모서리 18/18/18/6, 흰→#F7F7F1, 그림자)는 옛 머리와 새 머리(12.16)가 같고,
-// 다른 것은 첫 줄 종류, 큰 문장 크기, 수달이 판에 걸치는지뿐이라 그 셋을 속성으로 둔다(12.16 비교_옛새말풍선).
-// - 옛 12.10 틀(F2a): lead 설명 줄, titleSize 'sm'(Jua 18), overlap(수달이 판 윗선에 걸침)
-// - 새 12.16 머리: lead 사람 줄 또는 없음, titleSize 'md'(Jua 21, 폭 196), overlap 없음
-// 키는 글에 맞춰 늘어난다(자동 높이). 수달을 판에 걸치려면 이 부품을 판 바로 위에 두고, 판보다 앞(zIndex)으로 그린다.
+// 기본값 = 피그마 1208 「머리 말풍선 (12.16)」 새 규격(결과_말풍선_1216.md 「옛 말풍선 맞추기」, F2a 1961:327):
+// 말풍선 폭 224(큰 문장 폭 196), 모서리 18/18/18/6, 흰→#F7F7F1, 안쪽 11/14/13/14, 사이 4, 키는 글에 맞춰 늘어남(자동 높이).
+// 첫 줄 = 이름이 있으면 사람 줄(이름 원 22 + 이름 Bold 13 남색 + 뒤 글 Bold 12 올리브), 이름이 없으면 작은 라벨 줄(Bold 12 올리브), 또는 없음.
+// 큰 문장 Jua 21. 수달 128×124 는 머리 아래쪽에 붙고 판과 겹치지 않는다(아래 판까지 16).
+// 옛 12.10 틀(Jua 18, 판에 걸친 수달)은 titleSize 'sm', overlap 으로만 그린다(피그마에서 모두 새 규격으로 바뀌어 지금 쓰는 화면은 없음).
 
 import { Text, View } from 'react-native';
+
+import { callName } from '@/domain/people';
 
 import { initialOf } from './Avatar';
 import { styles } from './BubbleHeader.styles';
@@ -15,7 +17,7 @@ import { hangulWord, keepAll } from './textWrap';
 export type BubbleLead =
   /** 설명 한 줄(Noto Bold 12 올리브). 예: 「도윤님, 편한 방식으로 골라요」 */
   | { kind: 'note'; text: string }
-  /** 사람 줄: 이름 원 22 + 이름 Bold 13 + 뒤 글 Bold 12. 예: 「박도윤 님에게 먼저 제안해요」 */
+  /** 사람 줄: 이름 원 22(부름말 첫 글자, 「박도윤」 → 「도」, 피그마와 같게) + 이름 Bold 13 + 뒤 글 Bold 12. 예: 「박도윤 님에게 먼저 제안해요」 */
   | { kind: 'person'; name: string; text: string };
 
 type Props = {
@@ -24,11 +26,11 @@ type Props = {
   /** 첫 줄. 없으면 큰 문장만 */
   lead?: BubbleLead;
   otter: OtterPose;
-  /** 수달 폭. 기본 120 */
+  /** 수달 폭. 기본 128(키 124) */
   otterWidth?: number;
-  /** 큰 문장 크기: sm = Jua 18(F2a 12.10 틀), md = Jua 21(새 머리). 기본 md */
+  /** 큰 문장 크기: md = Jua 21(새 규격, 기본), sm = Jua 18(옛 12.10 F2a 틀) */
   titleSize?: 'sm' | 'md';
-  /** 수달이 아래 판 윗선에 걸침(12.10 틀). 기본 false(새 머리) */
+  /** 수달이 아래 판 윗선에 걸침(옛 12.10 틀). 기본 false(새 규격: 판과 안 겹침, 아래 판까지 16) */
   overlap?: boolean;
 };
 
@@ -43,7 +45,7 @@ export function BubbleHeader({ title, lead, otter, otterWidth, titleSize = 'md',
         {lead?.kind === 'person' ? (
           <View style={styles.person} accessible accessibilityLabel={`${lead.name} ${lead.text}`}>
             <View style={styles.personAvatar} aria-hidden>
-              <Text style={styles.personInitial}>{initialOf(lead.name)}</Text>
+              <Text style={styles.personInitial}>{initialOf(callName(lead.name))}</Text>
             </View>
             <Text style={styles.personName}>{lead.name}</Text>
             <Text style={styles.personText}>{lead.text}</Text>

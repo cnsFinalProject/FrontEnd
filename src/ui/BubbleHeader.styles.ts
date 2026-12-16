@@ -1,16 +1,16 @@
-// BubbleHeader 모양, 피그마 1208 머리 말풍선(폭 224, 안쪽 11/14/13/14, 사이 4, 모서리 18/18/18/6), 주인 진성민
+// BubbleHeader 모양, 피그마 1208 「머리 말풍선 (12.16)」(폭 224, 큰 문장 196, 안쪽 11/14/13/14, 사이 4, 모서리 18/18/18/6, 수달 128×124, 아래 판까지 16), 주인 진성민
 
 import { StyleSheet } from 'react-native';
 
 import { bubbleCorners, colors, gradients, linearGradient, radius, shadow, size, spacing, typography } from './theme';
 
 export const styles = StyleSheet.create({
-  root: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.s },
-  // 수달이 판 윗선에 걸치게 판보다 앞에 그린다(12.10 틀)
-  overlap: { zIndex: 1 },
+  root: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.s, marginBottom: spacing.lg },
   otter: { flexShrink: 1, alignItems: 'center' },
+  // 옛 틀: 아래 판까지 띄우지 않고 수달을 판 윗선에 14 걸침
+  overlap: { zIndex: 1, marginBottom: 0 },
   otterOverlap: { marginBottom: -spacing.base },
-  otterSize: { width: size.otterCenter },
+  otterSize: { width: size.otterHead },
   bubble: {
     width: size.bubble,
     maxWidth: '62%',
@@ -37,7 +37,7 @@ export const styles = StyleSheet.create({
   },
   personInitial: { ...typography.avatarXs, color: colors.action },
   personName: { ...typography.buttonText, color: colors.ink },
-  personText: { ...typography.label, color: colors.muted },
+  personText: { ...typography.label, color: colors.action },
   title: { ...typography.bubble, color: colors.ink },
   titleSm: { ...typography.bubbleSm, color: colors.ink },
 });

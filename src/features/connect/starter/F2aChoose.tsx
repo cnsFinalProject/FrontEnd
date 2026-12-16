@@ -10,7 +10,6 @@ import { Text, View } from 'react-native';
 
 import { useCreateJoin } from '@/api/connect';
 import { useMe } from '@/api/user';
-import { callName } from '@/domain/people';
 import type { PartyRole } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Page } from '@/ui/Page';
@@ -105,12 +104,11 @@ export function F2aChoose({ openNoAccount = false }: { openNoAccount?: boolean }
   return (
     <Page title="약속 상대 연결" progress={<StepProgress steps={CONNECT_STEPS} current={0} />}>
       <View style={styles.body}>
+        {/* 피그마 F2a 머리 1961:327(12.16 새 규격): 사람 줄 「도 박도윤 님, 편한 방식으로 골라요」, 큰 문장 Jua 21. 이름을 못 불러왔으면 라벨 줄 */}
         <BubbleHeader
           otter="peek"
-          lead={{ kind: 'note', text: name ? `${callName(name)}님, 편한 방식으로 골라요` : '편한 방식으로 골라요' }}
+          lead={name ? { kind: 'person', name, text: '님, 편한 방식으로 골라요' } : { kind: 'note', text: '편한 방식으로 골라요' }}
           title={'상대와 지금\n같이 있나요?'}
-          titleSize="sm"
-          overlap
         />
         <StepCard header={{ index: 1, total: 5, title: '방식 고르기', done: true }}>
           <Segmented options={ROLE_OPTIONS} value={role} onChange={setRole} accessibilityLabel="역할 고르기" />
