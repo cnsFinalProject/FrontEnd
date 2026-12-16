@@ -36,6 +36,8 @@ const off: DevFlags = {
   helperOff: false,
   insufficientBalance: false,
   kakaoNotLinked: false,
+  loginReplacedDevice: false,
+  loginRateLimited: false,
   noMainAccount: false,
   qrExpired: false,
   qrAlreadyUsed: false,
