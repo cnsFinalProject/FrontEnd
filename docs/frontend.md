@@ -41,7 +41,7 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/done.tsx      F9c, F9e 완납
   inbox.tsx                   F9a, F9b 알림함 (위치 결정 뒤, 아직 없음)
 src/
-  features/                   진짜 화면, 기능과 역할 폴더별 (아직 없음, structure.md)
+  features/                   진짜 화면, 기능과 역할 폴더별 (structure.md). 지금은 connect/(F2a)만 있음
   ui/                         공통 부품
   ui/sign/                    서명 원문, 회차 편집표, 남은 횟수 표시 (아직 없음)
   types/                      도메인 타입
@@ -178,6 +178,8 @@ type ChangeRequest = {
 - 목업 지연은 300ms로 통일한다(로딩 화면 확인용).
 - 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 명세에 null 규칙이 없는 칸, 연결 화면의 내 확인 시각.
 - **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 패널에는 묶음 제목 없이 스위치 20개가 `DEV_FLAG_LABELS` 순서대로 한 줄씩 나열된다. 20개 중 앞 10개는 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`)이다. 만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인은 지금 목업에서 읽는 곳이 없다(만료됨은 변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 「주계좌 없음」부터 뒤 10개가 연결(F2, `src/api/mock/fixtures/connect.ts`) 스위치다: 주계좌 없음(`noMainAccount`, F2a a0), QR 만료(F2a a1, F2d a1), 이미 쓴 QR, 내 QR 찍음(F2d a1), 상대가 아니라고 함(F2a a2, F2d a3), 없는 아이디(F2b a1), 초대 만료(F2b a4, F2c a1), 초대 거둬짐(F2c 미정), 초대 거절당함(F2b a5), 내 초대 아님(F2c a2, 초대 조회·수락·거절만 바꾸고 계약 상세는 그대로). 연결 목업은 실제 시계로 3분이 지나면 끝나고, 패널의 「연결 목업 처음으로」로 다시 연다. 찍은 QR 값은 목업이 띄운 값이 아니어도 한 번만 쓰여서(F-CTR-05), 같은 값을 다시 찍어 보려면 이 버튼을 누른다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
+- DEV 패널 「상대 한 단계(연결)」: 가장 최근에 만든 연결 목업(`latestConnectId`)에서 상대가 할 일을 한 단계 한다. F2a 는 띄운 QR → 하린이 찍음 → 하린이 맞아요 → (내가 맞아요 뒤) 하린이 조건 보냄(`RESPOND_OFFER`, `latestOffer`). 할 일이 없으면 토스트 「지금은 상대가 할 일이 없어요」. QR 값이 30초를 넘겼으면 목업이 `JOIN_EXPIRED` 로 막는다(화면이 2초 전에 새 값을 받으므로 보통은 통과).
+- 실시간 연결(4.1.5) 전에는 연결 화면이 `useContract(contractId, { refetchInterval })` 로 상세를 다시 읽는다. 간격은 지금 상세로 정한다(F2a: 연결 중 3초, 연결 뒤 조건 기다림 5초, 그 밖 멈춤, `src/features/connect/starter/F2aShowQr/hooks/connectStage.ts`). QR 값은 `useQrToken`(`src/api/connect.ts`)이 끝나기 2초 전에 새로 받는다.
 - 기본 목업 데이터: 이하린(빌린 사람) ↔ 박도윤(빌려준 사람), 30만원 3회(1/31, 2/28, 3/31 각 10만원). 1회차 완납. 2회차를 2-1회차(7만원 2/5), 2-2회차(3만원 2/26)로 나눴다(변경 1번 씀, 남은 2번). 2-1회차 완납. 오늘 = 2/19. 차용증 번호 L-20261119-0042 → 새 차용증 L-20261119-0042-2, 영수증 R-20270131-0001, R-20270205-0002(시안 v2 값).
 - 7번 화면 회차 번호: 피그마 7a~7p에는 「2회차」, 「2-2회차」로 적혀 있지만 앱은 `2-1`, `2-2` 규칙으로 만든다. 기본 목업은 이미 나눈 뒤라서, 7a~7p 시작 상태(나누기 전, 남은 변경 3번)용 목업을 따로 만든다.
 
@@ -232,8 +234,16 @@ type ChangeRequest = {
 | F1e·F1f 홈 | 「+ 가족한테 돈 빌리기」 | `/connect` (F2a) | 없음 |
 | F1f 홈 | 「내 정보」 · 종 | `/(tabs)/me` (F10a) · 알림함(임시) | 없음 |
 | F1f 홈 약속 카드 | 받을 약속 · 갚을 약속 · 연체 · 한 번에 갚기(정유나) | `/contract/[id]` (F5a) · `/contract/[id]` (F5c) · `/contract/[id]` (F5a, 지운 F8c 대신) · `/contract/[id]/repay` (F6b) | `id` |
-| F2a a0 주계좌 없음 | 「주계좌 등록하기」 | F10b (또는 F1c). `// TODO(팀결정)` | 없음 |
-| F2a s5 · F2b s3 연결됨, 빌려주는 사람 | 「홈에서 기다릴게요」 | `/(tabs)/home` | 없음 |
+| F2a s1 방식 고르기 | 「나는 빌려줘요」 + 대면 카드 | 계약 생성(API-CTR-04) 뒤 `/connect/qr` (F2a s2) | `contractId` |
+| F2a s1 방식 고르기 | 「나는 빌려요」 + 대면 카드(단계 글 「상대 QR을 내가 찍어요」) | `/connect/scan` (F2d, 찍는 쪽이 스스로 스캐너를 연다. 기능명세 미정 F-CTR-05 가안) | 없음 |
+| F2a s1 방식 고르기 | 비대면 카드 | `/connect/invite` (F2b) | `role`(`LENDER`, `BORROWER`) |
+| F2a s2 QR 띄우기 | 「비대면 계약으로 바꾸기 ›」 · 뒤로 | 열린 QR 계약을 닫고(API-CTR-10) `/connect/invite` · `/connect` (s1) | `role=LENDER` · 없음 |
+| F2a a1 3분이 지났어요 | 「새 QR 만들기」 · 「비대면 계약으로 바꾸기」 · 닫기 | 새 `/connect/qr` · `/connect/invite` · `/connect` (s1) | `contractId` · `role=LENDER` · 없음 |
+| F2a a2 연결이 끊겼어요 | 「홈으로」 | `/(tabs)/home` | 없음 |
+| F2a a3 · a4 (내가 「아니에요」, 「연결 끊기」) | 주 버튼 | `/connect/failed` (F2e) | 없음 |
+| F2a a0 주계좌 없음 | 「주계좌 등록하기」 | F1c `/(auth)/account`(가입 대기 `Me.nextStep=ACCOUNT`). 주소는 #19 가 만드는 중이라 지금은 닫기만. `// TODO(4.2.6 머지 뒤 F1c)` | 없음 |
+| F2a s5 연결됨, 빌려주는 사람 | 「홈에서 기다리기」(피그마 F2a 12.10) | `/(tabs)/home` | 없음 |
+| F2b s3 연결됨, 빌려주는 사람 | 「홈에서 기다릴게요」 | `/(tabs)/home` | 없음 |
 | 위와 같음 | 조건이 오면 「하린님이 조건을 보냈어요」 띠 + 버튼 「바로 보기」 | `/contract/[id]/negotiate` (F3b s1) | `id` |
 | F2c s3 · F2d s4 연결됨, 빌리는 사람 | 「조건 쓰러 가기」 | `/contract/[id]/negotiate` (F3a s1) | `id` |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「홈에서 기다리기」 | `/(tabs)/home` | 없음 |

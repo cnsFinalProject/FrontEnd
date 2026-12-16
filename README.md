@@ -77,7 +77,7 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/receipt/[no]  탁유진  영수증
   contract/[id]/done.tsx      탁유진  F9c, F9e 완납
 src/
-  features/                   각자    진짜 화면, 기능 폴더 주인대로 (아직 없음, docs/structure.md)
+  features/                   각자    진짜 화면, 기능 폴더 주인대로 (지금은 connect/ F2a 만, docs/structure.md)
   types/                      진성민  도메인 타입 (Role, Installment, Contract, ChangeRequest)
   api/client.ts, api/mock/    진성민  fetch 래퍼, 목업 틀
   api/connectRefresh.ts       진성민  연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
@@ -97,7 +97,7 @@ assets/                       탁유진  그림 자원 (목록·피그마 노드
 docs/                         진성민  문서 (design-tokens.md 포함, 디자인 토큰 값과 피그마 1208 근거, 부품 실측)
 ```
 
-지금 화면 파일은 화면 번호와 주인만 보이는 자리다. 진짜 화면은 `src/features/`에 만든다([docs/structure.md](docs/structure.md)). 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.
+지금 화면 파일은 화면 번호와 주인만 보이는 자리다(F2a `/connect`, `/connect/qr` 는 만듦). 진짜 화면은 `src/features/`에 만든다([docs/structure.md](docs/structure.md)). 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.
 
 ## 목업과 실제 API
 
