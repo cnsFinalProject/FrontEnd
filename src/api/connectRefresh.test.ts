@@ -8,9 +8,14 @@ import {
   inviteQueryEnabled,
   isInviteHandled,
   QR_REFRESH_MIN_MS,
+  qrClockSkew,
   qrRefreshDelay,
+  qrRefreshIn,
+  qrRetryDelay,
+  qrShouldRetry,
   refreshAfterConnectChange,
   settledHandledInvite,
+  withSkew,
 } from './connectRefresh.ts';
 
 // connect.ts 의 contractKeys.all, connectKeys.all, connectKeys.invite 와 같은 모양
@@ -230,11 +235,35 @@ test('받은 초대는 화면을 떠나 기본 gcTime(5분)이 지나도 지워�
   client.clear();
 });
 
-test('QR 값은 끝나기 2초 전에 새로 받고, 이미 지났거나 읽을 수 없으면 바닥 1초', () => {
+test('QR 값은 끝나기 2초 전에 새로 받고, 이미 지났거나 읽을 수 없으면 바닥 1초 (서버 시계)', () => {
   const now = Date.parse('2027-02-19T09:40:00Z');
   assert.equal(qrRefreshDelay(new Date(now + 30_000).toISOString(), now), 28_000);
   assert.equal(qrRefreshDelay(new Date(now + 2_500).toISOString(), now), QR_REFRESH_MIN_MS);
   assert.equal(qrRefreshDelay(new Date(now - 5_000).toISOString(), now), QR_REFRESH_MIN_MS);
   assert.equal(qrRefreshDelay('not-a-date', now), QR_REFRESH_MIN_MS);
   assert.equal(qrRefreshDelay(null, now), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshIn(new Date(now + 1_000).toISOString(), now), -1_000);
+});
+
+test('서버 시계 차이: 폰 시계가 1분 빨라도 받은 뒤 28초에 새로 받는다', () => {
+  const server = Date.parse('2027-02-19T09:40:00Z');
+  const phone = server + 60_000;
+  const qr = { token: 't', tokenExpiresAt: new Date(server + 30_000).toISOString(), expiresAt: new Date(server + 150_000).toISOString() };
+  const view = withSkew(qr, phone);
+  assert.equal(view.skew, -60_000);
+  // 폰 시계로만 재면 이미 지난 값이라 1초마다 부르게 된다
+  assert.equal(qrRefreshDelay(qr.tokenExpiresAt, phone), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshDelay(qr.tokenExpiresAt, phone + view.skew), 28_000);
+  // 연결 끝에 잘린 마지막 값은 어림하지 않고 앞 차이를 쓴다
+  const last = { ...qr, tokenExpiresAt: qr.expiresAt };
+  assert.equal(qrClockSkew(last, phone), null);
+  assert.equal(withSkew(last, phone, -60_000).skew, -60_000);
+});
+
+test('QR 받기 다시 시도: 끝난 연결, 상태 바뀜은 다시 시도 안 함, 그 밖은 3번까지 1, 2, 4초', () => {
+  assert.equal(qrShouldRetry(0, { code: 'NETWORK_ERROR' }), true);
+  assert.equal(qrShouldRetry(3, { code: 'NETWORK_ERROR' }), false);
+  assert.equal(qrShouldRetry(0, { code: 'JOIN_EXPIRED' }), false);
+  assert.equal(qrShouldRetry(0, { code: 'INVALID_STATE' }), false);
+  assert.deepEqual([0, 1, 2, 5].map(qrRetryDelay), [1_000, 2_000, 4_000, 8_000]);
 });

@@ -26,7 +26,17 @@ import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient 
 
 import { request, USE_MOCK } from '@/api/client';
 import { contractKeys } from '@/api/contract';
-import { inviteQueryEnabled, qrRefreshDelay, refreshAfterConnectChange, settledHandledInvite } from '@/api/connectRefresh';
+import {
+  inviteQueryEnabled,
+  qrRefreshDelay,
+  qrRefreshIn,
+  qrRetryDelay,
+  qrShouldRetry,
+  type QrView,
+  refreshAfterConnectChange,
+  settledHandledInvite,
+  withSkew,
+} from '@/api/connectRefresh';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/connect';
 import type {
@@ -120,27 +130,42 @@ export const connectKeys = {
 };
 
 /** 계약 생성(API-CTR-04) 응답의 첫 QR 값을 캐시에 넣는다. 그러면 s2 가 열릴 때 refreshQr 를 한 번 덜 부른다 */
-export function seedQrToken(queryClient: QueryClient, join: JoinResponse): void {
+export function seedQrToken(queryClient: QueryClient, join: JoinResponse, receivedAt = Date.now()): void {
   if (!join.token || !join.tokenExpiresAt) return;
   const qr: QrToken = { token: join.token, tokenExpiresAt: join.tokenExpiresAt, expiresAt: join.expiresAt };
-  queryClient.setQueryData(connectKeys.qr(join.contractId), qr);
+  queryClient.setQueryData<QrView>(connectKeys.qr(join.contractId), withSkew(qr, receivedAt));
 }
 
 /**
- * 띄운 QR 값(F2a s2, API-CTR-05). 서버 값의 끝(tokenExpiresAt) 2초 전에 새로 받는다(30초마다, connectRefresh.ts qrRefreshDelay).
+ * 띄운 QR 값(F2a s2, API-CTR-05). 값마다 서버 시계와 폰 시계의 차이(skew)를 붙여(connectRefresh.ts withSkew),
+ * 새로 받는 때(값의 끝 2초 전)와 화면의 3분 막대를 서버 시계로 잰다(F-CTR-05). 폰 시계가 어긋나도 30초마다 한 번만 부른다.
  * 첫 값이 캐시에 없으면(주소로 다시 열기, 새로고침) 바로 refreshQr 로 받는다. 토큰은 주소에 넣지 않는다(AGENTS.md 5).
- * enabled 는 화면이 「기다리는 중(WAITING_PEER)」일 때만 켠다. 상대가 찍으면 끄고 더 받지 않는다(F-CTR-05 「한 번 찍힌 QR은 바로 버린다」).
- * 3분이 지나면 refreshQr 가 JOIN_EXPIRED 로 실패한다 → 화면이 계약 상세를 다시 읽어 a1 을 연다. 실패는 다시 시도하지 않는다
+ * enabled 는 화면이 「기다리는 중(WAITING_PEER)」이고 화면에 보일 때만 켠다. 상대가 찍으면 끄고 더 받지 않는다(F-CTR-05 「한 번 찍힌 QR은 바로 버린다」).
+ * 실패하면 1, 2, 4초 뒤 3번까지 다시 해 보고(끝난 연결 JOIN_EXPIRED, 상태 바뀜 INVALID_STATE 는 바로 실패), 그래도 실패하면 멈춘다.
+ * 화면이 「다시 받기」(refetch)로 다시 부른다. 3분이 지나면 JOIN_EXPIRED → 화면이 계약 상세를 다시 읽어 a1 을 연다
  */
 export function useQrToken(contractId: number | undefined, options?: { enabled?: boolean }) {
+  const queryClient = useQueryClient();
+  const key = connectKeys.qr(contractId ?? 0);
   return useQuery({
-    queryKey: connectKeys.qr(contractId ?? 0),
-    queryFn: () => refreshQr(contractId as number),
+    queryKey: key,
+    queryFn: async () => {
+      const qr = await refreshQr(contractId as number);
+      return withSkew(qr, Date.now(), queryClient.getQueryData<QrView>(key)?.skew);
+    },
     enabled: (options?.enabled ?? true) && contractId !== undefined,
-    staleTime: (query) => qrRefreshDelay(query.state.data?.tokenExpiresAt, Date.now()),
-    refetchInterval: (query) => (query.state.data ? qrRefreshDelay(query.state.data.tokenExpiresAt, Date.now()) : false),
+    staleTime: (query) => {
+      const data = query.state.data;
+      return data ? Math.max(0, qrRefreshIn(data.tokenExpiresAt, Date.now() + data.skew)) : 0;
+    },
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data || query.state.status === 'error') return false;
+      return qrRefreshDelay(data.tokenExpiresAt, Date.now() + data.skew);
+    },
     refetchOnWindowFocus: false,
-    retry: false,
+    retry: qrShouldRetry,
+    retryDelay: qrRetryDelay,
   });
 }
 

@@ -3,6 +3,8 @@
 
 import { hashKey, QueryObserver, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
+import type { QrToken } from '../types/index.ts';
+
 /**
  * 받거나 거절한 초대 조회(connectKeys.invite)의 queryHash. QueryClient 마다 따로 둔다.
  * 그 초대를 다시 부르면 INVALID_STATE(409)라, 표시된 초대 조회는 useInvite 가 꺼 둔다(inviteQueryEnabled).
@@ -105,17 +107,58 @@ export async function refreshAfterConnectChange(
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries(refreshed(queryKey))));
 }
 
+/** QR 값 한 개의 유효 시간 30초(API-CTR-05) */
+export const QR_TOKEN_TTL_MS = 30_000;
 /** QR 값을 새로 받는 때: 서버가 준 값의 끝(tokenExpiresAt) 몇 초 전. 찍는 사람이 끝나 가는 값을 찍지 않게 */
 export const QR_REFRESH_LEAD_MS = 2_000;
 /** 다시 받기 간격의 바닥. 시계가 어긋나거나 이미 지난 값이어도 쉬지 않고 부르지 않게 */
 export const QR_REFRESH_MIN_MS = 1_000;
 
+/** 화면이 쓰는 QR 값: 서버 응답 + 서버 시계와 폰 시계의 차이(skew = 서버 − 폰, 밀리초) */
+export type QrView = QrToken & { skew: number };
+
 /**
- * 지금 QR 값을 언제 새로 받을지(밀리초 뒤). tokenExpiresAt 2초 전, 이미 지났거나 읽을 수 없는 값이면 바닥 1초.
- * useQrToken(src/api/connect.ts)의 refetchInterval, staleTime 이 쓴다
+ * 받은 QR 값으로 서버 시계와 폰 시계의 차이를 어림한다(F-CTR-05 「만료는 서버 시계」).
+ * 갓 만든 값의 끝은 「서버가 만든 시각 + 30초」라서, 받은 순간(폰 시계)의 서버 시각 ≈ tokenExpiresAt − 30초.
+ * 연결 끝(expiresAt)에 잘린 마지막 값은 30초가 아니라서 어림할 수 없다(null). 통신 시간만큼 서버 시각을 조금 늦게 보므로 새로 받기는 그만큼 일찍 한다
  */
-export function qrRefreshDelay(tokenExpiresAt: string | null | undefined, now: number): number {
+export function qrClockSkew(qr: Pick<QrToken, 'tokenExpiresAt' | 'expiresAt'>, receivedAt: number): number | null {
+  const tokenEnd = Date.parse(qr.tokenExpiresAt);
+  const end = Date.parse(qr.expiresAt);
+  if (Number.isNaN(tokenEnd) || Number.isNaN(end) || tokenEnd >= end) return null;
+  return tokenEnd - QR_TOKEN_TTL_MS - receivedAt;
+}
+
+/** 받은 QR 에 시계 차이를 붙인다. 어림할 수 없으면 앞 값의 차이(없으면 0)를 그대로 쓴다 */
+export function withSkew(qr: QrToken, receivedAt: number, previousSkew = 0): QrView {
+  return { ...qr, skew: qrClockSkew(qr, receivedAt) ?? previousSkew };
+}
+
+/** 지금 QR 값을 새로 받을 때까지 남은 밀리초(서버 시계). 이미 지났으면 0 이하 */
+export function qrRefreshIn(tokenExpiresAt: string | null | undefined, serverNow: number): number {
   const end = tokenExpiresAt ? Date.parse(tokenExpiresAt) : NaN;
-  if (Number.isNaN(end)) return QR_REFRESH_MIN_MS;
-  return Math.max(QR_REFRESH_MIN_MS, end - QR_REFRESH_LEAD_MS - now);
+  if (Number.isNaN(end)) return 0;
+  return end - QR_REFRESH_LEAD_MS - serverNow;
+}
+
+/**
+ * 지금 QR 값을 언제 새로 받을지(밀리초 뒤, 서버 시계로 잰 값). tokenExpiresAt 2초 전, 이미 지났거나 읽을 수 없는 값이면 바닥 1초.
+ * useQrToken(src/api/connect.ts)의 refetchInterval 이 쓴다
+ */
+export function qrRefreshDelay(tokenExpiresAt: string | null | undefined, serverNow: number): number {
+  return Math.max(QR_REFRESH_MIN_MS, qrRefreshIn(tokenExpiresAt, serverNow));
+}
+
+/** QR 받기를 다시 시도하지 않는 오류: 연결이 끝났거나 상태가 바뀐 것은 상세가 알려 준다 */
+const QR_NO_RETRY = new Set(['JOIN_EXPIRED', 'INVALID_STATE', 'CONTRACT_NOT_FOUND', 'NOT_PARTY', 'UNAUTHENTICATED', 'SESSION_REPLACED']);
+
+/** QR 받기 실패의 다시 시도: 위 오류가 아니면 3번까지 */
+export function qrShouldRetry(failureCount: number, error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code: unknown }).code) : '';
+  return !QR_NO_RETRY.has(code) && failureCount < 3;
+}
+
+/** 다시 시도 간격 1초, 2초, 4초(최대 8초) */
+export function qrRetryDelay(attempt: number): number {
+  return Math.min(1_000 * 2 ** attempt, 8_000);
 }
