@@ -13,7 +13,7 @@ import { styles } from './MethodCard.styles';
 type Props = {
   kind: 'face' | 'nonFace';
   title: string;
-  /** 단계 글 3개. 마지막 단계는 굵게(피그마 대면 「함께 있었다는 기록이 남아요」) */
+  /** 단계 글 3개. 마지막 단계는 굵게(피그마 대면 「만나서 연결했다는 기록이 남아요」) */
   steps: readonly [string, string, string];
   selected: boolean;
   onPress: () => void;

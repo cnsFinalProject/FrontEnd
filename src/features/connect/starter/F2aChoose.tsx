@@ -32,8 +32,8 @@ const ROLE_OPTIONS = [
 
 /** 대면 카드 단계 글(줄은 피그마대로 나눔). QR 은 빌려주는 사람이 띄우고 빌리는 사람이 찍는다(F-CTR-05) */
 const FACE_STEPS: Record<PartyRole, readonly [string, string, string]> = {
-  LENDER: ['내 QR을 상대가\n찍어요', '서로 이름을\n확인해요', '함께 있었다는\n기록이 남아요'],
-  BORROWER: ['상대 QR을 내가\n찍어요', '서로 이름을\n확인해요', '함께 있었다는\n기록이 남아요'],
+  LENDER: ['내 QR을 상대가\n찍어요', '서로 이름을\n확인해요', '만나서 연결했다는\n기록이 남아요'],
+  BORROWER: ['상대 QR을 내가\n찍어요', '서로 이름을\n확인해요', '만나서 연결했다는\n기록이 남아요'],
 };
 const NON_FACE_STEPS = ['상대 아이디를\n입력해요', '상대방 폰에\n알림이 가요', '3분 안에 초대를\n열어요'] as const;
 
