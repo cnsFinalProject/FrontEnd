@@ -104,3 +104,18 @@ export async function refreshAfterConnectChange(
   await Promise.all(keys.map((queryKey) => queryClient.cancelQueries(refreshed(queryKey))));
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries(refreshed(queryKey))));
 }
+
+/** QR 값을 새로 받는 때: 서버가 준 값의 끝(tokenExpiresAt) 몇 초 전. 찍는 사람이 끝나 가는 값을 찍지 않게 */
+export const QR_REFRESH_LEAD_MS = 2_000;
+/** 다시 받기 간격의 바닥. 시계가 어긋나거나 이미 지난 값이어도 쉬지 않고 부르지 않게 */
+export const QR_REFRESH_MIN_MS = 1_000;
+
+/**
+ * 지금 QR 값을 언제 새로 받을지(밀리초 뒤). tokenExpiresAt 2초 전, 이미 지났거나 읽을 수 없는 값이면 바닥 1초.
+ * useQrToken(src/api/connect.ts)의 refetchInterval, staleTime 이 쓴다
+ */
+export function qrRefreshDelay(tokenExpiresAt: string | null | undefined, now: number): number {
+  const end = tokenExpiresAt ? Date.parse(tokenExpiresAt) : NaN;
+  if (Number.isNaN(end)) return QR_REFRESH_MIN_MS;
+  return Math.max(QR_REFRESH_MIN_MS, end - QR_REFRESH_LEAD_MS - now);
+}

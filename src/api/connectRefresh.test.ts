@@ -7,6 +7,8 @@ import {
   clearHandledInvites,
   inviteQueryEnabled,
   isInviteHandled,
+  QR_REFRESH_MIN_MS,
+  qrRefreshDelay,
   refreshAfterConnectChange,
   settledHandledInvite,
 } from './connectRefresh.ts';
@@ -226,4 +228,13 @@ test('받은 초대는 화면을 떠나 기본 gcTime(5분)이 지나도 지워�
   }
   [handled, left].forEach((watched) => watched.unsubscribe());
   client.clear();
+});
+
+test('QR 값은 끝나기 2초 전에 새로 받고, 이미 지났거나 읽을 수 없으면 바닥 1초', () => {
+  const now = Date.parse('2027-02-19T09:40:00Z');
+  assert.equal(qrRefreshDelay(new Date(now + 30_000).toISOString(), now), 28_000);
+  assert.equal(qrRefreshDelay(new Date(now + 2_500).toISOString(), now), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshDelay(new Date(now - 5_000).toISOString(), now), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshDelay('not-a-date', now), QR_REFRESH_MIN_MS);
+  assert.equal(qrRefreshDelay(null, now), QR_REFRESH_MIN_MS);
 });

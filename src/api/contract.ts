@@ -6,7 +6,7 @@
 //   API-TR-03  GET /contracts/{contractId}/installments     상환 회차 (약속 상세 F5a, F5c 가 같이 부른다)
 // 받을 돈, 갚을 돈 합계는 API-TR-01 GET /me/summary 를 contractId 로 합친다(홈, 탁유진).
 
-import { useQuery } from '@tanstack/react-query';
+import { type UseQueryOptions, useQuery } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
@@ -198,11 +198,22 @@ export function parseContractId(value: string | string[] | undefined): number | 
   return Number.isSafeInteger(id) ? id : undefined;
 }
 
-export function useContract(contractId: number | undefined) {
+/** useContract 선택 인자. 기존 호출(인자 없음)은 그대로 */
+export type UseContractOptions = Pick<
+  UseQueryOptions<Contract, Error, Contract, ReturnType<typeof contractKeys.detail>>,
+  'refetchInterval'
+>;
+
+/**
+ * API-CTR-02 계약 상세. options.refetchInterval 을 주면 그 간격으로 다시 읽는다(실시간 연결 4.1.5 전, F2a 연결 단계).
+ * 함수로 주면 지금 상세(query.state.data)를 보고 간격을 정한다. 화면이 떠나거나 앱이 백그라운드면 멈춘다
+ */
+export function useContract(contractId: number | undefined, options: UseContractOptions = {}) {
   return useQuery({
     queryKey: contractKeys.detail(contractId ?? 0),
     queryFn: () => getContract(contractId as number),
     enabled: contractId !== undefined,
+    refetchInterval: options.refetchInterval,
   });
 }
 
