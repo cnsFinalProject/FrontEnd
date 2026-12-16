@@ -12,6 +12,9 @@ export function routeAfterLogin(result: { status: string }): '/(auth)/account' |
   return result.status === 'PENDING' ? '/(auth)/account' : '/(tabs)/home';
 }
 
+/** 가입 기한 지남(SIGNUP_EXPIRED). 명세 「가입을 처음부터 안내」라 서버 글 대신 이 글(진성민 리뷰, PR #19). 회원가입으로 보내기는 4.1.3 */
+export const SIGNUP_EXPIRED_TEXT = '가입 기한이 지났어요. 회원가입을 처음부터 해 주세요';
+
 /** 서버가 글을 주지 않았을 때 */
 export const LOGIN_UNKNOWN_TEXT = '로그인하지 못했어요. 잠시 뒤 다시 해 주세요';
 
@@ -29,14 +32,23 @@ export function toLoginRequest(loginId: string, password: string): { loginId: st
 }
 
 /**
- * 실패를 비밀번호 칸 아래 한 줄로 바꾼다.
- * - LOGIN_FAILED: 피그마 글 그대로
- * - 그 밖(탈퇴한 계정, 너무 많이 시도, 가입 기한 지남, 네트워크): 서버나 client.ts 가 준 글. 끝의 마침표는 피그마 오류 글처럼 뗀다
+ * 비밀번호 칸을 빨갛게 할 실패인지. 피그마 F1g 「틀렸을 때」와 이슈 완료 기준대로 아이디나 비밀번호가 틀렸을 때만이다.
+ * 그 밖(탈퇴한 계정, 너무 많이 시도, 가입 기한 지남, 네트워크, 저장 실패)은 칸을 빨갛게 하지 않고 토스트로 알린다
  */
-// TODO(팀결정): SIGNUP_EXPIRED 는 명세(API-USR-11)에 「가입 재시작 안내」라고만 있고 피그마에 화면이 없다. 정해질 때까지 서버 글을 칸 아래에 보여 준다
+export function isLoginFieldError(error: unknown): boolean {
+  return isApiError(error) && error.code === 'LOGIN_FAILED';
+}
+
+/**
+ * 실패를 한 줄 글로 바꾼다(LOGIN_FAILED 는 비밀번호 칸 아래, 나머지는 토스트).
+ * - LOGIN_FAILED: 피그마 글 그대로
+ * - SIGNUP_EXPIRED: 앱이 정한 글(SIGNUP_EXPIRED_TEXT)
+ * - 그 밖(탈퇴한 계정, 너무 많이 시도, 네트워크): 서버나 client.ts 가 준 글. 끝의 마침표는 피그마 오류 글처럼 뗀다
+ */
 export function loginErrorText(error: unknown): string {
   if (!isApiError(error)) return LOGIN_UNKNOWN_TEXT;
   if (error.code === 'LOGIN_FAILED') return LOGIN_FAILED_TEXT;
+  if (error.code === 'SIGNUP_EXPIRED') return SIGNUP_EXPIRED_TEXT;
   const message = error.message.trim().replace(/\.$/, '');
   return message.length > 0 ? message : LOGIN_UNKNOWN_TEXT;
 }

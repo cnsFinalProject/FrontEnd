@@ -72,7 +72,21 @@ test('토큰: 저장된 글이 깨졌거나 모양이 다르면 없는 것으로
   assert.deepEqual(parseTokens(JSON.stringify(tokens)), tokens);
 });
 
-test('저장소 읽기에 실패하면 오류를 넘기고, 다음 호출에서 다시 읽는다', async () => {
+test('토큰 읽기만 실패하면 로그인 안 한 것으로 보고, 기기 번호는 그대로 쓴다', async () => {
+  const id = await getDeviceId();
+  configureSessionStorage({
+    ...storage,
+    get: async (key) => {
+      if (key === SESSION_KEYS.tokens) throw new Error('토큰 읽기 실패');
+      return storage.get(key);
+    },
+  });
+  assert.equal(await getDeviceId(), id);
+  assert.equal(await getAccessToken(), null);
+  assert.equal(await hasSession(), false);
+});
+
+test('기기 번호 읽기에 실패하면 오류를 넘기고, 다음 호출에서 다시 읽는다', async () => {
   let fail = true;
   configureSessionStorage({
     ...storage,

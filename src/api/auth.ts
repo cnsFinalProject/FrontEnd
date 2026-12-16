@@ -58,6 +58,9 @@ export function useLogin(options: { onLoggedIn?: (result: LoginResponse) => void
   return useMutation({
     mutationKey: LOGIN_KEY,
     mutationFn: loginOnce.run,
+    // 기본값(online)은 브라우저가 오프라인이면 요청을 시작하지 않고 기다려서 화면이 잠긴 채 멈춘다.
+    // always 로 두면 바로 보내고, 오프라인은 client.ts 의 NETWORK_ERROR 로 끝난다(목업은 그대로 끝남)
+    networkMode: 'always',
     onSuccess: (result) => {
       queryClient.clear();
       options.onLoggedIn?.(result);

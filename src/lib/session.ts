@@ -84,7 +84,11 @@ export function parseTokens(raw: string | null): TokenPair | null {
 }
 
 async function load(): Promise<SessionState> {
-  const [savedDeviceId, rawTokens] = await Promise.all([storage.get(SESSION_KEYS.deviceId), storage.get(SESSION_KEYS.tokens)]);
+  // 토큰 읽기만 실패하면 로그인하지 않은 것으로 본다. 기기 번호까지 실패로 만들면 로그인 요청도 막히기 때문이다
+  const [savedDeviceId, rawTokens] = await Promise.all([
+    storage.get(SESSION_KEYS.deviceId),
+    storage.get(SESSION_KEYS.tokens).catch(() => null),
+  ]);
   let deviceId = savedDeviceId;
   if (!deviceId) {
     deviceId = createDeviceId();
