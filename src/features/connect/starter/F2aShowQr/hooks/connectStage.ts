@@ -27,7 +27,11 @@ type StageInput = Pick<ContractDetail, 'status' | 'myAction' | 'endReason' | 'my
 export function connectStage(detail: StageInput): ConnectStage {
   // 이 화면(/connect/qr)은 QR 을 띄운 빌려주는 사람 것이다(F-CTR-05). 다른 흐름의 계약 번호로 열리면 맞는 곳으로
   if (detail.method !== undefined && detail.method !== 'QR') return { kind: 'otherFlow', to: 'contract' };
-  if (detail.myRole !== 'LENDER') return { kind: 'otherFlow', to: 'scan' };
+  if (detail.myRole !== 'LENDER') {
+    // 빌리는 사람은 연결 단계일 때만 찍는 쪽 화면(F2d), 그 밖은 약속 상세
+    const connecting = detail.status === 'WAITING_PEER' || detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED';
+    return { kind: 'otherFlow', to: connecting ? 'scan' : 'contract' };
+  }
   switch (detail.status) {
     case 'WAITING_PEER':
       return { kind: 'section', section: 's2', offerArrived: false };

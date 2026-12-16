@@ -4,12 +4,11 @@
 // 대면 + 빌려요 → /connect/scan (F2d, 찍는 쪽이 스스로 스캐너를 연다. 기능명세 미정 F-CTR-05 가안), 비대면 → /connect/invite (F2b).
 // 주계좌가 없으면 a0(F-CTR-03). 법적 효력을 단정하는 말(「만나서 쓰는 게 더 안전해요」 등)은 쓰지 않는다(NFR-07).
 
-import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { seedQrToken, useCreateJoin } from '@/api/connect';
+import { useCreateJoin } from '@/api/connect';
 import { useMe } from '@/api/user';
 import { callName } from '@/domain/people';
 import type { PartyRole } from '@/types';
@@ -42,7 +41,6 @@ type Method = 'face' | 'nonFace';
 
 export function F2aChoose() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const me = useMe();
   const createJoin = useCreateJoin();
   const once = useSingleFlight();
@@ -69,7 +67,6 @@ export function F2aChoose() {
         { method: 'QR', myRole: 'LENDER' },
         {
           onSuccess: (join) => {
-            seedQrToken(queryClient, join);
             router.push({ pathname: '/connect/qr', params: { contractId: String(join.contractId) } });
           },
           onError: (error) => {

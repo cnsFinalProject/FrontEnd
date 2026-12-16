@@ -78,6 +78,11 @@ test('QR 을 띄운 빌려주는 사람 계약이 아니면 맞는 흐름으로'
     to: 'contract',
   });
   assert.equal(connectStage({ ...lender, method: 'QR', status: 'WAITING_PEER', myAction: 'WAIT_PEER' }).kind, 'section');
+  // 빌리는 사람이라도 연결 단계를 지났으면 약속 상세
+  assert.deepEqual(connectStage({ ...lender, method: 'QR', myRole: 'BORROWER', status: 'NEGOTIATING', myAction: 'PROPOSE' }), {
+    kind: 'otherFlow',
+    to: 'contract',
+  });
 });
 
 test('연결 단계를 지난 계약은 약속 상세로', () => {
