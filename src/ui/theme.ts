@@ -189,6 +189,21 @@ export const colors = {
   /** 거절된 안 배지 테두리 (F7c) */
   rejectLine: '#E1E3D6',
 
+  // 연결 F2a 대면(금색), 비대면(연파랑) 카드 (12.10 확정 시안 s1 C2, s2 C3, s3 B1, s4 C3, s5 C3)
+  /** 금색 카드 두께 */
+  faceShade: '#D9BE62',
+  /** 금색 카드 안 줄 구분선 (s4) */
+  faceDivider: '#F1E2AE',
+  /** 금색 번호 원 글자, 「연결」 글자 (s4, s5) */
+  faceText: '#8A6A08',
+  /** 펄스 링 가운데 원 (s3) */
+  pulseCore: '#FFFCEF',
+  /** 펄스 링 바깥, 안쪽 고리 (s3, 노랑 #F0BE26 10%, 9%) */
+  pulseOuter: 'rgba(240,190,38,0.1)',
+  pulseInner: 'rgba(240,190,38,0.09)',
+  /** 비대면 카드, 「비대면 계약으로 바꾸기」 테두리와 빈 고르기 원 (s1, s2) */
+  nonFaceLine: '#A9BCE3',
+
   // 기타
   /** 꺼진 주 버튼 면 (12.15 결 F4a `.off`, 1208 #C9CCBC 에서 바꿈) */
   disabled: '#E4E6DA',
@@ -248,6 +263,20 @@ export const gradients = {
   tabActive: ['#F0F2E4', '#DCE0C8'],
   /** 「가족」 단어 상자 (3회) */
   family: ['#F8D864', '#F0BE26'],
+  /** 대면 카드, QR 판, 상대 확인 카드 금색 면 (F2a 12.10) */
+  face: ['#FFFDF4', '#FBF3D8'],
+  /** 금색 칩 「QR」, 연필 타일 (F2a s1, s5) */
+  goldChip: ['#F8D864', '#F0BE26'],
+  /** 남은 시간 노랑 막대 (F2a s2) */
+  goldBar: ['#F8D864', '#E8B21C'],
+  /** 비대면 카드 연파랑 면 (F2a s1) */
+  nonFace: ['#F7FAFF', '#E6EEFC'],
+  /** 파랑 칩 「ID」, 바꾸기 아이콘 (F2a s1, s2) */
+  idChip: ['#7E9BDA', '#5574BF'],
+  /** 「비대면 계약으로 바꾸기」 카드 버튼 (F2a s2) */
+  switchCard: ['#F4F8FF', '#E3ECFB'],
+  /** 펄스 링 가운데 이름 원 (F2a s3) */
+  pulseAvatar: ['#FFFFFF', '#F4ECCF'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 /**
@@ -384,6 +413,18 @@ export const typography = {
   logo: { fontFamily: fonts.jua, fontSize: 44, lineHeight: 48.4, letterSpacing: -0.5 },
   /** 홈 헤더 로고 (3회) */
   logoHome: { fontFamily: fonts.jua, fontSize: 26, letterSpacing: -0.5 },
+  /** 대면, 비대면 카드 제목 Jua 40 가운데 (F2a s1 12.10 사용자 수정) */
+  methodTitle: { fontFamily: fonts.jua, fontSize: 40, lineHeight: 48 },
+  /** 가운데 큰 문장 Jua 26 (F2a s3) */
+  headlineLg: { fontFamily: fonts.jua, fontSize: 26, lineHeight: 33.8 },
+  /** 상대 이름, 확인 값 Jua 28 (F2a s3 .nm 26, s4 .c b 28) */
+  peerValue: { fontFamily: fonts.jua, fontSize: 28, lineHeight: 32 },
+  /** 휴대폰 확인 값 Jua 24 (F2a s4 .c b.n) */
+  peerPhone: { fontFamily: fonts.jua, fontSize: 24, lineHeight: 28, letterSpacing: 0.5 },
+  /** 펄스 링 이름 첫 글자 Jua 38 (F2a s3) */
+  pulseInitial: { fontFamily: fonts.jua, fontSize: 38 },
+  /** QR 남은 시간 「2:59」 Jua 30 (F2a s2) */
+  qrClock: { fontFamily: fonts.jua, fontSize: 30, lineHeight: 34 },
 } as const satisfies Record<string, TextToken>;
 
 /** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */
@@ -512,6 +553,32 @@ export const shadow = {
   dueRingStep: '0 0 0 1.5px #C99A12',
   /** 하단 탭 v2 판 */
   tabbar: '0 3px 0 rgba(212,217,202,0.85), 0 8px 13px rgba(60,67,44,0.16), inset 0 2px 0 rgba(255,255,255,0.75)',
+  /** 대면 금색 카드: 흰 안선 + 올리브 2 테두리 + 금색 두께 (F2a 12.10 .yc) */
+  faceCard: 'inset 0 0 0 2.5px rgba(255,255,255,0.95), inset 0 3px 0 #FFFFFF, 0 0 0 2px #4E5738, 0 8px 0 #D9BE62, 0 18px 26px rgba(140,110,20,0.3)',
+  /** 고르지 않은 금색 카드(올리브 테두리 없음) */
+  faceCardOff: 'inset 0 3px 0 #FFFFFF, 0 6px 0 #E6D38E, 0 12px 20px rgba(140,110,20,0.15)',
+  /** 고른 비대면 카드 */
+  nonFaceCard: 'inset 0 0 0 2.5px rgba(255,255,255,0.95), inset 0 3px 0 #FFFFFF, 0 0 0 2px #4E5738, 0 8px 0 #A9BCE3, 0 18px 26px rgba(31,58,112,0.2)',
+  /** 고르지 않은 비대면 카드 (F2a s1) */
+  nonFaceCardOff: 'inset 0 3px 0 #FFFFFF, 0 6px 0 #C3D2EE, 0 12px 20px rgba(31,58,112,0.12)',
+  /** 금색 칩 「QR」, 연필 타일 (흰 테두리는 borderWidth 로) */
+  goldChip: '0 4px 0 #B98C0E, 0 9px 14px rgba(185,140,14,0.35)',
+  /** 파랑 칩 「ID」 */
+  idChip: '0 4px 0 #34529A, 0 9px 14px rgba(52,82,154,0.3)',
+  /** QR 흰 속판 (F2a s2 .wp) */
+  qrBoard: 'inset 0 0 0 1.5px #F1DE9C, 0 2px 0 #EAD9A0',
+  /** 금색 번호 원, 시각 알약 (F2a s1 단계 번호, s4 .c i, s3 .tm) */
+  goldRing: 'inset 0 0 0 2px #E8CF7A, 0 2px 0 #E0CB86',
+  /** 채운 금색 번호 원, 노랑 막대 두께 */
+  goldFill: '0 2px 0 #B98C0E',
+  /** 남은 시간 막대 바닥 */
+  goldTrack: 'inset 0 2px 3px rgba(140,110,20,0.2)',
+  /** 펄스 링 가운데 이름 원 (F2a s3 .av) */
+  pulseAvatar: 'inset 0 0 0 2px #4E5738, 0 4px 0 #D9BE62',
+  /** 「비대면 계약으로 바꾸기」 카드 버튼 (F2a s2) */
+  switchCard: 'inset 0 2px 0 #FFFFFF, 0 5px 0 #A9BCE3, 0 10px 16px rgba(31,58,112,0.12)',
+  /** 비대면 카드 빈 고르기 원 */
+  nonFaceRing: 'inset 0 0 0 2px #A9BCE3',
   /** 꺼진 주 버튼 (12.15 결 F4a `.btn.off`, 1208 은 0 4 0 #A9AD9A) */
   disabled: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D6C4',
 } as const;
@@ -629,6 +696,22 @@ export const size = {
   /** 기본 수달 폭 (오른쪽 큰 문장 옆 88~116, 가운데 끝 화면 120) */
   otterSide: 104,
   otterCenter: 120,
+  /** F2a 금색, 파랑 칩 「QR」「ID」 (s1) */
+  methodChip: 52,
+  /** F2a 단계 번호 원, 상대 확인 번호 원 */
+  numCircle: 28,
+  /** F2a QR 그림 한 변 (s2 QR 판 안 약 200) */
+  qrCode: 200,
+  /** F2a 남은 시간 막대 높이 */
+  timeBar: 12,
+  /** F2a 펄스 링 바깥, 안쪽, 가운데 (s3 156, 124, 90) */
+  pulseRing: 156,
+  pulseRingInner: 124,
+  pulseRingCore: 90,
+  /** F2a 펄스 링 이름 원 (s3 84) */
+  pulseAvatar: 84,
+  /** F2a 연필 타일 (s5 60) */
+  iconTile: 60,
 } as const;
 
 /** 테두리 굵기. 피그마는 1.33(=4/3) */

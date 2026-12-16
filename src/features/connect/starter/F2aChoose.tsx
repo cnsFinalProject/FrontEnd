@@ -1,0 +1,138 @@
+// F2a s1 방식 고르기, 피그마 1208 프론트 F2a 1258:23923 (12.10 틀), 시작한 사람 화면, 주인 진성민
+// 수달 + 말풍선, 판 머리줄 「방식 고르기 1 / 5」, 「나는 빌려줘요 / 나는 빌려요」, 대면, 비대면 카드(F-CTR-04).
+// 카드를 누르면 바로 넘어간다: 대면 + 빌려줘요 → 계약 생성(API-CTR-04, QR) 뒤 /connect/qr (s2),
+// 대면 + 빌려요 → /connect/scan (F2d, 찍는 쪽이 스스로 스캐너를 연다. 기능명세 미정 F-CTR-05 가안), 비대면 → /connect/invite (F2b).
+// 주계좌가 없으면 a0(F-CTR-03). 법적 효력을 단정하는 말(「만나서 쓰는 게 더 안전해요」 등)은 쓰지 않는다(NFR-07).
+
+import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+
+import { seedQrToken, useCreateJoin } from '@/api/connect';
+import { useMe } from '@/api/user';
+import { callName } from '@/domain/people';
+import type { PartyRole } from '@/types';
+import { Otter } from '@/ui/Otter';
+import { Page } from '@/ui/Page';
+import { Segmented } from '@/ui/Segmented';
+import { StepCard } from '@/ui/StepCard';
+import { StepProgress } from '@/ui/StepProgress';
+
+import { errorCode, toastConnectError } from '../shared/connectErrors';
+import { CONNECT_STEPS } from '../shared/connectSteps';
+import { useSingleFlight } from '../shared/useSingleFlight';
+import { A0NoMainAccount } from './F2aChoose.dialogs';
+import { styles } from './F2aChoose.styles';
+import { MethodCard } from './parts/MethodCard';
+
+const ROLE_OPTIONS = [
+  { value: 'LENDER', label: '나는 빌려줘요' },
+  { value: 'BORROWER', label: '나는 빌려요' },
+] as const;
+
+/** 대면 카드 단계 글(줄은 피그마대로 나눔). QR 은 빌려주는 사람이 띄우고 빌리는 사람이 찍는다(F-CTR-05) */
+const FACE_STEPS: Record<PartyRole, readonly [string, string, string]> = {
+  LENDER: ['내 QR을 상대가\n찍어요', '서로 이름을\n확인해요', '함께 있었다는\n기록이 남아요'],
+  BORROWER: ['상대 QR을 내가\n찍어요', '서로 이름을\n확인해요', '함께 있었다는\n기록이 남아요'],
+};
+const NON_FACE_STEPS = ['상대 아이디를\n입력해요', '상대방 폰에\n알림이 가요', '3분 안에 초대를\n열어요'] as const;
+
+type Method = 'face' | 'nonFace';
+
+export function F2aChoose() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const createJoin = useCreateJoin();
+  const once = useSingleFlight();
+  const [role, setRole] = useState<PartyRole>('LENDER');
+  const [method, setMethod] = useState<Method>('face');
+  const [noAccount, setNoAccount] = useState(false);
+
+  // 내 정보를 못 불러왔으면(불러오는 중, 실패) 앞 검사 없이 진행하고 서버가 다시 판단한다(403 → a0)
+  const missingAccount = me.data !== undefined && me.data.primaryAccount === null;
+
+  const pickFace = () => {
+    setMethod('face');
+    if (role === 'BORROWER') {
+      router.push('/connect/scan');
+      return;
+    }
+    if (missingAccount) {
+      setNoAccount(true);
+      return;
+    }
+    once((done) =>
+      createJoin.mutate(
+        { method: 'QR', myRole: 'LENDER' },
+        {
+          onSuccess: (join) => {
+            seedQrToken(queryClient, join);
+            router.push({ pathname: '/connect/qr', params: { contractId: String(join.contractId) } });
+          },
+          onError: (error) => {
+            if (errorCode(error) === 'ONBOARDING_INCOMPLETE') setNoAccount(true);
+            else toastConnectError(error);
+          },
+          onSettled: done,
+        },
+      ),
+    );
+  };
+
+  const pickNonFace = () => {
+    setMethod('nonFace');
+    if (missingAccount) {
+      setNoAccount(true);
+      return;
+    }
+    router.push({ pathname: '/connect/invite', params: { role } });
+  };
+
+  const name = me.data?.name;
+  return (
+    <Page title="약속 상대 연결" progress={<StepProgress steps={CONNECT_STEPS} current={0} />}>
+      <View style={styles.body}>
+        <View style={styles.hero}>
+          <Otter pose="peek" width={styles.otter.width} />
+          <View style={styles.bubble}>
+            <Text style={styles.bubbleLead}>{name ? `${callName(name)}님, 편한 방식으로 골라요` : '편한 방식으로 골라요'}</Text>
+            <Text style={styles.bubbleText} accessibilityRole="header">
+              {'상대와 지금\n같이 있나요?'}
+            </Text>
+          </View>
+        </View>
+        <StepCard header={{ index: 1, total: 5, title: '방식 고르기', done: true }}>
+          <Segmented options={ROLE_OPTIONS} value={role} onChange={setRole} accessibilityLabel="역할 고르기" />
+          <MethodCard
+            kind="face"
+            title="대면 계약"
+            steps={FACE_STEPS[role]}
+            selected={method === 'face'}
+            busy={createJoin.isPending}
+            onPress={pickFace}
+          />
+          <MethodCard
+            kind="nonFace"
+            title="비대면 계약"
+            steps={NON_FACE_STEPS}
+            selected={method === 'nonFace'}
+            disabled={createJoin.isPending}
+            onPress={pickNonFace}
+          />
+          <Text style={styles.note}>두 방식 모두 본인인증과 전자서명을 거쳐요.</Text>
+        </StepCard>
+      </View>
+      <A0NoMainAccount
+        visible={noAccount}
+        onClose={() => setNoAccount(false)}
+        onRegister={() => {
+          // TODO(4.2.6 머지 뒤 F1c): Me.nextStep=ACCOUNT(가입 대기)라 F1c 주계좌 고르기 /(auth)/account 로 보낸다.
+          // 그 주소는 PR #19 가 만드는 중이라(typedRoutes 가 없는 주소를 막음) 지금은 닫기만 한다
+          setNoAccount(false);
+        }}
+      />
+    </Page>
+  );
+}
