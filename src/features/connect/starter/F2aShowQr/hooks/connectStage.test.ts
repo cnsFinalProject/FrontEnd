@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  advanceSection,
+  arrivalBetween,
+  CONNECTING_REFETCH_MS,
+  connectRefetchInterval,
+  connectStage,
+  EMPTY_VIEW,
+  followSection,
+  isAhead,
+  WAIT_OFFER_REFETCH_MS,
+} from './connectStage.ts';
+
+const lender = { myRole: 'LENDER' as const, endReason: null, endedByRole: null };
+
+test('연결 단계 상태 → 구역', () => {
+  assert.deepEqual(connectStage({ ...lender, status: 'WAITING_PEER', myAction: 'WAIT_PEER' }), {
+    kind: 'section',
+    section: 's2',
+    offerArrived: false,
+  });
+  assert.equal(connectStage({ ...lender, status: 'PEER_JOINED', myAction: 'WAIT_PEER' }).kind, 'section');
+  assert.deepEqual(connectStage({ ...lender, status: 'PEER_JOINED', myAction: 'WAIT_PEER' }), {
+    kind: 'section',
+    section: 's3',
+    offerArrived: false,
+  });
+  assert.deepEqual(connectStage({ ...lender, status: 'PEER_CONFIRMED', myAction: 'CONFIRM_PEER' }), {
+    kind: 'section',
+    section: 's4',
+    offerArrived: false,
+  });
+  assert.deepEqual(connectStage({ ...lender, status: 'NEGOTIATING', myAction: 'WAIT_OFFER' }), {
+    kind: 'section',
+    section: 's5',
+    offerArrived: false,
+  });
+  assert.deepEqual(connectStage({ ...lender, status: 'NEGOTIATING', myAction: 'RESPOND_OFFER' }), {
+    kind: 'section',
+    section: 's5',
+    offerArrived: true,
+  });
+});
+
+test('끝난 연결: 만료 a1, 상대가 끝냄 a2, 내가 끝냄 F2e', () => {
+  const cancelled = { ...lender, status: 'CANCELLED' as const, myAction: 'NONE' as const };
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_EXPIRED' }), { kind: 'expired' });
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_REJECTED', endedByRole: 'BORROWER' }), {
+    kind: 'peerEnded',
+    reason: 'CONNECT_REJECTED',
+  });
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: 'BORROWER' }), {
+    kind: 'peerEnded',
+    reason: 'CONNECT_CANCELLED',
+  });
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_REJECTED', endedByRole: 'LENDER' }), { kind: 'iEnded' });
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: 'LENDER' }), { kind: 'iEnded' });
+  // 끝낸 사람을 모르면 내 화면에서 끝난 것으로 본다(F2e)
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: null }), { kind: 'iEnded' });
+});
+
+test('연결 단계를 지난 계약은 약속 상세로', () => {
+  for (const status of ['SIGNING', 'CONCLUDED', 'REPAYING', 'ENDED'] as const) {
+    assert.deepEqual(connectStage({ ...lender, status, myAction: 'NONE' }), { kind: 'elsewhere' });
+  }
+});
+
+test('다시 읽기 간격: 연결 중 3초, 조건 기다림 5초, 그 밖 멈춤', () => {
+  assert.equal(connectRefetchInterval(undefined), CONNECTING_REFETCH_MS);
+  assert.equal(connectRefetchInterval({ status: 'WAITING_PEER', myAction: 'WAIT_PEER' }), 3_000);
+  assert.equal(connectRefetchInterval({ status: 'PEER_JOINED', myAction: 'WAIT_PEER' }), 3_000);
+  assert.equal(connectRefetchInterval({ status: 'PEER_CONFIRMED', myAction: 'CONFIRM_PEER' }), 3_000);
+  assert.equal(connectRefetchInterval({ status: 'NEGOTIATING', myAction: 'WAIT_OFFER' }), WAIT_OFFER_REFETCH_MS);
+  assert.equal(connectRefetchInterval({ status: 'NEGOTIATING', myAction: 'RESPOND_OFFER' }), false);
+  assert.equal(connectRefetchInterval({ status: 'CANCELLED', myAction: 'NONE' }), false);
+  assert.equal(connectRefetchInterval({ status: 'SIGNING', myAction: 'SIGN' }), false);
+});
+
+test('도착 띠는 상대가 한 일로 앞 구역에 갈 때만', () => {
+  assert.equal(arrivalBetween('s2', 's3'), 'peerJoined');
+  assert.equal(arrivalBetween('s2', 's4'), 'peerJoined');
+  assert.equal(arrivalBetween('s3', 's4'), 'peerConfirmed');
+  assert.equal(arrivalBetween('s4', 's5'), null);
+  assert.equal(arrivalBetween('s4', 's3'), null);
+  assert.equal(arrivalBetween('s2', 's2'), null);
+  assert.equal(isAhead('s2', 's4'), true);
+  assert.equal(isAhead('s4', 's3'), false);
+  assert.equal(isAhead('s5', 's5'), false);
+});
+
+test('보이는 구역: 처음은 바로, 상대가 한 일은 띠를 띄우고 넘기면 마지막 서버 구역', () => {
+  // 새로고침해서 s4 부터 열면 띠 없이 바로 s4
+  assert.deepEqual(followSection(EMPTY_VIEW, 's4', 1_000), { shown: 's4', arrival: null, seen: 's4' });
+
+  const s2 = followSection(EMPTY_VIEW, 's2', 0);
+  const joined = followSection(s2, 's3', 5_000);
+  assert.deepEqual(joined, { shown: 's2', arrival: { kind: 'peerJoined', at: 5_000 }, seen: 's3' });
+  // 띠가 떠 있는 동안 서버가 한 번 더 넘어가도 띠 시각은 그대로, 넘기면 마지막 구역(s4)
+  const confirmed = followSection(joined, 's4', 6_000);
+  assert.deepEqual(confirmed.arrival, { kind: 'peerJoined', at: 5_000 });
+  assert.deepEqual(advanceSection(confirmed), { shown: 's4', arrival: null, seen: 's4' });
+
+  // 내가 맞아요(s4 → s5)는 바로
+  assert.deepEqual(followSection({ shown: 's4', arrival: null, seen: 's4' }, 's5', 9_000), { shown: 's5', arrival: null, seen: 's5' });
+  // 뒤 구역으로 돌아가면(INVALID_STATE 뒤 다시 고름) 바로
+  assert.deepEqual(followSection({ shown: 's4', arrival: null, seen: 's4' }, 's3', 9_000), { shown: 's3', arrival: null, seen: 's3' });
+});
