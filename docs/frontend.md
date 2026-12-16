@@ -41,13 +41,13 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/done.tsx      F9c, F9e 완납
   inbox.tsx                   F9a, F9b 알림함 (위치 결정 뒤, 아직 없음)
 src/
-  features/                   진짜 화면, 기능과 역할 폴더별 (structure.md). 지금은 connect/(F2a)만 있음
+  features/                   진짜 화면, 기능과 역할 폴더별 (structure.md). 지금은 auth/(F1g), connect/(F2a), home/(F1e, F1f)이 있음
   ui/                         공통 부품
   ui/sign/                    서명 원문, 회차 편집표, 남은 횟수 표시 (아직 없음)
   types/                      도메인 타입
   api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
-  api/<기능>.ts               contract, connect(있음), user(getMe, useMe만 있음, 나머지도 진성민). auth(login, useLogin 있음, 탁유진). change, sign, helper, fund, account, repay, notice는 구현 예정(아직 없음). fund = 대여 송금, 진성민
+  api/<기능>.ts               contract, connect(있음), user(getMe, useMe만 있음, 나머지도 진성민). auth(login, useLogin 있음, 탁유진). repay(홈 금액 요약 getSummary, useHomeData만 있음, 탁유진). change, sign, helper, fund, account, notice는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
   api/mock/fixtures/          목업 데이터
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것
@@ -56,6 +56,7 @@ src/
   lib/sessionSetup.ts         저장소 고르기(휴대폰 expo-secure-store, 웹은 기기 번호만 localStorage, 토큰은 메모리. 브라우저가 저장소를 막으면 메모리)와 앱 시작 연결(installSession)
   lib/oneAtATime.ts           같은 일을 앱 전체에서 한 번에 하나만(로그인이 요청부터 토큰 저장까지 씀, node 테스트 있음)
   lib/webSessionStorage.ts    웹 미리 보기 저장소(기기 번호만 localStorage, 막히면 메모리, node 테스트 있음)
+  lib/useNavigateOnce.ts      화면 이동 한 번만(카드, 버튼 연타로 같은 화면이 두 번 쌓이지 않게. 화면에 돌아오면 풀림)
   store/devState.ts           예외 상태 스위치
   dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx), 부품 갤러리(UiGallery.tsx, 주소 app/dev/ui.tsx)
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
@@ -96,12 +97,16 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `InstallmentList`(회차 목록 칸) | `{items: ScheduleItem[]}`. 회차마다 흰 칸 하나. 항목 = `{key, name, date, amount, paid?, tone?:'default'\|'change'\|'keep', badge?:{label, tone:'split'\|'rejected'\|'change'}, strike?, children?, childTone?:'new'\|'rejected'}`. 나뉜 회차는 칸 안 노랑 줄기와 「둘로 나눠요」 배지, 낸 회차는 금액 자리에 꼬리표 없는 회색 글자(「냈어요」, 받은 쪽 「받았어요」), 지운 금액 줄 긋기, 살구 칸 = 바꾸려는 회차. 거절된 안(`childTone: 'rejected'`, F7c)은 흰 칸 그대로, 맨 위 회차 이름 살구 글자, 회색 줄기, 나뉜 회차 금액 줄 긋기. 읽기 도구는 「지운 금액」, 「거절된 안」을 붙여 읽는다. API 회차를 칸으로 묶는 건 `src/domain/installmentGroups.ts`의 `groupInstallments` | F3a, F4c s1, F4j, F7a, F7b, F7c, F7d |
 | `SumRow`(합계 줄) | `{label, amount, ok, okText?, badText?}`. 「남은 돈 / ✓ 그대로예요 / 20만 원」 형식, 체크는 원 없는 체크(시안 svg 16, 선 3). 상태 칸 : 금액 칸 = 124 : 110(피그마 F7a s3, `size.sumState`, `size.sumAmount`). 안 맞으면 빨강 칸, 글(「1만 원 모자라요」, 「1만 원 넘어요」)은 잘리지 않게 상태 칸이 글 폭만큼 넓어진다. 맞는지는 서버 값이나 `isBalanced`, `balanceGap`(`src/domain/schedule.ts`) | F7a, F7b, F3a 합계 |
 | `Badge` | 아직 없음. 회차 배지는 `InstallmentList`, 테두리 태그는 `ContextBand` 안에 있다. 따로 쓸 곳이 생기면 그때 만든다 | |
-| `Note`, `Toggle`, `Money`, `Empty` | 아직 없음. 4.1.2 범위 밖(#16)이라 쓰는 화면 작업 때 만들고 props를 이 표에 적는다 | 전부 |
+| `Note`, `Money`, `Empty` | 아직 없음. 4.1.2 범위 밖(#16)이라 쓰는 화면 작업 때 만들고 props를 이 표에 적는다 | 전부 |
+| `Toggle`(켜기 끄기) | `{value, onValueChange, accessibilityLabel, disabled?, size?:'md'\|'sm'}`. 바닥 50x30 알약 + 흰 손잡이 24(12.10 F10a 「상환 알림」). `size="sm"` = 34x20 + 손잡이 16, 꺼짐 `#CBCABC`(12.10 F1f 「완납 포함」), 누르는 범위는 md 와 같게 넓힌다. 켜짐은 올리브 그라데, 꺼짐은 피그마에 없어 고르기 탭 바닥 색. 줄 글은 화면이 옆에 두고, 읽기 도구 이름은 꼭 받는다(switch + aria-checked). 서버에 저장하는 동안은 화면이 `disabled`(35% 흐림). 누르는 범위는 손가락 크기 44 | F10a 상환 알림, F1f 완납 포함 |
 | `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', tag?: string \| null, primary:{label,onPress,danger?,busy?}, secondary?:{label,onPress}, tertiary?:{label,onPress}, onClose}`. 머리 글은 `tone`이 정한다: `confirm` 「확인」(기본), `warn` 「예외」, `done`은 머리 글 없음. `tag`를 주면 그 글을 먼저 쓴다(F2 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」), `null`이면 머리 글 없음. 캐릭터 없음. 버튼 3개는 F1g a1(`tertiary`). 덮개를 누르거나 안드로이드 뒤로, 웹 Esc면 `onClose`. `primary.busy` 동안은 닫히지 않고 보조 버튼도 잠긴다. 열려 있는 동안 토스트는 알림창 위에 뜬다. 큰 글자나 작은 화면에서는 카드가 화면 안에 머물고 머리, 본문, 버튼이 함께 스크롤된다. 읽기 도구 범위는 덮개와 토스트까지(iOS accessibilityViewIsModal) | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
 | `toast(msg, {sub?, action?, undo?})` | 어두운 띠 두 줄(F7b a6). 2초, 누를 것(`action` 「PDF 보기」, `undo` 「되돌리기」)이 있으면 4초. 한 번에 하나. 그리는 곳은 `app/_layout.tsx`의 `ToastHost`. 알림창(RN Modal)이 열려 있으면 Modal 이 앱을 덮어서, `Sheet`가 Modal 안에 둔 `ToastHost`가 대신 그린다(알림창 위에 보임). iOS 는 읽기 도구에 읽어 준다 | 전부. 되돌리기는 F5c s4 「지우기」, F7b a6, F7d PDF 준비 |
-| `PinPad` | 아직 없음(4.1.2 범위 밖). `{onComplete(pin), tries?:{used, max:5}, onForgot?(), summary?}` 6자리가 다 들어가면 바로 `onComplete`(「6자리가 다 들어가면 바로 넘어가요」). 「입력」 버튼 없음. 숫자판은 열 때마다 재배열, 지우기 있음. 「틀린 횟수 0/5」, 「PIN을 잊었어요」 → F1j | F1d, F1i(PIN 알림창 그 자체), F1j, F10g, F4f, F6 |
-| `AccountChip` | 아직 없음(4.1.2 범위 밖). `{owner:'me'\|'peer', peerName?, showMasked?}` → 「내 주계좌」, 「내 주계좌 모의은행 110-***-482910」, 「하린님 주계좌」. 계좌번호는 내 계좌만 가려서 보여 준다 | F1c, F1d s3, F1i, F5a, F5c, F8b, F10a. F10b는 계좌 카드(따로) |
-| `InstallmentBar` | 아직 없음(4.1.2 범위 밖, 홈 회차 막대). `{installments: Installment[], emphasis:'paid'\|'remaining'}` 상태는 이번 차례, 기한 지남, 예정. 강조 방향은 F5b ✎(최다인, 「다 받은 칸만 진하게 + 체크, 다 받음」)와 F5a 12.07(「다 받은 회차는 흐리게」)이 달라 팀 확인 | F5a, F5b, F5c, 7번 |
+| `usePinInput` + `PinDots` + `PinPad`(PIN) | 12.10 피그마는 점이 화면 카드 안, 숫자판이 화면 맨 아래 하나라서 셋으로 나눴다(처음 표의 `PinPad` 하나 `{onComplete, tries, onForgot, summary}` 에서 바꿈). `const pin = usePinInput(onComplete, length = 6)` → `{filled, length, done, press, erase, clear}`. `onComplete` 는 `useCallback` 으로 감싸 넘긴다. 6자리가 차면 `onComplete(pin)` 을 한 번만 부르고(「입력」 버튼 없음) 들고 있던 숫자를 비운다. `done` 인 동안(clear 전까지) `PinPad` 는 키를 잠근다. 틀렸거나 「한 번 더」로 넘어갈 때, 화면을 떠날 때(스택은 뒤 화면을 살려 둔다) 화면이 `clear()`. 누른 숫자는 ref 에만 두고 화면 상태, 로그에 남기지 않는다(계산 `pinInput.ts`). `PinDots` `{filled, length?, tries?:{used, max}}` = 점 6개 + 틀린 횟수 막대와 「틀린 횟수 0/5, 5번 틀리면 잠겨요」(값은 서버 `pinFailedCount`), 담는 카드는 화면이 준다. `PinPad` `{input, disabled?, lockedText?, topHint?, bottomHint?}` = 화면 폭 전체 판 + 아래 안전 영역 여백. 숫자 10개는 열 때마다 섞고(crypto, 없으면 Math.random) 「재배열」로 다시 섞는다, 「지우기」. `lockedText`(F1i 「보내는 동안 숫자판은 잠겨요」)면 35% 흐림 + 어두운 알약. 「PIN을 잊었어요」 → F1j 버튼과 PIN 화면 배치(`Page` 아래 고정)는 PIN 화면 작업 때 | F1d, F1i, F1j, F10g, F4f, F6 |
+| `AccountChip`(계좌 칩) | `{owner:'me', account?} \| {owner:'peer', peerName}` + `destination?`. 「내 주계좌」, `account`(화면이 `useMe().primaryAccount` 를 넘김)를 주면 「내 주계좌 모의은행 110-***-482910」(서버가 가린 번호 그대로), 「하린님 주계좌」(상대는 번호를 받지 않음). 처음 표의 `showMasked` 는 부품이 API 를 부르지 않게 `account` 로 바꿈. 12.10 F1i 모양: 돈이 들어가는 쪽(`destination`)은 짙은 올리브 + 흰 글자, 나머지 연한 올리브. 12.08 F5a, F5c, F6a 의 회색 칩(테두리, 글자 12)과 다르다(진성민 확인). 사이 화살표는 화면이 그린다 | F1c, F1d s3, F1i, F5a, F5c, F8b, F10a. F10b는 계좌 카드(따로) |
+| `StatusPill`(상태 알약) | `{role, tone:'repaying'\|'overdue'\|'waiting'\|'done', front, back?}`. 118x46, 두께 없이 1.5 테두리. 두 칸(「연체 \| 12일」, 「상환 중 \| D-17」) 또는 한 칸(「서명 대기」, 「완납」). 색은 보는 사람 기준 받을 파랑, 갚을 살구(`statusPill` 토큰). 갚을 연체 앞칸은 진한 살구 `#C9672A`(12.16 결정). 글은 화면이 정한다(`src/domain/homeCards.ts` `pillOf`). 읽기 도구 글은 감싼 카드가 준다 | F1f 약속 카드(이름 알약과 번갈아) |
+| `MoneyTile`(받을 돈, 갚을 돈) | `{role, won, count, onPress?, accessibilityHint?}`. 아이콘 26 + 「받을 돈」 + 오른쪽 「약속 2건」, 아래 큰 금액 「39」 + 「만 원」(`src/domain/money.ts` `moneyParts`). 161x87 | F1f |
+| `TabBar` + `TabIcon`(하단 탭) | `app/(tabs)/_layout.tsx` 의 `tabBar` 로만 쓴다. 화면 위에 떠 있는 흰 판 358x64(12.10 F1f 1649:347), 칸 86x54, 선택 칸은 올리브 알약 54x28 + 글자 `#4E5738`. 아이콘은 `TabIcon`(react-native-svg, assets 의 `tab-v2-*.svg` 는 겹친 svg 라 RN 에서 어긋나 같은 선을 다시 그림). 판이 화면 위에 떠 있으므로 탭 화면은 `useTabBarSpace()` 만큼 아래를 비운다 | 탭 화면 4개 |
+| `InstallmentBar` | 아직 없음(4.1.2 범위 밖). 홈 카드의 회차 막대는 상태 글이 다르고 누르지 않아 홈 안(`features/home/shared/parts/ContractCard.tsx`)에 따로 그렸다. `{installments: Installment[], emphasis:'paid'\|'remaining'}` 상태는 이번 차례, 기한 지남, 예정. 강조 방향은 F5b ✎(최다인, 「다 받은 칸만 진하게 + 체크, 다 받음」)와 F5a 12.07(「다 받은 회차는 흐리게」)이 달라 팀 확인 | F5a, F5b, F5c, 7번 |
 | `BubbleHeader`(머리 말풍선) | `{title, lead?:{kind:'note', text} \| {kind:'person', name, text}, otter, otterWidth?, titleSize?:'md'\|'sm', overlap?}`. 기본값 = 피그마 「머리 말풍선 (12.16)」 새 규격: 수달 128×124 + 말풍선 폭 224(큰 문장 196, Jua 21), 모서리 18/18/18/6, 안쪽 11/14/13/14, 사이 4, 자동 높이, 수달은 머리 아래쪽에 붙고 판과 겹치지 않음(아래 판까지 16). 첫 줄은 이름이 있으면 사람 줄(이름 원 22 + 이름 Bold 13 남색 + 뒤 글 Bold 12 올리브), 이름이 없으면 작은 라벨 줄(Bold 12 올리브), 또는 없음. `titleSize='sm'`(Jua 18), `overlap`(수달이 판에 걸침)은 옛 12.10 틀용이고 지금 쓰는 화면은 없다 | F2a s1(피그마 1961:327), 새 머리 화면(F3a, F4c 등) |
 | `Otter`(수달 자리) | `{pose: OtterPose, place?:'side'\|'center', width?}`. 말풍선 없음. `side` = 큰 문장 오른쪽, 판 윗선에 걸쳐 판 앞(감싼 줄에 `zIndex`), `center` = 끝 화면 가운데. `pose`는 33개(그림 파일 30장, 옛 이름 `peekHome`, `sad`, `pinky`는 `peek`, `comfort`, `pinkyFull` 파일을 함께 씀) 중 하나: `peek`, `peekHome`, `peekSweat`, `comfort`, `sad`, `pinkyFull`, `pinky`, `handshake`, `handshakeFlat`, `paper`, `paperMagnifier`, `phone`, `document`, `glassesRead`, `handsUp`, `wave`, `wallet`, `magnifier`, `card`, `chin`, `scratchSweat`, `coin`, `bell`, `bellHalf`, `calendar`, `dash`, `kakao`, `profile`, `laptopId`, `laptopPassword`, `bankbook`, `pin`, `findId`(그림과 쓰인 흐름은 `src/ui/README.md`). `bankbook`, `pin`, `findId`(위, 아래, 오른쪽)와 `pinkyFull`, `pinky`(아래)는 원본 그림이 잘려 있어(`CROPPED_POSES`) 판 뒤에 걸치는 자리에만 쓴다 | 입력 화면(큰 문장 옆), 끝 화면 |
 | `SignDocument` | 아직 없음(4.1.2 범위 밖: 손글씨 서명칸과 차용증 문서 API-DOC 연동이 필요해 F4c 화면 작업 때). `{doc, mode:'contract'\|'replace', requiredChecks?, replaces?, changes?, signers, onSign, onRenegotiate?}`. 계약 서명(`contract`) = 요약 → 「원문 보고 서명하기」 → 원문 + 필수 체크 2개(「차용증 원문(제1~6조)을 모두 읽고 이해했어요」, 「위 내용에 동의하고 전자서명으로 기명날인을 갈음해요」) + 손글씨 서명칸 「여기에 손으로 이름을 써 주세요」 → 포트원 인증(실패 「본인 확인이 안 됐어요」). 「합의를 풀고 다시 협상해요」는 `onRenegotiate`. 새 차용증(`replace`, 7번) = 요약 카드 + 「원문 보고 서명하기」 한 단계, 대체하는 차용증, 지금까지 거래, 바뀌는 내용 전/후, 서명 상태 | F4c, F4h, 7번 새 차용증, 7k s3 |
@@ -238,7 +243,8 @@ type ChangeRequest = {
 | F1 로그인 끝 | 자동 | `/(tabs)/home` | 없음, 세션에 토큰 |
 | F1e·F1f 홈 | 「+ 가족한테 돈 빌리기」 | `/connect` (F2a) | 없음 |
 | F1f 홈 | 「내 정보」 · 종 | `/(tabs)/me` (F10a) · 알림함(임시) | 없음 |
-| F1f 홈 약속 카드 | 받을 약속 · 갚을 약속 · 연체 · 한 번에 갚기(정유나) | `/contract/[id]` (F5a) · `/contract/[id]` (F5c) · `/contract/[id]` (F5a, 지운 F8c 대신) · `/contract/[id]/repay` (F6b) | `id` |
+| F1f 홈 약속 카드 | 카드 전체(받을 약속, 갚을 약속, 연체, 서명 대기 등) | `/contract/[id]` (F5a, F5c). 빌려주는 사람의 연결 단계 카드(연결 대기, 상대 확인 중)는 `/connect/qr` (F2a s2~s4, 초대 연결이면 F2a 가 약속 상세로 넘김). 12.10 F1f 카드에는 「한 번에 갚기」 버튼이 없다 | `id`, `contractId` |
+| F1f 홈 돈 타일 | 받을 돈, 갚을 돈 | 같은 화면, 아래 「내 약속」을 그쪽만 보이고 그 자리로 내림(12.16 결정) | 없음 |
 | F2a s1 방식 고르기 | 「나는 빌려줘요」 + 대면 카드 | 계약 생성(API-CTR-04) 뒤 `/connect/qr` (F2a s2) | `contractId` |
 | F2a s1 방식 고르기 | 「나는 빌려요」 + 대면 카드(단계 글 「상대 QR을 내가 찍어요」) | `/connect/scan` (F2d, 찍는 쪽이 스스로 스캐너를 연다. 기능명세 미정 F-CTR-05 가안) | 없음 |
 | F2a s1 방식 고르기 | 비대면 카드 | `/connect/invite` (F2b) | `role`(`LENDER`, `BORROWER`) |
@@ -292,13 +298,22 @@ type ChangeRequest = {
 - 피그마 F6g 옛 알림창 「주계좌에 돈이 부족해요」의 「회차 나누기 요청」 버튼은 지운 것이다. 잔액 부족은 알림만 한다.
 - 약속 상세 F5c는 `contract.changeLimits`와 `pendingChange`로 `ChangeQuota`를 그린다. F5a s1에는 이 줄이 없다.
 
-### 홈(F1e·F1f) 기준
+### 홈(F1e, F1f) 기준
 
-피그마 1208 F1e·F1f = 공유 시안 v2 홈(12.09 다시 만듦), 하단 탭 도우미. 12.09에 F1e(1397:448 「s1 약속 없는 홈 (시안 v2, 12.09)」)·F1f(1397:518 「s1 홈 (받을, 갚을 둘 다) (시안 v2, 12.09)」)를 공유 시안 v2 홈(`home.js`) 그대로 다시 만들었다. 처음 1208에 옮길 때는 시안 v2 홈이 그림자 DOM으로 그려져 HTML→피그마 변환에서 빠졌었다.
+피그마 「1208 프론트」 12.10 판 F1e(섹션 1681:807, 화면 1681:810), F1f(섹션 1649:209, 화면 1649:226 「s1 홈」)를 잰 값으로 만들었다(12.16, 탁유진). 예전 12.09 시안 v2(1397:448, 1397:518)는 옛 판이다. 파일은 `app/(tabs)/home.tsx`(고르기만) → `src/features/home/shared/F1eHomeEmpty.tsx`, `F1fHome.tsx`, `parts/`, 데이터는 `useHome.ts`.
 
-구성: 로고 · 오른쪽 위 종(알림함) · 수달 · 말풍선, 받을 돈(파랑) / 갚을 돈(주황) 타일, F1f 「내 약속」 판(「완납 포함」 토글, 받을 약속 3 / 갚을 약속 1, 카드 최민재 · 정유나 …), 「+ 가족한테 돈 빌리기」, 하단 탭 홈 · 도우미 · 캘린더 · 내 정보(12.08 확정안). 피그마 긴 화면은 888(상태바 44 + 본문 844)이라 하단 탭을 44 내렸고 목록 칸이 44px 길다. 시안의 돌아가는 단어 「가족·친구·동료」는 「가족」으로 고정했다.
-
-카드 이동은 위 표의 F1f 줄을 따른다(받을 약속 → F5a, 갚을 약속 → F5c, 한 번에 갚기 → F6b, 연체 → F5a). 홈 판(① / ②)과 「D-69」 기준일은 미정(팀 결정 대기)이다.
+- **데이터**: 카드 = 계약 목록(API-CTR-01, `ACTIVE`, 「완납 포함」이면 `includeCompleted`), 돈 타일과 회차 막대 = 금액 요약(API-TR-01 `/me/summary`, `src/api/repay.ts`). 둘을 같이 읽고, 처음 불러올 때 하나라도 실패하면 오류 판(「약속을 불러오지 못했어요」 + 「다시 불러오기」). 목록이 비면 F1e. 아래로 당기면 다시 읽고, 실패하면 앞 값을 그대로 두고 토스트 「새로 불러오지 못했어요」. 「완납 포함」을 바꾸는 동안은 목록과 요약이 둘 다 새로 올 때까지 앞 짝을 그대로 보인다.
+- **숨김**: 취소(`CANCELLED`), 끝남(`ENDED`) 카드는 홈에 안 보인다. 완납(`COMPLETED`)은 「완납 포함」을 켤 때만.
+- **숫자 세는 법**: 말풍선 「약속 N건」 = 보이는 카드 수, 고르기 칸 「받을 약속 N」 = 역할별 카드 수, 돈 타일 「약속 N건」 = 남은 돈이 있는 요약 줄 수. 목업은 이하린, 최민재, 정유나, 김서준(12.16 홈용으로 더함)과 연결 목업 박도윤까지 5건이라 말풍선 5건, 3 / 2, 타일 2건 / 1건이다. 피그마는 카드 3장이라 3건, 2 / 1 이다.
+- **D-N**: 다음 갚는 날까지 남은 날(12.16 결정), 오늘이면 「오늘」. 앱이 한국 날짜로 센다(목업은 고정 오늘 2027-02-19). 연체는 서버의 `overdueDays` 로 「연체 | 12일」.
+- **이름 알약 ↔ 상태 알약**: 같은 자리(118x46)에서 3초마다 아래에서 위로 바뀐다(0.45초). 홈이 보일 때만 돈다. 「동작 줄이기」를 켜면 멈추고, 연체 카드만 상태 알약을, 나머지는 이름 알약을 보인다. 연결 전이라 상대 이름이 없으면 상태 알약만.
+- **회차 막대**: 낸 회차 초록, 연체 회차 날짜 빨강, 이번 차례 노란 테두리, 나머지 비움. 6회가 넘으면 날짜는 이번 차례와 연체만 쓴다. 상환 전 카드는 막대 대신 점선 한 줄.
+- **금액 옆 글**: 상환 중 「남음」, 상환 전 「빌려줄 돈」 / 「빌릴 돈」(마지막 제안 금액), 금액이 아직 없으면 「금액 정하는 중」, 완납 「다 받았어요」 / 「다 갚았어요」. 피그마에 없는 상태라 새로 지은 글이다. 고르기 칸을 하나만 켜서 카드가 없으면 「받을 약속이 없어요」 / 「갚을 약속이 없어요」.
+- **고르기 칸**: 처음엔 둘 다 켜짐. 마지막 하나는 끌 수 없다. 돈 타일을 누르면 그쪽 칸만 켜고 목록으로 내린다.
+- **아래 가림**: 「+ 가족한테 돈 빌리기」 뒤로 흰색이 위에서 아래로 짙어지는 가림판(12.10 F1f)이 있어 목록이 버튼 밑으로 비치지 않는다. 가림판은 누름도 막는다.
+- **하단 탭**: 화면 위에 떠 있는 판(아래 14, 홈 인디케이터가 34보다 크면 그만큼 더 올림). 도우미, 캘린더, 내 정보 화면은 그 화면을 만들 때 `useTabBarSpace()` 만큼 아래를 비운다(지금 자리 표시 화면은 안 비움).
+- **종**: 알림함 위치가 정해질 때까지 그림만(누르지 않음, 읽기 도구에서 숨김).
+- 시안의 돌아가는 단어 「가족, 친구, 동료」는 「가족」으로 고정했다.
 
 ## 송금 · 갚기 연동
 
@@ -368,7 +383,6 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - 거둔 요청 셈(충돌, 팀 확인 필요): 피그마 1208 ⟲ 결정 글자는 「거두어도 변경 요청 1번을 쓴 것으로 세요」(7a a5, 7f a3, 7p a3, F5d a2, 7k a1·a2), 「거절된 요청도 1번」(7c), 「두 분이 함께 써요」(7f)이고 「거두기 3번」은 없다. 기능명세 12-09는 「거두기 3번 별도」다. 화면 글자는 피그마대로 둔다
 - 나눈 회차 다시 나누기(2-2 → 2-2-1)는 기능명세 기준이고 피그마에는 화면이 없다
 - `InstallmentBar` 강조 방향(다 받은 칸 진하게 / 흐리게)
-- 홈 판(① / ②)과 「D-69」 기준일
 - 새 차용증에 다시 서명할 때 본인 확인 방법: `SignDocument`의 `onSign`만 바꾸면 되게 둔다
 - 미리 갚기 허용 여부
 - 연체 뒤 갚은 회차의 영수증 연체 표시

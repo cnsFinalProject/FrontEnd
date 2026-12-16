@@ -8,9 +8,11 @@
 
 - 틀과 버튼: `Page`(키보드 처리), `RoundBackButton`, `StepProgress`(칸 상태 계산 `stepStates.ts`), `Button`, `Sheet`(알림창), `toast`와 `ToastHost`(시간 `toastTiming.ts`), `NoticeBar`(도착 띠)
 - 판과 타일: `StepCard`(판), `Card`(흰 타일), `Row`(행 타일 안 줄, 오른쪽 알약 `RowPill`), `CountdownRow`(남은 시간 행, `useNow.ts`, 글은 `src/domain/remaining.ts`)
-- 입력과 사람: `Field`(글자 수 `fieldCount.ts`), `Segmented`(고르기 탭), `Choice`(고르기 칩, `choiceState.ts`), `Avatar`, `ProfilePill`(사람 알약), `ContextBand`(맥락 띠), `InfoPill`(정보 알약)
+- 입력과 사람: `Field`(글자 수 `fieldCount.ts`), `Segmented`(고르기 탭), `Choice`(고르기 칩, `choiceState.ts`), `Toggle`(켜기 끄기), `Avatar`, `ProfilePill`(사람 알약), `ContextBand`(맥락 띠), `InfoPill`(정보 알약)
+- PIN과 계좌(12.16 0번 묶음, 12.10 피그마): `usePinInput`(입력 상태, 계산과 숫자판 섞기는 `pinInput.ts`), `PinDots`(점 6개 + 틀린 횟수 막대), `PinPad`(하단 고정 숫자판, 잠김 알약), `AccountChip`(「내 주계좌」 칩, 글은 `accountChipLabel.ts`)
+- 홈과 하단 탭(12.16 1번 묶음, 12.10 피그마 F1f): `StatusPill`(상태 알약), `MoneyTile`(받을 돈, 갚을 돈 타일, 금액 글은 `src/domain/money.ts`), `TabBar`(떠 있는 하단 탭, 탭 화면 아래 여백 `useTabBarSpace`), `TabIcons.tsx`(탭 아이콘 4개), `roleColors.ts`(역할 색), `Toggle` 의 `size="sm"`
 - 회차: `InstallmentList`(회차 목록 칸, 묶기는 `src/domain/installmentGroups.ts`), `SumRow`(합계 줄, `src/domain/schedule.ts` 의 `balanceGap`)
-- 글과 그림: `Highlight`(형광 밑줄), `Otter`(수달 자리), 작은 표시 `Marks.tsx`(체크, 엑스, 시계), 한국어 줄바꿈 `textWrap.ts`(낱말 중간에서 끊지 않기)
+- 글과 그림: `Highlight`(형광 밑줄), `Otter`(수달 자리), `BubbleHeader`(머리 말풍선, 4.3.1 #21), 작은 표시 `Marks.tsx`(체크, 엑스, 시계, 자물쇠), 한국어 줄바꿈 `textWrap.ts`(낱말 중간에서 끊지 않기)
 
 개발 모드에서 `/dev/ui`로 모두 본다.
 
@@ -67,6 +69,7 @@
 | `radius`, `bubbleCorners` | `borderRadius: radius.card`, 말풍선은 `...bubbleCorners` |
 | `shadow` | `boxShadow: shadow.tile` (RN 0.88·웹 둘 다 문자열을 읽는다) |
 | `spacing`, `layout`, `borderWidth` | `padding: spacing.base`, `paddingHorizontal: layout.screenX`, `borderWidth: borderWidth.hairline` |
+| `statusPill`, `fadeToWhite`, `highlightMark` | 표나 CSS 그라데 문자열이라 따로 내보낸다. `statusPill[role][tone].front`, `backgroundImage: fadeToWhite` |
 
 - 화면 코드에 `#` 색값과 숫자 글자 크기를 직접 쓰지 않는다. 없는 값이 필요하면 토큰을 먼저 더하고 docs/design-tokens.md 에 근거를 적는다.
 - 그림은 `assets/` 에서 가져온다. PNG 는 `require('../../assets/otter/otter-peek.png')`(파일은 `@2x`·`@3x` 만 있어도 된다), SVG 는 `import Bell from '../../assets/icons/bell.svg'` 로 컴포넌트가 된다.

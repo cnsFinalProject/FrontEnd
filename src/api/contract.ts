@@ -15,7 +15,8 @@ import {
   baseInstallmentList,
   BORROWER_CONTRACT_ID,
   contractFixtures,
-  LENDER_CONTRACT_ID,
+  homeInstallmentLists,
+  isStoryContract,
   MOCK_TODAY,
   OVERDUE_DUE_DATE,
   postponeRequest,
@@ -77,7 +78,8 @@ function mockRepayingAction(detail: ContractDetail, flags: DevFlags): MyAction {
 
 function findMockContract(contractId: number, flags: DevFlags): ContractDetail | null {
   const fixture = contractFixtures.find((contract) => contract.contractId === contractId);
-  if (fixture) return applyFlags(fixture, flags);
+  // 스위치는 기본 이야기 약속(42, 1042)에만 건다. 홈 이야기 약속(1043~1045)은 늘 같은 모습
+  if (fixture) return isStoryContract(contractId) ? applyFlags(fixture, flags) : fixture;
   // 연결 단계(F2) 목업. 연결 목업은 실제 시계를 쓴다
   return getConnectContract(contractId, flags);
 }
@@ -104,9 +106,11 @@ export type ContractScope = 'ACTIVE' | 'CLOSED';
  */
 const MOCK_UPDATED_AT = `${MOCK_TODAY}T01:00:00Z`;
 
-/** 목업 카드. 금액과 회차 수는 상환 중 이야기 값 */
+/** 목업 카드. 상환 중이면 그 약속의 원금과 회차 수, 합의 전후(서명 대기 등)면 마지막 제안 금액 */
 function toMockCard(detail: ContractDetail, updatedAt: string): ContractCard {
   const repaying = detail.status === 'REPAYING';
+  const list = repaying ? (homeInstallmentLists[detail.contractId] ?? baseInstallmentList) : null;
+  const offer = detail.latestOffer?.terms ?? null;
   return {
     contractId: detail.contractId,
     contractNo: detail.contractNo,
@@ -115,9 +119,9 @@ function toMockCard(detail: ContractDetail, updatedAt: string): ContractCard {
     myRole: detail.myRole,
     // 초대를 보낸 뒤 상대가 받기 전에는 이름 일부(Peer.name 규칙)
     peerName: detail.peer?.name ?? null,
-    amount: repaying ? baseInstallmentList.principal : null,
+    amount: list ? list.principal : (offer?.amount ?? null),
     paidTotal: null,
-    installmentCount: repaying ? baseInstallmentList.installments.length : null,
+    installmentCount: list ? list.installments.length : (offer?.installments.length ?? null),
     myAction: detail.myAction,
     changePending: detail.pendingChange !== null,
     updatedAt,
@@ -144,7 +148,10 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
         flags.emptyList || scope === 'CLOSED'
           ? []
           : [
-              ...contractFixtures.map((contract) => toMockCard(applyFlags(contract, flags), MOCK_UPDATED_AT)),
+              // 홈은 로그인한 박도윤 쪽 약속만. 42(이하린 쪽)는 상세 주소로만 연다
+              ...contractFixtures
+                .filter((contract) => contract.contractId !== BORROWER_CONTRACT_ID)
+                .map((contract) => toMockCard(findMockContract(contract.contractId, flags) ?? contract, MOCK_UPDATED_AT)),
               ...listConnectContracts(flags).map(({ detail, updatedAt }) => toMockCard(detail, updatedAt)),
             ];
       return { items, nextCursor: null, totalCount: items.length };
@@ -156,29 +163,33 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
 
 const EMPTY_INSTALLMENTS: InstallmentList = { principal: 0, paid: 0, remaining: 0, installments: [], pendingRepayment: null };
 
+/**
+ * 목업 회차(스위치 반영). 회차가 없는 약속(연결, 협상, 서명 단계)은 빈 회차, 모르는 번호는 null.
+ * 홈 금액 요약 목업(src/api/repay.ts, API-TR-01)도 이 값으로 만든다
+ */
+export function mockInstallmentList(contractId: number, flags: DevFlags): InstallmentList | null {
+  const home = homeInstallmentLists[contractId];
+  if (home) return home;
+  if (!isStoryContract(contractId)) {
+    // 연결, 협상 단계 계약은 아직 회차가 없다. 명세에 이때의 응답이 없어 빈 회차로 둔다(src/api/MISSING.md)
+    const known = isConnectContract(contractId) || contractFixtures.some((contract) => contract.contractId === contractId);
+    return known ? { ...EMPTY_INSTALLMENTS } : null;
+  }
+  if (!flags.overdue) return baseInstallmentList;
+  // 연체: 다음 회차(2-2)를 어제가 기한인 OVERDUE 회차로. 갚을 수 있는 건 빌린 사람만
+  const borrower = contractId === BORROWER_CONTRACT_ID;
+  return {
+    ...baseInstallmentList,
+    installments: baseInstallmentList.installments.map((item) =>
+      item.label === '2-2' ? { ...item, status: 'OVERDUE' as const, dueDate: OVERDUE_DUE_DATE, overdueDays: 1, payable: borrower } : item,
+    ),
+  };
+}
+
 /** API-TR-03 상환 회차. 대체된 회차(SUPERSEDED)는 기본으로 빼고 준다 */
 export async function getInstallments(contractId: number): Promise<InstallmentList> {
   if (USE_MOCK) {
-    return mockCall((flags) => {
-      if (isConnectContract(contractId)) {
-        // 연결, 협상 단계 계약은 아직 회차가 없다. 명세에 이때의 응답이 없어 빈 회차로 둔다(src/api/MISSING.md)
-        return { ...EMPTY_INSTALLMENTS };
-      }
-      if (contractId !== BORROWER_CONTRACT_ID && contractId !== LENDER_CONTRACT_ID) {
-        return mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
-      }
-      if (!flags.overdue) return baseInstallmentList;
-      // 연체: 다음 회차(2-2)를 어제가 기한인 OVERDUE 회차로. 갚을 수 있는 건 빌린 사람만
-      const borrower = contractId === BORROWER_CONTRACT_ID;
-      return {
-        ...baseInstallmentList,
-        installments: baseInstallmentList.installments.map((item) =>
-          item.label === '2-2'
-            ? { ...item, status: 'OVERDUE' as const, dueDate: OVERDUE_DUE_DATE, overdueDays: 1, payable: borrower }
-            : item,
-        ),
-      };
-    });
+    return mockCall((flags) => mockInstallmentList(contractId, flags) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404));
   }
   return request<InstallmentList>(`/contracts/${encodeURIComponent(String(contractId))}/installments`);
 }

@@ -1,24 +1,14 @@
-// 하단 탭 4개 · 주인: 탁유진 (처음 골격만 진성민)
-// 홈 F1e/F1f · 도우미 F5d · 캘린더 F5f · 내 정보 F10
-// TODO(탁유진): 하단 탭 v2 디자인(docs/design-tokens.md 「하단 탭 v2」). 아이콘은 assets/icons/tab-v2-*.svg 에 있다.
-// 지금은 tabBarIcon 을 비워 기본 문자(⏷)가 안 보이게 하고 색·글꼴만 토큰에 맞췄다
+// 하단 탭 4개, 주인 탁유진(처음 골격만 진성민)
+// 홈 F1e/F1f, 도우미 F5d, 캘린더 F5f, 내 정보 F10
+// 하단 탭 v2(떠 있는 판)는 src/ui/TabBar.tsx 가 그린다. 판이 화면 위에 떠 있어서 탭 화면은 아래를 useTabBarSpace() 만큼 비운다.
 
-import { Tabs } from 'expo-router';
+import { Tabs } from 'expo-router/js-tabs';
 
-import { colors, fonts } from '@/ui/theme';
+import { TabBar } from '@/ui/TabBar';
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarIcon: () => null,
-        tabBarActiveTintColor: colors.action,
-        tabBarInactiveTintColor: colors.tabLabel,
-        tabBarLabelStyle: { fontFamily: fonts.bold, fontSize: 12 },
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.lineSoft },
-      }}
-    >
+    <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
       <Tabs.Screen name="home" options={{ title: '홈' }} />
       <Tabs.Screen name="helper" options={{ title: '도우미' }} />
       <Tabs.Screen name="calendar" options={{ title: '캘린더' }} />
