@@ -267,3 +267,17 @@ test('QR 받기 다시 시도: 끝난 연결, 상태 바뀜은 다시 시도 안
   assert.equal(qrShouldRetry(0, { code: 'INVALID_STATE' }), false);
   assert.deepEqual([0, 1, 2, 5].map(qrRetryDelay), [1_000, 2_000, 4_000, 8_000]);
 });
+
+test('통신 지연 L: 늦게 받은 만큼 서버 시각을 이르게 봐 새로 받기가 L 만큼 늦어지지만 2초 앞당김 안이라 값이 끝나기 전에 받는다', () => {
+  const server = Date.parse('2027-02-19T09:40:00Z');
+  const latency = 800;
+  const qr = { token: 't', tokenExpiresAt: new Date(server + 30_000).toISOString(), expiresAt: new Date(server + 150_000).toISOString() };
+  // 폰 시계는 서버와 같고, 응답은 800ms 뒤에 받음
+  const receivedAt = server + latency;
+  const view = withSkew(qr, receivedAt);
+  assert.equal(view.skew, -latency);
+  const delay = qrRefreshDelay(qr.tokenExpiresAt, receivedAt + view.skew);
+  // 받은 뒤 28초에 다시 받음 = 실제 서버 시각으로는 값이 끝나기 1.2초 전
+  assert.equal(delay, 28_000);
+  assert.ok(receivedAt + delay < Date.parse(qr.tokenExpiresAt));
+});

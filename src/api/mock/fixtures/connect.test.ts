@@ -235,20 +235,25 @@ test('F2a: 30초 지난 QR 값으로는 상대가 붙지 않고(JOIN_EXPIRED, WA
   rejectsWith(() => scanQr(next.token, off, T0 + 33_000), 'JOIN_ALREADY_USED', 409);
 });
 
-test('연결 끊기(API-CTR-10)는 확인을 기다리는 쪽(WAIT_PEER)만: 확인할 차례(CONFIRM_PEER)면 INVALID_STATE', () => {
-  // 찍은 사람: 찍은 직후는 내가 확인할 차례라 끊기 대신 「아니에요」
+test('연결 끊기(API-CTR-10)는 QR 연결 단계 내내 받는다(확인할 차례여도), 연결 뒤에는 INVALID_STATE', () => {
+  // 찍은 사람: 찍은 직후(내가 확인할 차례)도 끊을 수 있다
   const scan = scanQr('qr', off, T0);
-  rejectsWith(() => cancelConnect(scan.contractId, off, T0 + 1_000), 'INVALID_STATE', 409);
-  assert.equal(getConnectContract(scan.contractId, off, T0 + 1_000)?.status, 'PEER_JOINED');
+  assert.deepEqual(cancelConnect(scan.contractId, off, T0 + 1_000), { status: 'CANCELLED', endReason: 'CONNECT_CANCELLED' });
 
-  // 띄운 사람: 하린이 찍고 확인하는 동안은 기다리는 쪽이라 끊을 수 있고, 하린이 맞아요를 누른 뒤(내 차례)는 못 끊는다
+  // 띄운 사람: 하린이 찍은 뒤, 하린이 맞아요를 누른 뒤(내 차례) 모두 끊을 수 있다
   const waiting = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
   simulatePeer(waiting.contractId, off, T0 + 5_000);
   assert.deepEqual(cancelConnect(waiting.contractId, off, T0 + 6_000), { status: 'CANCELLED', endReason: 'CONNECT_CANCELLED' });
   const confirming = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
   simulatePeer(confirming.contractId, off, T0 + 5_000);
   simulatePeer(confirming.contractId, off, T0 + 6_000);
-  rejectsWith(() => cancelConnect(confirming.contractId, off, T0 + 7_000), 'INVALID_STATE', 409);
+  assert.deepEqual(cancelConnect(confirming.contractId, off, T0 + 7_000), { status: 'CANCELLED', endReason: 'CONNECT_CANCELLED' });
+  // 연결된 뒤(NEGOTIATING)는 끊기가 아니다
+  const connected = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  simulatePeer(connected.contractId, off, T0 + 5_000);
+  simulatePeer(connected.contractId, off, T0 + 6_000);
+  approveConnect(connected.contractId, off, T0 + 7_000);
+  rejectsWith(() => cancelConnect(connected.contractId, off, T0 + 8_000), 'INVALID_STATE', 409);
 
   // 비대면: 보낸 사람이 기다리는 동안 거두기는 그대로, 받은 사람은 거둘 수 없다
   const invite = createJoin({ method: 'INVITE', myRole: 'LENDER', inviteeLoginId: 'harin_lee' }, off, T0);

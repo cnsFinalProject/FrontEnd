@@ -125,7 +125,7 @@ export async function declineInvite(contractId: number): Promise<DeclineInviteRe
 export const connectKeys = {
   all: ['connect'] as const,
   invite: (contractId: number) => ['connect', 'invite', contractId] as const,
-  /** 띄운 QR 값(F2a s2). 첫 값은 계약 생성 응답을 화면이 넣는다(seedQrToken) */
+  /** 띄운 QR 값(F2a s2). 첫 값은 useCreateJoin 이 응답을 받은 순간 넣는다(seedQrToken) */
   qr: (contractId: number) => ['connect', 'qr', contractId] as const,
 };
 
@@ -139,6 +139,7 @@ export function seedQrToken(queryClient: QueryClient, join: JoinResponse, receiv
 /**
  * 띄운 QR 값(F2a s2, API-CTR-05). 값마다 서버 시계와 폰 시계의 차이(skew)를 붙여(connectRefresh.ts withSkew),
  * 새로 받는 때(값의 끝 2초 전)와 화면의 3분 막대를 서버 시계로 잰다(F-CTR-05). 폰 시계가 어긋나도 30초마다 한 번만 부른다.
+ * 앱이 백그라운드에 있던 동안 받을 때를 지나쳤으면, 돌아왔을 때(포커스) 값이 낡았는지(staleTime) 보고 바로 받는다.
  * 첫 값이 캐시에 없으면(주소로 다시 열기, 새로고침) 바로 refreshQr 로 받는다. 토큰은 주소에 넣지 않는다(AGENTS.md 5).
  * enabled 는 화면이 「기다리는 중(WAITING_PEER)」이고 화면에 보일 때만 켠다. 상대가 찍으면 끄고 더 받지 않는다(F-CTR-05 「한 번 찍힌 QR은 바로 버린다」).
  * 실패하면 1, 2, 4초 뒤 3번까지 다시 해 보고(끝난 연결 JOIN_EXPIRED, 상태 바뀜 INVALID_STATE 는 바로 실패), 그래도 실패하면 멈춘다.
@@ -163,7 +164,8 @@ export function useQrToken(contractId: number | undefined, options?: { enabled?:
       if (!data || query.state.status === 'error') return false;
       return qrRefreshDelay(data.tokenExpiresAt, Date.now() + data.skew);
     },
-    refetchOnWindowFocus: false,
+    // 포커스가 돌아오면 staleTime(새로 받을 때까지 남은 시간)이 0 이 된 값만 바로 다시 받는다
+    refetchOnWindowFocus: true,
     retry: qrShouldRetry,
     retryDelay: qrRetryDelay,
   });
@@ -209,7 +211,16 @@ function useConnectMutation<TVariables, TResult>(
 }
 
 /** F2a s2, F2b a2 */
-export const useCreateJoin = () => useConnectMutation(createJoin);
+export function useCreateJoin() {
+  const queryClient = useQueryClient();
+  // QR 첫 값은 응답을 받은 그 순간의 시각으로 캐시에 넣는다(서버 시계 어림, connectRefresh.ts qrClockSkew).
+  // 화면의 onSuccess 는 훅의 다시 읽기(onSettled)를 기다린 뒤에 불려 그 시각이 늦어지므로 여기서 넣는다
+  return useConnectMutation(async (body: JoinRequest) => {
+    const join = await createJoin(body);
+    seedQrToken(queryClient, join, Date.now());
+    return join;
+  });
+}
 /** F2d s1 */
 export const useScanQr = () => useConnectMutation(scanQr);
 /** F2d s2 */

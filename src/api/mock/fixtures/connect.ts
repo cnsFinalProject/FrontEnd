@@ -444,8 +444,10 @@ export function rejectConnect(contractId: number, flags: DevFlags, now = Date.no
 
 /**
  * API-CTR-10 POST /contracts/{contractId}/cancel. 확인을 기다리는 동안 연결 끊기(F-CTR-06), 또는 열기 전 보낸 초대 거두기.
- * QR 연결은 내가 기다리는 차례(myAction = WAIT_PEER)에만 받는다. 확인할 차례(CONFIRM_PEER)면 「아니에요」(API-CTR-09)를 쓰고 여기는 INVALID_STATE.
- * 초대는 보낸 사람이 기다리는 동안(WAITING_PEER, WAIT_PEER)만 거둔다
+ * QR 연결은 연결 단계 내내 받는다: 띄운 사람이 기다리는 동안(WAITING_PEER), 상대가 찍은 뒤(PEER_JOINED), 찍은 사람이 맞아요를 누른 뒤(PEER_CONFIRMED).
+ * 명세 「확인을 기다리는 동안 연결 끊기」를 실서버가 두 사람의 확인 단계 모두에서 받는다고 보고 목업도 넓게 받는다(내 차례 CONFIRM_PEER 여도).
+ * 그래서 화면이 확인 없이 끊기를 보내지 않게 막아야 하는 경우(F2a 도착 띠 중 뒤로 등)가 목업에서도 드러난다.
+ * 다만 띄우기 전(WAITING_PEER)은 띄운 사람만. 초대는 보낸 사람이 기다리는 동안(WAITING_PEER)만 거둔다
  */
 export function cancelConnect(contractId: number, flags: DevFlags, now = Date.now()): CancelConnectResult {
   const record = find(contractId);
@@ -453,7 +455,7 @@ export function cancelConnect(contractId: number, flags: DevFlags, now = Date.no
   const isInvite = detail.method === 'INVITE';
   const cancellable = isInvite
     ? record.side === 'starter' && detail.status === 'WAITING_PEER'
-    : ['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED'].includes(detail.status) && detail.myAction === 'WAIT_PEER';
+    : detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED' || (detail.status === 'WAITING_PEER' && record.side === 'starter');
   if (!cancellable) invalidState(detail);
   const endReason: CancelConnectResult['endReason'] = isInvite ? 'INVITE_WITHDRAWN' : 'CONNECT_CANCELLED';
   save(record, ended(detail, endReason, detail.myRole, iso(now)), now);

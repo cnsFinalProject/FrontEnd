@@ -120,7 +120,10 @@ export type QrView = QrToken & { skew: number };
 /**
  * 받은 QR 값으로 서버 시계와 폰 시계의 차이를 어림한다(F-CTR-05 「만료는 서버 시계」).
  * 갓 만든 값의 끝은 「서버가 만든 시각 + 30초」라서, 받은 순간(폰 시계)의 서버 시각 ≈ tokenExpiresAt − 30초.
- * 연결 끝(expiresAt)에 잘린 마지막 값은 30초가 아니라서 어림할 수 없다(null). 통신 시간만큼 서버 시각을 조금 늦게 보므로 새로 받기는 그만큼 일찍 한다
+ * 연결 끝(expiresAt)에 잘린 마지막 값은 30초가 아니라서 어림할 수 없다(null).
+ * 오차 방향: 받은 시각은 서버가 만든 뒤 통신 시간(L)만큼 늦으므로, 어림한 서버 시각은 실제보다 L 만큼 이르다.
+ * 그래서 값이 실제보다 L 만큼 더 남은 것으로 보여 새로 받기가 L 만큼 늦어진다. 2초 앞당김(QR_REFRESH_LEAD_MS) 안에서 흡수한다(L < 2초).
+ * 받은 시각은 응답을 받은 그 순간으로 잡아야 한다(다시 읽기 등 다른 일을 기다린 뒤로 잡으면 그만큼 오차가 커진다)
  */
 export function qrClockSkew(qr: Pick<QrToken, 'tokenExpiresAt' | 'expiresAt'>, receivedAt: number): number | null {
   const tokenEnd = Date.parse(qr.tokenExpiresAt);
