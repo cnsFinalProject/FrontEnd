@@ -5,7 +5,7 @@
 // 주계좌가 없으면 a0(F-CTR-03). 법적 효력을 단정하는 말(「만나서 쓰는 게 더 안전해요」 등)은 쓰지 않는다(NFR-07).
 
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useCreateJoin } from '@/api/connect';
@@ -47,7 +47,18 @@ export function F2aChoose({ openNoAccount = false }: { openNoAccount?: boolean }
   const once = useSingleFlight();
   const [role, setRole] = useState<PartyRole>('LENDER');
   const [method, setMethod] = useState<Method>('face');
-  const [noAccount, setNoAccount] = useState(openNoAccount);
+  const [noAccount, setNoAccount] = useState(false);
+  // noAccount=1 로 들어오면 a0 을 연다. /connect 가 스택에 이미 있어 같은 화면의 주소 값만 바뀌어도 열리게 값이 켜질 때마다 본다
+  // (효과 대신 그리는 중에 이전 값과 비교, React 「이전 값으로 상태 고치기」)
+  const [seenOpenSignal, setSeenOpenSignal] = useState(false);
+  if (openNoAccount !== seenOpenSignal) {
+    setSeenOpenSignal(openNoAccount);
+    if (openNoAccount) setNoAccount(true);
+  }
+  // 신호는 한 번만 쓰고 주소에서 지운다(새로고침하면 a0 이 다시 뜨지 않게)
+  useEffect(() => {
+    if (openNoAccount) router.setParams({ noAccount: undefined });
+  }, [openNoAccount, router]);
 
   // 내 정보를 못 불러왔으면(불러오는 중, 실패) 앞 검사 없이 진행하고 서버가 다시 판단한다(403 → a0)
   const missingAccount = me.data !== undefined && me.data.primaryAccount === null;

@@ -159,9 +159,16 @@ export function F2aShowQr({ contractId }: Props) {
    * 끊기 전에 상세를 한 번 다시 읽어, 아직 기다리는 중(WAITING_PEER)일 때만 끊는다(closeQrDecision).
    * 상대가 그새 찍었으면 확인 없이 끊지 않고 서버 구역으로 넘긴다. 끊기가 INVALID_STATE 여도 다시 읽고 넘긴다
    */
+  // 닫기 중(다시 읽기 + 끊기). 다시 읽는 동안에도 「비대면 계약으로 바꾸기」에 바쁨 표시
+  const [closingQr, setClosingQr] = useState(false);
   const closeQrThen = (next: () => void) => {
     if (contractId === undefined) return;
-    once((done) => {
+    once((finish) => {
+      setClosingQr(true);
+      const done = () => {
+        setClosingQr(false);
+        finish();
+      };
       void refetchContract().then((result) => {
         const decision = closeQrDecision(result.isError ? undefined : result.data);
         if (decision !== 'cancel') {
@@ -390,7 +397,7 @@ export function F2aShowQr({ contractId }: Props) {
             onRetry={() => void qr.refetch()}
             retrying={qr.isFetching}
             onSwitch={onSwitch}
-            switching={cancel.isPending}
+            switching={closingQr || cancel.isPending}
           />
         ) : null}
         {shown === 's3' ? (
