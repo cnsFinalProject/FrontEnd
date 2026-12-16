@@ -7,22 +7,25 @@ import { StepCard } from '@/ui/StepCard';
 import { colors, size } from '@/ui/theme';
 
 import { SwapIcon } from '../../shared/parts/ConnectIcons';
-import { QrPlate } from './parts/QrPlate';
+import { QrPlate, type QrState } from './parts/QrPlate';
 import { styles } from './S2ShowQr.styles';
 
 type Props = {
+  qrState: QrState;
   token: string | undefined;
-  used: boolean;
   ratio: number | null;
   clock: string | null;
+  onRetry: () => void;
+  retrying: boolean;
   onSwitch: () => void;
   switching: boolean;
 };
 
-export function S2ShowQr({ token, used, ratio, clock, onSwitch, switching }: Props) {
+export function S2ShowQr({ qrState, token, ratio, clock, onRetry, retrying, onSwitch, switching }: Props) {
+  const used = qrState === 'used';
   return (
     <StepCard header={{ index: 2, total: 5, title: 'QR 띄우기', done: true }} title={'상대 폰으로\n이 QR을 찍어 주세요'}>
-      <QrPlate token={token} used={used} ratio={ratio} clock={clock} />
+      <QrPlate state={qrState} token={token} ratio={ratio} clock={clock} onRetry={onRetry} retrying={retrying} />
       <Pressable
         onPress={onSwitch}
         disabled={switching || used}

@@ -16,3 +16,9 @@ export function toastConnectError(error: unknown): void {
 export function errorCode(error: unknown): string | undefined {
   return isApiError(error) ? error.code : undefined;
 }
+
+/** ONBOARDING_INCOMPLETE(403)의 남은 가입 단계(details.nextStep). 없으면 ACCOUNT 로 본다(명세 v0.6.22 는 ACCOUNT 하나) */
+export function onboardingStep(error: unknown): string {
+  const step = isApiError(error) ? error.details?.nextStep : undefined;
+  return typeof step === 'string' ? step : 'ACCOUNT';
+}

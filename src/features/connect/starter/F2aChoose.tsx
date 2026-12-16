@@ -19,7 +19,7 @@ import { Segmented } from '@/ui/Segmented';
 import { StepCard } from '@/ui/StepCard';
 import { StepProgress } from '@/ui/StepProgress';
 
-import { errorCode, toastConnectError } from '../shared/connectErrors';
+import { errorCode, onboardingStep, toastConnectError } from '../shared/connectErrors';
 import { CONNECT_STEPS } from '../shared/connectSteps';
 import { useSingleFlight } from '../shared/useSingleFlight';
 import { A0NoMainAccount } from './F2aChoose.dialogs';
@@ -55,12 +55,13 @@ export function F2aChoose() {
 
   const pickFace = () => {
     setMethod('face');
-    if (role === 'BORROWER') {
-      router.push('/connect/scan');
-      return;
-    }
+    // 앞 검사(F-CTR-03)는 세 갈래 모두 같게: 빌려요 + 대면(QR 찍기, API-CTR-06 도 ONBOARDING_INCOMPLETE)도 주계좌가 있어야 한다
     if (missingAccount) {
       setNoAccount(true);
+      return;
+    }
+    if (role === 'BORROWER') {
+      router.push('/connect/scan');
       return;
     }
     once((done) =>
@@ -72,7 +73,8 @@ export function F2aChoose() {
             router.push({ pathname: '/connect/qr', params: { contractId: String(join.contractId) } });
           },
           onError: (error) => {
-            if (errorCode(error) === 'ONBOARDING_INCOMPLETE') setNoAccount(true);
+            // 가입이 덜 끝남. 명세 v0.6.22 의 남은 단계(details.nextStep)는 ACCOUNT 하나라 a0. 다른 단계가 생기면 그 안내로(지금은 토스트)
+            if (errorCode(error) === 'ONBOARDING_INCOMPLETE' && onboardingStep(error) === 'ACCOUNT') setNoAccount(true);
             else toastConnectError(error);
           },
           onSettled: done,

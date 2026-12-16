@@ -24,7 +24,8 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     boxShadow: shadow.qrBoard,
   },
-  used: { opacity: 0.2 },
+  cover: { width: size.qrCode, height: size.qrCode, alignItems: 'center', justifyContent: 'center', gap: spacing.s, borderRadius: radius.lg, backgroundColor: colors.field },
+  coverText: { ...typography.bodyStrong, color: colors.muted, textAlign: 'center' },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   track: { flex: 1, height: size.timeBar, borderRadius: radius.pill, backgroundColor: colors.sunken, boxShadow: shadow.goldTrack, overflow: 'hidden' },
   fill: {

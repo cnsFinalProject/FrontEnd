@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isApiError } from '@/api/client';
 import { clearHandledInvites } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { latestConnectId, resetConnectMock, simulatePeer } from '@/api/mock/fixtures/connect';
@@ -38,11 +39,17 @@ export function DevStatePanel() {
   };
   const stepPeer = () => {
     const contractId = latestConnectId();
+    if (contractId === null) {
+      toast('지금은 상대가 할 일이 없어요', { sub: '먼저 연결을 시작해 주세요' });
+      return;
+    }
     try {
-      if (contractId === null) throw new Error('no connect mock');
       simulatePeer(contractId, getDevFlags());
-    } catch {
-      toast('지금은 상대가 할 일이 없어요');
+    } catch (error) {
+      const code = isApiError(error) ? error.code : undefined;
+      if (code === 'JOIN_EXPIRED') toast('QR 값이 30초를 넘겼어요', { sub: '새 QR이 뜬 뒤 다시 눌러 주세요' });
+      else if (code === 'INVALID_STATE') toast('지금은 상대가 할 일이 없어요');
+      else toast('상대 한 단계를 하지 못했어요', { sub: code });
       return;
     }
     void queryClient.invalidateQueries({ queryKey: contractKeys.all });

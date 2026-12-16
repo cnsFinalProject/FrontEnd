@@ -1,16 +1,19 @@
 // F2a s2~s5 QR 띄우기부터 연결됨까지, 피그마 1208 프론트 F2a 1258:23923 (12.10 틀), 빌려주는 사람 화면, 주인 진성민
 // 계약 상세(API-CTR-02)를 다시 읽어(연결 중 3초, 조건 기다림 5초) 서버 상태로 구역을 고른다(hooks/connectStage.ts).
 // 상대가 한 일로 다음 구역에 가면 하단 고정 영역에 도착 띠(「하린님이 QR을 찍었어요」 등)를 띄우고, 띠를 누르거나 3초 뒤 넘긴다.
-// 끝난 연결: 3분 지남 → a1, 상대가 끝냄 → a2, 내가 끝냄 → /connect/failed (F2e 자리), 연결 단계를 지남 → /contract/[id].
+// 끝난 연결: 3분 지남 → a1, 상대가 끝냄 → a2, 내가 끝냄 → /connect/failed (F2e 자리), 연결 단계를 지났거나 다른 이유로 끝남 → /contract/[id].
 // 주소에는 계약 번호만 있다. 새로고침하면 상세로 구역을 되찾고 QR 은 refreshQr 로 새로 받는다(토큰은 주소에 넣지 않음).
+// 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기, 시계, 주소 옮기기를 모두 멈춘다(숨은 화면이 사용자 화면을 바꾸지 않게).
+// QR 이 열려 있는 동안(s2) 뒤로 가기(앱 뒤로 버튼, 안드로이드 뒤로, iOS 밀기)는 모두 열린 QR 계약을 닫고(API-CTR-10) 나간다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { seedQrToken, useApproveConnect, useCancelConnect, useCreateJoin, useQrToken, useRejectConnect } from '@/api/connect';
-import { useContract } from '@/api/contract';
+import { cancelConnect, seedQrToken, useApproveConnect, useCancelConnect, useCreateJoin, useQrToken, useRejectConnect } from '@/api/connect';
+import { refreshAfterConnectChange } from '@/api/connectRefresh';
+import { contractKeys, useContract } from '@/api/contract';
 import { useMe } from '@/api/user';
 import { callName } from '@/domain/people';
 import { formatClock, formatTimeOfDay, parseDeadline } from '@/domain/remaining';
@@ -36,6 +39,7 @@ import {
   followSection,
   type SectionView,
 } from './hooks/connectStage';
+import type { QrState } from './parts/QrPlate';
 import { S2ShowQr } from './S2ShowQr';
 import { S3WaitPeer } from './S3WaitPeer';
 import { S4ConfirmPeer } from './S4ConfirmPeer';
@@ -46,12 +50,26 @@ const CONNECT_TTL_MS = 3 * 60_000;
 
 const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
 
+/** 보이지 않는 동안 시계 간격(사실상 멈춤) */
+const HIDDEN_TICK_MS = 60_000;
+
 type Props = { contractId: number | undefined };
+
 
 export function F2aShowQr({ contractId }: Props) {
   const router = useRouter();
+  const navigation = useNavigation();
+  const focused = useIsFocused();
   const queryClient = useQueryClient();
-  const contract = useContract(contractId, { refetchInterval: (query) => connectRefetchInterval(query.state.data) });
+  const contract = useContract(contractId, {
+    // 보이지 않거나 없는 약속(404, 403)이면 다시 읽지 않는다
+    refetchInterval: (query) => {
+      if (!focused) return false;
+      const code = errorCode(query.state.error);
+      if (!query.state.data && code && NOT_FOUND.has(code)) return false;
+      return connectRefetchInterval(query.state.data);
+    },
+  });
   const me = useMe();
   const approve = useApproveConnect();
   const reject = useRejectConnect();
@@ -65,32 +83,42 @@ export function F2aShowQr({ contractId }: Props) {
   const serverSection = stage?.kind === 'section' ? stage.section : null;
 
   // 보이는 구역과 도착 띠. 서버 구역이 바뀌면 그리는 중에 바로 맞춘다(효과 대신, React 「이전 값으로 상태 고치기」)
-  const now = useNow(250);
+  const now = useNow(focused ? 250 : HIDDEN_TICK_MS);
   const [view, setView] = useState<SectionView>(EMPTY_VIEW);
   if (serverSection && serverSection !== view.seen) setView(followSection(view, serverSection, now));
   else if (view.arrival && now - view.arrival.at >= ARRIVAL_MS) setView(advanceSection(view));
   const { shown, arrival } = view;
   const advance = () => setView(advanceSection(view));
 
-  // QR: 서버가 기다리는 중(s2)일 때만 받는다. 찍히면 끄고 그림을 흐리게
+  // QR: 서버가 기다리는 중(s2)이고 화면이 보일 때만 받는다. 시각은 서버 시계(skew 로 보정)
   const waiting = serverSection === 's2';
-  const qr = useQrToken(contractId, { enabled: waiting });
-  const qrUsed = shown === 's2' && serverSection !== null && serverSection !== 's2';
-
+  const qr = useQrToken(contractId, { enabled: waiting && focused });
+  const serverNow = now + (qr.data?.skew ?? 0);
   const expiresAt = parseDeadline(qr.data?.expiresAt);
-  const remaining = expiresAt === null ? null : Math.max(0, expiresAt - now);
+  const remaining = expiresAt === null ? null : Math.max(0, expiresAt - serverNow);
+  const tokenEnd = parseDeadline(qr.data?.tokenExpiresAt);
+  const qrState: QrState =
+    shown === 's2' && serverSection !== null && serverSection !== 's2'
+      ? 'used'
+      : stage?.kind === 'expired'
+        ? 'expired'
+        : qr.data && tokenEnd !== null && tokenEnd > serverNow
+          ? 'live'
+          : qr.isError && !qr.isFetching
+            ? 'failed'
+            : 'loading';
 
   // 3분 막대가 0 이 되면 상세를 한 번 바로 다시 읽어 서버가 만료를 판단한다(F-CTR-05 서버 시계)
   const expiryChecked = useRef(false);
   const refetchContract = contract.refetch;
   useEffect(() => {
-    if (waiting && remaining === 0 && !expiryChecked.current) {
+    if (focused && waiting && remaining === 0 && !expiryChecked.current) {
       expiryChecked.current = true;
       void refetchContract();
     }
-  }, [waiting, remaining, refetchContract]);
+  }, [focused, waiting, remaining, refetchContract]);
 
-  // QR 받기 실패: 3분 지남(JOIN_EXPIRED)이면 상세를 다시 읽어 a1, 상태가 바뀐 것(INVALID_STATE)은 상세가 알려 줌, 그 밖은 안내만
+  // QR 받기 실패(다시 시도까지 끝난 뒤 한 번): 3분 지남(JOIN_EXPIRED), 상태 바뀜(INVALID_STATE)은 상세를 다시 읽고, 그 밖은 안내 한 번
   const qrError = qr.error;
   useEffect(() => {
     if (!qrError) return;
@@ -99,29 +127,38 @@ export function F2aShowQr({ contractId }: Props) {
     else toastConnectError(qrError);
   }, [qrError, refetchContract]);
 
-  // 끝났거나 지나간 계약은 다른 주소로
+  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
   const leftRef = useRef(false);
   const stageKind = stage?.kind;
+  const otherTo = stage?.kind === 'otherFlow' ? stage.to : null;
   useEffect(() => {
-    if (leftRef.current || contractId === undefined) return;
+    if (!focused || leftRef.current || contractId === undefined) return;
     if (stageKind === 'iEnded') {
       leftRef.current = true;
       router.replace('/connect/failed');
-    } else if (stageKind === 'elsewhere') {
+    } else if (stageKind === 'elsewhere' || otherTo === 'contract') {
       leftRef.current = true;
       router.replace({ pathname: '/contract/[id]', params: { id: String(contractId) } });
+    } else if (otherTo === 'scan') {
+      leftRef.current = true;
+      router.replace('/connect/scan');
     }
-  }, [stageKind, contractId, router]);
+  }, [focused, stageKind, otherTo, contractId, router]);
 
   const [a1Closed, setA1Closed] = useState(false);
   const [a3Open, setA3Open] = useState(false);
   const [a4Open, setA4Open] = useState(false);
 
-  const goHome = () => router.replace('/(tabs)/home');
-  const goChoose = () => router.replace('/connect');
-  const goInvite = () => router.replace({ pathname: '/connect/invite', params: { role: 'LENDER' } });
+  /** 이 화면이 스스로 떠나는 이동. 뒤로 가로채기(beforeRemove)를 지나가게 표시하고, 스택에 같은 화면이 쌓이지 않게 dismissTo */
+  const leave = (go: () => void) => {
+    leftRef.current = true;
+    go();
+  };
+  const goHome = () => leave(() => router.dismissTo('/(tabs)/home'));
+  const goChoose = () => leave(() => router.dismissTo('/connect'));
+  const goInvite = () => leave(() => router.replace({ pathname: '/connect/invite', params: { role: 'LENDER' } }));
 
-  /** 열어 둔 QR 계약을 닫고 이동(s2 뒤로, 「비대면 계약으로 바꾸기」). 이미 상대가 찍었으면(INVALID_STATE) 상세가 구역을 다시 고른다 */
+  /** 열어 둔 QR 계약을 닫고 이동(s2 뒤로, 「비대면 계약으로 바꾸기」). 이미 상대가 확인까지 했으면(INVALID_STATE) 상세가 구역을 다시 고른다 */
   const closeQrThen = (next: () => void) => {
     if (contractId === undefined) return;
     once((done) => {
@@ -138,8 +175,29 @@ export function F2aShowQr({ contractId }: Props) {
     });
   };
 
+  // QR 이 열려 있는 동안(s2, 띠 포함) 이 화면을 지우는 이동(앱 뒤로 버튼, 안드로이드 뒤로, iOS 밀기, 「비대면 계약으로 바꾸기」)은
+  // 모두 멈추고 열린 QR 계약을 먼저 닫은 뒤(API-CTR-10) 그 이동을 이어 한다. 3분 지난 연결(a1)은 이미 끝나 그대로 나간다
+  const qrOpen = shown === 's2' && stage?.kind === 'section';
+  usePreventRemove(qrOpen, ({ data }) => closeQrThen(() => navigation.dispatch(data.action)));
+
+  // 웹 브라우저 뒤로처럼 막을 수 없는 이동으로 QR 이 열린 채 화면이 사라지면, 사라질 때 그 계약을 닫아 둔다(결과는 기다리지 않음)
+  const qrOpenRef = useRef(false);
+  useEffect(() => {
+    qrOpenRef.current = qrOpen;
+  }, [qrOpen]);
+  useEffect(
+    () => () => {
+      if (!qrOpenRef.current || leftRef.current || contractId === undefined) return;
+      void cancelConnect(contractId)
+        .catch(() => undefined)
+        .then(() => refreshAfterConnectChange(queryClient, [contractKeys.all]));
+    },
+    [contractId, queryClient],
+  );
+
   const onBack = () => {
-    if (shown === 's2' && waiting) closeQrThen(goChoose);
+    // QR 이 열려 있으면 이 이동을 usePreventRemove 가 멈추고 QR 을 닫은 뒤 이어 한다
+    if (qrOpen) router.dismissTo('/connect');
     else if (shown === 's2' || stage?.kind === 'expired') goChoose();
     else goHome();
   };
@@ -151,7 +209,7 @@ export function F2aShowQr({ contractId }: Props) {
         {
           onSuccess: (join) => {
             seedQrToken(queryClient, join);
-            router.replace({ pathname: '/connect/qr', params: { contractId: String(join.contractId) } });
+            leave(() => router.replace({ pathname: '/connect/qr', params: { contractId: String(join.contractId) } }));
           },
           onError: toastConnectError,
           onSettled: done,
@@ -198,7 +256,6 @@ export function F2aShowQr({ contractId }: Props) {
       </Page>
     );
   }
-  // 처음 읽은 상태가 끝난 연결(a1, a2)이면 구역 없이 알림창만 그린다
   if (!detail) {
     return (
       <Page title="약속 상대 연결" progress={progress} onBack={goChoose}>
@@ -248,21 +305,25 @@ export function F2aShowQr({ contractId }: Props) {
             <BellIcon size={size.icon - 6} color={colors.inkStrong} />
           </View>
         }
-        onPress={() => router.push({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } })}
+        // replace: 이 화면을 남겨 두면 보이지 않는 채 상세를 계속 읽다가 사용자 화면을 바꿀 수 있다
+        onPress={() => leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } }))}
       />
     );
   }
 
   return (
     <Page title="약속 상대 연결" progress={progress} onBack={onBack} footer={footer}>
+      {/* 처음 읽은 상태가 끝난 연결(a1, a2)이면 구역(shown) 없이 알림창만 그린다 */}
       <View style={styles.body}>
         {shown === 's2' ? (
           <S2ShowQr
+            qrState={qrState}
             token={qr.data?.token}
-            used={qrUsed}
             ratio={remaining === null ? null : remaining / CONNECT_TTL_MS}
             clock={remaining === null ? null : formatClock(remaining)}
-            onSwitch={() => closeQrThen(goInvite)}
+            onRetry={() => void qr.refetch()}
+            retrying={qr.isFetching}
+            onSwitch={() => router.replace({ pathname: '/connect/invite', params: { role: 'LENDER' } })}
             switching={cancel.isPending}
           />
         ) : null}
