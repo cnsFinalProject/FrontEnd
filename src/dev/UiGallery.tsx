@@ -10,6 +10,7 @@ import Bell from '../../assets/icons/bell.svg';
 import DocumentIcon from '../../assets/icons/icon-document.svg';
 import ReceiveIcon from '../../assets/icons/icon-receive.svg';
 import { Avatar } from '@/ui/Avatar';
+import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { Choice } from '@/ui/Choice';
@@ -404,6 +405,22 @@ export function UiGallery() {
               <SumRow label="합계" ok={false} badText="1만 원 넘어요" amount="11만 원" />
             </Card>
           </StepCard>
+        </Section>
+
+        <Section title="BubbleHeader (머리 말풍선)">
+          <Caption>옛 12.10 틀(F2a): 설명 줄, Jua 18, 수달이 판에 걸침</Caption>
+          <View>
+            <BubbleHeader otter="peek" lead={{ kind: 'note', text: '도윤님, 편한 방식으로 골라요' }} title={'상대와 지금\n같이 있나요?'} titleSize="sm" overlap />
+            <StepCard>
+              <Card padded>
+                <Text style={styles.text}>판 윗선에 수달이 걸쳐요</Text>
+              </Card>
+            </StepCard>
+          </View>
+          <Caption>새 머리(12.16): 사람 줄, Jua 21, 판과 안 겹침</Caption>
+          <BubbleHeader otter="card" lead={{ kind: 'person', name: '박도윤', text: '님에게 먼저 제안해요' }} title={'30만원을\n어떻게 갚을까요?'} />
+          <Caption>첫 줄 없음</Caption>
+          <BubbleHeader otter="phone" title="제안을 보냈어요" />
         </Section>
 
         <Section title="Otter (수달 자리)">

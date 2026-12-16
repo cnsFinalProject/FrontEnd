@@ -13,7 +13,7 @@ import { seedQrToken, useCreateJoin } from '@/api/connect';
 import { useMe } from '@/api/user';
 import { callName } from '@/domain/people';
 import type { PartyRole } from '@/types';
-import { Otter } from '@/ui/Otter';
+import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Page } from '@/ui/Page';
 import { Segmented } from '@/ui/Segmented';
 import { StepCard } from '@/ui/StepCard';
@@ -94,15 +94,13 @@ export function F2aChoose() {
   return (
     <Page title="약속 상대 연결" progress={<StepProgress steps={CONNECT_STEPS} current={0} />}>
       <View style={styles.body}>
-        <View style={styles.hero}>
-          <Otter pose="peek" width={styles.otter.width} />
-          <View style={styles.bubble}>
-            <Text style={styles.bubbleLead}>{name ? `${callName(name)}님, 편한 방식으로 골라요` : '편한 방식으로 골라요'}</Text>
-            <Text style={styles.bubbleText} accessibilityRole="header">
-              {'상대와 지금\n같이 있나요?'}
-            </Text>
-          </View>
-        </View>
+        <BubbleHeader
+          otter="peek"
+          lead={{ kind: 'note', text: name ? `${callName(name)}님, 편한 방식으로 골라요` : '편한 방식으로 골라요' }}
+          title={'상대와 지금\n같이 있나요?'}
+          titleSize="sm"
+          overlap
+        />
         <StepCard header={{ index: 1, total: 5, title: '방식 고르기', done: true }}>
           <Segmented options={ROLE_OPTIONS} value={role} onChange={setRole} accessibilityLabel="역할 고르기" />
           <MethodCard

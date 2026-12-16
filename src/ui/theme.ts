@@ -319,6 +319,10 @@ export const typography = {
   headline: { fontFamily: fonts.jua, fontSize: 24, lineHeight: 31.2, letterSpacing: -0.2 },
   /** 말풍선 본문, 알림창 제목 (457회) */
   bubble: { fontFamily: fonts.jua, fontSize: 21, lineHeight: 27.3 },
+  /** 머리 말풍선 큰 문장, 옛 12.10 F2a 틀 Jua 18 (새 머리는 bubble Jua 21) */
+  bubbleSm: { fontFamily: fonts.jua, fontSize: 18, lineHeight: 23.4 },
+  /** 머리 말풍선 사람 줄 이름 원 22 (Jua 12) */
+  avatarXs: { fontFamily: fonts.jua, fontSize: 12 },
   /** 홈 시안 v2 말풍선 */
   bubbleHome: { fontFamily: fonts.jua, fontSize: 19, lineHeight: 24.7 },
   /** 단계 카드 제목 (495회) */
@@ -662,7 +666,8 @@ export const size = {
   dialog: 326,
   /** 도착 띠 아래 남은 시간 줄 */
   noticeProgress: 3,
-  /** 이름 첫 글자 원 */
+  /** 이름 첫 글자 원. Xs 는 머리 말풍선 사람 줄 */
+  avatarXs: 22,
   avatarSm: 32,
   avatarMd: 36,
   avatarLg: 44,
@@ -696,6 +701,8 @@ export const size = {
   /** 기본 수달 폭 (오른쪽 큰 문장 옆 88~116, 가운데 끝 화면 120) */
   otterSide: 104,
   otterCenter: 120,
+  /** 머리 말풍선 폭 (옛, 새 머리 같음 224) */
+  bubble: 224,
   /** F2a 금색, 파랑 칩 「QR」「ID」 (s1) */
   methodChip: 52,
   /** F2a 단계 번호 원, 상대 확인 번호 원 */

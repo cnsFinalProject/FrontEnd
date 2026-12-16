@@ -480,6 +480,7 @@ export const roleText = {
 | `Sheet` | 알림창 (ConfirmSheet) | 모든 `.dialogs.tsx` |
 | `toast` | 어두운 띠 두 줄 토스트, 되돌리기와 「PDF 보기」 (F7b a6, F7d). 그리는 곳 `ToastHost` | 내 정보 결과, 거절 보냄, PDF 준비 등 |
 | `PinSheet` + `PinPad` | PIN 판 (F1i), 숫자 섞기, 5번 틀리면 잠김 | 송금, 갚기, PIN 바꾸기 |
+| `BubbleHeader` | 머리 말풍선: 수달 + 말풍선(첫 줄 설명 / 사람 / 없음 + 큰 문장, 자동 높이). 옛 12.10 틀과 12.16 새 머리를 속성으로 고름 | F2a s1, 새 머리 화면 |
 | `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 포즈 33개, 그림 파일은 `assets/otter` 30장(목록은 `src/ui/README.md`) | 입력 화면, 끝 화면 |
 | `Avatar` | 이름 첫 글자 원 32, 36, 44 | 사람 알약, 맥락 띠, 서명 줄 |
 | `ProfilePill` | 이름 첫 글자 원 + 이름 알약 + 옆 Jua 문장 | 협상, 서명, 변경(입력 화면 맥락) |
@@ -650,7 +651,7 @@ src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  
           Segmented  ContextBand  InfoPill  CountdownRow  Highlight  InstallmentList  SumRow
           InstallmentBar  AccountChip  AccountRegisterCard  StepProgress  TabBar  LoadingScreen  ErrorScreen
           sign/ (SignDocument  InstallmentEditor  ChangeQuota)
-          (지금 있는 것: theme.ts, Page, RoundBackButton, StepProgress(+stepStates.ts), StepCard, Button,
+          (지금 있는 것: theme.ts, Page, RoundBackButton, BubbleHeader, StepProgress(+stepStates.ts), StepCard, Button,
            Card, Row(+RowPill), Sheet, toast(+ToastHost, toastTiming.ts), NoticeBar, Field(+fieldCount.ts),
            Avatar, ProfilePill, Segmented, Otter, ContextBand, InfoPill, CountdownRow(+useNow.ts), Highlight,
            Choice(+choiceState.ts), InstallmentList, SumRow, Marks.tsx, textWrap.ts, 테스트. 나머지는 만들 것.
