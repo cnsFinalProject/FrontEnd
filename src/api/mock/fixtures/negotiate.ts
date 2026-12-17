@@ -379,7 +379,8 @@ export function changedFieldsOf(previous: OfferTerms | null, next: OfferTerms): 
 function newOffer(record: NegotiateRecord, proposerRole: PartyRole, offerTerms: OfferTerms, message: string | null, at: string): Offer {
   const offer: Offer = {
     offerId: nextOfferId,
-    round: record.offers.length + 1,
+    // 차수는 거둔 제안을 빼고 센다(첫 제안을 거두고 다시 보내면 다시 1차). 명세에 규칙이 없어 목업 가정
+    round: (lastLiveOffer(record.offers)?.round ?? 0) + 1,
     proposerRole,
     terms: offerTerms,
     message,

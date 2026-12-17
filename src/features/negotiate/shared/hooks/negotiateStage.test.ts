@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { Offer } from '../../../../types/index.ts';
+import { scheduleFromDue } from '../../../../domain/schedule.ts';
+import {
+  counterUsedUp,
+  EMPTY_NEGOTIATE_VIEW,
+  followNegotiate,
+  negotiateRefetchInterval,
+  negotiateStage,
+  peerWithdrewWhileAnswering,
+  shownSectionOf,
+  WAIT_OFFER_REFETCH_MS,
+} from './negotiateStage.ts';
+import { previousOffer, termsChanges } from './termsDiff.ts';
+
+const offer = (round: number, proposerRole: Offer['proposerRole'], status: Offer['status'] = 'PROPOSED', dueDate = '2027-04-30'): Offer => ({
+  offerId: round,
+  round,
+  proposerRole,
+  terms: { amount: 300_000, dueDate, installments: scheduleFromDue(300_000, dueDate, 3) },
+  changedFields: [],
+  status,
+  createdAt: '2026-12-17T09:31:00Z',
+});
+
+type Input = Parameters<typeof negotiateStage>[0];
+const base: Input = { status: 'NEGOTIATING', myRole: 'BORROWER', myAction: 'PROPOSE', method: 'QR', latestOffer: null };
+const stageOf = (patch: Partial<Input>) => negotiateStage({ ...base, ...patch });
+
+test('빌리는 사람: 첫 제안 쓰기(F3a s1) → 보냄(s2) → 역제안 받음(s3) → 역제안 보냄(s5)', () => {
+  assert.deepEqual(stageOf({}), { kind: 'section', section: 'write', counter: false, peerWithdrew: false });
+  assert.deepEqual(stageOf({ myAction: 'WAIT_OFFER', latestOffer: offer(1, 'BORROWER') }), {
+    kind: 'section',
+    section: 'sent',
+    counter: false,
+    peerWithdrew: false,
+  });
+  assert.deepEqual(stageOf({ myAction: 'RESPOND_OFFER', latestOffer: offer(2, 'LENDER') }), {
+    kind: 'section',
+    section: 'received',
+    counter: true,
+    peerWithdrew: false,
+  });
+  const s5 = stageOf({ myAction: 'WAIT_OFFER', latestOffer: offer(3, 'BORROWER') });
+  assert.equal(s5.kind === 'section' && s5.section, 'sent');
+  assert.equal(s5.kind === 'section' && s5.counter, true);
+});
+
+test('빌려주는 사람: 첫 제안 전 기다림, 1차 받음(F3b s1, counter false), 3차 받음(s4)', () => {
+  const lender = { myRole: 'LENDER' as const };
+  assert.deepEqual(stageOf({ ...lender, myAction: 'WAIT_OFFER' }), { kind: 'section', section: 'waiting', counter: false, peerWithdrew: false });
+  const s1 = stageOf({ ...lender, myAction: 'RESPOND_OFFER', latestOffer: offer(1, 'BORROWER') });
+  assert.deepEqual(s1, { kind: 'section', section: 'received', counter: false, peerWithdrew: false });
+  const s4 = stageOf({ ...lender, myAction: 'RESPOND_OFFER', latestOffer: offer(3, 'BORROWER') });
+  assert.equal(s4.kind === 'section' && s4.counter, true);
+});
+
+test('거둔 뒤: 내가 거두면 다시 쓰기(1차를 거두면 첫 제안, 역제안을 거두면 역제안), 상대가 거두면 기다림 + peerWithdrew', () => {
+  const firstWithdrawn = stageOf({ myAction: 'PROPOSE', latestOffer: offer(1, 'BORROWER', 'WITHDRAWN') });
+  assert.deepEqual(firstWithdrawn, { kind: 'section', section: 'write', counter: false, peerWithdrew: false });
+  const counterWithdrawn = stageOf({ myRole: 'LENDER', myAction: 'PROPOSE', latestOffer: offer(2, 'LENDER', 'WITHDRAWN') });
+  assert.equal(counterWithdrawn.kind === 'section' && counterWithdrawn.counter, true);
+  const peerWithdrew = stageOf({ myAction: 'WAIT_OFFER', latestOffer: offer(2, 'LENDER', 'WITHDRAWN') });
+  assert.deepEqual(peerWithdrew, { kind: 'section', section: 'waiting', counter: false, peerWithdrew: true });
+  assert.equal(peerWithdrewWhileAnswering('received', peerWithdrew), true);
+  assert.equal(peerWithdrewWhileAnswering(null, peerWithdrew), false);
+});
+
+test('협상 밖 상태: 합의(SIGNING), 끝남(내 안전 멈춤 구분), 연결 단계, 그 뒤 단계', () => {
+  assert.deepEqual(stageOf({ status: 'SIGNING' }), { kind: 'signing' });
+  assert.deepEqual(stageOf({ status: 'ENDED', endReason: 'REJECTED', endedByRole: 'LENDER' }), { kind: 'ended', mySafetyStop: false });
+  assert.deepEqual(stageOf({ status: 'ENDED', endReason: 'SAFETY_STOP', endedByRole: 'BORROWER' }), { kind: 'ended', mySafetyStop: true });
+  assert.deepEqual(stageOf({ status: 'PEER_JOINED' }), { kind: 'connecting', to: 'scan' });
+  assert.deepEqual(stageOf({ status: 'PEER_CONFIRMED', myRole: 'LENDER' }), { kind: 'connecting', to: 'qr' });
+  assert.deepEqual(stageOf({ status: 'WAITING_PEER', method: 'INVITE' }), { kind: 'connecting', to: 'home' });
+  assert.deepEqual(stageOf({ status: 'REPAYING' }), { kind: 'elsewhere' });
+});
+
+test('다시 읽기: 협상 중 WAIT_OFFER 만 5초', () => {
+  assert.equal(negotiateRefetchInterval({ status: 'NEGOTIATING', myAction: 'WAIT_OFFER' }), WAIT_OFFER_REFETCH_MS);
+  assert.equal(negotiateRefetchInterval({ status: 'NEGOTIATING', myAction: 'RESPOND_OFFER' }), false);
+  assert.equal(negotiateRefetchInterval({ status: 'ENDED', myAction: 'NONE' }), false);
+  assert.equal(negotiateRefetchInterval(undefined), false);
+});
+
+test('도착 띠: 보냄 → 받음은 offer 띠, 보냄 → 합의는 agreed 띠, 내가 보낸 이동은 바로', () => {
+  let view = followNegotiate(EMPTY_NEGOTIATE_VIEW, 'sent', 0);
+  assert.deepEqual(view, { shown: 'sent', arrival: null, seen: 'sent' });
+  view = followNegotiate(view, 'received', 1_000);
+  assert.deepEqual(view, { shown: 'sent', arrival: { kind: 'offer', at: 1_000 }, seen: 'received' });
+  assert.deepEqual(followNegotiate({ shown: 'sent', arrival: null, seen: 'sent' }, 'agreed', 5).arrival, { kind: 'agreed', at: 5 });
+  // 받음 → 보냄(내가 보냄), 쓰기 → 보냄은 띠 없이
+  assert.deepEqual(followNegotiate({ shown: 'received', arrival: null, seen: 'received' }, 'sent', 9), { shown: 'sent', arrival: null, seen: 'sent' });
+  assert.deepEqual(followNegotiate({ shown: 'write', arrival: null, seen: 'write' }, 'sent', 9).arrival, null);
+  assert.equal(shownSectionOf({ kind: 'signing' }), 'agreed');
+  assert.equal(shownSectionOf({ kind: 'ended', mySafetyStop: false }), null);
+});
+
+test('역제안 다 씀은 서버 값 0 일 때만(null 은 막지 않음)', () => {
+  assert.equal(counterUsedUp(0), true);
+  assert.equal(counterUsedUp(3), false);
+  assert.equal(counterUsedUp(null), false);
+});
+
+test('직전 제안: 거둔 제안을 건너뛰고, 바뀐 칸만 담는다', () => {
+  const items = [offer(1, 'BORROWER', 'COUNTERED'), offer(2, 'LENDER', 'WITHDRAWN'), { ...offer(2, 'LENDER', 'PROPOSED', '2027-03-31'), offerId: 9 }];
+  const prev = previousOffer(items, { offerId: 9 });
+  assert.equal(prev?.offerId, 1);
+  const changes = termsChanges(prev?.terms, items[2].terms);
+  assert.deepEqual(changes, {
+    dueDate: { before: '2027-04-30', after: '2027-03-31' },
+    firstDate: { before: '2027-02-28', after: '2027-01-31' },
+  });
+  assert.deepEqual(termsChanges(null, items[2].terms), {});
+  const fewer = { ...items[2].terms, installments: scheduleFromDue(300_000, '2027-03-31', 2) };
+  assert.deepEqual(termsChanges(items[2].terms, fewer).count, { before: 3, after: 2 });
+});
