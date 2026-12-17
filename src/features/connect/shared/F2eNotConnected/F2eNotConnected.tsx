@@ -32,6 +32,8 @@ type Props = {
   contractId: number | undefined;
   reason: NotConnectedReason | null;
   by: EndedBy;
+  /** QR 을 찍은 뒤 3분 지남(주소 값 scanned=1) */
+  scanned: boolean;
 };
 
 const ACTION_LABEL: Record<NotConnectedAction, string> = { reconnect: '다시 연결하기', reinvite: '다시 초대하기', home: '홈으로' };
@@ -42,13 +44,13 @@ function RowIcon({ rowKey }: { rowKey: NotConnectedRow['key'] }) {
   return <LockMark size={size.icon - 4} color={colors.inkStrong} />;
 }
 
-export function F2eNotConnected({ contractId, reason, by }: Props) {
+export function F2eNotConnected({ contractId, reason, by, scanned }: Props) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const navigateOnce = useNavigateOnce();
   // 새로 부르지 않고 들어오는 화면이 읽어 둔 상세만 본다
   const cached = contractId === undefined ? undefined : queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
-  const view = notConnectedView(reason, by, cached?.peer?.name ?? null);
+  const view = notConnectedView(reason, by, cached?.peer?.name ?? null, scanned);
 
   // 앱의 하드웨어 뒤로와 밀기도 홈으로(이슈 완료 기준 「앱 뒤로 → 홈」). 화면이 스스로 떠날 때는 가로채기를 끄고 옮긴다
   const [leaving, setLeaving] = useState(false);

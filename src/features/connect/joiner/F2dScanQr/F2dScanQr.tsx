@@ -201,7 +201,8 @@ export function F2dScanQr({ contractId }: Props) {
   const cameraActive = shown === 's1' && contractId === undefined && !scanJoined && focused && appActive && !scan.isPending && !a1Open;
 
   // 끝난 연결: 내가 끝냄은 늘 F2e, 상대가 끝냄은 화면을 열었을 때 이미 끝나 있었으면(구역을 하나도 안 그림) F2e, 보는 도중이면 a3.
-  // 3분 지남(찍은 뒤 만료 포함, API v0.6.30 expiresAt)은 F2d 에 만료 알림창이 없어 보는 도중이어도 F2e s3
+  // 3분 지남(찍은 뒤 만료 포함, API v0.6.30 expiresAt)은 F2d 에 만료 알림창이 없어 보는 도중이어도 F2e s3.
+  // F2d 의 계약은 늘 내가 찍은 뒤라 scanned=1(F2e 라벨 줄 「연결을 마치기 전에 3분이 지났어요」)
   const watching = shown !== null;
   const ended =
     stage?.kind === 'ended'
@@ -220,7 +221,7 @@ export function F2dScanQr({ contractId }: Props) {
     const id = String(contractId);
     const go =
       failedReason
-        ? () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, failedReason, failedBy) })
+        ? () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, failedReason, failedBy, true) })
         : stageKind === 'elsewhere' || otherTo === 'contract'
           ? () => router.replace({ pathname: '/contract/[id]', params: { id } })
           : otherTo === 'qr'

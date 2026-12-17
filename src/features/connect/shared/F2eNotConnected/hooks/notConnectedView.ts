@@ -1,6 +1,6 @@
 // F2e 연결 안 됨: 주소 값(끝난 이유, 끝낸 사람) → 구역, 글, 버튼 (순수 함수), 주인 진성민
 // 피그마 1208 프론트 F2e 1258:14970 (12.16 A2, 결과_F2e_1216.md). API 를 부르지 않는다(WBS 4.3.9).
-// 들어오는 화면(F2a, F2d)이 읽은 endReason, endedByRole 을 주소 값 reason, by 로 넘기고, 상대 이름은 주소에 넣지 않는다(이름은 URL 에 넣지 않음).
+// 들어오는 화면(F2a, F2d)이 읽은 endReason, endedByRole 을 주소 값 reason, by 로, QR 을 찍은 뒤 3분 지남이면 scanned=1 을 넘기고, 상대 이름은 주소에 넣지 않는다(이름은 URL 에 넣지 않음).
 // 이름은 화면이 캐시의 상세에서 꺼내 넘기고, 없으면(새로고침, 다른 기기) 이름 없는 라벨 줄로 그린다(사용자 12.17 결정 4).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -25,8 +25,10 @@ export type NotConnectedVariant =
   | 's2Cancel'
   /** 상대가 초대 거절(보낸 사람이 봄) */
   | 's2InviteDeclined'
-  /** QR 3분 지남 */
+  /** QR 3분 지남, 찍기 전(F2a 가 QR 을 기다리던 중) */
   | 's3'
+  /** QR 3분 지남, 찍은 뒤(F2d 쪽 만료 전부, F2a 에서 찍힌 뒤 만료). 라벨 줄만 다름(사용자 12.17 결정) */
+  | 's3Scanned'
   /** 초대 3분 지남 */
   | 's3Invite';
 
@@ -48,21 +50,28 @@ export type NotConnectedView = {
   secondary: NotConnectedAction;
 };
 
-/** 주소 값을 읽는다. 모르는 이유는 null, 끝낸 사람을 모르면 ME(상대가 끝냈다고 잘못 알리지 않게) */
-export function parseNotConnected(reason: string | undefined, by: string | undefined): { reason: NotConnectedReason | null; by: EndedBy } {
+/**
+ * 주소 값을 읽는다. 모르는 이유는 null, 끝낸 사람을 모르면 ME(상대가 끝냈다고 잘못 알리지 않게).
+ * scanned 는 '1' 일 때만 true(QR 을 찍은 뒤 3분 지남). 없으면 찍기 전으로 본다
+ */
+export function parseNotConnected(
+  reason: string | undefined,
+  by: string | undefined,
+  scanned?: string,
+): { reason: NotConnectedReason | null; by: EndedBy; scanned: boolean } {
   const known = REASONS.find((item) => item === reason) ?? null;
-  return { reason: known, by: by === 'PEER' ? 'PEER' : 'ME' };
+  return { reason: known, by: by === 'PEER' ? 'PEER' : 'ME', scanned: scanned === '1' };
 }
 
-/** 이유와 끝낸 사람 → 구역. 이유가 없거나 모르면 s1 변형(내가 연결 끊기, 가장 중립인 글) */
-export function notConnectedVariant(reason: NotConnectedReason | null, by: EndedBy): NotConnectedVariant {
+/** 이유와 끝낸 사람(, QR 을 찍은 뒤인지) → 구역. 이유가 없거나 모르면 s1 변형(내가 연결 끊기, 가장 중립인 글) */
+export function notConnectedVariant(reason: NotConnectedReason | null, by: EndedBy, scanned = false): NotConnectedVariant {
   switch (reason) {
     case 'CONNECT_REJECTED':
       return by === 'PEER' ? 's2' : 's1';
     case 'CONNECT_CANCELLED':
       return by === 'PEER' ? 's2Cancel' : 's1Cancel';
     case 'CONNECT_EXPIRED':
-      return 's3';
+      return scanned ? 's3Scanned' : 's3';
     case 'INVITE_DECLINED':
       return 's2InviteDeclined';
     case 'INVITE_EXPIRED':
@@ -72,7 +81,10 @@ export function notConnectedVariant(reason: NotConnectedReason | null, by: Ended
   }
 }
 
-/** 이름 있는 라벨 줄 뒤 글(피그마) / 이름 없을 때 라벨 줄(사용자 12.17 결정 4, 새로 넣은 글). s3 은 사람 없는 라벨 */
+/**
+ * 이름 있는 라벨 줄 뒤 글(피그마) / 이름 없을 때 라벨 줄(사용자 12.17 결정 4, 새로 넣은 글). s3 은 사람 없는 라벨.
+ * 「QR은 3분 안에 찍어야 해요」는 찍기 전 만료에만, 찍은 뒤 만료는 「연결을 마치기 전에 3분이 지났어요」(사용자 12.17 결정)
+ */
 const LEAD: Record<NotConnectedVariant, { withName: string | null; noName: string }> = {
   s1: { withName: '님이 아니었어요', noName: '상대가 아니었어요' },
   s1Cancel: { withName: '님 확인 전이었어요', noName: '상대 확인 전이었어요' },
@@ -80,6 +92,7 @@ const LEAD: Record<NotConnectedVariant, { withName: string | null; noName: strin
   s2Cancel: { withName: '님이 연결을 끊었어요', noName: '상대가 연결을 끊었어요' },
   s2InviteDeclined: { withName: '님이 거절했어요', noName: '상대가 거절했어요' },
   s3: { withName: null, noName: 'QR은 3분 안에 찍어야 해요' },
+  s3Scanned: { withName: null, noName: '연결을 마치기 전에 3분이 지났어요' },
   s3Invite: { withName: '님이 열지 않았어요', noName: '상대가 열지 않았어요' },
 };
 
@@ -90,6 +103,7 @@ const TITLE: Record<NotConnectedVariant, string> = {
   s2Cancel: '연결이 끊겼어요',
   s2InviteDeclined: '연결이 안 됐어요',
   s3: '3분이 지났어요',
+  s3Scanned: '3분이 지났어요',
   s3Invite: '3분이 지났어요',
 };
 
@@ -100,6 +114,7 @@ const NOTE: Record<NotConnectedVariant, string | null> = {
   s2Cancel: '아는 사람인지 다시 확인해 주세요',
   s2InviteDeclined: '아는 사람이면 다시 초대할 수 있어요',
   s3: null,
+  s3Scanned: null,
   s3Invite: '초대는 3분 안에 열어야 해요',
 };
 
@@ -111,6 +126,7 @@ const ACTIONS: Record<NotConnectedVariant, [NotConnectedAction, NotConnectedActi
   s2Cancel: ['home', 'reconnect'],
   s2InviteDeclined: ['reinvite', 'home'],
   s3: ['reconnect', 'home'],
+  s3Scanned: ['reconnect', 'home'],
   s3Invite: ['reinvite', 'home'],
 };
 
@@ -131,11 +147,16 @@ function rowsOf(variant: NotConnectedVariant, peerCall: string | null): NotConne
 }
 
 /**
- * F2e 가 그릴 것. peerName 은 실명 전체(캐시의 상세 peer.name), 없으면 null.
+ * F2e 가 그릴 것. peerName 은 실명 전체(캐시의 상세 peer.name), 없으면 null. scanned 는 주소 값 scanned(QR 을 찍은 뒤 3분 지남).
  * 라벨 줄은 이름이 있으면 사람 줄(「하 이하린 님이 아니었어요」), 없으면 이름 없는 라벨 줄
  */
-export function notConnectedView(reason: NotConnectedReason | null, by: EndedBy, peerName: string | null): NotConnectedView {
-  const variant = notConnectedVariant(reason, by);
+export function notConnectedView(
+  reason: NotConnectedReason | null,
+  by: EndedBy,
+  peerName: string | null,
+  scanned = false,
+): NotConnectedView {
+  const variant = notConnectedVariant(reason, by, scanned);
   const name = peerName?.trim() || null;
   const lead = LEAD[variant];
   const [primary, secondary] = ACTIONS[variant];
@@ -161,7 +182,15 @@ export function goesToNotConnected(by: EndedBy | null, watching: boolean, expire
   return by === null && !expiredDialog;
 }
 
-/** 들어오는 화면이 F2e 로 보낼 주소 값. 상대 이름은 넣지 않는다 */
-export function notConnectedParams(contractId: number, reason: NotConnectedReason, by: EndedBy | null) {
-  return { contractId: String(contractId), reason, ...(by ? { by } : {}) };
+/**
+ * 들어오는 화면이 F2e 로 보낼 주소 값. 상대 이름은 넣지 않는다.
+ * scanned = QR 을 찍은 뒤였는지(F2d 는 늘 true, F2a 는 expiredAfterScan). 3분 지남일 때만 scanned=1 을 싣는다(캐시 없는 새로고침에서도 같은 글)
+ */
+export function notConnectedParams(contractId: number, reason: NotConnectedReason, by: EndedBy | null, scanned = false) {
+  return {
+    contractId: String(contractId),
+    reason,
+    ...(by ? { by } : {}),
+    ...(reason === 'CONNECT_EXPIRED' && scanned ? { scanned: '1' } : {}),
+  };
 }

@@ -9,6 +9,7 @@ import {
   connectRefetchInterval,
   connectStage,
   EMPTY_VIEW,
+  expiredAfterScan,
   expiredBeforeScan,
   followSection,
   isAhead,
@@ -148,4 +149,15 @@ test('3분 지남: QR 을 기다리던 중(s2)만 a1, 상대가 찍은 뒤(s3, s
   assert.equal(expiredBeforeScan('s4'), false);
   // 구역을 하나도 안 그림(열었을 때 이미 끝남)은 어차피 F2e
   assert.equal(expiredBeforeScan(null), false);
+});
+
+test('3분 지남을 F2e 로 보낼 때 찍힌 뒤였는지(scanned=1): 보던 구역, 다시 열었으면 joinedAt', () => {
+  // 보는 도중: s2 는 찍기 전(어차피 a1), s3, s4 는 찍힌 뒤
+  assert.equal(expiredAfterScan('s2', null), false);
+  assert.equal(expiredAfterScan('s3', null), true);
+  assert.equal(expiredAfterScan('s4', '2026-12-17T03:00:00Z'), true);
+  // 열었을 때 이미 지남: 상대가 찍은 시각이 있으면 찍힌 뒤, 없으면 찍기 전
+  assert.equal(expiredAfterScan(null, '2026-12-17T03:00:00Z'), true);
+  assert.equal(expiredAfterScan(null, null), false);
+  assert.equal(expiredAfterScan(null, undefined), false);
 });

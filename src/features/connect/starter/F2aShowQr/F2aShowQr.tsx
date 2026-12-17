@@ -44,6 +44,7 @@ import {
   connectRefetchInterval,
   connectStage,
   EMPTY_VIEW,
+  expiredAfterScan,
   expiredBeforeScan,
   followSection,
   type SectionView,
@@ -246,6 +247,8 @@ export function F2aShowQr({ contractId }: Props) {
   // 찍기 전 3분 지남은 a1 이 받는다(expiredDialog)
   const failedReason = ended && goesToNotConnected(ended.by, watching, expiredDialog) ? ended.reason : null;
   const failedBy = ended?.by ?? null;
+  // 찍힌 뒤 3분 지남이면 F2e 라벨 줄이 「연결을 마치기 전에 3분이 지났어요」(주소 값 scanned=1)
+  const failedScanned = failedReason === 'CONNECT_EXPIRED' && expiredAfterScan(view.seen, detail?.joinedAt);
 
   // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
   const stageKind = stage?.kind;
@@ -254,7 +257,7 @@ export function F2aShowQr({ contractId }: Props) {
     if (!focused || leftRef.current || contractId === undefined) return;
     const go =
       failedReason
-        ? () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, failedReason, failedBy) })
+        ? () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, failedReason, failedBy, failedScanned) })
         : stageKind === 'elsewhere' || otherTo === 'contract'
           ? () => router.replace({ pathname: '/contract/[id]', params: { id: String(contractId) } })
           : otherTo === 'scan'
@@ -266,7 +269,7 @@ export function F2aShowQr({ contractId }: Props) {
     leftRef.current = true;
     disablePrevention();
     go();
-  }, [focused, failedReason, failedBy, stageKind, otherTo, contractId, router, disablePrevention]);
+  }, [focused, failedReason, failedBy, failedScanned, stageKind, otherTo, contractId, router, disablePrevention]);
 
   // 웹 브라우저 뒤로처럼 막을 수 없는 이동으로 QR 이 열린 채 화면이 사라지면, 사라질 때 그 계약을 닫아 둔다(결과는 기다리지 않음).
   // 띠 중(서버는 이미 상대가 찍음)이면 닫지 않는다(확인 없이 끊지 않음, 연결은 남고 홈에서 다시 들어온다).

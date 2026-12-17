@@ -110,6 +110,15 @@ export function expiredBeforeScan(seen: ConnectSection | null): boolean {
 }
 
 /**
+ * 3분 지남을 F2e 로 보낼 때 QR 이 찍힌 뒤였는지(F2e 라벨 줄 「연결을 마치기 전에 3분이 지났어요」, 주소 값 scanned=1).
+ * 보는 도중이면 마지막으로 본 서버 구역(s3, s4 면 찍힌 뒤), 열었을 때 이미 끝나 있었으면(seen null) 상세의 joinedAt(상대가 찍은 시각)이 있는지
+ */
+export function expiredAfterScan(seen: ConnectSection | null, joinedAt: string | null | undefined): boolean {
+  if (seen !== null) return seen !== 's2';
+  return !!joinedAt;
+}
+
+/**
  * 열어 둔 QR 을 닫으려 할 때(뒤로, 「비대면 계약으로 바꾸기」) 방금 다시 읽은 상세로 정한다.
  * 서버가 아직 기다리는 중(WAITING_PEER)이면 끊기(API-CTR-10)를 보내고, 상대가 그새 찍었으면(PEER_JOINED 등) 확인 없이 끊지 않고
  * 서버 구역으로 넘긴다(끊기는 s3 「연결 끊기」 a4 로만). 상세를 못 읽었으면 그대로 둔다

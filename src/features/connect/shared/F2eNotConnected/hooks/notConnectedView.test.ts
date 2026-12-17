@@ -3,11 +3,13 @@ import { test } from 'node:test';
 
 import { goesToNotConnected, notConnectedParams, notConnectedVariant, notConnectedView, parseNotConnected } from './notConnectedView.ts';
 
-test('주소 값 읽기: 모르는 이유는 null, 끝낸 사람을 모르면 나', () => {
-  assert.deepEqual(parseNotConnected('CONNECT_REJECTED', 'PEER'), { reason: 'CONNECT_REJECTED', by: 'PEER' });
-  assert.deepEqual(parseNotConnected('CONNECT_CANCELLED', undefined), { reason: 'CONNECT_CANCELLED', by: 'ME' });
-  assert.deepEqual(parseNotConnected('INVITE_WITHDRAWN', 'PEER'), { reason: null, by: 'PEER' });
-  assert.deepEqual(parseNotConnected(undefined, 'x'), { reason: null, by: 'ME' });
+test('주소 값 읽기: 모르는 이유는 null, 끝낸 사람을 모르면 나, scanned 는 1 일 때만', () => {
+  assert.deepEqual(parseNotConnected('CONNECT_REJECTED', 'PEER'), { reason: 'CONNECT_REJECTED', by: 'PEER', scanned: false });
+  assert.deepEqual(parseNotConnected('CONNECT_CANCELLED', undefined), { reason: 'CONNECT_CANCELLED', by: 'ME', scanned: false });
+  assert.deepEqual(parseNotConnected('INVITE_WITHDRAWN', 'PEER'), { reason: null, by: 'PEER', scanned: false });
+  assert.deepEqual(parseNotConnected(undefined, 'x'), { reason: null, by: 'ME', scanned: false });
+  assert.deepEqual(parseNotConnected('CONNECT_EXPIRED', undefined, '1'), { reason: 'CONNECT_EXPIRED', by: 'ME', scanned: true });
+  assert.equal(parseNotConnected('CONNECT_EXPIRED', undefined, 'true').scanned, false);
 });
 
 test('이유와 끝낸 사람 → 구역(피그마 F2e A2 갈래)', () => {
@@ -17,6 +19,9 @@ test('이유와 끝낸 사람 → 구역(피그마 F2e A2 갈래)', () => {
   assert.equal(notConnectedVariant('CONNECT_CANCELLED', 'PEER'), 's2Cancel');
   assert.equal(notConnectedVariant('INVITE_DECLINED', 'PEER'), 's2InviteDeclined');
   assert.equal(notConnectedVariant('CONNECT_EXPIRED', 'ME'), 's3');
+  assert.equal(notConnectedVariant('CONNECT_EXPIRED', 'ME', true), 's3Scanned');
+  // scanned 는 3분 지남에만 쓴다
+  assert.equal(notConnectedVariant('CONNECT_REJECTED', 'ME', true), 's1');
   assert.equal(notConnectedVariant('INVITE_EXPIRED', 'ME'), 's3Invite');
   assert.equal(notConnectedVariant(null, 'ME'), 's1Cancel');
 });
@@ -66,6 +71,29 @@ test('s3 시간 지남과 초대 변형', () => {
   assert.equal(inviteExpired.note, '초대는 3분 안에 열어야 해요');
 });
 
+test('s3 라벨 줄: 찍기 전 만료는 「QR은 3분 안에 찍어야 해요」, 찍은 뒤 만료는 「연결을 마치기 전에 3분이 지났어요」, 나머지는 같다', () => {
+  const before = notConnectedView('CONNECT_EXPIRED', 'ME', '이하린', false);
+  const after = notConnectedView('CONNECT_EXPIRED', 'ME', '이하린', true);
+  assert.deepEqual(before.lead, { kind: 'note', text: 'QR은 3분 안에 찍어야 해요' });
+  assert.deepEqual(after.lead, { kind: 'note', text: '연결을 마치기 전에 3분이 지났어요' });
+  // 이름이 없어도(캐시 없는 새로고침) 같은 글
+  assert.deepEqual(notConnectedView('CONNECT_EXPIRED', 'ME', null, true).lead, after.lead);
+  assert.deepEqual({ ...after, lead: null, variant: null }, { ...before, lead: null, variant: null });
+});
+
+test('찍기 전 / 찍은 뒤 만료: F2a, F2d 주소 값 → 새로고침해도 F2e 가 같은 라벨 줄', () => {
+  const lead = (params: Record<string, string>) => {
+    const parsed = parseNotConnected(params.reason, params.by, params.scanned);
+    return notConnectedView(parsed.reason, parsed.by, null, parsed.scanned).lead.text;
+  };
+  // F2a 찍기 전(열었을 때 이미 지남, 찍힌 적 없음)
+  assert.equal(lead(notConnectedParams(5001, 'CONNECT_EXPIRED', null, false)), 'QR은 3분 안에 찍어야 해요');
+  // F2a 찍힌 뒤(s3, s4 를 보던 중, 또는 다시 열었는데 joinedAt 이 있음)
+  assert.equal(lead(notConnectedParams(5001, 'CONNECT_EXPIRED', null, true)), '연결을 마치기 전에 3분이 지났어요');
+  // F2d 는 늘 찍은 뒤
+  assert.equal(lead(notConnectedParams(5002, 'CONNECT_EXPIRED', null, true)), '연결을 마치기 전에 3분이 지났어요');
+});
+
 test('캐시에 이름이 없으면(새로고침, 다른 기기) 이름 없는 라벨 줄', () => {
   assert.deepEqual(notConnectedView('CONNECT_REJECTED', 'PEER', null).lead, { kind: 'note', text: '상대가 아니라고 했어요' });
   assert.deepEqual(notConnectedView('CONNECT_REJECTED', 'ME', '  ').lead, { kind: 'note', text: '상대가 아니었어요' });
@@ -95,4 +123,7 @@ test('F2e 로 보낼지: 시간 지남은 만료 알림창을 띄울 때(F2a 찍
 test('F2e 로 보낼 주소 값에는 이름이 없다', () => {
   assert.deepEqual(notConnectedParams(5001, 'CONNECT_REJECTED', 'ME'), { contractId: '5001', reason: 'CONNECT_REJECTED', by: 'ME' });
   assert.deepEqual(notConnectedParams(5001, 'CONNECT_EXPIRED', null), { contractId: '5001', reason: 'CONNECT_EXPIRED' });
+  assert.deepEqual(notConnectedParams(5001, 'CONNECT_EXPIRED', null, true), { contractId: '5001', reason: 'CONNECT_EXPIRED', scanned: '1' });
+  // 3분 지남이 아니면 scanned 를 싣지 않는다
+  assert.deepEqual(notConnectedParams(5001, 'CONNECT_REJECTED', 'ME', true), { contractId: '5001', reason: 'CONNECT_REJECTED', by: 'ME' });
 });
