@@ -30,11 +30,12 @@ export function sendFirstBody(terms: OfferTerms): string {
 }
 
 /**
- * F3a a2b, F3b a4 「30만 원, 4월 15일까지 3번, 매달 10만 원. …」. 피그마의 끝 문장 「협상 3/5를 써요」는 사용자 12.17 결정 1(남은 수로 보이기)로
- * 「보내면 역제안이 N번 남아요」로 바꾼다. 남은 수를 모르면(null) 그 문장을 뺀다
+ * F3a a2b, F3b a4 「30만 원, 4월 15일까지 3번, 매달 10만 원. …」. 피그마의 끝 문장 「협상 3/5를 써요」는 사용자 12.17 결정 1(서버 counterRemaining 그대로)로
+ * 「지금 역제안이 N번 남았어요」(12.16 F3f 「역제안 4번 남았어요」 글)로 바꾼다. 보낸 뒤 몇 번이 남을지는 앱이 세지 않는다(첫 제안, 거둔 제안을 셀지는 서버가 정함).
+ * 남은 수를 모르면(null) 그 문장을 뺀다
  */
 export function sendCounterBody(terms: OfferTerms, counterRemaining: number | null | undefined): string {
-  const left = typeof counterRemaining === 'number' ? ` 보내면 역제안이 ${Math.max(0, counterRemaining - 1)}번 남아요.` : '';
+  const left = typeof counterRemaining === 'number' ? ` 지금 역제안이 ${counterRemaining}번 남았어요.` : '';
   return `${termsLine(terms)}${monthlyPart(terms)}.${left}`;
 }
 

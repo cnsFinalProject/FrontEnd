@@ -12,6 +12,7 @@ import {
   peerWithdrewWhileAnswering,
   shownSectionOf,
   WAIT_OFFER_REFETCH_MS,
+  writeBlockedByCounter,
 } from './negotiateStage.ts';
 import { previousOffer, termsChanges } from './termsDiff.ts';
 import { negotiateFailure } from './negotiateErrors.ts';
@@ -130,4 +131,17 @@ test('요청 실패 나누기: 409 네 가지는 내용 바뀜, 503 은 합의 �
   assert.equal(negotiateFailure({ code: 'TERMS_INVALID', status: 422 }), 'terms');
   assert.equal(negotiateFailure({ code: 'NETWORK_ERROR', status: 0 }), 'other');
   assert.equal(negotiateFailure(null), 'other');
+});
+
+test('쓰기 구역에서 남은 역제안 0 이면 보내기를 막는다(답할 상대 제안이 없어 a1 을 띄울 수 없음)', () => {
+  // 내가 보낸 역제안(3차)을 거둔 뒤 다시 내 차례
+  const afterWithdraw = stageOf({ myAction: 'PROPOSE', latestOffer: offer(3, 'BORROWER', 'WITHDRAWN') });
+  assert.equal(writeBlockedByCounter(afterWithdraw, 0), true);
+  assert.equal(writeBlockedByCounter(afterWithdraw, 1), false);
+  assert.equal(writeBlockedByCounter(afterWithdraw, null), false);
+  // 첫 제안 쓰기는 역제안이 아니라 막지 않는다
+  assert.equal(writeBlockedByCounter(stageOf({}), 0), false);
+  // 받은 제안 구역은 a1 로 가므로 여기서 막지 않는다
+  const received = stageOf({ myAction: 'RESPOND_OFFER', latestOffer: offer(2, 'LENDER') });
+  assert.equal(writeBlockedByCounter(received, 0), false);
 });

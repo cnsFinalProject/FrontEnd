@@ -21,9 +21,11 @@ type Props = {
   /** 「고치지 않고 돌아가기」. 거둔 뒤 다시 쓰기면 없음 */
   onBack?: () => void;
   onUsedUp: () => void;
+  /** 거둔 뒤 다시 쓰는데 남은 역제안이 0(보내기를 막고 안내) */
+  usedUpBlocked?: boolean;
 };
 
-export function S2Counter({ peerName, peerCall, flow, initial, compareTo, counterRemaining, onBack, onUsedUp }: Props) {
+export function S2Counter({ peerName, peerCall, flow, initial, compareTo, counterRemaining, onBack, onUsedUp, usedUpBlocked }: Props) {
   return (
     <WriteOffer
       role="LENDER"
@@ -41,6 +43,7 @@ export function S2Counter({ peerName, peerCall, flow, initial, compareTo, counte
       messagePlaceholder="예: 3월 말까지 받으면 좋겠어요"
       onBack={onBack}
       onUsedUp={onUsedUp}
+      usedUpBlocked={usedUpBlocked}
       SumDialog={A7SumMismatch}
       ConfirmDialog={A4CounterConfirm}
     />

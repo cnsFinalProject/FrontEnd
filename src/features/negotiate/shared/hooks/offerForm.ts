@@ -89,15 +89,20 @@ export function formTerms(state: OfferFormState): OfferTerms | null {
   return { amount: state.amount, dueDate: state.dueDate, installments: state.installments };
 }
 
-/** 보내기 전에 막을 것. MISSING_AMOUNT, MISSING_DUE 는 칸이 비었을 때. SUM 은 화면이 알림창(F3a a1, F3b a7)으로 */
-export type FormProblem = 'MISSING_AMOUNT' | 'MISSING_DUE' | OfferTermsProblem;
+/**
+ * 보내기 전에 막을 것. MISSING_AMOUNT, MISSING_DUE 는 칸이 비었을 때. SUM 은 화면이 알림창(F3a a1, F3b a7)으로.
+ * INSTALLMENT_ZERO 는 회차 금액을 0 원으로 고친 것(서버 규칙으로는 INSTALLMENT_AMOUNT 와 같지만 안내 글이 달라 나눈다)
+ */
+export type FormProblem = 'MISSING_AMOUNT' | 'MISSING_DUE' | 'INSTALLMENT_ZERO' | OfferTermsProblem;
 
 export function formProblem(state: OfferFormState, today: string): FormProblem | null {
   if (state.amount === null || state.amount <= 0) return 'MISSING_AMOUNT';
   if (!state.dueDate) return 'MISSING_DUE';
   const terms = formTerms(state);
   if (!terms) return 'COUNT';
-  return offerTermsProblem(terms, today);
+  const problem = offerTermsProblem(terms, today);
+  if (problem === 'INSTALLMENT_AMOUNT' && terms.installments.some((item) => item.amount < 1)) return 'INSTALLMENT_ZERO';
+  return problem;
 }
 
 /** 합계가 빌릴 돈과 같은지(SumRow, a1/a7) */

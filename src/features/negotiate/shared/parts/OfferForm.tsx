@@ -47,10 +47,12 @@ type Props = {
   today: string;
   /** 고치기 전 조건(상대 제안). 주면 바뀐 칸을 표시한다 */
   base?: OfferTerms | null;
+  /** 회차 수 아래 「처음엔 똑같이 나눠요, 최대 N회까지」. 첫 제안(F3a s1)만 보이고, 역제안 쓰기(F3a s4 1646:113, F3b s2 1650:777)는 피그마에 없어 뺀다 */
+  splitHint?: boolean;
   disabled?: boolean;
 };
 
-export function OfferForm({ role, form, onChange, today, base, disabled }: Props) {
+export function OfferForm({ role, form, onChange, today, base, splitHint = true, disabled }: Props) {
   const words = FORM_WORDS[role];
   const [amountOpen, setAmountOpen] = useState(false);
   const [amountDraft, setAmountDraft] = useState('');
@@ -90,7 +92,7 @@ export function OfferForm({ role, form, onChange, today, base, disabled }: Props
       <Card>
         <CountStepper
           label={words.count}
-          hint={countChanged && base ? `${base.installments.length}회에서 바꿈` : `처음엔 똑같이 나눠요, 최대 ${max}회까지`}
+          hint={countChanged && base ? `${base.installments.length}회에서 바꿈` : splitHint ? `처음엔 똑같이 나눠요, 최대 ${max}회까지` : undefined}
           value={form.count}
           min={1}
           max={max}

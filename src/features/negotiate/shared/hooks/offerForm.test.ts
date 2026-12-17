@@ -62,3 +62,14 @@ test('빌릴 돈이 한도를 넘으면 AMOUNT', () => {
   const form = setDueDate(setAmount(formFromTerms(null), 10_000_001, TODAY), '2027-04-30', TODAY);
   assert.equal(formProblem(form, TODAY), 'AMOUNT');
 });
+
+test('회차 금액을 0원으로 고치면 INSTALLMENT_ZERO(「1,000만 원까지」 글이 아니라 「1원 이상」 글로)', () => {
+  const terms = { amount: 300_000, dueDate: '2027-04-15', installments: scheduleFromDue(300_000, '2027-04-15', 3) };
+  let form = formFromTerms(terms);
+  form = setInstallmentAmount(form, 1, 0);
+  form = setInstallmentAmount(form, 3, 200_000);
+  assert.equal(formProblem(form, TODAY), 'INSTALLMENT_ZERO');
+  // 한도를 넘는 회차는 그대로 INSTALLMENT_AMOUNT
+  const big = setInstallmentAmount(formFromTerms(terms), 1, 10_000_001);
+  assert.equal(formProblem(big, TODAY), 'INSTALLMENT_AMOUNT');
+});

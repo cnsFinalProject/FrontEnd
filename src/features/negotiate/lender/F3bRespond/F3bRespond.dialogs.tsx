@@ -1,6 +1,6 @@
 // F3b 알림창 a1~a10, 피그마 1208 프론트 F3b 1258:3497 (a1 1258:29308 … a8 1258:30096, a9 1650:440, a10 1650:596), 빌려주는 사람, 주인 진성민
 // 머리 글은 피그마대로: a1 「협상 횟수」, a2~a5 「확인」, a6 「되돌리기」, a7 없음, a8 「협상 종료」, a9 「내용 바뀜」, a10 「합의 안 됨」. 캐릭터 없음.
-// 피그마와 다르게 한 곳: a4 끝 문장 「협상 2/5를 써요」 → 「보내면 역제안이 N번 남아요」(12.17 결정 1).
+// 피그마와 다르게 한 곳: a4 끝 문장 「협상 2/5를 써요」 → 「지금 역제안이 N번 남았어요」(12.17 결정 1, 서버 값 그대로).
 // 역제안을 보냈는데 5번 넘김은 F3b 에 그림이 없어 F3f N2 글(「역제안을 더 보낼 수 없어요」)을 쓴다.
 
 import { moneyText } from '@/domain/money';
@@ -40,15 +40,25 @@ export function A2Agree({ visible, onClose, onAgree, busy }: DialogProps & { onA
   );
 }
 
-/** a3 거절하면 협상이 끝나요. 「조건을 고쳐 보낼래요」 = 역제안 쓰기, 「거절하고 끝내기」 → API-CTR-19 REJECT */
-export function A3Reject({ visible, onClose, onRewrite, onReject, busy }: DialogProps & { onRewrite: () => void; onReject: () => void; busy: boolean }) {
+/**
+ * a3 거절하면 협상이 끝나요. 「조건을 고쳐 보낼래요」 = 역제안 쓰기, 「거절하고 끝내기」 → API-CTR-19 REJECT(처리 중 표시는 이 버튼에).
+ * 남은 역제안이 0 이면(canRewrite false) 「조건을 고쳐 보낼래요」를 빼고 「거절하고 끝내기」를 주 버튼으로(a1 ↔ a3 을 돌지 않게)
+ */
+export function A3Reject({
+  visible,
+  onClose,
+  onRewrite,
+  onReject,
+  canRewrite,
+  busy,
+}: DialogProps & { onRewrite: () => void; onReject: () => void; canRewrite: boolean; busy: boolean }) {
   return (
     <Sheet
       visible={visible}
       title="거절하면 협상이 끝나요"
       body="차용증은 만들어지지 않아요."
-      primary={{ label: '조건을 고쳐 보낼래요', onPress: onRewrite, busy }}
-      secondary={{ label: '거절하고 끝내기', onPress: onReject }}
+      primary={canRewrite ? { label: '조건을 고쳐 보낼래요', onPress: onRewrite } : { label: '거절하고 끝내기', onPress: onReject, busy }}
+      secondary={canRewrite ? { label: '거절하고 끝내기', onPress: onReject, busy } : { label: '다시 볼게요', onPress: onClose }}
       onClose={onClose}
     />
   );

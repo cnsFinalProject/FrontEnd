@@ -19,9 +19,11 @@ type Props = {
   counter: boolean;
   counterRemaining: number | null | undefined;
   onUsedUp: () => void;
+  /** 거둔 뒤 다시 쓰는데 남은 역제안이 0(보내기를 막고 안내) */
+  usedUpBlocked: boolean;
 };
 
-export function S1Write({ peerName, peerCall, flow, initial, counter, counterRemaining, onUsedUp }: Props) {
+export function S1Write({ peerName, peerCall, flow, initial, counter, counterRemaining, onUsedUp, usedUpBlocked }: Props) {
   return (
     <WriteOffer
       role="BORROWER"
@@ -41,6 +43,7 @@ export function S1Write({ peerName, peerCall, flow, initial, counter, counterRem
       note="빌린 돈은 내 주계좌로 받아요"
       messagePlaceholder="예: 월급날 맞춰 갚을게요"
       onUsedUp={onUsedUp}
+      usedUpBlocked={usedUpBlocked}
       SumDialog={A1SumMismatch}
       ConfirmDialog={counter ? A2bCounterConfirm : A2SendConfirm}
     />

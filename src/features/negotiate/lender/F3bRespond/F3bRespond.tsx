@@ -16,7 +16,7 @@ import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
-import { counterUsedUp } from '../../shared/hooks/negotiateStage';
+import { counterUsedUp, writeBlockedByCounter } from '../../shared/hooks/negotiateStage';
 import { useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
 import { WaitingPlate } from '../../shared/parts/NegotiatePlates';
 import {
@@ -118,7 +118,7 @@ export function F3bRespond({ contractId, detail, refetch, onEnded }: Props) {
         counterRemaining={flow.sent.counterRemaining}
         onHome={flow.goHome}
         onWithdraw={() => setDialog('withdraw')}
-        busy={flow.busy}
+        busy={flow.busy || flow.arrival !== null}
       />
     );
   } else if (flow.shown === 'write') {
@@ -134,6 +134,7 @@ export function F3bRespond({ contractId, detail, refetch, onEnded }: Props) {
         compareTo={null}
         counterRemaining={remaining}
         onUsedUp={() => setDialog('usedUp')}
+        usedUpBlocked={writeBlockedByCounter(stage, remaining)}
       />
     );
   } else if (flow.shown === 'waiting') {
@@ -161,6 +162,7 @@ export function F3bRespond({ contractId, detail, refetch, onEnded }: Props) {
       <A2Agree visible={dialog === 'agree' && flow.shown === 'received'} busy={flow.agreeing} onAgree={() => flow.agreeOffer(close)} onClose={close} />
       <A3Reject
         visible={dialog === 'reject' && flow.shown === 'received'}
+        canRewrite={!usedUp}
         busy={flow.ending}
         onRewrite={() => {
           close();

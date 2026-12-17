@@ -15,7 +15,7 @@ import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
-import { counterUsedUp } from '../../shared/hooks/negotiateStage';
+import { counterUsedUp, writeBlockedByCounter } from '../../shared/hooks/negotiateStage';
 import { useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
 import { WaitingPlate } from '../../shared/parts/NegotiatePlates';
 import {
@@ -84,6 +84,7 @@ export function F3aPropose({ contractId, detail, refetch, onEnded }: Props) {
         counter={counter}
         counterRemaining={remaining}
         onUsedUp={() => setDialog('usedUp')}
+        usedUpBlocked={writeBlockedByCounter(stage, remaining)}
       />
     );
   } else if ((flow.shown === 'sent' || flow.shown === 'agreed') && flow.sent) {
@@ -96,7 +97,7 @@ export function F3aPropose({ contractId, detail, refetch, onEnded }: Props) {
         counterRemaining={flow.sent.counterRemaining}
         onHome={flow.goHome}
         onWithdraw={() => setDialog('withdraw')}
-        busy={flow.busy}
+        busy={flow.busy || flow.arrival !== null}
       />
     );
   } else if (flow.shown === 'received' && latest) {
@@ -159,6 +160,7 @@ export function F3aPropose({ contractId, detail, refetch, onEnded }: Props) {
       ) : null}
       <A5Reject
         visible={dialog === 'reject' && flow.shown === 'received'}
+        canRewrite={!usedUp}
         busy={flow.ending}
         onRewrite={() => {
           close();

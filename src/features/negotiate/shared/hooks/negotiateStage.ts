@@ -119,3 +119,11 @@ export function peerWithdrewWhileAnswering(previous: ShownSection | null, stage:
 export function counterUsedUp(counterRemaining: number | null | undefined): boolean {
   return counterRemaining === 0;
 }
+
+/**
+ * 쓰기 구역(내가 거둔 뒤 다시 내 차례)에서 역제안을 더 보낼 수 없는지. 이 구역에는 답할 상대 제안이 없어 a1(합의하거나 거절만)을 띄울 수 없으므로
+ * 화면은 보내기를 막고 그 자리에 안내와 「홈으로」를 둔다. 받은 제안 구역(역제안 쓰는 중 포함)은 a1 로 간다
+ */
+export function writeBlockedByCounter(stage: NegotiateStage, counterRemaining: number | null | undefined): boolean {
+  return stage.kind === 'section' && stage.section === 'write' && stage.counter && counterUsedUp(counterRemaining);
+}

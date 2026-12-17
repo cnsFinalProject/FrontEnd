@@ -8,7 +8,7 @@ const terms = (due: string) => ({ amount: 300_000, dueDate: due, installments: s
 
 test('알림창 글은 피그마 글에 금액 띄어쓰기(30만 원)', () => {
   assert.equal(sendFirstBody(terms('2027-04-30')), '30만 원, 4월 30일까지 3번. 보내면 고칠 수 없어요.');
-  assert.equal(sendCounterBody(terms('2027-04-15'), 3), '30만 원, 4월 15일까지 3번, 매달 10만 원. 보내면 역제안이 2번 남아요.');
+  assert.equal(sendCounterBody(terms('2027-04-15'), 3), '30만 원, 4월 15일까지 3번, 매달 10만 원. 지금 역제안이 3번 남았어요.');
   assert.equal(sendCounterBody(terms('2027-04-15'), null), '30만 원, 4월 15일까지 3번, 매달 10만 원.');
   assert.equal(
     agreeBorrowerBody(terms('2027-03-31')),
@@ -19,7 +19,7 @@ test('알림창 글은 피그마 글에 금액 띄어쓰기(30만 원)', () => {
 
 test('금액이 다르면 「매달」을 빼고, 남은 시간은 시:분', () => {
   const uneven = { ...terms('2027-04-30'), installments: [{ seq: 1, dueDate: '2027-03-31', amount: 200_000 }, { seq: 2, dueDate: '2027-04-30', amount: 100_000 }] };
-  assert.equal(sendCounterBody(uneven, 1), '30만 원, 4월 30일까지 2번. 보내면 역제안이 0번 남아요.');
+  assert.equal(sendCounterBody(uneven, 1), '30만 원, 4월 30일까지 2번. 지금 역제안이 1번 남았어요.');
   assert.equal(hourMinuteLeft(23 * 3_600_000 + 58 * 60_000 + 30_000), '23:58');
   assert.equal(hourMinuteLeft(-1), '0:00');
 });
