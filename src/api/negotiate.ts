@@ -1,4 +1,4 @@
-// 조건 협상(F3a~F3f) API · 주인: 진성민
+// 조건 협상(F3a~F3f) API, 주인 진성민
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 초안 v0.6.30 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
 //   API-CTR-15  POST /contracts/{contractId}/offers                    조건 제안, 역제안(F3a s1 a2, s4 a2b, F3b s2 a4)

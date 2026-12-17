@@ -230,6 +230,9 @@ export default function ContractDetailRoute() {
 - F3c와 F3d의 r2, r3 상태 화면(12.10)은 같은 파일 안 상태로 처리한다.
 - 조건 카드(금액, 회차, 날짜)는 F3a, F3b, F3e가 같이 쓴다 → `negotiate/shared/parts/TermsCard.tsx`.
 - F3a, F3b 본화면은 디자인이 끝났고 알림창은 아직 손보는 중이다. 알림창 번호는 피그마가 바뀌면 따라간다.
+- F3a, F3b(4.3.5, 4.3.6)로 만든 것: 주소 파일은 `shared/NegotiateRoute.tsx`(상세로 F3a, F3b, 끝남, 다른 주소를 고름) 하나를 부른다. `borrower/F3aPropose/`(`F3aPropose.tsx` 구역 고르기와 띠, `S1Write`(s1, 거둔 뒤 다시 쓰기), `S2Sent`(s2, s5 글만 다름), `S3Received`, `S4Counter`, `.dialogs.tsx` a1~a9 + 역제안 다 씀, 5번 넘김), `lender/F3bRespond/`(`S1Received`(s1, s4), `S2Counter`(s2, 거둔 뒤 다시 쓰기), `S3CounterSent`, `.dialogs.tsx` a1~a10 + 5번 넘김). 구역 파일의 모양은 화면 `.styles.ts` 하나를 같이 쓴다.
+- 같이 쓰는 것 `shared/`: `hooks/useNegotiateFlow.ts`(띠, 서명으로, 끝남, 요청과 실패 알림창), `hooks/negotiateStage.ts`(상세 → write, sent, received, waiting 구역, 다시 읽기 간격, 띠 규칙. 연결 공통 `connect/shared/arrival.ts` 를 씀), `hooks/offerForm.ts`(조건 쓰기 칸 상태), `hooks/termsDiff.ts`(직전 제안과 바뀐 칸), `hooks/negotiateText.ts`(알림창 글), `hooks/negotiateErrors.ts`(실패 나누기). 순수 함수는 모두 node 테스트가 있다. `parts/OfferTiles.tsx`(남은 시간, 협상 횟수, 보낸 말, 값 줄, 바뀐 칸, 회차 목록, 보낸 제안 요약. 4-4 표의 `TermsCard` 자리), `parts/NegotiatePlates.tsx`(받은 제안, 보낸 제안, 기다림 판), `parts/OfferForm.tsx`(빌릴 돈, 기한 달력, 회차 수, 회차 고치기), `parts/WriteOffer.tsx`(쓰기 구역 전체), `parts/MessageField.tsx`(보낼 말).
+- 역제안 쓰는 중(F3a s4, F3b s2)은 주소가 아니라 화면 안 상태다. 협상 횟수는 서버 `counterRemaining` 을 그대로 「N번 남음」으로 보인다(피그마 「1 / 5」, 「역제안 보내기 3/5」 대신, 사용자 12.17 결정 1).
 
 ### 4-5. 서명 `sign/` (주인 진성민)
 
@@ -436,7 +439,8 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `repay.ts` | 탁유진 | 홈 금액 요약 getSummary, useHomeData(API-TR-01)만 있음(12.16). 갚기는 아직 없음 |
 | `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `notice.ts` | 탁유진 | auth.ts 는 로그인과 로그아웃(API-USR-13, 12.17), notice.ts 는 알림 설정(API-NTF-05, 06, 12.17)만 있음. account.ts 는 아직 없음 |
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 아직 없음 |
-| 협상, 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
+| `negotiate.ts` | 진성민 | 있음(4.3.5). 협상 API-CTR-15~19 와 훅 |
+| 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
 
 - 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일은 `document.ts` 하나, 주인은 진성민(12.15 조정).
 - 기능 폴더 안에서 `fetch`, `request`를 부르지 않는다. 늘 `src/api`의 훅을 쓴다.
