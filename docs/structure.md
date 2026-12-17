@@ -352,6 +352,7 @@ export default function ContractDetailRoute() {
 
 - **F10b 계좌 등록 단계는 만들지 않는다 (12.16 결정):** 금융결제원 계좌 등록(API-TR-11, 12)을 만들지 않고, 바꿀 수 있는 본인 계좌는 서버가 준다(API-USR-06 `purpose=CHANGE`). 화면은 피그마 12.10 판대로 「주계좌 바꾸기」 → s2 새 계좌 → a1 「주계좌를 바꿀까요?」 → API-USR-07. 후보가 없으면 s2 에 「바꿀 수 있는 다른 본인 계좌가 없어요」 한 줄(12.17 결정). PIN 은 묻지 않는다.
 - **12.17 만듦(2번 묶음, 탁유진):** F10a, F10b, F10c 와 화면 안 조각 `me/parts/`(`MePlate`, `MenuRow`, `ProfileCard`, `AccountCard`, `MeIcons`, 자리 표시 화면의 `BackToMe`), 글 고르기 `src/domain/me.ts`, 카카오 인증 받기 `src/lib/kakao.ts`(모의만, 실제 SDK 는 아직). 「상환 알림」은 F10a 줄 안 스위치(API-NTF-05, 06), F10h 는 자리만. 로그아웃은 확인 창 「로그아웃할까요?」 뒤 API-USR-13. 세부 화면(F10b, F10c 등)에서는 하단 탭을 숨긴다(`ui/tabBarVisibility.ts`).
+- **12.17 만듦(4번 묶음, 탁유진):** F10d, F10f. 두 화면이 같은 「지금 비밀번호 확인」(API-USR-24)을 `me/hooks/usePasswordCheck.ts` 로 같이 쓰고, 비밀번호 칸은 `me/parts/PasswordInput`, 초록 체크 한 줄은 `me/parts/OkLine`. 규칙 셈과 탈퇴 단계는 `src/domain/accountManage.ts`. F10f 는 큰 화면이라 폴더(`F10fWithdraw.tsx` 가 단계를 고르고 `S1Guide`~`S4Done`, 알림창 `F10fWithdraw.dialogs.tsx`, 조각 `parts/BlockingRow`, `parts/ConsentCheck`). 규칙 알약은 F1h 부품(`auth/F1hFindAccount/parts/PasswordRules`)을 가져다 쓰고 F10d 모양은 `look="solid"` 로 고른다(같은 주인, 같은 규칙이라 복사하지 않음). 피그마에 맞추려고 공통 부품에 작은 선택값을 더했다: `BubbleHeader` `otterSide`, `Field` `right`, `Marks` `EyeMark`(주인 진성민, PR 에 적음).
 - F10e 휴대폰 번호 바꾸기는 9절(지금 만들지 않음)에 적었다.
 
 ---

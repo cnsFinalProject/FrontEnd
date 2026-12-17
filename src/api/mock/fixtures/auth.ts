@@ -1,5 +1,6 @@
 // 로그인과 계정 찾기(auth) 목업 데이터, 주인 탁유진
-// 모양: API 명세 초안 v0.6.15 API-USR-11 POST /auth/login 응답(LoginResponse), API-USR-16~18 계정 찾기(12.17 더함).
+// 모양: API 명세 초안 v0.6.15 API-USR-11 POST /auth/login 응답(LoginResponse), API-USR-16~18 계정 찾기(12.17 더함),
+// API-USR-24 지금 비밀번호 확인, API-USR-21 비밀번호 바꾸기, API-USR-22 탈퇴(F10d, F10f, 12.17 더함).
 // 목업 계정은 내 정보 목업(user.ts)의 박도윤 하나다. 아이디는 doyunMe.loginId 를 그대로 쓴다.
 // 비밀번호는 목업 전용 시험 값이다(실제 계정과 상관없음). 가입 규칙(8자 이상, 영문 소문자, 숫자, 특수문자)을 지킨다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
@@ -14,7 +15,12 @@ import type {
   IdentityVerificationResponse,
   LoginRequest,
   LoginResponse,
+  PasswordChangeRequest,
+  PasswordCheckPurpose,
+  PasswordCheckRequest,
+  PasswordCheckResponse,
   PasswordResetRequest,
+  WithdrawalRequest,
 } from '../../../types/index.ts';
 import { isPasswordValid } from '../../../domain/passwordRules.ts';
 import { doyunMe } from './user.ts';
@@ -28,19 +34,29 @@ export const LOGIN_FAILED_MESSAGE = '아이디나 비밀번호가 맞지 않아�
 /** 목업 글. 실제 글은 서버가 준다(명세에 글이 없음, src/api/MISSING.md) */
 export const LOGIN_RATE_LIMITED_MESSAGE = '로그인을 너무 많이 시도했어요. 잠시 뒤 다시 해 주세요.';
 
+/** 탈퇴한 계정 로그인, 지금 비밀번호 틀림. 목업 글이고 실제 글은 서버가 준다 */
+export const WITHDRAWN_MESSAGE = '탈퇴한 계정이에요.';
+export const CURRENT_PASSWORD_MISMATCH_MESSAGE = '지금 비밀번호가 맞지 않아요.';
+
+/** 확인 토큰 용도: 본인인증(API-USR-16)과 지금 비밀번호 확인(API-USR-24) */
+type TokenPurpose = IdentityPurpose | PasswordCheckPurpose;
+
 /**
- * 목업 안에서 바뀐 값. 비밀번호를 바꾸면(API-USR-18) 그 뒤 로그인은 새 비밀번호로 된다.
- * 확인 토큰은 5분, 한 번만, 용도에 묶인다(API-USR-16 설명).
+ * 목업 안에서 바뀐 값. 비밀번호를 바꾸면(API-USR-18, 21) 그 뒤 로그인은 새 비밀번호로 된다.
+ * 탈퇴하면(API-USR-22) 그 뒤 로그인은 ACCOUNT_WITHDRAWN 이다(새로 고치면 처음으로 돌아온다).
+ * 확인 토큰은 5분, 한 번만, 용도에 묶인다(API-USR-16, 24 설명).
  */
 const authMock = {
   password: MOCK_LOGIN.password,
+  withdrawn: false,
   seq: 0,
-  tokens: new Map<string, { purpose: IdentityPurpose; expiresAt: number }>(),
+  tokens: new Map<string, { purpose: TokenPurpose; expiresAt: number }>(),
 };
 
-/** 바꾼 비밀번호와 받은 확인 토큰을 처음으로 되돌린다(테스트, 개발 패널) */
+/** 바꾼 비밀번호, 탈퇴, 받은 확인 토큰을 처음으로 되돌린다(테스트, 개발 패널) */
 export function resetAuthMock(): void {
   authMock.password = MOCK_LOGIN.password;
+  authMock.withdrawn = false;
   authMock.seq = 0;
   authMock.tokens.clear();
 }
@@ -52,7 +68,7 @@ export const VERIFICATION_TOKEN_TTL_MS = 5 * 60_000;
 const MOCK_JOINED_AT = '2026-10-02T14:20:00+09:00';
 const MOCK_IDENTITY = { birthDateMasked: '1999.04.**', phoneMasked: '010-****-2280' };
 
-function issueToken(purpose: IdentityPurpose, now: number): string {
+function issueToken(purpose: TokenPurpose, now: number): string {
   authMock.seq += 1;
   const token = `mock-verify-${purpose.toLowerCase()}-${authMock.seq}`;
   authMock.tokens.set(token, { purpose, expiresAt: now + VERIFICATION_TOKEN_TTL_MS });
@@ -60,7 +76,7 @@ function issueToken(purpose: IdentityPurpose, now: number): string {
 }
 
 /** 토큰이 그 용도로 아직 쓸 수 있는지. 아니면 VERIFICATION_TOKEN_INVALID(400) */
-function checkToken(token: string, purpose: IdentityPurpose, now: number): void {
+function checkToken(token: string, purpose: TokenPurpose, now: number): void {
   const found = authMock.tokens.get(token);
   if (!found || found.purpose !== purpose || found.expiresAt <= now) {
     authMock.tokens.delete(token);
@@ -143,10 +159,52 @@ export function mockLogin(flags: DevFlags, body: LoginRequest): LoginResponse {
     // mock/index.ts 의 mockFail 은 '@/' 별칭을 써서 node 테스트에서 못 읽는다. 같은 모양(apiError)으로 던진다
     throw apiError('LOGIN_FAILED', LOGIN_FAILED_MESSAGE, 401);
   }
+  if (authMock.withdrawn) throw apiError('ACCOUNT_WITHDRAWN', WITHDRAWN_MESSAGE, 401);
   if (flags.loginRateLimited) throw apiError('RATE_LIMITED', LOGIN_RATE_LIMITED_MESSAGE, 429);
   if (flags.noMainAccount) {
     // 가입 전용 토큰은 다른 기기 세션을 끊지 않는다(한 기기 정책은 ACTIVE 일반 토큰에만, API-USR-11 설명)
     return { tokens: MOCK_TOKENS, status: 'PENDING', nextStep: 'ACCOUNT', replacedOtherDevice: false };
   }
   return { tokens: MOCK_TOKENS, status: 'ACTIVE', nextStep: 'NONE', replacedOtherDevice: flags.loginReplacedDevice };
+}
+
+/**
+ * API-USR-24 지금 비밀번호 확인(F10d CHANGE_PASSWORD, F10f WITHDRAW).
+ * 맞으면 그 용도에만 쓰는 확인 토큰(5분, 한 번), 틀리면 CURRENT_PASSWORD_MISMATCH(400)
+ */
+export function mockCheckPassword(body: PasswordCheckRequest, now = Date.now()): PasswordCheckResponse {
+  if (body.password !== authMock.password) throw apiError('CURRENT_PASSWORD_MISMATCH', CURRENT_PASSWORD_MISMATCH_MESSAGE, 400);
+  return { verificationToken: issueToken(body.purpose, now) };
+}
+
+/**
+ * API-USR-21 비밀번호 바꾸기(F10d). 성공하면 목업 비밀번호가 바뀐다(서버는 모든 기기 세션을 끝낸다).
+ * 토큰, 규칙, 확인 칸 순으로 보고 토큰은 성공할 때만 쓴다(mockResetPassword 와 같은 까닭).
+ * 지금 비밀번호와 같아도 명세에는 오류가 없어 바꾼다(앱이 먼저 막는다, src/api/MISSING.md)
+ */
+export function mockChangePassword(body: PasswordChangeRequest, now = Date.now()): void {
+  checkToken(body.verificationToken, 'CHANGE_PASSWORD', now);
+  if (!isPasswordValid(body.newPassword)) {
+    throw apiError('PASSWORD_POLICY', '8자 이상, 영문 소문자, 숫자, 특수문자를 섞어 주세요.', 400);
+  }
+  if (body.newPassword !== body.newPasswordConfirm) {
+    throw apiError('PASSWORD_CONFIRM_MISMATCH', '새 비밀번호와 달라요.', 400);
+  }
+  authMock.tokens.delete(body.verificationToken);
+  authMock.password = body.newPassword;
+}
+
+/**
+ * API-USR-22 탈퇴(F10f).
+ * - 진행 중 약속이 있으면 WITHDRAWAL_BLOCKED(409). 목업 약속 목록(API-CTR-01 ACTIVE)이 비어 있지 않으면, 곧 「약속 없음(빈 목록)」 스위치가 꺼져 있으면
+ * - 보관 동의가 없으면 CONSENT_REQUIRED(422)
+ * 성공하면 그 뒤 로그인은 ACCOUNT_WITHDRAWN. 토큰은 성공할 때만 쓴다
+ */
+export function mockWithdraw(flags: DevFlags, body: WithdrawalRequest, now = Date.now()): void {
+  checkToken(body.verificationToken, 'WITHDRAW', now);
+  if (!body.retentionConsent) throw apiError('CONSENT_REQUIRED', '기록 보관에 동의해 주세요.', 422);
+  // 막는 약속 목록(details.openContracts)은 화면이 쓰지 않는다. 화면은 API-CTR-01 을 다시 불러 그린다(명세 API-USR-22)
+  if (!flags.emptyList) throw apiError('WITHDRAWAL_BLOCKED', '아직 진행 중인 약속이 있어요.', 409);
+  authMock.tokens.delete(body.verificationToken);
+  authMock.withdrawn = true;
 }

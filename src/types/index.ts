@@ -270,6 +270,39 @@ export type PasswordResetRequest = {
   newPasswordConfirm: string;
 };
 
+// 계정 관리(F10d, F10f) 타입: 탁유진이 12.17 더함(API-USR-24, 21, 22). PR 제목에 [types]
+
+/** API-USR-24 지금 비밀번호 확인의 용도. 받은 토큰은 이 용도에만 쓴다(F10d CHANGE_PASSWORD, F10f WITHDRAW) */
+export type PasswordCheckPurpose = 'CHANGE_PASSWORD' | 'WITHDRAW';
+
+/** API-USR-24 POST /me/password/verifications 요청 */
+export type PasswordCheckRequest = {
+  /** 지금 로그인 비밀번호 */
+  password: string;
+  purpose: PasswordCheckPurpose;
+};
+
+/** API-USR-24 응답. 확인 토큰은 5분, 한 번만, 용도에 묶인다 */
+export type PasswordCheckResponse = {
+  verificationToken: string;
+};
+
+/** API-USR-21 PUT /me/password 요청(F10d). 204 */
+export type PasswordChangeRequest = {
+  /** API-USR-24 CHANGE_PASSWORD 토큰 */
+  verificationToken: string;
+  newPassword: string;
+  newPasswordConfirm: string;
+};
+
+/** API-USR-22 POST /me/withdrawal 요청(F10f). 204 */
+export type WithdrawalRequest = {
+  /** API-USR-24 WITHDRAW 토큰 */
+  verificationToken: string;
+  /** 서명한 차용증과 기록 보관 동의(F10f s3). true 여야 탈퇴된다 */
+  retentionConsent: boolean;
+};
+
 // ─── 협상 ───────────────────────────────────────────────
 
 export type OfferInstallment = {
