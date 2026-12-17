@@ -22,6 +22,7 @@ import { contractKeys, getContract, useContract } from '@/api/contract';
 import { useMe } from '@/api/user';
 import { callName } from '@/domain/people';
 import { formatClock, formatTimeOfDay, parseDeadline } from '@/domain/remaining';
+import { useSingleFlight } from '@/lib/useSingleFlight';
 import { Button } from '@/ui/Button';
 import { NoticeBar } from '@/ui/NoticeBar';
 import { Page } from '@/ui/Page';
@@ -32,7 +33,6 @@ import { useNow } from '@/ui/useNow';
 import { BellIcon } from '../../shared/parts/ConnectIcons';
 import { errorCode, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
-import { useSingleFlight } from '../../shared/useSingleFlight';
 import { A1QrExpired, A2PeerRejected, A3NotPeer, A4Disconnect } from './F2aShowQr.dialogs';
 import { styles } from './F2aShowQr.styles';
 import {
