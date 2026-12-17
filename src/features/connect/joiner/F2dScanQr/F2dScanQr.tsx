@@ -30,6 +30,7 @@ import { useNow } from '@/ui/useNow';
 import { advanceSection, ARRIVAL_MS, arrivalDue, emptyView, followArrival, type SectionView } from '../../shared/arrival';
 import { errorCode, onboardingStep, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
+import { connectedTimeOf } from '../../shared/connectedTime';
 import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { A1QrUnusable, A2NotPeer, A3PeerEnded, A4Disconnect } from './F2dScanQr.dialogs';
 import { styles } from './F2dScanQr.styles';
@@ -300,8 +301,8 @@ export function F2dScanQr({ contractId }: Props) {
   const phoneMasked = detail?.peer?.phoneMasked ?? scanned.data?.peer.phoneMasked;
   const account = scanned.data?.myPrimaryAccount ?? me.data?.primaryAccount;
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
-  // 「연결 18:40」: 협상이 시작된 시각(connectedAt, API v0.6.30). 그 전(s3 확인 기다림)은 찍은 시각(joinedAt)
-  const clock = formatTimeOfDay(detail?.connectedAt ?? detail?.joinedAt ?? scanned.data?.joinedAt);
+  // 「연결 18:40」: F2a 와 같은 규칙(shared/connectedTime.ts, 사용자 12.17 결정 connectedAt 하나로)
+  const clock = formatTimeOfDay(connectedTimeOf(detail, scanned.data?.joinedAt ?? null));
   const busyEnding = reject.isPending || cancel.isPending;
 
   let footer: ReactNode = undefined;

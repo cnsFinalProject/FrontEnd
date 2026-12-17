@@ -35,6 +35,7 @@ import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConne
 import { BellIcon } from '../../shared/parts/ConnectIcons';
 import { errorCode, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
+import { connectedTimeOf } from '../../shared/connectedTime';
 import { A1QrExpired, A2PeerRejected, A3NotPeer, A4Disconnect } from './F2aShowQr.dialogs';
 import { styles } from './F2aShowQr.styles';
 import { advanceSection, ARRIVAL_MS, arrivalDue } from '../../shared/arrival';
@@ -380,8 +381,8 @@ export function F2aShowQr({ contractId }: Props) {
 
   const peerName = detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  // 「연결 18:40」: 협상이 시작된 시각(connectedAt, API v0.6.30). 그 전(s3 확인 기다림)은 상대가 찍은 시각(joinedAt)
-  const joinedClock = formatTimeOfDay(detail.connectedAt ?? detail.joinedAt);
+  // 「연결 18:40」: F2d 와 같은 규칙(shared/connectedTime.ts, 사용자 12.17 결정 connectedAt 하나로)
+  const joinedClock = formatTimeOfDay(connectedTimeOf(detail));
   const account = me.data?.primaryAccount;
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
   const offerArrived = stage?.kind === 'section' && stage.offerArrived;
