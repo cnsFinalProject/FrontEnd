@@ -359,6 +359,52 @@ F2a 는 피그마 12.10 틀(판 머리줄, 대면 금색, 비대면 연파랑)�
 | 머리 말풍선 | `size.bubble` 224, `size.otterHead` 128, `typography.bubble` Jua 21(기본), `bubbleSm` Jua 18 / 23.4(옛 12.10 틀), `size.avatarXs` 22 + `typography.avatarXs` Jua 12 | | `BubbleHeader` 기본값 = 12.16 새 규격(F2a 1961:327). 사람 줄 이름 원, 뒤 글은 `action` 올리브 |
 | 글자, 크기 | `typography.methodTitle` Jua 40, `headlineLg` Jua 26, `peerValue` Jua 28, `peerPhone` Jua 24, `size.methodChip` 52, `numCircle` 28, `iconTile` 60 | | 카드 제목, s3 가운데 문장, 상대 이름과 휴대폰 |
 
+### 7-3. 0번 묶음에서 더한 토큰과 부품 (12.10 판, 12.16 탁유진)
+
+PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F1d s1(1681:46), F1i(1649:1031)와 보내는 중 조각(1649:1288), F10g(1681:438), F10a(1649:34)를 플러그인으로 잰 값이다. 위 7절 「PIN 숫자판」, 「PIN 점」 줄(키 101x46, 점 18)은 옛 판 값이고, 12.10 판 화면은 아래를 쓴다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| PIN 점 | `colors.pinDotLine`, `size.pinDot` | #A9B08F, 22 | 빈 점 흰 면 + 테두리 2(찬 점은 `action`), 점 사이 `spacing.xl` 20 |
+| 틀린 횟수 | `colors.pinDivider`, `shadow.triesCell`, `size.triesCellWidth` / `triesCellHeight` | #ECEEE3, 안쪽 0 2 2 .18, 26x8 r4 | 나눔 줄, 빈 칸(`disabled` 면), 틀린 칸 `danger`(F1i 1649:1341 조각) |
+| 숫자판 | `gradients.pinPanel`, `shadow.pinPanel`, `shadow.pinKey` / `pinKeyPressed`, `size.pinKey`, `size.pinKeyGap`, `typography.pinKey` | #FBFBF6 → #F1F2E8, 0 -6 18 .12, 흰 입체 두께 4 #C9CDB4 + 0 8 14 .10, 58, 9, Do Hyeon 30 / 38 | 판 위로 퍼지는 그림자, 키 면은 `gradients.whiteButton` r16, 세로 사이 `spacing.m` 10 |
+| 잠김 | `opacity.locked`, `shadow.lockPill`, `colors.lockIcon` | 0.35, 0 6 14 rgba(43,46,33,.25), #F1D98A | 잠긴 키 묶음, 어두운 알약(`dark`), 자물쇠 선 |
+| 스위치 | `shadow.toggleOn`, `shadow.toggleKnob`, `size.toggleWidth` / `toggleHeight` / `toggleKnob` | 안쪽 0 2 3 rgba(53,60,36,.35), 0 2 3 rgba(0,0,0,.2), 50 / 30 / 24 | 켜짐 바닥(`gradients.action`), 흰 손잡이 |
+| 계좌 칩 | `typography.chip` | Noto Bold 14 / 17 | 칩 높이 29 = 글 17 + 위아래 6 |
+
+| 부품 | 크기, 둥글기 | 면, 테두리, 그림자 | 글자 | 예 |
+| --- | --- | --- | --- | --- |
+| PIN 점 (`PinDots`) | 점 22 사이 20. 틀린 횟수는 점 아래 20 에 나눔 줄, 그 아래 16 에 막대(칸 26x8 사이 4), 그 아래 8 에 글 | 찬 점 `action`, 빈 점 `surface` + 2 `pinDotLine`. 칸 `disabled` + `triesCell`, 틀린 칸 `danger` | 「틀린 횟수 0/5, 5번 틀리면 잠겨요」 `note` `muted`, 틀린 적 있으면 `danger` | F1d 1681:86, F1i 1649:1076 |
+| 숫자판 (`PinPad`) | 폭 전체, 좌우 24, 위 20, 아래 20 + 안전 영역. 키 높이 58 r16(폭은 3칸 나눔, 390 화면에서 108), 가로 사이 9 세로 사이 10. 안내와 키 사이 12 / 14 | `pinPanel` 판 + `shadow.pinPanel`, 키 `whiteButton` + `pinKey`, 누르는 동안 `pinKeyPressed` + 아래로 2 | 숫자 `pinKey` `ink`, 「재배열」「지우기」 `toastTitle`(15 Bold) `muted`, 안내 `note` `mutedSoft` | F1d 1681:120, F1i 1649:1120 |
+| 숫자판 잠김 | 키 묶음 35% + 가운데 알약(위아래 8, 왼쪽 14 오른쪽 16, 사이 8) | 알약 `dark` + `lockPill`, 자물쇠 `lockIcon` | `bodyStrong` 흰 | F1i 보내는 중 1649:1321 |
+| 스위치 (`Toggle`) | 50x30 알약, 손잡이 24 안쪽 3. 누르는 범위 44 | 켜짐 `gradients.action` + `toggleOn`, 꺼짐은 피그마에 없어 `sunken` + `segmentTrack`, 손잡이 `surface` + `toggleKnob`. 꺼진 스위치 35% | — | F10a 상환 알림 1649:75 |
+| 계좌 칩 (`AccountChip`) | 높이 29(위아래 6 좌우 12), 알약, 테두리 없음 | 연한 `chipOlive`, 돈이 들어가는 쪽 `action` | `chip` 연한 칩 `labelStrong`, 짙은 칩 흰 | F1i 1649:1066, 1649:1069 |
+
+- 12.08 화면(F5a, F5c, F6a, 알림창 a1~a13)의 계좌 칩은 회색(`chip` #EEEFE6 + 테두리 1.33 `lineChip`, 글 12 Bold `muted`, 높이 28.7)이다. 12.10 F1i 와 달라 진성민 확인이 필요하다.
+
+### 7-4. 1번 묶음(홈, 하단 탭)에서 더한 토큰과 부품 (12.10 판, 12.16 탁유진)
+
+근거는 피그마 「1208 프론트」 12.10 판 F1f(섹션 1649:209, 화면 1649:226), F1e(섹션 1681:807, 화면 1681:810)를 플러그인으로 잰 값이다. 위 7절의 홈 타일, 카드 값(12.09 시안 v2)보다 이 표가 새 판이다. 위치는 상태바 아래 기준(피그마 y 에서 44 뺌).
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 홈 판 | `shadow.homePlate`, `shadow.firstPlate`, `shadow.homePanel` | 두께 5 #C5CAAE + 퍼짐, 「내 약속」 판은 위로 퍼짐 | 돈 타일 판(358, 위 26), F1e 빈 판(366 r28), 「내 약속」 판(위만 r28, 화면 끝까지) |
+| 약속 카드 | `shadow.lendCard`, `shadow.repayCard` | 두께 4 #A9BCE2 / #E0B98F | 334 폭 r22, 면은 `gradients.lend` / `repay` |
+| 상태 알약 | `statusPill`(받을, 갚을 x 상환 중, 연체, 대기, 완납) | 앞칸, 뒤칸 면과 글자, 테두리 | 118x46, 테두리 1.5. 갚을 연체 앞칸 #C9672A, 테두리 #A9531F(12.16 결정) |
+| 이름 알약 | `colors.namePill`, `size.namePillWidth` / `namePill` | 흰 85%, 118x46 | 사람 원(`Avatar` md) + 이름 Bold 16 |
+| 고르기 칸 | `colors.track`(탭 묶음 바닥과 같은 값이라 다시 씀), `gradients.kindOn`, `shadow.kindOn`, `typography.kind`, `size.kind` | #D9DDC6, #FFFFFF → #F4F4EE, 두께 3 #C9CDB4, Black 14, 40 | 바닥 334x48 r16 안쪽 4, 칸 r12. 꺼진 칸은 바닥 그대로 |
+| 작은 스위치 | `colors.toggleOffHome`, `shadow.toggleHome` / `toggleHomeKnob`, `size.toggleSm*` | #CBCABC, 34x20 손잡이 16 | 「완납 포함」. 켜짐은 큰 스위치와 같은 올리브 |
+| 회차 막대 | `size.homeBar`, `shadow.barPaid`, `typography.barDate` | 8 r4, 안쪽 빛, Bold 10 / 12 | 낸 칸 `action`, 이번 차례 노랑 테두리 2, 연체 날짜 `danger`. 상환 전은 점선 1.5 #8C97B8 |
+| 돈 타일 | `size.moneyTile`, `size.tileIcon`, `typography.tileCount` | 높이 87, 아이콘 26, Medium 11 | 161 폭, 위 14 좌우 16 아래 16 |
+| 말풍선, 수달 | `typography.homeLine`, `size.homeBubble`, `size.otterHome`, `size.otterHomeEmpty` | Jua 18 / 23, 179, 132, 191 | 말풍선 r 18/18/18/6. F1e 수달은 판 위로 44 겹침 |
+| 홈 주 버튼 | `size.buttonHome`, `shadow.ctaHome` / `ctaHomePressed`, `shadow.family`, `size.familyWidth` / `familyHeight` | 54, 두께 6 #353C24, 「가족」 상자 50x28 두께 2 #B98C0E | 342 폭. 뒤에 흰 가림판 `fadeToWhite`(위 13% 동안 투명 → 흰색) |
+| 로고, 설명 | `typography.logoSub`, `typography.homeSub` | Bold 10 자간 0.6, Medium 14 / 20 | 「BaroBorrow」, F1e 설명 `unit` 색 |
+| 완납 | `typography.doneMark` | Jua 30 | 「완납 포함」을 켰을 때 완납 카드 |
+| 하단 탭 | `size.tabBar`, `tabCellWidth`, `tabCell`, `tabPillWidth`, `tabPillHeight`, `tabIcon`, `shadow.tabActive`, `typography.tabLabel`, `layout.tabBarBottom`, `homeIndicator`, `tabBarGap` | 판 358x64 r16, 칸 86x54, 알약 54x28, 아이콘 24, Bold 12.6 / 15, 아래 14 | 판 안쪽 위아래 5 좌우 7. 선택 글자와 아이콘 선 `action`, 나머지 `tabIcon`. 홈 인디케이터가 34보다 크면 그만큼 더 올림 |
+
+- `fadeToWhite`, `statusPill` 은 rgba 3단 그라데와 표라서 `colors`, `gradients` 밖에 따로 내보낸다(`highlightMark` 와 같은 방식).
+- 아이폰 실기기에서 하단 탭과 홈 표시줄 사이를 아직 못 봤다(웹 미리 보기와 목업으로만 확인).
+
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
 ### 옛 theme.ts (프로토타입 colors.js 값)

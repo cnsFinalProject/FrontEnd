@@ -8,9 +8,10 @@
 // 영수증 R-20270131-0001(1회차, 2027.01.31 14:07:22), R-20270205-0002(2-1회차, 2027.02.05 09:31:40).
 // 시각은 UTC ISO(Z)로 적는다(한국 시각 - 9시간). 날짜만 쓰는 dueDate 는 'YYYY-MM-DD'.
 // 목업에는 로그인한 사람이 없어서, 같은 약속을 두 번호로 둔다: 42 = 이하린 쪽, 1042 = 박도윤 쪽.
+// 홈(F1f) 목록은 로그인한 박도윤 쪽 약속만 보여서 42 는 빼고, 피그마 홈의 최민재, 정유나, 김서준(1043~1045)을 더했다(아래 「홈 이야기」).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { ChangeLimits, ChangeRequest, ContractDetail, Installment, InstallmentList, Peer, ScheduleItem } from '../../../types/index.ts';
+import type { ChangeLimits, ChangeRequest, ContractDetail, Installment, InstallmentList, Offer, Peer, ScheduleItem } from '../../../types/index.ts';
 
 /** 목업 기준 오늘(한국 날짜) */
 export const MOCK_TODAY = '2027-02-19';
@@ -228,4 +229,142 @@ export const baseContractAsLender: ContractDetail = {
   peer: harinAsPeer,
 };
 
-export const contractFixtures: ContractDetail[] = [baseContract, baseContractAsLender];
+// ─── 홈 이야기 (F1f, 12.16 탁유진) ─────────────────────
+// 피그마 F1f(1649:209) 홈 카드 4장 중 이하린(1042)을 뺀 3장. 박도윤 쪽에서 본 약속이다.
+// 날짜는 피그마(11, 12월)를 목업 오늘(2027-02-19)에 맞춰 옮겼다. 금액과 상태는 피그마 그대로.
+//   최민재 1043 = 받을 약속, 2회차 12일 연체, 9만 원 남음 (4회 x 3만 원)
+//   정유나 1044 = 갚을 약속, 3/8 한 번에 5만 원 (D-17)
+//   김서준 1045 = 받을 약속, 서명 대기, 20만 원 빌려줄 돈
+// devState 스위치(연체, 변경 요청 등)는 위 기본 약속(42, 1042)에만 걸린다.
+
+/** 최민재와의 약속(박도윤이 빌려줌, 2회차 연체) */
+export const MINJAE_CONTRACT_ID = 1043;
+/** 정유나와의 약속(박도윤이 빌림) */
+export const YUNA_CONTRACT_ID = 1044;
+/** 김서준과의 약속(박도윤이 빌려줌, 서명 대기) */
+export const SEOJUN_CONTRACT_ID = 1045;
+
+const freshLimits: ChangeLimits = {
+  changesUsed: 0,
+  changesMax: 3,
+  requestsInCurrent: 0,
+  requestsMax: 3,
+  splitsUsed: 0,
+  splitsMax: 3,
+};
+
+const bothSigned = (signedAt: string): ContractDetail['document'] => ({
+  version: 1,
+  signatures: [
+    { role: 'LENDER', signedAt },
+    { role: 'BORROWER', signedAt },
+  ],
+  signOrder: ['LENDER', 'BORROWER'],
+});
+
+/** 최민재 쪽 회차. 1회차 냄, 2회차 2/7 기한 지나 12일 연체, 3회차가 다음 차례 */
+const minjaeInstallments: Installment[] = [
+  { installmentId: 4301, label: '1', dueDate: '2027-01-07', amount: 30_000, status: 'PAID', overdueDays: 0, paidAt: '2027-01-07T02:10:00Z', payable: false, receiptDocumentId: 9101 },
+  { installmentId: 4302, label: '2', dueDate: '2027-02-07', amount: 30_000, status: 'OVERDUE', overdueDays: 12, paidAt: null, payable: false, receiptDocumentId: null },
+  { installmentId: 4303, label: '3', dueDate: '2027-03-07', amount: 30_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
+  { installmentId: 4304, label: '4', dueDate: '2027-04-07', amount: 30_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
+];
+
+/** 정유나 쪽 회차. 한 번에 갚는 약속, 상환일 전 */
+const yunaInstallments: Installment[] = [
+  { installmentId: 4401, label: '1', dueDate: '2027-03-08', amount: 50_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
+];
+
+const listOf = (installments: Installment[]): InstallmentList => {
+  const principal = installments.reduce((sum, item) => sum + item.amount, 0);
+  const paid = installments.filter((item) => item.status === 'PAID').reduce((sum, item) => sum + item.amount, 0);
+  return { principal, paid, remaining: principal - paid, installments, pendingRepayment: null };
+};
+
+const repayingBase: ContractDetail = {
+  ...baseContractAsLender,
+  method: 'INVITE',
+  version: 6,
+  document: bothSigned('2026-12-07T05:00:00Z'),
+  concludedAt: '2026-12-07T05:00:00Z',
+  disburseDueAt: '2026-12-08T05:00:00Z',
+  joinedAt: '2026-12-07T04:40:00Z',
+  changeLimits: freshLimits,
+};
+
+export const minjaeContract: ContractDetail = {
+  ...repayingBase,
+  contractId: MINJAE_CONTRACT_ID,
+  contractNo: 'L-20261207-0043',
+  myRole: 'LENDER',
+  myAction: 'WAIT_REPAYMENT',
+  peer: { name: '최민재', loginId: 'minjae_choi', birthDateMasked: '1995.08.**', birthDate: null, phoneMasked: '010-****-2048' },
+};
+
+export const yunaContract: ContractDetail = {
+  ...repayingBase,
+  contractId: YUNA_CONTRACT_ID,
+  contractNo: 'L-20270210-0044',
+  myRole: 'BORROWER',
+  myAction: 'WAIT_REPAYMENT',
+  peer: { name: '정유나', loginId: 'yuna_jung', birthDateMasked: '1997.11.**', birthDate: null, phoneMasked: '010-****-3391' },
+  document: bothSigned('2027-02-10T03:00:00Z'),
+  concludedAt: '2027-02-10T03:00:00Z',
+  disburseDueAt: '2027-02-11T03:00:00Z',
+  joinedAt: '2027-02-10T02:30:00Z',
+};
+
+/** 김서준이 받아들인 마지막 제안. 20만 원, 2회 */
+const seojunOffer: Offer = {
+  offerId: 4501,
+  round: 2,
+  proposerRole: 'BORROWER',
+  terms: {
+    amount: 200_000,
+    dueDate: '2027-04-30',
+    installments: [
+      { seq: 1, dueDate: '2027-03-31', amount: 100_000 },
+      { seq: 2, dueDate: '2027-04-30', amount: 100_000 },
+    ],
+  },
+  changedFields: [],
+  status: 'ACCEPTED',
+  createdAt: '2027-02-18T05:00:00Z',
+  respondedAt: '2027-02-18T06:00:00Z',
+};
+
+export const seojunContract: ContractDetail = {
+  ...baseContractAsLender,
+  contractId: SEOJUN_CONTRACT_ID,
+  contractNo: 'L-20270218-0045',
+  method: 'INVITE',
+  status: 'SIGNING',
+  myRole: 'LENDER',
+  // 박도윤은 서명했고 김서준 서명을 기다린다
+  myAction: 'WAIT_PEER_SIGN',
+  version: 9,
+  peer: { name: '김서준', loginId: 'seojun_kim', birthDateMasked: '1993.02.**', birthDate: null, phoneMasked: '010-****-5521' },
+  latestOffer: seojunOffer,
+  checks: { bothIdentityVerified: true, bothPrimaryAccount: true, documentMatchesOffer: true },
+  firstWithPeer: true,
+  mySafetyCheck: 'PASS',
+  document: { version: 1, signatures: [{ role: 'LENDER', signedAt: '2027-02-18T07:00:00Z' }], signOrder: ['LENDER', 'BORROWER'] },
+  concludedAt: null,
+  disburseDueAt: null,
+  joinedAt: '2027-02-18T04:00:00Z',
+  changeLimits: null,
+};
+
+/** 홈 목록 순서는 피그마 F1f 카드 순서(최민재, 정유나, 이하린, 김서준). 실제 순서는 서버가 정한다 */
+export const contractFixtures: ContractDetail[] = [baseContract, minjaeContract, yunaContract, baseContractAsLender, seojunContract];
+
+/** 기본 약속(42, 1042) 말고 회차가 있는 약속. devState 스위치가 걸리지 않는다 */
+export const homeInstallmentLists: Readonly<Record<number, InstallmentList>> = {
+  [MINJAE_CONTRACT_ID]: listOf(minjaeInstallments),
+  [YUNA_CONTRACT_ID]: listOf(yunaInstallments),
+};
+
+/** devState 스위치가 걸리는 기본 이야기 약속인지 */
+export function isStoryContract(contractId: number): boolean {
+  return contractId === BORROWER_CONTRACT_ID || contractId === LENDER_CONTRACT_ID;
+}

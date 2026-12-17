@@ -3,12 +3,13 @@
 // 주소 app/dev/ui.tsx 가 __DEV__ 에서만 그린다. 이름은 가상 인물(이하린, 박도윤)만 쓴다.
 
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import Bell from '../../assets/icons/bell.svg';
 import DocumentIcon from '../../assets/icons/icon-document.svg';
 import ReceiveIcon from '../../assets/icons/icon-receive.svg';
+import { AccountChip } from '@/ui/AccountChip';
 import { Avatar } from '@/ui/Avatar';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -20,17 +21,24 @@ import { Field } from '@/ui/Field';
 import { Highlight } from '@/ui/Highlight';
 import { InfoPill } from '@/ui/InfoPill';
 import { InstallmentList, type ScheduleItem } from '@/ui/InstallmentList';
+import { MoneyTile } from '@/ui/MoneyTile';
 import { NoticeBar } from '@/ui/NoticeBar';
 import { CROPPED_POSES, OTTER_POSES, Otter } from '@/ui/Otter';
 import { ProfilePill } from '@/ui/ProfilePill';
 import { Segmented } from '@/ui/Segmented';
 import { Page } from '@/ui/Page';
+import { PinDots } from '@/ui/PinDots';
+import { PinPad } from '@/ui/PinPad';
 import { Row, RowPill } from '@/ui/Row';
 import { Sheet } from '@/ui/Sheet';
+import { StatusPill } from '@/ui/StatusPill';
 import { StepCard } from '@/ui/StepCard';
 import { StepProgress } from '@/ui/StepProgress';
 import { SumRow } from '@/ui/SumRow';
+import { TabIcon } from '@/ui/TabIcons';
 import { toast } from '@/ui/toast';
+import { Toggle } from '@/ui/Toggle';
+import { usePinInput } from '@/ui/usePinInput';
 import { colors, layout, radius, size, spacing, typography } from '@/ui/theme';
 
 const FLOW = ['연결', '협상', '서명', '송금'];
@@ -116,6 +124,10 @@ export function UiGallery() {
   // 짧은 남은 시간(QR)은 실제 시계로 3분
   const [qrDeadline] = useState(() => new Date(Date.now() + 3 * 60_000).toISOString());
   const [pressed, setPressed] = useState('');
+  const [alarm, setAlarm] = useState(true);
+  const [pinLocked, setPinLocked] = useState(false);
+  // 누른 숫자는 보이지 않고 「다 눌렀어요」만 알린다(PIN 은 어디에도 남기지 않는다)
+  const pin = usePinInput(useCallback(() => setPressed('PIN 6자리 다 누름'), []));
   const close = () => setSheet(null);
   const tap = (what: string) => () => setPressed(what);
   // 주소로 바로 열면 돌아갈 화면이 없어 원형 뒤로 버튼이 숨으므로, 갤러리는 늘 보이게 홈으로 보낸다
@@ -294,6 +306,95 @@ export function UiGallery() {
             onChange={setRole}
             accessibilityLabel="역할 고르기"
           />
+        </Section>
+
+        <Section title="Toggle (켜기 끄기)">
+          <View style={styles.inline}>
+            <Text style={styles.text}>상환 알림</Text>
+            <Toggle value={alarm} onValueChange={setAlarm} accessibilityLabel="상환 알림" />
+            <Toggle value accessibilityLabel="잠긴 스위치(켜짐)" onValueChange={tap('잠긴 스위치')} disabled />
+            <Toggle value={false} accessibilityLabel="잠긴 스위치(꺼짐)" onValueChange={tap('잠긴 스위치')} disabled />
+          </View>
+          <Caption>피그마는 켜짐만 있어 꺼짐은 고르기 탭 바닥 색으로, 오른쪽 둘은 disabled(35% 흐림)</Caption>
+        </Section>
+
+        <Section title="Toggle size=sm (홈 「완납 포함」)">
+          <View style={styles.inline}>
+            <Text style={styles.text}>완납 포함</Text>
+            <Toggle size="sm" value={alarm} onValueChange={setAlarm} accessibilityLabel="완납 포함" />
+          </View>
+          <Caption>12.10 F1f 34x20, 꺼짐 #CBCABC. 누르는 범위는 md 와 같게 넓힌다</Caption>
+        </Section>
+
+        <Section title="StatusPill (상태 알약)">
+          <View style={styles.inline}>
+            <StatusPill role="lender" tone="overdue" front="연체" back="12일" />
+            <StatusPill role="borrower" tone="overdue" front="연체" back="3일" />
+          </View>
+          <View style={styles.inline}>
+            <StatusPill role="lender" tone="repaying" front="상환 중" back="D-7" />
+            <StatusPill role="borrower" tone="repaying" front="상환 중" back="오늘" />
+          </View>
+          <View style={styles.inline}>
+            <StatusPill role="lender" tone="waiting" front="서명 대기" />
+            <StatusPill role="borrower" tone="done" front="완납" />
+          </View>
+          <Caption>왼쪽 받을(파랑), 오른쪽 갚을(살구). 갚을 연체는 진한 살구 #C9672A(12.16 결정)</Caption>
+        </Section>
+
+        <Section title="MoneyTile (받을 돈 / 갚을 돈)">
+          <View style={styles.inline}>
+            <View style={styles.flex}>
+              <MoneyTile role="lender" won={390000} count={2} onPress={tap('받을 돈 타일')} />
+            </View>
+            <View style={styles.flex}>
+              <MoneyTile role="borrower" won={28000} count={1} onPress={tap('갚을 돈 타일')} />
+            </View>
+          </View>
+          <Caption>39만 원, 2만 8천 원처럼 만 원 아래도 한글로. 홈에서 누르면 아래 목록이 그쪽만</Caption>
+        </Section>
+
+        <Section title="TabIcon (하단 탭 아이콘)">
+          <View style={styles.inline}>
+            <TabIcon name="home" size={size.tabIcon} color={colors.action} />
+            <TabIcon name="helper" size={size.tabIcon} color={colors.tabIcon} />
+            <TabIcon name="calendar" size={size.tabIcon} color={colors.tabIcon} />
+            <TabIcon name="me" size={size.tabIcon} color={colors.tabIcon} />
+          </View>
+          <Caption>선택 칸은 선이 #4E5738, 나머지 #59664D. 하단 탭 전체는 홈 화면에서 본다</Caption>
+        </Section>
+
+        <Section title="AccountChip (계좌 칩)">
+          <View style={styles.inline}>
+            <AccountChip owner="me" />
+            <Text style={styles.text}>→</Text>
+            <AccountChip owner="peer" peerName="하린" destination />
+          </View>
+          <View style={styles.inline}>
+            <AccountChip owner="me" account={{ bankName: '모의은행', maskedNumber: '110-***-482910' }} />
+          </View>
+          <Caption>짙은 칩 = 돈이 들어가는 쪽(destination). 상대 칩에는 번호가 없다</Caption>
+        </Section>
+
+        <Section title="PinDots + PinPad (PIN)">
+          <Card padded>
+            <PinDots filled={pin.filled} tries={{ used: 0, max: 5 }} />
+          </Card>
+          <Card padded>
+            <PinDots filled={4} tries={{ used: 2, max: 5 }} />
+          </Card>
+          <View style={styles.inline}>
+            <Button kind="text" label="점 비우기" onPress={pin.clear} />
+            <Button kind="text" label={pinLocked ? '잠금 풀기' : '보내는 중 잠그기'} onPress={() => setPinLocked((locked) => !locked)} />
+          </View>
+          <View style={styles.fullBleed}>
+            <PinPad
+              input={pin}
+              lockedText={pinLocked ? '보내는 동안 숫자판은 잠겨요' : undefined}
+              bottomHint="6자리가 다 들어가면 바로 넘어가요"
+            />
+          </View>
+          <Caption>6자리가 차면 바로 넘기고(위 「누름」), 점 비우기 전까지 숫자판이 잠긴다. 숫자는 열 때마다, 「재배열」을 누를 때마다 섞인다</Caption>
         </Section>
 
         <Section title="Field (입력칸)">
@@ -522,8 +623,11 @@ const styles = StyleSheet.create({
   caption: { ...typography.caption, color: colors.mutedSoft, paddingHorizontal: spacing.md },
   text: { ...typography.body, color: colors.muted },
   inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, paddingHorizontal: spacing.md },
+  flex: { flex: 1 },
   // 맥락 띠는 화면 폭 전체지만, 갤러리에서는 오른쪽 아래 떠 있는 DEV 버튼(오른쪽 12 + 폭 약 52)이 태그를 가리지 않게 오른쪽을 비운다
   fullWidth: { marginLeft: -layout.plateX, marginRight: size.avatarLg + spacing.xl },
+  // 숫자판은 화면 폭 전체
+  fullBleed: { marginHorizontal: -layout.plateX },
   // 수달이 아래 판 위로 걸치려면 큰 문장 줄이 판보다 앞(zIndex)이어야 한다
   headlineRow: { zIndex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingLeft: spacing.md, paddingRight: spacing.sm },
   headline: { ...typography.headline, color: colors.ink, paddingBottom: spacing.md },

@@ -227,6 +227,16 @@ export const colors = {
   tabIcon: '#59664D',
   /** 홈 회차 막대 날짜(지난·예정) (8회) */
   roundDate: '#000000',
+  /** 빈 PIN 점 테두리 2 (12.10 F1d, F1i, F10g 점 빈 1681:91, 면은 surface) */
+  pinDotLine: '#A9B08F',
+  /** PIN 점과 틀린 횟수 사이 나눔 줄 (12.10 F1i 1649:1083) */
+  pinDivider: '#ECEEE3',
+  /** 숫자판 잠김 알약 자물쇠 선 (12.10 F1i 보내는 중 1649:1322) */
+  lockIcon: '#F1D98A',
+  /** 홈 「완납 포함」 작은 스위치 꺼진 바닥 (12.10 F1f 1649:269) */
+  toggleOffHome: '#CBCABC',
+  /** 홈 이름 알약 면 흰 85% (12.10 F1f 1649:281) */
+  namePill: 'rgba(255,255,255,0.85)',
 } as const;
 
 /** 그라데이션. 모두 위 → 아래(180deg). [위, 아래] */
@@ -279,6 +289,10 @@ export const gradients = {
   switchCard: ['#F4F8FF', '#E3ECFB'],
   /** 펄스 링 가운데 이름 원 (F2a s3) */
   pulseAvatar: ['#FFFFFF', '#F4ECCF'],
+  /** 하단 고정 숫자판 판 (12.10 F1d 1681:120, F1i 1649:1120, F10g 1681:512) */
+  pinPanel: ['#FBFBF6', '#F1F2E8'],
+  /** 홈 「내 약속」 받을 약속 / 갚을 약속 켜진 칸 (12.10 F1f 1649:272) */
+  kindOn: ['#FFFFFF', '#F4F4EE'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 /**
@@ -413,8 +427,12 @@ export const typography = {
   amountSm: { fontFamily: fonts.black, fontSize: 15, lineHeight: 22.5 },
   /** 「남음」 단위. 색은 colors.unit */
   unit: { fontFamily: fonts.bold, fontSize: 13 },
-  /** PIN 숫자 (281회) */
+  /** PIN 숫자 (281회, 1208 옛 숫자판). 12.10 숫자판 키는 pinKey */
   pin: { fontFamily: fonts.bold, fontSize: 20 },
+  /** 숫자판 키 숫자 (12.10 F1d 키 7 1681:124, 글 상자 높이 38) */
+  pinKey: { fontFamily: fonts.doHyeon, fontSize: 30, lineHeight: 38 },
+  /** 계좌 칩 「내 주계좌」 (12.10 F1i 1649:1067, 칩 높이 29 = 글 17 + 위아래 6) */
+  chip: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 17 },
   /** 시작 화면 로고 (1회) */
   logo: { fontFamily: fonts.jua, fontSize: 44, lineHeight: 48.4, letterSpacing: -0.5 },
   /** 홈 헤더 로고 (3회) */
@@ -431,6 +449,22 @@ export const typography = {
   pulseInitial: { fontFamily: fonts.jua, fontSize: 38 },
   /** QR 남은 시간 「2:59」 Jua 30 (F2a s2) */
   qrClock: { fontFamily: fonts.jua, fontSize: 30, lineHeight: 34 },
+  /** 홈 로고 아래 「BaroBorrow」 (12.10 F1f 1649:228) */
+  logoSub: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 12, letterSpacing: 0.6 },
+  /** 홈 말풍선 큰 줄 「약속 3건, 같이 챙겨요」 (12.10 F1f 1649:363) */
+  homeLine: { fontFamily: fonts.jua, fontSize: 18, lineHeight: 23 },
+  /** 홈 빈 판 설명 「빌려줄 때도, 빌릴 때도 여기서 시작해요」 (12.10 F1e 1681:833) */
+  homeSub: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 },
+  /** 홈 돈 타일 「약속 2건」 (12.10 F1f 1649:250) */
+  tileCount: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 13 },
+  /** 홈 「받을 약속 2」 고르기 글 (12.10 F1f 1649:273) */
+  kind: { fontFamily: fonts.black, fontSize: 14, lineHeight: 17 },
+  /** 홈 회차 막대 날짜 「11/6」 (12.10 F1f 1649:288) */
+  barDate: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 12 },
+  /** 홈 카드 완납 「완납」 (디자인 규칙 3.6 금액 변형) */
+  doneMark: { fontFamily: fonts.jua, fontSize: 30, lineHeight: 36 },
+  /** 하단 탭 라벨 (1397:505, 12.10 F1f 1649:351) */
+  tabLabel: { fontFamily: fonts.bold, fontSize: 12.6, lineHeight: 15 },
 } as const satisfies Record<string, TextToken>;
 
 /** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */
@@ -469,6 +503,30 @@ export const radius = {
 
 /** 형광 밑줄: 글자 아래 52%~92% 만 칠한다(F4a, F7a mark). 웹은 backgroundImage, 앱은 backgroundColor highlight 로 대신 */
 export const highlightMark = 'linear-gradient(180deg, transparent 52%, #FFE07A 52%, #FFE07A 92%, transparent 92%)';
+
+/** 홈 아래 버튼 뒤 흰 가림판: 위 13% 동안 투명 → 흰색, 그 아래 흰색 (12.10 F1f 1684:49, 스크롤된 카드를 가림) */
+export const fadeToWhite = 'linear-gradient(180deg, rgba(255,255,255,0) 0%, #FFFFFF 13%, #FFFFFF 100%)';
+
+/**
+ * 상태 알약 색표 (디자인 규칙 2.2, 홈 시안 코드 TH). 보는 사람 기준 받을(lender) 파랑, 갚을(borrower) 살구.
+ * front/back = 앞칸, 뒤칸 면, frontText/backText = 글자, line = 테두리 1.5. 한 칸 알약(서명 대기, 완납 등)은 front 만 쓴다.
+ * 갚을 연체 앞칸은 홈 코드 진한 살구 #C9672A (12.16 사용자 결정, 디자인 규칙 8장 미정 8번).
+ * 갚을 쪽 「서명 대기」 같은 한 칸 알약은 피그마에 없어 받을 쪽과 같은 규칙(타일 위 색)으로 둔다.
+ */
+export const statusPill = {
+  lender: {
+    repaying: { front: '#E6EEFC', frontText: '#1F3A70', back: '#D3E0F8', backText: '#1F3A70', line: '#BFCDEA' },
+    overdue: { front: '#4A6DB5', frontText: '#FFFFFF', back: '#D3E0F8', backText: '#1F3A70', line: '#3F5FA0' },
+    waiting: { front: '#F4F8FF', frontText: '#1F3A70', back: '#F4F8FF', backText: '#1F3A70', line: '#BFCDEA' },
+    done: { front: '#E8EBDA', frontText: '#3F4730', back: '#E8EBDA', backText: '#3F4730', line: '#CDD1B8' },
+  },
+  borrower: {
+    repaying: { front: '#FDEBDD', frontText: '#7A3A0E', back: '#F8D8BF', backText: '#7A3A0E', line: '#EBC6A8' },
+    overdue: { front: '#C9672A', frontText: '#FFFFFF', back: '#F8D8BF', backText: '#7A3A0E', line: '#A9531F' },
+    waiting: { front: '#FFF8F2', frontText: '#7A3A0E', back: '#FFF8F2', backText: '#7A3A0E', line: '#EBC6A8' },
+    done: { front: '#E8EBDA', frontText: '#3F4730', back: '#E8EBDA', backText: '#3F4730', line: '#CDD1B8' },
+  },
+} as const;
 
 /** 말풍선 모서리 18/18/18/6 (287회) */
 export const bubbleCorners = {
@@ -587,6 +645,46 @@ export const shadow = {
   nonFaceRing: 'inset 0 0 0 2px #A9BCE3',
   /** 꺼진 주 버튼 (12.15 결 F4a `.btn.off`, 1208 은 0 4 0 #A9AD9A) */
   disabled: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D6C4',
+  /** 숫자판 키 108x58 (12.10 F1d 키 7 1681:123). 1208 옛 키는 key */
+  pinKey: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #C9CDB4, 0 8px 14px rgba(78,87,56,0.1)',
+  /** 숫자판 키 누르는 동안(두께를 줄여 눌린 모양, 흰 입체 버튼과 같은 결) */
+  pinKeyPressed: 'inset 0 2px 0 #FFFFFF, 0 2px 0 #C9CDB4',
+  /** 하단 고정 숫자판 판 위로 퍼지는 그림자 (12.10 F1d 1681:120) */
+  pinPanel: '0 -6px 18px rgba(78,87,56,0.12)',
+  /** 숫자판 잠김 알약 (12.10 F1i 보내는 중 1649:1321) */
+  lockPill: '0 6px 14px rgba(43,46,33,0.25)',
+  /** 틀린 횟수 막대 빈 칸 (12.10 F1i 1649:1085) */
+  triesCell: 'inset 0 2px 2px rgba(78,87,56,0.18)',
+  /** 스위치 켜짐 바닥 (12.10 F10a 상환 알림 1649:75) */
+  toggleOn: 'inset 0 2px 3px rgba(53,60,36,0.35)',
+  /** 스위치 손잡이 (12.10 F10a 1649:76) */
+  toggleKnob: '0 2px 3px rgba(0,0,0,0.2)',
+  /** 홈 돈 타일 판 (12.10 F1f 1649:241) */
+  homePlate: 'inset 0 3px 0 rgba(255,255,255,0.75), inset 0 -4px 0 rgba(78,87,56,0.14), 0 5px 0 #C5CAAE, 0 12px 22px rgba(78,87,56,0.2)',
+  /** 홈 빈 판 「첫 약속을 기다리고 있어요」 (12.10 F1e 1681:830) */
+  firstPlate: 'inset 0 3px 0 rgba(255,255,255,0.75), inset 0 -4px 0 rgba(78,87,56,0.12), 0 5px 0 #C5CAAE, 0 12px 22px rgba(78,87,56,0.16)',
+  /** 홈 「내 약속」 판(위만 둥근, 아래로 이어짐) (12.10 F1f 1649:265) */
+  homePanel: 'inset 0 3px 0 rgba(255,255,255,0.75), 0 -4px 14px rgba(78,87,56,0.12)',
+  /** 홈 받을 약속 카드 (12.10 F1f 1649:279) */
+  lendCard: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #A9BCE2, 0 10px 18px rgba(78,87,56,0.12)',
+  /** 홈 갚을 약속 카드 (12.10 F1f 1649:297) */
+  repayCard: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #E0B98F, 0 10px 18px rgba(78,87,56,0.12)',
+  /** 홈 주 버튼 「+ 가족한테 돈 빌리기」 (12.10 F1f 1649:333, F1e 1681:834) */
+  ctaHome: 'inset 0 2px 0 rgba(255,255,255,0.25), inset 0 -2px 0 rgba(0,0,0,0.12), 0 6px 0 #353C24, 0 14px 22px rgba(53,60,36,0.38)',
+  /** 홈 주 버튼 누르는 동안(두께를 줄여 눌린 모양) */
+  ctaHomePressed: 'inset 0 2px 0 rgba(255,255,255,0.25), inset 0 -2px 0 rgba(0,0,0,0.12), 0 2px 0 #353C24, 0 5px 10px rgba(53,60,36,0.3)',
+  /** 「가족」 단어 상자 (12.10 F1f 1649:337) */
+  family: 'inset 0 2px 0 rgba(255,255,255,0.55), 0 2px 0 #B98C0E',
+  /** 홈 받을 약속 / 갚을 약속 켜진 칸 (12.10 F1f 1649:272) */
+  kindOn: 'inset 0 2px 0 #FFFFFF, 0 3px 0 #C9CDB4, 0 5px 8px rgba(78,87,56,0.15)',
+  /** 낸 회차 막대 채움 안쪽 빛 (12.10 F1f 1649:290) */
+  barPaid: 'inset 0 2px 0 rgba(255,255,255,0.35)',
+  /** 홈 「완납 포함」 작은 스위치 바닥 (12.10 F1f 1649:269) */
+  toggleHome: 'inset 0 2px 3px rgba(16,27,56,0.22)',
+  /** 홈 작은 스위치 손잡이 (12.10 F1f 1649:270) */
+  toggleHomeKnob: '0 1px 2px rgba(16,27,56,0.25)',
+  /** 하단 탭 선택 알약 두께 (1397:500, 12.10 F1f 1649:345) */
+  tabActive: '0 2px 0 rgba(182,190,158,0.8)',
 } as const;
 
 /** 간격. 피그마에 자동 레이아웃이 거의 없어 좌표로 잰 값 */
@@ -632,6 +730,15 @@ export const layout = {
   plateX: 12,
   /** 홈 시안 v2 좌우 여백 (16/16) */
   screenXHome: 16,
+  /**
+   * 하단 탭 판 아래 여백: 844 화면 아래 끝에서 14 (12.10 F1f 1649:343, 판 766~830).
+   * 피그마 844 안에 아이폰 홈 표시줄 34 가 들어 있어서, 안전 영역 아래 값이 34 를 넘는 만큼만 더 올린다(TabBar)
+   */
+  tabBarBottom: 14,
+  /** 피그마 화면 아래 안전 영역(아이폰 홈 표시줄) */
+  homeIndicator: 34,
+  /** 홈 주 버튼과 하단 탭 사이 (12.10 F1f 버튼 752, 탭 766) */
+  tabBarGap: 14,
   /** 하단 큰 버튼 좌우 여백 (20/20) */
   bottomButtonX: 20,
   /** 알림창 카드 좌우 여백 (32/32) */
@@ -723,6 +830,51 @@ export const size = {
   pulseAvatar: 84,
   /** F2a 연필 타일 (s5 60) */
   iconTile: 60,
+  /** 숫자판 키 높이 (12.10 F1d 108x58, 폭은 3칸 나눔) */
+  pinKey: 58,
+  /** 숫자판 키 가로 사이 (12.10 F1d 키 7 → 키 2, 세로 사이는 spacing.m) */
+  pinKeyGap: 9,
+  /** PIN 점 (12.10 F1d 22, 사이 spacing.xl) */
+  pinDot: 22,
+  /** 틀린 횟수 막대 칸 (12.10 F1i 26x8, 사이 spacing.xs) */
+  triesCellWidth: 26,
+  triesCellHeight: 8,
+  /** 스위치 바닥, 손잡이 (12.10 F10a 50x30, 손잡이 24, 안쪽 3) */
+  toggleWidth: 50,
+  toggleHeight: 30,
+  toggleKnob: 24,
+  /** 홈 「완납 포함」 작은 스위치 (12.10 F1f 34x20, 손잡이 16, 안쪽 2) */
+  toggleSmWidth: 34,
+  toggleSmHeight: 20,
+  toggleSmKnob: 16,
+  /** 하단 탭 판 높이, 칸 86x54, 선택 알약 54x28, 아이콘 24 (1397:629, 12.10 F1f 1649:343) */
+  tabBar: 64,
+  tabCellWidth: 86,
+  tabCell: 54,
+  tabPillWidth: 54,
+  tabPillHeight: 28,
+  tabIcon: 24,
+  /** 홈 주 버튼 높이 (342x54) */
+  buttonHome: 54,
+  /** 홈 돈 타일 높이 (161x87) */
+  moneyTile: 87,
+  /** 홈 돈 타일, 카드 머리 아이콘 */
+  tileIcon: 26,
+  /** 홈 이름 알약 118x46, 안 이름 원 36 (12.10 F1f 1649:281) */
+  namePillWidth: 118,
+  namePill: 46,
+  /** 홈 회차 막대 높이 (12.10 F1f 8, 사이 4) */
+  homeBar: 8,
+  /** 홈 받을 약속 / 갚을 약속 칸 높이 (161x40, 바닥 48) */
+  kind: 40,
+  /** 「가족」 단어 상자 50x28 */
+  familyWidth: 50,
+  familyHeight: 28,
+  /** 홈 수달: 약속 있는 홈 132(키 128), 빈 홈 191(키 186) (12.10 F1f 1649:264, F1e 1681:831) */
+  otterHome: 132,
+  otterHomeEmpty: 191,
+  /** 홈 말풍선 폭 (12.10 F1f 1649:235 179x66) */
+  homeBubble: 179,
 } as const;
 
 /** 테두리 굵기. 피그마는 1.33(=4/3) */
@@ -731,4 +883,10 @@ export const borderWidth = {
   /** 사람 알약, 링크 알약, 테두리 태그 (12.15 결) */
   pill: 1.5,
   selected: 2,
+} as const;
+
+/** 흐림 */
+export const opacity = {
+  /** 잠긴 숫자판 (12.10 F1i 보내는 중 1649:1296 35%), 꺼진 스위치도 같게(피그마에 꺼진 스위치 없음) */
+  locked: 0.35,
 } as const;

@@ -56,17 +56,18 @@ src/
         parts/               두 역할 화면이 같이 쓰는 조각 (그 기능 안에서만)
       hooks/                 그 기능에서만 쓰는 화면 동작 (스크롤, 입력 상태 등)
   ui/                        모든 기능이 같이 쓰는 부품. 지금 있는 것은 theme.ts, 8-1절 부품 중 4.1.2(#16)로 만든 것, 테스트, README.md
-                             (roleColors.ts, roleText.ts, 8절 나머지 부품은 만들 것)
+                             (roleText.ts, 8절 나머지 부품은 만들 것. roleColors.ts 는 12.16)
     sign/                    서명 부품 (이름은 정해짐, 진성민, 아직 없음)
   api/                       서버 부르기
                              지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts(진성민),
-                             user.ts(getMe, useMe만 있음), MISSING.md
+                             user.ts(getMe, useMe만 있음), auth.ts, repay.ts(홈 금액 요약만, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
-      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts와 각 *.test.ts)
+      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
-  lib/                       카카오, 세션 토큰 저장 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts 있음. kakao.ts 아직 없음, 탁유진)
+  lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
+                             useNavigateOnce.ts, useSingleFlight.ts 있음. kakao.ts 아직 없음, 탁유진)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
@@ -191,6 +192,7 @@ export default function ContractDetailRoute() {
 
 - 홈 주소 파일은 목록이 비면 F1e, 있으면 F1f를 그린다.
 - 홈 카드 한 장은 `home/shared/parts/ContractCard.tsx`. 카드 안 금액 색은 `roleColors`(8-2절)로 받을 돈 파랑, 갚을 돈 살구.
+- 12.16 만듦(1번 묶음): 데이터 `home/shared/useHome.ts`(계약 목록 + 금액 요약 `src/api/repay.ts`), 카드 글과 셈 `src/domain/homeCards.ts`, 목록과 요약을 한 짝으로 바꾸는 규칙 `src/domain/homePair.ts`(12.17), 홈 안 조각 `home/shared/parts/`(`HomeHeader`, `BorrowButton`, `KindFilter`, `NameSlot` + `usePillPhase`, `ContractCard`, `HomeState`, 당겨서 새로 읽기 `useHomeRefresh`(12.17)). 기준과 숫자 세는 법은 [frontend.md](frontend.md) 「홈(F1e, F1f) 기준」.
 
 ### 4-3. 연결 `connect/` (주인 진성민)
 
@@ -426,7 +428,8 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `connect.ts` | 진성민 | 있음(#13). 연결 API-CTR-04~14 |
 | `connectRefresh.ts` | 진성민 | 있음(#13). 연결 훅이 요청을 마친 뒤 다시 읽을 것과 받거나 거절한 초대 표시 |
 | `user.ts` | 진성민 | getMe, useMe(API-USR-19)만 있음. 나머지 user API도 진성민(12.15 조정) |
-| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `repay.ts`, `notice.ts` | 탁유진 | 아직 없음 |
+| `repay.ts` | 탁유진 | 홈 금액 요약 getSummary, useHomeData(API-TR-01)만 있음(12.16). 갚기는 아직 없음 |
+| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `notice.ts` | 탁유진 | auth.ts 는 로그인만 있음, 나머지 아직 없음 |
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 아직 없음 |
 | 협상, 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
 
@@ -462,7 +465,7 @@ export const roleText = {
 
 ## 8. 같이 쓰는 부품 `src/ui/`
 
-주인은 진성민이다(4-0절, 12.15 조정). 부품을 쓰다가 고칠 곳이 생기면 다른 멤버가 고치고 진성민이 검토한다. 4.1.2(#16)로 `Page`, `RoundBackButton`, `StepProgress`, `StepCard`, `Button`, `Sheet`, `toast`(+`ToastHost`), `Card`, `Row`(+`RowPill`), `NoticeBar`, `Field`, `Avatar`, `ProfilePill`, `Segmented`, `Otter`, `ContextBand`, `InfoPill`, `CountdownRow`, `Highlight`, `Choice`, `InstallmentList`, `SumRow`가 있다. 나머지는 아직 없다. props는 [frontend.md](frontend.md) 「공통 부품」 표에 있다.
+주인은 진성민이다(4-0절, 12.15 조정). 부품을 쓰다가 고칠 곳이 생기면 다른 멤버가 고치고 진성민이 검토한다. 4.1.2(#16)로 `Page`, `RoundBackButton`, `StepProgress`, `StepCard`, `Button`, `Sheet`, `toast`(+`ToastHost`), `Card`, `Row`(+`RowPill`), `NoticeBar`, `Field`, `Avatar`, `ProfilePill`, `Segmented`, `Otter`, `ContextBand`, `InfoPill`, `CountdownRow`, `Highlight`, `Choice`, `InstallmentList`, `SumRow`가 있다. 4.3.1(#21, 진성민)로 `BubbleHeader`를 더했다. 12.16 0번 묶음(탁유진)으로 `PinPad`, `PinDots`(+`usePinInput`), `Toggle`, `AccountChip`을, 1번 묶음(홈, 탁유진)으로 `StatusPill`, `MoneyTile`, `TabBar`(+`TabIcon`), `roleColors`, `Toggle size="sm"`을 더했다. 나머지는 아직 없다. props는 [frontend.md](frontend.md) 「공통 부품」 표에 있다.
 
 12.15 1차 묶음(4.1.2, #16). 이후 화면(F2~F7) 작업에서 계속 바뀔 수 있음. 바뀌면 이 표와 갤러리(`/dev/ui`, `src/dev/UiGallery.tsx`)를 같이 고친다.
 
@@ -479,7 +482,7 @@ export const roleText = {
 | `RoundBackButton` | 원형 뒤로 | `Page` 안 |
 | `Sheet` | 알림창 (ConfirmSheet) | 모든 `.dialogs.tsx` |
 | `toast` | 어두운 띠 두 줄 토스트, 되돌리기와 「PDF 보기」 (F7b a6, F7d). 그리는 곳 `ToastHost` | 내 정보 결과, 거절 보냄, PDF 준비 등 |
-| `PinSheet` + `PinPad` | PIN 판 (F1i), 숫자 섞기, 5번 틀리면 잠김 | 송금, 갚기, PIN 바꾸기 |
+| `PinSheet` + `PinPad` | PIN 판 (F1i), 숫자 섞기, 5번 틀리면 잠김. 12.10 판은 점(`PinDots`)이 카드 안, 숫자판(`PinPad`)이 화면 맨 아래라 나눴고 입력 상태는 `usePinInput` 하나(12.16). `PinSheet` 는 아직 없음(F1i 12.10 은 알림창이 아닌 화면이라 PIN 화면 작업 때 정함) | 송금, 갚기, PIN 바꾸기 |
 | `BubbleHeader` | 머리 말풍선: 수달 + 말풍선(첫 줄 설명 / 사람 / 없음 + 큰 문장, 자동 높이). 옛 12.10 틀과 12.16 새 머리를 속성으로 고름 | F2a s1, 새 머리 화면 |
 | `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 포즈 33개, 그림 파일은 `assets/otter` 30장(목록은 `src/ui/README.md`) | 입력 화면, 끝 화면 |
 | `Avatar` | 이름 첫 글자 원 32, 36, 44 | 사람 알약, 맥락 띠, 서명 줄 |
@@ -491,25 +494,26 @@ export const roleText = {
 | `Highlight` | 형광 밑줄 | F4a, F4f, F4h |
 | `InstallmentList` | 회차마다 칸, 노랑 줄기, 「둘로 나눠요」, 회색 글자 「냈어요」, 거절된 안 회색 줄기와 줄 그은 금액 | F3a, F4c, F4j, 7번 |
 | `SumRow` | 합계 줄 「남은 돈 / ✓ 그대로예요 / 20만 원」 | 7번, F3a |
-| `StatusPill` | 「기다리는 중」「연체 12일」 | 홈 카드, 상세 |
-| `MoneyTile` | 받을 돈(파랑) / 갚을 돈(살구) 타일 | 홈, 캘린더, 상세 |
+| `StatusPill` | 「연체 \| 12일」「상환 중 \| D-17」「서명 대기」 두 칸 또는 한 칸 알약(12.10 F1f, 12.16) | 홈 카드, 상세 |
+| `MoneyTile` | 받을 돈(파랑) / 갚을 돈(살구) 타일(12.10 F1f, 12.16) | 홈, 캘린더, 상세 |
 | `Money` | 「30만원」 표기, 영수증은 아래 작게 「100,000원」 | 전부 |
-| `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리) | 홈, 상세, 갚기 |
-| `AccountChip` | 「내 주계좌」 칩 | 송금, 갚기, 내 정보 |
+| `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리). 홈 카드 막대는 홈 안(`ContractCard`)에 따로 그렸다(12.16) | 상세, 갚기 |
+| `AccountChip` | 「내 주계좌」 칩. 돈이 들어가는 쪽은 짙은 칩(12.10 F1i, 12.16) | 송금, 갚기, 내 정보 |
 | `AccountRegisterCard` | 「계좌 등록」 카드와 버튼, 누르면 계좌 등록 화면을 열고 결과를 받음 (12.15) | F1c s0, F10b 「s2 앞」 |
 | `StepProgress` | 위 「1 연결 2 협상 3 서명 4 송금」 | 연결부터 송금까지 |
-| `TabBar` | 하단 4탭 v2 | `app/(tabs)/_layout.tsx` |
+| `TabBar` | 하단 4탭 v2, 화면 위에 떠 있는 판. 아이콘은 `TabIcons.tsx`. 탭 화면은 `useTabBarSpace()` 만큼 아래를 비움(12.10 F1f, 12.16) | `app/(tabs)/_layout.tsx` |
 | `Empty` | 빈 목록 (「아직 약속이 없어요」) | 홈, 알림함, 끝난 약속 |
 | `LoadingScreen`, `ErrorScreen` | 불러오는 중, 실패 | 전부 |
-| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 행 타일 안 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칩, 켜기 끄기 | 전부 |
+| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 행 타일 안 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칩, 켜기 끄기(`Toggle` 은 12.10 F10a, 12.16) | 전부 |
 | `RoleRoute` | 역할 고르기 (3-1절) | 역할 주소 파일 전부 |
 | `useStepScroll` | 다음 구역으로 자동 스크롤 | 흐름 화면 전부 |
 
 - 이름과 props는 [frontend.md](frontend.md) 「공통 부품」 표가 기준이다. 표에 없는 부품을 만들면 그 표와 이 목록에 같이 더한다.
 - 서명 부품 `ui/sign/SignDocument`, `InstallmentEditor`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다(4.1.2 범위 밖). `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다.
-- 4.1.2에서 빼고 화면 작업 때 만드는 것: `PinPad`, `PinSheet`, `AccountChip`, `AccountRegisterCard`, `MoneyTile`, `TabBar`, `InstallmentBar`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Toggle`, `Note`, `StatusPill`, `RoleRoute`, `useStepScroll`.
+- 4.1.2에서 빼고 화면 작업 때 만드는 것: `PinSheet`, `AccountRegisterCard`, `InstallmentBar`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Note`, `RoleRoute`, `useStepScroll`. (`PinPad`, `AccountChip`, `Toggle` 은 12.16 0번 묶음, `MoneyTile`, `TabBar`, `StatusPill` 은 1번 묶음으로 만듦. 금액 글은 부품 `Money` 대신 `src/domain/money.ts` 계산으로 둠)
 
 ### 8-2. 역할 색 = `src/ui/roleColors.ts`
+12.16 만듦(1번 묶음), 아래 모양 그대로. 고정 모양 파일(`*.styles.ts`)은 같은 토큰을 직접 쓰고, 글자 색처럼 그릴 때 역할로 고르는 값만 여기서 꺼낸다(`MoneyTile`).
 ```ts
 import type { Role } from '@/types';
 import { colors, gradients, shadow } from './theme';
@@ -654,7 +658,9 @@ src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  
           (지금 있는 것: theme.ts, Page, RoundBackButton, BubbleHeader, StepProgress(+stepStates.ts), StepCard, Button,
            Card, Row(+RowPill), Sheet, toast(+ToastHost, toastTiming.ts), NoticeBar, Field(+fieldCount.ts),
            Avatar, ProfilePill, Segmented, Otter, ContextBand, InfoPill, CountdownRow(+useNow.ts), Highlight,
-           Choice(+choiceState.ts), InstallmentList, SumRow, Marks.tsx, textWrap.ts, 테스트. 나머지는 만들 것.
+           Choice(+choiceState.ts), InstallmentList, SumRow, Marks.tsx, textWrap.ts,
+           PinDots, PinPad(+usePinInput.ts, pinInput.ts), Toggle, AccountChip(+accountChipLabel.ts),
+           StatusPill, MoneyTile, TabBar(+TabIcons.tsx), roleColors.ts, 테스트. 나머지는 만들 것.
            BottomBar 는 만들지 않음, 8-1절)
 
 화면 하나 = 화면.tsx + 화면.styles.ts (+ 화면.dialogs.tsx)

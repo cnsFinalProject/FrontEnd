@@ -410,6 +410,42 @@ export type InstallmentList = {
   pendingRepayment?: TransferStatus | null;
 };
 
+// ─── 홈 금액 요약 (API-TR-01) ───────────────────────────
+
+/** 홈 카드 회차 막대 한 칸. 대체된 회차(SUPERSEDED)는 서버가 빼고 준다 */
+export type SummaryInstallment = {
+  installmentId: number;
+  label: string;
+  /** 'YYYY-MM-DD' */
+  dueDate: string;
+  amount: number;
+  status: Exclude<InstallmentStatus, 'SUPERSEDED'>;
+};
+
+/** 계약 하나의 남은 돈과 다음 상환. 앱은 contractId 로 계약 카드(API-CTR-01)와 합친다 */
+export type SummaryContract = {
+  contractId: number;
+  myRole: PartyRole;
+  /** 남은 원금. 완납이면 0 */
+  remaining: number;
+  /** 다 갚았으면 null */
+  nextDueDate: string | null;
+  nextAmount: number | null;
+  overdue: boolean;
+  /** 연체가 아니면 0 */
+  overdueDays: number;
+  installments: SummaryInstallment[];
+};
+
+/** API-TR-01 GET /me/summary */
+export type MeSummary = {
+  /** 받을 돈 합계(남은 원금) */
+  toReceive: number;
+  /** 갚을 돈 합계(남은 원금) */
+  toRepay: number;
+  contracts: SummaryContract[];
+};
+
 // ─── 연결 (API-CTR-04~14) ───────────────────────────────
 
 /** API-CTR-04 POST /join 요청. QR 은 빌려주는 사람이 띄우므로 LENDER 만 */

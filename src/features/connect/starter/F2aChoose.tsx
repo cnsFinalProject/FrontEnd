@@ -10,6 +10,7 @@ import { Text, View } from 'react-native';
 
 import { useCreateJoin } from '@/api/connect';
 import { useMe } from '@/api/user';
+import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { PartyRole } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Page } from '@/ui/Page';
@@ -19,7 +20,6 @@ import { StepProgress } from '@/ui/StepProgress';
 
 import { errorCode, onboardingStep, toastConnectError } from '../shared/connectErrors';
 import { CONNECT_STEPS } from '../shared/connectSteps';
-import { useSingleFlight } from '../shared/useSingleFlight';
 import { A0NoMainAccount } from './F2aChoose.dialogs';
 import { styles } from './F2aChoose.styles';
 import { MethodCard } from './parts/MethodCard';
