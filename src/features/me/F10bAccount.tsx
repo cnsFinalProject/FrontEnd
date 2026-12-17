@@ -7,15 +7,16 @@
 // 확인 창(a1)은 누를 때 고른 계좌를 그대로 잡는다. 그 계좌가 다시 읽은 후보에서 빠지면 창을 닫고 다시 고르게 한다.
 // 상대에게는 알리지 않는다. 서명한 차용증에는 계좌가 없어서 주계좌를 바꿔도 문서는 그대로다.
 
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import { isApiError } from '@/api/client';
 import { useContracts } from '@/api/contract';
-import { useAccountCandidates, useMe, useSetPrimaryAccount } from '@/api/user';
+import { useAccountCandidates, useMe, userKeys, useSetPrimaryAccount } from '@/api/user';
 import { accountChangeNote } from '@/domain/me';
-import type { AccountView } from '@/types';
+import type { AccountView, Me } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
@@ -46,24 +47,41 @@ export function F10bAccount() {
   // 라디오 표시: 고른 계좌가 목록에서 빠졌으면(다시 읽음) 첫 계좌
   const picked = items.find((account) => account.accountRef === pickedRef) ?? items[0];
 
-  // 확인 창을 연 사이에 그 계좌가 후보에서 빠지면 창을 닫고(visible 에서 뺌) 다시 고르게 한다(다른 계좌로 몰래 바꾸지 않는다).
-  // 「주계좌로 쓰기」를 다시 누르면 그때 고른 계좌로 새로 잡는다
+  // 확인 창을 연 사이에 그 계좌가 후보에서 빠지면 잡아 둔 계좌를 지워 창을 닫고 다시 고르게 한다(다른 계좌로 몰래 바꾸지 않고,
+  // 그 계좌가 목록에 다시 생겨도 창이 저절로 열리지 않게). 바꾸기 요청이 도는 중이면 그 결과를 기다린다.
+  // 그리는 중에 상태를 맞춘다(React 문서 「이전 렌더의 정보 저장」 방식, 효과 안 setState 를 피함)
   const targetGone = target !== null && candidates.isSuccess && !items.some((account) => account.accountRef === target.accountRef);
-  const goneTold = useRef<string | null>(null);
+  const [lostCount, setLostCount] = useState(0);
+  if (targetGone && !change.isPending) {
+    setTarget(null);
+    setLostCount((count) => count + 1);
+  }
   useEffect(() => {
-    if (!targetGone || !target || change.isPending || goneTold.current === target.accountRef) return;
-    goneTold.current = target.accountRef;
-    toast('고른 계좌를 지금은 쓸 수 없어요', { sub: '새 계좌를 다시 골라 주세요' });
-  }, [targetGone, target, change.isPending]);
+    if (lostCount > 0) toast('고른 계좌를 지금은 쓸 수 없어요', { sub: '새 계좌를 다시 골라 주세요' });
+  }, [lostCount]);
+
+  // 응답을 못 받았고 지금 계좌 다시 읽기도 실패하면, 바뀌었는지 모르므로 다시 읽을 때까지 바꾸기를 막는다(AGENTS.md 4)
+  const queryClient = useQueryClient();
+  const [unsure, setUnsure] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
+  const recheck = () => {
+    setRechecking(true);
+    void Promise.all([me.refetch(), candidates.refetch()]).then(([meResult, candidateResult]) => {
+      setRechecking(false);
+      if (meResult.isError || candidateResult.isError) toast('지금 계좌를 확인하지 못했어요', { sub: '잠시 뒤 다시 불러와 주세요' });
+      else setUnsure(false);
+    });
+  };
   const holderName = me.data?.name ?? '';
 
   // F10a 로 돌아간다. 주소로 바로 열어 스택에 F10a 가 없으면 F10a 로 바꾼다(dismissTo)
   const backToMe = () => router.dismissTo('/(tabs)/me');
 
   const confirmChange = () => {
-    if (!target || targetGone) return;
+    if (!target || targetGone || unsure) return;
+    const sent = target;
     change.mutate(
-      { candidateId: target.accountRef },
+      { candidateId: sent.accountRef },
       {
         onSuccess: () => {
           setTarget(null);
@@ -73,9 +91,17 @@ export function F10bAccount() {
         onError: (error) => {
           setTarget(null);
           const code = isApiError(error) ? error.code : undefined;
-          // 응답만 못 받았으면 바뀌었을 수도 있다. 지금 계좌를 다시 읽었으니(onSettled) 지금 계좌를 보게 한다
-          if (code && RESULT_UNKNOWN.has(code)) toast('주계좌가 바뀌었는지 확인하지 못했어요', { sub: '지금 계좌를 다시 불러왔어요' });
-          else if (code && STALE_CANDIDATE.has(code)) toast('이 계좌로는 바꿀 수 없어요', { sub: '목록을 다시 불러왔어요' });
+          // 응답만 못 받았으면 바뀌었을 수도 있다. 이 콜백은 다시 읽기가 끝난 뒤 불린다(useSetPrimaryAccount onSettled 가 기다림)
+          if (code && RESULT_UNKNOWN.has(code)) {
+            const now = queryClient.getQueryState<Me>(userKeys.me);
+            if (!now || now.status === 'error') {
+              setUnsure(true);
+              toast('주계좌가 바뀌었는지 확인하지 못했어요', { sub: '지금 계좌를 다시 불러와 주세요' });
+            } else if (now.data?.primaryAccount?.accountRef === sent.accountRef) {
+              backToMe();
+              toast('주계좌를 바꿨어요');
+            } else toast('주계좌는 그대로예요', { sub: '지금 계좌를 다시 불러왔어요' });
+          } else if (code && STALE_CANDIDATE.has(code)) toast('이 계좌로는 바꿀 수 없어요', { sub: '목록을 다시 불러왔어요' });
           else if (code === 'CONSENT_REQUIRED') toast('오픈뱅킹 동의를 다시 받아야 해요', { sub: '지금 주계좌는 그대로예요' });
           else toast('주계좌를 바꾸지 못했어요', { sub: '지금 주계좌는 그대로예요' });
         },
@@ -132,20 +158,20 @@ export function F10bAccount() {
                     />
                   ))}
                 </View>
-                <Button
-                  label="주계좌로 쓰기"
-                  onPress={() => {
-                    goneTold.current = null;
-                    setTarget(picked ?? null);
-                  }}
-                />
+                {unsure ? (
+                  <View style={styles.message}>
+                    <Text style={styles.messageText}>주계좌가 바뀌었는지 먼저 확인해 주세요</Text>
+                    <Button kind="text" label="지금 계좌 다시 불러오기" busy={rechecking} onPress={recheck} />
+                  </View>
+                ) : null}
+                <Button label="주계좌로 쓰기" disabled={unsure || change.isPending} onPress={() => setTarget(picked ?? null)} />
               </>
             )}
           </MePlate>
         ) : null}
       </View>
       <A1ChangeAccount
-        visible={target !== null && (!targetGone || change.isPending)}
+        visible={target !== null && !unsure && (!targetGone || change.isPending)}
         account={target ?? undefined}
         busy={change.isPending}
         onClose={() => setTarget(null)}

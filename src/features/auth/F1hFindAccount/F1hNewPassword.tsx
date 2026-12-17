@@ -14,6 +14,7 @@ import { useResetPassword } from '@/api/auth';
 import { isApiError } from '@/api/client';
 import { dotDateOf } from '@/domain/dates';
 import { isPasswordValid, passwordProblem } from '@/domain/passwordRules';
+import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Field } from '@/ui/Field';
@@ -65,30 +66,34 @@ export function F1hNewPassword() {
     router.replace('/(auth)/find');
   };
 
-  const submit = () => {
-    if (busy || !ticket) return;
-    if (!isPasswordValid(password) || confirm !== password) {
-      setTried(true);
-      return;
-    }
-    reset.mutate(
-      { verificationToken: ticket.token, newPassword: password, newPasswordConfirm: confirm },
-      {
-        onSuccess: () => {
-          setChangedAt(Date.now());
+  // 버튼과 키보드 「완료」를 같은 순간 눌러도 한 번만 보낸다(isPending 은 다음 그리기에서야 바뀜). 끝나면(성공, 실패) 푼다
+  const once = useSingleFlight();
+  const submit = () =>
+    once((done) => {
+      if (busy || !ticket) return done();
+      if (!isPasswordValid(password) || confirm !== password) {
+        setTried(true);
+        return done();
+      }
+      reset.mutate(
+        { verificationToken: ticket.token, newPassword: password, newPasswordConfirm: confirm },
+        {
+          onSuccess: () => {
+            setChangedAt(Date.now());
+          },
+          onError: (error) => {
+            const code = isApiError(error) ? error.code : undefined;
+            if (code === 'PASSWORD_SAME_AS_BEFORE') setSame(true);
+            else if (code === 'VERIFICATION_TOKEN_INVALID') {
+              clearResetTicket(ticket.flow);
+              setNeedIdentity(true);
+            } else if (code === 'PASSWORD_POLICY' || code === 'PASSWORD_CONFIRM_MISMATCH') setTried(true);
+            else toast(isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
+          },
+          onSettled: () => done(),
         },
-        onError: (error) => {
-          const code = isApiError(error) ? error.code : undefined;
-          if (code === 'PASSWORD_SAME_AS_BEFORE') setSame(true);
-          else if (code === 'VERIFICATION_TOKEN_INVALID') {
-            clearResetTicket(ticket.flow);
-            setNeedIdentity(true);
-          } else if (code === 'PASSWORD_POLICY' || code === 'PASSWORD_CONFIRM_MISMATCH') setTried(true);
-          else toast(isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
-        },
-      },
-    );
-  };
+      );
+    });
 
   // a1 「다시 설정하기」: 새 비밀번호 칸 비우고 s1
   const retry = () => {

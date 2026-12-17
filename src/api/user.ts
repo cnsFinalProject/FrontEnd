@@ -83,9 +83,10 @@ export function useSetPrimaryAccount() {
       if (sent?.generation !== sessionGeneration()) return;
       queryClient.setQueryData<Me>(userKeys.me, (me) => (me ? { ...me, primaryAccount: result.primaryAccount } : me));
     },
+    // 다시 읽기를 돌려줘서(기다림) 다 읽을 때까지 isPending 이 이어진다. 결과를 모를 때 그 사이 다시 보내지 못하게
     onSettled: (_result, _error, _body, sent) => {
       if (sent?.generation !== sessionGeneration()) return;
-      void queryClient.invalidateQueries({ queryKey: userKeys.all });
+      return queryClient.invalidateQueries({ queryKey: userKeys.all });
     },
   });
 }

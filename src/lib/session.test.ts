@@ -126,8 +126,11 @@ test('토큰 지우기: 저장소에서 못 지우면 메모리 토큰을 남겨
       throw new Error('지우기 실패');
     },
   });
+  const before = sessionGeneration();
   await assert.rejects(clearTokens());
   assert.equal(await getAccessToken(), 'test-access');
+  // 지우기에 실패하면 같은 세션이라 차례 번호도 그대로
+  assert.equal(sessionGeneration(), before);
   configureSessionStorage(storage);
   await clearTokens();
   assert.equal(await getAccessToken(), null);
