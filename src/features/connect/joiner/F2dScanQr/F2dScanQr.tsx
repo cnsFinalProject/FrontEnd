@@ -213,7 +213,8 @@ export function F2dScanQr({ contractId }: Props) {
   const failedReason = ended && goesToNotConnected(ended.by, watching, false) ? ended.reason : null;
   const failedBy = ended?.by ?? null;
 
-  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
+  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만.
+  // leaving 도 의존성: 끊기, 거절 요청 중(leftRef)에 만료를 읽은 뒤 요청이 실패해 undoLeave 로 되돌리면 다시 돌아 F2e 로 간다
   const stageKind = stage?.kind;
   const otherTo = stage?.kind === 'otherFlow' ? stage.to : null;
   useEffect(() => {
@@ -232,7 +233,7 @@ export function F2dScanQr({ contractId }: Props) {
     leftRef.current = true;
     disablePrevention();
     go();
-  }, [focused, failedReason, failedBy, stageKind, otherTo, contractId, router, disablePrevention]);
+  }, [focused, leaving, failedReason, failedBy, stageKind, otherTo, contractId, router, disablePrevention]);
 
   const onConfirm = () => {
     if (contractId === undefined) return;

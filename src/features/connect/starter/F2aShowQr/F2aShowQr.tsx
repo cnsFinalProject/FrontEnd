@@ -145,6 +145,8 @@ export function F2aShowQr({ contractId }: Props) {
   // 화면이 스스로 떠나는 중(leftRef: 효과, 가로채기에서 바로 읽음 / leaving: 다시 그려 가로채기 조건에 반영)
   const leftRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
+  // QR 닫기(closeQrThen)의 끊기가 실패해 leftRef 만 되돌렸을 때 다시 그려, 그사이 읽은 끝난 상세로 종료 이동 효과가 다시 돌게 한다
+  const [closeFailures, setCloseFailures] = useState(0);
   // QR 을 닫은 뒤 이어 할 이동. 가로채기를 끈 다음(다시 그린 뒤) 한다(usePreventRemove 규칙)
   const pendingNavRef = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -194,6 +196,7 @@ export function F2aShowQr({ contractId }: Props) {
           },
           onError: (error) => {
             leftRef.current = false;
+            setCloseFailures((count) => count + 1);
             // 상태가 바뀜(INVALID_STATE), 그사이 상대가 찍음(VERSION_CONFLICT, API v0.6.30): 다시 읽고 서버 구역으로
             if (STATE_CHANGED.has(errorCode(error) ?? '')) void refetchContract().then((again) => jumpTo(again.data));
             else toastConnectError(error);
@@ -250,7 +253,8 @@ export function F2aShowQr({ contractId }: Props) {
   // 찍힌 뒤 3분 지남이면 F2e 라벨 줄이 「연결을 마치기 전에 3분이 지났어요」(주소 값 scanned=1)
   const failedScanned = failedReason === 'CONNECT_EXPIRED' && expiredAfterScan(view.seen, detail?.joinedAt);
 
-  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
+  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만.
+  // leaving, closeFailures 도 의존성: 끊기, 거절 요청 중(leftRef)에 끝난 상세를 읽은 뒤 요청이 실패해 되돌리면 다시 돌아 F2e 로 간다
   const stageKind = stage?.kind;
   const otherTo = stage?.kind === 'otherFlow' ? stage.to : null;
   useEffect(() => {
@@ -269,7 +273,7 @@ export function F2aShowQr({ contractId }: Props) {
     leftRef.current = true;
     disablePrevention();
     go();
-  }, [focused, failedReason, failedBy, failedScanned, stageKind, otherTo, contractId, router, disablePrevention]);
+  }, [focused, leaving, closeFailures, failedReason, failedBy, failedScanned, stageKind, otherTo, contractId, router, disablePrevention]);
 
   // 웹 브라우저 뒤로처럼 막을 수 없는 이동으로 QR 이 열린 채 화면이 사라지면, 사라질 때 그 계약을 닫아 둔다(결과는 기다리지 않음).
   // 띠 중(서버는 이미 상대가 찍음)이면 닫지 않는다(확인 없이 끊지 않음, 연결은 남고 홈에서 다시 들어온다).
