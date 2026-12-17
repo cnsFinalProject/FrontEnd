@@ -150,6 +150,14 @@ export function notConnectedView(reason: NotConnectedReason | null, by: EndedBy,
   };
 }
 
+/**
+ * 끝난 연결을 보던 화면(F2a, F2d)이 F2e 로 보낼지. 내가 끝냈으면 늘 보낸다.
+ * 상대가 끝냄, 시간 지남은 보는 도중에 끝났으면 그 자리 알림창(F2a a1, a2 / F2d a3)을 띄우고, 화면을 열었을 때 이미 끝나 있었으면(다시 열기) F2e
+ */
+export function goesToNotConnected(by: EndedBy | null, watching: boolean): boolean {
+  return by === 'ME' || !watching;
+}
+
 /** 들어오는 화면이 F2e 로 보낼 주소 값. 상대 이름은 넣지 않는다 */
 export function notConnectedParams(contractId: number, reason: NotConnectedReason, by: EndedBy | null) {
   return { contractId: String(contractId), reason, ...(by ? { by } : {}) };

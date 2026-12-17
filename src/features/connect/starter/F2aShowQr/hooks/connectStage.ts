@@ -11,12 +11,12 @@ export type ConnectSection = 's2' | 's3' | 's4' | 's5';
 export type ConnectStage =
   /** 구역을 그린다. offerArrived = s5 에서 상대가 조건을 보냄(띠 「하린님이 조건을 보냈어요」) */
   | { kind: 'section'; section: ConnectSection; offerArrived: boolean }
-  /** 3분이 지남 → a1 */
+  /** 3분이 지남 → 보는 도중이면 a1, 열었을 때 이미 지났으면 F2e s3 */
   | { kind: 'expired' }
-  /** 상대가 끝냄(아니라고 함, 끊음) → a2 */
+  /** 상대가 끝냄(아니라고 함, 끊음) → 보는 도중이면 a2, 열었을 때 이미 끝났으면 F2e s2 */
   | { kind: 'peerEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
-  /** 내가 끝냄(다른 기기, 새로고침 뒤 다시 연 경우 포함) → /connect/failed (F2e) */
-  | { kind: 'iEnded' }
+  /** 내가 끝냄(다른 기기, 새로고침 뒤 다시 연 경우 포함) → /connect/failed (F2e s1, reason 과 by=ME 를 넘김) */
+  | { kind: 'iEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
   /** 연결 단계를 지났거나 연결 단계가 아닌 이유로 끝남(SIGNING, CANCEL_AGREED, UNSENT_24H, 초대 종료 등) → /contract/[id] */
   | { kind: 'elsewhere' }
   /** QR 을 띄운 빌려주는 사람 화면이 아님 → scan = QR 을 찍은 쪽(F2d), contract = 초대 연결 등(/contract/[id]) */
@@ -46,7 +46,7 @@ export function connectStage(detail: StageInput): ConnectStage {
       if (detail.endReason === 'CONNECT_EXPIRED') return { kind: 'expired' };
       if (detail.endReason === 'CONNECT_REJECTED' || detail.endReason === 'CONNECT_CANCELLED') {
         const byPeer = detail.endedByRole != null && detail.endedByRole !== detail.myRole;
-        return byPeer ? { kind: 'peerEnded', reason: detail.endReason } : { kind: 'iEnded' };
+        return byPeer ? { kind: 'peerEnded', reason: detail.endReason } : { kind: 'iEnded', reason: detail.endReason };
       }
       // 연결 단계가 아닌 이유(서명 뒤 합의 취소, 24시간 미송금, 초대 종료 등)는 F2e 가 아니라 약속 상세가 보여 준다
       return { kind: 'elsewhere' };

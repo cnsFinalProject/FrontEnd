@@ -56,10 +56,10 @@ test('끝난 연결: 만료 a1, 상대가 끝냄 a2, 내가 끝냄 F2e', () => {
     kind: 'peerEnded',
     reason: 'CONNECT_CANCELLED',
   });
-  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_REJECTED', endedByRole: 'LENDER' }), { kind: 'iEnded' });
-  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: 'LENDER' }), { kind: 'iEnded' });
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_REJECTED', endedByRole: 'LENDER' }), { kind: 'iEnded', reason: 'CONNECT_REJECTED' });
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: 'LENDER' }), { kind: 'iEnded', reason: 'CONNECT_CANCELLED' });
   // 끝낸 사람을 모르면 내 화면에서 끝난 것으로 본다(F2e)
-  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: null }), { kind: 'iEnded' });
+  assert.deepEqual(connectStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: null }), { kind: 'iEnded', reason: 'CONNECT_CANCELLED' });
 });
 
 test('연결 단계가 아닌 이유로 끝난 CANCELLED 는 F2e 가 아니라 약속 상세로', () => {

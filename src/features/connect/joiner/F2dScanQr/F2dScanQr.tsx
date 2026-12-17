@@ -3,6 +3,7 @@
 // 그 뒤 계약 상세(API-CTR-02)를 다시 읽어(확인 중 3초) 서버 상태로 구역을 고른다(hooks/scanStage.ts).
 // 내가 찍은 직후와 도윤님이 「맞아요」를 눌렀을 때 하단 고정 영역에 도착 띠를 띄우고, 띠를 누르거나 3초 뒤 넘긴다(shared/arrival.ts).
 // 화면이 보이지 않거나 앱이 뒤에 있으면 카메라를 내리고 다시 읽기, 시계, 주소 옮기기를 멈춘다.
+// 끝난 연결: 내가 끝냄(a2, a4 뒤, 다른 기기)은 F2e, 보는 도중 상대가 끝냄은 a3, 열었을 때 이미 끝나 있었으면 F2e(끝난 이유와 끝낸 사람을 주소 값으로).
 // 상대가 이미 붙은 뒤(s2, s3)에는 확인 없이 끊지 않는다(사용자 12.17 결정 2): 앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기는
 // a4 「연결을 끊을까요?」를 열고, 「끊기」만 API-CTR-10 을 부른다. 웹은 가로채지 않고(「사이트에서 나갈까요?」 창), 웹 브라우저 뒤로로
 // 화면이 사라져도 끊지 않는다(연결은 남고 다시 열면 같은 구역). 띠 중 뒤로는 끊지 않고 다음 구역으로 넘긴다.
@@ -29,6 +30,7 @@ import { useNow } from '@/ui/useNow';
 import { advanceSection, ARRIVAL_MS, arrivalDue, emptyView, followArrival, type SectionView } from '../../shared/arrival';
 import { errorCode, onboardingStep, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
+import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { A1QrUnusable, A2NotPeer, A3PeerEnded, A4Disconnect } from './F2dScanQr.dialogs';
 import { styles } from './F2dScanQr.styles';
 import { type LastScan, scanArrivalBetween, type ScanArrival, scanDecision, scanRefetchInterval, type ScanSection, scanStage } from './hooks/scanStage';
@@ -160,6 +162,17 @@ export function F2dScanQr({ contractId }: Props) {
   // 카메라는 s1 을 보는 중이고, 화면이 보이고, 앱이 앞에 있고, 찍기를 보내는 중이 아니고, a1 이 닫혀 있을 때만
   const cameraActive = shown === 's1' && contractId === undefined && focused && appActive && !scan.isPending && !a1Open;
 
+  // 끝난 연결: 내가 끝냄은 늘 F2e, 상대가 끝냄은 화면을 열었을 때 이미 끝나 있었으면(구역을 하나도 안 그림) F2e, 보는 도중이면 a3
+  const watching = shown !== null;
+  const ended =
+    stage?.kind === 'ended'
+      ? { reason: stage.reason, by: stage.by }
+      : stage?.kind === 'peerEnded'
+        ? { reason: stage.reason, by: 'PEER' as const }
+        : null;
+  const failedReason = ended && goesToNotConnected(ended.by, watching) ? ended.reason : null;
+  const failedBy = ended?.by ?? null;
+
   // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
   const stageKind = stage?.kind;
   const otherTo = stage?.kind === 'otherFlow' ? stage.to : null;
@@ -167,8 +180,8 @@ export function F2dScanQr({ contractId }: Props) {
     if (!focused || leftRef.current || contractId === undefined) return;
     const id = String(contractId);
     const go =
-      stageKind === 'ended'
-        ? () => router.replace('/connect/failed')
+      failedReason
+        ? () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, failedReason, failedBy) })
         : stageKind === 'elsewhere' || otherTo === 'contract'
           ? () => router.replace({ pathname: '/contract/[id]', params: { id } })
           : otherTo === 'qr'
@@ -179,7 +192,7 @@ export function F2dScanQr({ contractId }: Props) {
     leftRef.current = true;
     disablePrevention();
     go();
-  }, [focused, stageKind, otherTo, contractId, router, disablePrevention]);
+  }, [focused, failedReason, failedBy, stageKind, otherTo, contractId, router, disablePrevention]);
 
   const onConfirm = () => {
     if (contractId === undefined) return;
@@ -189,13 +202,17 @@ export function F2dScanQr({ contractId }: Props) {
 
   /** 내가 끝내는 요청(a2 아니에요, a4 끊기). 성공하면 F2e, 실패하면 알림창을 닫고 안내(훅이 다시 읽어 구역을 고름) */
   type EndOptions = { onSuccess: () => void; onError: (error: unknown) => void; onSettled: () => void };
-  const endByMe = (run: (id: number, options: EndOptions) => void, closeDialog: () => void) => {
+  const endByMe = (
+    reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED',
+    run: (id: number, options: EndOptions) => void,
+    closeDialog: () => void,
+  ) => {
     if (contractId === undefined) return;
     once((done) => {
       // 가로채기에 막히지 않게 먼저 끈다
       startLeave();
       run(contractId, {
-        onSuccess: () => router.replace('/connect/failed'),
+        onSuccess: () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, reason, 'ME') }),
         onError: (error) => {
           undoLeave();
           closeDialog();
@@ -205,10 +222,10 @@ export function F2dScanQr({ contractId }: Props) {
       });
     });
   };
-  const onReject = () => endByMe((id, options) => reject.mutate(id, options), () => setA2Open(false));
+  const onReject = () => endByMe('CONNECT_REJECTED', (id, options) => reject.mutate(id, options), () => setA2Open(false));
   // 끊기는 지금 보고 있는 상세의 version 을 싣는다(API v0.6.30). 그사이 바뀌었으면 VERSION_CONFLICT → 훅이 다시 읽어 구역이 바뀐다
   const onDisconnect = () =>
-    endByMe((id, options) => cancel.mutate({ contractId: id, version: detail?.version ?? 0 }, options), () => setA4Open(false));
+    endByMe('CONNECT_CANCELLED', (id, options) => cancel.mutate({ contractId: id, version: detail?.version ?? 0 }, options), () => setA4Open(false));
 
   // s4 「조건 쓰기」: replace(이 화면을 남겨 두면 보이지 않는 채 상세를 읽다가 사용자 화면을 바꿀 수 있다)
   const onWrite = () => {
@@ -307,7 +324,7 @@ export function F2dScanQr({ contractId }: Props) {
         onClose={() => setA2Open(false)}
       />
       <A3PeerEnded
-        visible={stage?.kind === 'peerEnded'}
+        visible={stage?.kind === 'peerEnded' && watching}
         peerCall={peerCall}
         reason={stage?.kind === 'peerEnded' ? stage.reason : 'CONNECT_REJECTED'}
         onClose={goHome}

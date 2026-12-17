@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { notConnectedParams, notConnectedVariant, notConnectedView, parseNotConnected } from './notConnectedView.ts';
+import { goesToNotConnected, notConnectedParams, notConnectedVariant, notConnectedView, parseNotConnected } from './notConnectedView.ts';
 
 test('주소 값 읽기: 모르는 이유는 null, 끝낸 사람을 모르면 나', () => {
   assert.deepEqual(parseNotConnected('CONNECT_REJECTED', 'PEER'), { reason: 'CONNECT_REJECTED', by: 'PEER' });
@@ -71,6 +71,15 @@ test('캐시에 이름이 없으면(새로고침, 다른 기기) 이름 없는 �
   assert.deepEqual(notConnectedView('CONNECT_REJECTED', 'ME', '  ').lead, { kind: 'note', text: '상대가 아니었어요' });
   const rows = notConnectedView('CONNECT_CANCELLED', 'ME', null).rows;
   assert.deepEqual(rows[1], { key: 'notified', title: '상대에게도 알렸어요', sub: '상대 화면도 연결 전으로 돌아가요' });
+});
+
+test('F2e 로 보낼지: 내가 끝냄은 늘, 상대가 끝냄과 시간 지남은 처음 읽었을 때만(보는 도중이면 알림창)', () => {
+  assert.equal(goesToNotConnected('ME', true), true);
+  assert.equal(goesToNotConnected('ME', false), true);
+  assert.equal(goesToNotConnected('PEER', true), false);
+  assert.equal(goesToNotConnected('PEER', false), true);
+  assert.equal(goesToNotConnected(null, true), false);
+  assert.equal(goesToNotConnected(null, false), true);
 });
 
 test('F2e 로 보낼 주소 값에는 이름이 없다', () => {
