@@ -63,10 +63,11 @@ src/
                              user.ts(getMe, useMe만 있음), auth.ts, repay.ts(홈 금액 요약만, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
       fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
-  lib/                       카카오, 세션 토큰 저장 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts 있음. kakao.ts 아직 없음, 탁유진)
+  lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
+                             useNavigateOnce.ts, useSingleFlight.ts 있음. kakao.ts 아직 없음, 탁유진)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
@@ -191,7 +192,7 @@ export default function ContractDetailRoute() {
 
 - 홈 주소 파일은 목록이 비면 F1e, 있으면 F1f를 그린다.
 - 홈 카드 한 장은 `home/shared/parts/ContractCard.tsx`. 카드 안 금액 색은 `roleColors`(8-2절)로 받을 돈 파랑, 갚을 돈 살구.
-- 12.16 만듦(1번 묶음): 데이터 `home/shared/useHome.ts`(계약 목록 + 금액 요약 `src/api/repay.ts`), 카드 글과 셈 `src/domain/homeCards.ts`, 홈 안 조각 `home/shared/parts/`(`HomeHeader`, `BorrowButton`, `KindFilter`, `NameSlot` + `usePillPhase`, `ContractCard`, `HomeState`). 기준과 숫자 세는 법은 [frontend.md](frontend.md) 「홈(F1e, F1f) 기준」.
+- 12.16 만듦(1번 묶음): 데이터 `home/shared/useHome.ts`(계약 목록 + 금액 요약 `src/api/repay.ts`), 카드 글과 셈 `src/domain/homeCards.ts`, 목록과 요약을 한 짝으로 바꾸는 규칙 `src/domain/homePair.ts`(12.17), 홈 안 조각 `home/shared/parts/`(`HomeHeader`, `BorrowButton`, `KindFilter`, `NameSlot` + `usePillPhase`, `ContractCard`, `HomeState`, 당겨서 새로 읽기 `useHomeRefresh`(12.17)). 기준과 숫자 세는 법은 [frontend.md](frontend.md) 「홈(F1e, F1f) 기준」.
 
 ### 4-3. 연결 `connect/` (주인 진성민)
 

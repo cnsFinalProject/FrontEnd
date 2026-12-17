@@ -10,6 +10,8 @@ const INSET = (size.toggleHeight - size.toggleKnob) / 2;
 const INSET_SM = (size.toggleSmHeight - size.toggleSmKnob) / 2;
 
 export const styles = StyleSheet.create({
+  /** 누름 칸(크기와 음수 여백은 Toggle.tsx touchArea). 바닥은 가운데 */
+  touch: { alignItems: 'center', justifyContent: 'center' },
   track: {
     width: size.toggleWidth,
     height: size.toggleHeight,

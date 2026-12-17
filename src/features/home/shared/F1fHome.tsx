@@ -16,7 +16,6 @@ import { MoneyTile } from '@/ui/MoneyTile';
 import { Otter } from '@/ui/Otter';
 import { useTabBarSpace } from '@/ui/TabBar';
 import { colors, layout, size } from '@/ui/theme';
-import { toast } from '@/ui/toast';
 import { Toggle } from '@/ui/Toggle';
 
 import { styles } from './F1fHome.styles';
@@ -24,6 +23,7 @@ import { BorrowButton } from './parts/BorrowButton';
 import { ContractCard } from './parts/ContractCard';
 import { HomeHeader } from './parts/HomeHeader';
 import { KindFilter } from './parts/KindFilter';
+import { useHomeRefresh } from './parts/useHomeRefresh';
 import { usePillPhase } from './parts/usePillPhase';
 
 type Props = {
@@ -50,21 +50,12 @@ export function F1fHome({ views, counts, summary, firstName, includeCompleted, o
   useScrollToTop(scrollRef);
 
   const [filter, setFilter] = useState(ALL_KINDS);
-  const [refreshing, setRefreshing] = useState(false);
   const panelY = useRef(0);
 
   const buttonBottom = tabSpace + layout.tabBarGap;
   const coverHeight = FADE_ABOVE_BUTTON + size.buttonHome + buttonBottom;
 
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      // 앞 결과가 있으면 실패해도 화면은 그대로라, 옛 값을 보고 있다는 것을 알린다(글은 새로 지음)
-      if (!(await onRefresh())) toast('새로 불러오지 못했어요', { sub: '잠시 뒤 다시 당겨 주세요' });
-    } finally {
-      setRefreshing(false);
-    }
-  }, [onRefresh]);
+  const { refreshing, refresh } = useHomeRefresh(onRefresh);
 
   const showOnly = (role: Role) => {
     setFilter(onlyKind(role));

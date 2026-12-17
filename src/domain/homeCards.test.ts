@@ -72,6 +72,24 @@ test('피그마 F1f 카드: 최민재 연체 12일 9만 원 남음, 정유나 �
   assert.equal(amountNote(views[2].amount, 'lender'), '빌려줄 돈');
 });
 
+test('변경 요청 중(F-CTR-02): 연체가 아니면 한 칸 알약, 연체면 「연체 | 12일」을 두고 읽기 글에 같이', () => {
+  const views = buildHomeCards(
+    [
+      card({ changePending: true }),
+      card({ contractId: 2, myRole: 'BORROWER', peerName: '정유나', amount: 50_000, installmentCount: 1, changePending: true }),
+      card({ contractId: 3, status: 'SIGNING', peerName: '김서준', changePending: true }),
+    ],
+    summary,
+    TODAY,
+  );
+  assert.deepEqual(views[0].pill, { tone: 'overdue', front: '연체', back: '12일' });
+  assert.equal(views[0].label, '최민재님, 받을 약속, 연체 12일, 변경 요청 중, 9만 원 남음, 다음 2월 7일 3만 원');
+  assert.deepEqual(views[1].pill, { tone: 'repaying', front: '변경 요청 중', back: null });
+  assert.equal(views[1].label, '정유나님, 갚을 약속, 변경 요청 중, 5만 원 남음, 다음 3월 8일 5만 원');
+  // 상환 전 상태에는 변경 요청이 없다(서버가 그렇게 줘도 상태 이름을 따른다)
+  assert.deepEqual(views[2].pill, { tone: 'waiting', front: '서명 대기', back: null });
+});
+
 test('회차 막대: 날짜 순, 낸 회차 초록, 기한 지남, 안 낸 첫 예정이 이번 차례', () => {
   assert.deepEqual(barsOf(minjae), [
     { key: '11', state: 'paid', date: '1/7' },

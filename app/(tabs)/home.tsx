@@ -24,7 +24,7 @@ export default function HomeScreen() {
     };
     return <HomeState error={home.error} onRetry={retry} retrying={retrying} />;
   }
-  if (home.views.length === 0) return <F1eHomeEmpty />;
+  if (home.views.length === 0) return <F1eHomeEmpty onRefresh={home.refetch} />;
   return (
     <F1fHome
       views={home.views}

@@ -85,10 +85,21 @@ export function dDayText(nextDueDate: string, today: string): string {
   return days > 0 ? `D-${days}` : '오늘';
 }
 
+/** 상환 중에 변경 요청(회차 나누기, 날짜 미루기)이 열려 있음. 명세 F-CTR-02 상태 이름 「변경 요청 중」 */
+export function changeRequested(card: Pick<ContractCard, 'status' | 'changePending'>): boolean {
+  return card.status === 'REPAYING' && card.changePending;
+}
+
+/**
+ * 상태 알약. 상환 중에 변경 요청이 열려 있으면 「변경 요청 중」(F-CTR-02).
+ * 알약 폭 118 에 「변경 요청 중」과 뒤칸이 같이 안 들어가서: 연체면 「연체 | 12일」을 두고 카드 읽기 글에 「변경 요청 중」을 붙이고,
+ * 연체가 아니면 한 칸 「변경 요청 중」(D-N 은 빼고, 다음 갚는 날은 읽기 글에 있다). 피그마에 없는 모양이라 새로 지음(docs/frontend.md 「홈 기준」)
+ */
 export function pillOf(card: ContractCard, row: SummaryContract | undefined, today: string): StatusPillView {
   if (card.status === 'COMPLETED') return { tone: 'done', front: '완납', back: null };
   if (card.status === 'REPAYING') {
     if (row?.overdue) return { tone: 'overdue', front: '연체', back: `${row.overdueDays}일` };
+    if (changeRequested(card)) return { tone: 'repaying', front: '변경 요청 중', back: null };
     const back = row?.nextDueDate ? dDayText(row.nextDueDate, today) : '';
     return { tone: 'repaying', front: '상환 중', back: back || null };
   }
@@ -130,10 +141,12 @@ export function amountNote(amount: CardAmount, role: Role): string {
   }
 }
 
-function labelOf(view: Omit<HomeCardView, 'label' | 'open'>, row: SummaryContract | undefined): string {
+function labelOf(view: Omit<HomeCardView, 'label' | 'open'>, row: SummaryContract | undefined, changing: boolean): string {
   const who = view.peerName ? `${view.peerName}님` : '상대 기다리는 중';
   const kind = view.role === 'lender' ? '받을 약속' : '갚을 약속';
-  const pill = view.pill.back ? `${view.pill.front} ${view.pill.back}` : view.pill.front;
+  const pillText = view.pill.back ? `${view.pill.front} ${view.pill.back}` : view.pill.front;
+  // 연체 알약에 가려진 「변경 요청 중」은 읽기 글에 붙인다(연체와 같이 표시, F-CTR-02)
+  const pill = changing && view.pill.front !== '변경 요청 중' ? `${pillText}, 변경 요청 중` : pillText;
   const money =
     view.amount.kind === 'remaining' || view.amount.kind === 'planned'
       ? `${moneyText(view.amount.won)} ${amountNote(view.amount, view.role)}`
@@ -161,7 +174,7 @@ export function buildHomeCards(cards: readonly ContractCard[], summary: MeSummar
         amount: amountOf(card, row),
         bars: repayingLike ? (row ? barsOf(row) : []) : ('unsigned' as const),
       };
-      return { ...view, open: cardDestination(card), label: labelOf(view, row) };
+      return { ...view, open: cardDestination(card), label: labelOf(view, row, changeRequested(card)) };
     });
 }
 
