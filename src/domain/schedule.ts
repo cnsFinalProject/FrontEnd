@@ -1,6 +1,7 @@
 // 회차 계산 · 주인: 진성민
 // 프로토타입 domain/schedule.js 에서 지금 규칙만 옮겼다.
 // - 균등 분할, 나머지는 마지막 회차에 더해 합계 = 원금
+// - 협상 제안(F3a, F3b) 회차는 갚을 기한에서 한 달씩 거꾸로 채운다(scheduleFromDue, 12.17 결정 3). makeSchedule(첫 날짜부터 앞으로)은 지금 화면에서 쓰지 않고 테스트만 쓴다
 // - 나눈 회차는 '2-1', '2-2' 처럼 하이픈 번호(label). 나눈 회차를 다시 나누면 '2-1-1', '2-1-2'(F-CTR-26)
 // - 모양은 API 명세 v0.6.15: 제안 회차 OfferInstallment{seq}(API-CTR-15), 변경 일정 ScheduleItem{label}(API-CTR-29)
 // 일부 납부, 앱 밖 송금 같은 없어진 규칙은 옮기지 않았다. 회차 상태(연체 등)는 서버가 정한다.
@@ -8,7 +9,7 @@
 
 import type { InstallmentStatus, OfferInstallment, ScheduleItem } from '../types/index.ts';
 
-// TODO(팀결정): 36은 정책이 아니라 기술 상한(임시). 정책은 F-CTR-10 「한 달에 1번까지, 갚을 기한까지 남은 달 수 이하」(정해짐), 화면 최대(12 / 99)는 팀 확인
+// 36은 정책이 아니라 기술 상한. 정책은 F-CTR-10 「한 달에 1번까지, 갚을 기한까지 남은 달 수 이하」, 협상 화면 최대는 12(12.17 결정 3, MAX_OFFER_INSTALLMENTS)
 export const MAX_INSTALLMENTS = 36;
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);

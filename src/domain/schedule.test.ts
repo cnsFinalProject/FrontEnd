@@ -308,3 +308,31 @@ test('offerTermsProblem: 맞는 조건은 null, 틀린 곳을 하나 알려 준�
   ];
   assert.equal(offerTermsProblem({ ...ok, installments: past }, today), 'PAST_DATE');
 });
+
+test('평년 2/28 기한은 2월 말일이라 말일 유지: 12/31, 1/31, 2/28 (12.17 결정 3, 4/30 → 3/31 → 2/28 과 같은 규칙)', () => {
+  assert.deepEqual(
+    scheduleFromDue(300_000, '2027-02-28', 3).map((item) => item.dueDate),
+    ['2026-12-31', '2027-01-31', '2027-02-28'],
+  );
+  // 윤년 2/28 은 말일이 아니라 28일 유지
+  assert.deepEqual(
+    scheduleFromDue(300_000, '2028-02-28', 3).map((item) => item.dueDate),
+    ['2027-12-28', '2028-01-28', '2028-02-28'],
+  );
+});
+
+test('최대 회차: 오늘이 거꾸로 센 회차 날짜와 같은 날이면 그 회차는 빼고 센다(첫 회차는 오늘 뒤)', () => {
+  // 기한 4/30 → 3/31, 2/28, 1/31 … 오늘이 2/28 이면 3/31, 4/30 두 번
+  assert.equal(maxInstallmentsUntil('2027-04-30', '2027-02-28'), 2);
+  assert.equal(maxInstallmentsUntil('2027-04-30', '2027-02-27'), 3);
+  // 기한이 오늘이면 0
+  assert.equal(maxInstallmentsUntil('2027-04-30', '2027-04-30'), 0);
+});
+
+test('offerTermsProblem: 0원 회차는 INSTALLMENT_AMOUNT', () => {
+  const installments = [
+    { dueDate: '2027-03-31', amount: 300_000 },
+    { dueDate: '2027-04-30', amount: 0 },
+  ];
+  assert.equal(offerTermsProblem({ amount: 300_000, dueDate: '2027-04-30', installments }, '2026-12-17'), 'INSTALLMENT_AMOUNT');
+});
