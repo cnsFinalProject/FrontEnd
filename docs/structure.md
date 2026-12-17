@@ -68,7 +68,7 @@ src/
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              useNavigateOnce.ts, useSingleFlight.ts 있음. kakao.ts 아직 없음, 탁유진)
-  dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx)
+  dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx, MockQrInput.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
 - 불러올 때는 `@/` 별칭을 쓴다(`tsconfig.json`에 `@/* → src/*`가 이미 있음). 예: `import { F5aLenderDetail } from '@/features/contract/lender/F5aLenderDetail'`.
@@ -203,10 +203,11 @@ export default function ContractDetailRoute() {
 | F2b | 아이디로 초대 보내기 | starter | `connect/starter/F2bInviteById.tsx` | a1, a1b, a2~a5 |
 | F2c | 초대 열기 | joiner | `connect/joiner/F2cOpenInvite/` (큰 화면) | a1~a3 |
 | F2d | QR 찍고 확인 | joiner (빌리는 사람) | `connect/joiner/F2dScanQr/` (큰 화면) | a1~a4 |
-| F2e | 연결 안 됨 | shared | `connect/shared/F2eNotConnected.tsx` | - |
+| F2e | 연결 안 됨 | shared | `connect/shared/F2eNotConnected/` | - |
 
 - 상대 확인 카드(이름, 휴대폰 뒤 4자리)는 F2a, F2c, F2d가 같이 쓴다 → `connect/shared/parts/PeerConfirmCard.tsx`.
-- F2a(4.3.1)로 만든 것: `starter/F2aChoose.tsx`(+ `.styles.ts`, `.dialogs.tsx` a0), `starter/parts/MethodCard.tsx`(대면, 비대면 카드), `starter/F2aShowQr/`(`F2aShowQr.tsx` 구역 고르기와 띠, `S2ShowQr`~`S5Connected`, `F2aShowQr.dialogs.tsx` a1~a4, `parts/QrPlate`, `parts/PulseAvatar`, `hooks/connectStage.ts` 상태 → 구역 순수 함수와 테스트), `shared/parts/PeerConfirmCard.tsx`, `shared/parts/ConnectIcons.tsx`(바꾸기, 연필, 종, 은행, 집 그림), `shared/connectErrors.ts`(실패 토스트), `shared/connectSteps.ts`(진행바 칸). 부름말 「하린」은 `src/domain/people.ts` `callName`, 「연결 18:40」은 `src/domain/remaining.ts` `formatTimeOfDay`.
+- F2a(4.3.1)로 만든 것: `starter/F2aChoose.tsx`(+ `.styles.ts`, `.dialogs.tsx` a0), `starter/parts/MethodCard.tsx`(대면, 비대면 카드), `starter/F2aShowQr/`(`F2aShowQr.tsx` 구역 고르기와 띠, `S2ShowQr`~`S5Connected`, `F2aShowQr.dialogs.tsx` a1~a4, `parts/QrPlate`, `hooks/connectStage.ts` 상태 → 구역 순수 함수와 테스트), `shared/parts/PeerConfirmCard.tsx`, `shared/parts/ConnectIcons.tsx`(바꾸기, 연필, 종, 은행, 집 그림), `shared/connectErrors.ts`(실패 토스트), `shared/connectSteps.ts`(진행바 칸). 부름말 「하린」은 `src/domain/people.ts` `callName`, 「연결 18:40」은 `src/domain/remaining.ts` `formatTimeOfDay`.
+- F2d, F2e(4.3.4, 4.3.9)로 만든 것: `joiner/F2dScanQr/`(`F2dScanQr.tsx` 구역 고르기와 띠, 뒤로 가로채기, `S1ScanQr`~`S4Connected`, `F2dScanQr.dialogs.tsx` a1~a4, `parts/ScanFrame`(카메라 네모, 권한 없음 판), `hooks/scanStage.ts` 상태 → 구역, 찍기 잠금 순수 함수와 테스트), `shared/F2eNotConnected/`(`F2eNotConnected.tsx`, `hooks/notConnectedView.ts` 주소 값 → 구역과 글, 테스트), F2a 와 같이 쓰려고 옮긴 `shared/parts/PulseAvatar.tsx`(펄스 링)와 `shared/arrival.ts`(도착 띠 규칙, 테스트), `src/dev/MockQrInput.tsx`(개발 모드 목업 QR 값).
 - F2a 는 피그마 12.10 틀(판 머리줄 `StepCard header`, 하단 고정 영역 = `Page footer`, 대면 금색, 비대면 연파랑)로 그린다. 색과 크기는 `design-tokens.md` 7-2절.
 - F2c 구역: s1 로그인 전 안내, s1b 로그인하고 초대 열기, s2 초대 확인, s3 연결됨(기능명세 F-CTR-08). 초대는 링크가 없고 앱 알림과 푸시로만 온다(API-CTR-04). 로그인 전에는 API를 부르지 않고 푸시 글자만 보인다(API-CTR-12).
 
@@ -578,7 +579,7 @@ export const roleColors = {
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c s0, F10b 「s2 앞」):** 모의 모드에는 필요 없다. 실제 연동 때 웹뷰 방식과 딥링크 주소(API-TR-12가 `result=SUCCESS` 또는 `FAILED`를 붙여 돌려보냄)를 백엔드와 정한 뒤 더한다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b 자리 표시, `/connect/scan` F2d 자리 표시, `/connect/failed` F2e 자리 표시, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b 자리 표시, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 
 ---
 

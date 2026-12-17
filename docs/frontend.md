@@ -59,7 +59,7 @@ src/
   lib/useNavigateOnce.ts      화면 이동 한 번만(카드, 버튼 연타로 같은 화면이 두 번 쌓이지 않게. 화면에 돌아오면 풀림)
   lib/useSingleFlight.ts      요청 버튼 두 번 누르기 막기(ref 로 바로 잠그고 요청이 끝나면 풂, F2a 가 씀. 12.17 connect/shared 에서 옮김)
   store/devState.ts           예외 상태 스위치
-  dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx), 부품 갤러리(UiGallery.tsx, 주소 app/dev/ui.tsx)
+  dev/                        DEV 패널(DevStatePanel.tsx), 화면 자리 표시(ScreenPlaceholder.tsx), 부품 갤러리(UiGallery.tsx, 주소 app/dev/ui.tsx), F2d 목업 QR 값 입력(MockQrInput.tsx)
 assets/                       brand · otter · avatar · icons (목록은 assets/README.md)
 ```
 
@@ -186,11 +186,15 @@ type ChangeRequest = {
 - 화면은 `src/api/*.ts` 함수만 부른다. 예: `getContract(contractId)`, `listContracts(scope)`, `getInstallments(contractId)`(있음), `sendChangeRequest(id, req)`(`change.ts`, 구현 예정, 아직 없음), `repay(installmentId, { approvalToken, amount })`(`repay.ts`, 구현 예정, 아직 없음). 대여 송금(API-CTR-23)·갚기(API-TR-04) 본문은 v0.6.15 기준 `approvalToken`(API-TR-04는 `amount`도)이고 `Idempotency-Key` 헤더를 보낸다.
 - 함수 안은 `EXPO_PUBLIC_USE_MOCK=1`이면 `src/api/mock/`, 아니면 실제 호출이다. 실제 호출은 `request<T>(명세 Path)`이고 앞의 `/api/v1`은 `client.ts`가 붙인다. 응답이 명세 모양 그대로라 지금 있는 함수는 변환 없이 연다(`getContract`만 앱 역할 `me`를 붙인다).
 - 목업 지연은 300ms로 통일한다(로딩 화면 확인용).
-- 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 명세에 null 규칙이 없는 칸, 연결 화면의 내 확인 시각.
+- 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 찍은 뒤 연결 단계의 시간 제한, QR 값 모양.
 - **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 패널에는 묶음 제목 없이 스위치 22개가 `DEV_FLAG_LABELS` 순서대로 한 줄씩 나열된다. 22개 중 앞 10개는 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`)이다. 만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인은 지금 목업에서 읽는 곳이 없다(만료됨은 변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 다음 2개는 로그인(F1g, `src/api/mock/fixtures/auth.ts`) 스위치다: 다른 기기 로그인 끊음(`replacedOtherDevice` true, 토스트), 로그인 너무 많이 시도(`RATE_LIMITED`). 목업 로그인 계정은 아이디 `doyun_park`, 비밀번호 `barobaro1!`(시험 값)이고 「주계좌 없음」을 켜면 PENDING 으로 로그인돼 F1c 로 간다. 「주계좌 없음」부터 뒤 10개가 연결(F2, `src/api/mock/fixtures/connect.ts`) 스위치다: 주계좌 없음(`noMainAccount`, F2a a0), QR 만료(F2a a1, F2d a1), 이미 쓴 QR, 내 QR 찍음(F2d a1), 상대가 아니라고 함(F2a a2, F2d a3), 없는 아이디(F2b a1), 초대 만료(F2b a4, F2c a1), 초대 거둬짐(F2c 미정), 초대 거절당함(F2b a5), 내 초대 아님(F2c a2, 초대 조회, 수락, 거절만 바꾸고 계약 상세는 그대로). 연결 목업은 실제 시계로 3분이 지나면 끝나고, 패널의 「연결 목업 처음으로」로 다시 연다. 찍은 QR 값은 목업이 띄운 값이 아니어도 한 번만 쓰여서(F-CTR-05), 같은 값을 다시 찍어 보려면 이 버튼을 누른다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
-- DEV 패널 「상대 한 단계(연결)」: 가장 최근에 만든 연결 목업(`latestConnectId`)에서 상대가 할 일을 한 단계 한다. F2a 는 띄운 QR → 하린이 찍음 → 하린이 맞아요 → (내가 맞아요 뒤) 하린이 조건 보냄(`RESPOND_OFFER`, `latestOffer`). 할 일이 없으면 토스트 「지금은 상대가 할 일이 없어요」. QR 값이 30초를 넘겼으면 목업이 `JOIN_EXPIRED` 로 막는다(화면이 2초 전에 새 값을 받으므로 보통은 통과).
-- 실시간 연결(4.1.5) 전에는 연결 화면이 `useContract(contractId, { refetchInterval })` 로 상세를 다시 읽는다. 간격은 지금 상세로 정한다(F2a: 연결 중 3초, 연결 뒤 조건 기다림 5초, 그 밖 멈춤, `src/features/connect/starter/F2aShowQr/hooks/connectStage.ts`). QR 값은 `useQrToken`(`src/api/connect.ts`)이 끝나기 2초 전에 새로 받고, 이 시각과 3분 막대는 서버 시계로 잰다(받은 QR 로 서버와 폰 시계 차이를 어림, F-CTR-05). QR 받기가 실패하면 1, 2, 4초 뒤 다시 해 보고 멈춘 뒤 「다시 받기」를 보인다. 다시 읽기는 화면이 보일 때만 돌고, 앱이 백그라운드면 멈춘다(`app/_layout.tsx` 가 AppState 를 TanStack Query focusManager 에 이어 줌, 공통 파일).
+- DEV 패널 「상대 한 단계(연결)」: 가장 최근에 만든 연결 목업(`latestConnectId`)에서 상대가 할 일을 한 단계 한다. F2a 는 띄운 QR → 하린이 찍음 → 하린이 맞아요 → (내가 맞아요 뒤) 하린이 조건 보냄(`RESPOND_OFFER`, `latestOffer`). 할 일이 없으면 토스트 「지금은 상대가 할 일이 없어요」. QR 값이 30초를 넘겼으면 목업이 `JOIN_EXPIRED` 로 막는다(화면이 2초 전에 새 값을 받으므로 보통은 통과). F2d 는 찍은 QR → (내가 맞아요 뒤) 도윤이 맞아요(`NEGOTIATING`, s4).
+- F2d 목업 QR 값: 개발 모드(`__DEV__`)에서만 s1 판 아래에 「목업 QR 값」 칸과 「이 값으로 찍기」가 보인다(`src/dev/MockQrInput.tsx`, 실제 빌드에는 그려지지 않음). 웹과 카메라 없는 기기에서 찍기를 확인하는 길이다. 기본값 `mock-qr-doyun-1` 은 박도윤이 띄운 QR 로 받고, F2a 에서 띄운 값(`mock-qr-5001-…`)을 넣으면 `SELF_SCAN`, 같은 값을 두 번 찍으면 `JOIN_ALREADY_USED`(a1). 찍은 연결은 이하린 시점이라 박도윤 시점 홈 목록에는 올리지 않는다.
+- 실시간 연결(4.1.5) 전에는 연결 화면이 `useContract(contractId, { refetchInterval })` 로 상세를 다시 읽는다. 간격은 지금 상세로 정한다(F2a: 연결 중 3초, 연결 뒤 조건 기다림 5초, 그 밖 멈춤, `src/features/connect/starter/F2aShowQr/hooks/connectStage.ts` / F2d: 상대 확인 중 3초, 연결됨과 끝남은 멈춤, `src/features/connect/joiner/F2dScanQr/hooks/scanStage.ts`). QR 값은 `useQrToken`(`src/api/connect.ts`)이 끝나기 2초 전에 새로 받고, 이 시각과 3분 막대는 서버 시계로 잰다(받은 QR 로 서버와 폰 시계 차이를 어림, F-CTR-05). QR 받기가 실패하면 1, 2, 4초 뒤 다시 해 보고 멈춘 뒤 「다시 받기」를 보인다. 다시 읽기는 화면이 보일 때만 돌고, 앱이 백그라운드면 멈춘다(`app/_layout.tsx` 가 AppState 를 TanStack Query focusManager 에 이어 줌, 공통 파일).
 - F2a s2 에서 서버가 아직 QR 을 기다리는 동안(WAITING_PEER) 화면을 떠나는 이동(앱 뒤로 버튼, 「비대면 계약으로 바꾸기」, 앱의 안드로이드 뒤로와 iOS 밀기)은 QR 계약을 먼저 닫고(API-CTR-10) 이어 한다. 앱은 `usePreventRemove` 로 가로채고, 웹은 가로채지 않는다(「사이트에서 나갈까요?」 창이 뜨므로). 웹 브라우저 뒤로로 화면이 사라지면 그때 상세를 다시 읽어 아직 `WAITING_PEER` 일 때만 닫고(다시 읽기나 닫기가 실패하면 그대로 두고 3분 뒤 서버가 끝냄), 웹 새로고침은 닫지 않는다(3분 뒤 서버가 끝냄). 상대가 이미 찍은 뒤(도착 띠 3초 포함)에는 확인 없이 끊지 않는다: 띠 중 뒤로는 서버 구역으로 넘기고, 끊기는 s3 「연결 끊기」(a4)로만. 끊기 직전에도 상세를 한 번 다시 읽어 아직 `WAITING_PEER` 일 때만 끊는다(다시 읽기 3초 사이 상대가 찍은 경우). 끊기 요청에는 다시 읽은 상세의 `version` 을 싣고(API v0.6.30), 다시 읽은 뒤 끊기 요청이 닿기 전 아주 짧은 사이에 상대가 찍었으면 서버가 `VERSION_CONFLICT`(409)로 막으므로 앱은 상세를 다시 읽어 다음 구역으로 넘긴다. 다시 읽기에서 없음, 당사자 아님(404, 403)이 오면 앞서 읽은 상세가 있어도 「약속을 찾을 수 없어요」로 바꾼다. 웹 브라우저 뒤로를 띠 중에 누르면 가로채지 못해 화면은 s1 로 가지만 연결은 끊지 않고 남는다(홈에서 다시 들어옴). 화면이 스스로 떠나는 이동(F2e, 약속 상세, a1 새 QR 등)은 가로채기를 끄고 보낸다. a1 「새 QR 만들기」가 주계좌 없음으로 실패하면 `/connect?noAccount=1` 로 돌아가 a0 을 바로 연다.
+- F2d 찍기: 카메라(`expo-camera`, QR 만)는 s1 을 보는 중이고 화면이 보이고 앱이 앞에 있고, 찍기를 보내는 중이 아니고 a1 이 닫혀 있을 때만 켠다. 읽은 값은 빈 값을 버리고, 쓸 수 없다고 답을 받은 값(a1)은 그 화면에서 다시 보내지 않고, 방금 보낸 값은 2초 동안 무시한 뒤 `useSingleFlight` 로 한 번만 보낸다(`scanStage.ts` `scanDecision`). 성공하면 응답을 `connectKeys.scan` 캐시에 넣고(s2 「내 주계좌」, 없으면 `useMe`) 주소에는 계약 번호만 붙인다(토큰은 주소에 넣지 않음). 카메라 권한이 없으면 같은 판 안에 「카메라 허용하기」 또는 「설정 열기」.
+- F2d 뒤로: 상대가 이미 붙은 뒤(s2, s3)에는 확인 없이 끊지 않는다. 앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기는 a4 「연결을 끊을까요?」를 열고 「끊기」만 API-CTR-10(`version` 실음)을 부른다. 웹은 가로채지 않고 웹 브라우저 뒤로로 화면이 사라져도 끊지 않는다(연결은 남고 같은 주소를 다시 열면 같은 구역). 띠 중 뒤로는 끊지 않고 다음 구역으로 넘긴다. s1 뒤로는 방식 고르기, s4 뒤로는 홈.
+- 끝난 연결: 내가 끝냈으면(F2a a3, a4, F2d a2, a4, 다른 기기) F2e. 상대가 끝냄, 3분 지남은 보는 도중이면 그 자리 알림창(F2a a1, a2 / F2d a3), 화면을 열었을 때 이미 끝나 있었으면 F2e. F2e 로 갈 때 주소 값은 `contractId`, `reason`(endReason), `by`(`ME`, `PEER`)이고 상대 이름은 넣지 않는다. F2e 는 API 를 부르지 않고 들어오는 화면이 읽어 둔 상세 캐시에서 이름을 꺼내며, 없으면(새로고침, 다른 기기) 이름 없는 라벨 줄(「상대가 아니라고 했어요」 등)로 그린다.
 - 기본 목업 데이터: 이하린(빌린 사람) ↔ 박도윤(빌려준 사람), 30만원 3회(1/31, 2/28, 3/31 각 10만원). 1회차 완납. 2회차를 2-1회차(7만원 2/5), 2-2회차(3만원 2/26)로 나눴다(변경 1번 씀, 남은 2번). 2-1회차 완납. 오늘 = 2/19. 차용증 번호 L-20261119-0042 → 새 차용증 L-20261119-0042-2, 영수증 R-20270131-0001, R-20270205-0002(시안 v2 값).
 - 7번 화면 회차 번호: 피그마 7a~7p에는 「2회차」, 「2-2회차」로 적혀 있지만 앱은 `2-1`, `2-2` 규칙으로 만든다. 기본 목업은 이미 나눈 뒤라서, 7a~7p 시작 상태(나누기 전, 남은 변경 3번)용 목업을 따로 만든다.
 
@@ -252,12 +256,18 @@ type ChangeRequest = {
 | F2a s2 QR 띄우기 | 「비대면 계약으로 바꾸기 ›」 · 뒤로 | 열린 QR 계약을 닫고(API-CTR-10) `/connect/invite` · `/connect` (s1) | `role=LENDER` · 없음 |
 | F2a a1 3분이 지났어요 | 「새 QR 만들기」 · 「비대면 계약으로 바꾸기」 · 닫기 | 새 `/connect/qr` · `/connect/invite` · `/connect` (s1) | `contractId` · `role=LENDER` · 없음 |
 | F2a a2 연결이 끊겼어요 | 「홈으로」 | `/(tabs)/home` | 없음 |
-| F2a a3 · a4 (내가 「아니에요」, 「연결 끊기」) | 주 버튼 | `/connect/failed` (F2e) | 없음 |
+| F2a a3, a4 (내가 「아니에요」, 「연결 끊기」) | 주 버튼 | `/connect/failed` (F2e s1, s1 변형) | `contractId`, `reason`, `by=ME` |
 | F2a a0 주계좌 없음 | 「주계좌 등록하기」 | F1c `/(auth)/account`(가입 대기 `Me.nextStep=ACCOUNT`, #19 주소. 화면은 아직 자리 표시) | 없음 |
 | F2a s5 연결됨, 빌려주는 사람 | 「홈에서 기다리기」(피그마 F2a 12.10) | `/(tabs)/home` | 없음 |
 | F2b s3 연결됨, 빌려주는 사람 | 「홈에서 기다릴게요」 | `/(tabs)/home` | 없음 |
 | 위와 같음 | 조건이 오면 「하린님이 조건을 보냈어요」 띠 + 버튼 「바로 보기」 | `/contract/[id]/negotiate` (F3b s1) | `id` |
-| F2c s3 · F2d s4 연결됨, 빌리는 사람 | 「조건 쓰러 가기」 | `/contract/[id]/negotiate` (F3a s1) | `id` |
+| F2d s1 QR 찍기 | 찍기 성공(API-CTR-06) | 같은 화면 `/connect/scan?contractId=` (띠 「도윤님 QR을 찍었어요」 뒤 s2) | `contractId` |
+| F2d s1 QR 찍기 | 찍기가 주계좌 없음(403) | `/connect?noAccount=1` (F2a s1 a0) | `noAccount` |
+| F2d a1 이 QR은 쓸 수 없어요 | 「다시 찍기」 | 같은 화면 s1 (카메라 다시 켬) | 없음 |
+| F2d s2, s3 (빌리는 사람) | 「아니에요」 → a2 「연결 끊기」 / 「연결 끊기」, 뒤로 → a4 「끊기」 | `/connect/failed` (F2e s1, s1 변형) | `contractId`, `reason`, `by=ME` |
+| F2d a3 연결이 끊겼어요 | 「홈으로」 | `/(tabs)/home` | 없음 |
+| F2c s3, F2d s4 연결됨, 빌리는 사람 | 「조건 쓰기」 | `/contract/[id]/negotiate` (F3a s1) | `id` |
+| F2e 연결 안 됨 | 「다시 연결하기」 / 「다시 초대하기」 / 「홈으로」, 뒤로 | `/connect` (F2a s1) / `/connect/invite` (F2b) / `/(tabs)/home` | 없음 / `role`(읽어 둔 상세의 내 역할) / 없음 |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「홈에서 기다리기」 | `/(tabs)/home` | 없음 |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「약속 취소」 | 알림창 a2 | - |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 상대가 서명하면 자동(「도윤님이 서명했어요」 띠 + 버튼 「바로 보기」) | `/contract/[id]/fund` (F4i s1 송금 기다림) | `id` |
