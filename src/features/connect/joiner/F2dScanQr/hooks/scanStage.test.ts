@@ -107,7 +107,7 @@ test('도착 띠: 찍은 직후(s1 → s2), 도윤님 맞아요(s3 → s4)만', 
   });
 });
 
-test('찍기 잠금: 빈 값은 버리고, 방금 보낸 값과 같으면 2초 동안 무시, 다른 값은 보냄', () => {
+test('찍기 잠금: 빈 값과 쓸 수 없는 값은 버리고, 방금 보낸 값과 같으면 2초 동안 무시, 다른 값은 보냄', () => {
   assert.deepEqual(scanDecision('', null, 0), { send: false });
   assert.deepEqual(scanDecision('   ', null, 0), { send: false });
   assert.deepEqual(scanDecision(undefined, null, 0), { send: false });
@@ -116,4 +116,7 @@ test('찍기 잠금: 빈 값은 버리고, 방금 보낸 값과 같으면 2초 �
   assert.deepEqual(scanDecision('abc', last, 10_000 + SAME_VALUE_IGNORE_MS - 1), { send: false });
   assert.deepEqual(scanDecision('abc', last, 10_000 + SAME_VALUE_IGNORE_MS), { send: true, value: 'abc' });
   assert.deepEqual(scanDecision('xyz', last, 10_001), { send: true, value: 'xyz' });
+  // 쓸 수 없다고 답을 받은 값(a1)은 시간이 지나도 다시 보내지 않는다
+  assert.deepEqual(scanDecision('abc', last, 99_000, new Set(['abc'])), { send: false });
+  assert.deepEqual(scanDecision('xyz', last, 99_000, new Set(['abc'])), { send: true, value: 'xyz' });
 });

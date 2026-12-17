@@ -1,0 +1,76 @@
+// F2d s1 카메라 네모: 금색 판 안 검은 칸 + 노랑 모서리 4개 + 가운데 노랑 선 + 「네모 안에 QR을 맞춰요」, 주인 진성민
+// 피그마 1208 프론트 F2d 1258:26431 s1(12.10 틀). 카메라는 active 일 때만 켠다(화면이 보이고, 앱이 앞에 있고, 찍기 전).
+// 카메라 권한이 없으면 같은 판 안에 안내와 버튼(사용자 12.17 결정 3, 피그마에 없는 구역 변형):
+// 「카메라를 쓸 수 있게 해 주세요」 + 「QR을 찍으려면 카메라 권한이 필요해요.」 + 「카메라 허용하기」(다시 물을 수 있을 때) / 「설정 열기」(물을 수 없을 때).
+// 처음 들어와 아직 묻지 않았으면(undetermined) 한 번 바로 묻는다. 읽은 값은 화면(onScanned)이 거르고 보낸다(hooks/scanStage.ts scanDecision).
+
+import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
+import { useEffect, useRef } from 'react';
+import { Linking, Platform, Text, View } from 'react-native';
+
+import { Button } from '@/ui/Button';
+
+import { styles } from './ScanFrame.styles';
+
+type Props = {
+  /** 카메라를 켤지(보이는 화면, 앞에 있는 앱, 찍기 전) */
+  active: boolean;
+  onScanned: (value: string) => void;
+};
+
+const QR_ONLY = { barcodeTypes: ['qr' as const] };
+
+export function ScanFrame({ active, onScanned }: Props) {
+  const [permission, requestPermission] = useCameraPermissions();
+  // 처음 들어와 아직 묻지 않았으면 한 번만 바로 묻는다(대면 + 빌려요를 골라 찍으러 온 화면이라서)
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!active || asked.current || !permission || permission.granted || permission.status !== 'undetermined') return;
+    asked.current = true;
+    void requestPermission();
+  }, [active, permission, requestPermission]);
+
+  if (permission && !permission.granted && permission.status !== 'undetermined') {
+    // 웹은 설정 화면을 열 수 없어 늘 다시 묻는다(브라우저가 막았으면 주소창의 권한 표시로 바꿈)
+    const canAsk = permission.canAskAgain || Platform.OS === 'web';
+    return (
+      <View style={styles.card}>
+        <View style={styles.denied}>
+          <Text style={styles.deniedTitle} accessibilityRole="header">
+            카메라를 쓸 수 있게 해 주세요
+          </Text>
+          <Text style={styles.deniedBody}>QR을 찍으려면 카메라 권한이 필요해요.</Text>
+          {canAsk ? (
+            <Button label="카메라 허용하기" onPress={() => void requestPermission()} />
+          ) : (
+            <Button label="설정 열기" onPress={() => void Linking.openSettings()} />
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const cameraOn = active && Boolean(permission?.granted);
+  return (
+    <View style={styles.card}>
+      <View style={styles.box} accessible accessibilityLabel="QR 찍는 칸">
+        {cameraOn ? (
+          <CameraView
+            style={styles.camera}
+            facing="back"
+            barcodeScannerSettings={QR_ONLY}
+            onBarcodeScanned={(result: BarcodeScanningResult) => onScanned(result.data)}
+          />
+        ) : null}
+        <View style={styles.marks} pointerEvents="none" aria-hidden>
+          <View style={[styles.corner, styles.topLeft]} />
+          <View style={[styles.corner, styles.topRight]} />
+          <View style={[styles.corner, styles.bottomLeft]} />
+          <View style={[styles.corner, styles.bottomRight]} />
+          <View style={styles.line} />
+        </View>
+      </View>
+      <Text style={styles.caption}>네모 안에 QR을 맞춰요</Text>
+    </View>
+  );
+}
