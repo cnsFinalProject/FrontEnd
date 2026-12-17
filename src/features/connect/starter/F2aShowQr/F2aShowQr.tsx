@@ -1,7 +1,7 @@
 // F2a s2~s5 QR 띄우기부터 연결됨까지, 피그마 1208 프론트 F2a 1258:23923 (12.10 틀), 빌려주는 사람 화면, 주인 진성민
 // 계약 상세(API-CTR-02)를 다시 읽어(연결 중 3초, 조건 기다림 5초) 서버 상태로 구역을 고른다(hooks/connectStage.ts).
 // 상대가 한 일로 다음 구역에 가면 하단 고정 영역에 도착 띠(「하린님이 QR을 찍었어요」 등)를 띄우고, 띠를 누르거나 3초 뒤 넘긴다.
-// 끝난 연결: 보는 도중 3분 지남 → a1, 보는 도중 상대가 끝냄 → a2, 내가 끝냄 또는 열었을 때 이미 끝나 있음 → /connect/failed (F2e, 끝난 이유와 끝낸 사람을 주소 값으로),
+// 끝난 연결: QR 을 기다리던 중(s2) 3분 지남 → a1, 상대가 찍은 뒤(s3, s4) 3분 지남 → F2e s3, 보는 도중 상대가 끝냄 → a2, 내가 끝냄 또는 열었을 때 이미 끝나 있음 → /connect/failed (F2e, 끝난 이유와 끝낸 사람을 주소 값으로),
 // 연결 단계를 지났거나 다른 이유로 끝남 → /contract/[id].
 // 주소에는 계약 번호만 있다. 새로고침하면 상세로 구역을 되찾고 QR 은 refreshQr 로 새로 받는다(토큰은 주소에 넣지 않음).
 // 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기, 시계, 주소 옮기기, 실패 안내를 모두 멈춘다(숨은 화면이 사용자 화면을 바꾸지 않게).
@@ -44,6 +44,7 @@ import {
   connectRefetchInterval,
   connectStage,
   EMPTY_VIEW,
+  expiredBeforeScan,
   followSection,
   type SectionView,
 } from './hooks/connectStage';
@@ -231,8 +232,9 @@ export function F2aShowQr({ contractId }: Props) {
   const goInvite = () => leave(() => router.replace({ pathname: '/connect/invite', params: { role: 'LENDER' } }));
 
   // 끝난 연결: 내가 끝냄은 늘 F2e, 상대가 끝냄과 3분 지남은 화면을 열었을 때 이미 끝나 있었으면(구역을 하나도 안 그림) F2e,
-  // 보는 도중에 끝났으면 그 자리 알림창(a1, a2)
+  // 보는 도중에 끝났으면 그 자리 알림창(a1, a2). 단 a1 「QR은 3분 안에 찍어야 해요」는 찍기 전(s2) 만료에만, 찍힌 뒤 만료는 F2e s3
   const watching = shown !== null;
+  const expiredDialog = expiredBeforeScan(view.seen);
   const ended =
     stage?.kind === 'iEnded'
       ? { reason: stage.reason, by: 'ME' as const }
@@ -241,8 +243,8 @@ export function F2aShowQr({ contractId }: Props) {
         : stage?.kind === 'expired'
           ? { reason: 'CONNECT_EXPIRED' as const, by: null }
           : null;
-  // 3분 지남은 a1 이 받는다(expiredDialog)
-  const failedReason = ended && goesToNotConnected(ended.by, watching, true) ? ended.reason : null;
+  // 찍기 전 3분 지남은 a1 이 받는다(expiredDialog)
+  const failedReason = ended && goesToNotConnected(ended.by, watching, expiredDialog) ? ended.reason : null;
   const failedBy = ended?.by ?? null;
 
   // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
@@ -442,7 +444,7 @@ export function F2aShowQr({ contractId }: Props) {
       </View>
 
       <A1QrExpired
-        visible={stage?.kind === 'expired' && watching && !a1Closed}
+        visible={stage?.kind === 'expired' && watching && expiredDialog && !a1Closed}
         busy={createJoin.isPending}
         onNewQr={newQr}
         onSwitch={() => {

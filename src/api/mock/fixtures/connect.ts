@@ -37,6 +37,11 @@ import { doyunAsPeer, harinAsPeer } from './contract.ts';
 /** 연결 유효 시간 3분, QR 값 30초 (API-CTR-04, 05) */
 export const CONNECT_TTL_MS = 3 * 60_000;
 export const QR_TTL_MS = 30_000;
+/**
+ * 찍은 쪽(F2d) 목업에서 박도윤이 QR 을 연 시각 = 찍기 30초 전으로 둔다(QR 값 하나의 유효 시간).
+ * 연결 만료는 QR 을 처음 연 때부터 3분이라(API-CTR-05, v0.6.30 ContractDetail.expiresAt) 찍은 쪽도 찍은 때가 아니라 이 시각부터 센다
+ */
+export const MOCK_PEER_QR_AGE_MS = 30_000;
 
 /** 알림함에서 여는 받은 초대(F2c). 박도윤 → 이하린 */
 export const MOCK_INVITE_CONTRACT_ID = 7001;
@@ -199,8 +204,9 @@ function rawView(record: ConnectRecord, flags: DevFlags, now: number): ContractD
       if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, expiredAt);
     }
   }
-  // 찍은 뒤(PEER_JOINED, PEER_CONFIRMED)에도 expiresAt 을 싣고(API v0.6.30 ContractDetail.expiresAt) 그 시각이 지나면 끝낸다(값과 동작을 맞춤).
-  // 띄운 쪽은 QR 을 연 때부터, 찍은 쪽은 찍은 때부터 3분(실서버 기준은 src/api/MISSING.md 「찍은 뒤 연결 단계 시간 제한」)
+  // 찍은 뒤(PEER_JOINED, PEER_CONFIRMED)에도 expiresAt 을 싣고(API v0.6.30 ContractDetail.expiresAt) 그 시각이 지나면 CONNECT_EXPIRED 로 끝낸다.
+  // 기준은 두 쪽 모두 QR 을 처음 연 때부터 3분(API-CTR-05 「연결은 처음 연 때부터 3분 뒤 만료」). 찍어도 늘어나지 않는다.
+  // 띄운 쪽은 createJoin 시각, 찍은 쪽은 박도윤이 연 시각(MOCK_PEER_QR_AGE_MS). 확인할 것은 src/api/MISSING.md 「찍은 뒤 연결 단계 시간 제한」
   if (detail.method === 'QR' && expired && (detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED')) {
     return ended(detail, 'CONNECT_EXPIRED', null, expiredAt);
   }
@@ -394,7 +400,8 @@ export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanRe
     detail,
     token: null,
     tokenExpiresAt: null,
-    expiresAt: iso(now + CONNECT_TTL_MS),
+    // 박도윤이 QR 을 연 때부터 3분(찍은 때부터가 아님, API-CTR-05)
+    expiresAt: iso(now - MOCK_PEER_QR_AGE_MS + CONNECT_TTL_MS),
     updatedAt: joinedAt,
   });
   scannedTokens.set(token, contractId);

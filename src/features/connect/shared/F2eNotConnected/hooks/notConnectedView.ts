@@ -153,7 +153,8 @@ export function notConnectedView(reason: NotConnectedReason | null, by: EndedBy,
 /**
  * 끝난 연결을 보던 화면(F2a, F2d)이 F2e 로 보낼지. 내가 끝냈으면 늘 보낸다.
  * 상대가 끝냄(by PEER)은 보는 도중이면 그 자리 알림창(F2a a2 / F2d a3), 화면을 열었을 때 이미 끝나 있었으면(다시 열기) F2e.
- * 시간 지남(by null)은 그 화면에 만료 알림창이 있을 때만(expiredDialog, F2a a1) 보는 도중 알림창이고, 없으면(F2d) 보는 도중이어도 F2e s3
+ * 시간 지남(by null)은 그 자리 만료 알림창을 띄울 때만(expiredDialog: F2a 가 찍기 전 s2 를 보던 중, a1) 보는 도중 알림창이고,
+ * 그 밖(F2a 찍힌 뒤 s3, s4, 만료 알림창이 없는 F2d)은 보는 도중이어도 F2e s3
  */
 export function goesToNotConnected(by: EndedBy | null, watching: boolean, expiredDialog: boolean): boolean {
   if (by === 'ME' || !watching) return true;

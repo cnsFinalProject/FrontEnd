@@ -82,10 +82,11 @@ test('F2e 로 보낼지: 내가 끝냄은 늘, 상대가 끝냄은 처음 읽었
   }
 });
 
-test('F2e 로 보낼지: 시간 지남은 만료 알림창이 있는 화면(F2a a1)만 보는 도중 알림창, 없는 화면(F2d)은 보는 도중이어도 F2e', () => {
-  // F2a: 보는 도중이면 a1, 다시 열었으면 F2e s3
+test('F2e 로 보낼지: 시간 지남은 만료 알림창을 띄울 때(F2a 찍기 전 a1)만 보는 도중 알림창, 그 밖(F2a 찍힌 뒤, F2d)은 보는 도중이어도 F2e', () => {
+  // F2a 찍기 전(s2, expiredBeforeScan true): 보는 도중이면 a1, 다시 열었으면 F2e s3
   assert.equal(goesToNotConnected(null, true, true), false);
   assert.equal(goesToNotConnected(null, false, true), true);
+  // F2a 찍힌 뒤(s3, s4, expiredBeforeScan false): a1 「QR은 3분 안에 찍어야 해요」가 맞지 않아 F2e s3
   // F2d: 만료 알림창이 없어 s2, s3 을 보는 도중 끝나도 F2e s3(그 자리에 갇히지 않게)
   assert.equal(goesToNotConnected(null, true, false), true);
   assert.equal(goesToNotConnected(null, false, false), true);

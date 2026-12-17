@@ -17,6 +17,7 @@ import {
   latestConnectId,
   listConnectContracts,
   MOCK_INVITE_CONTRACT_ID,
+  MOCK_PEER_QR_AGE_MS,
   MOCK_STARTER_LOGIN_ID,
   refreshQr,
   rejectConnect,
@@ -282,7 +283,8 @@ test('연결 끊기 version(API v0.6.30): 읽은 뒤 상대가 찍었으면 VERS
 test('expiresAt 은 연결 단계에만, connectedAt 은 협상이 시작된 시각 (API v0.6.30)', () => {
   const scan = scanQr('qr', off, T0);
   const joined = getConnectContract(scan.contractId, off, T0);
-  assert.equal(joined?.expiresAt, new Date(T0 + CONNECT_TTL_MS).toISOString());
+  // 찍은 때가 아니라 박도윤이 QR 을 연 때부터 3분(API-CTR-05)
+  assert.equal(joined?.expiresAt, new Date(T0 - MOCK_PEER_QR_AGE_MS + CONNECT_TTL_MS).toISOString());
   assert.equal(joined?.connectedAt, null);
   confirmPeer(scan.contractId, off, T0 + 1_000);
   simulatePeer(scan.contractId, off, T0 + 2_000);
@@ -293,22 +295,46 @@ test('expiresAt 은 연결 단계에만, connectedAt 은 협상이 시작된 시
   assert.equal(connected?.joinedAt, new Date(T0).toISOString());
 });
 
-test('찍은 뒤에도 expiresAt 이 지나면 CONNECT_EXPIRED (값과 동작을 맞춤, F2d 는 F2e s3 으로)', () => {
+test('찍은 쪽: 찍은 뒤에도 QR 을 연 때부터 3분이 지나면 CONNECT_EXPIRED (F2d 는 F2e s3 으로)', () => {
   const scan = scanQr('qr', off, T0);
-  // 3분 안에는 확인 중 그대로
-  assert.equal(getConnectContract(scan.contractId, off, T0 + CONNECT_TTL_MS - 1)?.status, 'PEER_JOINED');
-  const expired = getConnectContract(scan.contractId, off, T0 + CONNECT_TTL_MS);
+  const end = T0 - MOCK_PEER_QR_AGE_MS + CONNECT_TTL_MS;
+  // 그 전에는 확인 중 그대로
+  assert.equal(getConnectContract(scan.contractId, off, end - 1)?.status, 'PEER_JOINED');
+  const expired = getConnectContract(scan.contractId, off, end);
   assert.equal(expired?.status, 'CANCELLED');
   assert.equal(expired?.endReason, 'CONNECT_EXPIRED');
   assert.equal(expired?.endedByRole, null);
-  assert.equal(expired?.endedAt, new Date(T0 + CONNECT_TTL_MS).toISOString());
+  assert.equal(expired?.endedAt, new Date(end).toISOString());
   assert.equal(expired?.expiresAt, null);
   // 맞아요를 누른 뒤(PEER_CONFIRMED)도 같은 규칙. 끝난 뒤에는 맞아요, 승인 모두 INVALID_STATE
   const second = scanQr('qr-2', off, T0);
   confirmPeer(second.contractId, off, T0 + 1_000);
+  assert.equal(getConnectContract(second.contractId, off, end)?.endReason, 'CONNECT_EXPIRED');
+  rejectsWith(() => simulatePeer(second.contractId, off, end), 'INVALID_STATE', 409);
+  rejectsWith(() => confirmPeer(scan.contractId, off, end), 'INVALID_STATE', 409);
+});
+
+test('띄운 쪽: 하린이 찍은 뒤에도 만료는 QR 을 처음 연 때부터 3분 그대로, 지나면 CONNECT_EXPIRED (F2a 는 a1 이 아니라 F2e s3)', () => {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  // 2분 50초쯤 새 QR 값으로 하린이 찍음 → PEER_JOINED, expiresAt 은 연 때 값 그대로(찍어도 늘지 않음)
+  refreshQr(join.contractId, off, T0 + 165_000);
+  simulatePeer(join.contractId, off, T0 + 170_000);
+  const joined = getConnectContract(join.contractId, off, T0 + 170_000);
+  assert.equal(joined?.status, 'PEER_JOINED');
+  assert.equal(joined?.expiresAt, join.expiresAt);
+  assert.equal(getConnectContract(join.contractId, off, T0 + CONNECT_TTL_MS - 1)?.status, 'PEER_JOINED');
+  const expired = getConnectContract(join.contractId, off, T0 + CONNECT_TTL_MS);
+  assert.equal(expired?.status, 'CANCELLED');
+  assert.equal(expired?.endReason, 'CONNECT_EXPIRED');
+  assert.equal(expired?.endedByRole, null);
+  assert.equal(expired?.endedAt, join.expiresAt);
+  // 하린이 맞아요를 누른 뒤(PEER_CONFIRMED, F2a s4)도 같다
+  const second = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  simulatePeer(second.contractId, off, T0 + 10_000);
+  simulatePeer(second.contractId, off, T0 + 20_000);
+  assert.equal(getConnectContract(second.contractId, off, T0 + CONNECT_TTL_MS - 1)?.status, 'PEER_CONFIRMED');
   assert.equal(getConnectContract(second.contractId, off, T0 + CONNECT_TTL_MS)?.endReason, 'CONNECT_EXPIRED');
-  rejectsWith(() => simulatePeer(second.contractId, off, T0 + CONNECT_TTL_MS), 'INVALID_STATE', 409);
-  rejectsWith(() => confirmPeer(scan.contractId, off, T0 + CONNECT_TTL_MS), 'INVALID_STATE', 409);
+  rejectsWith(() => approveConnect(second.contractId, off, T0 + CONNECT_TTL_MS), 'INVALID_STATE', 409);
 });
 
 test('F2a a2, F2d a3 「연결이 끊겼어요」: 상대가 아니라고 하면 CONNECT_REJECTED, 스위치를 끄면 원래대로', () => {

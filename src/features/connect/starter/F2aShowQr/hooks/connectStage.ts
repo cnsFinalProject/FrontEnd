@@ -11,7 +11,7 @@ export type ConnectSection = 's2' | 's3' | 's4' | 's5';
 export type ConnectStage =
   /** 구역을 그린다. offerArrived = s5 에서 상대가 조건을 보냄(띠 「하린님이 조건을 보냈어요」) */
   | { kind: 'section'; section: ConnectSection; offerArrived: boolean }
-  /** 3분이 지남 → 보는 도중이면 a1, 열었을 때 이미 지났으면 F2e s3 */
+  /** 3분이 지남 → 찍기 전(s2)을 보는 도중이면 a1, 찍힌 뒤(s3, s4)이거나 열었을 때 이미 지났으면 F2e s3 (expiredBeforeScan) */
   | { kind: 'expired' }
   /** 상대가 끝냄(아니라고 함, 끊음) → 보는 도중이면 a2, 열었을 때 이미 끝났으면 F2e s2 */
   | { kind: 'peerEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
@@ -98,6 +98,15 @@ export const EMPTY_VIEW: SectionView = emptyView();
 /** 서버 구역이 바뀌었을 때 다음 화면 상태(F2a 구역 규칙으로 followArrival) */
 export function followSection(view: SectionView, next: ConnectSection, now: number): SectionView {
   return followArrival(view, next, now, (shown, to) => (isAhead(shown, to) ? arrivalBetween(shown, to) : null));
+}
+
+/**
+ * 3분 지남(CONNECT_EXPIRED)을 그 자리 a1 「QR은 3분 안에 찍어야 해요」로 받을지. seen = 끝나기 전 마지막으로 본 서버 구역.
+ * 명세상 연결은 QR 을 처음 연 때부터 3분 뒤 만료이고(API-CTR-05) 상대가 찍은 뒤(PEER_JOINED, PEER_CONFIRMED)에도 expiresAt 이 있다
+ * (v0.6.30 ContractDetail.expiresAt). a1 글은 찍기 전 만료에만 맞으므로 s2(QR 기다림)를 보던 중일 때만 a1, 찍힌 뒤면 F2e s3
+ */
+export function expiredBeforeScan(seen: ConnectSection | null): boolean {
+  return seen === 's2';
 }
 
 /**

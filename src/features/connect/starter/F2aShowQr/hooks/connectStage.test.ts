@@ -9,6 +9,7 @@ import {
   connectRefetchInterval,
   connectStage,
   EMPTY_VIEW,
+  expiredBeforeScan,
   followSection,
   isAhead,
   WAIT_OFFER_REFETCH_MS,
@@ -139,4 +140,12 @@ test('QR 닫기 직전 다시 읽은 상태: 기다리는 중만 끊고, 상대�
   assert.equal(closeQrDecision({ status: 'PEER_CONFIRMED' }), 'advance');
   assert.equal(closeQrDecision({ status: 'CANCELLED' }), 'advance');
   assert.equal(closeQrDecision(undefined), 'stay');
+});
+
+test('3분 지남: QR 을 기다리던 중(s2)만 a1, 상대가 찍은 뒤(s3, s4)면 a1 글이 맞지 않아 F2e s3', () => {
+  assert.equal(expiredBeforeScan('s2'), true);
+  assert.equal(expiredBeforeScan('s3'), false);
+  assert.equal(expiredBeforeScan('s4'), false);
+  // 구역을 하나도 안 그림(열었을 때 이미 끝남)은 어차피 F2e
+  assert.equal(expiredBeforeScan(null), false);
 });
