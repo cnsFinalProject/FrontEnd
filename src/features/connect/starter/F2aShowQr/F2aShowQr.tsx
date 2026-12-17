@@ -238,7 +238,8 @@ export function F2aShowQr({ contractId }: Props) {
         : stageKind === 'elsewhere' || otherTo === 'contract'
           ? () => router.replace({ pathname: '/contract/[id]', params: { id: String(contractId) } })
           : otherTo === 'scan'
-            ? () => router.replace('/connect/scan')
+            ? // 찍는 쪽(빌리는 사람) 번호면 F2d 가 그 계약의 구역을 그리게 번호를 넘긴다(없으면 새 카메라 s1 이 열림)
+              () => router.replace({ pathname: '/connect/scan', params: { contractId: String(contractId) } })
             : null;
     if (!go) return;
     // 스스로 떠나는 이동이라 가로채기(띠 중)를 끄고 보낸다
