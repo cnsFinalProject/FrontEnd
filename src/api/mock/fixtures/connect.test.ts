@@ -151,6 +151,20 @@ test('F2d QR 찍기: 찍음 → 내가 맞아요 → 도윤이 승인하면 협�
   assert.equal(connected.myAction, 'PROPOSE');
 });
 
+test('F2d 주계좌 없음: 찍으면 ONBOARDING_INCOMPLETE(details.nextStep=ACCOUNT), 연결은 만들지 않는다(이슈 #26)', () => {
+  assert.throws(
+    () => scanQr('qr-from-doyun-no-account', on({ noMainAccount: true }), T0),
+    (error: { code: string; status: number; details?: Record<string, unknown> }) => {
+      assert.equal(error.code, 'ONBOARDING_INCOMPLETE');
+      assert.equal(error.status, 403);
+      assert.deepEqual(error.details, { nextStep: 'ACCOUNT' });
+      return true;
+    },
+  );
+  // 값을 쓰지 않았으므로 주계좌를 등록한 뒤(스위치 끔) 같은 값으로 다시 찍을 수 있다
+  assert.equal(scanQr('qr-from-doyun-no-account', off, T0).peer.name, '박도윤');
+});
+
 test('F2d a1: 지난 QR, 이미 쓴 QR, 내 QR 은 찍을 수 없다', () => {
   rejectsWith(() => scanQr('x', on({ qrExpired: true }), T0), 'JOIN_EXPIRED', 409);
   rejectsWith(() => scanQr('x', on({ qrAlreadyUsed: true }), T0), 'JOIN_ALREADY_USED', 409);
