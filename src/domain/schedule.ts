@@ -55,6 +55,85 @@ export function makeSchedule(principal: number, firstDueDate: string, count: num
   }));
 }
 
+/** 협상(F3a, F3b) 회차 수 상한. 피그마 F3a s1 「처음엔 똑같이 나눠요, 최대 12회까지」. 기술 상한 MAX_INSTALLMENTS 와 따로 둔다 */
+export const MAX_OFFER_INSTALLMENTS = 12;
+
+/** 'YYYY-MM-DD' 에서 days 날 뒤(음수면 앞). 잘못된 날짜면 빈 글 */
+export function addDays(date: string, days: number): string {
+  if (!validDate(date)) return '';
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return isoDay(value);
+}
+
+/** principal 을 count 로 똑같이 나눈 금액. 나머지 원은 마지막 회차에 더한다(합계 = 원금) */
+export function evenAmounts(principal: number, count: number): number[] {
+  if (!Number.isSafeInteger(principal) || !Number.isInteger(count) || count < 1 || principal < count) return [];
+  const part = Math.floor(principal / count);
+  return Array.from({ length: count }, (_, i) => (i === count - 1 ? principal - part * i : part));
+}
+
+/**
+ * 갚을 기한(dueDate)에서 거꾸로 채운 제안 회차(API-CTR-15 terms.installments). 사용자 12.17 결정 3:
+ * 마지막 회차 = 갚을 기한, 앞 회차는 한 달씩 앞(기한이 말일이면 말일 유지: 4/30 → 3/31 → 2/28, 4/15 → 3/15 → 2/15).
+ * 금액은 똑같이 나누고 나머지 원은 마지막 회차. 조건이 틀리면 빈 배열
+ */
+export function scheduleFromDue(principal: number, dueDate: string, count: number): OfferInstallment[] {
+  if (!validDate(dueDate) || count > MAX_INSTALLMENTS) return [];
+  const amounts = evenAmounts(principal, count);
+  return amounts.map((amount, i) => ({ seq: i + 1, dueDate: monthlyDate(dueDate, i - (count - 1)), amount }));
+}
+
+/**
+ * 갚을 기한까지 고를 수 있는 최대 회차 수 = min(12, 기한에서 한 달씩 거꾸로 센 날짜 중 오늘 뒤인 것의 수).
+ * 기능명세 F-CTR-10 「한 달에 1번까지, 남은 달 수 이하」와 피그마 「최대 12회까지」를 같이 지킨다. 기한이 오늘 이전이거나 잘못된 값이면 0
+ */
+export function maxInstallmentsUntil(dueDate: string, today: string): number {
+  if (!validDate(dueDate) || !validDate(today)) return 0;
+  let count = 0;
+  while (count < MAX_OFFER_INSTALLMENTS && monthlyDate(dueDate, -count) > today) count += 1;
+  return count;
+}
+
+/** 날짜는 그대로 두고 금액만 다시 똑같이 나눈다(「초기화」, 토스트 「10만 원씩 똑같이 나눴어요」) */
+export function respread<T extends { amount: number }>(items: readonly T[], principal: number): T[] {
+  const amounts = evenAmounts(principal, items.length);
+  if (amounts.length !== items.length) return [...items];
+  return items.map((item, i) => ({ ...item, amount: amounts[i] }));
+}
+
+/** 하루 출금 한도(1,000만 원, 설정값). 원금과 회차 금액 상한(API-CTR-15 TERMS_INVALID, 화면 경계 #14) */
+export const DAILY_LIMIT_WON = 10_000_000;
+
+/** 제안 조건에서 막을 것. 서버(TERMS_INVALID)가 다시 검사하고, 앱과 목업은 보내기 전에 먼저 본다 */
+export type OfferTermsProblem = 'AMOUNT' | 'DUE_DATE' | 'COUNT' | 'SUM' | 'DATE_ORDER' | 'PAST_DATE' | 'INSTALLMENT_AMOUNT';
+
+/**
+ * API-CTR-15 규칙으로 조건을 본다: 원금 1 이상 한도 이하, 기한은 오늘 뒤, 회차 1~12, 합계 = 원금,
+ * 날짜는 위에서 아래로 늘어나고 한 달에 1번까지, 첫 회차는 오늘 뒤, 마지막 회차는 기한 이하, 회차 금액 1 이상 한도 이하. 문제가 없으면 null
+ */
+export function offerTermsProblem(
+  terms: { amount: number; dueDate: string; installments: readonly { dueDate: string; amount: number }[] },
+  today: string,
+): OfferTermsProblem | null {
+  const { amount, dueDate, installments } = terms;
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > DAILY_LIMIT_WON) return 'AMOUNT';
+  if (!validDate(dueDate) || dueDate <= today) return 'DUE_DATE';
+  if (installments.length < 1 || installments.length > MAX_OFFER_INSTALLMENTS) return 'COUNT';
+  if (installments.some((item) => !Number.isSafeInteger(item.amount) || item.amount < 1 || item.amount > DAILY_LIMIT_WON)) {
+    return 'INSTALLMENT_AMOUNT';
+  }
+  if (sumAmount(installments) !== amount) return 'SUM';
+  for (let i = 0; i < installments.length; i += 1) {
+    const date = installments[i].dueDate;
+    if (!validDate(date)) return 'DATE_ORDER';
+    if (i > 0 && date.slice(0, 7) <= installments[i - 1].dueDate.slice(0, 7)) return 'DATE_ORDER';
+  }
+  if (installments[0].dueDate <= today) return 'PAST_DATE';
+  if (installments[installments.length - 1].dueDate > dueDate) return 'DATE_ORDER';
+  return null;
+}
+
 export function sumAmount(installments: readonly { amount: number }[]): number {
   return installments.reduce((total, item) => total + item.amount, 0);
 }
