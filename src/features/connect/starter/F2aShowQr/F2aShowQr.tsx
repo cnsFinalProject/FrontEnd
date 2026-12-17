@@ -238,7 +238,7 @@ export function F2aShowQr({ contractId }: Props) {
   // 끝난 연결: 내가 끝냄은 늘 F2e, 상대가 끝냄과 3분 지남은 화면을 열었을 때 이미 끝나 있었으면(구역을 하나도 안 그림) F2e,
   // 보는 도중에 끝났으면 그 자리 알림창(a1, a2). 단 a1 「QR은 3분 안에 찍어야 해요」는 찍기 전(s2) 만료에만, 찍힌 뒤 만료는 F2e s3
   const watching = shown !== null;
-  const expiredDialog = expiredBeforeScan(view.seen);
+  const expiredDialog = expiredBeforeScan(view.seen, detail?.joinedAt);
   const ended =
     stage?.kind === 'iEnded'
       ? { reason: stage.reason, by: 'ME' as const }

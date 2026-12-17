@@ -103,19 +103,22 @@ export function followSection(view: SectionView, next: ConnectSection, now: numb
 /**
  * 3분 지남(CONNECT_EXPIRED)을 그 자리 a1 「QR은 3분 안에 찍어야 해요」로 받을지. seen = 끝나기 전 마지막으로 본 서버 구역.
  * 명세상 연결은 QR 을 처음 연 때부터 3분 뒤 만료이고(API-CTR-05) 상대가 찍은 뒤(PEER_JOINED, PEER_CONFIRMED)에도 expiresAt 이 있다
- * (v0.6.30 ContractDetail.expiresAt). a1 글은 찍기 전 만료에만 맞으므로 s2(QR 기다림)를 보던 중일 때만 a1, 찍힌 뒤면 F2e s3
+ * (v0.6.30 ContractDetail.expiresAt). a1 글은 찍기 전 만료에만 맞으므로 s2(QR 기다림)를 보던 중일 때만 a1, 찍힌 뒤면 F2e s3.
+ * 상대가 만료 직전에 찍으면 다시 읽기(3초) 사이에 PEER_JOINED 를 건너뛰고 끝난 상세가 올 수 있어, 마지막 구역이 s2 여도
+ * 끝난 상세에 joinedAt(상대가 찍은 시각)이 있으면 찍힌 뒤로 본다
  */
-export function expiredBeforeScan(seen: ConnectSection | null): boolean {
-  return seen === 's2';
+export function expiredBeforeScan(seen: ConnectSection | null, joinedAt: string | null | undefined): boolean {
+  return seen === 's2' && !joinedAt;
 }
 
 /**
  * 3분 지남을 F2e 로 보낼 때 QR 이 찍힌 뒤였는지(F2e 라벨 줄 「연결을 마치기 전에 3분이 지났어요」, 주소 값 scanned=1).
- * 보는 도중이면 마지막으로 본 서버 구역(s3, s4 면 찍힌 뒤), 열었을 때 이미 끝나 있었으면(seen null) 상세의 joinedAt(상대가 찍은 시각)이 있는지
+ * 상세에 joinedAt(상대가 찍은 시각)이 있으면 찍힌 뒤(마지막 구역이 s2 여도, expiredBeforeScan 과 같은 이유).
+ * 없으면 보는 도중일 때 마지막으로 본 서버 구역(s3, s4 면 찍힌 뒤), 열었을 때 이미 끝나 있었으면(seen null) 찍기 전
  */
 export function expiredAfterScan(seen: ConnectSection | null, joinedAt: string | null | undefined): boolean {
-  if (seen !== null) return seen !== 's2';
-  return !!joinedAt;
+  if (joinedAt) return true;
+  return seen !== null && seen !== 's2';
 }
 
 /**

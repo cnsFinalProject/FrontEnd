@@ -144,11 +144,14 @@ test('QR 닫기 직전 다시 읽은 상태: 기다리는 중만 끊고, 상대�
 });
 
 test('3분 지남: QR 을 기다리던 중(s2)만 a1, 상대가 찍은 뒤(s3, s4)면 a1 글이 맞지 않아 F2e s3', () => {
-  assert.equal(expiredBeforeScan('s2'), true);
-  assert.equal(expiredBeforeScan('s3'), false);
-  assert.equal(expiredBeforeScan('s4'), false);
+  assert.equal(expiredBeforeScan('s2', null), true);
+  assert.equal(expiredBeforeScan('s2', undefined), true);
+  assert.equal(expiredBeforeScan('s3', null), false);
+  assert.equal(expiredBeforeScan('s4', null), false);
+  // s2 를 보는 동안 상대가 만료 직전에 찍어 PEER_JOINED 를 건너뛰고 끝난 상세가 옴: joinedAt 이 있으면 찍힌 뒤라 a1 아님
+  assert.equal(expiredBeforeScan('s2', '2026-12-17T03:00:00Z'), false);
   // 구역을 하나도 안 그림(열었을 때 이미 끝남)은 어차피 F2e
-  assert.equal(expiredBeforeScan(null), false);
+  assert.equal(expiredBeforeScan(null, null), false);
 });
 
 test('3분 지남을 F2e 로 보낼 때 찍힌 뒤였는지(scanned=1): 보던 구역, 다시 열었으면 joinedAt', () => {
@@ -156,6 +159,8 @@ test('3분 지남을 F2e 로 보낼 때 찍힌 뒤였는지(scanned=1): 보던 �
   assert.equal(expiredAfterScan('s2', null), false);
   assert.equal(expiredAfterScan('s3', null), true);
   assert.equal(expiredAfterScan('s4', '2026-12-17T03:00:00Z'), true);
+  // 마지막 구역이 s2 여도 끝난 상세에 joinedAt 이 있으면 찍힌 뒤(PEER_JOINED 를 건너뛴 경우)
+  assert.equal(expiredAfterScan('s2', '2026-12-17T03:00:00Z'), true);
   // 열었을 때 이미 지남: 상대가 찍은 시각이 있으면 찍힌 뒤, 없으면 찍기 전
   assert.equal(expiredAfterScan(null, '2026-12-17T03:00:00Z'), true);
   assert.equal(expiredAfterScan(null, null), false);
