@@ -267,7 +267,7 @@ type ChangeRequest = {
 | F2d s2, s3 (빌리는 사람) | 「아니에요」 → a2 「연결 끊기」 / 「연결 끊기」, 뒤로 → a4 「끊기」 | `/connect/failed` (F2e s1, s1 변형) | `contractId`, `reason`, `by=ME` |
 | F2d a3 연결이 끊겼어요 | 「홈으로」 | `/(tabs)/home` | 없음 |
 | F2c s3, F2d s4 연결됨, 빌리는 사람 | 「조건 쓰기」 | `/contract/[id]/negotiate` (F3a s1) | `id` |
-| F2e 연결 안 됨 | 「다시 연결하기」 / 「다시 초대하기」 / 「홈으로」, 뒤로 | `/connect` (F2a s1) / `/connect/invite` (F2b) / `/(tabs)/home` | 없음 / `role`(읽어 둔 상세의 내 역할) / 없음 |
+| F2e 연결 안 됨 | 「다시 연결하기」 / 「다시 초대하기」 / 「홈으로」, 뒤로(앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기. 웹 브라우저 뒤로는 가로채지 않음) | `/connect` (F2a s1) / `/connect/invite` (F2b) / `/(tabs)/home` | 없음 / `role`(읽어 둔 상세의 내 역할) / 없음 |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「홈에서 기다리기」 | `/(tabs)/home` | 없음 |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「약속 취소」 | 알림창 a2 | - |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 상대가 서명하면 자동(「도윤님이 서명했어요」 띠 + 버튼 「바로 보기」) | `/contract/[id]/fund` (F4i s1 송금 기다림) | `id` |

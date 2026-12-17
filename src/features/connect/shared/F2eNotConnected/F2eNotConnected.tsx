@@ -1,11 +1,13 @@
 // F2e 연결 안 됨, 피그마 1208 프론트 F2e 1258:14970 (12.16 A2, 3구역과 변형, 알림창 없음), 두 사람 모두, 주인 진성민
 // API 를 부르지 않는다(WBS 4.3.9). 들어오는 화면(F2a, F2d)이 넘긴 주소 값 reason(endReason), by(끝낸 사람)로 구역을 고르고(hooks/notConnectedView.ts),
 // 상대 이름은 그 화면이 이미 읽은 계약 상세 캐시에서 꺼낸다. 캐시가 없으면(새로고침, 다른 기기) 이름 없는 라벨 줄(사용자 12.17 결정 4).
-// 버튼: 「다시 연결하기」 → 방식 고르기(F2a s1), 「다시 초대하기」 → 아이디로 초대(F2b), 「홈으로」 → 홈. 앱 뒤로 = 홈으로(끝난 연결 화면으로 돌아가지 않게).
+// 버튼: 「다시 연결하기」 → 방식 고르기(F2a s1), 「다시 초대하기」 → 아이디로 초대(F2b), 「홈으로」 → 홈.
+// 앱 뒤로 = 홈으로(끝난 연결 화면으로 돌아가지 않게): 앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기 모두(usePreventRemove). 웹 브라우저 뒤로는 가로채지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { Text, View } from 'react-native';
+import { usePreventRemove, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Platform, Text, View } from 'react-native';
 
 import { contractKeys } from '@/api/contract';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
@@ -48,12 +50,25 @@ export function F2eNotConnected({ contractId, reason, by }: Props) {
   const cached = contractId === undefined ? undefined : queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
   const view = notConnectedView(reason, by, cached?.peer?.name ?? null);
 
+  // 앱의 하드웨어 뒤로와 밀기도 홈으로(이슈 완료 기준 「앱 뒤로 → 홈」). 화면이 스스로 떠날 때는 가로채기를 끄고 옮긴다
+  const [leaving, setLeaving] = useState(false);
+  const disablePrevention = usePreventRemove(Platform.OS !== 'web' && !leaving, () => goHome());
+  const leave = (navigate: () => void) =>
+    navigateOnce(() => {
+      setLeaving(true);
+      disablePrevention();
+      navigate();
+    });
+
+  function goHome() {
+    leave(() => router.dismissTo('/(tabs)/home'));
+  }
+
   const go: Record<NotConnectedAction, () => void> = {
-    reconnect: () => navigateOnce(() => router.dismissTo('/connect')),
+    reconnect: () => leave(() => router.dismissTo('/connect')),
     // 역할은 읽어 둔 상세의 내 역할(없으면 F2b 가 고름)
-    reinvite: () =>
-      navigateOnce(() => router.replace({ pathname: '/connect/invite', params: cached?.myRole ? { role: cached.myRole } : {} })),
-    home: () => navigateOnce(() => router.dismissTo('/(tabs)/home')),
+    reinvite: () => leave(() => router.replace({ pathname: '/connect/invite', params: cached?.myRole ? { role: cached.myRole } : {} })),
+    home: () => goHome(),
   };
 
   return (
