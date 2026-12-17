@@ -35,9 +35,8 @@ import { errorCode, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { A1QrExpired, A2PeerRejected, A3NotPeer, A4Disconnect } from './F2aShowQr.dialogs';
 import { styles } from './F2aShowQr.styles';
+import { advanceSection, ARRIVAL_MS, arrivalDue } from '../../shared/arrival';
 import {
-  advanceSection,
-  ARRIVAL_MS,
   closeQrDecision,
   connectRefetchInterval,
   connectStage,
@@ -91,7 +90,7 @@ export function F2aShowQr({ contractId }: Props) {
   const now = useNow(focused ? 250 : HIDDEN_TICK_MS);
   const [view, setView] = useState<SectionView>(EMPTY_VIEW);
   if (serverSection && serverSection !== view.seen) setView(followSection(view, serverSection, now));
-  else if (view.arrival && now - view.arrival.at >= ARRIVAL_MS) setView(advanceSection(view));
+  else if (arrivalDue(view, now)) setView(advanceSection(view));
   const { shown, arrival } = view;
   const advance = () => setView(advanceSection(view));
 

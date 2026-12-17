@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { advanceSection } from '../../../shared/arrival.ts';
 import {
-  advanceSection,
   closeQrDecision,
   arrivalBetween,
   CONNECTING_REFETCH_MS,

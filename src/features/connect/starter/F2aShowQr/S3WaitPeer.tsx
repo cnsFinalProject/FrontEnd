@@ -6,7 +6,7 @@ import { Text, View } from 'react-native';
 import { Button } from '@/ui/Button';
 import { StepCard } from '@/ui/StepCard';
 
-import { PulseAvatar } from './parts/PulseAvatar';
+import { PulseAvatar } from '../../shared/parts/PulseAvatar';
 import { styles } from './S3WaitPeer.styles';
 
 type Props = {

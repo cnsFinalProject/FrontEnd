@@ -3,6 +3,7 @@
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { ContractDetail } from '../../../../../types/index.ts';
+import { emptyView, followArrival, type SectionView as ArrivalView } from '../../../shared/arrival.ts';
 
 /** 피그마 F2a 구역. s1(방식 고르기)은 다른 주소(/connect) */
 export type ConnectSection = 's2' | 's3' | 's4' | 's5';
@@ -69,9 +70,6 @@ export function connectRefetchInterval(detail: Pick<ContractDetail, 'status' | '
   return false;
 }
 
-/** 도착 띠를 보여 주는 시간. 띠를 누르거나 이 시간이 지나면 다음 구역으로 넘긴다 */
-export const ARRIVAL_MS = 3_000;
-
 /** 상대 행동 도착(피그마 하단 고정 영역 띠). peerJoined = 구역 2 「QR을 찍었어요」, peerConfirmed = 구역 3 「「맞아요」를 눌렀어요」 */
 export type Arrival = 'peerJoined' | 'peerConfirmed';
 
@@ -92,29 +90,14 @@ export function isAhead(shown: ConnectSection, next: ConnectSection): boolean {
   return RANK[next] > RANK[shown];
 }
 
-/** 화면에 보이는 구역(shown), 띄운 도착 띠(arrival), 마지막으로 본 서버 구역(seen) */
-export type SectionView = {
-  shown: ConnectSection | null;
-  arrival: { kind: Arrival; at: number } | null;
-  seen: ConnectSection | null;
-};
+/** F2a 화면 상태(보이는 구역, 띠, 마지막 서버 구역). 규칙은 연결 공통(../../../shared/arrival.ts) */
+export type SectionView = ArrivalView<ConnectSection, Arrival>;
 
-export const EMPTY_VIEW: SectionView = { shown: null, arrival: null, seen: null };
+export const EMPTY_VIEW: SectionView = emptyView();
 
-/**
- * 서버 구역(next)이 바뀌었을 때 다음 화면 상태. 처음이면 바로 그 구역(새로고침하면 띠 없이 지금 구역).
- * 상대가 한 일로 앞 구역에 가면 지금 구역을 둔 채 띠를 띄우고(이미 띠가 있으면 그 시각 그대로), 그 밖은 바로 넘긴다
- */
+/** 서버 구역이 바뀌었을 때 다음 화면 상태(F2a 구역 규칙으로 followArrival) */
 export function followSection(view: SectionView, next: ConnectSection, now: number): SectionView {
-  if (view.shown === null || next === view.shown) return { shown: next, arrival: null, seen: next };
-  const kind = arrivalBetween(view.shown, next);
-  if (kind && isAhead(view.shown, next)) return { shown: view.shown, arrival: view.arrival ?? { kind, at: now }, seen: next };
-  return { shown: next, arrival: null, seen: next };
-}
-
-/** 띠를 누르거나 ARRIVAL_MS 가 지나면 마지막 서버 구역으로 넘긴다 */
-export function advanceSection(view: SectionView): SectionView {
-  return { shown: view.seen ?? view.shown, arrival: null, seen: view.seen };
+  return followArrival(view, next, now, (shown, to) => (isAhead(shown, to) ? arrivalBetween(shown, to) : null));
 }
 
 /**
