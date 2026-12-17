@@ -5,7 +5,7 @@
 // 앱 뒤로 = 홈으로(끝난 연결 화면으로 돌아가지 않게): 앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기 모두(usePreventRemove). 웹 브라우저 뒤로는 가로채지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { usePreventRemove, useRouter } from 'expo-router';
+import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
@@ -52,6 +52,14 @@ export function F2eNotConnected({ contractId, reason, by }: Props) {
 
   // 앱의 하드웨어 뒤로와 밀기도 홈으로(이슈 완료 기준 「앱 뒤로 → 홈」). 화면이 스스로 떠날 때는 가로채기를 끄고 옮긴다
   const [leaving, setLeaving] = useState(false);
+  // 떠난 줄 알았는데 이 화면이 다시 보이면(스택에 /connect 가 없어 「다시 연결하기」가 위에 새로 쌓은 뒤 돌아옴 등) 가로채기를 다시 켠다.
+  // 효과 대신 그리는 중에 맞춘다(React 「이전 값으로 상태 고치기」)
+  const focused = useIsFocused();
+  const [wasFocused, setWasFocused] = useState(focused);
+  if (focused !== wasFocused) {
+    setWasFocused(focused);
+    if (focused && leaving) setLeaving(false);
+  }
   const disablePrevention = usePreventRemove(Platform.OS !== 'web' && !leaving, () => goHome());
   const leave = (navigate: () => void) =>
     navigateOnce(() => {
