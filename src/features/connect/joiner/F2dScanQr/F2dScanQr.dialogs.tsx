@@ -22,3 +22,53 @@ export function A1QrUnusable({ visible, onClose }: DialogProps) {
     />
   );
 }
+
+/** a2 s2 「아니에요」 확인 → 연결 거절(API-CTR-09) → F2e */
+export function A2NotPeer({ visible, onClose, onReject, peerCall, busy }: DialogProps & { onReject: () => void; peerCall: string; busy: boolean }) {
+  return (
+    <Sheet
+      visible={visible}
+      tone="confirm"
+      title={`${peerCall}님이 아닌가요?`}
+      body={`${peerCall}님께 알리고 연결을 끊어요. 끊은 사실은 기록으로 남아요.`}
+      primary={{ label: '연결 끊기', onPress: onReject, busy }}
+      secondary={{ label: '다시 볼게요', onPress: onClose }}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * a3 상대가 끝냄. CONNECT_REJECTED = 피그마 글 그대로, CONNECT_CANCELLED(상대가 연결 끊기) = 같은 양식에 본문만 「도윤님이 연결을 끊었어요.」
+ * (피그마에 없는 경우, F2a a2 와 같은 처리)
+ */
+export function A3PeerEnded({
+  visible,
+  onClose,
+  peerCall,
+  reason,
+}: DialogProps & { peerCall: string; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }) {
+  const body =
+    reason === 'CONNECT_REJECTED'
+      ? `${peerCall}님이 상대가 아니라고 했어요. 아는 사람인지 다시 확인해 주세요.`
+      : `${peerCall}님이 연결을 끊었어요.`;
+  return (
+    <Sheet visible={visible} tone="warn" tag={null} title="연결이 끊겼어요" body={body} primary={{ label: '홈으로', onPress: onClose }} onClose={onClose} />
+  );
+}
+
+/** a4 「연결 끊기」 확인 → 연결 끊기(API-CTR-10) → F2e. 피그마는 s3 에서 열고, 앱은 s2, s3 의 뒤로 가기도 이 창을 연다(사용자 12.17 결정 2) */
+export function A4Disconnect({ visible, onClose, onDisconnect, busy }: DialogProps & { onDisconnect: () => void; busy: boolean }) {
+  return (
+    <Sheet
+      visible={visible}
+      tone="confirm"
+      tag="되돌리기"
+      title="연결을 끊을까요?"
+      body="끊으면 처음부터 다시 연결해요."
+      primary={{ label: '끊기', onPress: onDisconnect, busy }}
+      secondary={{ label: '계속 기다리기', onPress: onClose }}
+      onClose={onClose}
+    />
+  );
+}

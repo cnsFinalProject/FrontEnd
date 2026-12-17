@@ -3,15 +3,21 @@
 // 그 뒤 계약 상세(API-CTR-02)를 다시 읽어(확인 중 3초) 서버 상태로 구역을 고른다(hooks/scanStage.ts).
 // 내가 찍은 직후와 도윤님이 「맞아요」를 눌렀을 때 하단 고정 영역에 도착 띠를 띄우고, 띠를 누르거나 3초 뒤 넘긴다(shared/arrival.ts).
 // 화면이 보이지 않거나 앱이 뒤에 있으면 카메라를 내리고 다시 읽기, 시계, 주소 옮기기를 멈춘다.
+// 상대가 이미 붙은 뒤(s2, s3)에는 확인 없이 끊지 않는다(사용자 12.17 결정 2): 앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기는
+// a4 「연결을 끊을까요?」를 열고, 「끊기」만 API-CTR-10 을 부른다. 웹은 가로채지 않고(「사이트에서 나갈까요?」 창), 웹 브라우저 뒤로로
+// 화면이 사라져도 끊지 않는다(연결은 남고 다시 열면 같은 구역). 띠 중 뒤로는 끊지 않고 다음 구역으로 넘긴다.
 
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AppState, Text, View } from 'react-native';
+import { AppState, Platform, Text, View } from 'react-native';
 
-import { useScanQr } from '@/api/connect';
+import { useCancelConnect, useConfirmPeer, useRejectConnect, useScanQr, useScanResult } from '@/api/connect';
 import { useContract } from '@/api/contract';
+import { useMe } from '@/api/user';
 import { MockQrInput } from '@/dev/MockQrInput';
 import { callName } from '@/domain/people';
+import { formatTimeOfDay } from '@/domain/remaining';
+import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -23,10 +29,13 @@ import { useNow } from '@/ui/useNow';
 import { advanceSection, ARRIVAL_MS, arrivalDue, emptyView, followArrival, type SectionView } from '../../shared/arrival';
 import { errorCode, onboardingStep, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
-import { A1QrUnusable } from './F2dScanQr.dialogs';
+import { A1QrUnusable, A2NotPeer, A3PeerEnded, A4Disconnect } from './F2dScanQr.dialogs';
 import { styles } from './F2dScanQr.styles';
 import { type LastScan, scanArrivalBetween, type ScanArrival, scanDecision, scanRefetchInterval, type ScanSection, scanStage } from './hooks/scanStage';
 import { S1ScanQr } from './S1ScanQr';
+import { S2ConfirmPeer } from './S2ConfirmPeer';
+import { S3WaitPeer } from './S3WaitPeer';
+import { S4Connected } from './S4Connected';
 
 const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
 /** 찍기 실패 중 「이 QR은 쓸 수 없어요」(a1) */
@@ -62,9 +71,17 @@ export function F2dScanQr({ contractId }: Props) {
       return scanRefetchInterval(query.state.data);
     },
   });
+  // 내 주계좌: 이 기기에서 찍었으면 찍기 응답(API-CTR-06 myPrimaryAccount), 다시 열었으면 내 정보(API-USR-19)
+  const scanned = useScanResult(contractId);
+  const me = useMe();
   const scan = useScanQr();
+  const confirm = useConfirmPeer();
+  const reject = useRejectConnect();
+  const cancel = useCancelConnect();
   // 요청은 한 번에 하나(같은 순간 두 번 누르기, 카메라가 같은 값을 여러 번 읽기 막기)
   const once = useSingleFlight();
+  // 요청 없이 옮기기만 하는 버튼(「조건 쓰기」)
+  const navigateOnce = useNavigateOnce();
 
   const detail = contractId === undefined ? undefined : contract.data;
   const stage = detail ? scanStage(detail) : null;
@@ -79,16 +96,42 @@ export function F2dScanQr({ contractId }: Props) {
   const { shown, arrival } = view;
   const advance = () => setView(advanceSection(view));
 
+  const [a1Open, setA1Open] = useState(false);
+  const [a2Open, setA2Open] = useState(false);
+  const [a4Open, setA4Open] = useState(false);
+
+  // 화면이 스스로 떠나는 중(leftRef: 효과, 가로채기에서 바로 읽음 / leaving: 다시 그려 가로채기 조건에 반영)
+  const leftRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+
+  // 상대가 붙은 뒤(s2, s3, 또는 찍은 직후 띠 중)에는 앱의 하드웨어 뒤로와 밀기를 가로챈다. 웹은 가로채지 않는다
+  const confirming = shown === 's2' || shown === 's3';
+  const disablePrevention = usePreventRemove(Platform.OS !== 'web' && !leaving && (confirming || arrival !== null), () => {
+    if (leftRef.current) return;
+    if (arrival !== null) advance();
+    else setA4Open(true);
+  });
+
+  /** 화면이 스스로 떠나기 시작: 가로채기를 끄고 표시. 요청이 실패하면 undoLeave 로 되돌린다 */
+  const startLeave = () => {
+    leftRef.current = true;
+    setLeaving(true);
+    disablePrevention();
+  };
+  const undoLeave = () => {
+    leftRef.current = false;
+    setLeaving(false);
+  };
+  const leave = (go: () => void) => {
+    startLeave();
+    go();
+  };
+  const goHome = () => leave(() => router.dismissTo('/(tabs)/home'));
+  const goChoose = () => leave(() => router.dismissTo('/connect'));
+
   // 찍기: 쓸 수 없다고 답을 받은 값은 다시 보내지 않고, 방금 보낸 값은 2초 동안 무시(hooks/scanStage.ts)
   const lastScan = useRef<LastScan>(null);
   const deadValues = useRef(new Set<string>());
-  const [a1Open, setA1Open] = useState(false);
-  const leftRef = useRef(false);
-  const leave = (go: () => void) => {
-    leftRef.current = true;
-    go();
-  };
-
   const onScanned = (raw: string) => {
     const decision = scanDecision(raw, lastScan.current, Date.now(), deadValues.current);
     if (!decision.send) return;
@@ -132,13 +175,51 @@ export function F2dScanQr({ contractId }: Props) {
             ? () => router.replace({ pathname: '/connect/qr', params: { contractId: id } })
             : null;
     if (!go) return;
+    // 스스로 떠나는 이동이라 가로채기를 끄고 보낸다
     leftRef.current = true;
+    disablePrevention();
     go();
-  }, [focused, stageKind, otherTo, contractId, router]);
+  }, [focused, stageKind, otherTo, contractId, router, disablePrevention]);
 
-  const goChoose = () => leave(() => router.dismissTo('/connect'));
+  const onConfirm = () => {
+    if (contractId === undefined) return;
+    // 성공하면 훅이 상세를 다시 읽어 s3 으로(내가 누른 일이라 띠 없이). INVALID_STATE 도 다시 읽은 상태로 구역을 고른다
+    once((done) => confirm.mutate(contractId, { onError: toastConnectError, onSettled: done }));
+  };
+
+  /** 내가 끝내는 요청(a2 아니에요, a4 끊기). 성공하면 F2e, 실패하면 알림창을 닫고 안내(훅이 다시 읽어 구역을 고름) */
+  type EndOptions = { onSuccess: () => void; onError: (error: unknown) => void; onSettled: () => void };
+  const endByMe = (run: (id: number, options: EndOptions) => void, closeDialog: () => void) => {
+    if (contractId === undefined) return;
+    once((done) => {
+      // 가로채기에 막히지 않게 먼저 끈다
+      startLeave();
+      run(contractId, {
+        onSuccess: () => router.replace('/connect/failed'),
+        onError: (error) => {
+          undoLeave();
+          closeDialog();
+          toastConnectError(error);
+        },
+        onSettled: done,
+      });
+    });
+  };
+  const onReject = () => endByMe((id, options) => reject.mutate(id, options), () => setA2Open(false));
+  // 끊기는 지금 보고 있는 상세의 version 을 싣는다(API v0.6.30). 그사이 바뀌었으면 VERSION_CONFLICT → 훅이 다시 읽어 구역이 바뀐다
+  const onDisconnect = () =>
+    endByMe((id, options) => cancel.mutate({ contractId: id, version: detail?.version ?? 0 }, options), () => setA4Open(false));
+
+  // s4 「조건 쓰기」: replace(이 화면을 남겨 두면 보이지 않는 채 상세를 읽다가 사용자 화면을 바꿀 수 있다)
+  const onWrite = () => {
+    if (contractId === undefined) return;
+    navigateOnce(() => leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } })));
+  };
+
   const onBack = () => {
     if (arrival !== null) advance();
+    else if (confirming) setA4Open(true);
+    else if (shown === 's4') goHome();
     else goChoose();
   };
 
@@ -175,12 +256,26 @@ export function F2dScanQr({ contractId }: Props) {
     );
   }
 
-  const peerCall = callName(detail?.peer?.name ?? '상대');
+  const peerName = detail?.peer?.name ?? scanned.data?.peer.name ?? '상대';
+  const peerCall = callName(peerName);
+  const phoneMasked = detail?.peer?.phoneMasked ?? scanned.data?.peer.phoneMasked;
+  const account = scanned.data?.myPrimaryAccount ?? me.data?.primaryAccount;
+  const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
+  // 「연결 18:40」: 협상이 시작된 시각(connectedAt, API v0.6.30). 그 전(s3 확인 기다림)은 찍은 시각(joinedAt)
+  const clock = formatTimeOfDay(detail?.connectedAt ?? detail?.joinedAt ?? scanned.data?.joinedAt);
+  const busyEnding = reject.isPending || cancel.isPending;
 
   let footer: ReactNode = undefined;
   if (arrival) {
     const text = arrival.kind === 'scanned' ? `${peerCall}님 QR을 찍었어요` : `${peerCall}님이 「맞아요」를 눌렀어요`;
     footer = <NoticeBar text={text} onPress={advance} progress={1 - (now - arrival.at) / ARRIVAL_MS} />;
+  } else if (shown === 's2') {
+    footer = (
+      <View style={styles.footer}>
+        <Button label="맞아요" onPress={onConfirm} busy={confirm.isPending} disabled={busyEnding} />
+        <Button kind="text" label="아니에요" onPress={() => setA2Open(true)} disabled={confirm.isPending || busyEnding} />
+      </View>
+    );
   }
 
   return (
@@ -198,9 +293,31 @@ export function F2dScanQr({ contractId }: Props) {
             />
           </>
         ) : null}
+        {shown === 's2' ? <S2ConfirmPeer peerName={peerName} phoneMasked={phoneMasked} myAccount={myAccount} /> : null}
+        {shown === 's3' ? <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={() => setA4Open(true)} /> : null}
+        {shown === 's4' ? <S4Connected peerName={peerName} clock={clock} onWrite={onWrite} /> : null}
       </View>
 
       <A1QrUnusable visible={a1Open} onClose={() => setA1Open(false)} />
+      <A2NotPeer
+        visible={a2Open && shown === 's2' && stage?.kind === 'section'}
+        peerCall={peerCall}
+        busy={reject.isPending}
+        onReject={onReject}
+        onClose={() => setA2Open(false)}
+      />
+      <A3PeerEnded
+        visible={stage?.kind === 'peerEnded'}
+        peerCall={peerCall}
+        reason={stage?.kind === 'peerEnded' ? stage.reason : 'CONNECT_REJECTED'}
+        onClose={goHome}
+      />
+      <A4Disconnect
+        visible={a4Open && confirming && arrival === null && stage?.kind === 'section'}
+        busy={cancel.isPending}
+        onDisconnect={onDisconnect}
+        onClose={() => setA4Open(false)}
+      />
     </Page>
   );
 }
