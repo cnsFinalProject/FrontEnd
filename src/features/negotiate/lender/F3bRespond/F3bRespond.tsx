@@ -1,0 +1,186 @@
+// F3b 조건 협상, 피그마 1208 프론트 F3b 1258:3497 (긴 화면 1258:29062), 빌려주는 사람(박도윤) 화면, 주인 진성민
+// 구역: s1 1차 제안 받음 > s2 역제안 쓰기 > s3 역제안 보냄, 답 기다림 > s4 3차 제안 받음.
+// 구역은 서버 상세로 고른다(shared/hooks/negotiateStage.ts): received = s1(1차), s4(3차 이상), s2 는 그 위 화면 안 상태, sent = s3,
+// waiting = 하린님 첫 제안 전(F2a s5 와 같은 기다림 글, prep 추천안) 또는 하린님이 거둔 뒤, write = 내가 역제안을 거둔 뒤(s2 를 거둔 조건으로).
+// 받은 제안에서 남은 역제안이 0 이면 a1 을 한 번 띄우고 「역제안」은 a1 로만 간다(사용자 12.17 결정 1).
+// 흐름(띠, 서명으로, 끝남, 실패 알림창)은 shared/hooks/useNegotiateFlow.ts 가 F3a 와 같이 맡는다. 알림창은 F3bRespond.dialogs.tsx.
+
+import { usePreventRemove } from 'expo-router';
+import { type ReactNode, useState } from 'react';
+import { Platform, View } from 'react-native';
+
+import { callName } from '@/domain/people';
+import type { Contract } from '@/types';
+import { NoticeBar } from '@/ui/NoticeBar';
+import { Page } from '@/ui/Page';
+import { StepProgress } from '@/ui/StepProgress';
+
+import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
+import { counterUsedUp } from '../../shared/hooks/negotiateStage';
+import { useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
+import { WaitingPlate } from '../../shared/parts/NegotiatePlates';
+import {
+  A10AgreeFailed,
+  A1CounterUsedUp,
+  A2Agree,
+  A3Reject,
+  A5Disconnect,
+  A6Withdraw,
+  A8Ended,
+  A9Changed,
+  CounterLimitEnded,
+} from './F3bRespond.dialogs';
+import { styles } from './F3bRespond.styles';
+import { S1Received } from './S1Received';
+import { S2Counter } from './S2Counter';
+import { S3CounterSent } from './S3CounterSent';
+
+type Props = {
+  contractId: number;
+  detail: Contract;
+  refetch: () => Promise<{ data?: Contract }>;
+  onEnded: () => void;
+};
+
+type Dialog = 'usedUp' | 'agree' | 'reject' | 'deny' | 'withdraw' | null;
+
+export function F3bRespond({ contractId, detail, refetch, onEnded }: Props) {
+  const peerName = detail.peer?.name ?? '상대';
+  const peerCall = callName(peerName);
+  const flow = useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch });
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const close = () => setDialog(null);
+
+  const stage = flow.stage;
+  const latest = detail.latestOffer ?? null;
+  const remaining = detail.counterRemaining;
+  const usedUp = counterUsedUp(remaining);
+
+  // 받은 제안에서 남은 역제안이 0 이면 a1 을 그 제안마다 한 번 연다(그리는 중에, React 「이전 값으로 상태 고치기」)
+  const [usedUpShownFor, setUsedUpShownFor] = useState<number | null>(null);
+  if (flow.shown === 'received' && usedUp && latest && usedUpShownFor !== latest.offerId) {
+    setUsedUpShownFor(latest.offerId);
+    setDialog('usedUp');
+  }
+
+  usePreventRemove(Platform.OS !== 'web' && flow.writingCounter, () => flow.stopCounter());
+  const onBack = flow.writingCounter ? flow.stopCounter : flow.arrival ? flow.advance : undefined;
+
+  let footer: ReactNode = undefined;
+  if (flow.arrival) {
+    const text =
+      flow.arrival.kind === 'agreed'
+        ? `${peerCall}님이 합의했어요`
+        : flow.shown === 'waiting'
+          ? `${peerCall}님이 조건을 보냈어요`
+          : `${peerCall}님이 다시 제안했어요`;
+    footer = <NoticeBar text={text} onPress={flow.advance} progress={flow.arrivalProgress} />;
+  }
+
+  const startCounter = () => (usedUp ? setDialog('usedUp') : flow.startCounter());
+
+  let section: ReactNode = null;
+  if (flow.shown === 'received' && latest) {
+    section = flow.writingCounter ? (
+      <S2Counter
+        key={`counter-${latest.offerId}`}
+        peerName={peerName}
+        peerCall={peerCall}
+        flow={flow}
+        initial={latest.terms}
+        compareTo={latest.terms}
+        counterRemaining={remaining}
+        onBack={flow.stopCounter}
+        onUsedUp={() => setDialog('usedUp')}
+      />
+    ) : (
+      <S1Received
+        peerName={peerName}
+        peerCall={peerCall}
+        offer={latest}
+        previous={flow.previous}
+        counterRemaining={remaining}
+        busy={flow.busy}
+        onAgree={() => setDialog('agree')}
+        onCounter={startCounter}
+        onReject={() => setDialog('reject')}
+        onDeny={() => setDialog('deny')}
+      />
+    );
+  } else if ((flow.shown === 'sent' || flow.shown === 'agreed') && flow.sent) {
+    section = (
+      <S3CounterSent
+        peerName={peerName}
+        offer={flow.sent.offer}
+        previous={flow.sentPrevious}
+        now={flow.now}
+        turnExpiresAt={flow.shown === 'agreed' ? null : flow.sent.turnExpiresAt}
+        counterRemaining={flow.sent.counterRemaining}
+        onHome={flow.goHome}
+        onWithdraw={() => setDialog('withdraw')}
+        busy={flow.busy}
+      />
+    );
+  } else if (flow.shown === 'write') {
+    // 내 역제안을 거둔 뒤: 거둔 조건으로 다시 쓰기(key 로 새로 시작)
+    const initial = latest && latest.proposerRole === 'LENDER' && latest.status === 'WITHDRAWN' ? latest.terms : null;
+    section = (
+      <S2Counter
+        key={`write-${latest?.offerId ?? 0}`}
+        peerName={peerName}
+        peerCall={peerCall}
+        flow={flow}
+        initial={initial}
+        compareTo={null}
+        counterRemaining={remaining}
+        onUsedUp={() => setDialog('usedUp')}
+      />
+    );
+  } else if (flow.shown === 'waiting') {
+    section = (
+      <WaitingPlate
+        peerName={peerName}
+        peerCall={peerCall}
+        peerWithdrew={stage.kind === 'section' && stage.peerWithdrew}
+        counterRemaining={remaining}
+        onHome={flow.goHome}
+      />
+    );
+  }
+
+  return (
+    <Page title="조건 협상" progress={<StepProgress steps={CONNECT_STEPS} current={1} />} onBack={onBack} footer={footer}>
+      <View style={styles.body}>{section}</View>
+
+      <A1CounterUsedUp
+        visible={dialog === 'usedUp' && flow.shown === 'received'}
+        onAgree={() => setDialog('agree')}
+        onReject={() => setDialog('reject')}
+        onClose={close}
+      />
+      <A2Agree visible={dialog === 'agree' && flow.shown === 'received'} busy={flow.agreeing} onAgree={() => flow.agreeOffer(close)} onClose={close} />
+      <A3Reject
+        visible={dialog === 'reject' && flow.shown === 'received'}
+        busy={flow.ending}
+        onRewrite={() => {
+          close();
+          startCounter();
+        }}
+        onReject={() => flow.reject(close)}
+        onClose={close}
+      />
+      <A5Disconnect visible={dialog === 'deny' && flow.shown === 'received'} busy={flow.ending} onDisconnect={() => flow.denyPeer(close)} onClose={close} />
+      <A6Withdraw
+        visible={dialog === 'withdraw' && flow.shown === 'sent'}
+        peerCall={peerCall}
+        busy={flow.withdrawing}
+        onWithdraw={() => flow.withdrawOffer(close)}
+        onClose={close}
+      />
+      <A9Changed visible={flow.problem === 'conflict'} peerCall={peerCall} onReload={flow.reload} />
+      <A10AgreeFailed visible={flow.problem === 'unavailable'} busy={flow.agreeing} onRetry={() => flow.agreeOffer()} onClose={flow.closeProblem} />
+      <CounterLimitEnded visible={flow.problem === 'counterLimit'} onShow={flow.showEnded} />
+      <A8Ended visible={flow.endedNotice} onShow={flow.showEnded} onHome={flow.goHome} />
+    </Page>
+  );
+}

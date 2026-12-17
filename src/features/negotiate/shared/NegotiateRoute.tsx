@@ -16,6 +16,7 @@ import { StepProgress } from '@/ui/StepProgress';
 import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { errorCode } from '../../connect/shared/connectErrors';
 import { F3aPropose } from '../borrower/F3aPropose/F3aPropose';
+import { F3bRespond } from '../lender/F3bRespond/F3bRespond';
 import { negotiateRefetchInterval, negotiateStage } from './hooks/negotiateStage';
 import { NegotiateEnded } from './NegotiateEnded';
 import { styles } from './NegotiateRoute.styles';
@@ -94,9 +95,7 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
   if (mode === 'ended' && stage.kind === 'ended') {
     return <NegotiateEnded contractId={contractId} detail={detail} />;
   }
-  if (detail.myRole !== 'BORROWER') {
-    // F3b(빌려주는 사람)는 4.3.6 커밋에서
-    return <NegotiateEnded contractId={contractId} detail={detail} />;
-  }
-  return <F3aPropose contractId={contractId} detail={detail} refetch={contract.refetch} onEnded={showEnded} />;
+  const role = detail.myRole === 'BORROWER' ? F3aPropose : F3bRespond;
+  const Screen = role;
+  return <Screen contractId={contractId} detail={detail} refetch={contract.refetch} onEnded={showEnded} />;
 }
