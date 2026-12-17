@@ -71,10 +71,13 @@ export const negotiateKeys = {
   history: (contractId: number) => ['negotiate', 'history', contractId] as const,
 };
 
-/** 협상 기록(API-CTR-17). options.enabled 로 필요할 때만(받은 제안 비교, 보낸 역제안) 부른다 */
-export function useOfferHistory(contractId: number | undefined, options?: { enabled?: boolean }) {
+/**
+ * 협상 기록(API-CTR-17). options.enabled 로 필요할 때만(받은 제안 비교, 보낸 역제안) 부른다.
+ * options.latestOfferId 를 주면 쿼리 키에 넣어, 마지막 제안이 바뀔 때만 새로 읽는다(효과로 다시 부르지 않아 들어갈 때 두 번 읽지 않음)
+ */
+export function useOfferHistory(contractId: number | undefined, options?: { enabled?: boolean; latestOfferId?: number }) {
   return useQuery({
-    queryKey: negotiateKeys.history(contractId ?? 0),
+    queryKey: [...negotiateKeys.history(contractId ?? 0), options?.latestOfferId ?? null],
     queryFn: () => getOfferHistory(contractId as number),
     enabled: (options?.enabled ?? true) && contractId !== undefined,
   });

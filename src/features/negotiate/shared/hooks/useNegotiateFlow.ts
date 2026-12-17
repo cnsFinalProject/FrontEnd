@@ -7,6 +7,7 @@
 // - 실패: 409 → 「내용이 바뀌었어요」(다시 불러오기), 503 → 「지금 합의를 마치지 못했어요」(다시 합의), COUNTER_LIMIT_EXCEEDED → 「역제안을 더 보낼 수 없어요」,
 //   TERMS_INVALID → 보내기 위 글, 그 밖 → 토스트.
 // - 받던 제안이 거둬지면 토스트 「하린님이 제안을 거뒀어요」(피그마 없음, MISSING.md M7).
+// - 끝났으면 409, 503 알림창은 거두고 a8 하나만 보인다(알림창 두 개를 겹쳐 띄우지 않음). 판정은 negotiateFlowRules.ts(테스트 있음).
 // 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기와 주소 옮기기를 멈춘다.
 
 import { useIsFocused, useRouter } from 'expo-router';
@@ -21,6 +22,7 @@ import { useNow } from '@/ui/useNow';
 import { advanceSection, ARRIVAL_MS, arrivalDue } from '../../../connect/shared/arrival';
 import { toastConnectError } from '../../../connect/shared/connectErrors';
 import { negotiateFailure, TERMS_INVALID_TEXT } from './negotiateErrors';
+import { endedNoticeVisible, type NegotiateProblem, type SentSnapshot, sentSnapshotOf, sentSnapshotStale, visibleProblem } from './negotiateFlowRules';
 import {
   EMPTY_NEGOTIATE_VIEW,
   followNegotiate,
@@ -35,10 +37,7 @@ import { previousOffer } from './termsDiff';
 const TICK_MS = 250;
 const HIDDEN_TICK_MS = 60_000;
 
-export type NegotiateProblem = 'conflict' | 'unavailable' | 'counterLimit' | null;
-
-/** 보낸 제안 구역을 그릴 값(띠가 떠 있는 동안 붙잡아 둠) */
-export type SentSnapshot = { offer: Offer; turnExpiresAt: string | null; counterRemaining: number | null };
+export type { NegotiateProblem, SentSnapshot };
 
 type Options = {
   contractId: number;
@@ -91,18 +90,14 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
   const latest = detail.latestOffer ?? null;
   // 보낸 제안 구역(sent)에서 상대가 답해 띠가 떠 있는 3초 동안은 서버 마지막 제안이 이미 상대 것이라, 보낸 제안과 그때 기한, 남은 수를 붙잡아 둔다
   const [sentSnapshot, setSentSnapshot] = useState<SentSnapshot | null>(null);
-  if (serverSection === 'sent' && latest && (sentSnapshot?.offer.offerId !== latest.offerId || sentSnapshot.turnExpiresAt !== detail.turnExpiresAt)) {
-    setSentSnapshot({ offer: latest, turnExpiresAt: detail.turnExpiresAt ?? null, counterRemaining: detail.counterRemaining ?? null });
+  // 서버가 turnExpiresAt 칸을 빼고 보내도(undefined) 같게 본다(negotiateFlowRules.sentSnapshotStale, 무한 다시 그리기 막기)
+  if (serverSection === 'sent' && latest && sentSnapshotStale(sentSnapshot, latest, detail)) {
+    setSentSnapshot(sentSnapshotOf(latest, detail));
   }
 
-  // 받은 제안과 보낸 역제안은 직전 제안(API-CTR-17)과 비교한다(MISSING.md M3). 마지막 제안이 바뀌면 기록을 다시 읽는다
+  // 받은 제안과 보낸 역제안은 직전 제안(API-CTR-17)과 비교한다(MISSING.md M3). 마지막 제안 번호를 쿼리 키에 넣어, 들어갈 때 한 번, 마지막 제안이 바뀔 때 한 번 읽는다
   const needsHistory = latest !== null && latest.round > 1 && (serverSection === 'received' || view.shown === 'sent');
-  const history = useOfferHistory(contractId, { enabled: needsHistory && focused });
-  const latestId = latest?.offerId;
-  const refetchHistory = history.refetch;
-  useEffect(() => {
-    if (needsHistory && latestId !== undefined) void refetchHistory();
-  }, [needsHistory, latestId, refetchHistory]);
+  const history = useOfferHistory(contractId, { enabled: needsHistory && focused, latestOfferId: latest?.offerId });
   const items = history.data?.items;
   const previous: Offer | null = latest && items?.some((item) => item.offerId === latest.offerId) ? previousOffer(items, latest) : null;
   const sentOffer = sentSnapshot?.offer;
@@ -138,8 +133,10 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
   useEffect(() => {
     if (ended && endingByMe) onEnded();
   }, [ended, endingByMe, onEnded]);
-  /** a8 「협상이 끝났어요」: 보는 도중 끝났고 내가 끝낸 것이 아니며, 5번 넘김 알림(N2)이 떠 있지 않을 때 */
-  const endedNotice = ended && !endingByMe && !endedNoticeClosed && problem !== 'counterLimit';
+  // 끝났으면 409, 503 알림창은 거두고 a8 하나만(두 알림창을 겹쳐 띄우지 않음, negotiateFlowRules)
+  const shownProblem = visibleProblem(problem, ended);
+  /** a8 「협상이 끝났어요」: 보는 도중 끝났고 내가 끝낸 것이 아니며, 다른 알림창(5번 넘김 N2 등)이 떠 있지 않을 때 */
+  const endedNotice = endedNoticeVisible({ ended, endingByMe, closed: endedNoticeClosed, problem });
 
   const fail = (error: unknown, retryableAgree = false) => {
     const kind = negotiateFailure(error);
@@ -178,15 +175,19 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
       );
     });
 
-  /** 보낸 제안 거두기(API-CTR-16). 성공하면 토스트, 차례는 다시 나(쓰기 구역) */
+  /**
+   * 보낸 제안 거두기(API-CTR-16). 성공하면 토스트, 차례는 다시 나(쓰기 구역).
+   * 거둘 제안은 화면에 그린 보낸 제안(sentSnapshot)이다. 띠가 떠 있는 동안 서버 마지막 제안은 이미 상대 것이라 그 번호로 보내지 않는다(띠 중에는 버튼도 막음)
+   */
   const withdrawOffer = (onDone?: () => void) => {
-    if (!latest) return;
+    const target = sentSnapshot?.offer ?? null;
+    if (!target || view.arrival) return;
     once((done) =>
       withdraw.mutate(
-        { contractId, offerId: latest.offerId, version: detail.version },
+        { contractId, offerId: target.offerId, version: detail.version },
         {
           onSuccess: () => {
-            const what = latest.round > 1 ? '역제안' : '제안';
+            const what = target.round > 1 ? '역제안' : '제안';
             // 피그마 F3f s3 자리 토스트 「역제안을 거뒀어요 / 하린님은 이 역제안을 볼 수 없어요」
             toast(`${what}을 거뒀어요`, { sub: `${peerCall}님은 이 ${what}을 볼 수 없어요` });
             onDone?.();
@@ -258,7 +259,7 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
     writingCounter,
     startCounter: () => setWritingCounter(true),
     stopCounter: () => setWritingCounter(false),
-    problem,
+    problem: shownProblem,
     closeProblem: () => setProblem(null),
     reload,
     termsError,
