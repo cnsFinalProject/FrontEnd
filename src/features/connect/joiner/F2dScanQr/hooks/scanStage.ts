@@ -15,7 +15,7 @@ export type ScanStage =
   | { kind: 'section'; section: Exclude<ScanSection, 's1'> }
   /** 상대가 끝냄(아니라고 함, 끊음) → 보는 중이면 a3, 처음 읽었으면 F2e s2 */
   | { kind: 'peerEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
-  /** 내가 끝냄(다른 기기, 다시 연 경우) 또는 시간이 지남 → F2e */
+  /** 내가 끝냄(다른 기기, 다시 연 경우) 또는 시간이 지남(보는 도중이어도) → F2e */
   | { kind: 'ended'; reason: ScanEndReason; by: 'ME' | 'PEER' | null }
   /** 연결 단계를 지났거나(조건을 이미 보냄 등) 연결 단계가 아닌 이유로 끝남 → /contract/[id] */
   | { kind: 'elsewhere' }

@@ -73,13 +73,22 @@ test('캐시에 이름이 없으면(새로고침, 다른 기기) 이름 없는 �
   assert.deepEqual(rows[1], { key: 'notified', title: '상대에게도 알렸어요', sub: '상대 화면도 연결 전으로 돌아가요' });
 });
 
-test('F2e 로 보낼지: 내가 끝냄은 늘, 상대가 끝냄과 시간 지남은 처음 읽었을 때만(보는 도중이면 알림창)', () => {
-  assert.equal(goesToNotConnected('ME', true), true);
-  assert.equal(goesToNotConnected('ME', false), true);
-  assert.equal(goesToNotConnected('PEER', true), false);
-  assert.equal(goesToNotConnected('PEER', false), true);
-  assert.equal(goesToNotConnected(null, true), false);
-  assert.equal(goesToNotConnected(null, false), true);
+test('F2e 로 보낼지: 내가 끝냄은 늘, 상대가 끝냄은 처음 읽었을 때만(보는 도중이면 알림창)', () => {
+  for (const expiredDialog of [true, false]) {
+    assert.equal(goesToNotConnected('ME', true, expiredDialog), true);
+    assert.equal(goesToNotConnected('ME', false, expiredDialog), true);
+    assert.equal(goesToNotConnected('PEER', true, expiredDialog), false);
+    assert.equal(goesToNotConnected('PEER', false, expiredDialog), true);
+  }
+});
+
+test('F2e 로 보낼지: 시간 지남은 만료 알림창이 있는 화면(F2a a1)만 보는 도중 알림창, 없는 화면(F2d)은 보는 도중이어도 F2e', () => {
+  // F2a: 보는 도중이면 a1, 다시 열었으면 F2e s3
+  assert.equal(goesToNotConnected(null, true, true), false);
+  assert.equal(goesToNotConnected(null, false, true), true);
+  // F2d: 만료 알림창이 없어 s2, s3 을 보는 도중 끝나도 F2e s3(그 자리에 갇히지 않게)
+  assert.equal(goesToNotConnected(null, true, false), true);
+  assert.equal(goesToNotConnected(null, false, false), true);
 });
 
 test('F2e 로 보낼 주소 값에는 이름이 없다', () => {

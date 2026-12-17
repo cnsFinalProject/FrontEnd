@@ -293,6 +293,24 @@ test('expiresAt 은 연결 단계에만, connectedAt 은 협상이 시작된 시
   assert.equal(connected?.joinedAt, new Date(T0).toISOString());
 });
 
+test('찍은 뒤에도 expiresAt 이 지나면 CONNECT_EXPIRED (값과 동작을 맞춤, F2d 는 F2e s3 으로)', () => {
+  const scan = scanQr('qr', off, T0);
+  // 3분 안에는 확인 중 그대로
+  assert.equal(getConnectContract(scan.contractId, off, T0 + CONNECT_TTL_MS - 1)?.status, 'PEER_JOINED');
+  const expired = getConnectContract(scan.contractId, off, T0 + CONNECT_TTL_MS);
+  assert.equal(expired?.status, 'CANCELLED');
+  assert.equal(expired?.endReason, 'CONNECT_EXPIRED');
+  assert.equal(expired?.endedByRole, null);
+  assert.equal(expired?.endedAt, new Date(T0 + CONNECT_TTL_MS).toISOString());
+  assert.equal(expired?.expiresAt, null);
+  // 맞아요를 누른 뒤(PEER_CONFIRMED)도 같은 규칙. 끝난 뒤에는 맞아요, 승인 모두 INVALID_STATE
+  const second = scanQr('qr-2', off, T0);
+  confirmPeer(second.contractId, off, T0 + 1_000);
+  assert.equal(getConnectContract(second.contractId, off, T0 + CONNECT_TTL_MS)?.endReason, 'CONNECT_EXPIRED');
+  rejectsWith(() => simulatePeer(second.contractId, off, T0 + CONNECT_TTL_MS), 'INVALID_STATE', 409);
+  rejectsWith(() => confirmPeer(scan.contractId, off, T0 + CONNECT_TTL_MS), 'INVALID_STATE', 409);
+});
+
 test('F2a a2, F2d a3 「연결이 끊겼어요」: 상대가 아니라고 하면 CONNECT_REJECTED, 스위치를 끄면 원래대로', () => {
   const scan = scanQr('qr', off, T0);
   const rejected = getConnectContract(scan.contractId, on({ connectRejected: true }), T0);

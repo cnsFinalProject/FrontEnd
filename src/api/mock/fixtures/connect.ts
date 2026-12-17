@@ -199,6 +199,11 @@ function rawView(record: ConnectRecord, flags: DevFlags, now: number): ContractD
       if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, expiredAt);
     }
   }
+  // 찍은 뒤(PEER_JOINED, PEER_CONFIRMED)에도 expiresAt 을 싣고(API v0.6.30 ContractDetail.expiresAt) 그 시각이 지나면 끝낸다(값과 동작을 맞춤).
+  // 띄운 쪽은 QR 을 연 때부터, 찍은 쪽은 찍은 때부터 3분(실서버 기준은 src/api/MISSING.md 「찍은 뒤 연결 단계 시간 제한」)
+  if (detail.method === 'QR' && expired && (detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED')) {
+    return ended(detail, 'CONNECT_EXPIRED', null, expiredAt);
+  }
   if (flags.connectRejected && (detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED')) {
     return ended(detail, 'CONNECT_REJECTED', peerRole, at);
   }

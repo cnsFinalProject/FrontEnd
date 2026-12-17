@@ -240,7 +240,8 @@ export function F2aShowQr({ contractId }: Props) {
         : stage?.kind === 'expired'
           ? { reason: 'CONNECT_EXPIRED' as const, by: null }
           : null;
-  const failedReason = ended && goesToNotConnected(ended.by, watching) ? ended.reason : null;
+  // 3분 지남은 a1 이 받는다(expiredDialog)
+  const failedReason = ended && goesToNotConnected(ended.by, watching, true) ? ended.reason : null;
   const failedBy = ended?.by ?? null;
 
   // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만

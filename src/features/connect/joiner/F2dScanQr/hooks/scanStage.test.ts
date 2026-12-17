@@ -52,7 +52,7 @@ test('끝난 연결: 상대가 끝냄 a3(이유별), 내가 끝냄 F2e, 시간 �
     reason: 'CONNECT_CANCELLED',
     by: 'ME',
   });
-  // 찍은 뒤 만료는 지금 명세에 없지만(src/api/MISSING.md 「찍은 뒤 연결 단계 시간 제한」) 오면 F2e 시간 지남
+  // 찍은 뒤 만료: v0.6.30 expiresAt 이 PEER_JOINED, PEER_CONFIRMED 에도 값이 있어 올 수 있다. 보는 도중이어도 F2e s3(notConnectedView goesToNotConnected)
   assert.deepEqual(scanStage({ ...cancelled, endReason: 'CONNECT_EXPIRED' }), { kind: 'ended', reason: 'CONNECT_EXPIRED', by: null });
   assert.deepEqual(scanStage({ ...cancelled, endReason: 'UNSENT_24H' }), { kind: 'elsewhere' });
 });
