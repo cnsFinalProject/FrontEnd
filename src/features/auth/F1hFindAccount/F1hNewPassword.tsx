@@ -3,9 +3,10 @@
 // 구역: s1 새 비밀번호 → 「비밀번호 변경」 → s2 재설정 완료 → 「로그인 화면」 → F1g s1.
 // 규칙(8자 이상, 영문 소문자, 숫자, 특수문자)은 알약 4개로 바로 보이고, 보내려 할 때 어긋나면 칸과 알약이 빨강(1649:979, 1649:998).
 // 알림창: 지금 비밀번호와 같음 a1, 본인인증 없이 들어옴 a2(재설정 표가 없거나 5분이 지남, 또는 서버가 토큰을 받지 않음).
-// 재설정 표(토큰)는 F1h 가 메모리에 둔 것만 쓴다(hooks/resetTicket.ts). 새로고침하면 없어져 a2 가 뜬다.
+// 재설정 표(토큰)는 F1h 가 메모리에 둔 것만 쓴다(hooks/resetTicket.ts). 주소에는 흐름 번호(flow)만 오고, 그 흐름의 표만 읽고 지운다.
+// 새로고침하면 표가 없어져 a2 가 뜬다.
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -42,14 +43,16 @@ function goLogin() {
 
 export function F1hNewPassword() {
   // 들어올 때 한 번 읽는다. 없으면 a2
-  const [ticket] = useState(() => readResetTicket());
+  const { flow } = useLocalSearchParams<{ flow?: string }>();
+  const [ticket] = useState(() => readResetTicket(flow));
   const [needIdentity, setNeedIdentity] = useState(ticket === null);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [tried, setTried] = useState(false);
   const [same, setSame] = useState(false);
   const [changedAt, setChangedAt] = useState<number | null>(null);
-  const reset = useResetPassword();
+  // 표 지우기는 훅 옵션에 둔다. 응답 전에 화면을 떠나도 성공하면 지워진다
+  const reset = useResetPassword({ onReset: () => clearResetTicket(ticket?.flow) });
   const busy = reset.isPending;
 
   const problem = tried || password.length >= 8 ? passwordProblem(password) : null;
@@ -58,7 +61,7 @@ export function F1hNewPassword() {
 
   const findAgain = () => {
     setNeedIdentity(false);
-    clearResetTicket();
+    clearResetTicket(ticket?.flow);
     router.replace('/(auth)/find');
   };
 
@@ -72,14 +75,13 @@ export function F1hNewPassword() {
       { verificationToken: ticket.token, newPassword: password, newPasswordConfirm: confirm },
       {
         onSuccess: () => {
-          clearResetTicket();
           setChangedAt(Date.now());
         },
         onError: (error) => {
           const code = isApiError(error) ? error.code : undefined;
           if (code === 'PASSWORD_SAME_AS_BEFORE') setSame(true);
           else if (code === 'VERIFICATION_TOKEN_INVALID') {
-            clearResetTicket();
+            clearResetTicket(ticket.flow);
             setNeedIdentity(true);
           } else if (code === 'PASSWORD_POLICY' || code === 'PASSWORD_CONFIRM_MISMATCH') setTried(true);
           else toast(isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');

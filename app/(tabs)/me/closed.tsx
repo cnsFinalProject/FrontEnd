@@ -4,7 +4,12 @@
 // TODO(탁유진): 분업 문서에 F9d 경로가 없어 내 정보 아래에 임시로 둔다. 위치는 정해서 옮긴다
 
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
+import { BackToMe } from '@/features/me/parts/BackToMe';
 
 export default function ClosedContractsScreen() {
-  return <ScreenPlaceholder title="F9d 끝난 약속 보기" owner="탁유진" />;
+  return (
+    <ScreenPlaceholder title="F9d 끝난 약속 보기" owner="탁유진">
+      <BackToMe />
+    </ScreenPlaceholder>
+  );
 }

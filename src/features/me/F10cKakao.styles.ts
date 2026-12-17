@@ -8,6 +8,8 @@ import { borderWidth, colors, gradients, layout, linearGradient, radius, shadow,
 
 export const styles = StyleSheet.create({
   head: { paddingHorizontal: layout.plateX, paddingTop: spacing.lg },
+  // 목업 모드 안내(F1h 「테스트 인증」 글과 같은 모양)
+  testNote: { ...typography.notice, color: colors.dueText, paddingHorizontal: spacing.sm },
   tile: {
     flexDirection: 'row',
     alignItems: 'center',

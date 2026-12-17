@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
 import { mockAccountCandidates, mockLinkKakao, mockMe, mockSetPrimaryAccount } from '@/api/mock/fixtures/user';
+import { sessionGeneration } from '@/lib/session';
 import type {
   AccountCandidatePurpose,
   AccountCandidates,
@@ -68,27 +69,36 @@ export function useAccountCandidates(purpose: AccountCandidatePurpose, enabled =
 
 /**
  * 주계좌 바꾸기. 되면 내 정보의 주계좌를 응답 값으로 바로 바꾸고(F10a 프로필 카드), 내 정보와 후보를 다시 읽는다.
- * 실패해도 후보를 다시 읽는다(후보가 바뀌었을 수 있다)
+ * 실패해도 후보를 다시 읽는다(후보가 바뀌었을 수 있다).
+ * 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답을 캐시에 넣지 않는다.
+ * 인터넷이 끊겨도 요청을 시작해 10초 제한과 오류 안내를 거치게 한다(networkMode always, 로그인 훅과 같음)
  */
 export function useSetPrimaryAccount() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: setPrimaryAccount,
-    onSuccess: (result) => {
+    networkMode: 'always',
+    onMutate: () => ({ generation: sessionGeneration() }),
+    onSuccess: (result, _body, sent) => {
+      if (sent?.generation !== sessionGeneration()) return;
       queryClient.setQueryData<Me>(userKeys.me, (me) => (me ? { ...me, primaryAccount: result.primaryAccount } : me));
     },
-    onSettled: () => {
+    onSettled: (_result, _error, _body, sent) => {
+      if (sent?.generation !== sessionGeneration()) return;
       void queryClient.invalidateQueries({ queryKey: userKeys.all });
     },
   });
 }
 
-/** 카카오 연동. 되면 내 정보 kakaoLinked 를 바로 true 로 바꾸고 다시 읽는다 */
+/** 카카오 연동. 되면 내 정보 kakaoLinked 를 바로 true 로 바꾸고 다시 읽는다(세션이 바뀌었으면 응답을 버림, 위와 같음) */
 export function useLinkKakao() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: linkKakao,
-    onSuccess: () => {
+    networkMode: 'always',
+    onMutate: () => ({ generation: sessionGeneration() }),
+    onSuccess: (_result, _body, sent) => {
+      if (sent?.generation !== sessionGeneration()) return;
       queryClient.setQueryData<Me>(userKeys.me, (me) => (me ? { ...me, kakaoLinked: true } : me));
       void queryClient.invalidateQueries({ queryKey: userKeys.me });
     },

@@ -4,16 +4,18 @@
 // 데이터: 내 정보(API-USR-19), 후보(API-USR-06 purpose=CHANGE), 바꾸기(API-USR-07, PIN 없음), 약속 건수(API-CTR-01 ACTIVE totalCount).
 // 12-16 결정: 계좌 등록(금융결제원, 피그마 12.15 「s2 앞」, API-TR-11, 12)은 만들지 않고 후보는 서버 DB 에서 온다. a2 「계좌를 등록하지 못했어요」도 없다.
 // 12.17 사용자 결정: 바꿀 수 있는 다른 계좌가 없으면 s2 에 안내 한 줄만(버튼 없음).
+// 확인 창(a1)은 누를 때 고른 계좌를 그대로 잡는다. 그 계좌가 다시 읽은 후보에서 빠지면 창을 닫고 다시 고르게 한다.
 // 상대에게는 알리지 않는다. 서명한 차용증에는 계좌가 없어서 주계좌를 바꿔도 문서는 그대로다.
 
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import { isApiError } from '@/api/client';
 import { useContracts } from '@/api/contract';
 import { useAccountCandidates, useMe, useSetPrimaryAccount } from '@/api/user';
 import { accountChangeNote } from '@/domain/me';
+import type { AccountView } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
@@ -27,6 +29,8 @@ import { MePlate } from './parts/MePlate';
 
 /** 후보가 바뀌어 고를 수 없게 된 계좌(서버가 목록을 다시 주면 다시 고른다) */
 const STALE_CANDIDATE = new Set(['ACCOUNT_NOT_CANDIDATE', 'ACCOUNT_OWNER_MISMATCH']);
+/** 응답을 못 받아 바뀌었는지 모르는 경우(서버에서는 바뀌었을 수 있다) */
+const RESULT_UNKNOWN = new Set(['NETWORK_ERROR', 'TIMEOUT']);
 
 export function F10bAccount() {
   const me = useMe();
@@ -35,30 +39,43 @@ export function F10bAccount() {
   const candidates = useAccountCandidates('CHANGE', choosing);
   const change = useSetPrimaryAccount();
   const [pickedRef, setPickedRef] = useState<string | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  /** 확인 창에 띄운 계좌. 창을 연 순간의 계좌를 잡아 두고, 바꾸기도 이 계좌로 보낸다 */
+  const [target, setTarget] = useState<AccountView | null>(null);
 
   const items = candidates.data?.items ?? [];
-  // 고른 계좌가 목록에서 빠졌으면(다시 읽음) 첫 계좌
+  // 라디오 표시: 고른 계좌가 목록에서 빠졌으면(다시 읽음) 첫 계좌
   const picked = items.find((account) => account.accountRef === pickedRef) ?? items[0];
+
+  // 확인 창을 연 사이에 그 계좌가 후보에서 빠지면 창을 닫고(visible 에서 뺌) 다시 고르게 한다(다른 계좌로 몰래 바꾸지 않는다).
+  // 「주계좌로 쓰기」를 다시 누르면 그때 고른 계좌로 새로 잡는다
+  const targetGone = target !== null && candidates.isSuccess && !items.some((account) => account.accountRef === target.accountRef);
+  const goneTold = useRef<string | null>(null);
+  useEffect(() => {
+    if (!targetGone || !target || change.isPending || goneTold.current === target.accountRef) return;
+    goneTold.current = target.accountRef;
+    toast('고른 계좌를 지금은 쓸 수 없어요', { sub: '새 계좌를 다시 골라 주세요' });
+  }, [targetGone, target, change.isPending]);
   const holderName = me.data?.name ?? '';
 
   // F10a 로 돌아간다. 주소로 바로 열어 스택에 F10a 가 없으면 F10a 로 바꾼다(dismissTo)
   const backToMe = () => router.dismissTo('/(tabs)/me');
 
   const confirmChange = () => {
-    if (!picked) return;
+    if (!target || targetGone) return;
     change.mutate(
-      { candidateId: picked.accountRef },
+      { candidateId: target.accountRef },
       {
         onSuccess: () => {
-          setConfirmOpen(false);
+          setTarget(null);
           backToMe();
           toast('주계좌를 바꿨어요');
         },
         onError: (error) => {
-          setConfirmOpen(false);
+          setTarget(null);
           const code = isApiError(error) ? error.code : undefined;
-          if (code && STALE_CANDIDATE.has(code)) toast('이 계좌로는 바꿀 수 없어요', { sub: '목록을 다시 불러왔어요' });
+          // 응답만 못 받았으면 바뀌었을 수도 있다. 지금 계좌를 다시 읽었으니(onSettled) 지금 계좌를 보게 한다
+          if (code && RESULT_UNKNOWN.has(code)) toast('주계좌가 바뀌었는지 확인하지 못했어요', { sub: '지금 계좌를 다시 불러왔어요' });
+          else if (code && STALE_CANDIDATE.has(code)) toast('이 계좌로는 바꿀 수 없어요', { sub: '목록을 다시 불러왔어요' });
           else if (code === 'CONSENT_REQUIRED') toast('오픈뱅킹 동의를 다시 받아야 해요', { sub: '지금 주계좌는 그대로예요' });
           else toast('주계좌를 바꾸지 못했어요', { sub: '지금 주계좌는 그대로예요' });
         },
@@ -115,17 +132,23 @@ export function F10bAccount() {
                     />
                   ))}
                 </View>
-                <Button label="주계좌로 쓰기" onPress={() => setConfirmOpen(true)} />
+                <Button
+                  label="주계좌로 쓰기"
+                  onPress={() => {
+                    goneTold.current = null;
+                    setTarget(picked ?? null);
+                  }}
+                />
               </>
             )}
           </MePlate>
         ) : null}
       </View>
       <A1ChangeAccount
-        visible={confirmOpen && Boolean(picked)}
-        account={picked}
+        visible={target !== null && (!targetGone || change.isPending)}
+        account={target ?? undefined}
         busy={change.isPending}
-        onClose={() => setConfirmOpen(false)}
+        onClose={() => setTarget(null)}
         onChange={confirmChange}
       />
     </Page>

@@ -34,7 +34,8 @@ export function CarrierSelect({ value, onChange, disabled }: Props) {
           <Path d="M1 1.5 6 6.5 11 1.5" stroke={colors.muted} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       </Pressable>
-      {open ? (
+      {/* 잠기면(보낸 뒤, 보내는 중) 펼쳐 둔 목록도 숨겨 통신사를 바꿀 수 없게 한다 */}
+      {open && !disabled ? (
         <Choice
           options={OPTIONS}
           selected={[value]}

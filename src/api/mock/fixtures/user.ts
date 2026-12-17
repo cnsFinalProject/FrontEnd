@@ -76,7 +76,10 @@ function currentPrimary(): AccountView {
  * Me.nextStep 은 PENDING 이면 ACCOUNT, primaryAccount 는 null(F2a a0)
  */
 export function mockMe(flags: DevFlags): Me {
-  if (flags.noMainAccount) return { ...doyunMe, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false };
+  // 카카오 연동값은 스위치와 상관없이 목업에 저장된 값을 쓴다(F10c 에서 연결한 뒤 다시 읽어도 연결됨)
+  if (flags.noMainAccount) {
+    return { ...doyunMe, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false, kakaoLinked: userMock.kakaoLinked };
+  }
   const changed = userMock.primaryAccountRef !== doyunMainAccount.accountRef || userMock.kakaoLinked !== doyunMe.kakaoLinked;
   if (!changed) return doyunMe;
   return { ...doyunMe, primaryAccount: currentPrimary(), kakaoLinked: userMock.kakaoLinked };

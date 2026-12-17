@@ -52,5 +52,6 @@ test('카카오 연동: 되면 내 정보 kakaoLinked=true, 「이미 다른 아
   assert.equal(mockMe(off).kakaoLinked, false);
   assert.deepEqual(mockLinkKakao(off, body), { kakaoLinked: true });
   assert.equal(mockMe(off).kakaoLinked, true);
+  assert.equal(mockMe({ ...off, noMainAccount: true }).kakaoLinked, true);
   resetUserMock();
 });

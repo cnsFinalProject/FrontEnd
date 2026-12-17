@@ -16,6 +16,7 @@ import { colors, size } from '@/ui/theme';
 
 import { CarrierSelect } from './CarrierSelect';
 import { CodeCells } from './CodeCells';
+import { PassChip } from './PassChip';
 import { styles } from './IdentityPlate.styles';
 
 type Props = {
@@ -32,11 +33,13 @@ type Props = {
   codeRef?: Ref<TextInputInstance>;
   /** 남은 시간(밀리초). 보내기 전이면 null */
   leftMs: number | null;
+  /** 번호 확인이 끝났는지. 끝났으면 6칸을 잠그고 3분 막대 대신 「본인인증 완료」 */
+  verified?: boolean;
   /** 확인 중이면 모두 잠근다 */
   busy: boolean;
 };
 
-export function IdentityPlate({ form, onForm, canSend, sent, sending, onSend, code, onCode, codeRef, leftMs, busy }: Props) {
+export function IdentityPlate({ form, onForm, canSend, sent, sending, onSend, code, onCode, codeRef, leftMs, verified = false, busy }: Props) {
   const lockInfo = sent || sending || busy;
   return (
     <StepCard header={{ index: 1, total: 2, title: '본인인증' }}>
@@ -93,15 +96,21 @@ export function IdentityPlate({ form, onForm, canSend, sent, sending, onSend, co
       {sent ? (
         <View style={styles.codeCard}>
           <Text style={styles.label}>인증번호 6자리</Text>
-          <CodeCells value={code} onChange={onCode} disabled={busy} inputRef={codeRef} />
-          <View style={styles.timeRow}>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${codeTimeRatio(leftMs ?? 0) * 100}%` }]} />
+          <CodeCells value={code} onChange={onCode} disabled={busy || verified} inputRef={codeRef} />
+          {verified ? (
+            <View style={styles.timeRow}>
+              <PassChip text="본인인증 완료" />
             </View>
-            <Text style={styles.clock} accessibilityLabel={`남은 시간 ${formatClock(leftMs ?? 0)}`}>
-              {formatClock(leftMs ?? 0)}
-            </Text>
-          </View>
+          ) : (
+            <View style={styles.timeRow}>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${codeTimeRatio(leftMs ?? 0) * 100}%` }]} />
+              </View>
+              <Text style={styles.clock} accessibilityLabel={`남은 시간 ${formatClock(leftMs ?? 0)}`}>
+                {formatClock(leftMs ?? 0)}
+              </Text>
+            </View>
+          )}
           <View style={styles.divider} />
           <View style={styles.resendRow}>
             <Text style={styles.resendAsk}>문자가 안 왔나요?</Text>

@@ -3,13 +3,14 @@
 // → 카카오 로그인(SDK, src/lib/kakao.ts) → a1 「이 카카오 계정을 연결할까요?」 → 「연결하기」(API-USR-15) → F10a + 토스트 「카카오를 연결했어요」.
 // 이미 다른 아이디에 붙은 카카오면(KAKAO_ALREADY_LINKED) a2. 카카오 로그인 창을 닫으면 그대로 s1.
 // 연결 끊기는 없다(12.08 결정, 명세에도 끊기 API 없음). 이미 연결된 상태의 F10c 는 피그마에 없어 카카오 칸을 「연결됨」으로 두고 버튼을 뺀다.
+// 목업 모드에서는 판 위에 「테스트 연결, 실제 카카오 계정이 아니에요」를 보인다(AGENTS.md, 모의 인증은 화면에 표시).
 // 들어오는 길: F10a 「카카오 연결」, 가입 끝 F1d a3 「카카오톡 연동하시겠어요?」(F1d 를 만들 때 잇는다).
 
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { isApiError } from '@/api/client';
+import { isApiError, USE_MOCK } from '@/api/client';
 import { useLinkKakao, useMe } from '@/api/user';
 import { callName } from '@/domain/people';
 import { requestKakaoAuth } from '@/lib/kakao';
@@ -74,6 +75,7 @@ export function F10cKakao() {
         <BubbleHeader otter="kakao" lead={{ kind: 'note', text: '내 정보' }} title={'카카오로도 바로\n들어올 수 있어요'} />
       </View>
       <MePlate title="지금 상태">
+        {USE_MOCK ? <Text style={styles.testNote}>테스트 연결, 실제 카카오 계정이 아니에요</Text> : null}
         <View style={styles.tile}>
           <View style={styles.cell} accessible accessibilityLabel={`내 아이디, ${me.data?.loginId ?? ''}`}>
             <View style={styles.avatar} aria-hidden>

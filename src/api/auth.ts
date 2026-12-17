@@ -169,18 +169,22 @@ export function useFindLoginId() {
 
 /**
  * F1h 이어서 「비밀번호 변경」(API-USR-18). 성공하면 서버가 그 계정의 모든 세션을 끝내므로
- * 이 기기에 로그인 정보가 남아 있으면 지우고 서버 데이터 캐시도 비운다(지우기 실패는 무시: 다음 요청이 401 로 끝남)
+ * 이 기기에 로그인 정보가 남아 있으면 지우고 서버 데이터 캐시도 비운다.
+ * - onReset: 화면이 넘긴 정리(재설정 표 지우기). 훅 옵션이라 응답 전에 화면을 떠나도(브라우저 뒤로) 성공하면 꼭 돈다
+ * - 로그인 정보 지우기가 실패해도 성공으로 끝낸다(docs/frontend.md 「계정 찾기」 예외). 이 흐름은 보통 로그인 전이라 지울 토큰이 없고,
+ *   남은 토큰은 서버가 이미 끝낸 것이라 다음 요청이 401 로 끝난다. 이미 바뀐 비밀번호 요청은 다시 보내지 않는다
  */
-export function useResetPassword() {
+export function useResetPassword(options: { onReset?: () => void } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: resetPassword,
     networkMode: 'always',
     onSuccess: async () => {
+      options.onReset?.();
       try {
         await clearTokens();
       } catch {
-        // 위 설명대로 그냥 둔다
+        // 위 설명대로 성공으로 끝낸다
       }
       queryClient.clear();
     },
