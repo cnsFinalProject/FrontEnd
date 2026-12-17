@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { advanceSection, emptyView, followArrival } from '../../../shared/arrival.ts';
 import {
   CONNECT_TTL_MS,
+  cameraPermissionView,
   holdsBeforeFirstRead,
   SAME_VALUE_IGNORE_MS,
   SCAN_REFETCH_MS,
@@ -148,4 +149,20 @@ test('붙잡기는 폰 시각끼리 잰다: 서버 joinedAt 이 폰보다 몇 �
   assert.equal(holdsBeforeFirstRead(input), true);
   // 받은 때부터 3분이 지나면 놓아 줌
   assert.equal(holdsBeforeFirstRead({ ...input, now: phoneReceived + CONNECT_TTL_MS }), false);
+});
+
+test('카메라 권한 판: 묻기 전 undetermined 는 카메라 칸, 한 번 물은 뒤의 undetermined(웹 창 닫기)는 「카메라 허용하기」', () => {
+  const undetermined = { granted: false, status: 'undetermined', canAskAgain: true };
+  // 권한을 읽는 중, 허용됨
+  assert.equal(cameraPermissionView(null, false, false), 'camera');
+  assert.equal(cameraPermissionView({ granted: true, status: 'granted', canAskAgain: true }, true, true), 'camera');
+  // 아직 묻지 않음: 카메라 칸(화면이 한 번 바로 묻는다)
+  assert.equal(cameraPermissionView(undetermined, false, true), 'camera');
+  // 웹에서 권한 창을 닫음(다시 undetermined), Firefox(늘 undetermined): 빈 칸 대신 「카메라 허용하기」
+  assert.equal(cameraPermissionView(undetermined, true, true), 'ask');
+  assert.equal(cameraPermissionView(undetermined, true, false), 'ask');
+  // 거절: 다시 물을 수 있으면 허용하기, 못 물으면 설정 열기, 웹은 늘 허용하기
+  assert.equal(cameraPermissionView({ granted: false, status: 'denied', canAskAgain: true }, true, false), 'ask');
+  assert.equal(cameraPermissionView({ granted: false, status: 'denied', canAskAgain: false }, true, false), 'settings');
+  assert.equal(cameraPermissionView({ granted: false, status: 'denied', canAskAgain: false }, false, true), 'ask');
 });

@@ -128,3 +128,24 @@ export function holdsBeforeFirstRead(input: {
   if (input.contractId === undefined || input.hasDetail || input.notFound || input.scannedAt == null) return false;
   return input.now < input.scannedAt + CONNECT_TTL_MS;
 }
+
+// ─── 카메라 권한 판 ──────────────────────
+
+/** 카메라 권한 값 중 판을 고르는 데 쓰는 칸(expo-camera PermissionResponse) */
+export type CameraPermissionLike = { granted: boolean; status: string; canAskAgain: boolean };
+
+/**
+ * F2d s1 카메라 칸에 무엇을 그릴지. camera = 카메라 칸(권한을 읽는 중, 허용됨, 아직 묻지 않음), ask = 「카메라 허용하기」, settings = 「설정 열기」.
+ * answered = 이 화면에서 한 번 묻고 답(허용 아님 포함)을 받았는지. 웹에서 권한 창을 닫으면 상태가 다시 undetermined 로 오고,
+ * Firefox 는 권한 조회가 없어 늘 undetermined 라서, 이미 물어본 뒤의 undetermined 도 빈 칸 대신 「카메라 허용하기」를 보인다.
+ * 웹은 설정 화면을 열 수 없어 늘 다시 묻는다(브라우저가 막았으면 주소창의 권한 표시로 바꿈)
+ */
+export function cameraPermissionView(
+  permission: CameraPermissionLike | null | undefined,
+  answered: boolean,
+  isWeb: boolean,
+): 'camera' | 'ask' | 'settings' {
+  if (!permission || permission.granted) return 'camera';
+  if (permission.status === 'undetermined' && !answered) return 'camera';
+  return permission.canAskAgain || isWeb ? 'ask' : 'settings';
+}
