@@ -211,6 +211,9 @@ export const baseContract: ContractDetail = {
   concludedAt: '2026-11-19T09:40:00Z',
   disburseDueAt: '2026-11-20T09:40:00Z',
   joinedAt: '2026-11-19T09:20:00Z',
+  // 연결 단계가 끝나 만료 시각은 null, 두 사람 확인이 끝난 시각(API v0.6.30)
+  expiresAt: null,
+  connectedAt: '2026-11-19T09:22:00Z',
   endedAt: null,
   endedByRole: null,
   closedAt: null,
@@ -289,6 +292,8 @@ const repayingBase: ContractDetail = {
   concludedAt: '2026-12-07T05:00:00Z',
   disburseDueAt: '2026-12-08T05:00:00Z',
   joinedAt: '2026-12-07T04:40:00Z',
+  // 초대는 수락 시각이라 joinedAt 과 같다(API v0.6.30)
+  connectedAt: '2026-12-07T04:40:00Z',
   changeLimits: freshLimits,
 };
 
@@ -312,6 +317,7 @@ export const yunaContract: ContractDetail = {
   concludedAt: '2027-02-10T03:00:00Z',
   disburseDueAt: '2027-02-11T03:00:00Z',
   joinedAt: '2027-02-10T02:30:00Z',
+  connectedAt: '2027-02-10T02:30:00Z',
 };
 
 /** 김서준이 받아들인 마지막 제안. 20만 원, 2회 */
@@ -352,6 +358,7 @@ export const seojunContract: ContractDetail = {
   concludedAt: null,
   disburseDueAt: null,
   joinedAt: '2027-02-18T04:00:00Z',
+  connectedAt: '2027-02-18T04:00:00Z',
   changeLimits: null,
 };
 

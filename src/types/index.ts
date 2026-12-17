@@ -334,6 +334,10 @@ export type ContractDetail = {
   disburseDueAt?: string | null;
   /** 상대가 연결된 시각 (QR 찍음, 초대 수락) */
   joinedAt?: string | null;
+  /** 연결 만료 시각. 연결 단계(WAITING_PEER, PEER_JOINED, PEER_CONFIRMED)에만 값이 있고 그 밖에는 null (API v0.6.30) */
+  expiresAt: string | null;
+  /** 두 사람 확인이 끝나 협상 중(NEGOTIATING)이 된 시각. 초대는 수락 시각이라 joinedAt 과 같다 (API v0.6.30, 화면 「연결 18:40」) */
+  connectedAt: string | null;
   /** 연결이나 협상이 끝난 시각과 끝낸 사람. 안 끝났으면 null */
   endedAt?: string | null;
   endedByRole?: PartyRole | null;

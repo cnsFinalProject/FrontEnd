@@ -17,6 +17,7 @@ import {
   latestConnectId,
   listConnectContracts,
   MOCK_INVITE_CONTRACT_ID,
+  MOCK_PEER_QR_AGE_MS,
   MOCK_STARTER_LOGIN_ID,
   refreshQr,
   rejectConnect,
@@ -150,6 +151,20 @@ test('F2d QR 찍기: 찍음 → 내가 맞아요 → 도윤이 승인하면 협�
   assert.equal(connected.myAction, 'PROPOSE');
 });
 
+test('F2d 주계좌 없음: 찍으면 ONBOARDING_INCOMPLETE(details.nextStep=ACCOUNT), 연결은 만들지 않는다(이슈 #26)', () => {
+  assert.throws(
+    () => scanQr('qr-from-doyun-no-account', on({ noMainAccount: true }), T0),
+    (error: { code: string; status: number; details?: Record<string, unknown> }) => {
+      assert.equal(error.code, 'ONBOARDING_INCOMPLETE');
+      assert.equal(error.status, 403);
+      assert.deepEqual(error.details, { nextStep: 'ACCOUNT' });
+      return true;
+    },
+  );
+  // 값을 쓰지 않았으므로 주계좌를 등록한 뒤(스위치 끔) 같은 값으로 다시 찍을 수 있다
+  assert.equal(scanQr('qr-from-doyun-no-account', off, T0).peer.name, '박도윤');
+});
+
 test('F2d a1: 지난 QR, 이미 쓴 QR, 내 QR 은 찍을 수 없다', () => {
   rejectsWith(() => scanQr('x', on({ qrExpired: true }), T0), 'JOIN_EXPIRED', 409);
   rejectsWith(() => scanQr('x', on({ qrAlreadyUsed: true }), T0), 'JOIN_ALREADY_USED', 409);
@@ -262,6 +277,78 @@ test('연결 끊기(API-CTR-10)는 QR 연결 단계 내내 받는다(확인할 �
   assert.deepEqual(cancelConnect(invite.contractId, off, T0 + 1_000), { status: 'CANCELLED', endReason: 'INVITE_WITHDRAWN' });
   assert.equal(getConnectContract(MOCK_INVITE_CONTRACT_ID, off, T0)?.status, 'WAITING_PEER');
   rejectsWith(() => cancelConnect(MOCK_INVITE_CONTRACT_ID, off, T0), 'INVALID_STATE', 409);
+});
+
+test('연결 끊기 version(API v0.6.30): 읽은 뒤 상대가 찍었으면 VERSION_CONFLICT, 같은 값이면 끊음', () => {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  const seen = getConnectContract(join.contractId, off, T0);
+  assert.ok(seen);
+  // 다시 읽은 뒤 끊기가 닿기 전에 하린이 찍음 → 앞서 읽은 version 으로는 막힌다(확인 없이 끊지 않음)
+  simulatePeer(join.contractId, off, T0 + 1_000);
+  rejectsWith(() => cancelConnect(join.contractId, off, T0 + 2_000, seen.version), 'VERSION_CONFLICT', 409);
+  assert.equal(getConnectContract(join.contractId, off, T0 + 2_000)?.status, 'PEER_JOINED');
+  // 새로 읽은 version 이면 끊긴다
+  const fresh = getConnectContract(join.contractId, off, T0 + 3_000);
+  assert.deepEqual(cancelConnect(join.contractId, off, T0 + 3_000, fresh?.version), { status: 'CANCELLED', endReason: 'CONNECT_CANCELLED' });
+  // 끝난 뒤에는 version 과 상관없이 INVALID_STATE
+  rejectsWith(() => cancelConnect(join.contractId, off, T0 + 4_000, 999), 'INVALID_STATE', 409);
+});
+
+test('expiresAt 은 연결 단계에만, connectedAt 은 협상이 시작된 시각 (API v0.6.30)', () => {
+  const scan = scanQr('qr', off, T0);
+  const joined = getConnectContract(scan.contractId, off, T0);
+  // 찍은 때가 아니라 박도윤이 QR 을 연 때부터 3분(API-CTR-05)
+  assert.equal(joined?.expiresAt, new Date(T0 - MOCK_PEER_QR_AGE_MS + CONNECT_TTL_MS).toISOString());
+  assert.equal(joined?.connectedAt, null);
+  confirmPeer(scan.contractId, off, T0 + 1_000);
+  simulatePeer(scan.contractId, off, T0 + 2_000);
+  const connected = getConnectContract(scan.contractId, off, T0 + 2_000);
+  assert.equal(connected?.status, 'NEGOTIATING');
+  assert.equal(connected?.expiresAt, null);
+  assert.equal(connected?.connectedAt, new Date(T0 + 2_000).toISOString());
+  assert.equal(connected?.joinedAt, new Date(T0).toISOString());
+});
+
+test('찍은 쪽: 찍은 뒤에도 QR 을 연 때부터 3분이 지나면 CONNECT_EXPIRED (F2d 는 F2e s3 으로)', () => {
+  const scan = scanQr('qr', off, T0);
+  const end = T0 - MOCK_PEER_QR_AGE_MS + CONNECT_TTL_MS;
+  // 그 전에는 확인 중 그대로
+  assert.equal(getConnectContract(scan.contractId, off, end - 1)?.status, 'PEER_JOINED');
+  const expired = getConnectContract(scan.contractId, off, end);
+  assert.equal(expired?.status, 'CANCELLED');
+  assert.equal(expired?.endReason, 'CONNECT_EXPIRED');
+  assert.equal(expired?.endedByRole, null);
+  assert.equal(expired?.endedAt, new Date(end).toISOString());
+  assert.equal(expired?.expiresAt, null);
+  // 맞아요를 누른 뒤(PEER_CONFIRMED)도 같은 규칙. 끝난 뒤에는 맞아요, 승인 모두 INVALID_STATE
+  const second = scanQr('qr-2', off, T0);
+  confirmPeer(second.contractId, off, T0 + 1_000);
+  assert.equal(getConnectContract(second.contractId, off, end)?.endReason, 'CONNECT_EXPIRED');
+  rejectsWith(() => simulatePeer(second.contractId, off, end), 'INVALID_STATE', 409);
+  rejectsWith(() => confirmPeer(scan.contractId, off, end), 'INVALID_STATE', 409);
+});
+
+test('띄운 쪽: 하린이 찍은 뒤에도 만료는 QR 을 처음 연 때부터 3분 그대로, 지나면 CONNECT_EXPIRED (F2a 는 a1 이 아니라 F2e s3)', () => {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  // 2분 50초쯤 새 QR 값으로 하린이 찍음 → PEER_JOINED, expiresAt 은 연 때 값 그대로(찍어도 늘지 않음)
+  refreshQr(join.contractId, off, T0 + 165_000);
+  simulatePeer(join.contractId, off, T0 + 170_000);
+  const joined = getConnectContract(join.contractId, off, T0 + 170_000);
+  assert.equal(joined?.status, 'PEER_JOINED');
+  assert.equal(joined?.expiresAt, join.expiresAt);
+  assert.equal(getConnectContract(join.contractId, off, T0 + CONNECT_TTL_MS - 1)?.status, 'PEER_JOINED');
+  const expired = getConnectContract(join.contractId, off, T0 + CONNECT_TTL_MS);
+  assert.equal(expired?.status, 'CANCELLED');
+  assert.equal(expired?.endReason, 'CONNECT_EXPIRED');
+  assert.equal(expired?.endedByRole, null);
+  assert.equal(expired?.endedAt, join.expiresAt);
+  // 하린이 맞아요를 누른 뒤(PEER_CONFIRMED, F2a s4)도 같다
+  const second = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  simulatePeer(second.contractId, off, T0 + 10_000);
+  simulatePeer(second.contractId, off, T0 + 20_000);
+  assert.equal(getConnectContract(second.contractId, off, T0 + CONNECT_TTL_MS - 1)?.status, 'PEER_CONFIRMED');
+  assert.equal(getConnectContract(second.contractId, off, T0 + CONNECT_TTL_MS)?.endReason, 'CONNECT_EXPIRED');
+  rejectsWith(() => approveConnect(second.contractId, off, T0 + CONNECT_TTL_MS), 'INVALID_STATE', 409);
 });
 
 test('F2a a2, F2d a3 「연결이 끊겼어요」: 상대가 아니라고 하면 CONNECT_REJECTED, 스위치를 끄면 원래대로', () => {
@@ -398,6 +485,10 @@ test('홈 카드용 목록은 끊긴 연결을 빼고 마지막으로 바뀐 시
   assert.equal(card.updatedAt, new Date(T0 + 10_000).toISOString());
   assert.ok(isConnectContract(join.contractId));
   assert.ok(isConnectContract(MOCK_INVITE_CONTRACT_ID));
+  // 찍은 QR 연결(F2d, 이하린 시점)은 박도윤 시점 홈 목록에 올리지 않는다. 상세는 그대로 읽힌다
+  const scan = scanQr('qr-for-home', off, T0 + 21_000);
+  assert.equal(listConnectContracts(off, T0 + 22_000).some(({ detail }) => detail.contractId === scan.contractId), false);
+  assert.equal(getConnectContract(scan.contractId, off, T0 + 22_000)?.status, 'PEER_JOINED');
   assert.equal(isConnectContract(42), false);
 });
 

@@ -14,11 +14,11 @@ import { styles } from './S5Connected.styles';
 type Props = {
   peerName: string;
   peerCall: string;
-  joinedClock: string | null;
+  clock: string | null;
   onHome: () => void;
 };
 
-export function S5Connected({ peerName, peerCall, joinedClock, onHome }: Props) {
+export function S5Connected({ peerName, peerCall, clock, onHome }: Props) {
   return (
     <StepCard header={{ index: 5, total: 5, title: '연결됨', done: true }} title={`${peerName}님과\n연결됐어요`}>
       <View style={styles.card}>
@@ -27,10 +27,10 @@ export function S5Connected({ peerName, peerCall, joinedClock, onHome }: Props) 
         </View>
         {/* 피그마 글 「작성중이에요」는 띄어쓰기를 고쳐 쓴다(피그마는 나중에 같이 고침) */}
         <Text style={styles.big}>{`이제 ${peerCall}님이\n조건을 작성 중이에요`}</Text>
-        {joinedClock ? (
-          <Text style={styles.time} accessibilityLabel={`연결 ${joinedClock}`}>
+        {clock ? (
+          <Text style={styles.time} accessibilityLabel={`연결 ${clock}`}>
             {'연결 '}
-            <Text style={styles.timeValue}>{joinedClock}</Text>
+            <Text style={styles.timeValue}>{clock}</Text>
           </Text>
         ) : null}
       </View>
