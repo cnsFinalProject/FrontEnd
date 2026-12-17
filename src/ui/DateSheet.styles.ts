@@ -23,7 +23,7 @@ export const styles = StyleSheet.create({
   month: { ...typography.section, color: colors.ink },
   week: { flexDirection: 'row' },
   weekday: { ...typography.label, flex: 1, textAlign: 'center', color: colors.mutedSoft },
-  cell: { flex: 1, height: size.touch - 4, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
+  cell: { flex: 1, height: size.touch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
   cellOn: { backgroundColor: colors.action, boxShadow: shadow.check },
   day: { ...typography.bodyStrong, color: colors.ink },
   dayOff: { color: colors.disabledText, fontFamily: typography.body.fontFamily },

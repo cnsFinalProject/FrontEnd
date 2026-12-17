@@ -2,11 +2,12 @@
 // 사용자 12.17 결정 2: 새 의존성 없이 직접 그린다(웹에서도 같게). F3a, F3b 갚을 기한, 7o 날짜 고치기가 같이 쓴다.
 // 모양은 Sheet(알림창) 하나에 달 넘기기 줄과 일~토 7칸 격자를 넣는다. min~max 밖의 날은 흐리고 누를 수 없다.
 // 열 때마다 처음 보이는 달은 고른 값(없으면 min)의 달. 고른 날은 「이날로 정하기」를 눌러야 onPick 으로 넘긴다.
+// 처음 값이 min~max 밖이면(예: 오래된 상대 제안의 기한) 고르지 않은 상태로 시작한다(pickableDate). 칸 높이는 터치 목표 44.
 
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { compareMonth, monthOf, monthTitle, monthWeeks, shiftMonth, type MonthKey } from './calendarMonth';
+import { compareMonth, dayLabel, monthOf, monthTitle, monthWeeks, pickableDate, shiftMonth, type MonthKey } from './calendarMonth';
 import { styles } from './DateSheet.styles';
 import { Sheet } from './Sheet';
 
@@ -31,16 +32,17 @@ type Props = {
 };
 
 export function DateSheet({ visible, title, value, min, max, note, confirmLabel = '이날로 정하기', onPick, onClose }: Props) {
-  const start = (): MonthKey => monthOf(value) ?? monthOf(min) ?? { year: 2027, month: 1 };
+  const initial = pickableDate(value, min, max);
+  const start = (): MonthKey => monthOf(initial) ?? monthOf(min) ?? { year: 2027, month: 1 };
   const [month, setMonth] = useState<MonthKey>(start);
-  const [picked, setPicked] = useState<string | null>(value);
+  const [picked, setPicked] = useState<string | null>(initial);
   // 열릴 때마다 고른 값과 그 달로 다시 시작한다(효과 대신 이전 값과 비교, React 「이전 값으로 상태 고치기」)
   const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
     if (visible) {
       setMonth(start());
-      setPicked(value);
+      setPicked(initial);
     }
   }
   const minMonth = monthOf(min);
@@ -94,7 +96,7 @@ export function DateSheet({ visible, title, value, min, max, note, confirmLabel 
                 disabled={cell.disabled}
                 style={[styles.cell, on && styles.cellOn]}
                 accessibilityRole="button"
-                accessibilityLabel={`${month.month}월 ${cell.day}일`}
+                accessibilityLabel={dayLabel(month, cell.day)}
                 accessibilityState={{ selected: on, disabled: cell.disabled }}
               >
                 <Text style={[styles.day, cell.disabled && styles.dayOff, on && styles.dayOn]}>{cell.day}</Text>

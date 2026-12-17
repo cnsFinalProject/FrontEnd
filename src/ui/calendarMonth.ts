@@ -57,3 +57,16 @@ export function monthWeeks(key: MonthKey, min?: string, max?: string): DayCell[]
 export function monthTitle(key: MonthKey): string {
   return `${key.year}년 ${key.month}월`;
 }
+
+/** 처음 고른 상태로 둘 날. min~max 밖이면(예: 오래된 상대 제안의 기한) 고르지 않은 상태(null)로 시작해 막힌 날이 그대로 넘어가지 않게 한다 */
+export function pickableDate(value: string | null | undefined, min: string, max?: string): string | null {
+  if (!value || !monthOf(value)) return null;
+  if (value < min) return null;
+  if (max && value > max) return null;
+  return value;
+}
+
+/** 읽기 도구 날짜 이름 「2027년 4월 30일」. 해를 넘겨 넘겨도 헷갈리지 않게 해를 넣는다 */
+export function dayLabel(key: MonthKey, day: number): string {
+  return `${key.year}년 ${key.month}월 ${day}일`;
+}
