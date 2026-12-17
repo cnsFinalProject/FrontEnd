@@ -48,11 +48,11 @@ const HIDDEN_TICK_MS = 60_000;
 
 type ScanView = SectionView<ScanSection, ScanArrival>;
 
-/** 앱이 앞에 있는지(백그라운드면 카메라를 내린다) */
+/** 앱이 앞에 있는지(백그라운드면 카메라를 내린다). 처음 값과 바뀔 때 같은 기준(background 만 뒤로 봄, iOS inactive 는 앞) */
 function useAppActive(): boolean {
   const [active, setActive] = useState(AppState.currentState !== 'background');
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    const subscription = AppState.addEventListener('change', (state) => setActive(state !== 'background'));
     return () => subscription.remove();
   }, []);
   return active;

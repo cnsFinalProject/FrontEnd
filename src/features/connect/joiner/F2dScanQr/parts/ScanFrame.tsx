@@ -2,11 +2,12 @@
 // 피그마 1208 프론트 F2d 1258:26431 s1(12.10 틀). 카메라는 active 일 때만 켠다(화면이 보이고, 앱이 앞에 있고, 찍기 전).
 // 카메라 권한이 없으면 같은 판 안에 안내와 버튼(사용자 12.17 결정 3, 피그마에 없는 구역 변형):
 // 「카메라를 쓸 수 있게 해 주세요」 + 「QR을 찍으려면 카메라 권한이 필요해요.」 + 「카메라 허용하기」(다시 물을 수 있을 때) / 「설정 열기」(물을 수 없을 때).
-// 처음 들어와 아직 묻지 않았으면(undetermined) 한 번 바로 묻는다. 읽은 값은 화면(onScanned)이 거르고 보낸다(hooks/scanStage.ts scanDecision).
+// 처음 들어와 아직 묻지 않았으면(undetermined) 한 번 바로 묻는다. 「설정 열기」로 설정에 다녀오면 화면은 그대로 남아 있으므로
+// 앱이 다시 앞(active)으로 올 때 권한을 다시 읽는다(useCameraPermissions 는 처음 한 번만 읽음). 읽은 값은 화면(onScanned)이 거르고 보낸다(hooks/scanStage.ts scanDecision).
 
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useRef } from 'react';
-import { Linking, Platform, Text, View } from 'react-native';
+import { AppState, Linking, Platform, Text, View } from 'react-native';
 
 import { Button } from '@/ui/Button';
 
@@ -21,7 +22,14 @@ type Props = {
 const QR_ONLY = { barcodeTypes: ['qr' as const] };
 
 export function ScanFrame({ active, onScanned }: Props) {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
+  // 설정에서 권한을 바꾸고 돌아오면 다시 읽는다(안드로이드 「다시 묻지 않음」 뒤 「설정 열기」)
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void getPermission();
+    });
+    return () => subscription.remove();
+  }, [getPermission]);
   // 처음 들어와 아직 묻지 않았으면 한 번만 바로 묻는다(대면 + 빌려요를 골라 찍으러 온 화면이라서)
   const asked = useRef(false);
   useEffect(() => {
