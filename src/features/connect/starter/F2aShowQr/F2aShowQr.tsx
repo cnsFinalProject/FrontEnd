@@ -381,8 +381,8 @@ export function F2aShowQr({ contractId }: Props) {
 
   const peerName = detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  // 「연결 18:40」: F2d 와 같은 규칙(shared/connectedTime.ts, 사용자 12.17 결정 connectedAt 하나로)
-  const joinedClock = formatTimeOfDay(connectedTimeOf(detail));
+  // 「연결 18:40」: connectedAt 만(shared/connectedTime.ts, 사용자 12.17 결정). 협상 전 s3 에서는 null 이라 줄을 숨기고 s5 에서 보인다
+  const clock = formatTimeOfDay(connectedTimeOf(detail));
   const account = me.data?.primaryAccount;
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
   const offerArrived = stage?.kind === 'section' && stage.offerArrived;
@@ -435,10 +435,10 @@ export function F2aShowQr({ contractId }: Props) {
           />
         ) : null}
         {shown === 's3' ? (
-          <S3WaitPeer peerName={peerName} peerCall={peerCall} joinedClock={joinedClock} onDisconnect={() => setA4Open(true)} />
+          <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={() => setA4Open(true)} />
         ) : null}
         {shown === 's4' ? <S4ConfirmPeer peerName={peerName} phoneMasked={detail.peer?.phoneMasked} myAccount={myAccount} /> : null}
-        {shown === 's5' ? <S5Connected peerName={peerName} peerCall={peerCall} joinedClock={joinedClock} onHome={goHome} /> : null}
+        {shown === 's5' ? <S5Connected peerName={peerName} peerCall={peerCall} clock={clock} onHome={goHome} /> : null}
       </View>
 
       <A1QrExpired

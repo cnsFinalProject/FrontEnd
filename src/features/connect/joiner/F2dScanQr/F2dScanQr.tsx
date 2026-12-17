@@ -301,8 +301,8 @@ export function F2dScanQr({ contractId }: Props) {
   const phoneMasked = detail?.peer?.phoneMasked ?? scanned.data?.peer.phoneMasked;
   const account = scanned.data?.myPrimaryAccount ?? me.data?.primaryAccount;
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
-  // 「연결 18:40」: F2a 와 같은 규칙(shared/connectedTime.ts, 사용자 12.17 결정 connectedAt 하나로)
-  const clock = formatTimeOfDay(connectedTimeOf(detail, scanned.data?.joinedAt ?? null));
+  // 「연결 18:40」: connectedAt 만(shared/connectedTime.ts, 사용자 12.17 결정). 협상 전 s3 에서는 null 이라 줄을 숨기고 s4 에서 보인다
+  const clock = formatTimeOfDay(connectedTimeOf(detail));
   const busyEnding = reject.isPending || cancel.isPending;
 
   let footer: ReactNode = undefined;
