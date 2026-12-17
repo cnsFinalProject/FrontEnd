@@ -41,6 +41,18 @@
 | 가입한 계정이 없는 본인인증 | 목업은 API-USR-16 은 통과시키고 API-USR-17 에서 `ACCOUNT_NOT_FOUND` 로 a3 를 연다 | API-USR-16 이 계정 없는 사람에게 오류를 주는지(주면 코드) 없음 | F1h a3 | 손수연 | 탁유진 |
 | 재설정 실패 때 토큰 | 목업은 비밀번호 규칙, 확인 다름, 지금 비밀번호와 같음일 때 토큰을 쓰지 않고 남긴다(다시 설정하기 가능). 앱도 그렇게 보고 같은 토큰으로 다시 보낸다 | API-USR-18 실패 때 재설정 토큰(5분, 한 번)이 없어지는지 없음. 없어지면 a1 「다시 설정하기」 뒤 a2 가 뜸 | F1h 이어서 a1 | 손수연 | 탁유진 |
 | 카카오 연동 인증 | 모의 모드는 고정 인증값(`mock-kakao-code`)을 보낸다. 실제 모드는 카카오 SDK 가 아직 없어 「카카오 연결은 아직 준비 중이에요.」를 보인다(`src/lib/kakao.ts`) | 위 「카카오 로그인, 연동 요청 값」 줄과 같음 | F10c | 손수연 | 탁유진 |
+| 제안 거두기의 version (M1) | 앱은 API-CTR-16 에 body `{version}`(API-CTR-02 에서 받은 값)을 싣는다(`src/api/negotiate.ts` `withdrawOffer`). 서버가 받지 않으면 빼기만 하면 된다 | API 상세의 API-CTR-16 은 응답(offer)만 있고 body 가 없는데, 오류에는 `VERSION_CONFLICT` 가 있음 | F3a a3, a3b, F3b a6 | 이우진 | 진성민 |
+| 협상 요청 뒤 새 version (M2) | API-CTR-15, 16, 18, 19 응답에 새 `version` 이 없어서, 앱은 성공, 실패 모두 뒤 API-CTR-02 를 다시 읽고 그동안 버튼을 잠근다(F2 연결과 같음) | API-CTR-15 응답 = offer, counterRemaining, turnExpiresAt / 16 = offer / 18 = status, contractNo, summary / 19 = status, endReason | F3a, F3b | 이우진 | 진성민 |
+| 바뀐 칸 이름 규칙 (M3) | 앱은 `changedFields` 를 보조로만 쓰고, API-CTR-17 로 받은 직전 제안(거둔 제안 빼고)과 직접 비교해 바뀐 칸(빌릴 돈, 갚을 기한, 첫 갚는 날, 회차 수)에 이전 값을 줄 그어 보인다 | 「amount, dueDate, installments[2].amount 등」 예만 있고 회차 수가 바뀌거나 날짜만 바뀐 때의 이름이 없음 | F3a s3, s4, F3b s3, s4 | 이우진 | 진성민 |
+| 24시간 지나 끝났을 때 누가 답하지 않았는지 (M4) | `EXPIRED` 면 `endedByRole` 은 null 이고, 끝날 때의 `turnRole` 이 상세에 남는다고 보고 내 차례였으면 F3c r3(「내가 답하지 않아」), 상대 차례였으면 F3d d2 를 고른다 | `endedByRole` 은 「끝낸 사람」뿐이고 시간이 지나 끝난 때의 값이 없음 | F3c r3, F3d d2 | 이우진 | 진성민 |
+| 끝난 협상 상세에 남는 값 (M5) | `ENDED` 상세에도 `latestOffer`, `turnRole`, `counterRemaining` 이 남는다고 본다(F3f s1 「18:40에 보낸 역제안」, d2, d3 판정). 안 남으면 API-CTR-17 로 바꾼다 | `turnRole`, `latestOffer`, `counterRemaining` 설명이 「협상 중일 때」뿐 | F3c, F3d | 이우진 | 진성민 |
+| 첫 제안 전 남은 역제안 수 (M6) | 목업은 연결 뒤 첫 제안 전에도 `counterRemaining` 5 를 준다. 앱은 서버 값을 그대로 「N번 남음」으로 보이고, null 이면 그 줄을 숨긴다 | 「두 사람 합쳐 남은 역제안 수」뿐이고 첫 제안 전 값(5 인지 null 인지) 규칙이 없음 | F3a s1, F3b | 이우진 | 진성민 |
+| 받은 제안이 거둬졌을 때 (M7) | 상대가 거두면 받는 쪽은 `WAIT_OFFER` + `latestOffer`(상대의 `WITHDRAWN` 제안)로 온다고 본다. 앱은 기다림 구역을 보이고 토스트 「하린님이 제안을 거뒀어요」를 띄운다(피그마에 화면 없음) | RT-06 `OFFER_WITHDRAWN` 만 있고, 받는 쪽 상세가 어떻게 바뀌는지 없음 | F3a, F3b 받는 쪽 | 진성민(화면) | 진성민 |
+| 내 제안을 거둔 뒤 차례 | 거두면 내 `myAction` = `PROPOSE`, `latestOffer` = 내가 거둔 제안(`WITHDRAWN`)으로 온다고 본다. 앱은 거둔 조건을 채운 쓰기 칸을 다시 보인다(역제안을 거뒀으면 상대의 앞 제안에 바로 합의하는 길은 없음) | API-CTR-16 「차례는 다시 나에게 온다」뿐이고, 역제안을 거뒀을 때 상대의 앞 제안에 다시 답할 수 있는지(`RESPOND_OFFER` 로 돌아가는지) 없음 | F3a, F3b | 이우진 | 진성민 |
+| 끝내는 이유 이름 (M8) | 요청은 API-CTR-19 `reason` = `REJECT`, `PEER_DENIED`, `QUIT`, 상태는 `endReason` = `REJECTED`, `PEER_DENIED`, `QUIT` 로 둘 다 명세 이름 그대로 타입에 둔다 | 요청은 `REJECT`, 코드 정의 endReason 은 `REJECTED` 로 이름이 다름 | F3a a5, F3b a3 | 이우진(기록만) | 진성민 |
+| 협상 다시 읽기 | 실시간 알림(RT-06, 07)이 없어 협상 화면은 내 `myAction` 이 `WAIT_OFFER` 일 때 API-CTR-02 를 5초마다 다시 읽고, 그 밖에는 멈춘다(연결 F2a 조건 기다림과 같음). 그 사이 상대가 움직이면 누른 요청이 409 로 막혀 「내용이 바뀌었어요」(F3a a6, F3b a9)가 뜬다 | RT-06 `OFFER_SENT`, `OFFER_WITHDRAWN`, RT-07 `AGREED`, `REOPENED`, `ENDED` | F3a, F3b | 이우진 | 진성민 |
+| 협상 횟수가 0 일 때 | 앱은 `counterRemaining` 이 0 이면 「역제안」을 막고 F3b a1(「이제 이 조건에 합의하거나 거절만 할 수 있어요」)을 띄운다. 계약 파기 화면은 서버가 `COUNTER_LIMIT_EXCEEDED` 를 줄 때만 연다 | API-CTR-15 「역제안은 두 사람 합쳐 5번이고 넘기면 계약 파기」, 기능명세 미정 50행(0 이면 합의, 거절만인지) 열림 | F3a s3, F3b s1, s4 | 이우진 | 진성민 |
+| 최대 회차와 회차 날짜 | 앱은 마지막 회차 = 갚을 기한, 앞 회차는 한 달씩 거꾸로(말일이면 말일, 4/30 → 3/31 → 2/28) 채우고, 회차 수는 오늘 뒤 날짜만 남도록 최대 min(12, 남은 달 수)로 막는다(`src/domain/schedule.ts` `scheduleFromDue`, `maxInstallmentsUntil`). 원 단위 나머지는 마지막 회차에 더한다 | API-CTR-15 는 「한 달에 1번까지, 날짜는 위에서 아래로 늘어남」만, 기능명세 F-CTR-10 「남은 달 수 이하」, 미정 33행(나머지) 열림 | F3a s1, s4, F3b s2 | 팀 | 진성민 |
 
 ## 화면에 필요한데 명세에 없는 값 (목업에도 아직 넣지 않음)
 
