@@ -1,0 +1,106 @@
+// 조건 협상(F3a~F3f) API · 주인: 진성민
+// 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
+// 경로 기준: API 명세 초안 v0.6.30 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
+//   API-CTR-15  POST /contracts/{contractId}/offers                    조건 제안, 역제안(F3a s1 a2, s4 a2b, F3b s2 a4)
+//   API-CTR-16  POST /contracts/{contractId}/offers/{offerId}/withdraw 보낸 제안 거두기(F3a a3, a3b, F3b a6). body version 은 앱 가정(MISSING.md M1)
+//   API-CTR-17  GET  /contracts/{contractId}/offers                    협상 기록(받은 제안의 직전 제안 비교, F3e)
+//   API-CTR-18  POST /contracts/{contractId}/agree                     조건 합의(F3a a4, F3b a2). 503 이면 협상 그대로(F3a a7, F3b a10)
+//   API-CTR-19  POST /contracts/{contractId}/end                       협상 종료: REJECT(거절 F3a a5, F3b a3), PEER_DENIED(모르는 사람이에요 F3a a9, F3b a5), QUIT(서명 전, F4)
+// 협상 상태(차례, 마지막 제안, 남은 역제안 수, 끝난 이유)는 API-CTR-02 getContract(src/api/contract.ts)로 다시 읽는다.
+// 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 협상 기록을 다시 읽고, 그동안 isPending 이다.
+// 응답에 새 version 이 없어서(MISSING.md M2) 다시 읽기가 끝날 때까지 화면이 다음 요청을 잠근다.
+// 실시간 알림 RT-06(OFFER_SENT, OFFER_WITHDRAWN), RT-07(AGREED, REOPENED, ENDED)을 받으면 contractKeys 와 negotiateKeys 를 무효화한다(실시간 연결은 아직 없음).
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { request, USE_MOCK } from '@/api/client';
+import { refreshAfterConnectChange } from '@/api/connectRefresh';
+import { contractKeys } from '@/api/contract';
+import { mockCall } from '@/api/mock';
+import * as store from '@/api/mock/fixtures/negotiate';
+import type {
+  AgreeRequest,
+  AgreeResult,
+  EndNegotiationRequest,
+  EndNegotiationResult,
+  OfferHistory,
+  OfferRequest,
+  OfferResult,
+  WithdrawOfferResult,
+} from '@/types';
+
+const contractPath = (contractId: number, action: string) => `/contracts/${encodeURIComponent(String(contractId))}/${action}`;
+
+/** API-CTR-15 조건 제안. NOT_YOUR_TURN, VERSION_CONFLICT(409), TERMS_INVALID(422), COUNTER_LIMIT_EXCEEDED(409, 계약 파기) */
+export async function sendOffer(contractId: number, body: OfferRequest): Promise<OfferResult> {
+  if (USE_MOCK) return mockCall((flags) => store.sendOffer(contractId, body, flags));
+  return request<OfferResult>(contractPath(contractId, 'offers'), { method: 'POST', body });
+}
+
+export type WithdrawOfferInput = { contractId: number; offerId: number; version: number };
+
+/** API-CTR-16 보낸 제안 거두기. 상대가 이미 답했으면 OFFER_NOT_WITHDRAWABLE(409) */
+export async function withdrawOffer({ contractId, offerId, version }: WithdrawOfferInput): Promise<WithdrawOfferResult> {
+  if (USE_MOCK) return mockCall((flags) => store.withdrawOffer(contractId, offerId, version, flags));
+  return request<WithdrawOfferResult>(contractPath(contractId, `offers/${encodeURIComponent(String(offerId))}/withdraw`), {
+    method: 'POST',
+    body: { version },
+  });
+}
+
+/** API-CTR-17 협상 기록. 차수 순서, 거둔 제안 포함 */
+export async function getOfferHistory(contractId: number): Promise<OfferHistory> {
+  if (USE_MOCK) return mockCall((flags) => store.getOfferHistory(contractId, flags));
+  return request<OfferHistory>(contractPath(contractId, 'offers'));
+}
+
+/** API-CTR-18 조건 합의. 성공하면 SIGNING(서명으로), document 가 답하지 못하면 UPSTREAM_UNAVAILABLE(503, 협상 그대로) */
+export async function agreeOffer(contractId: number, body: AgreeRequest): Promise<AgreeResult> {
+  if (USE_MOCK) return mockCall((flags) => store.agree(contractId, body, flags));
+  return request<AgreeResult>(contractPath(contractId, 'agree'), { method: 'POST', body });
+}
+
+/** API-CTR-19 협상 종료. version 은 REJECT 만 필수(그 밖에는 빼고 보낸다) */
+export async function endNegotiation(contractId: number, body: EndNegotiationRequest): Promise<EndNegotiationResult> {
+  if (USE_MOCK) return mockCall((flags) => store.endNegotiation(contractId, body, flags));
+  return request<EndNegotiationResult>(contractPath(contractId, 'end'), { method: 'POST', body });
+}
+
+export const negotiateKeys = {
+  all: ['negotiate'] as const,
+  history: (contractId: number) => ['negotiate', 'history', contractId] as const,
+};
+
+/** 협상 기록(API-CTR-17). options.enabled 로 필요할 때만(받은 제안 비교, 보낸 역제안) 부른다 */
+export function useOfferHistory(contractId: number | undefined, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: negotiateKeys.history(contractId ?? 0),
+    queryFn: () => getOfferHistory(contractId as number),
+    enabled: (options?.enabled ?? true) && contractId !== undefined,
+  });
+}
+
+/**
+ * 협상 상태를 바꾸는 요청의 공통 훅. 성공, 실패 모두 계약 상세와 목록(contractKeys.all), 협상 기록(negotiateKeys.all)을 다시 읽는다.
+ * VERSION_CONFLICT, NOT_YOUR_TURN, INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이고, 응답에 새 version 이 없어(M2) 성공해도 다시 읽는다.
+ * 다시 읽기는 onSettled 에서 기다리므로 그동안 isPending 이 true 다(버튼 잠금)
+ */
+function useNegotiateMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSettled: () => refreshAfterConnectChange(queryClient, [contractKeys.all, negotiateKeys.all]),
+  });
+}
+
+/** F3a a2, a2b, F3b a4 */
+export const useSendOffer = () =>
+  useNegotiateMutation(({ contractId, body }: { contractId: number; body: OfferRequest }) => sendOffer(contractId, body));
+/** F3a a3, a3b, F3b a6 */
+export const useWithdrawOffer = () => useNegotiateMutation(withdrawOffer);
+/** F3a a4, F3b a2 (a7, a10 「다시 합의」) */
+export const useAgreeOffer = () =>
+  useNegotiateMutation(({ contractId, body }: { contractId: number; body: AgreeRequest }) => agreeOffer(contractId, body));
+/** F3a a5, a9, F3b a3, a5 */
+export const useEndNegotiation = () =>
+  useNegotiateMutation(({ contractId, body }: { contractId: number; body: EndNegotiationRequest }) => endNegotiation(contractId, body));

@@ -11,6 +11,7 @@ import { type UseQueryOptions, useQuery } from '@tanstack/react-query';
 import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
+import { getNegotiateContract, isNegotiateContract, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
 import {
   baseInstallmentList,
   BORROWER_CONTRACT_ID,
@@ -80,6 +81,9 @@ function findMockContract(contractId: number, flags: DevFlags): ContractDetail |
   const fixture = contractFixtures.find((contract) => contract.contractId === contractId);
   // 스위치는 기본 이야기 약속(42, 1042)에만 건다. 홈 이야기 약속(1043~1045)은 늘 같은 모습
   if (fixture) return isStoryContract(contractId) ? applyFlags(fixture, flags) : fixture;
+  // 협상(F3) 목업: 시작 번호(3001~), 협상 목업으로 옮겨 온 계약, 연결 목업의 협상 중 계약. 실제 시계를 쓴다
+  const negotiating = getNegotiateContract(contractId, flags);
+  if (negotiating) return negotiating;
   // 연결 단계(F2) 목업. 연결 목업은 실제 시계를 쓴다
   return getConnectContract(contractId, flags);
 }
@@ -152,7 +156,10 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
               ...contractFixtures
                 .filter((contract) => contract.contractId !== BORROWER_CONTRACT_ID)
                 .map((contract) => toMockCard(findMockContract(contract.contractId, flags) ?? contract, MOCK_UPDATED_AT)),
-              ...listConnectContracts(flags).map(({ detail, updatedAt }) => toMockCard(detail, updatedAt)),
+              // 협상 목업으로 옮겨 온 계약은 그쪽 상태로(협상 시작 번호 3001~ 은 주소로만 연다)
+              ...listConnectContracts(flags).map(({ detail, updatedAt }) =>
+                toMockCard(peekNegotiateContract(detail.contractId, flags) ?? detail, updatedAt),
+              ),
             ];
       return { items, nextCursor: null, totalCount: items.length };
     });
@@ -172,7 +179,8 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
   if (home) return home;
   if (!isStoryContract(contractId)) {
     // 연결, 협상 단계 계약은 아직 회차가 없다. 명세에 이때의 응답이 없어 빈 회차로 둔다(src/api/MISSING.md)
-    const known = isConnectContract(contractId) || contractFixtures.some((contract) => contract.contractId === contractId);
+    const known =
+      isConnectContract(contractId) || isNegotiateContract(contractId) || contractFixtures.some((contract) => contract.contractId === contractId);
     return known ? { ...EMPTY_INSTALLMENTS } : null;
   }
   if (!flags.overdue) return baseInstallmentList;
