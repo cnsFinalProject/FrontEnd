@@ -1,8 +1,9 @@
 // 회차 고치기 타일: 회차별 금액(눌러서 고침) + 합계 줄 + 「초기화」, 주인 진성민
 // 피그마 F3a s1, s4, F3b s2 「회차별 금액 / 눌러서 고칠 수 있어요」. 7o(회차 직접 고치기)도 같이 쓴다(잠근 회차 locked).
 // 회차 수(CountStepper)와 갚을 기한(DateSheet)은 화면이 위에 따로 둔다. 회차 날짜는 화면이 계산해 넘기고(src/domain/schedule.ts), 이 부품은 금액만 고친다.
-// 금액을 누르면 그 자리에 숫자 칸이 열리고(원 단위), 칸을 벗어나거나 「완료」를 누르면 onChangeAmount 로 넘긴다. 합계가 원금과 다르면 합계 줄이 빨강.
-// 맞는지는 isBalanced, balanceGap(src/domain/schedule.ts)으로 이 부품이 판단해 SumRow 에 넘긴다. 보내기 막기는 화면이 한다(F3a a1, F3b a7).
+// 금액을 누르면 그 자리에 숫자 칸이 열리고(원 단위), 칸을 벗어나거나 「완료」를 누르면 onChangeAmount 로 넘긴다.
+// 합계 줄은 피그마 F3a s1 그대로 「합계 / 30만 원, 빌릴 돈과 같아요 / 맞음」(한 줄 글 + 연두 칩). 안 맞으면 「25만 원, 5만 원 모자라요」 + 빨강 칩 「다름」.
+// F7 의 SumRow(상태 칸 + 금액 칸)는 글이 길어 360 폭에서 줄이 꺾여 쓰지 않는다. 맞는지는 balanceGap(src/domain/schedule.ts). 보내기 막기는 화면이 한다(F3a a1, F3b a7).
 
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
@@ -11,7 +12,6 @@ import { moneyText } from '@/domain/money';
 import { balanceGap } from '@/domain/schedule';
 
 import { styles } from './InstallmentEditor.styles';
-import { SumRow } from './SumRow';
 import { colors } from './theme';
 
 export type EditorLine = {
@@ -113,7 +113,13 @@ export function InstallmentEditor({ lines, total, onChangeAmount, title = '회�
         );
       })}
       <View style={styles.divider} />
-      <SumRow label="합계" amount={moneyText(sum)} ok={gap === 0} okText={okText} badText={badText} />
+      <View style={styles.sum} accessible accessibilityLabel={`합계, ${moneyText(sum)}, ${gap === 0 ? okText : badText}`}>
+        <Text style={styles.sumLabel}>합계</Text>
+        <Text style={[styles.sumText, gap !== 0 && styles.sumBad]}>{`${moneyText(sum)}, ${gap === 0 ? okText : badText}`}</Text>
+        <View style={[styles.chip, gap !== 0 && styles.chipBad]}>
+          <Text style={[styles.chipText, gap !== 0 && styles.chipTextBad]}>{gap === 0 ? '맞음' : '다름'}</Text>
+        </View>
+      </View>
       {onReset && !disabled ? (
         <Pressable
           onPress={onReset}

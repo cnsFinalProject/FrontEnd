@@ -5,6 +5,7 @@
 import { Pressable, Text, View } from 'react-native';
 
 import { styles } from './CountStepper.styles';
+import { hangulWord, keepAll } from './textWrap';
 
 type Props = {
   label: string;
@@ -35,7 +36,9 @@ export function CountStepper({ label, hint, value, min, max, unit = '', onChange
       }}
     >
       <View style={styles.top}>
-        <Text style={styles.label}>{label}</Text>
+        <Text style={[styles.label, keepAll]} {...hangulWord}>
+          {label}
+        </Text>
         <View style={styles.control}>
           <Pressable
             onPress={() => onChange(value - 1)}
@@ -61,7 +64,11 @@ export function CountStepper({ label, hint, value, min, max, unit = '', onChange
           </Pressable>
         </View>
       </View>
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {hint ? (
+        <Text style={[styles.hint, keepAll]} {...hangulWord}>
+          {hint}
+        </Text>
+      ) : null}
     </View>
   );
 }
