@@ -34,7 +34,7 @@ import { connectedTimeOf } from '../../shared/connectedTime';
 import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { A1QrUnusable, A2NotPeer, A3PeerEnded, A4Disconnect } from './F2dScanQr.dialogs';
 import { styles } from './F2dScanQr.styles';
-import { type LastScan, scanArrivalBetween, type ScanArrival, scanDecision, scanRefetchInterval, type ScanSection, scanStage } from './hooks/scanStage';
+import { holdsBeforeFirstRead, type LastScan, scanArrivalBetween, type ScanArrival, scanDecision, scanRefetchInterval, type ScanSection, scanStage } from './hooks/scanStage';
 import { S1ScanQr } from './S1ScanQr';
 import { S2ConfirmPeer } from './S2ConfirmPeer';
 import { S3WaitPeer } from './S3WaitPeer';
@@ -99,6 +99,22 @@ export function F2dScanQr({ contractId }: Props) {
   const { shown, arrival } = view;
   const advance = () => setView(advanceSection(view));
 
+  // 주소가 잘못됐거나 남의 약속(404, 403): 앞서 읽은 상세가 있어도 「약속을 찾을 수 없어요」 판(아래). 이 판에는 a4 가 없어 뒤로를 가로채지 않는다
+  const loadCode = errorCode(contract.error);
+  const notFound = contractId !== undefined && loadCode !== undefined && NOT_FOUND.has(loadCode);
+  // 찍기 성공 뒤 첫 상세를 아직 못 읽음(읽는 중, 첫 읽기 실패): 앱 뒤로로 떠나 계약 번호를 잃지 않게 붙잡는다(hooks/scanStage.ts)
+  const holding = holdsBeforeFirstRead({
+    contractId,
+    hasDetail: detail !== undefined,
+    notFound,
+    joinedAt: scanned.data?.joinedAt,
+    now,
+  });
+  /** 붙잡는 동안의 뒤로: 떠나지 않고, 첫 읽기가 실패해 있으면 다시 불러온다 */
+  const holdBack = () => {
+    if (contract.isError && !contract.isFetching) void contract.refetch();
+  };
+
   const [a1Open, setA1Open] = useState(false);
   const [a2Open, setA2Open] = useState(false);
   const [a4Open, setA4Open] = useState(false);
@@ -107,16 +123,18 @@ export function F2dScanQr({ contractId }: Props) {
   const leftRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
 
-  // 상대가 붙은 뒤(s2, s3, 또는 찍은 직후 띠 중)에는 앱의 하드웨어 뒤로와 밀기를 가로챈다. 웹은 가로채지 않는다.
-  // a4 는 서버 구역(stage section)일 때만 열린다. 끝난 연결 등 a4 를 못 여는 상태에서는 가로채지 않는다(뒤로가 막혀 갇히지 않게).
-  // 찍기(API-CTR-06)를 보내는 중에도 가로채고 무시한다(서버에는 붙었는데 화면이 떠나 계약 번호를 잃지 않게. 응답은 곧 옴)
+  // 상대가 붙은 뒤(s2, s3, 또는 찍은 직후 띠 중)에는 앱의 하드웨어 뒤로와 밀기를 가로챈다. 웹은 가로채지 않는다(결정 2).
+  // a4 는 서버 구역(stage section)일 때만 열린다. 끝난 연결, 「약속을 찾을 수 없어요」 판 등 a4 를 못 여는 상태에서는 가로채지 않는다(뒤로가 막혀 갇히지 않게).
+  // 찍기(API-CTR-06)를 보내는 중과 찍기 성공 뒤 첫 상세를 못 읽은 동안(holding)도 가로채고 떠나지 않는다
+  // (서버에는 붙었는데 화면이 떠나 계약 번호를 잃지 않게. 첫 읽기가 실패해 있으면 다시 불러온다)
   const confirming = shown === 's2' || shown === 's3';
-  const canAskDisconnect = confirming && stage?.kind === 'section';
+  const canAskDisconnect = confirming && stage?.kind === 'section' && !notFound;
   const disablePrevention = usePreventRemove(
-    Platform.OS !== 'web' && !leaving && (canAskDisconnect || arrival !== null || scan.isPending),
+    Platform.OS !== 'web' && !leaving && !notFound && (canAskDisconnect || arrival !== null || scan.isPending || holding),
     () => {
       if (leftRef.current || scan.isPending) return;
-      if (arrival !== null) advance();
+      if (holding) holdBack();
+      else if (arrival !== null) advance();
       else askDisconnect();
     },
   );
@@ -255,9 +273,10 @@ export function F2dScanQr({ contractId }: Props) {
   };
 
   const onBack = () => {
-    // 찍기를 보내는 중에는 떠나지 않는다(위 가로채기와 같은 이유)
+    // 찍기를 보내는 중, 찍은 뒤 첫 상세를 못 읽은 동안은 떠나지 않는다(위 가로채기와 같은 이유)
     if (scan.isPending) return;
-    if (arrival !== null) advance();
+    if (holding) holdBack();
+    else if (arrival !== null) advance();
     else if (canAskDisconnect) askDisconnect();
     else if (shown === 's4') goHome();
     else goChoose();
@@ -267,8 +286,7 @@ export function F2dScanQr({ contractId }: Props) {
   const title = '대면 계약, QR 찍고 확인';
 
   // 주소가 잘못됐거나 남의 약속(404, 403)이면 앞서 읽은 상세가 있어도 더 보이지 않는다
-  const loadCode = errorCode(contract.error);
-  if (contractId !== undefined && loadCode && NOT_FOUND.has(loadCode)) {
+  if (notFound) {
     return (
       <Page title={title} progress={progress} onBack={goChoose}>
         <View style={styles.message}>
@@ -278,10 +296,11 @@ export function F2dScanQr({ contractId }: Props) {
       </Page>
     );
   }
-  // 계약 번호가 있는데 아직 상세가 없음(찍은 직후에는 s1 을 둔 채 기다림. 첫 읽기가 실패하면 s1 이어도 안내)
+  // 계약 번호가 있는데 아직 상세가 없음(찍은 직후에는 s1 을 둔 채 기다림. 첫 읽기가 실패하면 s1 이어도 안내).
+  // 뒤로는 onBack: 찍은 뒤 3분 안이면 떠나지 않고 다시 불러오기, 그 밖은 방식 고르기
   if (contractId !== undefined && !detail && (shown !== 's1' || contract.isError)) {
     return (
-      <Page title={title} progress={progress} onBack={goChoose}>
+      <Page title={title} progress={progress} onBack={onBack}>
         <View style={styles.message}>
           {contract.isError ? (
             <>

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import { advanceSection, emptyView, followArrival } from '../../../shared/arrival.ts';
 import {
+  CONNECT_TTL_MS,
+  holdsBeforeFirstRead,
   SAME_VALUE_IGNORE_MS,
   SCAN_REFETCH_MS,
   scanArrivalBetween,
@@ -119,4 +121,21 @@ test('찍기 잠금: 빈 값과 쓸 수 없는 값은 버리고, 방금 보낸 �
   // 쓸 수 없다고 답을 받은 값(a1)은 시간이 지나도 다시 보내지 않는다
   assert.deepEqual(scanDecision('abc', last, 99_000, new Set(['abc'])), { send: false });
   assert.deepEqual(scanDecision('xyz', last, 99_000, new Set(['abc'])), { send: true, value: 'xyz' });
+});
+
+test('찍은 뒤 첫 상세를 못 읽은 동안 붙잡기: 찍은 때부터 3분 안, 이 기기에서 찍었을 때만', () => {
+  const joinedAt = '2027-02-19T09:40:00Z';
+  const at = Date.parse(joinedAt);
+  const base = { contractId: 5001, hasDetail: false, notFound: false, joinedAt, now: at + 1_000 };
+  // 읽는 중이거나 첫 읽기 실패: 붙잡음(떠나면 계약 번호를 잃음)
+  assert.equal(holdsBeforeFirstRead(base), true);
+  assert.equal(holdsBeforeFirstRead({ ...base, now: at + CONNECT_TTL_MS - 1 }), true);
+  // 3분이 지나면 연결은 이미 끝났으므로 놓아 줌(갇히지 않게)
+  assert.equal(holdsBeforeFirstRead({ ...base, now: at + CONNECT_TTL_MS }), false);
+  // 상세를 읽었으면 구역 규칙(a4)이 받음, 없는 약속이면 붙잡지 않음
+  assert.equal(holdsBeforeFirstRead({ ...base, hasDetail: true }), false);
+  assert.equal(holdsBeforeFirstRead({ ...base, notFound: true }), false);
+  // 이 기기에서 찍지 않음(주소로 연 경우), 계약 번호 없음(s1)
+  assert.equal(holdsBeforeFirstRead({ ...base, joinedAt: null }), false);
+  assert.equal(holdsBeforeFirstRead({ ...base, contractId: undefined }), false);
 });
