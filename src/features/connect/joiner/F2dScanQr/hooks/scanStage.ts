@@ -1,0 +1,99 @@
+// F2d 찍는 쪽 상태 → 구역, 알림창, 다시 읽기 간격, 찍기 잠금 (순수 함수), 주인 진성민
+// 계약 상세(API-CTR-02)의 status, myAction, endReason, endedByRole 로만 고른다. 화면은 계산하지 않고 서버 값을 따른다.
+// 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
+
+import type { ContractDetail } from '../../../../../types/index.ts';
+
+/** 피그마 F2d 구역. s1(QR 찍기)은 주소에 계약 번호가 없을 때 */
+export type ScanSection = 's1' | 's2' | 's3' | 's4';
+
+/** 연결 단계에서 끝난 이유 중 F2d, F2e 가 다루는 것 */
+export type ScanEndReason = 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' | 'CONNECT_EXPIRED';
+
+export type ScanStage =
+  /** 구역을 그린다 */
+  | { kind: 'section'; section: Exclude<ScanSection, 's1'> }
+  /** 상대가 끝냄(아니라고 함, 끊음) → 보는 중이면 a3, 처음 읽었으면 F2e s2 */
+  | { kind: 'peerEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
+  /** 내가 끝냄(다른 기기, 다시 연 경우) 또는 시간이 지남 → F2e */
+  | { kind: 'ended'; reason: ScanEndReason; by: 'ME' | 'PEER' | null }
+  /** 연결 단계를 지났거나(조건을 이미 보냄 등) 연결 단계가 아닌 이유로 끝남 → /contract/[id] */
+  | { kind: 'elsewhere' }
+  /** QR 을 찍은 빌리는 사람 화면이 아님 → qr = 띄운 쪽(F2a), contract = 초대 연결 등(/contract/[id]) */
+  | { kind: 'otherFlow'; to: 'qr' | 'contract' };
+
+type StageInput = Pick<ContractDetail, 'status' | 'myAction' | 'endReason' | 'myRole'> &
+  Partial<Pick<ContractDetail, 'endedByRole' | 'method'>>;
+
+const CONNECTING = new Set<ContractDetail['status']>(['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED']);
+
+export function scanStage(detail: StageInput): ScanStage {
+  // 이 화면(/connect/scan)은 QR 을 찍은 빌리는 사람 것이다(F-CTR-05). 다른 흐름의 계약 번호로 열리면 맞는 곳으로
+  if (detail.method !== undefined && detail.method !== 'QR') return { kind: 'otherFlow', to: 'contract' };
+  if (detail.myRole !== 'BORROWER') return { kind: 'otherFlow', to: CONNECTING.has(detail.status) ? 'qr' : 'contract' };
+  switch (detail.status) {
+    case 'PEER_JOINED':
+      return { kind: 'section', section: 's2' };
+    case 'PEER_CONFIRMED':
+      return { kind: 'section', section: 's3' };
+    case 'NEGOTIATING':
+      // 내가 조건을 쓸 차례면 s4, 이미 보냈으면(다른 기기 등) 약속 상세
+      return detail.myAction === 'PROPOSE' ? { kind: 'section', section: 's4' } : { kind: 'elsewhere' };
+    case 'CANCELLED': {
+      if (detail.endReason === 'CONNECT_EXPIRED') return { kind: 'ended', reason: 'CONNECT_EXPIRED', by: null };
+      if (detail.endReason === 'CONNECT_REJECTED' || detail.endReason === 'CONNECT_CANCELLED') {
+        const byPeer = detail.endedByRole != null && detail.endedByRole !== detail.myRole;
+        return byPeer ? { kind: 'peerEnded', reason: detail.endReason } : { kind: 'ended', reason: detail.endReason, by: 'ME' };
+      }
+      return { kind: 'elsewhere' };
+    }
+    default:
+      // 찍는 쪽에 WAITING_PEER 는 오지 않는다(찍으면 바로 PEER_JOINED). 그 밖은 약속 상세
+      return { kind: 'elsewhere' };
+  }
+}
+
+/** 연결 중 다시 읽기 3초 (실시간 4.1.5 전, team-hub 업무 4 답 「3초 괜찮음, API-CTR-02 요청 제한 없음」) */
+export const SCAN_REFETCH_MS = 3_000;
+
+/** 다시 읽기 간격. 아직 없으면(첫 조회 전) 3초, 확인 중(s2, s3) 3초, 연결됐거나(s4) 끝났으면 멈춤(false) */
+export function scanRefetchInterval(detail: Pick<ContractDetail, 'status'> | undefined): number | false {
+  if (!detail) return SCAN_REFETCH_MS;
+  return detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED' ? SCAN_REFETCH_MS : false;
+}
+
+/** 도착 띠. scanned = 구역 1 「도윤님 QR을 찍었어요」(내가 찍음), peerConfirmed = 구역 3 「도윤님이 「맞아요」를 눌렀어요」 */
+export type ScanArrival = 'scanned' | 'peerConfirmed';
+
+const RANK: Record<ScanSection, number> = { s1: 1, s2: 2, s3: 3, s4: 4 };
+
+/**
+ * 보이는 구역에서 서버 구역으로 넘어갈 때 띠가 필요한지(shared/arrival.ts followArrival 에 넘김).
+ * s1 → s2, s3(찍은 직후, 피그마 구역 1 띠), s3 → s4(도윤님 맞아요, 구역 3 띠). 내가 누른 맞아요(s2 → s3)와 뒤로 가는 경우는 바로
+ */
+export function scanArrivalBetween(shown: ScanSection, next: ScanSection): ScanArrival | null {
+  if (RANK[next] <= RANK[shown]) return null;
+  if (shown === 's1') return 'scanned';
+  if (shown === 's3' && next === 's4') return 'peerConfirmed';
+  return null;
+}
+
+// ─── 찍기 잠금 ───────────────────────────────────────────
+
+/** 실패한 값과 같은 값을 다시 읽었을 때 무시하는 시간. 카메라는 1초에 여러 번 같은 QR 을 읽는다 */
+export const SAME_VALUE_IGNORE_MS = 2_000;
+
+/** 마지막으로 보낸 값과 그 시각 */
+export type LastScan = { value: string; at: number } | null;
+
+/**
+ * 카메라가 읽은 값을 서버에 보낼지. 빈 값은 버리고, 방금(2초 안) 보낸 값과 같으면 무시한다.
+ * 형식 검사는 하지 않는다(서버가 만든 무작위 값이라 형식이 정해지지 않음, src/api/MISSING.md 「QR 값 모양」).
+ * 보내는 중에는 화면이 카메라 읽기를 끄고 useSingleFlight 로 잠근다(이 함수는 그 뒤 거르기)
+ */
+export function scanDecision(raw: string | null | undefined, last: LastScan, now: number): { send: true; value: string } | { send: false } {
+  const value = (raw ?? '').trim();
+  if (!value) return { send: false };
+  if (last && last.value === value && now - last.at < SAME_VALUE_IGNORE_MS) return { send: false };
+  return { send: true, value };
+}

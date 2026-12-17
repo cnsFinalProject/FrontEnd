@@ -259,10 +259,14 @@ export function isConnectContract(contractId: number): boolean {
   return contractId === MOCK_INVITE_CONTRACT_ID || records.has(contractId);
 }
 
-/** 홈 카드에 올릴 연결 단계 계약(끊긴 것 빼고)과 마지막으로 바뀐 시각. 받은 초대 7001 도 처음부터 올린다 */
+/**
+ * 홈 카드에 올릴 연결 단계 계약(끊긴 것 빼고)과 마지막으로 바뀐 시각. 받은 초대 7001 도 처음부터 올린다.
+ * 홈 목업은 박도윤 시점이라, 이하린 시점으로 만든 찍은 QR 연결(F2d)은 올리지 않는다(박도윤 홈에 「빌리는 사람」 카드로 잘못 보이지 않게)
+ */
 export function listConnectContracts(flags: DevFlags, now = Date.now()): { detail: ContractDetail; updatedAt: string }[] {
   ensureIncomingInvite(now);
   return [...records.values()]
+    .filter((record) => !(record.side === 'joiner' && record.detail.method === 'QR'))
     .map((record) => ({ detail: view(record, flags, now), updatedAt: record.updatedAt }))
     .filter(({ detail }) => detail.status !== 'CANCELLED');
 }

@@ -134,6 +134,8 @@ export const connectKeys = {
   invite: (contractId: number) => ['connect', 'invite', contractId] as const,
   /** 띄운 QR 값(F2a s2). 첫 값은 useCreateJoin 이 응답을 받은 순간 넣는다(seedQrToken) */
   qr: (contractId: number) => ['connect', 'qr', contractId] as const,
+  /** 찍기 응답(F2d, API-CTR-06). useScanQr 가 넣고 useScanResult 가 읽는다. 다시 부르는 API 가 없어 캐시에만 있다 */
+  scan: (contractId: number) => ['connect', 'scan', contractId] as const,
 };
 
 /** 계약 생성(API-CTR-04) 응답의 첫 QR 값을 캐시에 넣는다. 그러면 s2 가 열릴 때 refreshQr 를 한 번 덜 부른다 */
@@ -226,8 +228,33 @@ export function useCreateJoin() {
     return join;
   });
 }
-/** F2d s1 */
-export const useScanQr = () => useConnectMutation(scanQr);
+/**
+ * F2d s1 찍기. 응답(상대 이름, 휴대폰 일부, 내 주계좌, 찍은 시각)을 받은 순간 connectKeys.scan 에 넣는다.
+ * 상세(API-CTR-02)에는 내 주계좌가 없어서, s2 「내 주계좌」는 이 값으로 그린다(없으면 useMe). 토큰은 넣지 않는다
+ */
+export function useScanQr() {
+  const queryClient = useQueryClient();
+  return useConnectMutation(async (token: string) => {
+    const result = await scanQr(token);
+    queryClient.setQueryData<ScanResult>(connectKeys.scan(result.contractId), result);
+    return result;
+  });
+}
+
+/**
+ * 이 기기에서 찍은 응답(useScanQr 가 넣은 값). 서버에 다시 묻지 않는다(enabled false, 무효화에도 다시 부르지 않음).
+ * 화면이 보는 동안은 지우지 않고, 앱을 새로 열면 없다(그때 화면은 useMe 로 그린다)
+ */
+export function useScanResult(contractId: number | undefined) {
+  const queryClient = useQueryClient();
+  const key = connectKeys.scan(contractId ?? 0);
+  return useQuery({
+    queryKey: key,
+    queryFn: () => queryClient.getQueryData<ScanResult>(key) ?? null,
+    enabled: false,
+    staleTime: Infinity,
+  });
+}
 /** F2d s2 */
 export const useConfirmPeer = () => useConnectMutation(confirmPeer);
 /** F2a s4 */

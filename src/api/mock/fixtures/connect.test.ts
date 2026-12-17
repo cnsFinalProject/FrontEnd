@@ -427,6 +427,10 @@ test('홈 카드용 목록은 끊긴 연결을 빼고 마지막으로 바뀐 시
   assert.equal(card.updatedAt, new Date(T0 + 10_000).toISOString());
   assert.ok(isConnectContract(join.contractId));
   assert.ok(isConnectContract(MOCK_INVITE_CONTRACT_ID));
+  // 찍은 QR 연결(F2d, 이하린 시점)은 박도윤 시점 홈 목록에 올리지 않는다. 상세는 그대로 읽힌다
+  const scan = scanQr('qr-for-home', off, T0 + 21_000);
+  assert.equal(listConnectContracts(off, T0 + 22_000).some(({ detail }) => detail.contractId === scan.contractId), false);
+  assert.equal(getConnectContract(scan.contractId, off, T0 + 22_000)?.status, 'PEER_JOINED');
   assert.equal(isConnectContract(42), false);
 });
 

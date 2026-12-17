@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { advanceSection, emptyView, followArrival } from '../../../shared/arrival.ts';
+import {
+  SAME_VALUE_IGNORE_MS,
+  SCAN_REFETCH_MS,
+  scanArrivalBetween,
+  scanDecision,
+  scanRefetchInterval,
+  scanStage,
+  type ScanArrival,
+  type ScanSection,
+} from './scanStage.ts';
+
+const borrower = { method: 'QR' as const, myRole: 'BORROWER' as const, endReason: null, endedByRole: null };
+
+test('찍는 쪽 연결 단계 상태 → 구역', () => {
+  assert.deepEqual(scanStage({ ...borrower, status: 'PEER_JOINED', myAction: 'CONFIRM_PEER' }), { kind: 'section', section: 's2' });
+  assert.deepEqual(scanStage({ ...borrower, status: 'PEER_CONFIRMED', myAction: 'WAIT_PEER' }), { kind: 'section', section: 's3' });
+  assert.deepEqual(scanStage({ ...borrower, status: 'NEGOTIATING', myAction: 'PROPOSE' }), { kind: 'section', section: 's4' });
+  // 이미 조건을 보냈으면(다른 기기 등) 약속 상세
+  assert.deepEqual(scanStage({ ...borrower, status: 'NEGOTIATING', myAction: 'WAIT_OFFER' }), { kind: 'elsewhere' });
+  assert.deepEqual(scanStage({ ...borrower, status: 'SIGNING', myAction: 'SIGN' }), { kind: 'elsewhere' });
+  // 찍는 쪽에 WAITING_PEER 는 오지 않지만 오면 약속 상세
+  assert.deepEqual(scanStage({ ...borrower, status: 'WAITING_PEER', myAction: 'WAIT_PEER' }), { kind: 'elsewhere' });
+});
+
+test('끝난 연결: 상대가 끝냄 a3(이유별), 내가 끝냄 F2e, 시간 지남 F2e, 다른 이유 약속 상세', () => {
+  const cancelled = { ...borrower, status: 'CANCELLED' as const, myAction: 'NONE' as const };
+  assert.deepEqual(scanStage({ ...cancelled, endReason: 'CONNECT_REJECTED', endedByRole: 'LENDER' }), {
+    kind: 'peerEnded',
+    reason: 'CONNECT_REJECTED',
+  });
+  assert.deepEqual(scanStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: 'LENDER' }), {
+    kind: 'peerEnded',
+    reason: 'CONNECT_CANCELLED',
+  });
+  assert.deepEqual(scanStage({ ...cancelled, endReason: 'CONNECT_REJECTED', endedByRole: 'BORROWER' }), {
+    kind: 'ended',
+    reason: 'CONNECT_REJECTED',
+    by: 'ME',
+  });
+  assert.deepEqual(scanStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: 'BORROWER' }), {
+    kind: 'ended',
+    reason: 'CONNECT_CANCELLED',
+    by: 'ME',
+  });
+  // 끝낸 사람을 모르면 내가 끝낸 것으로(상대가 끝냈다고 잘못 알리지 않게)
+  assert.deepEqual(scanStage({ ...cancelled, endReason: 'CONNECT_CANCELLED', endedByRole: null }), {
+    kind: 'ended',
+    reason: 'CONNECT_CANCELLED',
+    by: 'ME',
+  });
+  // 찍은 뒤 만료는 지금 명세에 없지만(src/api/MISSING.md 「찍은 뒤 연결 단계 시간 제한」) 오면 F2e 시간 지남
+  assert.deepEqual(scanStage({ ...cancelled, endReason: 'CONNECT_EXPIRED' }), { kind: 'ended', reason: 'CONNECT_EXPIRED', by: null });
+  assert.deepEqual(scanStage({ ...cancelled, endReason: 'UNSENT_24H' }), { kind: 'elsewhere' });
+});
+
+test('찍은 빌리는 사람 계약이 아니면 맞는 흐름으로', () => {
+  // 띄운 쪽(빌려주는 사람) 번호: 연결 단계면 F2a, 지났으면 약속 상세
+  assert.deepEqual(scanStage({ ...borrower, myRole: 'LENDER', status: 'WAITING_PEER', myAction: 'WAIT_PEER' }), {
+    kind: 'otherFlow',
+    to: 'qr',
+  });
+  assert.deepEqual(scanStage({ ...borrower, myRole: 'LENDER', status: 'PEER_CONFIRMED', myAction: 'CONFIRM_PEER' }), {
+    kind: 'otherFlow',
+    to: 'qr',
+  });
+  assert.deepEqual(scanStage({ ...borrower, myRole: 'LENDER', status: 'NEGOTIATING', myAction: 'WAIT_OFFER' }), {
+    kind: 'otherFlow',
+    to: 'contract',
+  });
+  // 초대 연결은 약속 상세
+  assert.deepEqual(scanStage({ ...borrower, method: 'INVITE', status: 'WAITING_PEER', myAction: 'CONFIRM_PEER' }), {
+    kind: 'otherFlow',
+    to: 'contract',
+  });
+});
+
+test('다시 읽기 간격: 확인 중 3초, 연결됨과 끝남은 멈춤', () => {
+  assert.equal(scanRefetchInterval(undefined), SCAN_REFETCH_MS);
+  assert.equal(scanRefetchInterval({ status: 'PEER_JOINED' }), SCAN_REFETCH_MS);
+  assert.equal(scanRefetchInterval({ status: 'PEER_CONFIRMED' }), SCAN_REFETCH_MS);
+  assert.equal(scanRefetchInterval({ status: 'NEGOTIATING' }), false);
+  assert.equal(scanRefetchInterval({ status: 'CANCELLED' }), false);
+});
+
+test('도착 띠: 찍은 직후(s1 → s2), 도윤님 맞아요(s3 → s4)만', () => {
+  assert.equal(scanArrivalBetween('s1', 's2'), 'scanned');
+  assert.equal(scanArrivalBetween('s1', 's3'), 'scanned');
+  assert.equal(scanArrivalBetween('s3', 's4'), 'peerConfirmed');
+  // 내가 누른 맞아요는 바로
+  assert.equal(scanArrivalBetween('s2', 's3'), null);
+  assert.equal(scanArrivalBetween('s4', 's3'), null);
+  assert.equal(scanArrivalBetween('s2', 's2'), null);
+
+  // 찍으면 s1 을 둔 채 띠, 넘기면 s2. 새로고침(처음 읽음)은 띠 없이 바로
+  const start = followArrival<ScanSection, ScanArrival>(emptyView(), 's1', 0, scanArrivalBetween);
+  const scanned = followArrival(start, 's2', 1_000, scanArrivalBetween);
+  assert.deepEqual(scanned, { shown: 's1', arrival: { kind: 'scanned', at: 1_000 }, seen: 's2' });
+  assert.deepEqual(advanceSection(scanned), { shown: 's2', arrival: null, seen: 's2' });
+  assert.deepEqual(followArrival<ScanSection, ScanArrival>(emptyView(), 's3', 0, scanArrivalBetween), {
+    shown: 's3',
+    arrival: null,
+    seen: 's3',
+  });
+});
+
+test('찍기 잠금: 빈 값은 버리고, 방금 보낸 값과 같으면 2초 동안 무시, 다른 값은 보냄', () => {
+  assert.deepEqual(scanDecision('', null, 0), { send: false });
+  assert.deepEqual(scanDecision('   ', null, 0), { send: false });
+  assert.deepEqual(scanDecision(undefined, null, 0), { send: false });
+  assert.deepEqual(scanDecision(' abc ', null, 0), { send: true, value: 'abc' });
+  const last = { value: 'abc', at: 10_000 };
+  assert.deepEqual(scanDecision('abc', last, 10_000 + SAME_VALUE_IGNORE_MS - 1), { send: false });
+  assert.deepEqual(scanDecision('abc', last, 10_000 + SAME_VALUE_IGNORE_MS), { send: true, value: 'abc' });
+  assert.deepEqual(scanDecision('xyz', last, 10_001), { send: true, value: 'xyz' });
+});
