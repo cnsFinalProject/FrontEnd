@@ -2,16 +2,28 @@
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 초안 v0.6.15 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
 //   API-USR-11  POST /auth/login   아이디로 로그인(F1g). 공개 API 라 토큰을 싣지 않는다
-// 나머지 auth API(가입 API-USR-01~05, 카카오 API-USR-14, 계정 찾기 API-USR-16~18)는 그 화면을 만들 때 더한다.
+//   API-USR-13  POST /auth/logout  로그아웃(F10a). 204, 본문 없음. X-Device-Id 는 client.ts 가 붙인다
+//   API-USR-16  POST /auth/identity-verifications  본인인증 확인 토큰(F1h). 공개 API
+//   API-USR-17  POST /auth/find-login-id           아이디 찾기(F1h). 공개 API
+//   API-USR-18  POST /auth/password/reset          비밀번호 재설정(F1h 이어서). 204, 그 계정의 모든 세션이 끝난다. 공개 API
+// 나머지 auth API(가입 API-USR-01~05, 카카오 API-USR-14)는 그 화면을 만들 때 더한다.
 
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
-import { mockLogin } from '@/api/mock/fixtures/auth';
+import { mockFindLoginId, mockLogin, mockResetPassword, mockVerifyIdentity } from '@/api/mock/fixtures/auth';
 import { oneAtATime } from '@/lib/oneAtATime';
-import { saveTokens } from '@/lib/session';
-import type { LoginRequest, LoginResponse } from '@/types';
+import { clearTokens, saveTokens } from '@/lib/session';
+import type {
+  FindLoginIdRequest,
+  FindLoginIdResponse,
+  IdentityVerificationRequest,
+  IdentityVerificationResponse,
+  LoginRequest,
+  LoginResponse,
+  PasswordResetRequest,
+} from '@/types';
 
 /**
  * API-USR-11 로그인. 실패는 ApiError 로 던진다.
@@ -71,4 +83,110 @@ export function useLogin(options: { onLoggedIn?: (result: LoginResponse) => void
 /** 앱 어디서든 로그인이 진행 중인지. 화면을 다시 열었을 때도 버튼을 잠그는 데 쓴다 */
 export function useLoginRunning(): boolean {
   return useIsMutating({ mutationKey: LOGIN_KEY }) > 0;
+}
+
+/** API-USR-13 로그아웃. 서버는 이 기기 세션을 끝내고 푸시 주소를 지운다(EVT-11) */
+export async function logout(): Promise<void> {
+  if (USE_MOCK) return mockCall(() => undefined);
+  await request<void>('/auth/logout', { method: 'POST' });
+}
+
+/**
+ * 로그아웃하고 이 기기의 로그인 정보를 지운다(F-USR-03).
+ * 서버 요청이 실패해도(인터넷 끊김, 토큰 만료) 앱에서는 로그아웃한다. 사용자가 나가겠다고 한 뒤라 이 기기에 토큰을 남기지 않는다.
+ * 토큰을 지우지 못하면 실패로 던진다(로그인한 채로 시작 화면에 가지 않게)
+ */
+export async function logoutAndClearTokens(): Promise<void> {
+  try {
+    await logout();
+  } catch {
+    // 서버 세션은 토큰이 끝나면 함께 끝난다. 앱 쪽 정리는 그대로 한다
+  }
+  try {
+    await clearTokens();
+  } catch {
+    throw apiError('SESSION_CLEAR_FAILED', '로그아웃하지 못했어요. 다시 해 주세요.', 0);
+  }
+}
+
+/**
+ * 로그아웃 훅. 토큰을 지운 뒤 onLoggedOut(화면이 시작 화면 F1a 로 옮김)을 부르고, 앞 사람의 서버 데이터 캐시를 모두 지운다
+ * (docs/frontend.md 「실제 API로 바꿀 때」 4번). onLoggedOut 은 useLogin 과 같은 까닭으로 훅 옵션으로 받는다
+ */
+export function useLogout(options: { onLoggedOut?: () => void } = {}) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: logoutAndClearTokens,
+    networkMode: 'always',
+    onSuccess: () => {
+      options.onLoggedOut?.();
+      queryClient.clear();
+    },
+  });
+}
+
+/**
+ * API-USR-16 본인인증 확인 토큰. 실패는 ApiError.
+ * - IDENTITY_NOT_VERIFIED: 본인인증이 안 끝남, IDENTITY_MISMATCH: 같이 보낸 아이디와 다른 사람, UPSTREAM_UNAVAILABLE: 포트원이 답하지 않음
+ */
+export async function verifyIdentity(body: IdentityVerificationRequest): Promise<IdentityVerificationResponse> {
+  if (USE_MOCK) return mockCall(() => mockVerifyIdentity(body));
+  return request<IdentityVerificationResponse>('/auth/identity-verifications', { method: 'POST', body, auth: false });
+}
+
+/** API-USR-17 아이디 찾기. ACCOUNT_NOT_FOUND(가입한 아이디 없음), VERIFICATION_TOKEN_INVALID(토큰 끝남) */
+export async function findLoginId(body: FindLoginIdRequest): Promise<FindLoginIdResponse> {
+  if (USE_MOCK) return mockCall((flags) => mockFindLoginId(flags, body));
+  return request<FindLoginIdResponse>('/auth/find-login-id', { method: 'POST', body, auth: false });
+}
+
+/**
+ * API-USR-18 비밀번호 재설정. 204.
+ * PASSWORD_POLICY, PASSWORD_CONFIRM_MISMATCH, PASSWORD_SAME_AS_BEFORE, VERIFICATION_TOKEN_INVALID
+ */
+export async function resetPassword(body: PasswordResetRequest): Promise<void> {
+  if (USE_MOCK) return mockCall(() => mockResetPassword(body));
+  await request<void>('/auth/password/reset', { method: 'POST', body, auth: false });
+}
+
+/** F1h s1 → s2 결과: 아이디 찾기 응답 + 본인인증한 이름 */
+export type FoundAccount = FindLoginIdResponse & { name: string };
+
+/**
+ * F1h 「아이디 찾기」: 본인인증 ID 로 확인 토큰(FIND_LOGIN_ID)을 받고 바로 아이디를 찾는다(API-USR-16 → 17).
+ * 확인 토큰은 화면에 두지 않고 이 안에서만 쓴다
+ */
+export function useFindLoginId() {
+  return useMutation({
+    mutationFn: async (identityVerificationId: string): Promise<FoundAccount> => {
+      const verified = await verifyIdentity({ identityVerificationId, purpose: 'FIND_LOGIN_ID' });
+      const found = await findLoginId({ verificationToken: verified.verificationToken });
+      return { ...found, name: verified.name };
+    },
+    networkMode: 'always',
+  });
+}
+
+/**
+ * F1h 이어서 「비밀번호 변경」(API-USR-18). 성공하면 서버가 그 계정의 모든 세션을 끝내므로
+ * 이 기기에 로그인 정보가 남아 있으면 지우고 서버 데이터 캐시도 비운다.
+ * - onReset: 화면이 넘긴 정리(재설정 표 지우기). 훅 옵션이라 응답 전에 화면을 떠나도(브라우저 뒤로) 성공하면 꼭 돈다
+ * - 로그인 정보 지우기가 실패해도 성공으로 끝낸다(docs/frontend.md 「계정 찾기」 예외). 이 흐름은 보통 로그인 전이라 지울 토큰이 없고,
+ *   남은 토큰은 서버가 이미 끝낸 것이라 다음 요청이 401 로 끝난다. 이미 바뀐 비밀번호 요청은 다시 보내지 않는다
+ */
+export function useResetPassword(options: { onReset?: () => void } = {}) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: resetPassword,
+    networkMode: 'always',
+    onSuccess: async () => {
+      options.onReset?.();
+      try {
+        await clearTokens();
+      } catch {
+        // 위 설명대로 성공으로 끝낸다
+      }
+      queryClient.clear();
+    },
+  });
 }

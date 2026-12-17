@@ -60,14 +60,14 @@ src/
     sign/                    서명 부품 (이름은 정해짐, 진성민, 아직 없음)
   api/                       서버 부르기
                              지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts(진성민),
-                             user.ts(getMe, useMe만 있음), auth.ts, repay.ts(홈 금액 요약만, 탁유진), MISSING.md
+                             user.ts(내 정보, 주계좌 바꾸기, 카카오 연동), auth.ts, repay.ts(홈 금액 요약만, 탁유진), notice.ts(알림 설정, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
-      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts와 각 *.test.ts)
+      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, notice.ts와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
-                             useNavigateOnce.ts, useSingleFlight.ts 있음. kakao.ts 아직 없음, 탁유진)
+                             useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진) 있음)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx, MockQrInput.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
@@ -174,12 +174,15 @@ export default function ContractDetailRoute() {
 - F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
 - 「카카오톡 연동하시겠어요?」는 피그마 F1d 알림창 a3이다 → `F1dSetPin.dialogs.tsx`의 `A3KakaoLink`(12.09 결정, 문구는 시안 v2).
 - F1h는 피그마 섹션이 둘(아이디 확인, 새 비밀번호)이라 알림창 번호가 겹친다. 그래서 폴더 하나에 화면 파일 둘, 알림창 파일 둘로 나눈다.
-- F1k(12.04판 비밀번호 재설정)는 12.10 새 판 「F1h 이어서」와 같은 일이다(본인인증 → 아이디 확인 → 새 비밀번호, 같은 알림창 문구). **F1h 새 판 하나로 만든다.** 로그인 화면 「비밀번호를 잊었어요」도 F1h로 간다.
+- F1k(12.04판 비밀번호 재설정)는 12.10 새 판 「F1h 이어서」와 같은 일이다(본인인증 → 아이디 확인 → 새 비밀번호, 같은 알림창 문구). **F1h 새 판 하나로 만든다.** 로그인 화면(F1g)의 「아이디 찾기」, 「비밀번호 재설정」도 F1h로 간다.
+- F1k가 없어져 피그마에서 F1k로 그은 화살표(F10d 「지금 비밀번호가 기억 안 나요」, a1 「비밀번호 다시 설정」, F1b a4)는 모두 F1h s1(계정 찾기 처음)으로 간다. F1h 이어서 a2 의 「아이디 입력하기」(옛 F1k s1)는 빼고 「아이디가 기억 안 나요」 하나만 둔다(12.17 탁유진 결정).
+- F1h 에서 이어서로 넘기는 재설정 토큰은 주소에 싣지 않고 메모리 표(`F1hFindAccount/hooks/resetTicket.ts`, 5분)로 넘긴다. 새로고침하면 없어져 이어서 a2 가 뜬다.
+- F1h 부분: `parts/IdentityPlate`(s1 본인인증 판), `CarrierSelect`, `CodeCells`(6칸), `FoundPlates`(s2, s3), `PassChip`, `PasswordRules`(규칙 알약 4개).
 - F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
 - F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)이다.
-- **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」(1845:1042)이 생겼다. 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(웹뷰, 앱 밖) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 없이 답함). F10b 「s2 앞」과 같은 카드라 `ui/AccountRegisterCard`(8절)를 같이 쓴다.
+- **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」(1845:1042)이 생겼다. 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(웹뷰, 앱 밖) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 없이 답함). 카드는 `ui/AccountRegisterCard`(8절). F10b 에는 계좌 등록이 없다(12.16 결정).
   - 실제 연동 때는 웹뷰 패키지(또는 `expo-web-browser`)와 돌아올 딥링크 주소(`app.json` scheme `barobaro`)가 필요하다. 지금 `package.json`에 없다. 정해지면 10절에 주소 파일을 더한다.
-  - 피그마 이름 「s0」, 「s2 앞」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
+  - 피그마 이름 「s0」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
 
 ### 4-2. 홈 `home/`, 캘린더 `calendar/`, 알림함 `inbox/`
 
@@ -340,14 +343,15 @@ export default function ContractDetailRoute() {
 | 피그마 | 화면 | 파일 | 알림창 | 새 판 |
 |---|---|---|---|---|
 | F10a | 내 정보 | `me/F10aMe.tsx` | - | 1649:29 |
-| F10b | 계좌 관리 (「s2 앞」 계좌 등록, 12.15) | `me/F10bAccount.tsx` | a1, a2 | 1649:140 |
+| F10b | 계좌 관리 (계좌 등록 없음, 12.16) | `me/F10bAccount.tsx` | a1 | 1649:140 |
 | F10c | 카카오 연결 (끊기 없음) | `me/F10cKakao.tsx` | a1, a2 | 1649:408 |
 | F10d | 비밀번호 바꾸기 | `me/F10dPassword.tsx` | a1 | 1649:674 |
 | F10f | 회원 탈퇴 | `me/F10fWithdraw/` (큰 화면) | a1, a2 | 1649:1149 |
 | F10g | PIN 바꾸기 | `me/F10gPin.tsx` | a1~a3 | 1681:435 |
 | F10h | 알림 설정 (켜기, 끄기만) | `me/F10hNotifications.tsx` | - | - |
 
-- **F10b 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** 「주계좌 바꾸기」 → 「s2 앞」 계좌 등록(1845:1347) → 웹뷰 → s2 새 계좌. 실패하면 a2 「계좌를 등록하지 못했어요」. 모의 모드는 바로 s2. 카드와 버튼은 F1c s0과 같은 `ui/AccountRegisterCard`. 웹뷰와 돌아올 주소는 4-1절 F1c와 같다.
+- **F10b 계좌 등록 단계는 만들지 않는다 (12.16 결정):** 금융결제원 계좌 등록(API-TR-11, 12)을 만들지 않고, 바꿀 수 있는 본인 계좌는 서버가 준다(API-USR-06 `purpose=CHANGE`). 화면은 피그마 12.10 판대로 「주계좌 바꾸기」 → s2 새 계좌 → a1 「주계좌를 바꿀까요?」 → API-USR-07. 후보가 없으면 s2 에 「바꿀 수 있는 다른 본인 계좌가 없어요」 한 줄(12.17 결정). PIN 은 묻지 않는다.
+- **12.17 만듦(2번 묶음, 탁유진):** F10a, F10b, F10c 와 화면 안 조각 `me/parts/`(`MePlate`, `MenuRow`, `ProfileCard`, `AccountCard`, `MeIcons`, 자리 표시 화면의 `BackToMe`), 글 고르기 `src/domain/me.ts`, 카카오 인증 받기 `src/lib/kakao.ts`(모의만, 실제 SDK 는 아직). 「상환 알림」은 F10a 줄 안 스위치(API-NTF-05, 06), F10h 는 자리만. 로그아웃은 확인 창 「로그아웃할까요?」 뒤 API-USR-13. 세부 화면(F10b, F10c 등)에서는 하단 탭을 숨긴다(`ui/tabBarVisibility.ts`).
 - F10e 휴대폰 번호 바꾸기는 9절(지금 만들지 않음)에 적었다.
 
 ---
@@ -428,9 +432,9 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `client.ts`, `contract.ts` | 진성민 | 있음 |
 | `connect.ts` | 진성민 | 있음(#13). 연결 API-CTR-04~14 |
 | `connectRefresh.ts` | 진성민 | 있음(#13). 연결 훅이 요청을 마친 뒤 다시 읽을 것과 받거나 거절한 초대 표시 |
-| `user.ts` | 진성민 | getMe, useMe(API-USR-19)만 있음. 나머지 user API도 진성민(12.15 조정) |
+| `user.ts` | 진성민 | getMe(API-USR-19), 주계좌 후보와 바꾸기(API-USR-06, 07), 카카오 연동(API-USR-15). 06, 07, 15 는 12.17 내 정보 묶음에서 탁유진이 더함 |
 | `repay.ts` | 탁유진 | 홈 금액 요약 getSummary, useHomeData(API-TR-01)만 있음(12.16). 갚기는 아직 없음 |
-| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `notice.ts` | 탁유진 | auth.ts 는 로그인만 있음, 나머지 아직 없음 |
+| `auth.ts`, `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `notice.ts` | 탁유진 | auth.ts 는 로그인과 로그아웃(API-USR-13, 12.17), notice.ts 는 알림 설정(API-NTF-05, 06, 12.17)만 있음. account.ts 는 아직 없음 |
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 아직 없음 |
 | 협상, 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
 
@@ -500,7 +504,7 @@ export const roleText = {
 | `Money` | 「30만원」 표기, 영수증은 아래 작게 「100,000원」 | 전부 |
 | `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리). 홈 카드 막대는 홈 안(`ContractCard`)에 따로 그렸다(12.16) | 상세, 갚기 |
 | `AccountChip` | 「내 주계좌」 칩. 돈이 들어가는 쪽은 짙은 칩(12.10 F1i, 12.16) | 송금, 갚기, 내 정보 |
-| `AccountRegisterCard` | 「계좌 등록」 카드와 버튼, 누르면 계좌 등록 화면을 열고 결과를 받음 (12.15) | F1c s0, F10b 「s2 앞」 |
+| `AccountRegisterCard` | 「계좌 등록」 카드와 버튼, 누르면 계좌 등록 화면을 열고 결과를 받음 (12.15) | F1c s0 (F10b 는 12.16 결정으로 안 씀) |
 | `StepProgress` | 위 「1 연결 2 협상 3 서명 4 송금」 | 연결부터 송금까지 |
 | `TabBar` | 하단 4탭 v2, 화면 위에 떠 있는 판. 아이콘은 `TabIcons.tsx`. 탭 화면은 `useTabBarSpace()` 만큼 아래를 비움(12.10 F1f, 12.16) | `app/(tabs)/_layout.tsx` |
 | `Empty` | 빈 목록 (「아직 약속이 없어요」) | 홈, 알림함, 끝난 약속 |
@@ -555,6 +559,7 @@ export const roleColors = {
 | `app/(auth)/pin.tsx` | F1d |
 | `app/(auth)/login-id.tsx` | F1g |
 | `app/(auth)/find.tsx` | F1h |
+| `app/(auth)/new-password.tsx` | F1h 이어서 |
 | `app/(auth)/reset-pin.tsx` | F1j |
 | `app/(auth)/verify.tsx` (창) | F1l |
 | `app/(auth)/terms/[id].tsx` | F1m |
@@ -577,7 +582,7 @@ export const roleColors = {
 [^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 앱 알림과 푸시로만 온다(API-CTR-04). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞춘다(12.15 확정).
 
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
-- **계좌 등록 결과로 돌아오는 주소(F1c s0, F10b 「s2 앞」):** 모의 모드에는 필요 없다. 실제 연동 때 웹뷰 방식과 딥링크 주소(API-TR-12가 `result=SUCCESS` 또는 `FAILED`를 붙여 돌려보냄)를 백엔드와 정한 뒤 더한다.
+- **계좌 등록 결과로 돌아오는 주소(F1c s0):** 모의 모드에는 필요 없다. 실제 연동 때 웹뷰 방식과 딥링크 주소(API-TR-12가 `result=SUCCESS` 또는 `FAILED`를 붙여 돌려보냄)를 백엔드와 정한 뒤 더한다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
 - 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b 자리 표시, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 

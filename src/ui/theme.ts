@@ -465,6 +465,12 @@ export const typography = {
   doneMark: { fontFamily: fonts.jua, fontSize: 30, lineHeight: 36 },
   /** 하단 탭 라벨 (1397:505, 12.10 F1f 1649:351) */
   tabLabel: { fontFamily: fonts.bold, fontSize: 12.6, lineHeight: 15 },
+  /** 내 정보 프로필 원 첫 글자 「도」 Jua 30 (12.10 F10a 1649:34 프로필 원 62) */
+  avatarXl: { fontFamily: fonts.jua, fontSize: 30 },
+  /** 내 정보 줄 오른쪽 큰 값 「4건」 Do Hyeon 26 (12.10 F10a 「끝난 약속 보기」) */
+  menuCount: { fontFamily: fonts.doHyeon, fontSize: 26, lineHeight: 33 },
+  /** 찾은 아이디 「doy****」 Do Hyeon 46 (12.10 F1h s2 1649:543) */
+  loginIdLg: { fontFamily: fonts.doHyeon, fontSize: 46, lineHeight: 54 },
 } as const satisfies Record<string, TextToken>;
 
 /** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */
@@ -619,6 +625,12 @@ export const shadow = {
   tabbar: '0 3px 0 rgba(212,217,202,0.85), 0 8px 13px rgba(60,67,44,0.16), inset 0 2px 0 rgba(255,255,255,0.75)',
   /** 대면 금색 카드: 흰 안선 + 올리브 2 테두리 + 금색 두께 (F2a 12.10 .yc) */
   faceCard: 'inset 0 0 0 2.5px rgba(255,255,255,0.95), inset 0 3px 0 #FFFFFF, 0 0 0 2px #4E5738, 0 8px 0 #D9BE62, 0 18px 26px rgba(140,110,20,0.3)',
+  /** 내 정보 프로필 카드: 흰 안선 + 금색 두께 5 + 퍼짐 (12.10 F10a 1649:34, 테두리 1.5 #E8C65A 는 borderWidth 로) */
+  profileCard: 'inset 0 3px 0 #FFFFFF, 0 5px 0 #D9BE62, 0 14px 22px rgba(140,110,20,0.18)',
+  /** 고른 새 계좌 카드: 흰 안선 + 금색 두께 6 (12.10 F10b s2, 테두리 2 #E8B21C 는 borderWidth 로) */
+  pickedAccount: 'inset 0 3px 0 #FFFFFF, 0 6px 0 #D9BE62',
+  /** 카카오 노랑 버튼 두께 4 (12.10 F10c 「카카오 계정 연결하기」) */
+  kakaoButton: 'inset 0 2px 0 #FFF38A, 0 4px 0 #D8C200',
   /** 고르지 않은 금색 카드(올리브 테두리 없음) */
   faceCardOff: 'inset 0 3px 0 #FFFFFF, 0 6px 0 #E6D38E, 0 12px 20px rgba(140,110,20,0.15)',
   /** 고른 비대면 카드 */
@@ -875,6 +887,16 @@ export const size = {
   otterHomeEmpty: 191,
   /** 홈 말풍선 폭 (12.10 F1f 1649:235 179x66) */
   homeBubble: 179,
+  /** 내 정보 프로필 원 62, 줄 아이콘 원 38, 머리 수달 168(키 154) (12.10 F10a 1649:34) */
+  avatarXl: 62,
+  menuIcon: 38,
+  otterProfile: 168,
+  /** 내 정보 줄 타일 높이 60 (12.10 F10a 342x60) */
+  menuRow: 60,
+  /** 인증번호 한 칸 46x60 (12.10 F1h s1, 폭은 6칸 나눔) */
+  codeCell: 60,
+  /** 찾은 아이디 프로필 원 48 (12.10 F1h s2) */
+  avatarFound: 48,
 } as const;
 
 /** 테두리 굵기. 피그마는 1.33(=4/3) */

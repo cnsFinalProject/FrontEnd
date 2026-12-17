@@ -126,6 +126,59 @@ export type Me = {
   pinFailedCount: number;
 };
 
+/** API-USR-06 후보를 어디에 쓰는지. SIGNUP = 가입 때 고르기(F1c), CHANGE = 바꾸기(F10b, 지금 주계좌는 빠진다) */
+export type AccountCandidatePurpose = 'SIGNUP' | 'CHANGE';
+
+/** API-USR-06 GET /me/accounts/candidates 응답. 본인 명의 계좌만 */
+export type AccountCandidates = {
+  items: AccountView[];
+};
+
+/** 약관 동의 한 건(오픈뱅킹 동의를 다시 받을 때). 명세 v0.6 API-USR-07 consents[] */
+export type ConsentAgreement = {
+  termsId: string;
+  version: string;
+  agreed: true;
+};
+
+/** API-USR-07 PUT /me/primary-account 요청 */
+export type SetPrimaryAccountRequest = {
+  /** API-USR-06 후보의 accountRef */
+  candidateId: string;
+  /** 최신 동의가 이미 있으면 뺀다. 모자라면 서버가 CONSENT_REQUIRED(422) */
+  consents?: ConsentAgreement[];
+};
+
+/** API-USR-07 응답 */
+export type SetPrimaryAccountResponse = {
+  primaryAccount: AccountView;
+  nextStep: 'NONE';
+};
+
+/** API-USR-15 POST /me/social/kakao 요청. 명세는 인가 코드 방식(앱 SDK 와 맞출 것, src/api/MISSING.md) */
+export type KakaoLinkRequest = {
+  authorizationCode: string;
+  redirectUri: string;
+};
+
+/** API-USR-15 응답. 연결 끊기 API 는 없다 */
+export type KakaoLinkResponse = {
+  kakaoLinked: true;
+};
+
+/** API-NTF-05 GET /me/alert-settings 응답 */
+export type AlertSettings = {
+  /** 저장한 적 없으면 true */
+  repaymentAlertEnabled: boolean;
+  /** 기한 며칠 전에 알릴지. 서버 상수라 사용자가 고치지 않는다 */
+  daysBefore: number[];
+};
+
+/** API-NTF-06 PUT /me/alert-settings 요청과 응답 */
+export type AlertSettingsUpdate = {
+  repaymentAlertEnabled: boolean;
+};
+
 /**
  * 상대. 이름은 상대 확인에서는 실명 전체, 초대 찾기와 초대를 보낸 뒤 상대가 받기 전(WAITING_PEER, INVITE)에는 일부(이하*).
  * 명세에 필수 여부가 없어 이름 말고는 선택으로 둔다.
@@ -168,6 +221,53 @@ export type LoginResponse = {
   nextStep: Me['nextStep'];
   /** 다른 기기의 로그인을 끊었으면 true → 토스트 「다른 기기의 로그인을 끊었어요」 */
   replacedOtherDevice: boolean;
+};
+
+// ─── 계정 찾기 (API-USR-16, 17, 18) ─────────────────────
+
+/** API-USR-16 본인인증 용도. 확인 토큰은 이 용도에만 쓸 수 있다 */
+export type IdentityPurpose = 'FIND_LOGIN_ID' | 'RESET_PASSWORD' | 'RESET_PIN';
+
+/** API-USR-16 POST /auth/identity-verifications 요청 */
+export type IdentityVerificationRequest = {
+  /** 포트원 V2 본인인증 ID */
+  identityVerificationId: string;
+  purpose: IdentityPurpose;
+  /** 비밀번호 재설정에서 아이디를 먼저 받았을 때만 */
+  loginId?: string;
+};
+
+/** API-USR-16 응답. 확인 토큰은 5분, 한 번만, 용도에 묶인다 */
+export type IdentityVerificationResponse = {
+  verificationToken: string;
+  name: string;
+  /** 예: 1999.04.** */
+  birthDateMasked: string;
+  /** 예: 010-****-5678 */
+  phoneMasked: string;
+};
+
+/** API-USR-17 POST /auth/find-login-id 요청 */
+export type FindLoginIdRequest = {
+  /** purpose=FIND_LOGIN_ID 로 받은 확인 토큰 */
+  verificationToken: string;
+};
+
+/** API-USR-17 응답 */
+export type FindLoginIdResponse = {
+  /** 서버가 가린 아이디. 예: doy**** */
+  maskedLoginId: string;
+  /** 가입한 때 */
+  createdAt: string;
+  /** 본인인증을 다시 하지 않고 비밀번호를 바꿀 수 있는 RESET_PASSWORD 확인 토큰(5분, 한 번만) */
+  passwordResetToken: string;
+};
+
+/** API-USR-18 POST /auth/password/reset 요청. 성공은 204, 그 계정의 모든 세션이 끝난다 */
+export type PasswordResetRequest = {
+  verificationToken: string;
+  newPassword: string;
+  newPasswordConfirm: string;
 };
 
 // ─── 협상 ───────────────────────────────────────────────

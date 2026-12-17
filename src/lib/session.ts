@@ -125,16 +125,35 @@ export async function hasSession(): Promise<boolean> {
   return (await session()).tokens !== null;
 }
 
+/**
+ * 세션 차례 번호. 로그인 토큰을 새로 넣거나 지우기가 성공할 때마다 1씩 오른다.
+ * 지우기가 실패하면(로그아웃 실패) 같은 세션이므로 오르지 않는다. 그 사이 온 같은 사람의 저장 응답은 그대로 쓴다.
+ * 저장 요청(주계좌 바꾸기, 알림 저장 등)은 보낼 때 이 번호를 적어 두고, 응답이 왔을 때 번호가 다르면(그사이 로그아웃이나 다른 계정 로그인)
+ * 그 응답을 화면 캐시에 넣지 않는다(docs/frontend.md 「실제 API로 바꿀 때」 4번 「이전 세션의 응답을 버린다」).
+ * 토큰 재발급(API-USR-12)을 만들 때는 같은 세션이므로 번호를 올리지 않게 한다.
+ */
+let generation = 0;
+
+export function sessionGeneration(): number {
+  return generation;
+}
+
 /** 로그인(API-USR-11), 카카오 로그인(API-USR-14), 토큰 재발급(API-USR-12) 성공 때 새 토큰으로 바꾼다 */
 export async function saveTokens(tokens: TokenPair): Promise<void> {
   const state = await session();
   await storage.set(SESSION_KEYS.tokens, JSON.stringify(tokens));
   state.tokens = tokens;
+  generation += 1;
 }
 
-/** 로그아웃, 세션 끝(SESSION_REPLACED) 때 토큰만 지운다. 기기 번호는 기기에 남긴다 */
+/**
+ * 로그아웃, 세션 끝(SESSION_REPLACED) 때 토큰만 지운다. 기기 번호는 기기에 남긴다.
+ * 기기 저장소에서 먼저 지우고, 된 뒤에 메모리 토큰을 지운다. 저장소 지우기가 실패하면 메모리 토큰이 남아서
+ * 다시 로그아웃할 때 API-USR-13 에 토큰을 붙여 보낼 수 있다(지운 척하고 다음 실행 때 저장소에서 다시 읽히는 일을 막는다)
+ */
 export async function clearTokens(): Promise<void> {
   const state = await session();
-  state.tokens = null;
   await storage.remove(SESSION_KEYS.tokens);
+  state.tokens = null;
+  generation += 1;
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { daysBetween, kstDateOf, longDate, shortDate } from './dates.ts';
+import { daysBetween, dotDateOf, kstDateOf, longDate, shortDate } from './dates.ts';
 
 test('한국 날짜: UTC 15시는 한국 다음 날 0시', () => {
   assert.equal(kstDateOf(Date.parse('2027-02-18T14:59:59Z')), '2027-02-18');
@@ -21,4 +21,10 @@ test('남은 날: 2027-02-19 → 3/8 은 17일(2월 28일까지), 지난 날은 
   assert.equal(daysBetween('2027-02-19', '2027-02-19'), 0);
   assert.equal(daysBetween('2027-02-19', '2027-02-07'), -12);
   assert.ok(Number.isNaN(daysBetween('2027-02-19', '')));
+});
+
+test('점 날짜: 한국 날짜로, 잘못된 값은 빈 글', () => {
+  assert.equal(dotDateOf('2026-10-02T14:20:00+09:00'), '2026.10.02');
+  assert.equal(dotDateOf('2026-12-09T16:00:00Z'), '2026.12.10');
+  assert.equal(dotDateOf('nope'), '');
 });

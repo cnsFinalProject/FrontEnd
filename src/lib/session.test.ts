@@ -13,6 +13,7 @@ import {
   parseTokens,
   saveTokens,
   SESSION_KEYS,
+  sessionGeneration,
   type SessionStorage,
 } from './session.ts';
 
@@ -115,4 +116,31 @@ test('기기 번호 저장에 실패하면 오류를 넘기고(로그인 전에 
   const id = await getDeviceId();
   assert.equal(await storage.get(SESSION_KEYS.deviceId), id);
   assert.equal(await getDeviceId(), id);
+});
+
+test('토큰 지우기: 저장소에서 못 지우면 메모리 토큰을 남겨 다시 로그아웃할 때 쓸 수 있다', async () => {
+  await saveTokens(tokens);
+  configureSessionStorage({
+    ...storage,
+    remove: async () => {
+      throw new Error('지우기 실패');
+    },
+  });
+  const before = sessionGeneration();
+  await assert.rejects(clearTokens());
+  assert.equal(await getAccessToken(), 'test-access');
+  // 지우기에 실패하면 같은 세션이라 차례 번호도 그대로
+  assert.equal(sessionGeneration(), before);
+  configureSessionStorage(storage);
+  await clearTokens();
+  assert.equal(await getAccessToken(), null);
+  assert.equal(await storage.get(SESSION_KEYS.tokens), null);
+});
+
+test('세션 차례 번호: 토큰을 넣거나 지우면 오른다', async () => {
+  const start = sessionGeneration();
+  await saveTokens(tokens);
+  assert.equal(sessionGeneration(), start + 1);
+  await clearTokens();
+  assert.equal(sessionGeneration(), start + 2);
 });

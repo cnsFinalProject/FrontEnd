@@ -21,6 +21,12 @@ export function kstDateOf(time: number): string {
   return new Date(time + KST_OFFSET).toISOString().slice(0, 10);
 }
 
+/** 시각(ISO 글이나 밀리초)의 한국 날짜 「2026.10.02」 (F1h 가입한 날, 바꾼 날). 잘못된 값은 빈 글 */
+export function dotDateOf(at: string | number): string {
+  const time = typeof at === 'number' ? at : Date.parse(at);
+  return Number.isNaN(time) ? '' : kstDateOf(time).replace(/-/g, '.');
+}
+
 /** 'YYYY-MM-DD' → 「2/7」 (홈 회차 막대). 잘못된 값은 빈 글 */
 export function shortDate(date: string): string {
   const time = dayTime(date);
