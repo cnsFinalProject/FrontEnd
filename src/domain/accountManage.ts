@@ -66,8 +66,42 @@ export function withdrawStepIndex(step: WithdrawStep): number {
  */
 export type WithdrawGuide = 'loading' | 'error' | 'blocked' | 'open';
 
-export function withdrawGuide(input: { pending: boolean; failed: boolean; activeCount: number }): WithdrawGuide {
+/**
+ * pending: 처음 읽는 중. refreshing: 이미 읽은 값이 있는데 다시 읽는 중(들어올 때 새로 읽기, WITHDRAWAL_BLOCKED 뒤 다시 읽기).
+ * 다시 읽는 동안 옛 「0건」으로 탈퇴를 열지 않는다(읽고 나서 연다). 옛 값이 「있음」이면 그대로 막아 두어 깜빡이지 않는다
+ */
+export function withdrawGuide(input: { pending: boolean; refreshing: boolean; failed: boolean; activeCount: number }): WithdrawGuide {
   if (input.failed) return 'error';
   if (input.pending) return 'loading';
-  return input.activeCount > 0 ? 'blocked' : 'open';
+  if (input.activeCount > 0) return 'blocked';
+  return input.refreshing ? 'loading' : 'open';
+}
+
+/**
+ * F10f 머리 말풍선 글. 피그마는 네 단계를 한 판에 그려 「아직 진행 중인 약속이 있어요」 하나뿐이라,
+ * 그 글은 막혔을 때만 쓰고 나머지는 단계에 맞춘다(12.18 PR29 리뷰 반영, 글은 피그마와 같이 맞출 예정)
+ */
+export function withdrawHeadTitle(step: WithdrawStep, guide: WithdrawGuide): string {
+  if (step === 'check') return '본인인지\n확인할게요';
+  if (step === 'consent') return '남는 기록을\n확인해 주세요';
+  if (step === 'done') return '그동안\n고마웠어요';
+  if (guide === 'blocked') return '아직 진행 중인\n약속이 있어요';
+  return '탈퇴하기 전에\n확인해 주세요';
+}
+
+/**
+ * 응답을 못 받아 서버에서 처리됐는지 모르는 오류. 확인 토큰은 한 번만 쓰이므로 같은 토큰으로 다시 보내지 않고
+ * 지금 비밀번호 확인부터 다시 하게 한다(AGENTS.md 4). HTTP_504 는 Gateway 가 기다리다 끊은 것이라 서비스는 처리했을 수 있다
+ */
+const RESULT_UNKNOWN_CODES: ReadonlySet<string> = new Set(['NETWORK_ERROR', 'TIMEOUT', 'HTTP_504']);
+
+export function isResultUnknown(code: string | undefined): boolean {
+  return code !== undefined && RESULT_UNKNOWN_CODES.has(code);
+}
+
+/** API-USR-21 이 새 비밀번호를 거절한 까닭을 어느 칸 아래에 무슨 글로 보일지. 다른 코드는 null */
+export function changePasswordRejection(code: string | undefined): { field: 'next' | 'confirm'; text: string } | null {
+  if (code === 'PASSWORD_POLICY') return { field: 'next', text: '비밀번호 규칙에 맞지 않아요, 다시 입력해 주세요' };
+  if (code === 'PASSWORD_CONFIRM_MISMATCH') return { field: 'confirm', text: '새 비밀번호와 달라요, 다시 입력해 주세요' };
+  return null;
 }

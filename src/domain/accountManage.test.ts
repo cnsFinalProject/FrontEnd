@@ -11,7 +11,10 @@ import {
   RETENTION_YEARS,
   SAME_AS_CURRENT,
   WITHDRAW_STEPS,
+  changePasswordRejection,
+  isResultUnknown,
   withdrawGuide,
+  withdrawHeadTitle,
   withdrawStepIndex,
 } from './accountManage.ts';
 
@@ -50,9 +53,36 @@ test('탈퇴 단계와 보관 동의 글', () => {
 });
 
 test('탈퇴 안내 모양: 못 읽음이 먼저, 그다음 읽는 중, 약속 수', () => {
-  assert.equal(withdrawGuide({ pending: true, failed: false, activeCount: 0 }), 'loading');
-  assert.equal(withdrawGuide({ pending: false, failed: true, activeCount: 0 }), 'error');
-  assert.equal(withdrawGuide({ pending: true, failed: true, activeCount: 0 }), 'error');
-  assert.equal(withdrawGuide({ pending: false, failed: false, activeCount: 2 }), 'blocked');
-  assert.equal(withdrawGuide({ pending: false, failed: false, activeCount: 0 }), 'open');
+  const base = { pending: false, refreshing: false, failed: false };
+  assert.equal(withdrawGuide({ ...base, pending: true, activeCount: 0 }), 'loading');
+  assert.equal(withdrawGuide({ ...base, failed: true, activeCount: 0 }), 'error');
+  assert.equal(withdrawGuide({ ...base, pending: true, failed: true, activeCount: 0 }), 'error');
+  assert.equal(withdrawGuide({ ...base, activeCount: 2 }), 'blocked');
+  assert.equal(withdrawGuide({ ...base, activeCount: 0 }), 'open');
+});
+
+test('탈퇴 안내: 다시 읽는 동안 옛 0건으로 열지 않고, 옛 값이 있음이면 막아 둔다', () => {
+  const base = { pending: false, refreshing: true, failed: false };
+  assert.equal(withdrawGuide({ ...base, activeCount: 0 }), 'loading');
+  assert.equal(withdrawGuide({ ...base, activeCount: 1 }), 'blocked');
+});
+
+test('탈퇴 머리 글: 막힘일 때만 진행 중 약속 글, 나머지는 단계대로', () => {
+  assert.equal(withdrawHeadTitle('guide', 'blocked'), '아직 진행 중인\n약속이 있어요');
+  assert.equal(withdrawHeadTitle('guide', 'open'), '탈퇴하기 전에\n확인해 주세요');
+  assert.equal(withdrawHeadTitle('guide', 'loading'), '탈퇴하기 전에\n확인해 주세요');
+  assert.equal(withdrawHeadTitle('check', 'open'), '본인인지\n확인할게요');
+  assert.equal(withdrawHeadTitle('consent', 'open'), '남는 기록을\n확인해 주세요');
+  assert.equal(withdrawHeadTitle('done', 'open'), '그동안\n고마웠어요');
+});
+
+test('결과를 모르는 오류: 끊김, 시간 넘김, Gateway 504', () => {
+  for (const code of ['NETWORK_ERROR', 'TIMEOUT', 'HTTP_504']) assert.equal(isResultUnknown(code), true);
+  for (const code of [undefined, 'HTTP_500', 'VERIFICATION_TOKEN_INVALID']) assert.equal(isResultUnknown(code), false);
+});
+
+test('새 비밀번호 거절: 규칙은 새 비밀번호 칸, 확인 다름은 한 번 더 칸', () => {
+  assert.equal(changePasswordRejection('PASSWORD_POLICY')?.field, 'next');
+  assert.equal(changePasswordRejection('PASSWORD_CONFIRM_MISMATCH')?.field, 'confirm');
+  assert.equal(changePasswordRejection('TIMEOUT'), null);
 });

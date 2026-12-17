@@ -8,7 +8,8 @@
 //   API-USR-18  POST /auth/password/reset          비밀번호 재설정(F1h 이어서). 204, 그 계정의 모든 세션이 끝난다. 공개 API
 // 로그인한 뒤 내 계정 지키기(F10d, F10f). 경로는 /me 아래지만 비밀번호와 세션을 다루어 여기 둔다:
 //   API-USR-24  POST /me/password/verifications    지금 비밀번호 확인. 용도(CHANGE_PASSWORD, WITHDRAW)에 묶인 확인 토큰(5분, 한 번)
-//   API-USR-21  PUT  /me/password                  비밀번호 바꾸기(F10d). 204, 모든 기기 세션이 끝난다
+//   API-USR-21  PUT  /me/password                  비밀번호 바꾸기(F10d). 204, 이 기기를 포함한 모든 세션이 끝난다
+//               (12.16 이우진 답. 명세 v0.6.30 API-USR-21, 기능명세 v0.28 F-USR-13 은 아직 「다른 기기만」)
 //   API-USR-22  POST /me/withdrawal                탈퇴(F10f). 204, 모든 세션이 끝난다
 // 나머지 auth API(가입 API-USR-01~05, 카카오 API-USR-14)는 그 화면을 만들 때 더한다.
 

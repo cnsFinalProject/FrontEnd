@@ -4,17 +4,18 @@
 // 진행 중인 약속이 있으면 s1 에서 막는다. 목록과 금액은 홈과 같은 데이터(API-CTR-01 ACTIVE + API-TR-01)와 같은 셈을 쓴다.
 // 서버도 탈퇴할 때 다시 확인한다(WITHDRAWAL_BLOCKED). 그 사이 약속이 생겼으면 s1 으로 돌아가 다시 보여 준다.
 // 확인 토큰(5분, 한 번)은 화면 메모리에만 둔다. 하단 탭은 숨긴다(ui/tabBarVisibility).
+// 보내는 중에는 안드로이드 뒤로, iOS 밀기로 떠나지 않는다. s4 에서 뒤로는 F1a 로 간다(로그아웃된 채 내 정보로 돌아가지 않게). 웹 브라우저 뒤로는 가로채지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, usePreventRemove } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { useWithdraw } from '@/api/auth';
 import { isApiError } from '@/api/client';
 import { contractKeys } from '@/api/contract';
 import { appToday, useHomeData } from '@/api/repay';
-import { WITHDRAW_STEPS, withdrawGuide, withdrawStepIndex, type WithdrawStep } from '@/domain/accountManage';
+import { isResultUnknown, WITHDRAW_STEPS, withdrawGuide, withdrawHeadTitle, withdrawStepIndex, type WithdrawStep } from '@/domain/accountManage';
 import { buildHomeCards, type HomeCardView } from '@/domain/homeCards';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -31,17 +32,9 @@ import { S3Consent } from './S3Consent';
 import { S4Done } from './S4Done';
 
 const STEP_LABELS = WITHDRAW_STEPS.map((item) => item.label);
-/** 머리 말풍선. 피그마는 단계와 상관없이 이 글 하나다(12.17 피그마대로) */
-const HEAD_TITLE = '아직 진행 중인\n약속이 있어요';
-/** 응답을 못 받아 탈퇴됐는지 모를 때(토큰은 한 번만 쓰여 같은 요청을 다시 보내지 않는다, AGENTS.md 4) */
-const RESULT_UNKNOWN = new Set(['NETWORK_ERROR', 'TIMEOUT']);
 
 function backToMe() {
   router.dismissTo('/(tabs)/me');
-}
-
-function goStart() {
-  router.replace('/(auth)/login');
 }
 
 export function F10fWithdraw() {
@@ -64,11 +57,25 @@ export function F10fWithdraw() {
     [list.data, summary.data, today],
   );
   const guide = withdrawGuide({
-    pending: list.isPending || summary.isPending || (recheck && (list.isFetching || summary.isFetching)),
+    pending: list.isPending || summary.isPending,
+    // 들어올 때 새로 읽는 중이나 WITHDRAWAL_BLOCKED 뒤 다시 읽는 중에는 옛 「0건」으로 열지 않는다
+    refreshing: recheck || list.isFetching || summary.isFetching,
     failed: list.isError || summary.isError,
     activeCount: views.length,
   });
   const busy = verify.checking || withdraw.isPending;
+
+  // 보내는 중에는 막기만 하고, s4 에서는 F1a 로 보낸다. 스스로 떠날 때는 막기를 끄고 옮긴다(usePreventRemove 규칙)
+  const [leaving, setLeaving] = useState(false);
+  const disablePrevention = usePreventRemove(Platform.OS !== 'web' && !leaving && (busy || step === 'done'), () => {
+    if (step === 'done') goStart();
+  });
+
+  function goStart() {
+    setLeaving(true);
+    disablePrevention();
+    router.replace('/(auth)/login');
+  }
 
   const reload = () => {
     void list.refetch();
@@ -128,8 +135,8 @@ export function F10fWithdraw() {
               void queryClient.invalidateQueries({ queryKey: contractKeys.all }).finally(() => setRecheck(false));
               setStep('guide');
               toast('아직 진행 중인 약속이 있어요', { sub: '약속을 모두 끝내면 탈퇴할 수 있어요' });
-            } else if (code && RESULT_UNKNOWN.has(code)) {
-              // 탈퇴됐을 수도 있다. 같은 토큰으로 다시 보내지 않고 본인 확인부터 다시 하게 한다
+            } else if (isResultUnknown(code)) {
+              // 탈퇴됐을 수도 있다(끊김, 시간 넘김, Gateway 504). 같은 토큰으로 다시 보내지 않고 본인 확인부터 다시 하게 한다
               checkAgain('탈퇴됐는지 확인하지 못했어요');
             } else toast(isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
           },
@@ -153,7 +160,7 @@ export function F10fWithdraw() {
   return (
     <Page title="회원 탈퇴" onBack={goBack} progress={<StepProgress steps={STEP_LABELS} current={withdrawStepIndex(step)} />}>
       <View style={styles.head}>
-        <BubbleHeader otter="peek" lead={{ kind: 'note', text: '내 정보' }} title={HEAD_TITLE} />
+        <BubbleHeader otter="peek" lead={{ kind: 'note', text: '내 정보' }} title={withdrawHeadTitle(step, guide)} />
       </View>
       <View style={styles.body}>
         {step === 'guide' ? (

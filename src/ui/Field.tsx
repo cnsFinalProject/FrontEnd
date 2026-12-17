@@ -27,9 +27,9 @@ type Props = {
   disabled?: boolean;
   /** 칸을 코드로 누르게(focus) 할 때. 예: F1g 아이디 칸에서 「다음」을 누르면 비밀번호 칸으로 */
   inputRef?: Ref<TextInputInstance>;
-  /** 키보드 종류, 자동 완성 등 그 밖의 TextInput 설정 */
   /** 칸 오른쪽 안 작은 버튼(비밀번호 보기 눈 등, 탁유진 12.17 더함) */
   right?: ReactNode;
+  /** 키보드 종류, 자동 완성 등 그 밖의 TextInput 설정 */
   inputProps?: Omit<TextInputProps, 'value' | 'onChangeText' | 'multiline' | 'maxLength' | 'editable' | 'placeholder' | 'style'>;
 };
 

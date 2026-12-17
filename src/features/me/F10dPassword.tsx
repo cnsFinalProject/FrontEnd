@@ -5,14 +5,15 @@
 // 「비밀번호 바꾸기」(API-USR-21)는 조건 4개가 다 맞아야 켜진다. 되면 모든 기기에서 로그아웃되어 완료 창 → F1a.
 // 「지금 비밀번호가 기억 안 나요」와 a1 「비밀번호 다시 설정」은 F1h s1(계정 찾기)로 간다(12.17 결정, 피그마의 F1k 는 없어짐).
 // 확인 토큰(5분, 한 번)은 화면 메모리에만 둔다(주소, 저장소, 로그에 넣지 않음).
+// 보내는 중에는 앱 뒤로 버튼, 안드로이드 뒤로, iOS 밀기로 떠나지 않는다(성공 창과 로그인 이동을 놓치지 않게). 웹 브라우저 뒤로는 가로채지 않는다.
 
-import { router } from 'expo-router';
+import { router, usePreventRemove } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, Text, View, type TextInputInstance } from 'react-native';
+import { Platform, Pressable, Text, View, type TextInputInstance } from 'react-native';
 
 import { useChangePassword } from '@/api/auth';
 import { isApiError } from '@/api/client';
-import { canChangePassword, newPasswordProblem } from '@/domain/accountManage';
+import { canChangePassword, changePasswordRejection, isResultUnknown, newPasswordProblem } from '@/domain/accountManage';
 import { PasswordRules } from '@/features/auth/F1hFindAccount/parts/PasswordRules';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -30,8 +31,6 @@ import { PasswordInput } from './parts/PasswordInput';
 
 const STEPS = ['지금 비밀번호', '새 비밀번호'] as const;
 const MISMATCH = '새 비밀번호와 달라요, 다시 입력해 주세요';
-/** 응답을 못 받아 바뀌었는지 모를 때(토큰은 한 번만 쓰여 같은 요청을 다시 보내지 않는다, AGENTS.md 4) */
-const RESULT_UNKNOWN = new Set(['NETWORK_ERROR', 'TIMEOUT']);
 
 function goLogin() {
   router.replace('/(auth)/login');
@@ -51,6 +50,8 @@ export function F10dPassword() {
   /** 「비밀번호 바꾸기」를 눌렀거나 칸을 다 썼으면 칸 아래 글을 보인다 */
   const [tried, setTried] = useState(false);
   const [changed, setChanged] = useState(false);
+  /** 서버가 새 비밀번호를 거절한 까닭(API-USR-21). 그 칸을 고치거나 다시 보내면 지운다 */
+  const [rejected, setRejected] = useState<{ field: 'next' | 'confirm'; text: string } | null>(null);
   const nextRef = useRef<TextInputInstance>(null);
   const confirmRef = useRef<TextInputInstance>(null);
 
@@ -60,6 +61,8 @@ export function F10dPassword() {
   const confirmWrong = confirm.length > 0 && confirm !== next && (tried || confirm.length >= next.length);
   const confirmOk = confirm.length > 0 && confirm === next && problem === null && next.length > 0;
   const ready = canChangePassword({ checked, current, next, confirm });
+  // 보내는 중에는 화면을 떠나지 않는다(빈 콜백 = 막기만)
+  usePreventRemove(Platform.OS !== 'web' && busy, () => undefined);
 
   const checkCurrent = () => verify.check(current, () => nextRef.current?.focus());
 
@@ -92,6 +95,7 @@ export function F10dPassword() {
         setTried(true);
         return done();
       }
+      setRejected(null);
       const pass = verify.take();
       if (!pass) {
         askCheckAgain('확인한 지 오래됐어요');
@@ -103,12 +107,16 @@ export function F10dPassword() {
           onSuccess: () => setChanged(true),
           onError: (error) => {
             const code = isApiError(error) ? error.code : undefined;
+            const rejection = changePasswordRejection(code);
             if (code === 'VERIFICATION_TOKEN_INVALID') askCheckAgain('확인한 지 오래됐어요');
-            else if (code && RESULT_UNKNOWN.has(code)) {
-              // 바뀌었을 수도 있다. 같은 토큰으로 다시 보내지 않고 처음 확인부터 하게 한다
+            else if (isResultUnknown(code)) {
+              // 바뀌었을 수도 있다(끊김, 시간 넘김, Gateway 504). 같은 토큰으로 다시 보내지 않고 처음 확인부터 하게 한다
               askCheckAgain('비밀번호가 바뀌었는지 확인하지 못했어요');
-            } else if (code === 'PASSWORD_POLICY' || code === 'PASSWORD_CONFIRM_MISMATCH') setTried(true);
-            else toast(isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
+            } else if (rejection) {
+              // 앱 규칙은 통과했는데 서버가 거절했다. 까닭을 그 칸 아래에 보인다
+              setTried(true);
+              setRejected(rejection);
+            } else toast(isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
           },
           onSettled: () => done(),
         },
@@ -166,8 +174,9 @@ export function F10dPassword() {
               onChangeText={(value) => {
                 setNext(value);
                 setTried(false);
+                setRejected(null);
               }}
-              error={problem ?? undefined}
+              error={problem ?? (rejected?.field === 'next' ? rejected.text : undefined)}
               disabled={change.isPending}
               returnKeyType="next"
               onSubmit={() => confirmRef.current?.focus()}
@@ -183,14 +192,15 @@ export function F10dPassword() {
               onChangeText={(value) => {
                 setConfirm(value);
                 setTried(false);
+                setRejected(null);
               }}
-              error={confirmWrong ? MISMATCH : undefined}
+              error={confirmWrong ? MISMATCH : rejected?.field === 'confirm' ? rejected.text : undefined}
               disabled={change.isPending}
               returnKeyType="go"
               onSubmit={submit}
               inputRef={confirmRef}
             />
-            {confirmOk ? <OkLine text="같아요" /> : null}
+            {confirmOk && rejected === null ? <OkLine text="같아요" /> : null}
           </View>
           <Text style={styles.note}>바꾸면 모든 기기에서 로그아웃돼요</Text>
         </MePlate>

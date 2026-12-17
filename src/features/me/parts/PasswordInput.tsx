@@ -50,6 +50,8 @@ export function PasswordInput({ label, value, onChangeText, kind, error, disable
         </Pressable>
       }
       inputProps={{
+        // 칸 위 제목(판 제목)은 칸과 이어져 있지 않아 화면 읽기에 쓸 이름을 따로 준다
+        accessibilityLabel: label ?? (current ? '지금 비밀번호' : '새 비밀번호'),
         secureTextEntry: !shown,
         autoCapitalize: 'none',
         autoCorrect: false,
