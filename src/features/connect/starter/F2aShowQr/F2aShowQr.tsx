@@ -54,6 +54,8 @@ import { S5Connected } from './S5Connected';
 const CONNECT_TTL_MS = 3 * 60_000;
 
 const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
+/** 요청 사이에 서버 상태가 바뀜. 상세를 다시 읽고 구역을 다시 고른다 */
+const STATE_CHANGED = new Set(['INVALID_STATE', 'VERSION_CONFLICT']);
 
 /** 보이지 않는 동안 시계 간격(사실상 멈춤) */
 const HIDDEN_TICK_MS = 60_000;
@@ -170,8 +172,9 @@ export function F2aShowQr({ contractId }: Props) {
         finish();
       };
       void refetchContract().then((result) => {
-        const decision = closeQrDecision(result.isError ? undefined : result.data);
-        if (decision !== 'cancel') {
+        const fresh = result.isError ? undefined : result.data;
+        const decision = closeQrDecision(fresh);
+        if (decision !== 'cancel' || !fresh) {
           done();
           if (decision === 'advance') jumpTo(result.data);
           else toastConnectError(result.error);
@@ -179,14 +182,15 @@ export function F2aShowQr({ contractId }: Props) {
         }
         // 훅이 끊은 뒤 상세를 먼저 다시 읽으므로(「내가 끝냄」→ F2e 로 보내는 효과) 미리 떠난다고 표시한다
         leftRef.current = true;
-        cancel.mutate(contractId, {
+        cancel.mutate({ contractId, version: fresh.version }, {
           onSuccess: () => {
             pendingNavRef.current = next;
             setLeaving(true);
           },
           onError: (error) => {
             leftRef.current = false;
-            if (errorCode(error) === 'INVALID_STATE') void refetchContract().then((again) => jumpTo(again.data));
+            // 상태가 바뀜(INVALID_STATE), 그사이 상대가 찍음(VERSION_CONFLICT, API v0.6.30): 다시 읽고 서버 구역으로
+            if (STATE_CHANGED.has(errorCode(error) ?? '')) void refetchContract().then((again) => jumpTo(again.data));
             else toastConnectError(error);
           },
           onSettled: done,
@@ -255,7 +259,7 @@ export function F2aShowQr({ contractId }: Props) {
     () => () => {
       if (!qrOpenRef.current || leftRef.current || contractId === undefined) return;
       void getContract(contractId)
-        .then((fresh) => (closeQrDecision(fresh) === 'cancel' ? cancelConnect(contractId) : undefined))
+        .then((fresh) => (closeQrDecision(fresh) === 'cancel' ? cancelConnect({ contractId, version: fresh.version }) : undefined))
         .catch(() => undefined)
         .then(() => refreshAfterConnectChange(queryClient, [contractKeys.all]));
     },
@@ -316,7 +320,9 @@ export function F2aShowQr({ contractId }: Props) {
     });
   };
   const onReject = () => endByMe((id, options) => reject.mutate(id, options), () => setA3Open(false));
-  const onDisconnect = () => endByMe((id, options) => cancel.mutate(id, options), () => setA4Open(false));
+  // 끊기는 지금 보고 있는 상세의 version 을 싣는다. 그사이 바뀌었으면 VERSION_CONFLICT → 훅이 다시 읽어 구역이 바뀐다
+  const onDisconnect = () =>
+    endByMe((id, options) => cancel.mutate({ contractId: id, version: detail?.version ?? 0 }, options), () => setA4Open(false));
 
   const progress = <StepProgress steps={CONNECT_STEPS} current={0} />;
 
@@ -352,7 +358,8 @@ export function F2aShowQr({ contractId }: Props) {
 
   const peerName = detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  const joinedClock = formatTimeOfDay(detail.joinedAt);
+  // 「연결 18:40」: 협상이 시작된 시각(connectedAt, API v0.6.30). 그 전(s3 확인 기다림)은 상대가 찍은 시각(joinedAt)
+  const joinedClock = formatTimeOfDay(detail.connectedAt ?? detail.joinedAt);
   const account = me.data?.primaryAccount;
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
   const offerArrived = stage?.kind === 'section' && stage.offerArrived;

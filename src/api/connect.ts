@@ -8,7 +8,8 @@
 //   API-CTR-07  POST /contracts/{contractId}/confirm        상대 확인, 찍은 사람이 먼저(F2d s2 「맞아요」)
 //   API-CTR-08  POST /contracts/{contractId}/approve        연결 승인, 띄운 사람(F2a s4 「맞아요」)
 //   API-CTR-09  POST /contracts/{contractId}/reject         연결 거절 「아니에요」 확인창(F2a a3, F2d a2) → F2e
-//   API-CTR-10  POST /contracts/{contractId}/cancel         연결 끊기 확인창(F2a a4, F2d a4) → F2e, 보낸 초대 거두기(F2b a3)
+//   API-CTR-10  POST /contracts/{contractId}/cancel         연결 끊기 확인창(F2a a4, F2d a4) → F2e, QR 닫기(F2a s2), 보낸 초대 거두기(F2b a3).
+//                                                            body version(API-CTR-02 의 값). 그사이 상대가 찍었으면 409 VERSION_CONFLICT (v0.6.30)
 //   API-CTR-11  GET  /join/invitee?loginId=                 초대 대상 조회(F2b s1)
 //   API-CTR-12  GET  /contracts/{contractId}/invite         초대 조회, 초대받은 사람만(F2c s2)
 //   API-CTR-13  POST /contracts/{contractId}/invite/accept  초대 수락(F2c s2 「맞아요, 시작할게요」)
@@ -91,10 +92,16 @@ export async function rejectConnect(contractId: number): Promise<RejectConnectRe
   return request<RejectConnectResult>(contractPath(contractId, 'reject'), { method: 'POST' });
 }
 
-/** API-CTR-10 연결 끊기, 또는 상대가 열기 전 보낸 초대 거두기 */
-export async function cancelConnect(contractId: number): Promise<CancelConnectResult> {
-  if (USE_MOCK) return mockCall((flags) => store.cancelConnect(contractId, flags));
-  return request<CancelConnectResult>(contractPath(contractId, 'cancel'), { method: 'POST' });
+/** API-CTR-10 연결 끊기 요청. version 은 방금 읽은 상세(API-CTR-02)의 값 */
+export type CancelConnectRequest = { contractId: number; version: number };
+
+/**
+ * API-CTR-10 연결 끊기, QR 닫기(WAITING_PEER), 또는 상대가 열기 전 보낸 초대 거두기.
+ * 서버가 version 을 대조해 그사이 상대가 움직였으면(QR 을 찍음 등) VERSION_CONFLICT(409)로 막는다. 화면은 상세를 다시 읽고 구역을 다시 고른다
+ */
+export async function cancelConnect({ contractId, version }: CancelConnectRequest): Promise<CancelConnectResult> {
+  if (USE_MOCK) return mockCall((flags) => store.cancelConnect(contractId, flags, Date.now(), version));
+  return request<CancelConnectResult>(contractPath(contractId, 'cancel'), { method: 'POST', body: { version } });
 }
 
 /** API-CTR-11 초대 대상 조회. 아이디는 @ 없이. INVITEE_NOT_FOUND → F2b a1, SELF_INVITE → F2b a1b */
@@ -189,7 +196,7 @@ export function useInvite(contractId: number | undefined, options?: { enabled?: 
 
 /**
  * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
- * 실패해도 다시 읽는다: INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
+ * 실패해도 다시 읽는다: INVALID_STATE, VERSION_CONFLICT 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
  * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
  */
 function useConnectMutation<TVariables, TResult>(

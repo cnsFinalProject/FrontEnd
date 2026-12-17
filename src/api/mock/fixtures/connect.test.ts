@@ -264,6 +264,35 @@ test('연결 끊기(API-CTR-10)는 QR 연결 단계 내내 받는다(확인할 �
   rejectsWith(() => cancelConnect(MOCK_INVITE_CONTRACT_ID, off, T0), 'INVALID_STATE', 409);
 });
 
+test('연결 끊기 version(API v0.6.30): 읽은 뒤 상대가 찍었으면 VERSION_CONFLICT, 같은 값이면 끊음', () => {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
+  const seen = getConnectContract(join.contractId, off, T0);
+  assert.ok(seen);
+  // 다시 읽은 뒤 끊기가 닿기 전에 하린이 찍음 → 앞서 읽은 version 으로는 막힌다(확인 없이 끊지 않음)
+  simulatePeer(join.contractId, off, T0 + 1_000);
+  rejectsWith(() => cancelConnect(join.contractId, off, T0 + 2_000, seen.version), 'VERSION_CONFLICT', 409);
+  assert.equal(getConnectContract(join.contractId, off, T0 + 2_000)?.status, 'PEER_JOINED');
+  // 새로 읽은 version 이면 끊긴다
+  const fresh = getConnectContract(join.contractId, off, T0 + 3_000);
+  assert.deepEqual(cancelConnect(join.contractId, off, T0 + 3_000, fresh?.version), { status: 'CANCELLED', endReason: 'CONNECT_CANCELLED' });
+  // 끝난 뒤에는 version 과 상관없이 INVALID_STATE
+  rejectsWith(() => cancelConnect(join.contractId, off, T0 + 4_000, 999), 'INVALID_STATE', 409);
+});
+
+test('expiresAt 은 연결 단계에만, connectedAt 은 협상이 시작된 시각 (API v0.6.30)', () => {
+  const scan = scanQr('qr', off, T0);
+  const joined = getConnectContract(scan.contractId, off, T0);
+  assert.equal(joined?.expiresAt, new Date(T0 + CONNECT_TTL_MS).toISOString());
+  assert.equal(joined?.connectedAt, null);
+  confirmPeer(scan.contractId, off, T0 + 1_000);
+  simulatePeer(scan.contractId, off, T0 + 2_000);
+  const connected = getConnectContract(scan.contractId, off, T0 + 2_000);
+  assert.equal(connected?.status, 'NEGOTIATING');
+  assert.equal(connected?.expiresAt, null);
+  assert.equal(connected?.connectedAt, new Date(T0 + 2_000).toISOString());
+  assert.equal(connected?.joinedAt, new Date(T0).toISOString());
+});
+
 test('F2a a2, F2d a3 「연결이 끊겼어요」: 상대가 아니라고 하면 CONNECT_REJECTED, 스위치를 끄면 원래대로', () => {
   const scan = scanQr('qr', off, T0);
   const rejected = getConnectContract(scan.contractId, on({ connectRejected: true }), T0);

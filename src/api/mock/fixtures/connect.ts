@@ -131,6 +131,8 @@ function newDetail(contractId: number, base: Pick<ContractDetail, 'method' | 'my
     latestOffer: null,
     counterRemaining: null,
     joinedAt: null,
+    expiresAt: null,
+    connectedAt: null,
     endedAt: null,
     endedByRole: null,
     closedAt: null,
@@ -169,6 +171,17 @@ function ensureIncomingInvite(now: number): void {
  * 보낸 초대와 받은 초대, 띄운 QR 모두 같은 규칙(3분, 스위치)으로 끝난다
  */
 function view(record: ConnectRecord, flags: DevFlags, now: number): ContractDetail {
+  return withExpiry(record, rawView(record, flags, now));
+}
+
+const CONNECTING = new Set<ContractDetail['status']>(['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED']);
+
+/** 연결 만료 시각은 연결 단계에만 싣고 그 밖에는 null (API v0.6.30 ContractDetail.expiresAt) */
+function withExpiry(record: ConnectRecord, detail: ContractDetail): ContractDetail {
+  return { ...detail, expiresAt: CONNECTING.has(detail.status) ? record.expiresAt : null };
+}
+
+function rawView(record: ConnectRecord, flags: DevFlags, now: number): ContractDetail {
   const { detail } = record;
   const at = iso(now);
   const expired = now >= Date.parse(record.expiresAt);
@@ -311,7 +324,13 @@ export function approveConnect(contractId: number, flags: DevFlags, now = Date.n
   const record = find(contractId);
   const detail = view(record, flags, now);
   if (record.side !== 'starter' || detail.status !== 'PEER_CONFIRMED') invalidState(detail);
-  save(record, { ...detail, status: 'NEGOTIATING', turnRole: 'BORROWER', myAction: nextNegotiationAction(detail.myRole) }, now);
+  save(record, {
+    ...detail,
+    status: 'NEGOTIATING',
+    turnRole: 'BORROWER',
+    myAction: nextNegotiationAction(detail.myRole),
+    connectedAt: iso(now),
+  }, now);
   return { status: 'NEGOTIATING', turnRole: 'BORROWER' };
 }
 
@@ -416,6 +435,7 @@ export function acceptInvite(contractId: number, flags: DevFlags, now = Date.now
     turnRole: 'BORROWER',
     myAction: nextNegotiationAction(detail.myRole),
     joinedAt: iso(now),
+    connectedAt: iso(now),
   }, now);
   return { status: 'NEGOTIATING', turnRole: 'BORROWER' };
 }
@@ -447,9 +467,11 @@ export function rejectConnect(contractId: number, flags: DevFlags, now = Date.no
  * QR 연결은 연결 단계 내내 받는다: 띄운 사람이 기다리는 동안(WAITING_PEER), 상대가 찍은 뒤(PEER_JOINED), 찍은 사람이 맞아요를 누른 뒤(PEER_CONFIRMED).
  * 명세 「확인을 기다리는 동안 연결 끊기」를 실서버가 두 사람의 확인 단계 모두에서 받는다고 보고 목업도 넓게 받는다(내 차례 CONFIRM_PEER 여도).
  * 그래서 화면이 확인 없이 끊기를 보내지 않게 막아야 하는 경우(F2a 도착 띠 중 뒤로 등)가 목업에서도 드러난다.
- * 다만 띄우기 전(WAITING_PEER)은 띄운 사람만. 초대는 보낸 사람이 기다리는 동안(WAITING_PEER)만 거둔다
+ * 다만 띄우기 전(WAITING_PEER)은 띄운 사람만. 초대는 보낸 사람이 기다리는 동안(WAITING_PEER)만 거둔다.
+ * version(API v0.6.30 필수)이 지금 값과 다르면 VERSION_CONFLICT(409, 그사이 상대가 QR 을 찍음 등).
+ * 목업 테스트가 상태 규칙만 볼 때는 version 을 빼고 부른다(대조하지 않음). 앱(src/api/connect.ts)은 늘 싣는다
  */
-export function cancelConnect(contractId: number, flags: DevFlags, now = Date.now()): CancelConnectResult {
+export function cancelConnect(contractId: number, flags: DevFlags, now = Date.now(), version?: number): CancelConnectResult {
   const record = find(contractId);
   const detail = view(record, flags, now);
   const isInvite = detail.method === 'INVITE';
@@ -457,6 +479,9 @@ export function cancelConnect(contractId: number, flags: DevFlags, now = Date.no
     ? record.side === 'starter' && detail.status === 'WAITING_PEER'
     : detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED' || (detail.status === 'WAITING_PEER' && record.side === 'starter');
   if (!cancellable) invalidState(detail);
+  if (version !== undefined && version !== detail.version) {
+    fail('VERSION_CONFLICT', '내용이 바뀌었어요. 다시 확인해 주세요.', 409, { version: detail.version });
+  }
   const endReason: CancelConnectResult['endReason'] = isInvite ? 'INVITE_WITHDRAWN' : 'CONNECT_CANCELLED';
   save(record, ended(detail, endReason, detail.myRole, iso(now)), now);
   record.token = null;
@@ -530,12 +555,19 @@ export function simulatePeer(contractId: number, flags: DevFlags, now = Date.now
       status: 'NEGOTIATING',
       peer: harinAsPeer,
       joinedAt: at,
+      connectedAt: at,
       turnRole: 'BORROWER',
       myAction: nextNegotiationAction(detail.myRole),
     }, now);
   }
   if (record.side === 'joiner' && detail.method === 'QR' && detail.status === 'PEER_CONFIRMED') {
-    return save(record, { ...detail, status: 'NEGOTIATING', turnRole: 'BORROWER', myAction: nextNegotiationAction(detail.myRole) }, now);
+    return save(record, {
+      ...detail,
+      status: 'NEGOTIATING',
+      turnRole: 'BORROWER',
+      myAction: nextNegotiationAction(detail.myRole),
+      connectedAt: at,
+    }, now);
   }
   return invalidState(detail);
 }
