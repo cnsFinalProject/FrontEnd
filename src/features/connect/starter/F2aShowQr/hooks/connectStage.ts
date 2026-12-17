@@ -3,6 +3,7 @@
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { ContractDetail } from '../../../../../types/index.ts';
+import { emptyView, followArrival, type SectionView as ArrivalView } from '../../../shared/arrival.ts';
 
 /** 피그마 F2a 구역. s1(방식 고르기)은 다른 주소(/connect) */
 export type ConnectSection = 's2' | 's3' | 's4' | 's5';
@@ -10,12 +11,12 @@ export type ConnectSection = 's2' | 's3' | 's4' | 's5';
 export type ConnectStage =
   /** 구역을 그린다. offerArrived = s5 에서 상대가 조건을 보냄(띠 「하린님이 조건을 보냈어요」) */
   | { kind: 'section'; section: ConnectSection; offerArrived: boolean }
-  /** 3분이 지남 → a1 */
+  /** 3분이 지남 → 찍기 전(s2)을 보는 도중이면 a1, 찍힌 뒤(s3, s4)이거나 열었을 때 이미 지났으면 F2e s3 (expiredBeforeScan) */
   | { kind: 'expired' }
-  /** 상대가 끝냄(아니라고 함, 끊음) → a2 */
+  /** 상대가 끝냄(아니라고 함, 끊음) → 보는 도중이면 a2, 열었을 때 이미 끝났으면 F2e s2 */
   | { kind: 'peerEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
-  /** 내가 끝냄(다른 기기, 새로고침 뒤 다시 연 경우 포함) → /connect/failed (F2e) */
-  | { kind: 'iEnded' }
+  /** 내가 끝냄(다른 기기, 새로고침 뒤 다시 연 경우 포함) → /connect/failed (F2e s1, reason 과 by=ME 를 넘김) */
+  | { kind: 'iEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
   /** 연결 단계를 지났거나 연결 단계가 아닌 이유로 끝남(SIGNING, CANCEL_AGREED, UNSENT_24H, 초대 종료 등) → /contract/[id] */
   | { kind: 'elsewhere' }
   /** QR 을 띄운 빌려주는 사람 화면이 아님 → scan = QR 을 찍은 쪽(F2d), contract = 초대 연결 등(/contract/[id]) */
@@ -45,7 +46,7 @@ export function connectStage(detail: StageInput): ConnectStage {
       if (detail.endReason === 'CONNECT_EXPIRED') return { kind: 'expired' };
       if (detail.endReason === 'CONNECT_REJECTED' || detail.endReason === 'CONNECT_CANCELLED') {
         const byPeer = detail.endedByRole != null && detail.endedByRole !== detail.myRole;
-        return byPeer ? { kind: 'peerEnded', reason: detail.endReason } : { kind: 'iEnded' };
+        return byPeer ? { kind: 'peerEnded', reason: detail.endReason } : { kind: 'iEnded', reason: detail.endReason };
       }
       // 연결 단계가 아닌 이유(서명 뒤 합의 취소, 24시간 미송금, 초대 종료 등)는 F2e 가 아니라 약속 상세가 보여 준다
       return { kind: 'elsewhere' };
@@ -69,9 +70,6 @@ export function connectRefetchInterval(detail: Pick<ContractDetail, 'status' | '
   return false;
 }
 
-/** 도착 띠를 보여 주는 시간. 띠를 누르거나 이 시간이 지나면 다음 구역으로 넘긴다 */
-export const ARRIVAL_MS = 3_000;
-
 /** 상대 행동 도착(피그마 하단 고정 영역 띠). peerJoined = 구역 2 「QR을 찍었어요」, peerConfirmed = 구역 3 「「맞아요」를 눌렀어요」 */
 export type Arrival = 'peerJoined' | 'peerConfirmed';
 
@@ -92,29 +90,35 @@ export function isAhead(shown: ConnectSection, next: ConnectSection): boolean {
   return RANK[next] > RANK[shown];
 }
 
-/** 화면에 보이는 구역(shown), 띄운 도착 띠(arrival), 마지막으로 본 서버 구역(seen) */
-export type SectionView = {
-  shown: ConnectSection | null;
-  arrival: { kind: Arrival; at: number } | null;
-  seen: ConnectSection | null;
-};
+/** F2a 화면 상태(보이는 구역, 띠, 마지막 서버 구역). 규칙은 연결 공통(../../../shared/arrival.ts) */
+export type SectionView = ArrivalView<ConnectSection, Arrival>;
 
-export const EMPTY_VIEW: SectionView = { shown: null, arrival: null, seen: null };
+export const EMPTY_VIEW: SectionView = emptyView();
 
-/**
- * 서버 구역(next)이 바뀌었을 때 다음 화면 상태. 처음이면 바로 그 구역(새로고침하면 띠 없이 지금 구역).
- * 상대가 한 일로 앞 구역에 가면 지금 구역을 둔 채 띠를 띄우고(이미 띠가 있으면 그 시각 그대로), 그 밖은 바로 넘긴다
- */
+/** 서버 구역이 바뀌었을 때 다음 화면 상태(F2a 구역 규칙으로 followArrival) */
 export function followSection(view: SectionView, next: ConnectSection, now: number): SectionView {
-  if (view.shown === null || next === view.shown) return { shown: next, arrival: null, seen: next };
-  const kind = arrivalBetween(view.shown, next);
-  if (kind && isAhead(view.shown, next)) return { shown: view.shown, arrival: view.arrival ?? { kind, at: now }, seen: next };
-  return { shown: next, arrival: null, seen: next };
+  return followArrival(view, next, now, (shown, to) => (isAhead(shown, to) ? arrivalBetween(shown, to) : null));
 }
 
-/** 띠를 누르거나 ARRIVAL_MS 가 지나면 마지막 서버 구역으로 넘긴다 */
-export function advanceSection(view: SectionView): SectionView {
-  return { shown: view.seen ?? view.shown, arrival: null, seen: view.seen };
+/**
+ * 3분 지남(CONNECT_EXPIRED)을 그 자리 a1 「QR은 3분 안에 찍어야 해요」로 받을지. seen = 끝나기 전 마지막으로 본 서버 구역.
+ * 명세상 연결은 QR 을 처음 연 때부터 3분 뒤 만료이고(API-CTR-05) 상대가 찍은 뒤(PEER_JOINED, PEER_CONFIRMED)에도 expiresAt 이 있다
+ * (v0.6.30 ContractDetail.expiresAt). a1 글은 찍기 전 만료에만 맞으므로 s2(QR 기다림)를 보던 중일 때만 a1, 찍힌 뒤면 F2e s3.
+ * 상대가 만료 직전에 찍으면 다시 읽기(3초) 사이에 PEER_JOINED 를 건너뛰고 끝난 상세가 올 수 있어, 마지막 구역이 s2 여도
+ * 끝난 상세에 joinedAt(상대가 찍은 시각)이 있으면 찍힌 뒤로 본다
+ */
+export function expiredBeforeScan(seen: ConnectSection | null, joinedAt: string | null | undefined): boolean {
+  return seen === 's2' && !joinedAt;
+}
+
+/**
+ * 3분 지남을 F2e 로 보낼 때 QR 이 찍힌 뒤였는지(F2e 라벨 줄 「연결을 마치기 전에 3분이 지났어요」, 주소 값 scanned=1).
+ * 상세에 joinedAt(상대가 찍은 시각)이 있으면 찍힌 뒤(마지막 구역이 s2 여도, expiredBeforeScan 과 같은 이유).
+ * 없으면 보는 도중일 때 마지막으로 본 서버 구역(s3, s4 면 찍힌 뒤), 열었을 때 이미 끝나 있었으면(seen null) 찍기 전
+ */
+export function expiredAfterScan(seen: ConnectSection | null, joinedAt: string | null | undefined): boolean {
+  if (joinedAt) return true;
+  return seen !== null && seen !== 's2';
 }
 
 /**

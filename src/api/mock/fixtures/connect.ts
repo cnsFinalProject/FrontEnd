@@ -37,6 +37,11 @@ import { doyunAsPeer, harinAsPeer } from './contract.ts';
 /** 연결 유효 시간 3분, QR 값 30초 (API-CTR-04, 05) */
 export const CONNECT_TTL_MS = 3 * 60_000;
 export const QR_TTL_MS = 30_000;
+/**
+ * 찍은 쪽(F2d) 목업에서 박도윤이 QR 을 연 시각 = 찍기 30초 전으로 둔다(QR 값 하나의 유효 시간).
+ * 연결 만료는 QR 을 처음 연 때부터 3분이라(API-CTR-05, v0.6.30 ContractDetail.expiresAt) 찍은 쪽도 찍은 때가 아니라 이 시각부터 센다
+ */
+export const MOCK_PEER_QR_AGE_MS = 30_000;
 
 /** 알림함에서 여는 받은 초대(F2c). 박도윤 → 이하린 */
 export const MOCK_INVITE_CONTRACT_ID = 7001;
@@ -131,6 +136,8 @@ function newDetail(contractId: number, base: Pick<ContractDetail, 'method' | 'my
     latestOffer: null,
     counterRemaining: null,
     joinedAt: null,
+    expiresAt: null,
+    connectedAt: null,
     endedAt: null,
     endedByRole: null,
     closedAt: null,
@@ -169,6 +176,17 @@ function ensureIncomingInvite(now: number): void {
  * 보낸 초대와 받은 초대, 띄운 QR 모두 같은 규칙(3분, 스위치)으로 끝난다
  */
 function view(record: ConnectRecord, flags: DevFlags, now: number): ContractDetail {
+  return withExpiry(record, rawView(record, flags, now));
+}
+
+const CONNECTING = new Set<ContractDetail['status']>(['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED']);
+
+/** 연결 만료 시각은 연결 단계에만 싣고 그 밖에는 null (API v0.6.30 ContractDetail.expiresAt) */
+function withExpiry(record: ConnectRecord, detail: ContractDetail): ContractDetail {
+  return { ...detail, expiresAt: CONNECTING.has(detail.status) ? record.expiresAt : null };
+}
+
+function rawView(record: ConnectRecord, flags: DevFlags, now: number): ContractDetail {
   const { detail } = record;
   const at = iso(now);
   const expired = now >= Date.parse(record.expiresAt);
@@ -185,6 +203,12 @@ function view(record: ConnectRecord, flags: DevFlags, now: number): ContractDeta
       if (flags.inviteWithdrawn) return ended(detail, 'INVITE_WITHDRAWN', peerRole, at);
       if (flags.inviteExpired || expired) return ended(detail, 'INVITE_EXPIRED', null, expiredAt);
     }
+  }
+  // 찍은 뒤(PEER_JOINED, PEER_CONFIRMED)에도 expiresAt 을 싣고(API v0.6.30 ContractDetail.expiresAt) 그 시각이 지나면 CONNECT_EXPIRED 로 끝낸다.
+  // 기준은 두 쪽 모두 QR 을 처음 연 때부터 3분(API-CTR-05 「연결은 처음 연 때부터 3분 뒤 만료」). 찍어도 늘어나지 않는다.
+  // 띄운 쪽은 createJoin 시각, 찍은 쪽은 박도윤이 연 시각(MOCK_PEER_QR_AGE_MS). 확인할 것은 src/api/MISSING.md 「찍은 뒤 연결 단계 시간 제한」
+  if (detail.method === 'QR' && expired && (detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED')) {
+    return ended(detail, 'CONNECT_EXPIRED', null, expiredAt);
   }
   if (flags.connectRejected && (detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED')) {
     return ended(detail, 'CONNECT_REJECTED', peerRole, at);
@@ -246,10 +270,14 @@ export function isConnectContract(contractId: number): boolean {
   return contractId === MOCK_INVITE_CONTRACT_ID || records.has(contractId);
 }
 
-/** 홈 카드에 올릴 연결 단계 계약(끊긴 것 빼고)과 마지막으로 바뀐 시각. 받은 초대 7001 도 처음부터 올린다 */
+/**
+ * 홈 카드에 올릴 연결 단계 계약(끊긴 것 빼고)과 마지막으로 바뀐 시각. 받은 초대 7001 도 처음부터 올린다.
+ * 홈 목업은 박도윤 시점이라, 이하린 시점으로 만든 찍은 QR 연결(F2d)은 올리지 않는다(박도윤 홈에 「빌리는 사람」 카드로 잘못 보이지 않게)
+ */
 export function listConnectContracts(flags: DevFlags, now = Date.now()): { detail: ContractDetail; updatedAt: string }[] {
   ensureIncomingInvite(now);
   return [...records.values()]
+    .filter((record) => !(record.side === 'joiner' && record.detail.method === 'QR'))
     .map((record) => ({ detail: view(record, flags, now), updatedAt: record.updatedAt }))
     .filter(({ detail }) => detail.status !== 'CANCELLED');
 }
@@ -311,7 +339,13 @@ export function approveConnect(contractId: number, flags: DevFlags, now = Date.n
   const record = find(contractId);
   const detail = view(record, flags, now);
   if (record.side !== 'starter' || detail.status !== 'PEER_CONFIRMED') invalidState(detail);
-  save(record, { ...detail, status: 'NEGOTIATING', turnRole: 'BORROWER', myAction: nextNegotiationAction(detail.myRole) }, now);
+  save(record, {
+    ...detail,
+    status: 'NEGOTIATING',
+    turnRole: 'BORROWER',
+    myAction: nextNegotiationAction(detail.myRole),
+    connectedAt: iso(now),
+  }, now);
   return { status: 'NEGOTIATING', turnRole: 'BORROWER' };
 }
 
@@ -366,7 +400,8 @@ export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanRe
     detail,
     token: null,
     tokenExpiresAt: null,
-    expiresAt: iso(now + CONNECT_TTL_MS),
+    // 박도윤이 QR 을 연 때부터 3분(찍은 때부터가 아님, API-CTR-05)
+    expiresAt: iso(now - MOCK_PEER_QR_AGE_MS + CONNECT_TTL_MS),
     updatedAt: joinedAt,
   });
   scannedTokens.set(token, contractId);
@@ -416,6 +451,7 @@ export function acceptInvite(contractId: number, flags: DevFlags, now = Date.now
     turnRole: 'BORROWER',
     myAction: nextNegotiationAction(detail.myRole),
     joinedAt: iso(now),
+    connectedAt: iso(now),
   }, now);
   return { status: 'NEGOTIATING', turnRole: 'BORROWER' };
 }
@@ -445,11 +481,13 @@ export function rejectConnect(contractId: number, flags: DevFlags, now = Date.no
 /**
  * API-CTR-10 POST /contracts/{contractId}/cancel. 확인을 기다리는 동안 연결 끊기(F-CTR-06), 또는 열기 전 보낸 초대 거두기.
  * QR 연결은 연결 단계 내내 받는다: 띄운 사람이 기다리는 동안(WAITING_PEER), 상대가 찍은 뒤(PEER_JOINED), 찍은 사람이 맞아요를 누른 뒤(PEER_CONFIRMED).
- * 명세 「확인을 기다리는 동안 연결 끊기」를 실서버가 두 사람의 확인 단계 모두에서 받는다고 보고 목업도 넓게 받는다(내 차례 CONFIRM_PEER 여도).
+ * 실서버도 이 세 단계에서 두 사람 모두 받고(내 차례 CONFIRM_PEER 여도) 끝난 이유는 CONNECT_CANCELLED(이우진 12.17 답, 명세 API-CTR-10 에 적힐 예정).
  * 그래서 화면이 확인 없이 끊기를 보내지 않게 막아야 하는 경우(F2a 도착 띠 중 뒤로 등)가 목업에서도 드러난다.
- * 다만 띄우기 전(WAITING_PEER)은 띄운 사람만. 초대는 보낸 사람이 기다리는 동안(WAITING_PEER)만 거둔다
+ * 다만 찍히기 전(WAITING_PEER)은 찍는 사람에게 아직 계약이 없어 띄운 사람만. 초대는 보낸 사람이 기다리는 동안(WAITING_PEER)만 거둔다.
+ * version(API v0.6.30 필수)이 지금 값과 다르면 VERSION_CONFLICT(409, 그사이 상대가 QR 을 찍음 등).
+ * 목업 테스트가 상태 규칙만 볼 때는 version 을 빼고 부른다(대조하지 않음). 앱(src/api/connect.ts)은 늘 싣는다
  */
-export function cancelConnect(contractId: number, flags: DevFlags, now = Date.now()): CancelConnectResult {
+export function cancelConnect(contractId: number, flags: DevFlags, now = Date.now(), version?: number): CancelConnectResult {
   const record = find(contractId);
   const detail = view(record, flags, now);
   const isInvite = detail.method === 'INVITE';
@@ -457,6 +495,9 @@ export function cancelConnect(contractId: number, flags: DevFlags, now = Date.no
     ? record.side === 'starter' && detail.status === 'WAITING_PEER'
     : detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED' || (detail.status === 'WAITING_PEER' && record.side === 'starter');
   if (!cancellable) invalidState(detail);
+  if (version !== undefined && version !== detail.version) {
+    fail('VERSION_CONFLICT', '내용이 바뀌었어요. 다시 확인해 주세요.', 409, { version: detail.version });
+  }
   const endReason: CancelConnectResult['endReason'] = isInvite ? 'INVITE_WITHDRAWN' : 'CONNECT_CANCELLED';
   save(record, ended(detail, endReason, detail.myRole, iso(now)), now);
   record.token = null;
@@ -530,12 +571,19 @@ export function simulatePeer(contractId: number, flags: DevFlags, now = Date.now
       status: 'NEGOTIATING',
       peer: harinAsPeer,
       joinedAt: at,
+      connectedAt: at,
       turnRole: 'BORROWER',
       myAction: nextNegotiationAction(detail.myRole),
     }, now);
   }
   if (record.side === 'joiner' && detail.method === 'QR' && detail.status === 'PEER_CONFIRMED') {
-    return save(record, { ...detail, status: 'NEGOTIATING', turnRole: 'BORROWER', myAction: nextNegotiationAction(detail.myRole) }, now);
+    return save(record, {
+      ...detail,
+      status: 'NEGOTIATING',
+      turnRole: 'BORROWER',
+      myAction: nextNegotiationAction(detail.myRole),
+      connectedAt: at,
+    }, now);
   }
   return invalidState(detail);
 }

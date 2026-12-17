@@ -1,4 +1,4 @@
-// PulseAvatar 모양, 피그마 F2a s3 B1(.rg 156 / .r2 124 / .r3 90 / .av 84), 주인 진성민
+// PulseAvatar 모양, 피그마 F2a s3 B1(.rg 156 / .r2 124 / .r3 90 / .av 84), F2d s3 도 같음, 주인 진성민
 
 import { StyleSheet } from 'react-native';
 

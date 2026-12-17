@@ -1,7 +1,8 @@
 // F2a s2~s5 QR 띄우기부터 연결됨까지, 피그마 1208 프론트 F2a 1258:23923 (12.10 틀), 빌려주는 사람 화면, 주인 진성민
 // 계약 상세(API-CTR-02)를 다시 읽어(연결 중 3초, 조건 기다림 5초) 서버 상태로 구역을 고른다(hooks/connectStage.ts).
 // 상대가 한 일로 다음 구역에 가면 하단 고정 영역에 도착 띠(「하린님이 QR을 찍었어요」 등)를 띄우고, 띠를 누르거나 3초 뒤 넘긴다.
-// 끝난 연결: 3분 지남 → a1, 상대가 끝냄 → a2, 내가 끝냄 → /connect/failed (F2e 자리), 연결 단계를 지났거나 다른 이유로 끝남 → /contract/[id].
+// 끝난 연결: QR 을 기다리던 중(s2) 3분 지남 → a1, 상대가 찍은 뒤(s3, s4) 3분 지남 → F2e s3, 보는 도중 상대가 끝냄 → a2, 내가 끝냄 또는 열었을 때 이미 끝나 있음 → /connect/failed (F2e, 끝난 이유와 끝낸 사람을 주소 값으로),
+// 연결 단계를 지났거나 다른 이유로 끝남 → /contract/[id].
 // 주소에는 계약 번호만 있다. 새로고침하면 상세로 구역을 되찾고 QR 은 refreshQr 로 새로 받는다(토큰은 주소에 넣지 않음).
 // 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기, 시계, 주소 옮기기, 실패 안내를 모두 멈춘다(숨은 화면이 사용자 화면을 바꾸지 않게).
 // 서버가 아직 QR 을 기다리는 동안(WAITING_PEER)만 「QR 이 열림」으로 보고, 그때 나가는 이동(앱 뒤로 버튼, 「비대면 계약으로 바꾸기」,
@@ -30,18 +31,21 @@ import { StepProgress } from '@/ui/StepProgress';
 import { colors, size } from '@/ui/theme';
 import { useNow } from '@/ui/useNow';
 
+import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { BellIcon } from '../../shared/parts/ConnectIcons';
 import { errorCode, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
+import { connectedTimeOf } from '../../shared/connectedTime';
 import { A1QrExpired, A2PeerRejected, A3NotPeer, A4Disconnect } from './F2aShowQr.dialogs';
 import { styles } from './F2aShowQr.styles';
+import { advanceSection, ARRIVAL_MS, arrivalDue } from '../../shared/arrival';
 import {
-  advanceSection,
-  ARRIVAL_MS,
   closeQrDecision,
   connectRefetchInterval,
   connectStage,
   EMPTY_VIEW,
+  expiredAfterScan,
+  expiredBeforeScan,
   followSection,
   type SectionView,
 } from './hooks/connectStage';
@@ -55,6 +59,8 @@ import { S5Connected } from './S5Connected';
 const CONNECT_TTL_MS = 3 * 60_000;
 
 const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
+/** 요청 사이에 서버 상태가 바뀜. 상세를 다시 읽고 구역을 다시 고른다 */
+const STATE_CHANGED = new Set(['INVALID_STATE', 'VERSION_CONFLICT']);
 
 /** 보이지 않는 동안 시계 간격(사실상 멈춤) */
 const HIDDEN_TICK_MS = 60_000;
@@ -91,7 +97,7 @@ export function F2aShowQr({ contractId }: Props) {
   const now = useNow(focused ? 250 : HIDDEN_TICK_MS);
   const [view, setView] = useState<SectionView>(EMPTY_VIEW);
   if (serverSection && serverSection !== view.seen) setView(followSection(view, serverSection, now));
-  else if (view.arrival && now - view.arrival.at >= ARRIVAL_MS) setView(advanceSection(view));
+  else if (arrivalDue(view, now)) setView(advanceSection(view));
   const { shown, arrival } = view;
   const advance = () => setView(advanceSection(view));
 
@@ -139,6 +145,8 @@ export function F2aShowQr({ contractId }: Props) {
   // 화면이 스스로 떠나는 중(leftRef: 효과, 가로채기에서 바로 읽음 / leaving: 다시 그려 가로채기 조건에 반영)
   const leftRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
+  // QR 닫기(closeQrThen)의 끊기가 실패해 leftRef 만 되돌렸을 때 다시 그려, 그사이 읽은 끝난 상세로 종료 이동 효과가 다시 돌게 한다
+  const [closeFailures, setCloseFailures] = useState(0);
   // QR 을 닫은 뒤 이어 할 이동. 가로채기를 끈 다음(다시 그린 뒤) 한다(usePreventRemove 규칙)
   const pendingNavRef = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -171,8 +179,9 @@ export function F2aShowQr({ contractId }: Props) {
         finish();
       };
       void refetchContract().then((result) => {
-        const decision = closeQrDecision(result.isError ? undefined : result.data);
-        if (decision !== 'cancel') {
+        const fresh = result.isError ? undefined : result.data;
+        const decision = closeQrDecision(fresh);
+        if (decision !== 'cancel' || !fresh) {
           done();
           if (decision === 'advance') jumpTo(result.data);
           else toastConnectError(result.error);
@@ -180,14 +189,16 @@ export function F2aShowQr({ contractId }: Props) {
         }
         // 훅이 끊은 뒤 상세를 먼저 다시 읽으므로(「내가 끝냄」→ F2e 로 보내는 효과) 미리 떠난다고 표시한다
         leftRef.current = true;
-        cancel.mutate(contractId, {
+        cancel.mutate({ contractId, version: fresh.version }, {
           onSuccess: () => {
             pendingNavRef.current = next;
             setLeaving(true);
           },
           onError: (error) => {
             leftRef.current = false;
-            if (errorCode(error) === 'INVALID_STATE') void refetchContract().then((again) => jumpTo(again.data));
+            setCloseFailures((count) => count + 1);
+            // 상태가 바뀜(INVALID_STATE), 그사이 상대가 찍음(VERSION_CONFLICT, API v0.6.30): 다시 읽고 서버 구역으로
+            if (STATE_CHANGED.has(errorCode(error) ?? '')) void refetchContract().then((again) => jumpTo(again.data));
             else toastConnectError(error);
           },
           onSettled: done,
@@ -224,25 +235,45 @@ export function F2aShowQr({ contractId }: Props) {
   const goChoose = () => leave(() => router.dismissTo('/connect'));
   const goInvite = () => leave(() => router.replace({ pathname: '/connect/invite', params: { role: 'LENDER' } }));
 
-  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만
+  // 끝난 연결: 내가 끝냄은 늘 F2e, 상대가 끝냄과 3분 지남은 화면을 열었을 때 이미 끝나 있었으면(구역을 하나도 안 그림) F2e,
+  // 보는 도중에 끝났으면 그 자리 알림창(a1, a2). 단 a1 「QR은 3분 안에 찍어야 해요」는 찍기 전(s2) 만료에만, 찍힌 뒤 만료는 F2e s3
+  const watching = shown !== null;
+  const expiredDialog = expiredBeforeScan(view.seen, detail?.joinedAt);
+  const ended =
+    stage?.kind === 'iEnded'
+      ? { reason: stage.reason, by: 'ME' as const }
+      : stage?.kind === 'peerEnded'
+        ? { reason: stage.reason, by: 'PEER' as const }
+        : stage?.kind === 'expired'
+          ? { reason: 'CONNECT_EXPIRED' as const, by: null }
+          : null;
+  // 찍기 전 3분 지남은 a1 이 받는다(expiredDialog)
+  const failedReason = ended && goesToNotConnected(ended.by, watching, expiredDialog) ? ended.reason : null;
+  const failedBy = ended?.by ?? null;
+  // 찍힌 뒤 3분 지남이면 F2e 라벨 줄이 「연결을 마치기 전에 3분이 지났어요」(주소 값 scanned=1)
+  const failedScanned = failedReason === 'CONNECT_EXPIRED' && expiredAfterScan(view.seen, detail?.joinedAt);
+
+  // 끝났거나 지나간 계약, 다른 흐름의 계약은 다른 주소로. 이 화면이 보일 때만.
+  // leaving, closeFailures 도 의존성: 끊기, 거절 요청 중(leftRef)에 끝난 상세를 읽은 뒤 요청이 실패해 되돌리면 다시 돌아 F2e 로 간다
   const stageKind = stage?.kind;
   const otherTo = stage?.kind === 'otherFlow' ? stage.to : null;
   useEffect(() => {
     if (!focused || leftRef.current || contractId === undefined) return;
     const go =
-      stageKind === 'iEnded'
-        ? () => router.replace('/connect/failed')
+      failedReason
+        ? () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, failedReason, failedBy, failedScanned) })
         : stageKind === 'elsewhere' || otherTo === 'contract'
           ? () => router.replace({ pathname: '/contract/[id]', params: { id: String(contractId) } })
           : otherTo === 'scan'
-            ? () => router.replace('/connect/scan')
+            ? // 찍는 쪽(빌리는 사람) 번호면 F2d 가 그 계약의 구역을 그리게 번호를 넘긴다(없으면 새 카메라 s1 이 열림)
+              () => router.replace({ pathname: '/connect/scan', params: { contractId: String(contractId) } })
             : null;
     if (!go) return;
     // 스스로 떠나는 이동이라 가로채기(띠 중)를 끄고 보낸다
     leftRef.current = true;
     disablePrevention();
     go();
-  }, [focused, stageKind, otherTo, contractId, router, disablePrevention]);
+  }, [focused, leaving, closeFailures, failedReason, failedBy, failedScanned, stageKind, otherTo, contractId, router, disablePrevention]);
 
   // 웹 브라우저 뒤로처럼 막을 수 없는 이동으로 QR 이 열린 채 화면이 사라지면, 사라질 때 그 계약을 닫아 둔다(결과는 기다리지 않음).
   // 띠 중(서버는 이미 상대가 찍음)이면 닫지 않는다(확인 없이 끊지 않음, 연결은 남고 홈에서 다시 들어온다).
@@ -256,7 +287,7 @@ export function F2aShowQr({ contractId }: Props) {
     () => () => {
       if (!qrOpenRef.current || leftRef.current || contractId === undefined) return;
       void getContract(contractId)
-        .then((fresh) => (closeQrDecision(fresh) === 'cancel' ? cancelConnect(contractId) : undefined))
+        .then((fresh) => (closeQrDecision(fresh) === 'cancel' ? cancelConnect({ contractId, version: fresh.version }) : undefined))
         .catch(() => undefined)
         .then(() => refreshAfterConnectChange(queryClient, [contractKeys.all]));
     },
@@ -300,13 +331,17 @@ export function F2aShowQr({ contractId }: Props) {
 
   /** 내가 끝내는 요청(a3 아니에요, a4 연결 끊기). 성공하면 F2e, 실패하면 알림창을 닫고 안내 */
   type EndOptions = { onSuccess: () => void; onError: (error: unknown) => void; onSettled: () => void };
-  const endByMe = (run: (id: number, options: EndOptions) => void, closeDialog: () => void) => {
+  const endByMe = (
+    reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED',
+    run: (id: number, options: EndOptions) => void,
+    closeDialog: () => void,
+  ) => {
     if (contractId === undefined) return;
     once((done) => {
       // 띠 중 가로채기에 막히지 않게 먼저 끈다
       startLeave();
       run(contractId, {
-        onSuccess: () => router.replace('/connect/failed'),
+        onSuccess: () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, reason, 'ME') }),
         onError: (error) => {
           undoLeave();
           closeDialog();
@@ -316,8 +351,10 @@ export function F2aShowQr({ contractId }: Props) {
       });
     });
   };
-  const onReject = () => endByMe((id, options) => reject.mutate(id, options), () => setA3Open(false));
-  const onDisconnect = () => endByMe((id, options) => cancel.mutate(id, options), () => setA4Open(false));
+  const onReject = () => endByMe('CONNECT_REJECTED', (id, options) => reject.mutate(id, options), () => setA3Open(false));
+  // 끊기는 지금 보고 있는 상세의 version 을 싣는다. 그사이 바뀌었으면 VERSION_CONFLICT → 훅이 다시 읽어 구역이 바뀐다
+  const onDisconnect = () =>
+    endByMe('CONNECT_CANCELLED', (id, options) => cancel.mutate({ contractId: id, version: detail?.version ?? 0 }, options), () => setA4Open(false));
 
   const progress = <StepProgress steps={CONNECT_STEPS} current={0} />;
 
@@ -353,7 +390,8 @@ export function F2aShowQr({ contractId }: Props) {
 
   const peerName = detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  const joinedClock = formatTimeOfDay(detail.joinedAt);
+  // 「연결 18:40」: connectedAt 만(shared/connectedTime.ts, 사용자 12.17 결정). 협상 전 s3 에서는 null 이라 줄을 숨기고 s5 에서 보인다
+  const clock = formatTimeOfDay(connectedTimeOf(detail));
   const account = me.data?.primaryAccount;
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
   const offerArrived = stage?.kind === 'section' && stage.offerArrived;
@@ -391,7 +429,7 @@ export function F2aShowQr({ contractId }: Props) {
 
   return (
     <Page title="약속 상대 연결" progress={progress} onBack={onBack} footer={footer}>
-      {/* 처음 읽은 상태가 끝난 연결(a1, a2)이면 구역(shown) 없이 알림창만 그린다 */}
+      {/* 처음 읽은 상태가 끝난 연결이면 구역(shown) 없이 F2e 로 보낸다 */}
       <View style={styles.body}>
         {shown === 's2' ? (
           <S2ShowQr
@@ -406,14 +444,14 @@ export function F2aShowQr({ contractId }: Props) {
           />
         ) : null}
         {shown === 's3' ? (
-          <S3WaitPeer peerName={peerName} peerCall={peerCall} joinedClock={joinedClock} onDisconnect={() => setA4Open(true)} />
+          <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={() => setA4Open(true)} />
         ) : null}
         {shown === 's4' ? <S4ConfirmPeer peerName={peerName} phoneMasked={detail.peer?.phoneMasked} myAccount={myAccount} /> : null}
-        {shown === 's5' ? <S5Connected peerName={peerName} peerCall={peerCall} joinedClock={joinedClock} onHome={goHome} /> : null}
+        {shown === 's5' ? <S5Connected peerName={peerName} peerCall={peerCall} clock={clock} onHome={goHome} /> : null}
       </View>
 
       <A1QrExpired
-        visible={stage?.kind === 'expired' && !a1Closed}
+        visible={stage?.kind === 'expired' && watching && expiredDialog && !a1Closed}
         busy={createJoin.isPending}
         onNewQr={newQr}
         onSwitch={() => {
@@ -426,7 +464,7 @@ export function F2aShowQr({ contractId }: Props) {
         }}
       />
       <A2PeerRejected
-        visible={stage?.kind === 'peerEnded'}
+        visible={stage?.kind === 'peerEnded' && watching}
         peerCall={peerCall}
         reason={stage?.kind === 'peerEnded' ? stage.reason : 'CONNECT_REJECTED'}
         onClose={goHome}
