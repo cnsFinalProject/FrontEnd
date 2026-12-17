@@ -107,14 +107,22 @@ export function F2dScanQr({ contractId }: Props) {
   const [leaving, setLeaving] = useState(false);
 
   // 상대가 붙은 뒤(s2, s3, 또는 찍은 직후 띠 중)에는 앱의 하드웨어 뒤로와 밀기를 가로챈다. 웹은 가로채지 않는다.
-  // a4 는 서버 구역(stage section)일 때만 열린다. 끝난 연결 등 a4 를 못 여는 상태에서는 가로채지 않는다(뒤로가 막혀 갇히지 않게)
+  // a4 는 서버 구역(stage section)일 때만 열린다. 끝난 연결 등 a4 를 못 여는 상태에서는 가로채지 않는다(뒤로가 막혀 갇히지 않게).
+  // 찍기(API-CTR-06)를 보내는 중에도 가로채고 무시한다(서버에는 붙었는데 화면이 떠나 계약 번호를 잃지 않게. 응답은 곧 옴)
   const confirming = shown === 's2' || shown === 's3';
   const canAskDisconnect = confirming && stage?.kind === 'section';
-  const disablePrevention = usePreventRemove(Platform.OS !== 'web' && !leaving && (canAskDisconnect || arrival !== null), () => {
-    if (leftRef.current) return;
-    if (arrival !== null) advance();
-    else setA4Open(true);
-  });
+  const disablePrevention = usePreventRemove(
+    Platform.OS !== 'web' && !leaving && (canAskDisconnect || arrival !== null || scan.isPending),
+    () => {
+      if (leftRef.current || scan.isPending) return;
+      if (arrival !== null) advance();
+      else askDisconnect();
+    },
+  );
+  /** a4 열기. 「맞아요」 요청이 도는 동안은 열지 않는다(요청은 한 번에 하나라 그사이 「끊기」가 조용히 무시되지 않게) */
+  function askDisconnect() {
+    if (!confirm.isPending) setA4Open(true);
+  }
 
   /** 화면이 스스로 떠나기 시작: 가로채기를 끄고 표시. 요청이 실패하면 undoLeave 로 되돌린다 */
   const startLeave = () => {
@@ -136,6 +144,8 @@ export function F2dScanQr({ contractId }: Props) {
   // 찍기: 쓸 수 없다고 답을 받은 값은 다시 보내지 않고, 방금 보낸 값은 2초 동안 무시(hooks/scanStage.ts)
   const lastScan = useRef<LastScan>(null);
   const deadValues = useRef(new Set<string>());
+  // 찍기가 성공해 주소에 계약 번호를 붙이는 중(요청이 끝난 뒤 주소가 바뀌기 전 한 번의 그리기에서 카메라가 다시 켜지지 않게)
+  const [scanJoined, setScanJoined] = useState(false);
   const onScanned = (raw: string) => {
     const decision = scanDecision(raw, lastScan.current, Date.now(), deadValues.current);
     if (!decision.send) return;
@@ -143,7 +153,10 @@ export function F2dScanQr({ contractId }: Props) {
       lastScan.current = { value: decision.value, at: Date.now() };
       scan.mutate(decision.value, {
         // 응답은 훅이 캐시에 넣었다. 주소에는 계약 번호만(같은 화면 안에서 s1 → 띠 → s2)
-        onSuccess: (result) => router.setParams({ contractId: String(result.contractId) }),
+        onSuccess: (result) => {
+          setScanJoined(true);
+          router.setParams({ contractId: String(result.contractId) });
+        },
         onError: (error) => {
           const code = errorCode(error);
           if (code && UNUSABLE_QR.has(code)) {
@@ -156,13 +169,17 @@ export function F2dScanQr({ contractId }: Props) {
             toastConnectError(error);
           }
         },
-        onSettled: done,
+        onSettled: () => {
+          // 2초 무시는 응답을 받은 때부터 센다(응답이 늦어도 카메라가 다시 켜지자마자 같은 값을 보내지 않게)
+          lastScan.current = { value: decision.value, at: Date.now() };
+          done();
+        },
       });
     });
   };
 
-  // 카메라는 s1 을 보는 중이고, 화면이 보이고, 앱이 앞에 있고, 찍기를 보내는 중이 아니고, a1 이 닫혀 있을 때만
-  const cameraActive = shown === 's1' && contractId === undefined && focused && appActive && !scan.isPending && !a1Open;
+  // 카메라는 s1 을 보는 중이고, 화면이 보이고, 앱이 앞에 있고, 찍기를 보내는 중이나 막 성공한 뒤가 아니고, a1 이 닫혀 있을 때만
+  const cameraActive = shown === 's1' && contractId === undefined && !scanJoined && focused && appActive && !scan.isPending && !a1Open;
 
   // 끝난 연결: 내가 끝냄은 늘 F2e, 상대가 끝냄은 화면을 열었을 때 이미 끝나 있었으면(구역을 하나도 안 그림) F2e, 보는 도중이면 a3.
   // 3분 지남(찍은 뒤 만료 포함, API v0.6.30 expiresAt)은 F2d 에 만료 알림창이 없어 보는 도중이어도 F2e s3
@@ -237,8 +254,10 @@ export function F2dScanQr({ contractId }: Props) {
   };
 
   const onBack = () => {
+    // 찍기를 보내는 중에는 떠나지 않는다(위 가로채기와 같은 이유)
+    if (scan.isPending) return;
     if (arrival !== null) advance();
-    else if (canAskDisconnect) setA4Open(true);
+    else if (canAskDisconnect) askDisconnect();
     else if (shown === 's4') goHome();
     else goChoose();
   };
@@ -258,8 +277,8 @@ export function F2dScanQr({ contractId }: Props) {
       </Page>
     );
   }
-  // 계약 번호가 있는데 아직 상세가 없음(찍은 직후에는 s1 을 둔 채 기다림)
-  if (contractId !== undefined && !detail && shown !== 's1') {
+  // 계약 번호가 있는데 아직 상세가 없음(찍은 직후에는 s1 을 둔 채 기다림. 첫 읽기가 실패하면 s1 이어도 안내)
+  if (contractId !== undefined && !detail && (shown !== 's1' || contract.isError)) {
     return (
       <Page title={title} progress={progress} onBack={goChoose}>
         <View style={styles.message}>
@@ -309,12 +328,12 @@ export function F2dScanQr({ contractId }: Props) {
             <S1ScanQr
               cameraActive={cameraActive}
               onScanned={onScanned}
-              devInput={__DEV__ ? <MockQrInput onScan={onScanned} disabled={scan.isPending || contractId !== undefined} /> : undefined}
+              devInput={__DEV__ ? <MockQrInput onScan={onScanned} disabled={scan.isPending || scanJoined || contractId !== undefined} /> : undefined}
             />
           </>
         ) : null}
         {shown === 's2' ? <S2ConfirmPeer peerName={peerName} phoneMasked={phoneMasked} myAccount={myAccount} /> : null}
-        {shown === 's3' ? <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={() => setA4Open(true)} /> : null}
+        {shown === 's3' ? <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={askDisconnect} /> : null}
         {shown === 's4' ? <S4Connected peerName={peerName} clock={clock} onWrite={onWrite} /> : null}
       </View>
 
