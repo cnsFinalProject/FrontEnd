@@ -43,7 +43,7 @@ app/                          expo-router 화면 (파일 = 화면)
 src/
   features/                   진짜 화면, 기능과 역할 폴더별 (structure.md). 지금은 auth/(F1g, F1h), connect/(F2a, F2d, F2e), home/(F1e, F1f), me/(F10a~F10c), negotiate/(F3a, F3b)가 있음
   ui/                         공통 부품
-  ui/sign/                    서명 원문, 회차 편집표, 남은 횟수 표시 (아직 없음)
+  ui/sign/                    서명 원문, 남은 횟수 표시 (아직 없음. 회차 편집표 InstallmentEditor 는 F3a 가 먼저 써서 ui/ 에 있음)
   types/                      도메인 타입
   api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
@@ -100,7 +100,7 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `Badge` | 아직 없음. 회차 배지는 `InstallmentList`, 테두리 태그는 `ContextBand` 안에 있다. 따로 쓸 곳이 생기면 그때 만든다 | |
 | `Note`, `Money`, `Empty` | 아직 없음. 4.1.2 범위 밖(#16)이라 쓰는 화면 작업 때 만들고 props를 이 표에 적는다 | 전부 |
 | `Toggle`(켜기 끄기) | `{value, onValueChange, accessibilityLabel, disabled?, size?:'md'\|'sm'}`. 바닥 50x30 알약 + 흰 손잡이 24(12.10 F10a 「상환 알림」). `size="sm"` = 34x20 + 손잡이 16, 꺼짐 `#CBCABC`(12.10 F1f 「완납 포함」), 누르는 범위는 md 와 같게 44 이상. 켜짐은 올리브 그라데, 꺼짐은 피그마에 없어 고르기 탭 바닥 색. 줄 글은 화면이 옆에 두고, 읽기 도구 이름은 꼭 받는다(switch + aria-checked). 서버에 저장하는 동안은 화면이 `disabled`(35% 흐림). 누르는 범위는 바닥을 감싼 44 이상의 누름 칸(hitSlop 은 웹에서 안 먹어서 쓰지 않음, 음수 바깥 여백이라 놓인 자리는 바닥 크기) | F10a 상환 알림, F1f 완납 포함 |
-| `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', tag?: string \| null, primary:{label,onPress,danger?,busy?}, secondary?:{label,onPress}, tertiary?:{label,onPress}, onClose}`. 머리 글은 `tone`이 정한다: `confirm` 「확인」(기본), `warn` 「예외」, `done`은 머리 글 없음. `tag`를 주면 그 글을 먼저 쓴다(F2 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」), `null`이면 머리 글 없음. 캐릭터 없음. 버튼 3개는 F1g a1(`tertiary`). 덮개를 누르거나 안드로이드 뒤로, 웹 Esc면 `onClose`. `primary.busy` 동안은 닫히지 않고 보조 버튼도 잠긴다. 열려 있는 동안 토스트는 알림창 위에 뜬다. 큰 글자나 작은 화면에서는 카드가 화면 안에 머물고 머리, 본문, 버튼이 함께 스크롤된다. 읽기 도구 범위는 덮개와 토스트까지(iOS accessibilityViewIsModal) | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
+| `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', tag?: string \| null, primary:{label,onPress,danger?,busy?}, secondary?:{label,onPress,busy?}, tertiary?:{label,onPress,busy?}, onClose}`. 머리 글은 `tone`이 정한다: `confirm` 「확인」(기본), `warn` 「예외」, `done`은 머리 글 없음. `tag`를 주면 그 글을 먼저 쓴다(F2 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」), `null`이면 머리 글 없음. 캐릭터 없음. 버튼 3개는 F1g a1(`tertiary`). 덮개를 누르거나 안드로이드 뒤로, 웹 Esc면 `onClose`. 버튼 하나라도 `busy` 면 닫히지 않고 모든 버튼이 잠기며, 도는 표시는 요청을 보낸 버튼에 붙는다(예: 거절 확인창 「거절하고 끝내기」는 `secondary.busy`). 열려 있는 동안 토스트는 알림창 위에 뜬다. 큰 글자나 작은 화면에서는 카드가 화면 안에 머물고 머리, 본문, 버튼이 함께 스크롤된다. 읽기 도구 범위는 덮개와 토스트까지(iOS accessibilityViewIsModal) | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
 | `toast(msg, {sub?, action?, undo?})` | 어두운 띠 두 줄(F7b a6). 2초, 누를 것(`action` 「PDF 보기」, `undo` 「되돌리기」)이 있으면 4초. 한 번에 하나. 그리는 곳은 `app/_layout.tsx`의 `ToastHost`. 알림창(RN Modal)이 열려 있으면 Modal 이 앱을 덮어서, `Sheet`가 Modal 안에 둔 `ToastHost`가 대신 그린다(알림창 위에 보임). iOS 는 읽기 도구에 읽어 준다 | 전부. 되돌리기는 F5c s4 「지우기」, F7b a6, F7d PDF 준비 |
 | `usePinInput` + `PinDots` + `PinPad`(PIN) | 12.10 피그마는 점이 화면 카드 안, 숫자판이 화면 맨 아래 하나라서 셋으로 나눴다(처음 표의 `PinPad` 하나 `{onComplete, tries, onForgot, summary}` 에서 바꿈). `const pin = usePinInput(onComplete, length = 6)` → `{filled, length, done, press, erase, clear}`. `onComplete` 는 `useCallback` 으로 감싸 넘긴다. 6자리가 차면 `onComplete(pin)` 을 한 번만 부르고(「입력」 버튼 없음) 들고 있던 숫자를 비운다. `done` 인 동안(clear 전까지) `PinPad` 는 키를 잠근다. 틀렸거나 「한 번 더」로 넘어갈 때, 화면을 떠날 때(스택은 뒤 화면을 살려 둔다) 화면이 `clear()`. 누른 숫자는 ref 에만 두고 화면 상태, 로그에 남기지 않는다(계산 `pinInput.ts`). `PinDots` `{filled, length?, tries?:{used, max}}` = 점 6개 + 틀린 횟수 막대와 「틀린 횟수 0/5, 5번 틀리면 잠겨요」(값은 서버 `pinFailedCount`), 담는 카드는 화면이 준다. `PinPad` `{input, disabled?, lockedText?, topHint?, bottomHint?}` = 화면 폭 전체 판 + 아래 안전 영역 여백. 숫자 10개는 열 때마다 섞고(crypto, 없으면 Math.random) 「재배열」로 다시 섞는다, 「지우기」. `lockedText`(F1i 「보내는 동안 숫자판은 잠겨요」)면 35% 흐림 + 어두운 알약. 「PIN을 잊었어요」 → F1j 버튼과 PIN 화면 배치(`Page` 아래 고정)는 PIN 화면 작업 때 | F1d, F1i, F1j, F10g, F4f, F6 |
 | `AccountChip`(계좌 칩) | `{owner:'me', account?} \| {owner:'peer', peerName}` + `destination?`. 「내 주계좌」, `account`(화면이 `useMe().primaryAccount` 를 넘김)를 주면 「내 주계좌 모의은행 110-***-482910」(서버가 가린 번호 그대로), 「하린님 주계좌」(상대는 번호를 받지 않음). 처음 표의 `showMasked` 는 부품이 API 를 부르지 않게 `account` 로 바꿈. 12.10 F1i 모양: 돈이 들어가는 쪽(`destination`)은 짙은 올리브 + 흰 글자, 나머지 연한 올리브. 12.08 F5a, F5c, F6a 의 회색 칩(테두리, 글자 12)과 다르다(진성민 확인). 사이 화살표는 화면이 그린다 | F1c, F1d s3, F1i, F5a, F5c, F8b, F10a. F10b는 계좌 카드(따로) |
@@ -427,7 +427,6 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 ## 팀 결정 대기라 자리만 둘 것
 
 - 회차 나누기 한도 숫자(F-CTR-27. 두 사람 공용, 다 쓰면 날짜 미루기만은 정해짐), 최소 회차 금액 · 원 단위 처리, 다시 나눈 회차 번호 규칙(지금은 `2-1` → `2-1-1`, `src/domain/schedule.ts`의 TODO)
-- 최대 회차(12 / 99). 피그마 F3a s1은 「처음엔 똑같이 나눠요, 최대 12회까지」, 기능명세 F-CTR-10은 「회차 수는 한 달에 1번까지, 갚을 기한까지 남은 달 수 이하」(정해짐). `MAX_INSTALLMENTS = 36`은 정책이 아니라 기술 상한(임시)이다
 - 거둔 요청 셈(충돌, 팀 확인 필요): 피그마 1208 ⟲ 결정 글자는 「거두어도 변경 요청 1번을 쓴 것으로 세요」(7a a5, 7f a3, 7p a3, F5d a2, 7k a1·a2), 「거절된 요청도 1번」(7c), 「두 분이 함께 써요」(7f)이고 「거두기 3번」은 없다. 기능명세 12-09는 「거두기 3번 별도」다. 화면 글자는 피그마대로 둔다
 - 나눈 회차 다시 나누기(2-2 → 2-2-1)는 기능명세 기준이고 피그마에는 화면이 없다
 - `InstallmentBar` 강조 방향(다 받은 칸 진하게 / 흐리게)

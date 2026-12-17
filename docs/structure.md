@@ -228,10 +228,10 @@ export default function ContractDetailRoute() {
 - 12.07 결정: 빌리는 사람이 먼저 제안, 빌려주는 사람이 역제안(5번까지). 피그마 F3a(하린님이 도윤님에게 먼저 제안)와 같다.
 - F3c와 F3d는 역할이 아니라 **누가 끝냈는지**로 고른다. 빌린 사람(F3a a5)도 빌려준 사람(F3b a3)도 거절할 수 있다.
 - F3c와 F3d의 r2, r3 상태 화면(12.10)은 같은 파일 안 상태로 처리한다.
-- 조건 카드(금액, 회차, 날짜)는 F3a, F3b, F3e가 같이 쓴다 → `negotiate/shared/parts/TermsCard.tsx`.
+- 조건 카드(금액, 회차, 날짜)는 F3a, F3b, F3e가 같이 쓴다 → `negotiate/shared/parts/OfferTiles.tsx`(처음 이름 `TermsCard`, 4.3.5에서 타일 여러 개로 나눠 이 이름으로 만듦).
 - F3a, F3b 본화면은 디자인이 끝났고 알림창은 아직 손보는 중이다. 알림창 번호는 피그마가 바뀌면 따라간다.
 - F3a, F3b(4.3.5, 4.3.6)로 만든 것: 주소 파일은 `shared/NegotiateRoute.tsx`(상세로 F3a, F3b, 끝남, 다른 주소를 고름) 하나를 부른다. `borrower/F3aPropose/`(`F3aPropose.tsx` 구역 고르기와 띠, `S1Write`(s1, 거둔 뒤 다시 쓰기), `S2Sent`(s2, s5 글만 다름), `S3Received`, `S4Counter`, `.dialogs.tsx` a1~a9 + 역제안 다 씀, 5번 넘김), `lender/F3bRespond/`(`S1Received`(s1, s4), `S2Counter`(s2, 거둔 뒤 다시 쓰기), `S3CounterSent`, `.dialogs.tsx` a1~a10 + 5번 넘김). 구역 파일의 모양은 화면 `.styles.ts` 하나를 같이 쓴다.
-- 같이 쓰는 것 `shared/`: `hooks/useNegotiateFlow.ts`(띠, 서명으로, 끝남, 요청과 실패 알림창), `hooks/negotiateStage.ts`(상세 → write, sent, received, waiting 구역, 다시 읽기 간격, 띠 규칙. 연결 공통 `connect/shared/arrival.ts` 를 씀), `hooks/offerForm.ts`(조건 쓰기 칸 상태), `hooks/termsDiff.ts`(직전 제안과 바뀐 칸), `hooks/negotiateText.ts`(알림창 글), `hooks/negotiateErrors.ts`(실패 나누기). 순수 함수는 모두 node 테스트가 있다. `parts/OfferTiles.tsx`(남은 시간, 협상 횟수, 보낸 말, 값 줄, 바뀐 칸, 회차 목록, 보낸 제안 요약. 4-4 표의 `TermsCard` 자리), `parts/NegotiatePlates.tsx`(받은 제안, 보낸 제안, 기다림 판), `parts/OfferForm.tsx`(빌릴 돈, 기한 달력, 회차 수, 회차 고치기), `parts/WriteOffer.tsx`(쓰기 구역 전체), `parts/MessageField.tsx`(보낼 말).
+- 같이 쓰는 것 `shared/`: `hooks/useNegotiateFlow.ts`(띠, 서명으로, 끝남, 요청과 실패 알림창. 그리는 중 판정은 `hooks/negotiateFlowRules.ts`: 보낸 제안 붙잡기, 끝났을 때 알림창 하나만), `hooks/negotiateStage.ts`(상세 → write, sent, received, waiting 구역, 다시 읽기 간격, 띠 규칙. 연결 공통 `connect/shared/arrival.ts` 를 씀), `hooks/offerForm.ts`(조건 쓰기 칸 상태), `hooks/termsDiff.ts`(직전 제안과 바뀐 칸), `hooks/negotiateText.ts`(알림창 글), `hooks/negotiateErrors.ts`(실패 나누기). 순수 함수는 모두 node 테스트가 있다. `parts/OfferTiles.tsx`(남은 시간, 협상 횟수, 보낸 말, 값 줄, 바뀐 칸, 회차 목록, 보낸 제안 요약. 4-4 표의 `TermsCard` 자리), `parts/NegotiatePlates.tsx`(받은 제안, 보낸 제안, 기다림 판), `parts/OfferForm.tsx`(빌릴 돈, 기한 달력, 회차 수, 회차 고치기), `parts/WriteOffer.tsx`(쓰기 구역 전체), `parts/MessageField.tsx`(보낼 말).
 - 역제안 쓰는 중(F3a s4, F3b s2)은 주소가 아니라 화면 안 상태다. 협상 횟수는 서버 `counterRemaining` 을 그대로 「N번 남음」으로 보인다(피그마 「1 / 5」, 「역제안 보내기 3/5」 대신, 사용자 12.17 결정 1).
 
 ### 4-5. 서명 `sign/` (주인 진성민)
@@ -501,8 +501,11 @@ export const roleText = {
 | `Segmented` | 고르기 탭 「나는 빌려줘요 / 나는 빌려요」 | F2a, 7a |
 | `CountdownRow` | 남은 시간 행 「23시간 55분 남았어요」 | F4f, F4i, 7번, F2a QR |
 | `Highlight` | 형광 밑줄 | F4a, F4f, F4h |
-| `InstallmentList` | 회차마다 칸, 노랑 줄기, 「둘로 나눠요」, 회색 글자 「냈어요」, 거절된 안 회색 줄기와 줄 그은 금액 | F3a, F4c, F4j, 7번 |
-| `SumRow` | 합계 줄 「남은 돈 / ✓ 그대로예요 / 20만 원」 | 7번, F3a |
+| `InstallmentList` | 회차마다 칸, 노랑 줄기, 「둘로 나눠요」, 회색 글자 「냈어요」, 거절된 안 회색 줄기와 줄 그은 금액. F3a, F3b 는 받은 제안 회차 목록만 협상 안 `OfferTiles` 로 그리고 이 부품은 쓰지 않음 | F4c, F4j, 7번 |
+| `SumRow` | 합계 줄 「남은 돈 / ✓ 그대로예요 / 20만 원」. F3a 합계는 `InstallmentEditor` 안 한 줄로 그림 | 7번 |
+| `InstallmentEditor` | 회차 고치기 타일: 회차별 금액(눌러서 고침) + 합계 한 줄 + 「초기화」, 잠근 회차(7o). `src/ui/InstallmentEditor.tsx`(12.17 4.3.5) | F3a s1, s4, F3b s2, 7o |
+| `CountStepper` | 수 고르기 줄 「몇 번에 나눠 갚을까요 / − 3회 +」. `src/ui/CountStepper.tsx`(12.17 4.3.5) | F3a s1, s4, F3b s2 |
+| `DateSheet` | 날짜 고르기 알림창(앱 안 달력, 달 계산 `calendarMonth.ts`). `src/ui/DateSheet.tsx`(12.17 4.3.5, 결정 2) | F3a, F3b 갚을 기한, 7o |
 | `StatusPill` | 「연체 \| 12일」「상환 중 \| D-17」「서명 대기」 두 칸 또는 한 칸 알약(12.10 F1f, 12.16) | 홈 카드, 상세 |
 | `MoneyTile` | 받을 돈(파랑) / 갚을 돈(살구) 타일(12.10 F1f, 12.16) | 홈, 캘린더, 상세 |
 | `Money` | 「30만원」 표기, 영수증은 아래 작게 「100,000원」 | 전부 |
@@ -518,7 +521,7 @@ export const roleText = {
 | `useStepScroll` | 다음 구역으로 자동 스크롤 | 흐름 화면 전부 |
 
 - 이름과 props는 [frontend.md](frontend.md) 「공통 부품」 표가 기준이다. 표에 없는 부품을 만들면 그 표와 이 목록에 같이 더한다.
-- 서명 부품 `ui/sign/SignDocument`, `InstallmentEditor`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다(4.1.2 범위 밖). `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다.
+- 서명 부품 `ui/sign/SignDocument`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다(4.1.2 범위 밖). `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다. `InstallmentEditor` 는 F3a(4.3.5)가 먼저 써서 `ui/sign/` 이 아니라 `src/ui/InstallmentEditor.tsx` 로 만들었다(7o 도 같이 씀).
 - 4.1.2에서 빼고 화면 작업 때 만드는 것: `PinSheet`, `AccountRegisterCard`, `InstallmentBar`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Note`, `RoleRoute`, `useStepScroll`. (`PinPad`, `AccountChip`, `Toggle` 은 12.16 0번 묶음, `MoneyTile`, `TabBar`, `StatusPill` 은 1번 묶음으로 만듦. 금액 글은 부품 `Money` 대신 `src/domain/money.ts` 계산으로 둠)
 
 ### 8-2. 역할 색 = `src/ui/roleColors.ts`
@@ -625,7 +628,7 @@ src/features/
   negotiate/
     lender/         F3bRespond/
     borrower/       F3aPropose/
-    shared/         F3cIEnded  F3dPeerEnded  F3eHistory  F3fEndedReason  parts/TermsCard
+    shared/         F3cIEnded  F3dPeerEnded  F3eHistory  F3fEndedReason  parts/OfferTiles
   sign/
     lender/         F4aSafetyCheck/  F4bSafetyStop  F4cReadAndSign/  F4eSignProgress
     borrower/       F4hSafetyToSign/  F4mSafetyStop
@@ -663,14 +666,16 @@ src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  
           Button  Card  Row(+RowPill)  Badge  Note  Field  Choice  Toggle  Money  Empty  RoundBackButton
           Sheet  toast(+ToastHost)  PinSheet  PinPad  Otter  Avatar  ProfilePill  StatusPill  MoneyTile
           Segmented  ContextBand  InfoPill  CountdownRow  Highlight  InstallmentList  SumRow
+          InstallmentEditor  CountStepper  DateSheet
           InstallmentBar  AccountChip  AccountRegisterCard  StepProgress  TabBar  LoadingScreen  ErrorScreen
-          sign/ (SignDocument  InstallmentEditor  ChangeQuota)
+          sign/ (SignDocument  ChangeQuota)
           (지금 있는 것: theme.ts, Page, RoundBackButton, BubbleHeader, StepProgress(+stepStates.ts), StepCard, Button,
            Card, Row(+RowPill), Sheet, toast(+ToastHost, toastTiming.ts), NoticeBar, Field(+fieldCount.ts),
            Avatar, ProfilePill, Segmented, Otter, ContextBand, InfoPill, CountdownRow(+useNow.ts), Highlight,
            Choice(+choiceState.ts), InstallmentList, SumRow, Marks.tsx, textWrap.ts,
            PinDots, PinPad(+usePinInput.ts, pinInput.ts), Toggle, AccountChip(+accountChipLabel.ts),
-           StatusPill, MoneyTile, TabBar(+TabIcons.tsx), roleColors.ts, 테스트. 나머지는 만들 것.
+           StatusPill, MoneyTile, TabBar(+TabIcons.tsx), roleColors.ts, InstallmentEditor, CountStepper,
+           DateSheet(+calendarMonth.ts), 테스트. 나머지는 만들 것.
            BottomBar 는 만들지 않음, 8-1절)
 
 화면 하나 = 화면.tsx + 화면.styles.ts (+ 화면.dialogs.tsx)
