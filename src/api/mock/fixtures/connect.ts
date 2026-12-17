@@ -481,9 +481,9 @@ export function rejectConnect(contractId: number, flags: DevFlags, now = Date.no
 /**
  * API-CTR-10 POST /contracts/{contractId}/cancel. 확인을 기다리는 동안 연결 끊기(F-CTR-06), 또는 열기 전 보낸 초대 거두기.
  * QR 연결은 연결 단계 내내 받는다: 띄운 사람이 기다리는 동안(WAITING_PEER), 상대가 찍은 뒤(PEER_JOINED), 찍은 사람이 맞아요를 누른 뒤(PEER_CONFIRMED).
- * 명세 「확인을 기다리는 동안 연결 끊기」를 실서버가 두 사람의 확인 단계 모두에서 받는다고 보고 목업도 넓게 받는다(내 차례 CONFIRM_PEER 여도).
+ * 실서버도 이 세 단계에서 두 사람 모두 받고(내 차례 CONFIRM_PEER 여도) 끝난 이유는 CONNECT_CANCELLED(이우진 12.17 답, 명세 API-CTR-10 에 적힐 예정).
  * 그래서 화면이 확인 없이 끊기를 보내지 않게 막아야 하는 경우(F2a 도착 띠 중 뒤로 등)가 목업에서도 드러난다.
- * 다만 띄우기 전(WAITING_PEER)은 띄운 사람만. 초대는 보낸 사람이 기다리는 동안(WAITING_PEER)만 거둔다.
+ * 다만 찍히기 전(WAITING_PEER)은 찍는 사람에게 아직 계약이 없어 띄운 사람만. 초대는 보낸 사람이 기다리는 동안(WAITING_PEER)만 거둔다.
  * version(API v0.6.30 필수)이 지금 값과 다르면 VERSION_CONFLICT(409, 그사이 상대가 QR 을 찍음 등).
  * 목업 테스트가 상태 규칙만 볼 때는 version 을 빼고 부른다(대조하지 않음). 앱(src/api/connect.ts)은 늘 싣는다
  */
