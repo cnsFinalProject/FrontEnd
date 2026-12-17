@@ -14,6 +14,7 @@ import {
   WAIT_OFFER_REFETCH_MS,
 } from './negotiateStage.ts';
 import { previousOffer, termsChanges } from './termsDiff.ts';
+import { negotiateFailure } from './negotiateErrors.ts';
 
 const offer = (round: number, proposerRole: Offer['proposerRole'], status: Offer['status'] = 'PROPOSED', dueDate = '2027-04-30'): Offer => ({
   offerId: round,
@@ -116,4 +117,17 @@ test('직전 제안: 거둔 제안을 건너뛰고, 바뀐 칸만 담는다', ()
   assert.deepEqual(termsChanges(null, items[2].terms), {});
   const fewer = { ...items[2].terms, installments: scheduleFromDue(300_000, '2027-03-31', 2) };
   assert.deepEqual(termsChanges(items[2].terms, fewer).count, { before: 3, after: 2 });
+});
+
+
+test('요청 실패 나누기: 409 네 가지는 내용 바뀜, 503 은 합의 못 마침, 5번 넘김, 조건 틀림, 그 밖', () => {
+  for (const code of ['VERSION_CONFLICT', 'NOT_YOUR_TURN', 'OFFER_NOT_WITHDRAWABLE', 'INVALID_STATE']) {
+    assert.equal(negotiateFailure({ code, status: 409 }), 'conflict');
+  }
+  assert.equal(negotiateFailure({ code: 'UPSTREAM_UNAVAILABLE', status: 503 }), 'unavailable');
+  assert.equal(negotiateFailure({ code: 'SOMETHING', status: 503 }), 'unavailable');
+  assert.equal(negotiateFailure({ code: 'COUNTER_LIMIT_EXCEEDED', status: 409 }), 'counterLimit');
+  assert.equal(negotiateFailure({ code: 'TERMS_INVALID', status: 422 }), 'terms');
+  assert.equal(negotiateFailure({ code: 'NETWORK_ERROR', status: 0 }), 'other');
+  assert.equal(negotiateFailure(null), 'other');
 });

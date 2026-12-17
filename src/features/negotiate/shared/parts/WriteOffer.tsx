@@ -1,0 +1,132 @@
+// 조건 쓰기 구역(머리 말풍선 + 판(OfferForm, 협상 횟수) + 보낼 말 + 보내기 버튼 + 합계, 확인 알림창), 주인 진성민
+// F3a s1(첫 제안), F3a s4(고쳐서 다시 보내기), F3b s2(역제안 쓰기), 거둔 뒤 다시 쓰기가 같이 쓴다. 알림창 글은 화면마다 달라 dialogs 로 받는다
+// (F3a a1, a2, a2b / F3b a7, a4). 보내기를 누르면: 빈 칸 → 토스트, 합계 안 맞음 → 합계 알림창, 역제안인데 남은 수 0 → onUsedUp, 아니면 확인 알림창 → 보내기.
+
+import { useState, type ComponentType } from 'react';
+import { Text, View } from 'react-native';
+
+import { kstDateOf } from '@/domain/dates';
+import type { OfferTerms, PartyRole } from '@/types';
+import { BubbleHeader } from '@/ui/BubbleHeader';
+import { Button } from '@/ui/Button';
+import type { OtterPose } from '@/ui/Otter';
+import { StepCard } from '@/ui/StepCard';
+import { toast } from '@/ui/toast';
+
+import { counterUsedUp } from '../hooks/negotiateStage';
+import { formFromTerms, formProblem, formTerms, resetAmounts, type OfferFormState } from '../hooks/offerForm';
+import type { NegotiateFlow } from '../hooks/useNegotiateFlow';
+import { MessageField } from './MessageField';
+import { FORM_WORDS, OfferForm } from './OfferForm';
+import { CounterTile } from './OfferTiles';
+import { styles } from './WriteOffer.styles';
+
+export type SumDialogProps = { visible: boolean; onClose: () => void; onReset: () => void; sum: number; amount: number };
+export type ConfirmDialogProps = {
+  visible: boolean;
+  onClose: () => void;
+  onSend: () => void;
+  terms: OfferTerms | null;
+  counterRemaining: number | null | undefined;
+  busy: boolean;
+};
+
+type Props = {
+  role: PartyRole;
+  peerName: string;
+  peerCall: string;
+  flow: NegotiateFlow;
+  /** 처음 채울 조건(상대 제안이나 내가 거둔 제안). 없으면 빈 칸 */
+  initial: OfferTerms | null;
+  /** 바뀐 칸을 표시할 기준(역제안이면 상대 제안) */
+  compareTo: OfferTerms | null;
+  /** 이번에 보내는 것이 역제안인지(남은 수를 쓰고, 확인 알림창이 달라짐) */
+  counter: boolean;
+  counterRemaining: number | null | undefined;
+  /** 머리 사람 줄 뒤 글(「님에게 먼저 제안해요」) */
+  lead: string;
+  /** 머리 큰 문장. 쓰는 중 빌릴 돈을 넣는다(「30만 원을\n어떻게 갚을까요?」) */
+  title: (form: OfferFormState) => string;
+  otter: OtterPose;
+  /** 보내기 버튼 글(「제안 보내기」, 「역제안 보내기」) */
+  sendLabel: string;
+  /** 판 아래 작은 글(F3a s1 「빌린 돈은 내 주계좌로 받아요」) */
+  note?: string;
+  messagePlaceholder: string;
+  /** 「고치지 않고 돌아가기」(역제안 쓰는 중만) */
+  onBack?: () => void;
+  /** 역제안인데 남은 수가 0 일 때(F3b a1) */
+  onUsedUp: () => void;
+  SumDialog: ComponentType<SumDialogProps>;
+  ConfirmDialog: ComponentType<ConfirmDialogProps>;
+};
+
+export function WriteOffer(props: Props) {
+  const { role, peerName, peerCall, flow, initial, compareTo, counter, counterRemaining, lead, title, otter, sendLabel, note, messagePlaceholder, onBack, onUsedUp, SumDialog, ConfirmDialog } = props;
+  const words = FORM_WORDS[role];
+  const today = kstDateOf(flow.now);
+  const [form, setForm] = useState<OfferFormState>(() => formFromTerms(initial));
+  const [message, setMessage] = useState('');
+  const [messageOpen, setMessageOpen] = useState(false);
+  const [sumOpen, setSumOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const terms = formTerms(form);
+  const locked = flow.busy;
+
+  const onSend = () => {
+    const problem = formProblem(form, today);
+    if (problem === 'MISSING_AMOUNT') return toast(`${words.amount}을 적어 주세요`);
+    if (problem === 'MISSING_DUE') return toast(`${words.due}을 골라 주세요`);
+    if (problem === 'SUM') return setSumOpen(true);
+    if (problem === 'AMOUNT' || problem === 'INSTALLMENT_AMOUNT') return toast('1,000만 원까지 보낼 수 있어요');
+    if (problem) return toast('조건을 다시 확인해 주세요', { sub: '기한은 내일부터, 회차는 한 달에 한 번까지예요' });
+    if (counter && counterUsedUp(counterRemaining)) return onUsedUp();
+    setConfirmOpen(true);
+  };
+
+  return (
+    <View style={styles.root}>
+      <BubbleHeader otter={otter} lead={{ kind: 'person', name: peerName, text: lead }} title={title(form)} />
+      <StepCard>
+        <OfferForm role={role} form={form} onChange={setForm} today={today} base={compareTo} disabled={locked} />
+        {counter ? <CounterTile remaining={counterRemaining} /> : null}
+      </StepCard>
+      <View style={styles.actions}>
+        {note ? <Text style={styles.note}>{note}</Text> : null}
+        <MessageField
+          peerCall={peerCall}
+          value={message}
+          onChange={setMessage}
+          open={messageOpen}
+          onOpen={() => setMessageOpen(true)}
+          placeholder={messagePlaceholder}
+          disabled={locked}
+        />
+        {flow.termsError ? <Text style={styles.error}>{flow.termsError}</Text> : null}
+        <Button label={sendLabel} onPress={onSend} busy={flow.sending} disabled={locked && !flow.sending} />
+        {onBack ? <Button kind="text" label="고치지 않고 돌아가기" onPress={onBack} disabled={locked} /> : null}
+      </View>
+
+      <SumDialog
+        visible={sumOpen}
+        sum={form.installments.reduce((total, item) => total + item.amount, 0)}
+        amount={form.amount ?? 0}
+        onClose={() => setSumOpen(false)}
+        onReset={() => {
+          setForm(resetAmounts(form));
+          setSumOpen(false);
+        }}
+      />
+      <ConfirmDialog
+        visible={confirmOpen}
+        terms={terms}
+        counterRemaining={counterRemaining}
+        busy={flow.sending}
+        onClose={() => setConfirmOpen(false)}
+        onSend={() => {
+          if (terms) flow.sendOffer(terms, message, () => setConfirmOpen(false));
+        }}
+      />
+    </View>
+  );
+}

@@ -1,0 +1,102 @@
+// 협상 주소 /contract/[id]/negotiate 의 화면 고르기, 주인 진성민
+// 계약 상세(API-CTR-02)를 읽어: 협상 중이면 내 역할로 F3a(빌리는 사람) 또는 F3b(빌려주는 사람), 끝났으면 끝남 틀,
+// 합의됨(SIGNING)이면 서명(F3a, F3b 가 띠 뒤에 보냄), 아직 연결 단계면 연결 화면, 그 뒤 단계면 약속 상세로 보낸다(docs/structure.md 10절).
+// 내 차례가 아닌 동안(WAIT_OFFER)만 5초마다 다시 읽는다(실시간 RT-06, 07 전, src/api/MISSING.md). 화면이 보이지 않거나 없는 약속(404, 403)이면 멈춘다.
+// 처음 읽은 상태가 끝남이면 바로 끝남 틀, 보는 도중 끝나면 F3a, F3b 가 a8 을 띄우고 「끝난 이유 보기」로 끝남 틀로 바꾼다(mode).
+
+import { useIsFocused, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+
+import { useContract } from '@/api/contract';
+import { Button } from '@/ui/Button';
+import { Page } from '@/ui/Page';
+import { StepProgress } from '@/ui/StepProgress';
+
+import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
+import { errorCode } from '../../connect/shared/connectErrors';
+import { F3aPropose } from '../borrower/F3aPropose/F3aPropose';
+import { negotiateRefetchInterval, negotiateStage } from './hooks/negotiateStage';
+import { NegotiateEnded } from './NegotiateEnded';
+import { styles } from './NegotiateRoute.styles';
+
+const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
+
+type Mode = 'live' | 'ended';
+
+export function NegotiateRoute({ contractId }: { contractId: number | undefined }) {
+  const router = useRouter();
+  const focused = useIsFocused();
+  const contract = useContract(contractId, {
+    refetchInterval: (query) => {
+      if (!focused) return false;
+      const code = errorCode(query.state.error);
+      if (code && NOT_FOUND.has(code)) return false;
+      return negotiateRefetchInterval(query.state.data);
+    },
+  });
+  const detail = contract.data;
+  const stage = detail ? negotiateStage(detail) : null;
+
+  // 처음 읽은 상태로 틀을 정한다(그리는 중에 한 번, React 「이전 값으로 상태 고치기」)
+  const [mode, setMode] = useState<Mode | null>(null);
+  if (mode === null && stage) setMode(stage.kind === 'ended' ? 'ended' : 'live');
+  const showEnded = useCallback(() => setMode('ended'), []);
+
+  // 협상 화면이 아닌 단계면 맞는 주소로(보일 때만, 한 번)
+  const redirect =
+    stage?.kind === 'connecting'
+      ? stage.to
+      : stage?.kind === 'elsewhere'
+        ? 'contract'
+        : stage?.kind === 'ended' && stage.mySafetyStop
+          ? 'sign'
+          : null;
+  useEffect(() => {
+    if (!focused || !redirect || contractId === undefined) return;
+    const id = String(contractId);
+    if (redirect === 'qr') router.replace({ pathname: '/connect/qr', params: { contractId: id } });
+    else if (redirect === 'scan') router.replace({ pathname: '/connect/scan', params: { contractId: id } });
+    else if (redirect === 'home') router.replace('/(tabs)/home');
+    else if (redirect === 'sign') router.replace({ pathname: '/contract/[id]/sign', params: { id } });
+    else router.replace({ pathname: '/contract/[id]', params: { id } });
+  }, [focused, redirect, contractId, router]);
+
+  const goHome = () => router.dismissTo('/(tabs)/home');
+  const progress = <StepProgress steps={CONNECT_STEPS} current={1} />;
+  const loadCode = errorCode(contract.error);
+  if (contractId === undefined || (loadCode && NOT_FOUND.has(loadCode))) {
+    return (
+      <Page title="조건 협상" progress={progress} onBack={goHome}>
+        <View style={styles.message}>
+          <Text style={styles.messageTitle}>약속을 찾을 수 없어요</Text>
+          <Button label="홈으로" onPress={goHome} />
+        </View>
+      </Page>
+    );
+  }
+  if (!detail || !stage || mode === null || redirect) {
+    return (
+      <Page title="조건 협상" progress={progress}>
+        <View style={styles.message}>
+          {contract.isError && !detail ? (
+            <>
+              <Text style={styles.messageTitle}>불러오지 못했어요</Text>
+              <Button label="다시 불러오기" onPress={() => void contract.refetch()} busy={contract.isFetching} />
+            </>
+          ) : (
+            <Text style={styles.messageText}>불러오는 중이에요</Text>
+          )}
+        </View>
+      </Page>
+    );
+  }
+  if (mode === 'ended' && stage.kind === 'ended') {
+    return <NegotiateEnded contractId={contractId} detail={detail} />;
+  }
+  if (detail.myRole !== 'BORROWER') {
+    // F3b(빌려주는 사람)는 4.3.6 커밋에서
+    return <NegotiateEnded contractId={contractId} detail={detail} />;
+  }
+  return <F3aPropose contractId={contractId} detail={detail} refetch={contract.refetch} onEnded={showEnded} />;
+}
