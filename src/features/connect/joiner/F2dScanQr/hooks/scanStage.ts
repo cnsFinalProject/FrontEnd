@@ -112,19 +112,19 @@ export const CONNECT_TTL_MS = 3 * 60_000;
 /**
  * 찍기가 성공한 뒤 첫 상세(API-CTR-02)를 아직 못 읽은 동안(읽는 중, 첫 읽기 실패) 화면을 붙잡을지.
  * 이때 떠나면 서버에는 내가 붙은 연결(PEER_JOINED)이 남는데 앱은 계약 번호를 잃는다. 그래서 앱 뒤로는 떠나지 않는다(화면이 다시 불러오기).
- * 연결은 QR 을 처음 연 때부터 3분 뒤 끝나고 연 때는 찍은 때(joinedAt)보다 앞이므로, 찍은 때부터 3분이 지나면 연결은 이미 끝났다(서버 시계 기준, 폰 시계 차이는 무시).
- * 그 뒤에는 잃을 연결이 없어 붙잡지 않는다(갇히지 않게). 이 기기에서 찍지 않았으면(joinedAt 없음, 주소로 연 경우) 같은 주소로 다시 올 수 있어 붙잡지 않는다.
+ * 연결은 QR 을 처음 연 때부터 3분 뒤 끝나고 연 때는 찍은 때보다 앞이므로, 찍기 응답을 받은 때부터 3분이 지나면 연결은 이미 끝났다.
+ * 경과는 응답을 받은 폰 시각(scannedAt)과 지금 폰 시각으로 잰다(서버 시각 joinedAt 과 폰 시각을 바로 비교하면 폰 시계가 빠를 때 바로 풀림).
+ * 그 뒤에는 잃을 연결이 없어 붙잡지 않는다(갇히지 않게). 이 기기에서 찍지 않았으면(scannedAt 없음, 주소로 연 경우) 같은 주소로 다시 올 수 있어 붙잡지 않는다.
  * 없는 약속, 당사자 아님(404, 403)도 붙잡지 않는다
  */
 export function holdsBeforeFirstRead(input: {
   contractId: number | undefined;
   hasDetail: boolean;
   notFound: boolean;
-  joinedAt: string | null | undefined;
+  /** 이 기기가 찍기 응답을 받은 폰 시각(ms). 찍지 않았으면 없음 */
+  scannedAt: number | null | undefined;
   now: number;
 }): boolean {
-  if (input.contractId === undefined || input.hasDetail || input.notFound || !input.joinedAt) return false;
-  const joined = Date.parse(input.joinedAt);
-  if (Number.isNaN(joined)) return false;
-  return input.now < joined + CONNECT_TTL_MS;
+  if (input.contractId === undefined || input.hasDetail || input.notFound || input.scannedAt == null) return false;
+  return input.now < input.scannedAt + CONNECT_TTL_MS;
 }

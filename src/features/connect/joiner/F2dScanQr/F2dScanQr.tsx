@@ -107,7 +107,7 @@ export function F2dScanQr({ contractId }: Props) {
     contractId,
     hasDetail: detail !== undefined,
     notFound,
-    joinedAt: scanned.data?.joinedAt,
+    scannedAt: scanned.data?.receivedAt,
     now,
   });
   /** 붙잡는 동안의 뒤로: 떠나지 않고, 첫 읽기가 실패해 있으면 다시 불러온다 */

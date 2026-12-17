@@ -228,15 +228,18 @@ export function useCreateJoin() {
     return join;
   });
 }
+/** 이 기기에서 찍은 응답 + 응답을 받은 폰 시각(receivedAt, 찍은 뒤 붙잡기를 서버 시계 joinedAt 대신 폰 시계로 재려고) */
+export type ScanView = ScanResult & { receivedAt: number };
+
 /**
- * F2d s1 찍기. 응답(상대 이름, 휴대폰 일부, 내 주계좌, 찍은 시각)을 받은 순간 connectKeys.scan 에 넣는다.
+ * F2d s1 찍기. 응답(상대 이름, 휴대폰 일부, 내 주계좌, 찍은 시각)을 받은 순간 그 폰 시각과 함께 connectKeys.scan 에 넣는다.
  * 상세(API-CTR-02)에는 내 주계좌가 없어서, s2 「내 주계좌」는 이 값으로 그린다(없으면 useMe). 토큰은 넣지 않는다
  */
 export function useScanQr() {
   const queryClient = useQueryClient();
   return useConnectMutation(async (token: string) => {
     const result = await scanQr(token);
-    queryClient.setQueryData<ScanResult>(connectKeys.scan(result.contractId), result);
+    queryClient.setQueryData<ScanView>(connectKeys.scan(result.contractId), { ...result, receivedAt: Date.now() });
     return result;
   });
 }
@@ -250,7 +253,7 @@ export function useScanResult(contractId: number | undefined) {
   const key = connectKeys.scan(contractId ?? 0);
   return useQuery({
     queryKey: key,
-    queryFn: () => queryClient.getQueryData<ScanResult>(key) ?? null,
+    queryFn: () => queryClient.getQueryData<ScanView>(key) ?? null,
     enabled: false,
     staleTime: Infinity,
   });

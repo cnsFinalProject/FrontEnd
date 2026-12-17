@@ -123,10 +123,9 @@ test('찍기 잠금: 빈 값과 쓸 수 없는 값은 버리고, 방금 보낸 �
   assert.deepEqual(scanDecision('xyz', last, 99_000, new Set(['abc'])), { send: true, value: 'xyz' });
 });
 
-test('찍은 뒤 첫 상세를 못 읽은 동안 붙잡기: 찍은 때부터 3분 안, 이 기기에서 찍었을 때만', () => {
-  const joinedAt = '2027-02-19T09:40:00Z';
-  const at = Date.parse(joinedAt);
-  const base = { contractId: 5001, hasDetail: false, notFound: false, joinedAt, now: at + 1_000 };
+test('찍은 뒤 첫 상세를 못 읽은 동안 붙잡기: 찍기 응답을 받은 때(폰 시각)부터 3분 안, 이 기기에서 찍었을 때만', () => {
+  const at = Date.parse('2027-02-19T09:40:00Z');
+  const base = { contractId: 5001, hasDetail: false, notFound: false, scannedAt: at, now: at + 1_000 };
   // 읽는 중이거나 첫 읽기 실패: 붙잡음(떠나면 계약 번호를 잃음)
   assert.equal(holdsBeforeFirstRead(base), true);
   assert.equal(holdsBeforeFirstRead({ ...base, now: at + CONNECT_TTL_MS - 1 }), true);
@@ -136,6 +135,17 @@ test('찍은 뒤 첫 상세를 못 읽은 동안 붙잡기: 찍은 때부터 3�
   assert.equal(holdsBeforeFirstRead({ ...base, hasDetail: true }), false);
   assert.equal(holdsBeforeFirstRead({ ...base, notFound: true }), false);
   // 이 기기에서 찍지 않음(주소로 연 경우), 계약 번호 없음(s1)
-  assert.equal(holdsBeforeFirstRead({ ...base, joinedAt: null }), false);
+  assert.equal(holdsBeforeFirstRead({ ...base, scannedAt: null }), false);
+  assert.equal(holdsBeforeFirstRead({ ...base, scannedAt: undefined }), false);
   assert.equal(holdsBeforeFirstRead({ ...base, contractId: undefined }), false);
+});
+
+test('붙잡기는 폰 시각끼리 잰다: 서버 joinedAt 이 폰보다 몇 분 늦어도(폰 시계가 빠름) 받은 직후에는 붙잡음', () => {
+  // 폰 시계가 서버보다 5분 빠름: 서버 joinedAt 09:40 에 응답을 받은 폰 시각은 09:45. 받은 직후(1초 뒤)는 붙잡아야 한다
+  const serverJoined = Date.parse('2027-02-19T09:40:00Z');
+  const phoneReceived = serverJoined + 5 * 60_000;
+  const input = { contractId: 5001, hasDetail: false, notFound: false, scannedAt: phoneReceived, now: phoneReceived + 1_000 };
+  assert.equal(holdsBeforeFirstRead(input), true);
+  // 받은 때부터 3분이 지나면 놓아 줌
+  assert.equal(holdsBeforeFirstRead({ ...input, now: phoneReceived + CONNECT_TTL_MS }), false);
 });
