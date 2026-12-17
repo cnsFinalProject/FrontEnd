@@ -22,7 +22,9 @@ export async function mockCall<T>(resolve: (flags: DevFlags) => T): Promise<T> {
     throw apiError('NETWORK_ERROR', '인터넷 연결을 확인해 주세요.', 0);
   }
   // Hermes 에 structuredClone 이 없을 수 있어 JSON 으로 복사한다(목업 데이터는 JSON 값만 쓴다)
-  return JSON.parse(JSON.stringify(resolve(flags))) as T;
+  // 돌려줄 값이 없는 요청(로그아웃, 비밀번호 재설정)은 undefined 를 그대로 준다(JSON.parse(undefined) 는 던진다)
+  const value = resolve(flags);
+  return (value === undefined ? value : JSON.parse(JSON.stringify(value))) as T;
 }
 
 /** resolve 안에서 실패 응답을 흉내 낼 때 */

@@ -78,6 +78,20 @@ export type DevFlags = {
   inviteDeclined: boolean;
   /** 내 초대 아님: 받은 초대 열기가 NOT_INVITEE → F2c a2 */
   notInvitee: boolean;
+
+  // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
+  /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
+  noAccountCandidates: boolean;
+  /** 이미 다른 아이디의 카카오: 카카오 연동(API-USR-15)이 KAKAO_ALREADY_LINKED(409) → F10c 알림창 a2 */
+  kakaoAlreadyLinked: boolean;
+
+  // ─── 계정 찾기 F1h (src/lib/identity.ts, src/api/mock/fixtures/auth.ts, 탁유진) ───
+  /** 인증번호 틀림: 목업 문자 인증이 6자리를 받지 않음 → F1h 알림창 a1 */
+  identityCodeWrong: boolean;
+  /** 인증 시간 지남: 목업 문자 인증이 3분 지난 번호로 봄 → F1h 알림창 a2 (실제로 3분을 기다리지 않고 보기) */
+  identityCodeExpired: boolean;
+  /** 가입한 아이디 없음: 아이디 찾기(API-USR-17)가 ACCOUNT_NOT_FOUND(404) → F1h 알림창 a3 */
+  accountNotFound: boolean;
 };
 
 export type DevFlag = keyof DevFlags;
@@ -109,6 +123,11 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   inviteWithdrawn: '초대 거둬짐(F2c 미정)',
   inviteDeclined: '초대 거절당함(F2b a5)',
   notInvitee: '내 초대 아님(F2c a2)',
+  noAccountCandidates: '바꿀 계좌 없음(F10b)',
+  kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
+  identityCodeWrong: '인증번호 틀림(F1h a1)',
+  identityCodeExpired: '인증 시간 지남(F1h a2)',
+  accountNotFound: '가입한 아이디 없음(F1h a3)',
 };
 
 const initialFlags: DevFlags = {
@@ -134,6 +153,11 @@ const initialFlags: DevFlags = {
   inviteWithdrawn: false,
   inviteDeclined: false,
   notInvitee: false,
+  noAccountCandidates: false,
+  kakaoAlreadyLinked: false,
+  identityCodeWrong: false,
+  identityCodeExpired: false,
+  accountNotFound: false,
 };
 
 type DevState = DevFlags & {

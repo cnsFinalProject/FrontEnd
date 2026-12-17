@@ -12,7 +12,8 @@ import { colors, size } from './theme';
 export type StepCardHeader = {
   /** 1부터 */
   index: number;
-  total: number;
+  /** 「n / N」의 N. 없으면 「n / N」을 그리지 않는다(12.10 F1h s3 처럼 막대 밖 구역) */
+  total?: number;
   title: string;
   done?: boolean;
 };
@@ -46,7 +47,7 @@ export function StepCard({ children, label, title, checked, header }: Props) {
             )}
           </View>
           <Text style={styles.headerTitle}>{header.title}</Text>
-          <Text style={styles.headerMeta}>{`${header.index} / ${header.total}`}</Text>
+          {header.total ? <Text style={styles.headerMeta}>{`${header.index} / ${header.total}`}</Text> : null}
         </View>
       ) : null}
       {label ? <Text style={styles.label}>{label}</Text> : null}

@@ -49,6 +49,11 @@ const off: DevFlags = {
   inviteWithdrawn: false,
   inviteDeclined: false,
   notInvitee: false,
+  noAccountCandidates: false,
+  kakaoAlreadyLinked: false,
+  identityCodeWrong: false,
+  identityCodeExpired: false,
+  accountNotFound: false,
 };
 const on = (patch: Partial<DevFlags>): DevFlags => ({ ...off, ...patch });
 const T0 = Date.parse('2027-02-19T09:40:00Z');

@@ -405,6 +405,29 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 - `fadeToWhite`, `statusPill` 은 rgba 3단 그라데와 표라서 `colors`, `gradients` 밖에 따로 내보낸다(`highlightMark` 와 같은 방식).
 - 아이폰 실기기에서 하단 탭과 홈 표시줄 사이를 아직 못 봤다(웹 미리 보기와 목업으로만 확인).
 
+### 7-5. 2번 묶음(내 정보)에서 더한 토큰 (12.10 판, 12.17 탁유진)
+
+근거는 피그마 「1208 프론트」 12.10 판 F10a(1649:29), F10b(1649:140), F10c(1649:408)를 플러그인으로 잰 값이다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 프로필 카드 | `shadow.profileCard`, `size.avatarXl`, `typography.avatarXl` | 두께 5 #D9BE62 + 퍼짐, 원 62, Jua 30 | 366x150 r24, 면 `gradients.face`, 테두리 1.5 #E8C65A |
+| 머리 수달 | `size.otterProfile` | 168 (키 154) | F10a 수달 `profile` |
+| 메뉴 줄 | `size.menuRow`, `size.menuIcon`, `typography.menuCount` | 60, 원 38, Do Hyeon 26 / 33 | 342 폭. 제목 Bold 16, 값 Medium 14 |
+| 고른 계좌 | `shadow.pickedAccount` | 두께 6 #D9BE62 | F10b s2 카드, 테두리 2 #E8B21C |
+| 카카오 버튼 | `shadow.kakaoButton` | 두께 4 #D8C200 | 342 폭 r16, 면 #FEE500, 글 Do Hyeon 20 #191600 |
+
+### 7-6. 3번 묶음(계정 찾기)에서 더한 토큰 (12.10 판, 12.17 탁유진)
+
+근거는 피그마 「1208 프론트」 12.10 판 F1h(1649:543), F1h 이어서(1649:819)를 플러그인으로 잰 값이다. 나머지는 있는 토큰을 다시 썼다(규칙 알약 = `okBg`/`okLine`/`ok`, `dangerTileBg`/`danger`, 노랑 안내 = `dueBadgeBg`/`dueBadgeLine`/`dueDot`/`dueBadgeText`, 인증번호 카드 = `gradients.face` + `shadow.pickedAccount`, 시간 막대 = QR 과 같은 `size.timeBar`, `gradients.goldChip`, `typography.qrClock`).
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 인증번호 칸 | `size.codeCell` | 60 (폭 46은 6칸 나눔) | r14, 지금 칸 테두리 2 #E8B21C + 고리, 숫자 Do Hyeon 30(`typography.pinKey`) |
+| 찾은 아이디 | `typography.loginIdLg`, `size.avatarFound` | Do Hyeon 46 / 54, 원 48 | F1h s2 결과 카드 342x196 |
+
+`StepCard` 머리의 `total` 은 이제 없어도 된다. 없으면 「n / N」을 그리지 않는다(F1h s3 「비밀번호」 판).
+
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
 ### 옛 theme.ts (프로토타입 colors.js 값)

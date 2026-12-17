@@ -1,7 +1,7 @@
-// 내 정보 · 주인: 탁유진 · F10a
+// 내 정보, 주인 탁유진, F10a
 
-import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
+import { F10aMe } from '@/features/me/F10aMe';
 
 export default function MeScreen() {
-  return <ScreenPlaceholder title="F10a 내 정보" owner="탁유진" />;
+  return <F10aMe />;
 }
