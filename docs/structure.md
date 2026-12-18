@@ -181,7 +181,7 @@ export default function ContractDetailRoute() {
 - F1h 부분: `parts/IdentityPlate`(s1 본인인증 판), `CarrierSelect`, `CodeCells`(6칸), `FoundPlates`(s2, s3), `PassChip`, `PasswordRules`(규칙 알약 4개).
 - F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
 - F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)이다.
-- **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」(1845:1042)이 생겼다. 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(시스템 브라우저 `openAuthSessionAsync`, 앱 안 웹뷰 아님, 12.18 백엔드 답) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 없이 답함). 카드는 `ui/AccountRegisterCard`(8절). F10b 도 「주계좌 바꾸기」가 계좌 등록(API-TR-11 `CHANGE`)부터 부른다(명세 v0.6.35, 12.18).
+- **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」이 생겼다(처음 프레임 1845:1042 는 피그마에서 지워짐. F1c 를 만들 때는 F1c 화면의 「계좌 등록」 댓글을 기준으로 본다, PR #39 리뷰). 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(시스템 브라우저 `openAuthSessionAsync`, 앱 안 웹뷰 아님, 12.18 백엔드 답) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 을 null 로 답함). 카드는 `ui/AccountRegisterCard`(8절). F10b 도 「주계좌 바꾸기」가 계좌 등록(API-TR-11 `CHANGE`)부터 부른다(명세 v0.6.35, 12.18).
   - 실제 연동 때는 `expo-web-browser`와 돌아올 딥링크 `barobaro://openbanking/result`, 빈 경로 `app/openbanking/result.tsx` 가 필요하다(테스트베드 P7). 지금 `package.json`에 없다.
   - 피그마 이름 「s0」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
 

@@ -7,6 +7,7 @@
 //   - SUCCESS → 다음 단계(F10b s2, F1c s1), FAILED → a2, 사용자가 그냥 닫음(cancel, dismiss) → 알림창 없이 그 자리
 //   - 이 주소로 앱이 새로 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 원래 화면으로 돌려보내는 빈 경로 app/openbanking/result.tsx 가 필요하다
 // TODO(P7 테스트베드): expo-web-browser 를 더하고 아래처럼 채운다. 빈 경로 파일도 같이 만든다.
+//   if (!result.authorizeUrl) return 'FAILED'; // 응답 칸은 null 일 수 있다(부르는 쪽이 registerBroken 으로 먼저 거름)
 //   const session = await WebBrowser.openAuthSessionAsync(result.authorizeUrl, REGISTRATION_RETURN_URL);
 //   if (session.type !== 'success') return 'CANCEL';
 //   return new URL(session.url).searchParams.get('result') === 'SUCCESS' ? 'SUCCESS' : 'FAILED';

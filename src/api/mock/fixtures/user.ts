@@ -81,7 +81,7 @@ export function resetUserMock(): void {
 export function mockRegisterAccount(flags: DevFlags, body: AccountRegistrationRequest): AccountRegistrationResponse {
   if (flags.accountRegisterFail) throw apiError('UPSTREAM_UNAVAILABLE', '계좌를 등록하지 못했어요.', 503);
   if (body.purpose === 'CHANGE') userMock.changeRegistered = true;
-  return { mode: 'MOCK', registered: true };
+  return { mode: 'MOCK', registered: true, authorizeUrl: null, state: null, expiresAt: null };
 }
 
 function currentPrimary(): AccountView {

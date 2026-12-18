@@ -4,7 +4,7 @@
 // → s2 「2 새 계좌」(본인 명의 후보, 「주계좌로 쓰기」) → a1 「주계좌를 바꿀까요?」 → 「바꾸기」 → F10a + 토스트 「주계좌를 바꿨어요」.
 // 데이터: 내 정보(API-USR-19), 계좌 등록(API-TR-11 CHANGE), 후보(API-USR-06 purpose=CHANGE), 바꾸기(API-USR-07, PIN 없음), 약속 건수(API-CTR-01 ACTIVE totalCount).
 // 명세 v0.6.35(12-18, 백엔드 요청): 순서는 TR-11(CHANGE) → USR-06(CHANGE) → USR-07. 새 계좌는 등록이 끝나야 후보에 생긴다(12-16 「등록 없음」 결정을 바꿈).
-// TR-11 응답에 authorizeUrl 이 없으면(MOCK) 바로 s2, 있으면(TESTBED) 금융결제원 화면을 열고 API-TR-12 결과를 받는 자리(hooks/testbedRegistration, P7 에서 채움).
+// TR-11 응답의 authorizeUrl 이 null 이면(MOCK) 바로 s2, 있으면(TESTBED) 금융결제원 화면을 열고 API-TR-12 결과를 받는 자리(hooks/testbedRegistration, P7 에서 채움).
 // 실패 나누기(백엔드 답 12-18): 503, 500, 네트워크, 시간 초과, 결과 FAILED, TESTBED 인데 authorizeUrl 없음 → a2. 401 → 로그인. 금융결제원 화면을 그냥 닫으면 알림창 없이 그 자리.
 // 12.17 사용자 결정: 바꿀 수 있는 다른 계좌가 없으면 s2 에 안내 한 줄만(버튼 없음).
 // 확인 창(a1)은 누를 때 고른 계좌를 그대로 잡는다. 그 계좌가 다시 읽은 후보에서 빠지면 창을 닫고 다시 고르게 한다.
@@ -132,8 +132,14 @@ export function F10bAccount() {
   const onRegisterError = (error: unknown) => {
     const code = isApiError(error) ? error.code : undefined;
     const kind = registerFailure(code, isApiError(error) ? error.status : undefined);
-    if (kind === 'login') return router.replace('/(auth)/login');
-    if (kind === 'replaced') return void clearTokens().then(() => router.replace({ pathname: '/(auth)/login', params: { reason: 'replaced' } }));
+    // 토큰을 먼저 지우고 로그인으로 간다(지우다 실패해도 이동은 한다, PR #39 리뷰). 공통 처리로 모으는 일은 이슈로 따로
+    if (kind === 'login' || kind === 'replaced') {
+      const to = kind === 'replaced' ? ({ pathname: '/(auth)/login', params: { reason: 'replaced' } } as const) : '/(auth)/login';
+      void clearTokens()
+        .catch(() => undefined)
+        .then(() => router.replace(to));
+      return;
+    }
     // 400 은 앱이 잘못 보낸 것이라 코드만 남긴다(오류 전문과 개인정보는 남기지 않음, AGENTS.md)
     if (kind === 'a2Bug') console.warn('[F10b] 계좌 등록 요청이 잘못됨', code);
     // SIGNUP_EXPIRED 는 가입 중(PENDING)에만 와서 F10b(ACTIVE)에는 오지 않는다. 오면 a2 로 둔다

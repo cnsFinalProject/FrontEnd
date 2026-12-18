@@ -20,8 +20,8 @@ test('내 정보 목업: 「주계좌 없음」이면 가입 대기(PENDING, nex
 test('계좌 등록(API-TR-11 CHANGE) 전에는 CHANGE 후보가 없고, 등록하면 B 가 생긴다. 몇 번 불러도 같고 reset 이면 처음으로', () => {
   resetUserMock();
   assert.deepEqual(mockAccountCandidates(off, 'CHANGE').items, []);
-  assert.deepEqual(mockRegisterAccount(off, { purpose: 'CHANGE' }), { mode: 'MOCK', registered: true });
-  assert.deepEqual(mockRegisterAccount(off, { purpose: 'CHANGE' }), { mode: 'MOCK', registered: true });
+  assert.deepEqual(mockRegisterAccount(off, { purpose: 'CHANGE' }), { mode: 'MOCK', registered: true, authorizeUrl: null, state: null, expiresAt: null });
+  assert.deepEqual(mockRegisterAccount(off, { purpose: 'CHANGE' }), { mode: 'MOCK', registered: true, authorizeUrl: null, state: null, expiresAt: null });
   assert.deepEqual(
     mockAccountCandidates(off, 'CHANGE').items.map((account) => account.accountRef),
     ['acc-doyun-02'],

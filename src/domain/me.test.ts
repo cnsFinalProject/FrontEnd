@@ -36,7 +36,8 @@ test('계좌 등록 실패 나누기: 503, 500, 네트워크, 시간 초과는 a
 });
 
 test('TESTBED 인데 authorizeUrl 이 비면 서버 문제(a2), MOCK 은 괜찮다', () => {
-  assert.equal(registerBroken({ mode: 'TESTBED' }), true);
+  assert.equal(registerBroken({ mode: 'TESTBED', authorizeUrl: null }), true);
+  assert.equal(registerBroken({ mode: 'TESTBED', authorizeUrl: '' }), true);
   assert.equal(registerBroken({ mode: 'TESTBED', authorizeUrl: 'https://testbed.example/authorize' }), false);
-  assert.equal(registerBroken({ mode: 'MOCK' }), false);
+  assert.equal(registerBroken({ mode: 'MOCK', authorizeUrl: null }), false);
 });
