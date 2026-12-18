@@ -61,6 +61,8 @@ const authMock = {
   current: null as string | null,
   /** 「주계좌 없음」 스위치로 가입 대기가 된 박도윤이 가입 완료(API-USR-08)를 마쳤는지. 마치면 스위치가 켜져 있어도 ACTIVE(PR #37 코드레빗) */
   doyunSignedUp: false,
+  /** 목업 카카오 계정이 연결된 아이디. null 이면 처음 값 박도윤. 카카오 연동(API-USR-15)에 성공한 아이디로 바뀐다(PR #37 코드레빗) */
+  kakaoOwner: null as string | null,
 };
 
 /** 박도윤이 가입 대기인지: 「주계좌 없음」 스위치가 켜져 있고 아직 가입 완료를 하지 않았을 때 */
@@ -84,9 +86,19 @@ export function addMockPendingAccount(loginId: string, password: string): void {
   authMock.current = loginId;
 }
 
-/** 카카오 로그인(API-USR-14) 목업이 부른다. 카카오는 박도윤에게만 연결돼 있다 */
+/** 카카오 로그인(API-USR-14) 목업이 부른다. 카카오가 연결된 아이디(mockKakaoOwner)로 로그인한다 */
 export function setMockCurrentLoginId(loginId: string): void {
   authMock.current = loginId;
+}
+
+/** 목업 카카오 계정이 연결된 아이디. 아무도 연동하지 않았으면 박도윤 */
+export function mockKakaoOwner(): string {
+  return authMock.kakaoOwner ?? MOCK_LOGIN.loginId;
+}
+
+/** 카카오 연동(API-USR-15) 목업이 부른다. 그 뒤 카카오 로그인은 이 아이디로 들어간다(연동과 로그인이 같은 기록을 봄) */
+export function setMockKakaoOwner(loginId: string): void {
+  authMock.kakaoOwner = loginId;
 }
 
 /** 지금 로그인한 가입 계정(박도윤이거나 아무도 없으면 undefined) */
@@ -114,6 +126,7 @@ export function resetAuthMock(): void {
   authMock.pending.clear();
   authMock.current = null;
   authMock.doyunSignedUp = false;
+  authMock.kakaoOwner = null;
 }
 
 /** 확인 토큰 유효 시간 5분(API-USR-16) */

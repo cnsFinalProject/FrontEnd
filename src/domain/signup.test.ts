@@ -83,4 +83,9 @@ test('F1d 가입 완료 실패: PIN 은 a1 a2, 계좌와 동의는 F1c, 그 밖�
   assert.equal(finishFailure('UPSTREAM_UNAVAILABLE', 504), 'unknown');
   assert.equal(finishFailure('UPSTREAM_UNAVAILABLE', 503), 'a4');
   assert.equal(finishFailure('HTTP_502', 502), 'unknown');
+  // 401 은 본문 코드가 없어도(공용 요청 헬퍼의 HTTP_401) 로그인으로 잇는다. 끝난 토큰으로 다시 보내는 a4 가 뜨지 않게(PR #37 코드레빗)
+  assert.equal(finishFailure('HTTP_401', 401), 'lost');
+  assert.equal(finishFailure(undefined, 401), 'lost');
+  // PIN 을 보낼 주소가 https 가 아니면 보내기 전에 막혀서 a4(다시 시도해도 안전)
+  assert.equal(finishFailure('INSECURE_API_BASE'), 'a4');
 });

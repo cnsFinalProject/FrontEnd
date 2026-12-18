@@ -154,6 +154,8 @@ export function finishFailure(
   // Gateway 가 502, 504 본문에 코드(UPSTREAM_UNAVAILABLE 등)를 실어 보내도 결과를 모르는 것은 같다. 코드보다 HTTP 상태로 먼저 가른다.
   // 서버가 못 마쳤다고 분명히 답한 503 은 그대로 a4(「다시 시도」)다(PR #37 코드레빗)
   if (status === 502 || status === 504) return 'unknown';
+  // 401 은 본문 코드가 없어도(HTTP_401) 가입 전용 토큰이 끝난 것: 같은 요청을 다시 보내지 않고 로그인으로 잇는다(PR #37 코드레빗)
+  if (status === 401) return 'lost';
   switch (code) {
     case 'SIGNUP_SUPERSEDED':
       return 'superseded';
@@ -172,6 +174,9 @@ export function finishFailure(
     case 'SESSION_SAVE_FAILED':
     case 'ONBOARDING_INCOMPLETE':
       return 'lost';
+    // PIN 을 보낼 주소가 https 가 아님(앱 설정 잘못, src/lib/secureTransport.ts). 보내기 전에 막아서 다시 시도해도 안전한 a4 다
+    case 'INSECURE_API_BASE':
+      return 'a4';
     default:
       return 'a4';
   }

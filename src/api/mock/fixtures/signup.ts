@@ -30,6 +30,7 @@ import {
   maskLoginId,
   mockAccountIds,
   mockCurrentLoginId,
+  mockKakaoOwner,
   setMockCurrentLoginId,
 } from './auth.ts';
 
@@ -219,18 +220,21 @@ export function mockSubmitIdentity(flags: DevFlags, token: string, body: SignupI
 }
 
 /**
- * API-USR-14 카카오 로그인. 연동된 목업 계정이면 ACTIVE 토큰.
+ * API-USR-14 카카오 로그인. 목업 카카오가 연결된 계정(처음은 박도윤, 카카오 연동에 성공한 아이디로 바뀜)으로 로그인한다.
+ * 그 계정이 이 목업에서 가입 중이면 PENDING(F1c 부터), 아니면 ACTIVE.
  * 「카카오 미연동 로그인」 스위치: KAKAO_NOT_LINKED(404) → F1a a1. 인가 값이 비면 KAKAO_AUTH_FAILED(422)
  */
 export function mockKakaoLogin(flags: DevFlags, body: KakaoLoginRequest): LoginResponse {
   if (!body.authorizationCode) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 하지 못했어요.', 422);
   if (flags.kakaoNotLinked) throw apiError('KAKAO_NOT_LINKED', '연결된 계정이 없어요.', 404);
-  // 카카오는 박도윤에게 연결돼 있다. 내 정보 목업이 박도윤으로 주게 로그인한 아이디를 적는다(PR #37 코드레빗)
-  setMockCurrentLoginId(MOCK_LOGIN.loginId);
+  // 연동과 로그인이 같은 기록(mockKakaoOwner)을 본다. 내 정보 목업이 그 사람으로 주게 로그인한 아이디를 적는다(PR #37 코드레빗)
+  const owner = mockKakaoOwner();
+  const pending = mockSignupPerson(owner)?.active === false;
+  setMockCurrentLoginId(owner);
   return {
     tokens: { accessToken: 'mock-access-token', refreshToken: 'mock-refresh-token', ...TOKEN_TIME },
-    status: 'ACTIVE',
-    nextStep: 'NONE',
+    status: pending ? 'PENDING' : 'ACTIVE',
+    nextStep: pending ? 'ACCOUNT' : 'NONE',
     replacedOtherDevice: flags.loginReplacedDevice,
   };
 }

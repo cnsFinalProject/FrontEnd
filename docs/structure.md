@@ -174,7 +174,7 @@ export default function ContractDetailRoute() {
 - F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
 - F1b 폴더: `F1bSignup.tsx`(구역 고르기와 API), `F1bSignup.dialogs.tsx`(a1~a8), `parts/AccountStep`(s1), `TermsStep`(s2), `GuideStep`(s3), `DoneStep`(s5). s4 는 F1h 의 `IdentityPlate` 를 머리줄만 바꿔 쓰고, 번호 틀림과 3분 지남은 F1h a1, a2 를 같이 쓴다(12.18 결정). `signupMemory.ts` 는 가입 요청 토큰을 앱 메모리에 30분까지 두어, 화면을 나갔다 와서 같은 아이디로 가입하면 s2 부터 잇는다(기기에 저장하지 않음).
 - 「카카오톡 연동하시겠어요?」는 피그마 F1d 알림창 a3이다 → `F1dSetPin.dialogs.tsx`의 `A3KakaoLink`(12.09 결정, 문구는 시안 v2).
-- F1c, F1d 조각: `auth/parts/SignupAccountTile`(계좌 타일), `BankConsentTile`(은행 연결 동의), `PinStepPlates`(PIN 판 둘), `SignupDoneTile`(가입 완료 타일), 모양 `SignupFinishParts.styles`. F1c 에서 고른 계좌와 동의는 `auth/hooks/signupDraft`(메모리 표)로 F1d 에 넘긴다. 가입 기한 지남 뒤 갈 곳은 `auth/hooks/expiredSignup`(F1c, F1d 같이 씀).
+- F1c, F1d 조각: `auth/parts/SignupAccountTile`(계좌 타일), `BankConsentTile`(은행 연결 동의), `PinStepPlates`(PIN 판 둘), `SignupDoneTile`(가입 완료 타일), 모양 `SignupFinishParts.styles`. F1c 에서 고른 계좌와 동의는 `auth/hooks/signupDraft`(메모리 표)로 F1d 에 넘긴다. 가입을 멈춘 뒤(기한 지남, 세션 바뀜) 갈 곳 고르기는 `auth/hooks/expiredSignup`(테스트 있음), 토스트와 이동은 `auth/hooks/leaveSignup`(F1c, F1d 같이 씀). PIN 을 보낼 주소 확인은 `lib/secureTransport`.
 - F1h는 피그마 섹션이 둘(아이디 확인, 새 비밀번호)이라 알림창 번호가 겹친다. 그래서 폴더 하나에 화면 파일 둘, 알림창 파일 둘로 나눈다.
 - F1k(12.04판 비밀번호 재설정)는 12.10 새 판 「F1h 이어서」와 같은 일이다(본인인증 → 아이디 확인 → 새 비밀번호, 같은 알림창 문구). **F1h 새 판 하나로 만든다.** 로그인 화면(F1g)의 「아이디 찾기」, 「비밀번호 재설정」도 F1h로 간다.
 - F1k가 없어져 피그마에서 F1k로 그은 화살표(F10d 「지금 비밀번호가 기억 안 나요」, a1 「비밀번호 다시 설정」, F1b a4)는 모두 F1h s1(계정 찾기 처음)으로 간다. F1h 이어서 a2 의 「아이디 입력하기」(옛 F1k s1)는 빼고 「아이디가 기억 안 나요」 하나만 둔다(12.17 탁유진 결정).

@@ -37,6 +37,7 @@ import {
 import { A1CodeWrong, A2CodeExpired } from '@/features/auth/F1hFindAccount/F1hFindAccount.dialogs';
 import { IdentityPlate } from '@/features/auth/F1hFindAccount/parts/IdentityPlate';
 import { confirmIdentityCode, sendIdentityCode } from '@/lib/identity';
+import { sessionGeneration } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { SignupIdentityResponse, Terms } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -221,8 +222,14 @@ export function F1bSignup() {
   const startRequest = () =>
     once((done) => {
       setStarting(true);
+      // 보낸 뒤 로그인이나 로그아웃으로 세션이 바뀌면 가입 기억(signupMemory)은 지워진다. 늦게 온 응답으로 토큰과 비밀번호를 다시 적지 않는다(PR #37 코드레빗)
+      const sentIn = sessionGeneration();
       startSignup({ loginId: id, password, passwordConfirm: confirm })
         .then((response) => {
+          if (sessionGeneration() !== sentIn) {
+            setDialog(null);
+            return;
+          }
           setTicket({ token: response.tokens.accessToken });
           saveSignup({ loginId: id, password, token: response.tokens.accessToken, startedAt: Date.now() });
           setIdentityId(null);

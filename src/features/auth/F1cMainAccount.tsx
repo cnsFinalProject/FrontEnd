@@ -15,14 +15,7 @@ import { ActivityIndicator, BackHandler, Text, View } from 'react-native';
 import { useTerms } from '@/api/auth';
 import { isApiError, USE_MOCK } from '@/api/client';
 import { useAccountCandidates } from '@/api/user';
-import {
-  ACCOUNT_AGAIN_TOAST,
-  accountLoadFailure,
-  FINISH_SUPERSEDED_TOAST,
-  ONBOARDING_BAR,
-  PENDING_EXPIRED_TOAST,
-  SIGNUP_LOST_TOAST,
-} from '@/domain/signup';
+import { ACCOUNT_AGAIN_TOAST, accountLoadFailure, ONBOARDING_BAR, SIGNUP_LOST_TOAST } from '@/domain/signup';
 import { sessionGeneration } from '@/lib/session';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
@@ -37,7 +30,7 @@ import { toast } from '@/ui/toast';
 
 import { A2BankSlow } from './F1cMainAccount.dialogs';
 import { styles } from './F1cMainAccount.styles';
-import { leaveExpiredSignup } from './hooks/expiredSignup';
+import { leaveExpired } from './hooks/leaveSignup';
 import { clearSignupDraft, readSignupDraft, saveSignupDraft } from './hooks/signupDraft';
 import { BankConsentTile } from './parts/BankConsentTile';
 import { SignupAccountTile } from './parts/SignupAccountTile';
@@ -50,22 +43,6 @@ const termsKey = (item: Pick<Terms, 'termsId' | 'version'>) => `${item.termsId}@
 
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : undefined);
 const textOf = (error: unknown) => (isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
-
-/**
- * 가입 대기 기한이 지남: 이 기기의 가입 전용 토큰을 지우고 F1a 로.
- * openedIn 은 이 화면을 연 세션의 차례 번호. 그사이 다른 계정으로 로그인했으면 그 토큰은 두고 그 계정의 홈으로 간다(leaveExpiredSignup, PR #37 코드레빗)
- */
-function leaveExpired(openedIn: number) {
-  void leaveExpiredSignup(openedIn).then((to) => {
-    if (to === 'home') {
-      toast(FINISH_SUPERSEDED_TOAST);
-      router.replace('/(tabs)/home');
-    } else {
-      toast(PENDING_EXPIRED_TOAST);
-      router.dismissTo('/(auth)/login');
-    }
-  });
-}
 
 /** 가입 전용 토큰이 끝남: 로그인하면 남은 단계부터 이어간다 */
 function leaveLost() {

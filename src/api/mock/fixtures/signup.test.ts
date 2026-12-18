@@ -194,6 +194,32 @@ test('가입 대기에서 카카오로 로그인하면 내 정보는 박도윤(�
   assert.equal(mockMe(off).status, 'ACTIVE');
 });
 
+test('카카오 연동과 카카오 로그인은 같은 기록을 본다: 새로 가입한 사람이 연동하면 다음 카카오 로그인은 그 사람(PR #37 코드레빗)', () => {
+  resetUserMock();
+  joinAs('mina01');
+  assert.equal(mockCompleteSignup(off, finishBody()).status, 'ACTIVE');
+  mockLinkKakao(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  assert.equal(mockMe(off).kakaoLinked, true);
+  mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
+  const login = mockKakaoLogin(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  assert.equal(login.status, 'ACTIVE');
+  assert.equal(mockMe(off).loginId, 'mina01');
+  assert.equal(mockMe(off).kakaoLinked, true);
+  // 처음으로 되돌리면 다시 박도윤
+  resetAuthMock();
+  mockKakaoLogin(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  assert.equal(mockMe(off).loginId, 'doyun_park');
+});
+
+test('「주계좌 없음」 박도윤 가입 완료도 박도윤 생년월일(1990-05-12)로 PIN 을 막는다(PR #37 코드레빗)', () => {
+  resetUserMock();
+  const pending = { ...off, noMainAccount: true } as DevFlags;
+  const body = finishBody(pending);
+  assert.throws(() => mockCompleteSignup(pending, { ...body, pin: '905128', pinConfirm: '905128' }, 'doyun_park'), { code: 'PIN_POLICY', status: 422 });
+  assert.equal(mockMe(pending).status, 'PENDING');
+  assert.equal(mockCompleteSignup(pending, body, 'doyun_park').status, 'ACTIVE');
+});
+
 /** 가입 완료(API-USR-08)에 보낼 값(F1c 후보와 오픈뱅킹 동의 2개) */
 function finishBody(flags = off) {
   const candidateId = mockAccountCandidates(flags, 'SIGNUP').items[0].accountRef;

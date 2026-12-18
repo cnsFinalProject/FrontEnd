@@ -18,16 +18,7 @@ import { useCompleteSignup } from '@/api/auth';
 import { isApiError } from '@/api/client';
 import { useMe } from '@/api/user';
 import { pinProblem } from '@/domain/pinRules';
-import {
-  ACCOUNT_AGAIN_TOAST,
-  CONSENT_AGAIN_TOAST,
-  FINISH_SUPERSEDED_TOAST,
-  FINISH_UNKNOWN_TOAST,
-  finishFailure,
-  ONBOARDING_BAR,
-  PENDING_EXPIRED_TOAST,
-  SIGNUP_LOST_TOAST,
-} from '@/domain/signup';
+import { ACCOUNT_AGAIN_TOAST, CONSENT_AGAIN_TOAST, FINISH_UNKNOWN_TOAST, finishFailure, ONBOARDING_BAR, SIGNUP_LOST_TOAST } from '@/domain/signup';
 import { sessionGeneration } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -41,7 +32,7 @@ import { usePinInput } from '@/ui/usePinInput';
 
 import { A1PinNotAllowed, A2PinMismatch, A3KakaoLink, A4FinishFailed } from './F1dSetPin.dialogs';
 import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles, TIGHT_HEIGHT } from './F1dSetPin.styles';
-import { leaveExpiredSignup } from './hooks/expiredSignup';
+import { leaveExpired, leaveForCurrentSession } from './hooks/leaveSignup';
 import { clearSignupDraft, isCurrentSignupDraft, readSignupDraft, type SignupDraft } from './hooks/signupDraft';
 import { AgainPinPlate, NewPinPlate } from './parts/PinStepPlates';
 import { SignupDoneTile } from './parts/SignupDoneTile';
@@ -129,6 +120,15 @@ export function F1dSetPin() {
             // 보낸 PIN 이 요청 기록(variables)에 남지 않게 지운다. 다시 시도는 sentPin ref 로 보낸다
             complete.reset();
             const failure = finishFailure(codeOf(error), statusOf(error));
+            // 보낸 뒤 세션이 바뀌었으면(다른 계정 로그인, 로그아웃) 이전 가입의 오류로 새 세션의 화면을 옮기지 않는다.
+            // 기한 지남은 아래에서 그 세션의 가입 전용 토큰만 지우고 같은 곳으로 간다(PR #37 코드레빗)
+            if (failure !== 'expired' && sessionGeneration() !== sentIn) {
+              forgetPins();
+              clearSignupDraft();
+              setDialog(null);
+              leaveForCurrentSession();
+              return;
+            }
             if (failure === 'a4') {
               setDialog('a4');
               return;
@@ -150,22 +150,13 @@ export function F1dSetPin() {
             } else if (failure === 'expired') {
               forgetPins();
               clearSignupDraft();
-              // 보낸 뒤 다른 계정으로 로그인했으면 그 토큰은 두고 그 계정의 홈으로 간다(leaveExpiredSignup, PR #37 코드레빗)
-              void leaveExpiredSignup(sentIn).then((to) => {
-                if (to === 'home') {
-                  toast(FINISH_SUPERSEDED_TOAST);
-                  router.replace('/(tabs)/home');
-                } else {
-                  toast(PENDING_EXPIRED_TOAST);
-                  router.dismissTo('/(auth)/login');
-                }
-              });
+              // 보낸 뒤 다른 계정으로 로그인했으면 그 토큰은 두고 그 계정이 갈 곳으로(가입 대기면 F1c, 아니면 홈, PR #37 코드레빗)
+              leaveExpired(sentIn);
             } else if (failure === 'superseded') {
-              // 다른 계정 세션이 이미 저장됨. 가입 전용 토큰으로 덮지 않고 그 계정으로 둔다
+              // 다른 계정 세션이 이미 저장됨. 가입 전용 토큰으로 덮지 않고 그 계정이 갈 곳으로 둔다(가입 대기면 F1c, 아니면 홈)
               forgetPins();
               clearSignupDraft();
-              toast(FINISH_SUPERSEDED_TOAST);
-              router.replace('/(tabs)/home');
+              leaveForCurrentSession();
             } else {
               // lost, unknown: 다시 보내지 않고 로그인으로 확인한다(마쳤으면 홈, 아니면 F1c 부터 이어감)
               forgetPins();
@@ -208,6 +199,20 @@ export function F1dSetPin() {
   useEffect(() => {
     clear();
   }, [stage, clear]);
+
+  // 화면이 가려지면(위에 다른 화면이 열림) 들고 있던 PIN 과 점을 지우고 첫 PIN 부터 다시 받는다. 가입을 마친 뒤(done)는 그대로(PR #37 코드레빗)
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        forgetPins();
+        clear();
+        // 가입을 마친 뒤의 카카오 연동 권유(a3)는 그대로 둔다
+        setDialog((now) => (now === 'a3' ? now : null));
+        setStage((now) => (now === 'done' ? now : 'first'));
+      },
+      [clear],
+    ),
+  );
 
   // 화면을 떠나면 들고 있던 PIN 을 지운다(요청 기록도)
   const { reset } = complete;

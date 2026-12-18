@@ -25,7 +25,7 @@ import type {
   SetPrimaryAccountRequest,
   SetPrimaryAccountResponse,
 } from '../../../types/index.ts';
-import { markMockDoyunSignedUp, mockCurrentLoginId, mockDoyunPending } from './auth.ts';
+import { markMockDoyunSignedUp, mockCurrentLoginId, mockDoyunPending, setMockKakaoOwner } from './auth.ts';
 import { DOYUN } from './people.ts';
 import { activateMockSignupPerson, MOCK_OPENBANKING_TERMS, mockSignupPerson } from './signup.ts';
 
@@ -151,6 +151,8 @@ export function mockLinkKakao(flags: DevFlags, body: KakaoLinkRequest): KakaoLin
   if (flags.kakaoAlreadyLinked) throw apiError('KAKAO_ALREADY_LINKED', '이미 다른 아이디에 연결된 카카오예요.', 409);
   if (!body.authorizationCode) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 확인하지 못했어요.', 400);
   currentState().kakaoLinked = true;
+  // 카카오 로그인 목업이 이 아이디로 들어가게 적는다(새로 가입한 사람이 연동해도 다음 카카오 로그인이 그 사람으로, PR #37 코드레빗)
+  setMockKakaoOwner(mockCurrentLoginId() ?? DOYUN.loginId);
   return { kakaoLinked: true };
 }
 
@@ -168,7 +170,9 @@ export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest,
   if (!person && !(isDoyun && mockDoyunPending(flags))) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
   if (person?.active) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
   if (flags.signupExpired) throw apiError('SIGNUP_EXPIRED', '가입 기한이 지났어요.', 410);
-  if (!/^\d{6}$/.test(body.pin) || pinProblem(body.pin, person?.birthDate) !== null) {
+  // 생년월일 검사는 가입한 사람이면 그 사람, 「주계좌 없음」 박도윤이면 박도윤 생년월일로(PR #37 코드레빗)
+  const birthDate = person ? person.birthDate : doyunMe.birthDate;
+  if (!/^\d{6}$/.test(body.pin) || pinProblem(body.pin, birthDate) !== null) {
     throw apiError('PIN_POLICY', '쓸 수 없는 PIN 이에요.', 422);
   }
   if (body.pin !== body.pinConfirm) throw apiError('PIN_CONFIRM_MISMATCH', 'PIN 이 서로 달라요.', 422);
