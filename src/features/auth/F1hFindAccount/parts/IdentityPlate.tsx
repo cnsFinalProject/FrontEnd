@@ -2,6 +2,7 @@
 // 피그마 12.10 F1h 1649:543 s1: 통신사, 이름, 생년월일, 휴대폰 + 「인증번호 받기」(보내면 「보냈어요」) →
 // 노랑 인증번호 카드(6칸, 남은 시간 막대와 「2:41」, 「문자가 안 왔나요?」 + 「인증번호 다시 받기」).
 // 목업 모드에서는 판 위에 「테스트 인증, 실제 본인인증이 아니에요」를 보인다(AGENTS.md, 피그마 F1b s4 글).
+// 가입 F1b s4 도 같은 판을 머리줄만 바꿔 쓴다(header).
 
 import type { Ref } from 'react';
 import { Pressable, Text, type TextInputInstance, View } from 'react-native';
@@ -11,7 +12,7 @@ import { codeTimeRatio, formatBirthDate, formatPhone, type IdentityForm } from '
 import { formatClock } from '@/domain/remaining';
 import { Field } from '@/ui/Field';
 import { CheckMark } from '@/ui/Marks';
-import { StepCard } from '@/ui/StepCard';
+import { StepCard, type StepCardHeader } from '@/ui/StepCard';
 import { colors, size } from '@/ui/theme';
 
 import { CarrierSelect } from './CarrierSelect';
@@ -37,12 +38,16 @@ type Props = {
   verified?: boolean;
   /** 확인 중이면 모두 잠근다 */
   busy: boolean;
+  /** 판 머리줄. 기본은 F1h 「1 / 2 본인인증」, 가입(F1b s4)은 「4 / 5 본인인증」 */
+  header?: StepCardHeader;
 };
 
-export function IdentityPlate({ form, onForm, canSend, sent, sending, onSend, code, onCode, codeRef, leftMs, verified = false, busy }: Props) {
+const DEFAULT_HEADER: StepCardHeader = { index: 1, total: 2, title: '본인인증' };
+
+export function IdentityPlate({ form, onForm, canSend, sent, sending, onSend, code, onCode, codeRef, leftMs, verified = false, busy, header = DEFAULT_HEADER }: Props) {
   const lockInfo = sent || sending || busy;
   return (
-    <StepCard header={{ index: 1, total: 2, title: '본인인증' }}>
+    <StepCard header={header}>
       {USE_MOCK ? <Text style={styles.testNote}>테스트 인증, 실제 본인인증이 아니에요</Text> : null}
       <View style={styles.fields}>
         <CarrierSelect value={form.carrier} onChange={(carrier) => onForm({ ...form, carrier })} disabled={lockInfo} />

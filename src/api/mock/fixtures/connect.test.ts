@@ -59,6 +59,12 @@ const off: DevFlags = {
   agreeUnavailable: false,
   offerNotWithdrawable: false,
   counterUsedUp: false,
+  loginIdTaken: false,
+  signupUnderage: false,
+  signupDuplicate: false,
+  signupResume: false,
+  signupResultUnknown: false,
+  signupExpired: false,
 };
 const on = (patch: Partial<DevFlags>): DevFlags => ({ ...off, ...patch });
 const T0 = Date.parse('2027-02-19T09:40:00Z');

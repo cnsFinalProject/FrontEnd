@@ -2,7 +2,7 @@
 // 개발 모드에서만 화면 오른쪽 아래 버튼(src/dev/DevStatePanel)으로 켜고 끈다.
 // 목업(src/api/mock)이 이 값을 읽어 예외 응답을 흉내 낸다. 실제 API 모드에서는 쓰지 않는다.
 // 시안의 「예외 보기」 버튼은 앱에 넣지 않고 이 스위치로 대신한다.
-// 읽는 목업이 아직 없는 스위치(만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인)는 다른 PR(변경)이나 다른 담당 화면(카카오 로그인, 송금과 갚기, 도우미)이 쓸 자리라 지우지 않는다.
+// 읽는 목업이 아직 없는 스위치(만료됨, 도우미 꺼짐, 잔액 부족)는 다른 PR(변경)이나 다른 담당 화면(송금과 갚기, 도우미)이 쓸 자리라 지우지 않는다.
 // 아래 DevFlags 의 「───」 구분 주석은 코드 정리용이다. 패널에는 묶음 제목 없이 DEV_FLAG_LABELS 순서대로 한 줄씩 나온다.
 
 import { create } from 'zustand';
@@ -41,7 +41,7 @@ export type DevFlags = {
   insufficientBalance: boolean;
   /**
    * 카카오 미연동 로그인(a1): 연동 안 된 카카오 계정으로 로그인하면 KAKAO_NOT_LINKED(404) 로 실패
-   * → F1a 알림창 a1 「아직 연결 안 됐어요」. 카카오로 가입하는 경로는 없다(12.09 팀 확정). auth 목업(탁유진)을 만들 때 읽는다
+   * → F1a 알림창 a1 「아직 연결 안 됐어요」. 카카오로 가입하는 경로는 없다(12.09 팀 확정). 가입 목업(signup.ts, 탁유진)이 읽는다
    */
   kakaoNotLinked: boolean;
 
@@ -102,6 +102,20 @@ export type DevFlags = {
   identityCodeExpired: boolean;
   /** 가입한 아이디 없음: 아이디 찾기(API-USR-17)가 ACCOUNT_NOT_FOUND(404) → F1h 알림창 a3 */
   accountNotFound: boolean;
+
+  // ─── 가입 F1b (src/api/mock/fixtures/signup.ts, 탁유진) ───
+  /** 이미 쓰는 아이디: 아이디 확인(API-USR-01) available=false, 가입 시작(API-USR-02) LOGIN_ID_TAKEN(409) → F1b a5 */
+  loginIdTaken: boolean;
+  /** 만 19세 미만: 본인인증 확인(API-USR-05) UNDERAGE(403) → F1b a3 */
+  signupUnderage: boolean;
+  /** 이미 가입한 사람: API-USR-05 DUPLICATE_IDENTITY(409, details.maskedLoginId) → F1b a4 */
+  signupDuplicate: boolean;
+  /** 진행하던 가입 있음: API-USR-05 가 resumeLoginId 를 줌 → F1b a7 */
+  signupResume: boolean;
+  /** 본인인증 결과 모름: API-USR-05 UPSTREAM_UNAVAILABLE(503) → F1b a8. 끄고 「다시 확인하기」를 누르면 성공 */
+  signupResultUnknown: boolean;
+  /** 가입 시간 지남: API-USR-04, 05 SIGNUP_EXPIRED(410) → 토스트 뒤 F1b s1 처음부터 */
+  signupExpired: boolean;
 };
 
 export type DevFlag = keyof DevFlags;
@@ -120,7 +134,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   expired: '만료됨(변경 요청) (목업 없음)',
   helperOff: '도우미 꺼짐 (목업 없음)',
   insufficientBalance: '잔액 부족 (목업 없음)',
-  kakaoNotLinked: '카카오 미연동 로그인(a1) (목업 없음)',
+  kakaoNotLinked: '카카오 미연동 로그인(F1a a1)',
   loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
   loginRateLimited: '로그인 너무 많이 시도(F1g)',
   noMainAccount: '주계좌 없음(F2a a0)',
@@ -142,6 +156,12 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   identityCodeWrong: '인증번호 틀림(F1h a1)',
   identityCodeExpired: '인증 시간 지남(F1h a2)',
   accountNotFound: '가입한 아이디 없음(F1h a3)',
+  loginIdTaken: '이미 쓰는 아이디(F1b a5)',
+  signupUnderage: '만 19세 미만(F1b a3)',
+  signupDuplicate: '이미 가입한 사람(F1b a4)',
+  signupResume: '진행하던 가입 있음(F1b a7)',
+  signupResultUnknown: '본인인증 결과 모름(F1b a8)',
+  signupExpired: '가입 시간 지남(F1b)',
 };
 
 const initialFlags: DevFlags = {
@@ -176,6 +196,12 @@ const initialFlags: DevFlags = {
   identityCodeWrong: false,
   identityCodeExpired: false,
   accountNotFound: false,
+  loginIdTaken: false,
+  signupUnderage: false,
+  signupDuplicate: false,
+  signupResume: false,
+  signupResultUnknown: false,
+  signupExpired: false,
 };
 
 type DevState = DevFlags & {

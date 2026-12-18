@@ -166,12 +166,13 @@ export default function ContractDetailRoute() {
 | F1h 이어서 | 새 비밀번호 설정 | `auth/F1hFindAccount/F1hNewPassword.tsx` | a1, a2 (따로 `F1hNewPassword.dialogs.tsx`) | 1649:816 |
 | F1i | PIN 확인 | 화면 아님 → `ui/PinSheet.tsx` | a1, a2 | 1649:1028 |
 | F1j | PIN 다시 정하기 | `auth/F1jResetPin/` (큰 화면) | a1~a3 | 1681:181 |
-| F1l | 본인인증 창 | `auth/F1lVerify.tsx` (창으로 띄움) | a1~a3 | - |
+| F1l | 본인인증 창 (F1b s4 와 F1h 는 이 창을 띄우지 않고 `IdentityPlate` 판을 화면 안에 그린다. 이 창은 4.2.18 에서 다른 화면이 본인인증을 부를 때 쓴다) | `auth/F1lVerify.tsx` (창으로 띄움) | a1~a3 | - |
 | F1m | 약관 원문 | `auth/F1mTerms.tsx` | - | - |
 
 - 로그인 전 화면이라 역할 폴더가 없다.
 - F1a 알림창: a1 「아직 연결 안 됐어요」(카카오로 로그인했는데 연결된 아이디가 없을 때, F-USR-02), a2 「다른 기기에서 로그인해서 로그아웃되었어요」(F-USR-14, F-NTF-05).
 - F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
+- F1b 폴더: `F1bSignup.tsx`(구역 고르기와 API), `F1bSignup.dialogs.tsx`(a1~a8), `parts/AccountStep`(s1), `TermsStep`(s2), `GuideStep`(s3), `DoneStep`(s5). s4 는 F1h 의 `IdentityPlate` 를 머리줄만 바꿔 쓰고, 번호 틀림과 3분 지남은 F1h a1, a2 를 같이 쓴다(12.18 결정). `signupMemory.ts` 는 가입 요청 토큰을 앱 메모리에 30분까지 두어, 화면을 나갔다 와서 같은 아이디로 가입하면 s2 부터 잇는다(기기에 저장하지 않음).
 - 「카카오톡 연동하시겠어요?」는 피그마 F1d 알림창 a3이다 → `F1dSetPin.dialogs.tsx`의 `A3KakaoLink`(12.09 결정, 문구는 시안 v2).
 - F1h는 피그마 섹션이 둘(아이디 확인, 새 비밀번호)이라 알림창 번호가 겹친다. 그래서 폴더 하나에 화면 파일 둘, 알림창 파일 둘로 나눈다.
 - F1k(12.04판 비밀번호 재설정)는 12.10 새 판 「F1h 이어서」와 같은 일이다(본인인증 → 아이디 확인 → 새 비밀번호, 같은 알림창 문구). **F1h 새 판 하나로 만든다.** 로그인 화면(F1g)의 「아이디 찾기」, 「비밀번호 재설정」도 F1h로 간다.
@@ -565,12 +566,12 @@ export const roleColors = {
 | `app/(auth)/signup.tsx` | F1b |
 | `app/(auth)/account.tsx` | F1c |
 | `app/(auth)/pin.tsx` | F1d |
+| `app/(auth)/terms.tsx` | F1m (자리 표시, F1b 약관 「›」) |
 | `app/(auth)/login-id.tsx` | F1g |
 | `app/(auth)/find.tsx` | F1h |
 | `app/(auth)/new-password.tsx` | F1h 이어서 |
 | `app/(auth)/reset-pin.tsx` | F1j |
 | `app/(auth)/verify.tsx` (창) | F1l |
-| `app/(auth)/terms/[id].tsx` | F1m |
 | `app/(tabs)/me/account.tsx` | F10b |
 | `app/(tabs)/me/kakao.tsx` | F10c |
 | `app/(tabs)/me/password.tsx` | F10d |
@@ -592,7 +593,7 @@ export const roleColors = {
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c s0):** 모의 모드에는 필요 없다. 실제 연동 때 웹뷰 방식과 딥링크 주소(API-TR-12가 `result=SUCCESS` 또는 `FAILED`를 붙여 돌려보냄)를 백엔드와 정한 뒤 더한다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b 자리 표시, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b 자리 표시, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 
 ---
 
