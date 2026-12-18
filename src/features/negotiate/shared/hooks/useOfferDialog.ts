@@ -5,9 +5,10 @@ import { useState } from 'react';
 
 import { dialogStillValid, type DialogTarget } from './negotiateFlowRules';
 
-export function useOfferDialog<Kind extends string>(current: DialogTarget | null) {
+/** hidden = 실패, 못 읽음 알림창이 떠 있는 동안 물러남(창 두 개를 겹쳐 띄우지 않음) */
+export function useOfferDialog<Kind extends string>(current: DialogTarget | null, hidden: boolean) {
   const [opened, setOpened] = useState<{ kind: Kind; target: DialogTarget } | null>(null);
-  const valid = opened !== null && dialogStillValid(opened.target, current) ? opened : null;
+  const valid = opened !== null && !hidden && dialogStillValid(opened.target, current) ? opened : null;
   return {
     kind: valid?.kind ?? null,
     /** 연 때 본 제안. 닫혀 있으면 null */

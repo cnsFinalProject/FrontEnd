@@ -12,8 +12,9 @@
 // - 끝났으면 409, 503 알림창은 거두고 a8 하나만 보인다(알림창 두 개를 겹쳐 띄우지 않음). 판정은 negotiateFlowRules.ts(테스트 있음).
 // 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기와 주소 옮기기를 멈춘다.
 
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { useOfferHistory, useAgreeOffer, useEndNegotiation, useSendOffer, useWithdrawOffer } from '@/api/negotiate';
 import { useSingleFlight } from '@/lib/useSingleFlight';
@@ -26,11 +27,15 @@ import { toastConnectError } from '../../../connect/shared/connectErrors';
 import { negotiateFailure, TERMS_INVALID_TEXT } from './negotiateErrors';
 import {
   agreeRetryValid,
+  agreeTarget,
   detailUnread,
   type DialogTarget,
   endedNoticeVisible,
+  holdsBackWhileWriting,
   type NegotiateProblem,
   offerReplacedWhileAnswering,
+  reloadNeeded,
+  reloadOutcome,
   type SentSnapshot,
   sentSnapshotOf,
   sentSnapshotStale,
@@ -63,11 +68,13 @@ type Options = {
   refetch: RefetchDetail;
   /** detail 을 받은 시각(쿼리 dataUpdatedAt). 요청 뒤 다시 읽었는지 본다 */
   detailUpdatedAt: number;
+  /** 캐시에 남은 상세로 들어왔는데 다시 읽기가 실패했는지(negotiateFlowRules.entryReadFailed) */
+  entryUnread: boolean;
 };
 
 export type RefetchDetail = () => Promise<{ data?: Contract; isError: boolean }>;
 
-export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch, detailUpdatedAt }: Options) {
+export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch, detailUpdatedAt, entryUnread }: Options) {
   const router = useRouter();
   const focused = useIsFocused();
   const now = useNow(focused ? TICK_MS : HIDDEN_TICK_MS);
@@ -79,6 +86,8 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
     unreadRef.current = true;
     setUnreadAt(updatedAt);
   }, []);
+  // 못 읽은 채 나갔다 돌아오면 이 상태가 새로 시작하므로, 들어올 때의 읽기 실패도 같은 안내로 잇는다
+  if (entryUnread && unreadAt !== detailUpdatedAt) setUnreadAt(detailUpdatedAt);
   const send = useSendOffer(onUnread);
   const withdraw = useWithdrawOffer(onUnread);
   const agree = useAgreeOffer(onUnread);
@@ -155,9 +164,18 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
 
   // 화면이 스스로 떠남(서명으로, 홈으로). 두 번 옮기지 않게
   const leftRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  // 역제안 쓰는 중(F3a s4, F3b s2)에 앱의 하드웨어 뒤로, iOS 밀기 = 「고치지 않고 돌아가기」. 웹 브라우저 뒤로는 막지 않는다
+  const disablePrevention = usePreventRemove(
+    holdsBackWhileWriting({ web: Platform.OS === 'web', writing: writingCounter, ended: stage.kind === 'ended', leaving }),
+    stopWriting,
+  );
   const leave = (go: () => void) => {
     if (leftRef.current) return;
     leftRef.current = true;
+    // 쓰는 중에도 「홈으로」가 막히지 않게 가로채기를 먼저 끈다
+    setLeaving(true);
+    disablePrevention();
     go();
   };
   const goHome = () => leave(() => router.dismissTo('/(tabs)/home'));
@@ -205,15 +223,20 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
    */
   const reload = () => {
     if (reloading) return;
+    if (!reloadNeeded({ unread, failed: reloadFailed })) {
+      setProblem(null);
+      stopWriting();
+      jumpTo(detail);
+      return;
+    }
     setReloading(true);
     setReloadFailed(false);
     void refetch()
       .then((result) => {
-        if (result.isError || !result.data) return setReloadFailed(true);
-        if (rawProblem === 'conflict') {
-          setProblem(null);
-          stopWriting();
-        }
+        const outcome = reloadOutcome({ isError: result.isError, hasData: result.data !== undefined }, rawProblem);
+        if (outcome.failed) return setReloadFailed(true);
+        if (outcome.closeProblem) setProblem(null);
+        if (outcome.closeWriting) stopWriting();
         jumpTo(result.data);
       })
       .catch(() => setReloadFailed(true))
@@ -271,9 +294,9 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
   };
 
   /** 합의(API-CTR-18). 확인창에서 본 제안 번호와 version 으로 보낸다(그사이 바뀌었으면 서버가 409). 성공하면 서명으로, 503 이면 a7/a10(다시 합의) */
-  const agreeOffer = (target: { offerId: number | null; version: number }, onDone?: () => void) => {
+  const agreeWith = (target: ReturnType<typeof agreeTarget>, onDone?: () => void) => {
+    if (!target) return;
     const { offerId, version } = target;
-    if (offerId === null) return;
     once((done) => {
       unreadRef.current = false;
       agree.mutate(
@@ -293,6 +316,8 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
       );
     });
   };
+
+  const current = { receivedOfferId, version: detail.version };
 
   /** 협상 끝내기(API-CTR-19): REJECT(거절, version 실음), PEER_DENIED(모르는 사람이에요). 성공하면 끝남 틀 */
   const endBy = (reason: 'REJECT' | 'PEER_DENIED', onDone?: () => void) =>
@@ -339,6 +364,8 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
     reloading,
     reloadFailed,
     unreadNotice,
+    /** 실패, 못 읽음, 끝남 알림창이 떠 있다. 확인창과 쓰기 창은 겹치지 않게 물러난다 */
+    noticeOpen: shownProblem !== null || unreadNotice || ended,
     termsError,
     endedNotice,
     closeEndedNotice: () => setEndedNoticeClosed(true),
@@ -350,9 +377,10 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
     goHome,
     sendOffer,
     withdrawOffer,
-    agreeOffer,
-    /** a7, a10 「다시 합의」: 못 마친 그 제안 그대로일 때만 보이므로 지금 version 으로 다시 보낸다 */
-    retryAgree: () => agreeOffer({ offerId: triedOfferId, version: detail.version }),
+    /** a4, a2 「합의」: 확인창을 연 때 본 제안으로 */
+    agreeOffer: (confirmed: DialogTarget, onDone?: () => void) => agreeWith(agreeTarget({ confirmed }, current), onDone),
+    /** a7, a10 「다시 합의」: 못 마친 그 제안이 그대로일 때만 */
+    retryAgree: () => agreeWith(agreeTarget({ triedOfferId }, current)),
     reject: (onDone?: () => void) => endBy('REJECT', onDone),
     denyPeer: (onDone?: () => void) => endBy('PEER_DENIED', onDone),
     sending: send.isPending,

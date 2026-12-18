@@ -67,7 +67,48 @@ export function detailUnread(unreadAt: number | null, dataUpdatedAt: number): bo
   return unreadAt !== null && dataUpdatedAt <= unreadAt;
 }
 
-/** 역제안 쓰는 중 앱 뒤로(안드로이드 뒤로, iOS 밀기)를 「고치지 않고 돌아가기」로 바꿀지. 웹과 끝난 협상(「홈으로」가 막히지 않게)은 아님 */
-export function holdsBackWhileWriting(input: { web: boolean; writing: boolean; ended: boolean }): boolean {
-  return !input.web && input.writing && !input.ended;
+/**
+ * 캐시에 남은 상세로 들어왔는데 다시 읽기가 실패했는지(요청 뒤 못 읽고 나갔다 돌아온 때 포함). entryUpdatedAt = 들어올 때 캐시 상세의 시각(없었으면 0).
+ * 들어온 뒤 한 번이라도 읽었으면 아님(5초 다시 읽기가 잠깐 실패한 것은 알리지 않는다)
+ */
+export function entryReadFailed(input: { entryUpdatedAt: number; dataUpdatedAt: number; isError: boolean; isFetching: boolean }): boolean {
+  return input.isError && !input.isFetching && input.entryUpdatedAt > 0 && input.dataUpdatedAt === input.entryUpdatedAt;
+}
+
+/** 역제안 쓰는 중 앱 뒤로(안드로이드 뒤로, iOS 밀기)를 「고치지 않고 돌아가기」로 바꿀지. 웹, 끝난 협상, 스스로 떠나는 중(「홈으로」)은 아님 */
+export function holdsBackWhileWriting(input: { web: boolean; writing: boolean; ended: boolean; leaving: boolean }): boolean {
+  return !input.web && input.writing && !input.ended && !input.leaving;
+}
+
+/** 「다시 불러오기」를 눌렀을 때 정말 읽을지. 409 뒤 요청 훅이 이미 다시 읽었으면(unread 아님) 닫기만 한다 */
+export function reloadNeeded(input: { unread: boolean; failed: boolean }): boolean {
+  return input.unread || input.failed;
+}
+
+/**
+ * 다시 읽은 결과로 할 일. 실패면 알림창과 쓰던 조건을 그대로 두고 실패를 알린다.
+ * 성공이면 409 알림창은 닫고 쓰던 역제안도 닫는다. 그 밖(요청 뒤 못 읽음)은 쓰던 것을 남긴다
+ */
+export function reloadOutcome(read: { isError: boolean; hasData: boolean }, problem: NegotiateProblem): { failed: boolean; closeProblem: boolean; closeWriting: boolean } {
+  const failed = read.isError || !read.hasData;
+  const closes = !failed && problem === 'conflict';
+  return { failed, closeProblem: closes, closeWriting: closes };
+}
+
+type AgreeTarget = { offerId: number; version: number };
+
+/**
+ * 합의(API-CTR-18)로 보낼 제안. 확인창에서 누르면 창을 연 때 본 제안(confirmed), 「다시 합의」면 못 마친 제안(triedOfferId)이
+ * 아직 답할 제안일 때 지금 version 으로. 지금 제안(current)으로 바꿔 보내지 않는다. 보낼 수 없으면 null
+ */
+export function agreeTarget(
+  input: { confirmed: { offerId: number | null; version: number } } | { triedOfferId: number | null },
+  current: { receivedOfferId: number | null; version: number },
+): AgreeTarget | null {
+  if ('confirmed' in input) {
+    const { offerId, version } = input.confirmed;
+    return offerId === null ? null : { offerId, version };
+  }
+  if (input.triedOfferId === null || !agreeRetryValid(input.triedOfferId, current.receivedOfferId)) return null;
+  return { offerId: input.triedOfferId, version: current.version };
 }

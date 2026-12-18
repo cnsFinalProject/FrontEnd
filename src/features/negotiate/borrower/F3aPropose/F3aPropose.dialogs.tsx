@@ -118,7 +118,7 @@ export function A5Reject({
 }
 
 /** a6 내용이 바뀌었어요(409) → 다시 불러오기(읽는 동안 처리 중, 못 읽으면 본문을 바꾸고 다시 누르게) */
-export function A6Changed({ visible, onReload, busy, failed }: { visible: boolean; onReload: () => void; busy: boolean; failed: boolean }) {
+export function A6Changed({ visible, onReload, onHome, busy, failed }: { visible: boolean; onReload: () => void; onHome: () => void; busy: boolean; failed: boolean }) {
   return (
     <Sheet
       visible={visible}
@@ -126,6 +126,8 @@ export function A6Changed({ visible, onReload, busy, failed }: { visible: boolea
       title="내용이 바뀌었어요"
       body={failed ? RELOAD_FAILED_BODY : '최신 내용을 다시 불러올게요.'}
       primary={{ label: '다시 불러오기', onPress: onReload, busy }}
+      // 세션 만료처럼 다시 읽기가 계속 실패하면 나갈 길을 둔다. 처음 모습은 피그마 그대로 버튼 하나
+      secondary={failed ? { label: '홈으로', onPress: onHome } : undefined}
       onClose={onReload}
     />
   );

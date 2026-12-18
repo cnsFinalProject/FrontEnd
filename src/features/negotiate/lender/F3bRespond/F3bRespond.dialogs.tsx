@@ -150,12 +150,14 @@ export function A8Ended({ visible, onShow, onHome }: { visible: boolean; onShow:
 export function A9Changed({
   visible,
   onReload,
+  onHome,
   peerCall,
   busy,
   failed,
 }: {
   visible: boolean;
   onReload: () => void;
+  onHome: () => void;
   peerCall: string;
   busy: boolean;
   failed: boolean;
@@ -167,6 +169,8 @@ export function A9Changed({
       title="내용이 바뀌었어요"
       body={failed ? RELOAD_FAILED_BODY : `그사이 ${peerCall}님이 먼저 움직였어요.\n최신 내용을 다시 불러올게요.`}
       primary={{ label: '다시 불러오기', onPress: onReload, busy }}
+      // 세션 만료처럼 다시 읽기가 계속 실패하면 나갈 길을 둔다. 처음 모습은 피그마 그대로 버튼 하나
+      secondary={failed ? { label: '홈으로', onPress: onHome } : undefined}
       onClose={onReload}
     />
   );

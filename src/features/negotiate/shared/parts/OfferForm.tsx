@@ -50,13 +50,19 @@ type Props = {
   /** 회차 수 아래 「처음엔 똑같이 나눠요, 최대 N회까지」. 첫 제안(F3a s1)만 보이고, 역제안 쓰기(F3a s4 1646:113, F3b s2 1650:777)는 피그마에 없어 뺀다 */
   splitHint?: boolean;
   disabled?: boolean;
+  /** 위에 알림창이 뜸. 열어 둔 금액 창과 달력을 닫는다 */
+  closeSheets?: boolean;
 };
 
-export function OfferForm({ role, form, onChange, today, base, splitHint = true, disabled }: Props) {
+export function OfferForm({ role, form, onChange, today, base, splitHint = true, disabled, closeSheets }: Props) {
   const words = FORM_WORDS[role];
   const [amountOpen, setAmountOpen] = useState(false);
   const [amountDraft, setAmountDraft] = useState('');
   const [dueOpen, setDueOpen] = useState(false);
+  if (closeSheets && (amountOpen || dueOpen)) {
+    setAmountOpen(false);
+    setDueOpen(false);
+  }
   const max = Math.max(1, maxCountOf(form, today));
 
   const amountChanged = base != null && form.amount !== null && form.amount !== base.amount;

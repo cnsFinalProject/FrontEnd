@@ -76,6 +76,11 @@ export function WriteOffer(props: Props) {
   const [sumOpen, setSumOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const terms = formTerms(form);
+  // 실패, 못 읽음, 끝남 알림창이 뜨면 열어 둔 창을 닫는다(겹치지 않게, 알림창이 닫힌 뒤 다시 열리지 않게)
+  if (flow.noticeOpen && (sumOpen || confirmOpen)) {
+    setSumOpen(false);
+    setConfirmOpen(false);
+  }
   const locked = flow.busy || usedUpBlocked;
 
   const onSend = () => {
@@ -94,7 +99,7 @@ export function WriteOffer(props: Props) {
     <View style={styles.root}>
       <BubbleHeader otter={otter} lead={{ kind: 'person', name: peerName, text: lead }} title={title(form)} />
       <StepCard>
-        <OfferForm role={role} form={form} onChange={setForm} today={today} base={compareTo} splitHint={!counter} disabled={locked} />
+        <OfferForm role={role} form={form} onChange={setForm} today={today} base={compareTo} splitHint={!counter} disabled={locked} closeSheets={flow.noticeOpen} />
         {counter ? <CounterTile remaining={counterRemaining} /> : null}
       </StepCard>
       <View style={styles.actions}>

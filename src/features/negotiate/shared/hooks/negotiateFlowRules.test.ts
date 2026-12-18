@@ -5,11 +5,15 @@ import { scheduleFromDue } from '../../../../domain/schedule.ts';
 import type { Offer } from '../../../../types/index.ts';
 import {
   agreeRetryValid,
+  agreeTarget,
   detailUnread,
   dialogStillValid,
   endedNoticeVisible,
+  entryReadFailed,
   holdsBackWhileWriting,
   offerReplacedWhileAnswering,
+  reloadNeeded,
+  reloadOutcome,
   sentSnapshotOf,
   sentSnapshotStale,
   visibleProblem,
@@ -93,9 +97,48 @@ test('요청 뒤 못 읽은 상세: 새 상세를 받을 때까지만', () => {
   assert.equal(detailUnread(100, 101), false);
 });
 
-test('역제안 쓰는 중 앱 뒤로 잡기: 웹과 끝난 협상(「홈으로」)은 잡지 않는다', () => {
-  assert.equal(holdsBackWhileWriting({ web: false, writing: true, ended: false }), true);
-  assert.equal(holdsBackWhileWriting({ web: false, writing: true, ended: true }), false);
-  assert.equal(holdsBackWhileWriting({ web: false, writing: false, ended: false }), false);
-  assert.equal(holdsBackWhileWriting({ web: true, writing: true, ended: false }), false);
+test('역제안 쓰는 중 앱 뒤로 잡기: 웹, 끝난 협상, 스스로 떠나는 중(「홈으로」)은 잡지 않는다', () => {
+  const writing = { web: false, writing: true, ended: false, leaving: false };
+  assert.equal(holdsBackWhileWriting(writing), true);
+  assert.equal(holdsBackWhileWriting({ ...writing, ended: true }), false);
+  assert.equal(holdsBackWhileWriting({ ...writing, leaving: true }), false);
+  assert.equal(holdsBackWhileWriting({ ...writing, writing: false }), false);
+  assert.equal(holdsBackWhileWriting({ ...writing, web: true }), false);
+});
+
+test('캐시 상세로 들어와 다시 읽기가 실패하면 알리고, 한 번이라도 읽은 뒤의 실패는 알리지 않는다', () => {
+  const entered = { entryUpdatedAt: 100, dataUpdatedAt: 100, isError: true, isFetching: false };
+  assert.equal(entryReadFailed(entered), true);
+  // 읽는 중, 읽기 성공
+  assert.equal(entryReadFailed({ ...entered, isFetching: true }), false);
+  assert.equal(entryReadFailed({ ...entered, isError: false }), false);
+  // 들어온 뒤 새로 읽었고, 그다음 5초 다시 읽기가 실패
+  assert.equal(entryReadFailed({ ...entered, dataUpdatedAt: 200 }), false);
+  // 캐시 없이 들어옴(첫 읽기 실패는 NegotiateRoute 의 판이 맡음)
+  assert.equal(entryReadFailed({ ...entered, entryUpdatedAt: 0, dataUpdatedAt: 0 }), false);
+});
+
+test('다시 불러오기: 409 뒤 이미 다시 읽었으면 또 읽지 않고, 못 읽었거나 앞서 실패했으면 읽는다', () => {
+  assert.equal(reloadNeeded({ unread: false, failed: false }), false);
+  assert.equal(reloadNeeded({ unread: true, failed: false }), true);
+  assert.equal(reloadNeeded({ unread: false, failed: true }), true);
+});
+
+test('다시 읽은 결과: 실패면 알림창과 쓰던 조건을 남기고, 409 는 성공했을 때만 둘 다 닫는다', () => {
+  const kept = { failed: true, closeProblem: false, closeWriting: false };
+  // 쿼리는 실패해도 옛 값을 함께 준다
+  assert.deepEqual(reloadOutcome({ isError: true, hasData: true }, 'conflict'), kept);
+  assert.deepEqual(reloadOutcome({ isError: false, hasData: false }, 'conflict'), kept);
+  assert.deepEqual(reloadOutcome({ isError: false, hasData: true }, 'conflict'), { failed: false, closeProblem: true, closeWriting: true });
+  // 요청 뒤 못 읽은 것이면 쓰던 조건을 남긴다
+  assert.deepEqual(reloadOutcome({ isError: false, hasData: true }, null), { failed: false, closeProblem: false, closeWriting: false });
+});
+
+test('합의할 제안: 확인창은 본 제안 그대로(지금 제안으로 바꾸지 않음), 다시 합의는 같은 제안일 때만 지금 version', () => {
+  const current = { receivedOfferId: 2, version: 5 };
+  assert.deepEqual(agreeTarget({ confirmed: { offerId: 1, version: 3 } }, current), { offerId: 1, version: 3 });
+  assert.equal(agreeTarget({ confirmed: { offerId: null, version: 3 } }, current), null);
+  assert.deepEqual(agreeTarget({ triedOfferId: 2 }, current), { offerId: 2, version: 5 });
+  assert.equal(agreeTarget({ triedOfferId: 1 }, current), null);
+  assert.equal(agreeTarget({ triedOfferId: null }, current), null);
 });

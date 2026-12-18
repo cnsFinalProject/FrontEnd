@@ -15,6 +15,7 @@ import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { errorCode } from '../../connect/shared/connectErrors';
+import { entryReadFailed } from './hooks/negotiateFlowRules';
 import { F3aPropose } from '../borrower/F3aPropose/F3aPropose';
 import { F3bRespond } from '../lender/F3bRespond/F3bRespond';
 import { negotiateRefetchInterval, negotiateStage } from './hooks/negotiateStage';
@@ -35,8 +36,18 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
       if (code && NOT_FOUND.has(code)) return false;
       return negotiateRefetchInterval(query.state.data);
     },
+    // 인터넷이 끊겨도 읽기를 시작해 실패로 끝낸다. 기본값이면 멈춘 채 「다시 불러오기」가 끝나지 않는다
+    networkMode: 'always',
   });
   const detail = contract.data;
+  // 들어올 때 캐시에 남아 있던 상세의 시각(없으면 0)
+  const [entryUpdatedAt] = useState(contract.dataUpdatedAt);
+  const entryUnread = entryReadFailed({
+    entryUpdatedAt,
+    dataUpdatedAt: contract.dataUpdatedAt,
+    isError: contract.isError,
+    isFetching: contract.isFetching,
+  });
   const stage = detail ? negotiateStage(detail) : null;
 
   // 처음 읽은 상태로 틀을 정한다(그리는 중에 한 번, React 「이전 값으로 상태 고치기」)
@@ -97,5 +108,5 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
   }
   const role = detail.myRole === 'BORROWER' ? F3aPropose : F3bRespond;
   const Screen = role;
-  return <Screen contractId={contractId} detail={detail} refetch={contract.refetch} detailUpdatedAt={contract.dataUpdatedAt} onEnded={showEnded} />;
+  return <Screen contractId={contractId} detail={detail} refetch={contract.refetch} detailUpdatedAt={contract.dataUpdatedAt} entryUnread={entryUnread} onEnded={showEnded} />;
 }

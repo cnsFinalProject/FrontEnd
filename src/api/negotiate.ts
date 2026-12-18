@@ -86,6 +86,7 @@ export function useOfferHistory(contractId: number | undefined, options?: { enab
 /**
  * 협상 상태를 바꾸는 요청의 공통 훅. 성공, 실패 모두 계약 상세와 목록(contractKeys.all), 협상 기록(negotiateKeys.all)을 다시 읽는다.
  * VERSION_CONFLICT, NOT_YOUR_TURN, INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이고, 응답에 새 version 이 없어(M2) 성공해도 다시 읽는다.
+ * networkMode always: 인터넷이 끊겨도 바로 보내 NETWORK_ERROR 로 끝낸다. 기본값(online)이면 멈춰 있다가 연결될 때 저절로 합의나 제안이 나간다(auth, user, notice 와 같음).
  * 다시 읽기는 onSettled 에서 기다리므로 그동안 isPending 이 true 다(버튼 잠금).
  * 다시 읽기까지 실패하면 요청 전 상세가 화면에 남으므로, 그때 남은 상세의 시각(dataUpdatedAt)을 onUnread 로 알린다(화면이 요청을 막고 다시 읽게 함)
  */
@@ -96,6 +97,7 @@ function useNegotiateMutation<TVariables extends { contractId: number }, TResult
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
+    networkMode: 'always',
     onSettled: async (_data, _error, { contractId }) => {
       const settledAt = Date.now();
       await refreshAfterConnectChange(queryClient, [contractKeys.all, negotiateKeys.all]);

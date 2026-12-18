@@ -45,6 +45,8 @@ type Props = {
 export function InstallmentEditor({ lines, total, onChangeAmount, title = '회차별 금액', hint = '눌러서 고칠 수 있어요', okText, onReset, disabled }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  // 잠기면(보내는 중) 열린 칸을 닫는다. 풀린 뒤 저절로 다시 열려 키보드가 올라오지 않게
+  if (disabled && editing !== null) setEditing(null);
   const gap = balanceGap(lines, total);
   const sum = total + gap;
   const badText = gap > 0 ? `${moneyText(gap)} 넘어요` : `${moneyText(-gap)} 모자라요`;

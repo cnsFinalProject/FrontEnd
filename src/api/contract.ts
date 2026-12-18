@@ -220,7 +220,7 @@ export function parseContractId(value: string | string[] | undefined): number | 
 /** useContract 선택 인자. 기존 호출(인자 없음)은 그대로 */
 export type UseContractOptions = Pick<
   UseQueryOptions<Contract, Error, Contract, ReturnType<typeof contractKeys.detail>>,
-  'refetchInterval'
+  'refetchInterval' | 'networkMode'
 >;
 
 /**
@@ -234,6 +234,7 @@ export function useContract(contractId: number | undefined, options: UseContract
     queryFn: () => getContract(contractId as number),
     enabled: contractId !== undefined,
     refetchInterval: options.refetchInterval,
+    networkMode: options.networkMode,
   });
 }
 
