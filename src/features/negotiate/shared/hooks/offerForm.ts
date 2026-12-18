@@ -1,7 +1,7 @@
 // 조건 쓰기 칸 상태(순수 함수): 빌릴 돈, 갚을 기한, 회차 수, 회차별 금액, 주인 진성민
 // F3a s1(첫 제안), s4(고쳐서 다시 보내기), F3b s2(역제안 쓰기)가 같이 쓴다. 화면 훅은 parts/OfferForm.tsx 가 이 함수로 상태를 바꾼다.
 // 규칙(사용자 12.17 결정 3): 회차 날짜는 갚을 기한에서 한 달씩 거꾸로(scheduleFromDue), 최대 회차 min(12, 남은 달 수),
-// 빌릴 돈, 기한, 회차 수가 바뀌면 똑같이 다시 나누고, 회차별 금액을 고친 것은 그 셋이 바뀔 때까지 둔다.
+// 빌릴 돈, 기한, 회차 수가 바뀌면 똑같이 다시 나누고, 회차별 금액을 고친 것은 그 셋이 바뀔 때까지 둔다(같은 값을 다시 정하는 것은 바뀐 것이 아님).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import {
@@ -60,11 +60,18 @@ function resplit(state: OfferFormState, today: string): OfferFormState {
   return { ...state, count, installments };
 }
 
+/** 이미 나눈 회차가 있고 그 회차 수를 그대로 쓸 수 있는지. 그러면 같은 값을 다시 정해도 고친 회차 금액을 그대로 둔다 */
+function hasValidSplit(state: OfferFormState, today: string): boolean {
+  return state.installments.length > 0 && state.installments.length === state.count && state.count <= maxCountOf(state, today);
+}
+
 export function setAmount(state: OfferFormState, amount: number, today: string): OfferFormState {
+  if (amount === state.amount && hasValidSplit(state, today)) return state;
   return resplit({ ...state, amount }, today);
 }
 
 export function setDueDate(state: OfferFormState, dueDate: string, today: string): OfferFormState {
+  if (dueDate === state.dueDate && hasValidSplit(state, today)) return state;
   return resplit({ ...state, dueDate }, today);
 }
 

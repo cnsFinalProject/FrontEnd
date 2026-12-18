@@ -1,7 +1,7 @@
 // 회차 고치기 타일: 회차별 금액(눌러서 고침) + 합계 줄 + 「초기화」, 주인 진성민
 // 피그마 F3a s1, s4, F3b s2 「회차별 금액 / 눌러서 고칠 수 있어요」. 7o(회차 직접 고치기)도 같이 쓴다(잠근 회차 locked).
 // 회차 수(CountStepper)와 갚을 기한(DateSheet)은 화면이 위에 따로 둔다. 회차 날짜는 화면이 계산해 넘기고(src/domain/schedule.ts), 이 부품은 금액만 고친다.
-// 금액을 누르면 그 자리에 숫자 칸이 열리고(원 단위), 칸을 벗어나거나 「완료」를 누르면 onChangeAmount 로 넘긴다.
+// 금액을 누르면 그 자리에 숫자 칸이 열리고(원 단위), 쓰는 대로 onChangeAmount 로 넘긴다(합계 줄도 바로 바뀜). 칸을 벗어나거나 「완료」를 누르면 칸만 닫는다.
 // 합계 줄은 피그마 F3a s1 그대로 「합계 / 30만 원, 빌릴 돈과 같아요 / 맞음」(한 줄 글 + 연두 칩). 안 맞으면 「25만 원, 5만 원 모자라요」 + 빨강 칩 「다름」.
 // F7 의 SumRow(상태 칸 + 금액 칸)는 글이 길어 360 폭에서 줄이 꺾여 쓰지 않는다. 맞는지는 balanceGap(src/domain/schedule.ts). 보내기 막기는 화면이 한다(F3a a1, F3b a7).
 
@@ -12,6 +12,7 @@ import { moneyText } from '@/domain/money';
 import { balanceGap } from '@/domain/schedule';
 
 import { styles } from './InstallmentEditor.styles';
+import { parseWon, shownDraft, wonDigits } from './installmentDraft';
 import { colors } from './theme';
 
 export type EditorLine = {
@@ -41,12 +42,6 @@ type Props = {
   disabled?: boolean;
 };
 
-/** 숫자만 남겨 원 단위 정수로. 비었으면 0 */
-export function parseWon(text: string): number {
-  const digits = text.replace(/[^0-9]/g, '').slice(0, 9);
-  return digits ? Number(digits) : 0;
-}
-
 export function InstallmentEditor({ lines, total, onChangeAmount, title = '회차별 금액', hint = '눌러서 고칠 수 있어요', okText, onReset, disabled }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -54,11 +49,8 @@ export function InstallmentEditor({ lines, total, onChangeAmount, title = '회�
   const sum = total + gap;
   const badText = gap > 0 ? `${moneyText(gap)} 넘어요` : `${moneyText(-gap)} 모자라요`;
 
-  const commit = () => {
-    if (editing === null) return;
-    onChangeAmount(editing, parseWon(draft));
-    setEditing(null);
-  };
+  /** 그 칸이 아직 열려 있을 때만 닫는다(다른 회차를 눌러 옮긴 뒤 늦게 오는 blur 가 새 칸을 닫지 않게) */
+  const closeLine = (key: string) => setEditing((current) => (current === key ? null : current));
 
   return (
     <View style={styles.root}>
@@ -71,8 +63,8 @@ export function InstallmentEditor({ lines, total, onChangeAmount, title = '회�
         ) : null}
       </View>
       {lines.map((line) => {
-        const open = editing === line.key;
         const editable = !disabled && !line.locked;
+        const open = editable && editing === line.key;
         return (
           <View key={line.key} style={styles.row}>
             <Text style={styles.name}>{line.name}</Text>
@@ -80,10 +72,13 @@ export function InstallmentEditor({ lines, total, onChangeAmount, title = '회�
             {open ? (
               <View style={styles.inputBox}>
                 <TextInput
-                  value={draft}
-                  onChangeText={(text) => setDraft(text.replace(/[^0-9]/g, '').slice(0, 9))}
-                  onBlur={commit}
-                  onSubmitEditing={commit}
+                  value={shownDraft(draft, line.amount)}
+                  onChangeText={(text) => {
+                    setDraft(wonDigits(text));
+                    onChangeAmount(line.key, parseWon(text));
+                  }}
+                  onBlur={() => closeLine(line.key)}
+                  onSubmitEditing={() => closeLine(line.key)}
                   autoFocus
                   keyboardType="number-pad"
                   returnKeyType="done"
@@ -122,7 +117,10 @@ export function InstallmentEditor({ lines, total, onChangeAmount, title = '회�
       </View>
       {onReset && !disabled ? (
         <Pressable
-          onPress={onReset}
+          onPress={() => {
+            setEditing(null);
+            onReset();
+          }}
           style={({ pressed }) => [styles.reset, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="초기화, 똑같이 다시 나누기"

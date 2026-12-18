@@ -73,3 +73,19 @@ test('회차 금액을 0원으로 고치면 INSTALLMENT_ZERO(「1,000만 원까�
   const big = setInstallmentAmount(formFromTerms(terms), 1, 10_000_001);
   assert.equal(formProblem(big, TODAY), 'INSTALLMENT_AMOUNT');
 });
+
+test('같은 빌릴 돈이나 기한을 다시 정하면 고친 회차 금액을 그대로 두고, 실제로 바꾸거나 초기화하면 다시 나눈다', () => {
+  const amounts = (state: ReturnType<typeof formFromTerms>) => state.installments.map((item) => item.amount);
+  let form = setDueDate(setAmount(formFromTerms(null), 300_000, TODAY), '2027-04-30', TODAY);
+  form = setInstallmentAmount(setInstallmentAmount(form, 1, 50_000), 3, 150_000);
+  assert.deepEqual(amounts(setAmount(form, 300_000, TODAY)), [50_000, 100_000, 150_000]);
+  assert.deepEqual(amounts(setDueDate(form, '2027-04-30', TODAY)), [50_000, 100_000, 150_000]);
+  assert.deepEqual(amounts(setAmount(form, 600_000, TODAY)), [200_000, 200_000, 200_000]);
+  assert.deepEqual(amounts(setDueDate(form, '2027-03-31', TODAY)), [100_000, 100_000, 100_000]);
+  assert.deepEqual(amounts(resetAmounts(form)), [100_000, 100_000, 100_000]);
+});
+
+test('같은 기한을 다시 정해도 그사이 날이 지나 회차가 남은 달보다 많으면 다시 나눈다', () => {
+  const form = formFromTerms({ amount: 300_000, dueDate: '2027-04-30', installments: scheduleFromDue(300_000, '2027-04-30', 3) });
+  assert.equal(setDueDate(form, '2027-04-30', '2027-03-10').count, 2);
+});
