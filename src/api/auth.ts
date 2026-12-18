@@ -15,7 +15,7 @@
 //   API-USR-03  GET  /terms?scope=OPENBANKING  오픈뱅킹 동의 2개(F1c). 공개 API
 //   API-USR-08  PUT  /me/pin              가입 완료(F1d). 가입 전용 토큰(기기에 저장한 것). 주계좌, 동의, PIN 을 한 번에 보내고 ACTIVE 와 일반 토큰을 받는다
 // F1c 의 주계좌 후보(API-USR-06 purpose=SIGNUP)는 src/api/user.ts 를 쓴다. 가입 중에는 주계좌 바꾸기(API-USR-07)를 부르지 않는다(ACTIVE 만).
-// 가입 요청 토큰은 기기에 저장하지 않고 가입 화면 메모리에만 둔다(30분, USER 권한 없음). 그래서 04, 05 는 그 토큰을 인자로 받아 직접 싣는다.
+// 가입 요청 토큰은 기기에 저장하지 않고 앱 메모리(signupMemory)에만 둔다(30분, USER 권한 없음). 그래서 04, 05 는 그 토큰을 인자로 받아 직접 싣는다.
 // 로그인한 뒤 내 계정 지키기(F10d, F10f). 경로는 /me 아래지만 비밀번호와 세션을 다루어 여기 둔다:
 //   API-USR-24  POST /me/password/verifications    지금 비밀번호 확인. 용도(CHANGE_PASSWORD, WITHDRAW)에 묶인 확인 토큰(5분, 한 번)
 //   API-USR-21  PUT  /me/password                  비밀번호 바꾸기(F10d). 204, 이 기기를 포함한 모든 세션이 끝난다

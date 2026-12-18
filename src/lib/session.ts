@@ -138,12 +138,25 @@ export function sessionGeneration(): number {
   return generation;
 }
 
+const sessionListeners = new Set<() => void>();
+
+/** 로그인, 로그아웃으로 세션 번호가 바뀔 때 부른다(가입 메모리 지우기 등). 돌려준 함수로 그만 듣는다 */
+export function onSessionChange(listener: () => void): () => void {
+  sessionListeners.add(listener);
+  return () => sessionListeners.delete(listener);
+}
+
+function bumpGeneration(): void {
+  generation += 1;
+  for (const listener of sessionListeners) listener();
+}
+
 /** 로그인(API-USR-11), 카카오 로그인(API-USR-14), 토큰 재발급(API-USR-12) 성공 때 새 토큰으로 바꾼다 */
 export async function saveTokens(tokens: TokenPair): Promise<void> {
   const state = await session();
   await storage.set(SESSION_KEYS.tokens, JSON.stringify(tokens));
   state.tokens = tokens;
-  generation += 1;
+  bumpGeneration();
 }
 
 /**
@@ -155,5 +168,5 @@ export async function clearTokens(): Promise<void> {
   const state = await session();
   await storage.remove(SESSION_KEYS.tokens);
   state.tokens = null;
-  generation += 1;
+  bumpGeneration();
 }

@@ -53,11 +53,19 @@ const authMock = {
   tokens: new Map<string, { purpose: TokenPurpose; expiresAt: number }>(),
   /** 이 목업에서 가입한 계정(아이디 → 비밀번호, 가입 완료 여부). 가입 완료(API-USR-08) 전에 로그인하면 주계좌 선택(F1c)부터 잇는다 */
   pending: new Map<string, { password: string; active: boolean }>(),
+  /** 지금 이 목업에 로그인한 아이디. 로그인 성공, 가입(API-USR-05) 때 적는다. 내 정보 목업이 이 사람으로 준다(PR #37 리뷰) */
+  current: null as string | null,
 };
+
+/** 지금 로그인한 목업 아이디(아직 아무도 로그인하지 않았으면 null) */
+export function mockCurrentLoginId(): string | null {
+  return authMock.current;
+}
 
 /** 가입(API-USR-05)이 만든 가입 대기 계정을 남긴다. 아이디 확인과 로그인이 같이 읽는다(PR #36 리뷰) */
 export function addMockPendingAccount(loginId: string, password: string): void {
   authMock.pending.set(loginId, { password, active: false });
+  authMock.current = loginId;
 }
 
 /** 가입 완료(API-USR-08) 뒤에는 그 계정 로그인이 ACTIVE(홈) */
@@ -78,6 +86,7 @@ export function resetAuthMock(): void {
   authMock.seq = 0;
   authMock.tokens.clear();
   authMock.pending.clear();
+  authMock.current = null;
 }
 
 /** 확인 토큰 유효 시간 5분(API-USR-16) */
@@ -179,6 +188,7 @@ export function mockLogin(flags: DevFlags, body: LoginRequest): LoginResponse {
   if (joined !== undefined) {
     if (body.password !== joined.password) throw apiError('LOGIN_FAILED', LOGIN_FAILED_MESSAGE, 401);
     if (flags.loginRateLimited) throw apiError('RATE_LIMITED', LOGIN_RATE_LIMITED_MESSAGE, 429);
+    authMock.current = body.loginId;
     if (joined.active) return { tokens: MOCK_TOKENS, status: 'ACTIVE', nextStep: 'NONE', replacedOtherDevice: flags.loginReplacedDevice };
     return { tokens: MOCK_TOKENS, status: 'PENDING', nextStep: 'ACCOUNT', replacedOtherDevice: false };
   }
@@ -188,6 +198,7 @@ export function mockLogin(flags: DevFlags, body: LoginRequest): LoginResponse {
   }
   if (authMock.withdrawn) throw apiError('ACCOUNT_WITHDRAWN', WITHDRAWN_MESSAGE, 401);
   if (flags.loginRateLimited) throw apiError('RATE_LIMITED', LOGIN_RATE_LIMITED_MESSAGE, 429);
+  authMock.current = body.loginId;
   if (flags.noMainAccount) {
     // 가입 전용 토큰은 다른 기기 세션을 끊지 않는다(한 기기 정책은 ACTIVE 일반 토큰에만, API-USR-11 설명)
     return { tokens: MOCK_TOKENS, status: 'PENDING', nextStep: 'ACCOUNT', replacedOtherDevice: false };

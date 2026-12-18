@@ -17,6 +17,7 @@ import { isApiError, USE_MOCK } from '@/api/client';
 import { useAccountCandidates } from '@/api/user';
 import { ACCOUNT_AGAIN_TOAST, accountLoadFailure, ONBOARDING_BAR, PENDING_EXPIRED_TOAST, SIGNUP_LOST_TOAST } from '@/domain/signup';
 import { clearTokens } from '@/lib/session';
+import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { AccountView, Terms } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -35,6 +36,9 @@ import { SignupAccountTile } from './parts/SignupAccountTile';
 import { styles as parts } from './parts/SignupFinishParts.styles';
 
 type Step = 'pick' | 'done';
+
+/** 동의 체크 키: 약관 ID 와 버전. 버전이 바뀌면 그 약관만 체크가 꺼진다(F1b 와 같음) */
+const termsKey = (item: Pick<Terms, 'termsId' | 'version'>) => `${item.termsId}@${item.version}`;
 
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : undefined);
 const textOf = (error: unknown) => (isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
@@ -59,13 +63,16 @@ export function F1cMainAccount() {
   const [agreed, setAgreed] = useState<ReadonlySet<string>>(new Set());
   const [registering, setRegistering] = useState(false);
   const once = useSingleFlight();
+  const go = useNavigateOnce();
   const candidates = useAccountCandidates('SIGNUP');
   const terms = useTerms('OPENBANKING');
 
   const account: AccountView | undefined = candidates.data?.items[0];
   const termsItems = terms.data?.items ?? [];
   const requiredTerms = termsItems.filter((item) => item.required);
-  const allAgreed = requiredTerms.length > 0 && requiredTerms.every((item) => agreed.has(item.termsId));
+  const allAgreed = !terms.isFetching && requiredTerms.length > 0 && requiredTerms.every((item) => agreed.has(termsKey(item)));
+  /** 체크 줄에 넘기는 값(약관 ID). 지금 버전으로 고른 것만 */
+  const agreedIds: ReadonlySet<string> = new Set(termsItems.filter((item) => agreed.has(termsKey(item))).map((item) => item.termsId));
 
   // 후보 읽기(처음, 「주계좌 등록」 때 다시)가 실패하면 까닭대로 나눈다: 은행 늦음은 a2(그리는 값), 기한 지남, 토큰 끝남은 화면을 떠남
   const loadError = candidates.isError && !candidates.isFetching ? candidates.error : null;
@@ -79,22 +86,34 @@ export function F1cMainAccount() {
     else if (failure === 'toast') toast(textOf(loadError));
   }, [loadError]);
 
-  // F1d a4 「계좌부터 다시 고르기」로 돌아오면(표를 지우고 옴) s1 부터
+  // F1d 에서 표를 지우고 돌아오면(a4 「계좌부터 다시 고르기」, 계좌나 약관이 바뀜) s1 부터. 약관이 바뀌었을 수 있어 동의 목록도 다시 받는다
+  const refetchTerms = terms.refetch;
   useFocusEffect(
     useCallback(() => {
-      if (step === 'done' && !readSignupDraft()) setStep('pick');
-    }, [step]),
+      if (step === 'done' && !readSignupDraft()) {
+        setStep('pick');
+        void refetchTerms();
+      }
+    }, [step, refetchTerms]),
   );
 
-  const toggle = (termsId: string) =>
+  const toggle = (termsId: string) => {
+    const item = termsItems.find((one) => one.termsId === termsId);
+    if (!item || terms.isFetching) return;
+    const key = termsKey(item);
     setAgreed((before) => {
       const next = new Set(before);
-      if (next.has(termsId)) next.delete(termsId);
-      else next.add(termsId);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
-  const toggleAll = () => setAgreed(allAgreed ? new Set() : new Set(termsItems.map((item) => item.termsId)));
-  const openTerms = (item: Terms) => router.push({ pathname: '/(auth)/terms', params: { code: item.code } });
+  };
+  const toggleAll = () => {
+    if (terms.isFetching) return;
+    const allOn = termsItems.length > 0 && termsItems.every((item) => agreed.has(termsKey(item)));
+    setAgreed(allOn ? new Set() : new Set(termsItems.map(termsKey)));
+  };
+  const openTerms = (item: Terms) => go(() => router.push({ pathname: '/(auth)/terms', params: { code: item.code } }));
 
   // 「주계좌 등록」: 후보를 다시 읽어 고른 계좌가 아직 있으면 표에 두고 s4
   const register = () =>
@@ -143,23 +162,28 @@ export function F1cMainAccount() {
     else router.replace('/(auth)/login');
   };
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (registering) return true;
-      if (step === 'done') {
-        goBack();
-        return true;
-      }
-      return false;
-    });
-    return () => sub.remove();
-  });
+  // 안드로이드 뒤로 키는 이 화면이 앞에 있을 때만 듣는다(위에 F1d 가 열려 있으면 F1d 가 받음, PR #37 리뷰)
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (registering) return true;
+        if (step === 'done') {
+          goBack();
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+      // goBack 은 registering 과 step 만 읽는다
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [registering, step]),
+  );
 
   const footer =
     step === 'pick' ? (
       <Button label="주계좌 등록" onPress={register} busy={registering} disabled={!account || !allAgreed} />
     ) : (
-      <Button label="PIN 설정" onPress={() => router.push('/(auth)/pin')} />
+      <Button label="PIN 설정" onPress={() => go(() => router.push('/(auth)/pin'))} />
     );
 
   const draft = step === 'done' ? readSignupDraft() : null;
@@ -191,7 +215,7 @@ export function F1cMainAccount() {
                   <Button label="다시 불러오기" kind="text" onPress={() => void terms.refetch()} />
                 </View>
               ) : (
-                <BankConsentTile items={termsItems} agreed={agreed} onToggle={toggle} onToggleAll={toggleAll} onOpen={openTerms} disabled={registering} />
+                <BankConsentTile items={termsItems} agreed={agreedIds} onToggle={toggle} onToggleAll={toggleAll} onOpen={openTerms} disabled={registering || terms.isFetching} />
               )}
             </StepCard>
           </>
@@ -204,7 +228,7 @@ export function F1cMainAccount() {
         ) : null}
       </View>
 
-      <A2BankSlow visible={slow} onRetry={retrySlow} />
+      <A2BankSlow visible={slow} onRetry={retrySlow} onClose={() => setDismissedErrorAt(candidates.errorUpdatedAt)} />
     </Page>
   );
 }

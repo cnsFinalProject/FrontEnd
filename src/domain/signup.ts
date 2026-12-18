@@ -66,11 +66,12 @@ export function signupStartFailure(code: string | undefined): SignupStartFailure
 }
 
 /** API-USR-04 약관 동의 실패 → 할 일 */
-export type TermsFailure = 'expired' | 'reload' | 'toast';
+export type TermsFailure = 'expired' | 'lost' | 'reload' | 'toast';
 
 export function termsFailure(code: string | undefined): TermsFailure {
-  // 가입 요청 토큰이 끝남(401)도 가입 요청이 없어진 것이라 처음부터
-  if (code === 'SIGNUP_EXPIRED' || code === 'UNAUTHENTICATED') return 'expired';
+  if (code === 'SIGNUP_EXPIRED') return 'expired';
+  // 401 은 이미 끝난 가입 요청 토큰(명세): 앞 본인인증이 서버에서는 성공했을 수 있어 API-USR-05 처럼 로그인으로 잇는다(PR #36 승인 글)
+  if (code === 'UNAUTHENTICATED') return 'lost';
   // 약관 버전이 바뀜: 목록을 다시 받아 다시 동의(서버 글 토스트)
   if (code === 'TERMS_VERSION_MISMATCH' || code === 'TERMS_REQUIRED') return 'reload';
   return 'toast';
@@ -115,6 +116,8 @@ export const PENDING_EXPIRED_TOAST = '가입 기한이 지났어요. 회원가�
 export const SIGNUP_LOST_TOAST = '로그인해서 이어 주세요';
 /** 고른 계좌나 동의가 서버와 맞지 않음(후보가 바뀜, 약관 버전이 바뀜) */
 export const ACCOUNT_AGAIN_TOAST = '주계좌를 다시 골라 주세요';
+/** 오픈뱅킹 약관 버전이 바뀜(CONSENT_REQUIRED). F1c 로 돌아가 바뀐 약관만 다시 동의 */
+export const CONSENT_AGAIN_TOAST = '약관이 바뀌었어요, 다시 동의해 주세요';
 
 /**
  * F1c 주계좌 후보(API-USR-06)를 못 받았을 때.
@@ -129,11 +132,11 @@ export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' |
 
 /**
  * F1d 가입 완료(API-USR-08) 실패.
- * a1 = 쉬운 PIN(서버 판단), a2 = 두 PIN 이 다름, account = 계좌나 동의가 서버와 안 맞음(F1c 로), expired, lost,
+ * a1 = 쉬운 PIN(서버 판단), a2 = 두 PIN 이 다름, account = 계좌가 후보가 아님(F1c 로), consent = 동의 버전이 바뀜(F1c 로), expired, lost,
  * a4 = 그 밖 모두(503, 연결 끊김 등). 연결이 끊겨 결과를 모르면 a4 「다시 시도」로 같은 값을 다시 보낸다(서버가 한 번만 확정하고,
  * 이미 마쳤으면 401 → lost 로 로그인해 이어간다)
  */
-export function finishFailure(code: string | undefined): 'a1' | 'a2' | 'account' | 'expired' | 'lost' | 'a4' {
+export function finishFailure(code: string | undefined): 'a1' | 'a2' | 'account' | 'consent' | 'expired' | 'lost' | 'a4' {
   switch (code) {
     case 'PIN_POLICY':
       return 'a1';
@@ -141,8 +144,9 @@ export function finishFailure(code: string | undefined): 'a1' | 'a2' | 'account'
       return 'a2';
     case 'ACCOUNT_NOT_CANDIDATE':
     case 'ACCOUNT_OWNER_MISMATCH':
-    case 'CONSENT_REQUIRED':
       return 'account';
+    case 'CONSENT_REQUIRED':
+      return 'consent';
     case 'SIGNUP_EXPIRED':
       return 'expired';
     case 'UNAUTHENTICATED':

@@ -4,7 +4,8 @@
 // 바꾼 주계좌와 카카오 연동은 앱을 다시 켜기 전까지 목업 안에 남는다(getMe 가 바뀐 값을 준다). 처음으로는 resetUserMock.
 // 계좌 등록(금융결제원, API-TR-11, 12)은 만들지 않고 후보는 서버 DB 에서 온다고 본다(12-16 결정).
 // 12.18 가입 마무리(F1c, F1d): 가입 후보(SIGNUP)는 미리 등록된 주계좌 1개(명세 API-USR-06), 가입 완료(API-USR-08) 목업을 더했다.
-// 이 목업에서 가입한 사람(signup.ts mockSignupPerson)이 있으면 내 정보는 그 사람으로 준다(가입 대기면 PENDING).
+// 이 목업에서 가입한 사람(signup.ts mockSignupPerson)으로 로그인해 있으면 내 정보는 그 사람으로 준다(가입 대기면 PENDING).
+// 가입하다가 박도윤(doyun_park)으로 로그인하면 박도윤으로 준다(auth.ts mockCurrentLoginId, PR #37 리뷰).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
@@ -22,6 +23,7 @@ import type {
   SetPrimaryAccountRequest,
   SetPrimaryAccountResponse,
 } from '../../../types/index.ts';
+import { mockCurrentLoginId } from './auth.ts';
 import { activateMockSignupPerson, MOCK_OPENBANKING_TERMS, mockSignupPerson } from './signup.ts';
 
 /** 박도윤의 처음 주계좌. 계좌번호는 가린 값만 */
@@ -83,7 +85,8 @@ function currentPrimary(): AccountView {
  */
 export function mockMe(flags: DevFlags): Me {
   const person = mockSignupPerson();
-  if (person) {
+  const current = mockCurrentLoginId();
+  if (person && (current === null || current === person.loginId)) {
     const who = { ...doyunMe, loginId: person.loginId, name: person.name, birthDate: person.birthDate, phoneMasked: person.phoneMasked };
     if (!person.active) return { ...who, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false, kakaoLinked: false };
     return { ...who, primaryAccount: currentPrimary(), kakaoLinked: userMock.kakaoLinked };
@@ -118,7 +121,7 @@ export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidate
  */
 export function mockSetPrimaryAccount(flags: DevFlags, body: SetPrimaryAccountRequest): SetPrimaryAccountResponse {
   const candidate = mockAccountCandidates(flags, 'CHANGE').items.find((account) => account.accountRef === body.candidateId);
-  if (!candidate) throw apiError('ACCOUNT_NOT_CANDIDATE', '고를 수 없는 계좌예요. 목록을 다시 불러와 주세요.', 400);
+  if (!candidate) throw apiError('ACCOUNT_NOT_CANDIDATE', '고를 수 없는 계좌예요. 목록을 다시 불러와 주세요.', 422);
   userMock.primaryAccountRef = candidate.accountRef;
   return { primaryAccount: candidate, nextStep: 'NONE' };
 }
@@ -141,11 +144,11 @@ export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest)
   if (person?.active) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
   if (flags.signupExpired) throw apiError('SIGNUP_EXPIRED', '가입 기한이 지났어요.', 410);
   if (!/^\d{6}$/.test(body.pin) || pinProblem(body.pin, person?.birthDate) !== null) {
-    throw apiError('PIN_POLICY', '쓸 수 없는 PIN 이에요.', 400);
+    throw apiError('PIN_POLICY', '쓸 수 없는 PIN 이에요.', 422);
   }
-  if (body.pin !== body.pinConfirm) throw apiError('PIN_CONFIRM_MISMATCH', 'PIN 이 서로 달라요.', 400);
+  if (body.pin !== body.pinConfirm) throw apiError('PIN_CONFIRM_MISMATCH', 'PIN 이 서로 달라요.', 422);
   const candidate = mockAccountCandidates(flags, 'SIGNUP').items.find((account) => account.accountRef === body.candidateId);
-  if (!candidate) throw apiError('ACCOUNT_NOT_CANDIDATE', '고를 수 없는 계좌예요.', 400);
+  if (!candidate) throw apiError('ACCOUNT_NOT_CANDIDATE', '고를 수 없는 계좌예요.', 422);
   for (const terms of MOCK_OPENBANKING_TERMS) {
     const agreed = body.consents.find((item) => item.termsId === terms.termsId);
     if (!agreed || agreed.version !== terms.version) throw apiError('CONSENT_REQUIRED', '은행 연결 동의가 필요해요.', 422);

@@ -14,6 +14,7 @@ import {
   resetSignupMock,
 } from './signup.ts';
 import { mockLogin, resetAuthMock } from './auth.ts';
+import { mockMe, resetUserMock } from './user.ts';
 
 const off = {
   loginIdTaken: false,
@@ -83,6 +84,19 @@ test('가입한 계정은 남는다: 같은 아이디는 쓰는 중, 그 아이�
   assert.equal(login.status, 'PENDING');
   assert.equal(login.nextStep, 'ACCOUNT');
   assert.throws(() => mockLogin(off, { loginId: body.loginId, password: 'barobaro2!' }), { code: 'LOGIN_FAILED', status: 401 });
+});
+
+test('내 정보 목업은 로그인한 계정을 준다: 가입하던 중 박도윤으로 로그인하면 박도윤(PR #37 리뷰)', () => {
+  resetUserMock();
+  const { token, identityVerificationId } = readyForIdentity();
+  mockSubmitIdentity(off, token, { identityVerificationId });
+  assert.equal(mockMe(off).loginId, body.loginId);
+  assert.equal(mockMe(off).status, 'PENDING');
+  mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
+  assert.equal(mockMe(off).loginId, 'doyun_park');
+  assert.equal(mockMe(off).status, 'ACTIVE');
+  mockLogin(off, { loginId: body.loginId, password: body.password });
+  assert.equal(mockMe(off).loginId, body.loginId);
 });
 
 test('가입 완료(API-USR-08) 뒤에는 그 아이디 로그인이 ACTIVE', () => {

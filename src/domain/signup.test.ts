@@ -31,7 +31,7 @@ test('가입 시작 실패: 쓰는 아이디 a5, 규칙 a6, 확인 다름은 칸
 
 test('약관 동의 실패: 기한 지남은 처음부터, 버전 바뀜은 다시 받기', () => {
   assert.equal(termsFailure('SIGNUP_EXPIRED'), 'expired');
-  assert.equal(termsFailure('UNAUTHENTICATED'), 'expired');
+  assert.equal(termsFailure('UNAUTHENTICATED'), 'lost');
   assert.equal(termsFailure('TERMS_VERSION_MISMATCH'), 'reload');
   assert.equal(termsFailure(undefined), 'toast');
 });
@@ -69,7 +69,7 @@ test('F1c 후보 실패: 503, 연결 끊김은 a2, 기한 지남, 401 은 따로
 test('F1d 가입 완료 실패: PIN 은 a1 a2, 계좌와 동의는 F1c, 그 밖은 a4', () => {
   assert.equal(finishFailure('PIN_POLICY'), 'a1');
   assert.equal(finishFailure('PIN_CONFIRM_MISMATCH'), 'a2');
-  assert.equal(finishFailure('CONSENT_REQUIRED'), 'account');
+  assert.equal(finishFailure('CONSENT_REQUIRED'), 'consent');
   assert.equal(finishFailure('ACCOUNT_NOT_CANDIDATE'), 'account');
   assert.equal(finishFailure('SIGNUP_EXPIRED'), 'expired');
   assert.equal(finishFailure('UNAUTHENTICATED'), 'lost');

@@ -4,7 +4,8 @@
 import { Sheet } from '@/ui/Sheet';
 
 /** a2 은행 답이 늦어요(후보 UPSTREAM_UNAVAILABLE, 연결 끊김). 「다시 하기」 → s1 다시 읽기 */
-export function A2BankSlow({ visible, onRetry }: { visible: boolean; onRetry: () => void }) {
+/** 덮개나 뒤로 키로 닫으면 창만 닫는다(바로 다시 보내지 않음, PR #37 리뷰). 다시 보내기는 「다시 하기」만 */
+export function A2BankSlow({ visible, onRetry, onClose }: { visible: boolean; onRetry: () => void; onClose: () => void }) {
   return (
     <Sheet
       visible={visible}
@@ -12,7 +13,7 @@ export function A2BankSlow({ visible, onRetry }: { visible: boolean; onRetry: ()
       title="은행 답이 늦어요"
       body={'은행이 아직 답을 주지 않았어요.\n잠시 뒤 다시 해 주세요.'}
       primary={{ label: '다시 하기', onPress: onRetry }}
-      onClose={onRetry}
+      onClose={onClose}
     />
   );
 }

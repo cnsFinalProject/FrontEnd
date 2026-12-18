@@ -5,6 +5,9 @@ import { StyleSheet } from 'react-native';
 
 import { colors, gradients, layout, linearGradient, radius, shadow, spacing } from '@/ui/theme';
 
+/** 이 높이보다 낮은 화면은 수달 머리를 뺀다(360x640 에서 PIN 점이 숫자판에 가렸음). 피그마 기준 844 */
+export const COMPACT_HEIGHT = 760;
+
 /** 피그마 s3 만세 수달 195 */
 export const OTTER_DONE_WIDTH = 195;
 

@@ -9,16 +9,16 @@
 // 숫자판은 공통 부품(src/ui/PinPad, usePinInput): 열 때마다 섞이고 6자리가 차면 바로 넘어간다. PIN 은 화면 상태에 두지 않고 ref 에만
 //   두며, 가입을 마치거나 처음부터 하면 지운다. 로그, 주소, 저장소에 넣지 않는다.
 
-import { router, Stack } from 'expo-router';
+import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, Text, View } from 'react-native';
+import { BackHandler, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCompleteSignup } from '@/api/auth';
 import { isApiError } from '@/api/client';
 import { useMe } from '@/api/user';
 import { pinProblem } from '@/domain/pinRules';
-import { ACCOUNT_AGAIN_TOAST, finishFailure, ONBOARDING_BAR, PENDING_EXPIRED_TOAST, SIGNUP_LOST_TOAST } from '@/domain/signup';
+import { ACCOUNT_AGAIN_TOAST, CONSENT_AGAIN_TOAST, finishFailure, ONBOARDING_BAR, PENDING_EXPIRED_TOAST, SIGNUP_LOST_TOAST } from '@/domain/signup';
 import { clearTokens } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -31,7 +31,7 @@ import { toast } from '@/ui/toast';
 import { usePinInput } from '@/ui/usePinInput';
 
 import { A1PinNotAllowed, A2PinMismatch, A3KakaoLink, A4FinishFailed } from './F1dSetPin.dialogs';
-import { OTTER_DONE_WIDTH, styles } from './F1dSetPin.styles';
+import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles } from './F1dSetPin.styles';
 import { clearSignupDraft, readSignupDraft, type SignupDraft } from './hooks/signupDraft';
 import { AgainPinPlate, NewPinPlate } from './parts/PinStepPlates';
 import { SignupDoneTile } from './parts/SignupDoneTile';
@@ -56,6 +56,8 @@ function goHome() {
 
 export function F1dSetPin() {
   const insets = useSafeAreaInsets();
+  // 낮은 화면(360x640 등)은 수달 머리를 빼서 지금 차례 판의 점이 숫자판 위에 늘 보이게 한다(PR #37 리뷰)
+  const compact = useWindowDimensions().height < COMPACT_HEIGHT;
   const [draft] = useState<SignupDraft | null>(() => readSignupDraft());
   const [stage, setStage] = useState<Stage>('first');
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -111,10 +113,11 @@ export function F1dSetPin() {
             } else if (failure === 'a2') {
               sentPin.current = null;
               setDialog('a2');
-            } else if (failure === 'account') {
+            } else if (failure === 'account' || failure === 'consent') {
               forgetPins();
               clearSignupDraft();
-              toast(ACCOUNT_AGAIN_TOAST);
+              // 약관이 바뀌었으면 F1c 가 돌아올 때 동의 목록을 다시 받는다(F1c 체크는 약관 ID 와 버전이라 바뀐 것만 꺼짐)
+              toast(failure === 'consent' ? CONSENT_AGAIN_TOAST : ACCOUNT_AGAIN_TOAST);
               backToAccount();
             } else if (failure === 'expired') {
               forgetPins();
@@ -211,19 +214,25 @@ export function F1dSetPin() {
     backToAccount();
   };
 
-  // 안드로이드 뒤로 키: s2 는 s1 로, 보내는 중, 알림창이 떠 있을 때(알림창이 받음), 가입을 마친 뒤에는 막는다
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (complete.isPending || dialog !== null || stage === 'done') return true;
-      if (stage === 'again') {
-        goBack();
-        return true;
-      }
-      forgetPins();
-      return false;
-    });
-    return () => sub.remove();
-  });
+  // 안드로이드 뒤로 키: s2 는 s1 로, 보내는 중, 알림창이 떠 있을 때(알림창이 받음), 가입을 마친 뒤에는 막는다.
+  // 이 화면이 앞에 있을 때만 듣는다(뒤에 깔린 F1c 가 같이 받지 않게, PR #37 리뷰)
+  const pending = complete.isPending;
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (pending || dialog !== null || stage === 'done') return true;
+        if (stage === 'again') {
+          goBack();
+          return true;
+        }
+        forgetPins();
+        return false;
+      });
+      return () => sub.remove();
+      // goBack, forgetPins 는 ref 와 stage, 보내는 중만 읽는다
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pending, dialog, stage]),
+  );
 
   if (stage === 'done' && draft) {
     return (
@@ -255,8 +264,11 @@ export function F1dSetPin() {
       <Stack.Screen options={{ gestureEnabled: stage === 'first' && !complete.isPending }} />
       <Page title="PIN 설정" onBack={goBack} progress={<StepProgress steps={ONBOARDING_BAR} current={2} />}>
         <View style={styles.body}>
-          <BubbleHeader otter="pin" lead={{ kind: 'note', text: '마지막 단계예요' }} title={'송금할 때 쓸 PIN을\n설정해 주세요'} />
-          <NewPinPlate turn={turn} filled={input.filled} />
+          {compact ? null : (
+            <BubbleHeader otter="pin" lead={{ kind: 'note', text: '마지막 단계예요' }} title={'송금할 때 쓸 PIN을\n설정해 주세요'} />
+          )}
+          {/* 낮은 화면의 s2 는 접힌 s1 판도 빼서 「한 번 더」 점이 숫자판 위에 보이게 한다 */}
+          {compact && turn === 'again' ? null : <NewPinPlate turn={turn} filled={input.filled} />}
           <AgainPinPlate turn={turn} filled={input.filled} />
         </View>
       </Page>
