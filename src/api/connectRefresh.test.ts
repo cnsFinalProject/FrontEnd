@@ -16,6 +16,7 @@ import {
   qrStaleTime,
   refreshAfterConnectChange,
   settledHandledInvite,
+  unreadSince,
   withSkew,
 } from './connectRefresh.ts';
 
@@ -295,4 +296,36 @@ test('staleTime 은 받은 시각 기준: 받고 14초 뒤에도 낡지 않고(�
   assert.equal(qrStaleTime(qr, server, server + 14_000), 28_000);
   assert.equal(stale(server + 14_000), false);
   assert.equal(stale(server + 29_000), true);
+});
+
+test('요청 뒤 다시 읽기가 실패하면 옛 값을 받은 시각을 주고, 다시 읽으면 null', async () => {
+  const client = new QueryClient();
+  const queryKey = ['contracts', 'detail', 5001] as const;
+  let fails = false;
+  const observer = new QueryObserver(client, {
+    queryKey,
+    queryFn: async () => {
+      if (fails) throw new Error('network');
+      return 'detail';
+    },
+    retry: false,
+  });
+  const unsubscribe = observer.subscribe(() => undefined);
+  await settle(client);
+  const readAt = observer.getCurrentResult().dataUpdatedAt;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  fails = true;
+  let settledAt = Date.now();
+  await refreshAfterConnectChange(client, [contractsAll]);
+  // 받아 둔 값은 남아 있어 화면만 보면 모른다
+  assert.equal(observer.getCurrentResult().data, 'detail');
+  assert.equal(unreadSince(client, queryKey, settledAt), readAt);
+
+  fails = false;
+  settledAt = Date.now();
+  await refreshAfterConnectChange(client, [contractsAll]);
+  assert.equal(unreadSince(client, queryKey, settledAt), null);
+  unsubscribe();
+  client.clear();
 });

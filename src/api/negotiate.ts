@@ -14,7 +14,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
-import { refreshAfterConnectChange } from '@/api/connectRefresh';
+import { refreshAfterConnectChange, unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/negotiate';
@@ -86,24 +86,39 @@ export function useOfferHistory(contractId: number | undefined, options?: { enab
 /**
  * 협상 상태를 바꾸는 요청의 공통 훅. 성공, 실패 모두 계약 상세와 목록(contractKeys.all), 협상 기록(negotiateKeys.all)을 다시 읽는다.
  * VERSION_CONFLICT, NOT_YOUR_TURN, INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이고, 응답에 새 version 이 없어(M2) 성공해도 다시 읽는다.
- * 다시 읽기는 onSettled 에서 기다리므로 그동안 isPending 이 true 다(버튼 잠금)
+ * 다시 읽기는 onSettled 에서 기다리므로 그동안 isPending 이 true 다(버튼 잠금).
+ * 다시 읽기까지 실패하면 요청 전 상세가 화면에 남으므로, 그때 남은 상세의 시각(dataUpdatedAt)을 onUnread 로 알린다(화면이 요청을 막고 다시 읽게 함)
  */
-function useNegotiateMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+function useNegotiateMutation<TVariables extends { contractId: number }, TResult>(
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+  onUnread?: OnUnread,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSettled: () => refreshAfterConnectChange(queryClient, [contractKeys.all, negotiateKeys.all]),
+    onSettled: async (_data, _error, { contractId }) => {
+      const settledAt = Date.now();
+      await refreshAfterConnectChange(queryClient, [contractKeys.all, negotiateKeys.all]);
+      const unreadAt = unreadSince(queryClient, contractKeys.detail(contractId), settledAt);
+      if (unreadAt !== null) onUnread?.(unreadAt);
+    },
   });
 }
 
+/** 요청 뒤 상세를 다시 읽지 못했을 때. updatedAt = 화면에 남은 상세를 받은 시각 */
+export type OnUnread = (updatedAt: number) => void;
+
 /** F3a a2, a2b, F3b a4 */
-export const useSendOffer = () =>
-  useNegotiateMutation(({ contractId, body }: { contractId: number; body: OfferRequest }) => sendOffer(contractId, body));
+export const useSendOffer = (onUnread?: OnUnread) =>
+  useNegotiateMutation(({ contractId, body }: { contractId: number; body: OfferRequest }) => sendOffer(contractId, body), onUnread);
 /** F3a a3, a3b, F3b a6 */
-export const useWithdrawOffer = () => useNegotiateMutation(withdrawOffer);
+export const useWithdrawOffer = (onUnread?: OnUnread) => useNegotiateMutation(withdrawOffer, onUnread);
 /** F3a a4, F3b a2 (a7, a10 「다시 합의」) */
-export const useAgreeOffer = () =>
-  useNegotiateMutation(({ contractId, body }: { contractId: number; body: AgreeRequest }) => agreeOffer(contractId, body));
+export const useAgreeOffer = (onUnread?: OnUnread) =>
+  useNegotiateMutation(({ contractId, body }: { contractId: number; body: AgreeRequest }) => agreeOffer(contractId, body), onUnread);
 /** F3a a5, a9, F3b a3, a5 */
-export const useEndNegotiation = () =>
-  useNegotiateMutation(({ contractId, body }: { contractId: number; body: EndNegotiationRequest }) => endNegotiation(contractId, body));
+export const useEndNegotiation = (onUnread?: OnUnread) =>
+  useNegotiateMutation(
+    ({ contractId, body }: { contractId: number; body: EndNegotiationRequest }) => endNegotiation(contractId, body),
+    onUnread,
+  );

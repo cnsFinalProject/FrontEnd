@@ -107,6 +107,15 @@ export async function refreshAfterConnectChange(
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries(refreshed(queryKey))));
 }
 
+/**
+ * 요청이 끝난 때(settledAt) 뒤로 queryKey 를 새로 읽지 못했으면 화면에 남은 값을 받은 시각, 읽었으면 null.
+ * 무효화는 다시 읽기가 실패하거나(오류) 멈춰도(오프라인) 조용히 끝나므로, 받은 시각으로 본다
+ */
+export function unreadSince(queryClient: QueryClient, queryKey: QueryKey, settledAt: number): number | null {
+  const updatedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+  return updatedAt < settledAt ? updatedAt : null;
+}
+
 /** QR 값 한 개의 유효 시간 30초(API-CTR-05) */
 export const QR_TOKEN_TTL_MS = 30_000;
 /** QR 값을 새로 받는 때: 서버가 준 값의 끝(tokenExpiresAt) 몇 초 전. 찍는 사람이 끝나 가는 값을 찍지 않게 */

@@ -8,6 +8,7 @@ import type { Offer, OfferTerms } from '@/types';
 import { Sheet } from '@/ui/Sheet';
 
 import { agreeBorrowerBody, offeredOn, sendCounterBody, sendFirstBody, sumMismatchBody } from '../../shared/hooks/negotiateText';
+import { RELOAD_FAILED_BODY } from '../../shared/parts/UnreadNotice';
 import { moneyText } from '@/domain/money';
 
 type DialogProps = { visible: boolean; onClose: () => void };
@@ -116,15 +117,15 @@ export function A5Reject({
   );
 }
 
-/** a6 내용이 바뀌었어요(409) → 다시 불러오기 */
-export function A6Changed({ visible, onReload }: { visible: boolean; onReload: () => void }) {
+/** a6 내용이 바뀌었어요(409) → 다시 불러오기(읽는 동안 처리 중, 못 읽으면 본문을 바꾸고 다시 누르게) */
+export function A6Changed({ visible, onReload, busy, failed }: { visible: boolean; onReload: () => void; busy: boolean; failed: boolean }) {
   return (
     <Sheet
       visible={visible}
       tag={null}
       title="내용이 바뀌었어요"
-      body="최신 내용을 다시 불러올게요."
-      primary={{ label: '다시 불러오기', onPress: onReload }}
+      body={failed ? RELOAD_FAILED_BODY : '최신 내용을 다시 불러올게요.'}
+      primary={{ label: '다시 불러오기', onPress: onReload, busy }}
       onClose={onReload}
     />
   );

@@ -129,7 +129,10 @@ test('요청 실패 나누기: 409 네 가지는 내용 바뀜, 503 은 합의 �
   assert.equal(negotiateFailure({ code: 'SOMETHING', status: 503 }), 'unavailable');
   assert.equal(negotiateFailure({ code: 'COUNTER_LIMIT_EXCEEDED', status: 409 }), 'counterLimit');
   assert.equal(negotiateFailure({ code: 'TERMS_INVALID', status: 422 }), 'terms');
-  assert.equal(negotiateFailure({ code: 'NETWORK_ERROR', status: 0 }), 'other');
+  assert.equal(negotiateFailure({ code: 'NETWORK_ERROR', status: 0 }), 'unknown');
+  assert.equal(negotiateFailure({ code: 'TIMEOUT', status: 0 }), 'unknown');
+  assert.equal(negotiateFailure({ code: 'HTTP_504', status: 504 }), 'unknown');
+  assert.equal(negotiateFailure({ code: 'INTERNAL_ERROR', status: 500 }), 'other');
   assert.equal(negotiateFailure(null), 'other');
 });
 

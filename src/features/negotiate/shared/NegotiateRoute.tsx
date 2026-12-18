@@ -97,5 +97,5 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
   }
   const role = detail.myRole === 'BORROWER' ? F3aPropose : F3bRespond;
   const Screen = role;
-  return <Screen contractId={contractId} detail={detail} refetch={contract.refetch} onEnded={showEnded} />;
+  return <Screen contractId={contractId} detail={detail} refetch={contract.refetch} detailUpdatedAt={contract.dataUpdatedAt} onEnded={showEnded} />;
 }

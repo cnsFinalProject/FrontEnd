@@ -38,3 +38,36 @@ export function visibleProblem(problem: NegotiateProblem, ended: boolean): Negot
 export function endedNoticeVisible(input: { ended: boolean; endingByMe: boolean; closed: boolean; problem: NegotiateProblem }): boolean {
   return input.ended && !input.endingByMe && !input.closed && visibleProblem(input.problem, input.ended) === null;
 }
+
+/** 확인 알림창을 연 때의 대상. 구역(보이는 구역), 마지막 제안, 상세 version 이 모두 그대로일 때만 그 알림창이 맞다 */
+export type DialogTarget = { section: string | null; offerId: number | null; version: number };
+
+/**
+ * 연 알림창이 아직 같은 제안의 것인지. 여는 동안 상대가 제안을 거두고 새로 보내거나 협상이 끝나면(current null) 닫는다.
+ * 그러지 않으면 보지 못한 조건에 합의하거나, 숨었던 거두기 창이 다음 제안에서 다시 열린다
+ */
+export function dialogStillValid(opened: DialogTarget, current: DialogTarget | null): boolean {
+  return (
+    current !== null && opened.section === current.section && opened.offerId === current.offerId && opened.version === current.version
+  );
+}
+
+/** 「다시 합의」(a7, a10)를 보일지. 합의하려던 제안이 아직 답할 마지막 제안일 때만(바뀌었으면 새 조건부터 다시 보게) */
+export function agreeRetryValid(triedOfferId: number | null, receivedOfferId: number | null): boolean {
+  return triedOfferId !== null && triedOfferId === receivedOfferId;
+}
+
+/** 답하던 제안(before)이 다른 제안(after)으로 바로 바뀌었는지. 답하던 중이 아니었으면(null) 아님 */
+export function offerReplacedWhileAnswering(before: number | null, after: number | null): boolean {
+  return before !== null && after !== null && before !== after;
+}
+
+/** 요청 뒤 다시 읽지 못한 상세가 아직 그대로인지(새 상세를 받으면 dataUpdatedAt 이 커져 풀린다) */
+export function detailUnread(unreadAt: number | null, dataUpdatedAt: number): boolean {
+  return unreadAt !== null && dataUpdatedAt <= unreadAt;
+}
+
+/** 역제안 쓰는 중 앱 뒤로(안드로이드 뒤로, iOS 밀기)를 「고치지 않고 돌아가기」로 바꿀지. 웹과 끝난 협상(「홈으로」가 막히지 않게)은 아님 */
+export function holdsBackWhileWriting(input: { web: boolean; writing: boolean; ended: boolean }): boolean {
+  return !input.web && input.writing && !input.ended;
+}

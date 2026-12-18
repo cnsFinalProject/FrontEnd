@@ -3,7 +3,17 @@ import { test } from 'node:test';
 
 import { scheduleFromDue } from '../../../../domain/schedule.ts';
 import type { Offer } from '../../../../types/index.ts';
-import { endedNoticeVisible, sentSnapshotOf, sentSnapshotStale, visibleProblem } from './negotiateFlowRules.ts';
+import {
+  agreeRetryValid,
+  detailUnread,
+  dialogStillValid,
+  endedNoticeVisible,
+  holdsBackWhileWriting,
+  offerReplacedWhileAnswering,
+  sentSnapshotOf,
+  sentSnapshotStale,
+  visibleProblem,
+} from './negotiateFlowRules.ts';
 
 const offer = (offerId: number): Offer => ({
   offerId,
@@ -50,4 +60,42 @@ test('끝났으면 409, 503 알림창은 거두고 a8 하나만(두 알림창을
   assert.equal(endedNoticeVisible({ ...base, problem: null, endingByMe: true }), false);
   assert.equal(endedNoticeVisible({ ...base, problem: null, closed: true }), false);
   assert.equal(endedNoticeVisible({ ...base, ended: false, problem: null }), false);
+});
+
+test('확인 알림창: 연 때의 제안, version, 구역이 그대로일 때만. 바뀌거나 끝나면 닫힌다', () => {
+  const opened = { section: 'received', offerId: 1, version: 3 };
+  assert.equal(dialogStillValid(opened, { ...opened }), true);
+  // 상대가 1번을 거두고 2번을 보냄(구역은 received 그대로)
+  assert.equal(dialogStillValid(opened, { section: 'received', offerId: 2, version: 5 }), false);
+  assert.equal(dialogStillValid(opened, { ...opened, version: 4 }), false);
+  // 거두기 창: 상대 제안이 와 숨은 뒤 내 다음 제안(같은 sent 구역)에서 다시 열리지 않는다
+  assert.equal(dialogStillValid({ section: 'sent', offerId: 1, version: 3 }, { section: 'sent', offerId: 3, version: 5 }), false);
+  assert.equal(dialogStillValid(opened, null), false);
+});
+
+test('다시 합의: 합의하려던 제안이 아직 답할 제안일 때만', () => {
+  assert.equal(agreeRetryValid(1, 1), true);
+  assert.equal(agreeRetryValid(1, 2), false);
+  assert.equal(agreeRetryValid(1, null), false);
+  assert.equal(agreeRetryValid(null, null), false);
+});
+
+test('답하던 제안이 다른 제안으로 바로 바뀌었을 때만 알린다', () => {
+  assert.equal(offerReplacedWhileAnswering(1, 2), true);
+  assert.equal(offerReplacedWhileAnswering(1, 1), false);
+  assert.equal(offerReplacedWhileAnswering(null, 2), false);
+  assert.equal(offerReplacedWhileAnswering(1, null), false);
+});
+
+test('요청 뒤 못 읽은 상세: 새 상세를 받을 때까지만', () => {
+  assert.equal(detailUnread(null, 100), false);
+  assert.equal(detailUnread(100, 100), true);
+  assert.equal(detailUnread(100, 101), false);
+});
+
+test('역제안 쓰는 중 앱 뒤로 잡기: 웹과 끝난 협상(「홈으로」)은 잡지 않는다', () => {
+  assert.equal(holdsBackWhileWriting({ web: false, writing: true, ended: false }), true);
+  assert.equal(holdsBackWhileWriting({ web: false, writing: true, ended: true }), false);
+  assert.equal(holdsBackWhileWriting({ web: false, writing: false, ended: false }), false);
+  assert.equal(holdsBackWhileWriting({ web: true, writing: true, ended: false }), false);
 });
