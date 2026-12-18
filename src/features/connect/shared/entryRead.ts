@@ -39,7 +39,7 @@ export type EntryGate = 'open' | 'held' | 'failed';
 export type EntrySnapshot = { needsRead: boolean; updatedAt: number; errorAt: number };
 
 /**
- * 몇 초마다 다시 읽는 화면(F2a, F2d)의 들어온 뒤 잠금. 새 상세를 받으면 풀린다.
+ * 몇 초마다 다시 읽는 화면(F2a, F2b, F2d)의 들어온 뒤 잠금. 새 상세를 받으면 풀린다.
  * 다시 읽는 중에도 앞 실패가 남아 있어서(isError), 들어온 뒤 새로 난 실패(errorUpdatedAt)면 읽는 중이어도 failed 로 둔다.
  * 그러지 않으면 3초마다 안내가 사라지고 옛 버튼이 잠깐씩 열린다
  */

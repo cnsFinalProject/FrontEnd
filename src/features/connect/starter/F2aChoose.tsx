@@ -10,6 +10,7 @@ import { Text, View } from 'react-native';
 
 import { useCreateJoin } from '@/api/connect';
 import { useMe } from '@/api/user';
+import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { PartyRole } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -44,6 +45,7 @@ export function F2aChoose({ openNoAccount = false }: { openNoAccount?: boolean }
   const me = useMe();
   const createJoin = useCreateJoin();
   const once = useSingleFlight();
+  const navigateOnce = useNavigateOnce();
   const [role, setRole] = useState<PartyRole>('LENDER');
   const [method, setMethod] = useState<Method>('face');
   const [noAccount, setNoAccount] = useState(false);
@@ -97,7 +99,7 @@ export function F2aChoose({ openNoAccount = false }: { openNoAccount?: boolean }
       setNoAccount(true);
       return;
     }
-    router.push({ pathname: '/connect/invite', params: { role } });
+    navigateOnce(() => router.push({ pathname: '/connect/invite', params: { role } }));
   };
 
   const name = me.data?.name;

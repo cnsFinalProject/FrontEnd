@@ -90,6 +90,16 @@ test('F2a: QR 닫기(끊기), 새 QR, 맞아요, 아니에요, 연결 끊기 요
   assert.deepEqual(mutatesOutsideOnce(source, ['endByMe']), []);
 });
 
+test('F2b: 초대 보내기와 거두기 요청은 once 안에서만, 화면 옮기기는 한 번만', () => {
+  const find = read('../starter/F2bInviteById/FindFlow.tsx');
+  // 찾기는 아이디마다 한 번(findingId). 찾는 중에 아이디를 고치면 새로 찾을 수 있어야 해 once 로 잠그지 않는다
+  assert.match(find, /if \(!loginId \|\| findingId\.current === loginId\) return;\s*findingId\.current = loginId;/);
+  assert.deepEqual(mutatesOutsideOnce(find, ['find.mutate']), []);
+  const wait = read('../starter/F2bInviteById/WaitFlow.tsx');
+  assert.deepEqual(mutatesOutsideOnce(wait), []);
+  assert.match(wait, /if \(leftRef\.current\) return;\s*leftRef\.current = true;/);
+});
+
 test('F2a 방식 고르기: 대면 + 빌려줘요(QR 만들기) 요청은 once 안에서만 보낸다', () => {
   assert.deepEqual(mutatesOutsideOnce(read('../starter/F2aChoose.tsx')), []);
 });
