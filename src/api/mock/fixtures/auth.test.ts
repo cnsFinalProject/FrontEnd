@@ -6,17 +6,20 @@ import {
   LOGIN_FAILED_MESSAGE,
   MOCK_LOGIN,
   maskLoginId,
+  mockChangePassword,
+  mockCheckPassword,
   mockFindLoginId,
   mockLogin,
   mockResetPassword,
   mockVerifyIdentity,
+  mockWithdraw,
   resetAuthMock,
   VERIFICATION_TOKEN_TTL_MS,
 } from './auth.ts';
 import { doyunMe } from './user.ts';
 
 // devState.ts 는 zustand 를 불러오므로 테스트는 로그인 목업이 읽는 스위치만 넣어 만든다
-const off = { noMainAccount: false, loginReplacedDevice: false, loginRateLimited: false, accountNotFound: false } as DevFlags;
+const off = { noMainAccount: false, loginReplacedDevice: false, loginRateLimited: false, accountNotFound: false, emptyList: false } as DevFlags;
 const on = (patch: Partial<DevFlags>): DevFlags => ({ ...off, ...patch });
 
 test('로그인 목업: 목업 계정이면 ACTIVE, nextStep=NONE (API-USR-11)', () => {
@@ -110,4 +113,55 @@ test('계정 찾기 목업: 가입 없음, 다른 용도 토큰, 5분 지난 토
     'IDENTITY_MISMATCH',
   );
   resetAuthMock();
+});
+
+test('계정 관리 목업: 지금 비밀번호 확인 → 비밀번호 바꾸기 → 새 비밀번호로 로그인 (API-USR-24, 21)', () => {
+  resetAuthMock();
+  const now = 1_000;
+  assert.equal(code(() => mockCheckPassword({ password: 'wrong1!x', purpose: 'CHANGE_PASSWORD' }, now)), 'CURRENT_PASSWORD_MISMATCH');
+  const { verificationToken } = mockCheckPassword({ password: MOCK_LOGIN.password, purpose: 'CHANGE_PASSWORD' }, now);
+  // 규칙, 확인 칸이 틀리면 토큰을 쓰지 않아 고쳐서 다시 보낼 수 있다
+  assert.equal(code(() => mockChangePassword({ verificationToken, newPassword: 'short', newPasswordConfirm: 'short' }, now)), 'PASSWORD_POLICY');
+  assert.equal(
+    code(() => mockChangePassword({ verificationToken, newPassword: 'newpass1!', newPasswordConfirm: 'newpass1?' }, now)),
+    'PASSWORD_CONFIRM_MISMATCH',
+  );
+  mockChangePassword({ verificationToken, newPassword: 'newpass1!', newPasswordConfirm: 'newpass1!' }, now);
+  // 한 번 쓴 토큰은 다시 못 쓴다
+  assert.equal(
+    code(() => mockChangePassword({ verificationToken, newPassword: 'other1!x', newPasswordConfirm: 'other1!x' }, now)),
+    'VERIFICATION_TOKEN_INVALID',
+  );
+  assert.equal(code(() => mockLogin(off, MOCK_LOGIN)), 'LOGIN_FAILED');
+  assert.equal(mockLogin(off, { ...MOCK_LOGIN, password: 'newpass1!' }).status, 'ACTIVE');
+  resetAuthMock();
+});
+
+test('계정 관리 목업: 탈퇴 토큰은 비밀번호 바꾸기에 못 쓰고, 5분 지나면 못 씀', () => {
+  resetAuthMock();
+  const now = 1_000;
+  const withdrawToken = mockCheckPassword({ password: MOCK_LOGIN.password, purpose: 'WITHDRAW' }, now).verificationToken;
+  assert.equal(
+    code(() => mockChangePassword({ verificationToken: withdrawToken, newPassword: 'newpass1!', newPasswordConfirm: 'newpass1!' }, now)),
+    'VERIFICATION_TOKEN_INVALID',
+  );
+  const late = mockCheckPassword({ password: MOCK_LOGIN.password, purpose: 'WITHDRAW' }, now).verificationToken;
+  const empty = on({ emptyList: true });
+  assert.equal(code(() => mockWithdraw(empty, { verificationToken: late, retentionConsent: true }, now + VERIFICATION_TOKEN_TTL_MS)), 'VERIFICATION_TOKEN_INVALID');
+  resetAuthMock();
+});
+
+test('계정 관리 목업: 탈퇴는 진행 중 약속이 있으면 막고, 동의가 있어야 하고, 되면 로그인이 막힌다 (API-USR-22)', () => {
+  resetAuthMock();
+  const now = 1_000;
+  const token = () => mockCheckPassword({ password: MOCK_LOGIN.password, purpose: 'WITHDRAW' }, now).verificationToken;
+  const verificationToken = token();
+  assert.equal(code(() => mockWithdraw(off, { verificationToken, retentionConsent: true }, now)), 'WITHDRAWAL_BLOCKED');
+  const empty = on({ emptyList: true });
+  assert.equal(code(() => mockWithdraw(empty, { verificationToken, retentionConsent: false }, now)), 'CONSENT_REQUIRED');
+  // 막히거나 동의가 없던 요청은 토큰을 쓰지 않는다
+  mockWithdraw(empty, { verificationToken, retentionConsent: true }, now);
+  assert.equal(code(() => mockLogin(off, MOCK_LOGIN)), 'ACCOUNT_WITHDRAWN');
+  resetAuthMock();
+  assert.equal(mockLogin(off, MOCK_LOGIN).status, 'ACTIVE');
 });

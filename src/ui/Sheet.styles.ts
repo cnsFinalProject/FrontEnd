@@ -48,6 +48,8 @@ export const styles = StyleSheet.create({
     boxShadow: shadow.ctaSmDanger,
   },
   primaryPressed: { transform: [{ translateY: 2 }] },
+  /** 보조 버튼이 처리 중일 때 주 버튼은 잠기고 흐려진다 */
+  primaryOff: { opacity: 0.4 },
   primaryLabel: { ...typography.buttonAlert, color: colors.surface },
   secondary: { minHeight: size.touch, marginTop: spacing.xs, alignItems: 'center', justifyContent: 'center' },
   secondaryPressed: { opacity: 0.6 },

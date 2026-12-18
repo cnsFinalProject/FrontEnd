@@ -79,6 +79,16 @@ export type DevFlags = {
   /** 내 초대 아님: 받은 초대 열기가 NOT_INVITEE → F2c a2 */
   notInvitee: boolean;
 
+  // ─── 협상 F3 (src/api/mock/fixtures/negotiate.ts). 화면 번호는 피그마 「1208 프론트」 F3a, F3b 알림창 ───
+  /** 내용 바뀜: 제안, 거두기, 합의, 거절 요청이 VERSION_CONFLICT(409) → F3a a6, F3b a9 「내용이 바뀌었어요」 */
+  negotiateConflict: boolean;
+  /** 합의 못 마침: 합의(API-CTR-18)가 UPSTREAM_UNAVAILABLE(503), 협상은 그대로 → F3a a7, F3b a10 「지금 합의를 마치지 못했어요」 */
+  agreeUnavailable: boolean;
+  /** 거둘 수 없음: 제안 거두기(API-CTR-16)가 OFFER_NOT_WITHDRAWABLE(409, 상대가 이미 답함) → F3a a6, F3b a9 */
+  offerNotWithdrawable: boolean;
+  /** 역제안 5번 다 씀: 협상 중 상세의 counterRemaining 이 0 → 「역제안」 막힘, F3b a1. 그래도 역제안을 보내면 COUNTER_LIMIT_EXCEEDED(계약 파기) */
+  counterUsedUp: boolean;
+
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
   noAccountCandidates: boolean;
@@ -111,7 +121,7 @@ export type DevFlags = {
 export type DevFlag = keyof DevFlags;
 
 /**
- * 패널에 보이는 순서와 이름. 묶음 제목 없이 이 순서대로 나열되고, 「주계좌 없음」부터 끝까지 연결 스위치 10개가 이어진다.
+ * 패널에 보이는 순서와 이름. 묶음 제목 없이 이 순서대로 나열되고, 「주계좌 없음」부터 연결 스위치 10개, 이어서 협상 스위치 4개가 온다.
  * 읽는 목업이 아직 없는 스위치는 끝에 「(목업 없음)」을 붙이고, 목업을 연결하는 PR 에서 뗀다
  */
 export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
@@ -137,6 +147,10 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   inviteWithdrawn: '초대 거둬짐(F2c 미정)',
   inviteDeclined: '초대 거절당함(F2b a5)',
   notInvitee: '내 초대 아님(F2c a2)',
+  negotiateConflict: '내용 바뀜(F3a a6, F3b a9)',
+  agreeUnavailable: '합의 못 마침(F3a a7, F3b a10)',
+  offerNotWithdrawable: '거둘 수 없음(F3a a6, F3b a9)',
+  counterUsedUp: '역제안 5번 다 씀(F3b a1)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
   identityCodeWrong: '인증번호 틀림(F1h a1)',
@@ -173,6 +187,10 @@ const initialFlags: DevFlags = {
   inviteWithdrawn: false,
   inviteDeclined: false,
   notInvitee: false,
+  negotiateConflict: false,
+  agreeUnavailable: false,
+  offerNotWithdrawable: false,
+  counterUsedUp: false,
   noAccountCandidates: false,
   kakaoAlreadyLinked: false,
   identityCodeWrong: false,

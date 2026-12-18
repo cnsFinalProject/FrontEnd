@@ -349,6 +349,39 @@ export type PasswordResetRequest = {
   newPasswordConfirm: string;
 };
 
+// 계정 관리(F10d, F10f) 타입: 탁유진이 12.17 더함(API-USR-24, 21, 22). PR 제목에 [types]
+
+/** API-USR-24 지금 비밀번호 확인의 용도. 받은 토큰은 이 용도에만 쓴다(F10d CHANGE_PASSWORD, F10f WITHDRAW) */
+export type PasswordCheckPurpose = 'CHANGE_PASSWORD' | 'WITHDRAW';
+
+/** API-USR-24 POST /me/password/verifications 요청 */
+export type PasswordCheckRequest = {
+  /** 지금 로그인 비밀번호 */
+  password: string;
+  purpose: PasswordCheckPurpose;
+};
+
+/** API-USR-24 응답. 확인 토큰은 5분, 한 번만, 용도에 묶인다 */
+export type PasswordCheckResponse = {
+  verificationToken: string;
+};
+
+/** API-USR-21 PUT /me/password 요청(F10d). 204 */
+export type PasswordChangeRequest = {
+  /** API-USR-24 CHANGE_PASSWORD 토큰 */
+  verificationToken: string;
+  newPassword: string;
+  newPasswordConfirm: string;
+};
+
+/** API-USR-22 POST /me/withdrawal 요청(F10f). 204 */
+export type WithdrawalRequest = {
+  /** API-USR-24 WITHDRAW 토큰 */
+  verificationToken: string;
+  /** 서명한 차용증과 기록 보관 동의(F10f s3). true 여야 탈퇴된다 */
+  retentionConsent: boolean;
+};
+
 // ─── 협상 ───────────────────────────────────────────────
 
 export type OfferInstallment = {
@@ -374,13 +407,78 @@ export type Offer = {
   round: number;
   proposerRole: PartyRole;
   terms: OfferTerms;
-  /** 100자 */
-  message?: string;
-  /** 직전 제안과 달라진 칸 (amount, dueDate, installments[2].amount 등) */
+  /** 100자. 안 썼으면 null 이거나 칸이 없다(src/api/MISSING.md 「값이 없을 때」) */
+  message?: string | null;
+  /** 직전 제안과 달라진 칸 (amount, dueDate, installments[2].amount 등). 앱은 보조로만 쓰고 직전 제안과 직접 비교한다(MISSING.md) */
   changedFields: string[];
   status: OfferStatus;
   createdAt: string;
   respondedAt?: string | null;
+};
+
+/** API-CTR-15 POST /contracts/{contractId}/offers 요청. 계좌는 싣지 않는다(각자 주계좌) */
+export type OfferRequest = {
+  /** API-CTR-02 에서 받은 값. 다르면 VERSION_CONFLICT */
+  version: number;
+  amount: number;
+  /** 갚을 기한 'YYYY-MM-DD', 오늘 이후 */
+  dueDate: string;
+  installments: OfferInstallment[];
+  /** 100자. 안 쓰면 뺀다 */
+  message?: string;
+};
+
+/** API-CTR-15 응답. 새 version 은 없어 앱은 API-CTR-02 를 다시 읽는다(MISSING.md) */
+export type OfferResult = {
+  offer: Offer;
+  /** 두 사람 합쳐 남은 역제안 수 */
+  counterRemaining: number;
+  /** 상대 답 기한(+24시간) */
+  turnExpiresAt: string;
+};
+
+/** API-CTR-16 POST /contracts/{contractId}/offers/{offerId}/withdraw 요청. 명세 API 상세에 body 가 없지만 오류에 VERSION_CONFLICT 가 있어 version 을 싣는다(MISSING.md) */
+export type WithdrawOfferRequest = { version: number };
+
+/** API-CTR-16 응답 */
+export type WithdrawOfferResult = { offer: Offer };
+
+/** API-CTR-17 GET /contracts/{contractId}/offers 응답. 차수 순서, 거둔 제안 포함 */
+export type OfferHistory = {
+  items: Offer[];
+  /** 협상 종료 화면의 마지막 조건 */
+  finalTerms?: OfferTerms | null;
+};
+
+/** API-CTR-18 POST /contracts/{contractId}/agree 요청 */
+export type AgreeRequest = {
+  version: number;
+  /** 동의하는 제안(상대가 보낸 마지막 제안) */
+  offerId: number;
+};
+
+/** API-CTR-18 응답. document 가 답하지 못하면 503(UPSTREAM_UNAVAILABLE)이고 NEGOTIATING 그대로다 */
+export type AgreeResult = {
+  status: 'SIGNING';
+  /** 예: L-20261119-0042 */
+  contractNo: string;
+  /** 원문에서 뽑은 요약 */
+  summary: OfferTerms;
+};
+
+/** API-CTR-19 협상을 끝내는 이유. 상태의 endReason 은 REJECTED, PEER_DENIED, QUIT 로 온다(REJECT 와 REJECTED 이름이 다름, MISSING.md) */
+export type EndNegotiationReason = 'REJECT' | 'PEER_DENIED' | 'QUIT';
+
+/** API-CTR-19 POST /contracts/{contractId}/end 요청. version 은 REJECT 만 필수 */
+export type EndNegotiationRequest = {
+  reason: EndNegotiationReason;
+  version?: number;
+};
+
+/** API-CTR-19 응답 */
+export type EndNegotiationResult = {
+  status: 'ENDED';
+  endReason: EndReason;
 };
 
 // ─── 취소, 변경 ─────────────────────────────────────────

@@ -13,12 +13,25 @@
 //   API-USR-05  POST /me/identity         본인인증 확인(F1b s4). 가입 요청 토큰. 가입 대기(PENDING)와 가입 전용 토큰을 준다
 //   API-USR-14  POST /auth/kakao/login    카카오로 로그인(F1a). 공개 API, 연동된 ACTIVE 만
 // 가입 요청 토큰은 기기에 저장하지 않고 가입 화면 메모리에만 둔다(30분, USER 권한 없음). 그래서 04, 05 는 그 토큰을 인자로 받아 직접 싣는다.
+// 로그인한 뒤 내 계정 지키기(F10d, F10f). 경로는 /me 아래지만 비밀번호와 세션을 다루어 여기 둔다:
+//   API-USR-24  POST /me/password/verifications    지금 비밀번호 확인. 용도(CHANGE_PASSWORD, WITHDRAW)에 묶인 확인 토큰(5분, 한 번)
+//   API-USR-21  PUT  /me/password                  비밀번호 바꾸기(F10d). 204, 이 기기를 포함한 모든 세션이 끝난다
+//               (12.16 이우진 답. 명세 v0.6.30 API-USR-21, 기능명세 v0.28 F-USR-13 은 아직 「다른 기기만」)
+//   API-USR-22  POST /me/withdrawal                탈퇴(F10f). 204, 모든 세션이 끝난다
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
-import { mockFindLoginId, mockLogin, mockResetPassword, mockVerifyIdentity } from '@/api/mock/fixtures/auth';
+import {
+  mockChangePassword,
+  mockCheckPassword,
+  mockFindLoginId,
+  mockLogin,
+  mockResetPassword,
+  mockVerifyIdentity,
+  mockWithdraw,
+} from '@/api/mock/fixtures/auth';
 import { mockAgreeTerms, mockCheckLoginId, mockKakaoLogin, mockStartSignup, mockSubmitIdentity, mockTerms } from '@/api/mock/fixtures/signup';
 import { requestKakaoAuth } from '@/lib/kakao';
 import { oneAtATime } from '@/lib/oneAtATime';
@@ -32,6 +45,9 @@ import type {
   LoginIdAvailability,
   LoginRequest,
   LoginResponse,
+  PasswordChangeRequest,
+  PasswordCheckRequest,
+  PasswordCheckResponse,
   PasswordResetRequest,
   SignupIdentityRequest,
   SignupIdentityResponse,
@@ -40,6 +56,7 @@ import type {
   TermsAgreementRequest,
   TermsAgreementResponse,
   TermsList,
+  WithdrawalRequest,
 } from '@/types';
 
 /**
@@ -305,5 +322,76 @@ export function useKakaoLogin(options: { onLoggedIn?: (result: LoginResponse) =>
       queryClient.clear();
       options.onLoggedIn?.(result);
     },
+  });
+}
+
+/**
+ * API-USR-24 지금 비밀번호 확인. 받은 토큰은 그 용도(purpose)의 다음 요청 한 번에만 쓴다(5분).
+ * - CURRENT_PASSWORD_MISMATCH: 지금 비밀번호가 틀림(F10d a1, F10f a2)
+ * - RATE_LIMITED: 너무 많이 틀림. 서버 message 를 그대로 보여 준다
+ */
+export async function checkPassword(body: PasswordCheckRequest): Promise<PasswordCheckResponse> {
+  if (USE_MOCK) return mockCall(() => mockCheckPassword(body));
+  return request<PasswordCheckResponse>('/me/password/verifications', { method: 'POST', body });
+}
+
+/**
+ * API-USR-21 비밀번호 바꾸기(F10d). 204.
+ * VERIFICATION_TOKEN_INVALID(확인 토큰 만료, 이미 씀), PASSWORD_POLICY, PASSWORD_CONFIRM_MISMATCH
+ */
+export async function changePassword(body: PasswordChangeRequest): Promise<void> {
+  if (USE_MOCK) return mockCall(() => mockChangePassword(body));
+  await request<void>('/me/password', { method: 'PUT', body });
+}
+
+/**
+ * API-USR-22 탈퇴(F10f). 204.
+ * VERIFICATION_TOKEN_INVALID, CONSENT_REQUIRED(보관 동의 없음), WITHDRAWAL_BLOCKED(진행 중 약속, 409),
+ * UPSTREAM_UNAVAILABLE(약속을 확인하지 못해 서버가 막음)
+ */
+export async function withdraw(body: WithdrawalRequest): Promise<void> {
+  if (USE_MOCK) return mockCall((flags) => mockWithdraw(flags, body));
+  await request<void>('/me/withdrawal', { method: 'POST', body });
+}
+
+/** 지금 비밀번호 확인 훅(F10d, F10f 같이 씀). 오프라인이어도 바로 보내 NETWORK_ERROR 로 끝나게 always */
+export function useCheckPassword() {
+  return useMutation({ mutationFn: checkPassword, networkMode: 'always' });
+}
+
+/**
+ * 서버가 모든 세션을 끝낸 뒤(비밀번호 바꾸기, 탈퇴) 이 기기의 로그인 정보와 불러온 값을 지운다.
+ * 토큰 지우기가 실패해도 성공으로 둔다. 서버가 이미 끝낸 토큰이라 다음 요청이 401 로 끝나고, 이미 된 요청은 다시 보내지 않는다
+ * (useResetPassword 와 같은 예외, docs/frontend.md 「계정 관리」)
+ */
+async function forgetThisSession(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {
+  try {
+    await clearTokens();
+  } catch {
+    // 위 설명대로 성공으로 끝낸다
+  }
+  queryClient.clear();
+}
+
+/**
+ * F10d 「비밀번호 바꾸기」(API-USR-21). 성공하면 모든 기기에서 로그아웃되므로 이 기기 로그인 정보도 지운다.
+ * 훅 옵션이라 응답 전에 화면을 떠나도 성공하면 지운다
+ */
+export function useChangePassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: changePassword,
+    networkMode: 'always',
+    onSuccess: () => forgetThisSession(queryClient),
+  });
+}
+
+/** F10f 「동의하고 탈퇴하기」(API-USR-22). 성공하면 이 기기 로그인 정보와 불러온 값을 지운다(위와 같음) */
+export function useWithdraw() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: withdraw,
+    networkMode: 'always',
+    onSuccess: () => forgetThisSession(queryClient),
   });
 }
