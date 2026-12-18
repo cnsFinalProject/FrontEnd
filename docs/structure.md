@@ -182,7 +182,7 @@ export default function ContractDetailRoute() {
 - F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
 - F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)이다.
 - **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」(1845:1042)이 생겼다. 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(웹뷰, 앱 밖) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 없이 답함). 카드는 `ui/AccountRegisterCard`(8절). F10b 에는 계좌 등록이 없다(12.16 결정).
-  - 실제 연동 때는 웹뷰 패키지(또는 `expo-web-browser`)와 돌아올 딥링크 주소(`app.json` scheme `barobaro`)가 필요하다. 지금 `package.json`에 없다. 정해지면 10절에 주소 파일을 더한다.
+  - 실제 연동 때는 웹뷰 패키지(또는 `expo-web-browser`)와 돌아올 딥링크 주소(`app.json` scheme `baroborrow`)가 필요하다. 지금 `package.json`에 없다. 정해지면 10절에 주소 파일을 더한다.
   - 피그마 이름 「s0」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
 
 ### 4-2. 홈 `home/`, 캘린더 `calendar/`, 알림함 `inbox/`
