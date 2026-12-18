@@ -182,7 +182,7 @@ export default function ContractDetailRoute() {
 - F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
 - F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)이다.
 - **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」이 생겼다(처음 프레임 1845:1042 는 피그마에서 지워짐. F1c 를 만들 때는 F1c 화면의 「계좌 등록」 댓글을 기준으로 본다, PR #39 리뷰). 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(시스템 브라우저 `openAuthSessionAsync`, 앱 안 웹뷰 아님, 12.18 백엔드 답) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 을 null 로 답함). 카드는 `ui/AccountRegisterCard`(8절). F10b 도 「주계좌 바꾸기」가 계좌 등록(API-TR-11 `CHANGE`)부터 부른다(명세 v0.6.35, 12.18).
-  - 실제 연동 때는 `expo-web-browser`와 돌아올 딥링크 `barobaro://openbanking/result`, 빈 경로 `app/openbanking/result.tsx` 가 필요하다(테스트베드 P7). 지금 `package.json`에 없다.
+  - 실제 연동 때는 `expo-web-browser`와 돌아올 딥링크 `baroborrow://openbanking/result`, 빈 경로 `app/openbanking/result.tsx` 가 필요하다(테스트베드 P7). 지금 `package.json`에 없다.
   - 피그마 이름 「s0」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
 
 ### 4-2. 홈 `home/`, 캘린더 `calendar/`, 알림함 `inbox/`
@@ -592,7 +592,7 @@ export const roleColors = {
 [^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 앱 알림과 푸시로만 온다(API-CTR-04). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞춘다(12.15 확정).
 
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
-- **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `barobaro://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'barobaro://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다.
+- **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
 - 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b 자리 표시, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 

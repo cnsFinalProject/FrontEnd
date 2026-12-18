@@ -17,8 +17,8 @@
 import type { AccountRegistrationResponse } from '@/types';
 import { toast } from '@/ui/toast';
 
-/** API-TR-12 가 302 로 돌려보내는 앱 딥링크(app.json scheme barobaro). 주소 끝에 ?result=SUCCESS|FAILED 가 붙는다 */
-export const REGISTRATION_RETURN_URL = 'barobaro://openbanking/result';
+/** API-TR-12 가 302 로 돌려보내는 앱 딥링크(app.json scheme baroborrow). 주소 끝에 ?result=SUCCESS|FAILED 가 붙는다 */
+export const REGISTRATION_RETURN_URL = 'baroborrow://openbanking/result';
 
 /** SUCCESS = 다음 단계, FAILED = a2, CANCEL = 알림창 없이 그 자리 */
 export type TestbedOutcome = 'SUCCESS' | 'FAILED' | 'CANCEL';
