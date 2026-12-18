@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { clearTokens, configureSessionStorage, createMemoryStorage, getAccessToken, hasSession, saveTokens, SESSION_KEYS, sessionGeneration } from '../../../lib/session.ts';
+import { leaveExpiredSignup } from './expiredSignup.ts';
+
+const pending = { accessToken: 'pending', refreshToken: 'pending-r', accessTokenExpiresAt: '2027-01-01T00:00:00+09:00', refreshTokenExpiresAt: '2027-01-02T00:00:00+09:00' };
+const other = { ...pending, accessToken: 'other', refreshToken: 'other-r' };
+
+test('가입 기한 지남: 같은 세션이면 가입 전용 토큰을 지우고 로그인으로', async () => {
+  configureSessionStorage(createMemoryStorage());
+  await saveTokens(pending);
+  assert.equal(await leaveExpiredSignup(sessionGeneration()), 'login');
+  assert.equal(await hasSession(), false);
+});
+
+test('가입 기한 지남: 그사이 다른 계정으로 로그인했으면 그 토큰은 두고 홈으로', async () => {
+  configureSessionStorage(createMemoryStorage());
+  await saveTokens(pending);
+  const sentIn = sessionGeneration();
+  await saveTokens(other);
+  assert.equal(await leaveExpiredSignup(sentIn), 'home');
+  assert.equal(await getAccessToken(), 'other');
+});
+
+test('가입 기한 지남: 그사이 로그아웃했으면 로그인으로', async () => {
+  configureSessionStorage(createMemoryStorage());
+  await saveTokens(pending);
+  const sentIn = sessionGeneration();
+  await clearTokens();
+  assert.equal(await leaveExpiredSignup(sentIn), 'login');
+});
+
+test('가입 기한 지남: 기기 저장소에서 못 지워도 로그인으로(메모리 토큰은 남음)', async () => {
+  const inner = createMemoryStorage();
+  configureSessionStorage({
+    ...inner,
+    remove: async (key) => {
+      if (key === SESSION_KEYS.tokens) throw new Error('locked');
+      await inner.remove(key);
+    },
+  });
+  await saveTokens(pending);
+  assert.equal(await leaveExpiredSignup(sessionGeneration()), 'login');
+  assert.equal(await getAccessToken(), 'pending');
+});

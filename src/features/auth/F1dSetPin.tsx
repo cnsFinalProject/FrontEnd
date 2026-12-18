@@ -28,7 +28,7 @@ import {
   PENDING_EXPIRED_TOAST,
   SIGNUP_LOST_TOAST,
 } from '@/domain/signup';
-import { clearTokensIf, sessionGeneration } from '@/lib/session';
+import { sessionGeneration } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -41,6 +41,7 @@ import { usePinInput } from '@/ui/usePinInput';
 
 import { A1PinNotAllowed, A2PinMismatch, A3KakaoLink, A4FinishFailed } from './F1dSetPin.dialogs';
 import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles, TIGHT_HEIGHT } from './F1dSetPin.styles';
+import { leaveExpiredSignup } from './hooks/expiredSignup';
 import { clearSignupDraft, isCurrentSignupDraft, readSignupDraft, type SignupDraft } from './hooks/signupDraft';
 import { AgainPinPlate, NewPinPlate } from './parts/PinStepPlates';
 import { SignupDoneTile } from './parts/SignupDoneTile';
@@ -149,10 +150,16 @@ export function F1dSetPin() {
             } else if (failure === 'expired') {
               forgetPins();
               clearSignupDraft();
-              toast(PENDING_EXPIRED_TOAST);
-              // 보낸 뒤 다른 계정으로 로그인했으면 그 토큰은 지우지 않는다(PR #37 코드레빗)
-              void clearTokensIf(sentIn).catch(() => undefined);
-              router.dismissTo('/(auth)/login');
+              // 보낸 뒤 다른 계정으로 로그인했으면 그 토큰은 두고 그 계정의 홈으로 간다(leaveExpiredSignup, PR #37 코드레빗)
+              void leaveExpiredSignup(sentIn).then((to) => {
+                if (to === 'home') {
+                  toast(FINISH_SUPERSEDED_TOAST);
+                  router.replace('/(tabs)/home');
+                } else {
+                  toast(PENDING_EXPIRED_TOAST);
+                  router.dismissTo('/(auth)/login');
+                }
+              });
             } else if (failure === 'superseded') {
               // 다른 계정 세션이 이미 저장됨. 가입 전용 토큰으로 덮지 않고 그 계정으로 둔다
               forgetPins();
