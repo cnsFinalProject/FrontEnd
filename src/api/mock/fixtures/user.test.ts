@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
-import { doyunMe, mockAccountCandidates, mockLinkKakao, mockMe, mockRegisterAccount, mockSetPrimaryAccount, resetUserMock } from './user.ts';
+import { MOCK_OPENBANKING_TERMS, MOCK_SIGNUP_TERMS, mockAgreeTerms, mockStartSignup, mockSubmitIdentity, resetSignupMock } from './signup.ts';
+import {
+  doyunMe,
+  mockAccountCandidates,
+  mockCompleteSignup,
+  mockLinkKakao,
+  mockMe,
+  mockRegisterAccount,
+  mockSetPrimaryAccount,
+  resetUserMock,
+} from './user.ts';
 
 const off = { noMainAccount: false, noAccountCandidates: false, accountRegisterFail: false, kakaoAlreadyLinked: false } as DevFlags;
 
@@ -44,7 +54,7 @@ test('주계좌 후보(CHANGE)는 지금 주계좌를 빼고, 「바꿀 계좌 �
     items.map((account) => account.accountRef),
     ['acc-doyun-02'],
   );
-  assert.equal(mockAccountCandidates(off, 'SIGNUP').items.length, 2);
+  assert.equal(mockAccountCandidates(off, 'SIGNUP').items.length, 1);
   assert.deepEqual(mockAccountCandidates({ ...off, noAccountCandidates: true }, 'CHANGE').items, []);
   for (const account of mockAccountCandidates(off, 'SIGNUP').items) assert.match(account.maskedNumber, /\*/);
 });
@@ -77,4 +87,36 @@ test('카카오 연동: 되면 내 정보 kakaoLinked=true, 「이미 다른 아
   assert.equal(mockMe(off).kakaoLinked, true);
   assert.equal(mockMe({ ...off, noMainAccount: true }).kakaoLinked, true);
   resetUserMock();
+});
+
+test('가입 완료(API-USR-08): 쉬운 PIN, 다른 PIN, 동의 빠짐을 막고, 되면 ACTIVE 이고 내 정보가 그 사람이 된다', () => {
+  resetUserMock();
+  resetSignupMock();
+  const flags = { ...off } as DevFlags;
+  const { tokens } = mockStartSignup(flags, { loginId: 'newbie01', password: 'barobaro1!', passwordConfirm: 'barobaro1!' });
+  const agreements = MOCK_SIGNUP_TERMS.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+  const { identityVerificationId } = mockAgreeTerms(flags, tokens.accessToken, { agreements });
+  mockSubmitIdentity(flags, tokens.accessToken, { identityVerificationId });
+  assert.equal(mockMe(flags).status, 'PENDING');
+  assert.equal(mockMe(flags).loginId, 'newbie01');
+
+  const candidateId = mockAccountCandidates(flags, 'SIGNUP').items[0].accountRef;
+  const consents = MOCK_OPENBANKING_TERMS.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+  const good = '582917';
+  assert.throws(() => mockCompleteSignup(flags, { pin: '904125', pinConfirm: '904125', candidateId, consents }), { code: 'PIN_POLICY' });
+  assert.throws(() => mockCompleteSignup(flags, { pin: good, pinConfirm: '582916', candidateId, consents }), { code: 'PIN_CONFIRM_MISMATCH' });
+  assert.throws(() => mockCompleteSignup(flags, { pin: good, pinConfirm: good, candidateId, consents: consents.slice(0, 1) }), { code: 'CONSENT_REQUIRED', status: 422 });
+  assert.throws(() => mockCompleteSignup({ ...flags, signupFinishFail: true }, { pin: good, pinConfirm: good, candidateId, consents }), { code: 'UPSTREAM_UNAVAILABLE' });
+  assert.equal(mockMe(flags).status, 'PENDING');
+
+  assert.equal(mockCompleteSignup(flags, { pin: good, pinConfirm: good, candidateId, consents }).status, 'ACTIVE');
+  assert.equal(mockMe(flags).status, 'ACTIVE');
+  assert.equal(mockMe(flags).primaryAccount?.accountRef, candidateId);
+  // 마친 뒤 같은 요청은 401(가입 전용 토큰이 끝남)
+  assert.throws(() => mockCompleteSignup(flags, { pin: good, pinConfirm: good, candidateId, consents }), { code: 'UNAUTHENTICATED' });
+  resetSignupMock();
+});
+
+test('가입 후보: 「은행 답이 늦음」이면 UPSTREAM_UNAVAILABLE(503)', () => {
+  assert.throws(() => mockAccountCandidates({ ...off, bankSlow: true }, 'SIGNUP'), { code: 'UPSTREAM_UNAVAILABLE', status: 503 });
 });

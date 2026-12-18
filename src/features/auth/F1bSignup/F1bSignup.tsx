@@ -37,6 +37,7 @@ import {
 import { A1CodeWrong, A2CodeExpired } from '@/features/auth/F1hFindAccount/F1hFindAccount.dialogs';
 import { IdentityPlate } from '@/features/auth/F1hFindAccount/parts/IdentityPlate';
 import { confirmIdentityCode, sendIdentityCode } from '@/lib/identity';
+import { sessionGeneration } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { SignupIdentityResponse, Terms } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -221,8 +222,14 @@ export function F1bSignup() {
   const startRequest = () =>
     once((done) => {
       setStarting(true);
+      // 보낸 뒤 로그인이나 로그아웃으로 세션이 바뀌면 가입 기억(signupMemory)은 지워진다. 늦게 온 응답으로 토큰과 비밀번호를 다시 적지 않는다(PR #37 코드레빗)
+      const sentIn = sessionGeneration();
       startSignup({ loginId: id, password, passwordConfirm: confirm })
         .then((response) => {
+          if (sessionGeneration() !== sentIn) {
+            setDialog(null);
+            return;
+          }
           setTicket({ token: response.tokens.accessToken });
           saveSignup({ loginId: id, password, token: response.tokens.accessToken, startedAt: Date.now() });
           setIdentityId(null);
@@ -309,6 +316,7 @@ export function F1bSignup() {
         .catch((error: unknown) => {
           const next = termsFailure(codeOf(error));
           if (next === 'expired') restart();
+          else if (next === 'lost') leaveToLogin(error);
           else {
             toast(textOf(error));
             if (next === 'reload') {
@@ -355,6 +363,18 @@ export function F1bSignup() {
         });
     });
 
+  /**
+   * 앞 요청이 이미 성공했을 수 있다(가입 요청 토큰이 끝남, 401), 또는 성공했는데 앱이 저장하지 못함(SESSION_SAVE_FAILED).
+   * 같은 요청을 다시 보내지 않고, 로그인하면 가입 대기 계정이 주계좌 선택부터 잇는다(API-USR-04, 05 같이 씀)
+   */
+  function leaveToLogin(error: unknown) {
+    forgetSignup();
+    setTicket(null);
+    setDialog(null);
+    toast(codeOf(error) === 'SESSION_SAVE_FAILED' ? textOf(error) : '가입 정보를 확인하지 못했어요, 로그인해서 이어 주세요');
+    router.replace('/(auth)/login-id');
+  }
+
   /** API-USR-05 결과를 화면으로 옮긴다(s4 「인증 완료」와 a8 「다시 확인하기」가 같이 씀) */
   const submitIdentity = (done: () => void) => {
     if (!ticket || !identityId) return done();
@@ -386,15 +406,8 @@ export function F1bSignup() {
           // 이 가입 요청으로는 더 갈 수 없다(만 19세 미만, 이미 가입, 아이디를 다른 사람이 씀)
           if (failure === 'a3' || failure === 'a4' || failure === 'a5') forgetSignup();
           if (failure === 'expired') restart();
-          else if (failure === 'lost') {
-            // 앞 요청이 이미 성공했을 수 있다(가입 요청 토큰이 끝남), 또는 성공했는데 앱이 저장하지 못함(SESSION_SAVE_FAILED).
-            // 같은 요청을 다시 보내지 않고, 로그인하면 가입 대기 계정이 주계좌 선택부터 잇는다
-            forgetSignup();
-            setTicket(null);
-            setDialog(null);
-            toast(codeOf(error) === 'SESSION_SAVE_FAILED' ? textOf(error) : '가입 정보를 확인하지 못했어요, 로그인해서 이어 주세요');
-            router.replace('/(auth)/login-id');
-          } else if (failure === 'terms') {
+          else if (failure === 'lost') leaveToLogin(error);
+          else if (failure === 'terms') {
             setDialog(null);
             setAgreed(new Set());
             setStep('terms');

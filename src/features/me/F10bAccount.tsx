@@ -20,7 +20,7 @@ import { isApiError } from '@/api/client';
 import { useContracts } from '@/api/contract';
 import { useAccountCandidates, useMe, userKeys, useSetPrimaryAccount } from '@/api/user';
 import { accountChangeNote, registerBroken, registerFailure } from '@/domain/me';
-import { clearTokens } from '@/lib/session';
+import { clearTokensIf, hasSession, sessionGeneration } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { AccountView, Me } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -128,16 +128,18 @@ export function F10bAccount() {
     setChoosing(true);
   };
 
-  /** 계좌 등록 실패(백엔드 답 12-18): 로그인이 풀렸으면 로그인으로, 그 밖에는 a2 */
-  const onRegisterError = (error: unknown) => {
+  /** 계좌 등록 실패(백엔드 답 12-18): 로그인이 풀렸으면 로그인으로, 그 밖에는 a2. sentIn 은 등록을 보낸 때의 세션 차례 번호 */
+  const onRegisterError = (error: unknown, sentIn: number) => {
     const code = isApiError(error) ? error.code : undefined;
     const kind = registerFailure(code, isApiError(error) ? error.status : undefined);
-    // 토큰을 먼저 지우고 로그인으로 간다(지우다 실패해도 이동은 한다, PR #39 리뷰). 공통 처리로 모으는 일은 이슈로 따로
+    // 보낸 세션의 토큰만 지우고 로그인으로 간다(지우다 실패해도 이동은 한다, PR #39 리뷰). 공통 처리로 모으는 일은 이슈로 따로.
+    // 그사이 다른 계정으로 로그인했으면 그 계정 토큰은 지우지 않고 그 계정의 홈으로(#37 clearTokensIf, #39 진성민님 리뷰)
     if (kind === 'login' || kind === 'replaced') {
       const to = kind === 'replaced' ? ({ pathname: '/(auth)/login', params: { reason: 'replaced' } } as const) : '/(auth)/login';
-      void clearTokens()
-        .catch(() => undefined)
-        .then(() => router.replace(to));
+      void clearTokensIf(sentIn)
+        .then(async (cleared) => cleared || !(await hasSession()))
+        .catch(() => true)
+        .then((toLogin) => router.replace(toLogin ? to : '/(tabs)/home'));
       return;
     }
     // 400 은 앱이 잘못 보낸 것이라 코드만 남긴다(오류 전문과 개인정보는 남기지 않음, AGENTS.md)
@@ -149,6 +151,7 @@ export function F10bAccount() {
   // 「주계좌 바꾸기」: 계좌 등록(API-TR-11 CHANGE)부터. 두 번 눌러도 한 번만 보낸다(서버도 몇 번 불러도 같은 결과)
   const startChange = () =>
     once((done) => {
+      const sentIn = sessionGeneration();
       setRegisterFailed(false);
       // s2 를 이미 열었으면 접고 다시 등록한다(옛 목록을 누르지 않게, 실패하면 s1 에 머물게)
       setChoosing(false);
@@ -168,7 +171,7 @@ export function F10bAccount() {
           else if (outcome === 'FAILED') setRegisterFailed(true);
         })
         // 요청 실패와 금융결제원 화면을 여는 중 난 오류를 같이 받는다
-        .catch(onRegisterError)
+        .catch((error: unknown) => onRegisterError(error, sentIn))
         .finally(() => {
           setRegistering(false);
           done();
