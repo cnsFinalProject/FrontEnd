@@ -51,7 +51,25 @@ const authMock = {
   withdrawn: false,
   seq: 0,
   tokens: new Map<string, { purpose: TokenPurpose; expiresAt: number }>(),
+  /** 이 목업에서 가입한 계정(아이디 → 비밀번호, 가입 완료 여부). 가입 완료(API-USR-08) 전에 로그인하면 주계좌 선택(F1c)부터 잇는다 */
+  pending: new Map<string, { password: string; active: boolean }>(),
 };
+
+/** 가입(API-USR-05)이 만든 가입 대기 계정을 남긴다. 아이디 확인과 로그인이 같이 읽는다(PR #36 리뷰) */
+export function addMockPendingAccount(loginId: string, password: string): void {
+  authMock.pending.set(loginId, { password, active: false });
+}
+
+/** 가입 완료(API-USR-08) 뒤에는 그 계정 로그인이 ACTIVE(홈) */
+export function activateMockAccount(loginId: string): void {
+  const found = authMock.pending.get(loginId);
+  if (found) authMock.pending.set(loginId, { ...found, active: true });
+}
+
+/** 목업에 있는 계정 아이디(고정 계정 + 가입 대기 계정) */
+export function mockAccountIds(): string[] {
+  return [MOCK_LOGIN.loginId, ...authMock.pending.keys()];
+}
 
 /** 바꾼 비밀번호, 탈퇴, 받은 확인 토큰을 처음으로 되돌린다(테스트, 개발 패널) */
 export function resetAuthMock(): void {
@@ -59,6 +77,7 @@ export function resetAuthMock(): void {
   authMock.withdrawn = false;
   authMock.seq = 0;
   authMock.tokens.clear();
+  authMock.pending.clear();
 }
 
 /** 확인 토큰 유효 시간 5분(API-USR-16) */
@@ -155,6 +174,14 @@ const MOCK_TOKENS: LoginResponse['tokens'] = {
  * - 「다른 기기 로그인 끊음」 스위치: ACTIVE 응답의 replacedOtherDevice=true → F1g 토스트 「다른 기기의 로그인을 끊었어요」
  */
 export function mockLogin(flags: DevFlags, body: LoginRequest): LoginResponse {
+  // 가입하고 바로 앱이 가입 정보를 저장하지 못했을 때(SESSION_SAVE_FAILED) 로그인으로 잇는 계정
+  const joined = authMock.pending.get(body.loginId);
+  if (joined !== undefined) {
+    if (body.password !== joined.password) throw apiError('LOGIN_FAILED', LOGIN_FAILED_MESSAGE, 401);
+    if (flags.loginRateLimited) throw apiError('RATE_LIMITED', LOGIN_RATE_LIMITED_MESSAGE, 429);
+    if (joined.active) return { tokens: MOCK_TOKENS, status: 'ACTIVE', nextStep: 'NONE', replacedOtherDevice: flags.loginReplacedDevice };
+    return { tokens: MOCK_TOKENS, status: 'PENDING', nextStep: 'ACCOUNT', replacedOtherDevice: false };
+  }
   if (body.loginId !== MOCK_LOGIN.loginId || body.password !== authMock.password) {
     // mock/index.ts 의 mockFail 은 '@/' 별칭을 써서 node 테스트에서 못 읽는다. 같은 모양(apiError)으로 던진다
     throw apiError('LOGIN_FAILED', LOGIN_FAILED_MESSAGE, 401);

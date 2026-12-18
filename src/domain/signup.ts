@@ -10,6 +10,8 @@ export const LOGIN_ID_MAX = 20;
 export const LOGIN_ID_RULE_TEXT = '4~20자, 영문 소문자와 숫자로 써 주세요';
 /** API-USR-01 이 쓸 수 있다고 한 아이디(피그마 F1b s1 초록 글) */
 export const LOGIN_ID_OK_TEXT = '쓸 수 있는 아이디예요';
+/** 가입 요청(API-USR-02)을 받아 s1 칸을 잠근 뒤 아이디 아래 초록 글(PR #36 리뷰, 진성민) */
+export const LOGIN_ID_LOCKED_TEXT = '이 아이디로 가입하고 있어요';
 /** 비밀번호 확인이 다를 때(F1h 이어서와 같은 글) */
 export const PASSWORD_MISMATCH_TEXT = '비밀번호와 달라요, 다시 입력해 주세요';
 /** 가입 요청 30분이 지남(SIGNUP_EXPIRED). 12.18 결정: 토스트 뒤 s1 처음부터 */
@@ -93,6 +95,8 @@ export function identityFailure(code: string | undefined): IdentityFailure {
   if (code === 'LOGIN_ID_TAKEN') return 'a5';
   if (code === 'SIGNUP_EXPIRED') return 'expired';
   if (code === 'UNAUTHENTICATED') return 'lost';
+  // 서버는 가입 대기 계정을 만들었는데 앱이 토큰을 저장하지 못함: 같은 요청을 다시 보내지 않고 로그인으로 잇는다
+  if (code === 'SESSION_SAVE_FAILED') return 'lost';
   if (code === 'TERMS_REQUIRED') return 'terms';
   return 'toast';
 }

@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
 import {
+  activateMockSignupPerson,
   MOCK_RESUME_LOGIN_ID,
   MOCK_SIGNUP_TERMS,
   mockAgreeTerms,
@@ -12,6 +13,7 @@ import {
   mockSubmitIdentity,
   resetSignupMock,
 } from './signup.ts';
+import { mockLogin, resetAuthMock } from './auth.ts';
 
 const off = {
   loginIdTaken: false,
@@ -22,6 +24,8 @@ const off = {
   signupExpired: false,
   kakaoNotLinked: false,
   loginReplacedDevice: false,
+  loginRateLimited: false,
+  noMainAccount: false,
 } as DevFlags;
 
 const body = { loginId: 'doyun99', password: 'barobaro1!', passwordConfirm: 'barobaro1!' };
@@ -34,7 +38,10 @@ function readyForIdentity(flags = off) {
   return { token, identityVerificationId };
 }
 
-beforeEach(() => resetSignupMock());
+beforeEach(() => {
+  resetSignupMock();
+  resetAuthMock();
+});
 
 test('아이디 확인: 목업 계정 아이디는 못 쓰고 새 아이디는 쓸 수 있다, 규칙 밖은 VALIDATION_FAILED', () => {
   assert.deepEqual(mockCheckLoginId(off, 'doyun99'), { available: true });
@@ -46,15 +53,15 @@ test('가입 시작: 잡아 둔 아이디는 다음 사람에게 쓰는 중, 규
   assert.equal(mockStartSignup(off, body).nextStep, 'TERMS');
   assert.deepEqual(mockCheckLoginId(off, 'doyun99'), { available: false });
   assert.throws(() => mockStartSignup(off, body), { code: 'LOGIN_ID_TAKEN', status: 409 });
-  assert.throws(() => mockStartSignup(off, { ...body, loginId: 'other1', password: 'short' }), { code: 'PASSWORD_POLICY' });
-  assert.throws(() => mockStartSignup(off, { ...body, loginId: 'other2', passwordConfirm: 'barobaro2!' }), { code: 'PASSWORD_CONFIRM_MISMATCH' });
+  assert.throws(() => mockStartSignup(off, { ...body, loginId: 'other1', password: 'short' }), { code: 'PASSWORD_POLICY', status: 422 });
+  assert.throws(() => mockStartSignup(off, { ...body, loginId: 'other2', passwordConfirm: 'barobaro2!' }), { code: 'PASSWORD_CONFIRM_MISMATCH', status: 422 });
 });
 
 test('약관 동의: 필수 3개를 모두 같은 버전으로, 없으면 TERMS_REQUIRED', () => {
   const token = mockStartSignup(off, body).tokens.accessToken;
-  assert.throws(() => mockAgreeTerms(off, token, { agreements: agreeAll.agreements.slice(0, 2) }), { code: 'TERMS_REQUIRED' });
+  assert.throws(() => mockAgreeTerms(off, token, { agreements: agreeAll.agreements.slice(0, 2) }), { code: 'TERMS_REQUIRED', status: 422 });
   const changed = { agreements: agreeAll.agreements.map((item) => ({ ...item, version: 'old' })) };
-  assert.throws(() => mockAgreeTerms(off, token, changed), { code: 'TERMS_VERSION_MISMATCH' });
+  assert.throws(() => mockAgreeTerms(off, token, changed), { code: 'TERMS_VERSION_MISMATCH', status: 422 });
   assert.equal(mockAgreeTerms(off, token, agreeAll).nextStep, 'IDENTITY');
   assert.throws(() => mockAgreeTerms(off, 'nope', agreeAll), { code: 'UNAUTHENTICATED', status: 401 });
 });
@@ -68,20 +75,36 @@ test('본인인증 확인: 성공하면 PENDING 과 가입 전용 토큰, 그 �
   assert.throws(() => mockSubmitIdentity(off, token, { identityVerificationId }), { code: 'UNAUTHENTICATED' });
 });
 
-test('본인인증 확인: 다른 ID 는 a2, 결과 모름은 a8 뒤 다시 확인하면 성공', () => {
+test('가입한 계정은 남는다: 같은 아이디는 쓰는 중, 그 아이디와 비밀번호로 로그인하면 가입 대기(F1c 부터)', () => {
   const { token, identityVerificationId } = readyForIdentity();
-  assert.throws(() => mockSubmitIdentity(off, token, { identityVerificationId: 'mock-iv-9' }), { code: 'IDENTITY_NOT_VERIFIED' });
-  assert.throws(() => mockSubmitIdentity({ ...off, signupResultUnknown: true }, token, { identityVerificationId }), {
-    code: 'UPSTREAM_UNAVAILABLE',
-    status: 503,
-  });
-  assert.equal(mockSubmitIdentity(off, token, { identityVerificationId }).status, 'PENDING');
+  mockSubmitIdentity(off, token, { identityVerificationId });
+  assert.deepEqual(mockCheckLoginId(off, body.loginId), { available: false });
+  const login = mockLogin(off, { loginId: body.loginId, password: body.password });
+  assert.equal(login.status, 'PENDING');
+  assert.equal(login.nextStep, 'ACCOUNT');
+  assert.throws(() => mockLogin(off, { loginId: body.loginId, password: 'barobaro2!' }), { code: 'LOGIN_FAILED', status: 401 });
+});
+
+test('가입 완료(API-USR-08) 뒤에는 그 아이디 로그인이 ACTIVE', () => {
+  const { token, identityVerificationId } = readyForIdentity();
+  mockSubmitIdentity(off, token, { identityVerificationId });
+  activateMockSignupPerson();
+  assert.equal(mockLogin(off, { loginId: body.loginId, password: body.password }).status, 'ACTIVE');
+});
+
+test('본인인증 확인: 다른 ID 는 a2, 결과 모름은 스위치를 켠 채로도 처음 한 번만 a8, 다시 확인하면 성공', () => {
+  const { token, identityVerificationId } = readyForIdentity();
+  assert.throws(() => mockSubmitIdentity(off, token, { identityVerificationId: 'mock-iv-9' }), { code: 'IDENTITY_NOT_VERIFIED', status: 422 });
+  const unknown = { ...off, signupResultUnknown: true };
+  assert.throws(() => mockSubmitIdentity(unknown, token, { identityVerificationId }), { code: 'UPSTREAM_UNAVAILABLE', status: 503 });
+  assert.equal(mockSubmitIdentity(unknown, token, { identityVerificationId }).status, 'PENDING');
 });
 
 test('본인인증 확인: 만 19세 미만 a3, 이미 가입 a4(가린 아이디), 진행하던 가입 a7', () => {
   const minor = readyForIdentity();
   assert.throws(() => mockSubmitIdentity({ ...off, signupUnderage: true }, minor.token, { identityVerificationId: minor.identityVerificationId }), {
     code: 'UNDERAGE',
+    status: 422,
   });
   resetSignupMock();
   const dup = readyForIdentity();
@@ -93,15 +116,21 @@ test('본인인증 확인: 만 19세 미만 a3, 이미 가입 a4(가린 아이�
   assert.equal(resume.resumeLoginId, MOCK_RESUME_LOGIN_ID);
 });
 
-test('가입 시간 지남: 약관 동의와 본인인증 확인 모두 SIGNUP_EXPIRED(410)', () => {
+test('가입 시간 지남: 약관 동의와 본인인증 확인 모두 SIGNUP_EXPIRED(410), 잡은 아이디는 풀려 같은 아이디로 다시 시작', () => {
+  const expired = { ...off, signupExpired: true };
+  const atTerms = mockStartSignup(off, body).tokens.accessToken;
+  assert.throws(() => mockAgreeTerms(expired, atTerms, agreeAll), { code: 'SIGNUP_EXPIRED', status: 410 });
+  assert.deepEqual(mockCheckLoginId(off, body.loginId), { available: true });
+
   const { token, identityVerificationId } = readyForIdentity();
-  assert.throws(() => mockSubmitIdentity({ ...off, signupExpired: true }, token, { identityVerificationId }), { code: 'SIGNUP_EXPIRED', status: 410 });
-  assert.throws(() => mockAgreeTerms({ ...off, signupExpired: true }, token, agreeAll), { code: 'SIGNUP_EXPIRED' });
+  assert.throws(() => mockSubmitIdentity(expired, token, { identityVerificationId }), { code: 'SIGNUP_EXPIRED', status: 410 });
+  assert.deepEqual(mockCheckLoginId(off, body.loginId), { available: true });
+  assert.equal(readyForIdentity().identityVerificationId.startsWith('mock-iv-signup-'), true);
 });
 
 test('카카오 로그인: 연동됐으면 ACTIVE, 미연동 스위치면 KAKAO_NOT_LINKED(404)', () => {
   const request = { authorizationCode: 'mock-kakao-code', redirectUri: 'barobaro://kakao' };
   assert.equal(mockKakaoLogin(off, request).status, 'ACTIVE');
   assert.throws(() => mockKakaoLogin({ ...off, kakaoNotLinked: true }, request), { code: 'KAKAO_NOT_LINKED', status: 404 });
-  assert.throws(() => mockKakaoLogin(off, { ...request, authorizationCode: '' }), { code: 'KAKAO_AUTH_FAILED' });
+  assert.throws(() => mockKakaoLogin(off, { ...request, authorizationCode: '' }), { code: 'KAKAO_AUTH_FAILED', status: 422 });
 });

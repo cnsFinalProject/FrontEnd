@@ -5,11 +5,13 @@
 //   s4 본인인증(F1h 와 같은 판) → 「인증 완료」 → s5 인증 완료 → 「주계좌 등록」 → F1c s1.
 // 알림창(F1bSignup.dialogs): a1 아이디 확인, a5 쓰는 아이디, a6 비밀번호 규칙, a2 본인인증 못 함(s4 「취소」 포함), a3 만 19세 미만,
 //   a4 이미 가입, a7 진행하던 가입, a8 결과 모름. 인증번호 틀림, 3분 지남은 F1h a1, a2(12.18 결정).
-// 가입 요청 토큰(30분)은 저장하지 않고 이 화면 메모리에만 둔다. 가입 시간이 지나면 토스트 뒤 s1 처음부터(12.18 결정).
+// 가입 요청 토큰(30분)은 기기에 저장하지 않고 앱 메모리에만 둔다(signupMemory). 화면을 나갔다 와서 같은 아이디로 「약관 동의」를 누르면
+//   새 요청 없이 s2 부터 잇는다(다른 아이디면 새 가입 요청).
+// 가입 시간이 지나면 토스트 뒤 s1 처음부터(12.18 결정).
 // 본인인증 결과를 모를 때(a8)는 같은 본인인증 ID 로 다시 확인만 한다(새 인증을 시키지 않음, F-USR-05).
 
-import { router, Stack } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, type TextInputInstance, View } from 'react-native';
 
 import { agreeSignupTerms, checkLoginId, startSignup, useConfirmSignupIdentity, useSignupTerms } from '@/api/auth';
@@ -46,6 +48,7 @@ import { useNow } from '@/ui/useNow';
 
 import { A1ConfirmId, A2NotVerified, A3Underage, A4AlreadyJoined, A5IdTaken, A6PasswordRule, A7ResumeSignup, A8ResultUnknown } from './F1bSignup.dialogs';
 import { styles } from './F1bSignup.styles';
+import { forgetSignup, readSavedSignup, saveSignup } from './signupMemory';
 import { AccountStep } from './parts/AccountStep';
 import { DoneStep } from './parts/DoneStep';
 import { GuideStep } from './parts/GuideStep';
@@ -64,6 +67,9 @@ type SignupTicket = { token: string };
 function goStart() {
   router.dismissTo('/(auth)/login');
 }
+
+/** 약관 하나의 동의 키. 버전이 바뀐 약관은 다시 골라야 한다(PR #36 리뷰) */
+const termsKey = (item: Pick<Terms, 'termsId' | 'version'>) => `${item.termsId}@${item.version}`;
 
 export function F1bSignup() {
   const [step, setStep] = useState<SignupStep>('account');
@@ -85,6 +91,7 @@ export function F1bSignup() {
 
   // s2
   const terms = useSignupTerms(step === 'terms');
+  /** 고른 약관(termsKey: 약관 ID 와 버전) */
   const [agreed, setAgreed] = useState<ReadonlySet<string>>(new Set());
   const [agreeing, setAgreeing] = useState(false);
   /** API-USR-04 가 준 본인인증 ID. 본인인증 창과 API-USR-05 에 쓴다 */
@@ -116,12 +123,18 @@ export function F1bSignup() {
   // 4자를 넘게 쓰거나 「약관 동의」를 누른 뒤에만 규칙 글을 보인다(쓰는 중에 바로 빨갛게 하지 않게)
   const idError = (tried || id.length >= LOGIN_ID_MIN) && !idValid ? LOGIN_ID_RULE_TEXT : undefined;
   const idOk = idValid && idCheck?.loginId === id && idCheck.available;
+  /** 앞서 이 아이디로 받아 둔 가입 요청(화면을 나갔다 옴, 30분 안) */
+  const savedForId = (() => {
+    const saved = readSavedSignup();
+    return saved && saved.loginId === id ? saved : null;
+  })();
   const confirmWrong = confirm.length > 0 && confirm !== password && (tried || confirm.length >= password.length);
   const confirmOk = confirm.length > 0 && confirm === password && isPasswordValid(password);
 
   // ─── 처음부터(가입 시간 지남) ───
   const restart = () => {
     toast(SIGNUP_EXPIRED_TOAST);
+    forgetSignup();
     setTicket(null);
     setIdentityId(null);
     setAgreed(new Set());
@@ -153,8 +166,9 @@ export function F1bSignup() {
       setIdCheck({ loginId: target, available: answer.available });
       return answer.available;
     });
+  // 쓸 수 있다는 결과만 다시 쓴다. 쓰는 중이었던 아이디는 다시 물어본다(그사이 풀렸을 수 있다)
   const checkOnBlur = () => {
-    if (!idValid || idCheck?.loginId === id) return;
+    if (!idValid || ticket || savedForId || (idCheck?.loginId === id && idCheck.available)) return;
     lookupId(id).catch(() => undefined);
   };
 
@@ -179,8 +193,21 @@ export function F1bSignup() {
         setStep('terms');
         return done();
       }
+      // 나갔다 와서 같은 아이디: 내 앞 요청이 잡은 아이디라 a5 가 뜨지 않게, 그 요청으로 s2 부터 잇는다(PR #36 리뷰)
+      if (savedForId) {
+        if (savedForId.password !== password) {
+          // 처음 요청은 그 비밀번호로 잡혀 있다. 다른 비밀번호로 이으면 가입 대기 계정이 처음 비밀번호로 생긴다
+          toast('이 아이디로 처음 정한 비밀번호를 넣어 주세요');
+          passwordRef.current?.focus();
+          return done();
+        }
+        setTicket({ token: savedForId.token });
+        setIdentityId(null);
+        setStep('terms');
+        return done();
+      }
       setStarting(true);
-      const known = idCheck?.loginId === id ? Promise.resolve(idCheck.available) : lookupId(id);
+      const known = idCheck?.loginId === id && idCheck.available ? Promise.resolve(true) : lookupId(id);
       known
         .then((available) => setDialog(available ? 'a1' : 'a5'))
         .catch((error: unknown) => toast(textOf(error)))
@@ -197,6 +224,7 @@ export function F1bSignup() {
       startSignup({ loginId: id, password, passwordConfirm: confirm })
         .then((response) => {
           setTicket({ token: response.tokens.accessToken });
+          saveSignup({ loginId: id, password, token: response.tokens.accessToken, startedAt: Date.now() });
           setIdentityId(null);
           setDialog(null);
           setStep('terms');
@@ -220,6 +248,7 @@ export function F1bSignup() {
     });
 
   const retryId = () => {
+    forgetSignup();
     setDialog(null);
     setStep('account');
     setTicket(null);
@@ -233,32 +262,46 @@ export function F1bSignup() {
   };
 
   // ─── s2 ───
-  const toggleTerms = (termsId: string) =>
+  // 약관을 다시 받는 중(버전이 바뀜)에는 고르지 못하게 막는다(TermsStep disabled)
+  const termsBusy = terms.isFetching;
+  const termsItems = terms.data?.items ?? [];
+  /** 지금 목록 버전으로 고른 약관 ID. TermsStep 은 약관 ID 로 체크를 그린다 */
+  const agreedIds: ReadonlySet<string> = new Set(termsItems.filter((item) => agreed.has(termsKey(item))).map((item) => item.termsId));
+  const toggleTerms = (termsId: string) => {
+    const item = termsItems.find((one) => one.termsId === termsId);
+    if (!item || termsBusy) return;
     setAgreed((before) => {
       const next = new Set(before);
-      if (next.has(termsId)) next.delete(termsId);
-      else next.add(termsId);
+      const key = termsKey(item);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
+  };
   const toggleAll = () => {
-    const items = terms.data?.items ?? [];
-    const allOn = items.length > 0 && items.every((item) => agreed.has(item.termsId));
-    setAgreed(allOn ? new Set() : new Set(items.map((item) => item.termsId)));
+    if (termsBusy) return;
+    const allOn = termsItems.length > 0 && termsItems.every((item) => agreed.has(termsKey(item)));
+    setAgreed(allOn ? new Set() : new Set(termsItems.map(termsKey)));
   };
   const openTerms = (item: Terms) => router.push({ pathname: '/(auth)/terms', params: { code: item.code } });
 
-  const requiredItems = (terms.data?.items ?? []).filter((item) => item.required);
-  const canAgree = requiredItems.length > 0 && requiredItems.every((item) => agreed.has(item.termsId));
+  const requiredItems = termsItems.filter((item) => item.required);
+  const canAgree = !termsBusy && requiredItems.length > 0 && requiredItems.every((item) => agreed.has(termsKey(item)));
 
   const submitTerms = () =>
     once((done) => {
       if (busy || !ticket || !terms.data || !canAgree) return done();
       setAgreeing(true);
       const agreements = terms.data.items
-        .filter((item) => agreed.has(item.termsId))
+        .filter((item) => agreed.has(termsKey(item)))
         .map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
       agreeSignupTerms(ticket.token, { agreements })
         .then((response) => {
+          // 새 본인인증 ID 면 앞 문자(번호, 남은 시간)는 버린다(새 ID 는 문자를 새로 받아야 함)
+          if (response.identityVerificationId !== identityId) {
+            setExpiresAt(null);
+            setCode('');
+          }
           setIdentityId(response.identityVerificationId);
           setVerified(false);
           setStep('guide');
@@ -269,7 +312,7 @@ export function F1bSignup() {
           else {
             toast(textOf(error));
             if (next === 'reload') {
-              setAgreed(new Set());
+              // 버전이 같은 약관은 고른 채로 두고, 바뀐 약관만 다시 고르게 된다(키에 버전이 있음)
               void terms.refetch();
             }
           }
@@ -319,6 +362,7 @@ export function F1bSignup() {
       { signupToken: ticket.token, identityVerificationId: identityId },
       {
         onSuccess: (response) => {
+          forgetSignup();
           setResult(response);
           setTicket(null);
           if (response.resumeLoginId) setDialog('a7');
@@ -339,11 +383,16 @@ export function F1bSignup() {
             setExpiresAt(null);
             setCode('');
           }
+          // 이 가입 요청으로는 더 갈 수 없다(만 19세 미만, 이미 가입, 아이디를 다른 사람이 씀)
+          if (failure === 'a3' || failure === 'a4' || failure === 'a5') forgetSignup();
           if (failure === 'expired') restart();
           else if (failure === 'lost') {
-            // 앞 요청이 이미 성공했을 수 있다(가입 요청 토큰이 끝남). 로그인하면 가입 대기 계정이 주계좌 선택부터 잇는다
+            // 앞 요청이 이미 성공했을 수 있다(가입 요청 토큰이 끝남), 또는 성공했는데 앱이 저장하지 못함(SESSION_SAVE_FAILED).
+            // 같은 요청을 다시 보내지 않고, 로그인하면 가입 대기 계정이 주계좌 선택부터 잇는다
+            forgetSignup();
+            setTicket(null);
             setDialog(null);
-            toast('가입 정보를 확인하지 못했어요, 로그인해서 이어 주세요');
+            toast(codeOf(error) === 'SESSION_SAVE_FAILED' ? textOf(error) : '가입 정보를 확인하지 못했어요, 로그인해서 이어 주세요');
             router.replace('/(auth)/login-id');
           } else if (failure === 'terms') {
             setDialog(null);
@@ -436,18 +485,23 @@ export function F1bSignup() {
     else router.replace('/(auth)/login');
   };
 
-  // 안드로이드 뒤로 키는 앞 단계로(처리 중에는 막음). s1 에서는 화면을 나간다
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (busy) return true;
-      if (previousStep(step) || step === 'done') {
-        goBack();
-        return true;
-      }
-      return false;
-    });
-    return () => sub.remove();
-  });
+  // 안드로이드 뒤로 키는 앞 단계로(처리 중에는 막음). s1 에서는 화면을 나간다.
+  // 이 화면이 앞에 있을 때만 듣는다(약관 원문 F1m 이 위에 열려 있으면 그 화면이 닫히게, PR #36 리뷰)
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (busy) return true;
+        if (previousStep(step) || step === 'done') {
+          goBack();
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+      // goBack 은 busy 와 step 만 읽는다
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [busy, step]),
+  );
 
   const footer =
     step === 'account' ? (
@@ -477,6 +531,7 @@ export function F1bSignup() {
             onLoginIdBlur={checkOnBlur}
             loginIdError={idError}
             loginIdOk={idOk}
+            loginIdLocked={ticket !== null || (idValid && savedForId !== null)}
             password={password}
             onPassword={editPassword}
             confirm={confirm}
@@ -498,11 +553,11 @@ export function F1bSignup() {
             loading={terms.isPending}
             failed={terms.isError}
             onReload={() => void terms.refetch()}
-            agreed={agreed}
+            agreed={agreedIds}
             onToggle={toggleTerms}
             onToggleAll={toggleAll}
             onOpen={openTerms}
-            disabled={busy}
+            disabled={busy || termsBusy}
           />
         ) : null}
         {step === 'guide' ? <GuideStep /> : null}

@@ -166,13 +166,13 @@ export default function ContractDetailRoute() {
 | F1h 이어서 | 새 비밀번호 설정 | `auth/F1hFindAccount/F1hNewPassword.tsx` | a1, a2 (따로 `F1hNewPassword.dialogs.tsx`) | 1649:816 |
 | F1i | PIN 확인 | 화면 아님 → `ui/PinSheet.tsx` | a1, a2 | 1649:1028 |
 | F1j | PIN 다시 정하기 | `auth/F1jResetPin/` (큰 화면) | a1~a3 | 1681:181 |
-| F1l | 본인인증 창 | `auth/F1lVerify.tsx` (창으로 띄움) | a1~a3 | - |
+| F1l | 본인인증 창 (F1b s4 와 F1h 는 이 창을 띄우지 않고 `IdentityPlate` 판을 화면 안에 그린다. 이 창은 4.2.18 에서 다른 화면이 본인인증을 부를 때 쓴다) | `auth/F1lVerify.tsx` (창으로 띄움) | a1~a3 | - |
 | F1m | 약관 원문 | `auth/F1mTerms.tsx` | - | - |
 
 - 로그인 전 화면이라 역할 폴더가 없다.
 - F1a 알림창: a1 「아직 연결 안 됐어요」(카카오로 로그인했는데 연결된 아이디가 없을 때, F-USR-02), a2 「다른 기기에서 로그인해서 로그아웃되었어요」(F-USR-14, F-NTF-05).
 - F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
-- F1b 폴더: `F1bSignup.tsx`(구역 고르기와 API), `F1bSignup.dialogs.tsx`(a1~a8), `parts/AccountStep`(s1), `TermsStep`(s2), `GuideStep`(s3), `DoneStep`(s5). s4 는 F1h 의 `IdentityPlate` 를 머리줄만 바꿔 쓰고, 번호 틀림과 3분 지남은 F1h a1, a2 를 같이 쓴다(12.18 결정).
+- F1b 폴더: `F1bSignup.tsx`(구역 고르기와 API), `F1bSignup.dialogs.tsx`(a1~a8), `parts/AccountStep`(s1), `TermsStep`(s2), `GuideStep`(s3), `DoneStep`(s5). s4 는 F1h 의 `IdentityPlate` 를 머리줄만 바꿔 쓰고, 번호 틀림과 3분 지남은 F1h a1, a2 를 같이 쓴다(12.18 결정). `signupMemory.ts` 는 가입 요청 토큰을 앱 메모리에 30분까지 두어, 화면을 나갔다 와서 같은 아이디로 가입하면 s2 부터 잇는다(기기에 저장하지 않음).
 - 「카카오톡 연동하시겠어요?」는 피그마 F1d 알림창 a3이다 → `F1dSetPin.dialogs.tsx`의 `A3KakaoLink`(12.09 결정, 문구는 시안 v2).
 - F1c, F1d 조각: `auth/parts/SignupAccountTile`(계좌 타일), `BankConsentTile`(은행 연결 동의), `PinStepPlates`(PIN 판 둘), `SignupDoneTile`(가입 완료 타일), 모양 `SignupFinishParts.styles`. F1c 에서 고른 계좌와 동의는 `auth/hooks/signupDraft`(메모리 표)로 F1d 에 넘긴다.
 - F1h는 피그마 섹션이 둘(아이디 확인, 새 비밀번호)이라 알림창 번호가 겹친다. 그래서 폴더 하나에 화면 파일 둘, 알림창 파일 둘로 나눈다.
@@ -573,7 +573,6 @@ export const roleColors = {
 | `app/(auth)/new-password.tsx` | F1h 이어서 |
 | `app/(auth)/reset-pin.tsx` | F1j |
 | `app/(auth)/verify.tsx` (창) | F1l |
-| `app/(auth)/terms/[id].tsx` | F1m |
 | `app/(tabs)/me/account.tsx` | F10b |
 | `app/(tabs)/me/kakao.tsx` | F10c |
 | `app/(tabs)/me/password.tsx` | F10d |

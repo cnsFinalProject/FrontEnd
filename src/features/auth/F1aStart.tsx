@@ -8,7 +8,7 @@
 
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKakaoLogin, useLoginRunning } from '@/api/auth';
@@ -21,7 +21,7 @@ import { Otter } from '@/ui/Otter';
 import { toast } from '@/ui/toast';
 
 import { A1KakaoNotLinked, A2LoggedOutElsewhere } from './F1aStart.dialogs';
-import { OTTER_WIDTH, styles } from './F1aStart.styles';
+import { fitOtterWidth, styles } from './F1aStart.styles';
 import { routeAfterLogin } from './hooks/loginForm';
 
 type Dialog = 'a1' | 'a2' | null;
@@ -37,6 +37,11 @@ function goAfterKakao(result: LoginResponse) {
 export function F1aStart() {
   const { reason } = useLocalSearchParams<{ reason?: string }>();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  // 가운데 영역과 문구 높이를 재서 수달 폭을 맞춘다(작은 화면에서 문구가 버튼과 겹치지 않게)
+  const [heroHeight, setHeroHeight] = useState(0);
+  const [copyHeight, setCopyHeight] = useState(0);
+  const otterWidth = fitOtterWidth(heroHeight, copyHeight, screenWidth);
   const [dialog, setDialog] = useState<Dialog>(reason === 'replaced' ? 'a2' : null);
   const kakao = useKakaoLogin({ onLoggedIn: goAfterKakao });
   // 아이디 로그인이 아직 돌고 있으면(F1g 에서 돌아옴) 카카오도 잠근다(같은 잠금 이름)
@@ -71,9 +76,9 @@ export function F1aStart() {
         <Text style={styles.logo}>바로바로</Text>
         <Text style={styles.logoSub}>BaroBorrow</Text>
       </View>
-      <View style={styles.hero}>
-        <Otter pose="handshake" width={OTTER_WIDTH} place="center" />
-        <View style={styles.copy}>
+      <View style={styles.hero} onLayout={(event) => setHeroHeight(event.nativeEvent.layout.height)}>
+        <Otter pose="handshake" width={otterWidth} place="center" />
+        <View style={styles.copy} onLayout={(event) => setCopyHeight(event.nativeEvent.layout.height)}>
           <Text style={styles.copyLine}>타인과 맺은 돈 약속,</Text>
           <Text style={styles.copyLine}>같이 챙겨요</Text>
         </View>
