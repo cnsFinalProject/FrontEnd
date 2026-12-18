@@ -1,12 +1,7 @@
-// 회원 탈퇴, 주인 탁유진, F10f (자리만. 화면은 그 WBS 작업에서 만든다)
+// 회원 탈퇴, 주인 탁유진, F10f
 
-import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
-import { BackToMe } from '@/features/me/parts/BackToMe';
+import { F10fWithdraw } from '@/features/me/F10fWithdraw/F10fWithdraw';
 
 export default function WithdrawScreen() {
-  return (
-    <ScreenPlaceholder title="F10f 회원 탈퇴" owner="탁유진">
-      <BackToMe />
-    </ScreenPlaceholder>
-  );
+  return <F10fWithdraw />;
 }
