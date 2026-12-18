@@ -155,6 +155,23 @@ export type SetPrimaryAccountResponse = {
   nextStep: 'NONE';
 };
 
+/** API-USR-08 PUT /me/pin 가입 완료 요청(F1d). 주계좌, 오픈뱅킹 동의, PIN 을 한 번에. 가입 전용 토큰으로 부른다 */
+export type CompleteSignupRequest = {
+  /** 숫자 6자리. 평문은 HTTPS 본문으로만 보내고 서버가 해시로 저장한다. 로그에 남기지 않는다 */
+  pin: string;
+  pinConfirm: string;
+  /** F1c 에서 고른 API-USR-06 후보의 accountRef */
+  candidateId: string;
+  /** 오픈뱅킹 조회, 출금이체 동의 2건(API-USR-03 scope=OPENBANKING) */
+  consents: ConsentAgreement[];
+};
+
+/** API-USR-08 응답. 성공하면 ACTIVE 와 일반 토큰(가입 전용 토큰은 그때 끝난다) */
+export type CompleteSignupResponse = {
+  status: 'ACTIVE';
+  tokens: TokenPair;
+};
+
 /** API-USR-15 POST /me/social/kakao 요청. 명세는 인가 코드 방식(앱 SDK 와 맞출 것, src/api/MISSING.md) */
 export type KakaoLinkRequest = {
   authorizationCode: string;

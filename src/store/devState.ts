@@ -116,6 +116,10 @@ export type DevFlags = {
   signupResultUnknown: boolean;
   /** 가입 시간 지남: API-USR-04, 05 SIGNUP_EXPIRED(410) → 토스트 뒤 F1b s1 처음부터 */
   signupExpired: boolean;
+  /** 은행 답이 늦음: API-USR-06(가입 후보) UPSTREAM_UNAVAILABLE(503) → F1c a2 */
+  bankSlow: boolean;
+  /** 가입 마치기 실패: API-USR-08 UPSTREAM_UNAVAILABLE(503) → F1d a4. 끄고 「다시 시도」를 누르면 성공 */
+  signupFinishFail: boolean;
 };
 
 export type DevFlag = keyof DevFlags;
@@ -162,6 +166,8 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   signupResume: '진행하던 가입 있음(F1b a7)',
   signupResultUnknown: '본인인증 결과 모름(F1b a8)',
   signupExpired: '가입 시간 지남(F1b)',
+  bankSlow: '은행 답이 늦음(F1c a2)',
+  signupFinishFail: '가입 마치기 실패(F1d a4)',
 };
 
 const initialFlags: DevFlags = {
@@ -202,6 +208,8 @@ const initialFlags: DevFlags = {
   signupResume: false,
   signupResultUnknown: false,
   signupExpired: false,
+  bankSlow: false,
+  signupFinishFail: false,
 };
 
 type DevState = DevFlags & {

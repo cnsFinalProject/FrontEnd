@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { duplicateBody, identityFailure, isLoginIdValid, previousStep, signupStartFailure, signupStepIndex, termsFailure } from './signup.ts';
+import { accountLoadFailure, duplicateBody, finishFailure, identityFailure, isLoginIdValid, previousStep, signupStartFailure, signupStepIndex, termsFailure } from './signup.ts';
 
 test('아이디: 4~20자 영문 소문자와 숫자만', () => {
   assert.equal(isLoginIdValid('doyun99'), true);
@@ -31,7 +31,7 @@ test('가입 시작 실패: 쓰는 아이디 a5, 규칙 a6, 확인 다름은 칸
 
 test('약관 동의 실패: 기한 지남은 처음부터, 버전 바뀜은 다시 받기', () => {
   assert.equal(termsFailure('SIGNUP_EXPIRED'), 'expired');
-  assert.equal(termsFailure('UNAUTHENTICATED'), 'expired');
+  assert.equal(termsFailure('UNAUTHENTICATED'), 'lost');
   assert.equal(termsFailure('TERMS_VERSION_MISMATCH'), 'reload');
   assert.equal(termsFailure(undefined), 'toast');
 });
@@ -55,4 +55,37 @@ test('본인인증 확인 실패를 피그마 알림창으로', () => {
 test('a4 본문: 가린 아이디가 있으면 넣는다', () => {
   assert.match(duplicateBody('doy****'), /아이디 doy\*\*\*\*로 로그인해 주세요/);
   assert.match(duplicateBody(undefined), /가입한 아이디로/);
+});
+
+test('F1c 후보 실패: 503, 연결 끊김은 a2, 기한 지남, 401 은 따로', () => {
+  assert.equal(accountLoadFailure('UPSTREAM_UNAVAILABLE'), 'a2');
+  assert.equal(accountLoadFailure('NETWORK_ERROR'), 'a2');
+  assert.equal(accountLoadFailure(undefined), 'a2');
+  assert.equal(accountLoadFailure('SIGNUP_EXPIRED'), 'expired');
+  assert.equal(accountLoadFailure('UNAUTHENTICATED'), 'lost');
+  assert.equal(accountLoadFailure('VALIDATION_FAILED'), 'toast');
+});
+
+test('F1d 가입 완료 실패: PIN 은 a1 a2, 계좌와 동의는 F1c, 그 밖은 a4', () => {
+  assert.equal(finishFailure('PIN_POLICY'), 'a1');
+  assert.equal(finishFailure('PIN_CONFIRM_MISMATCH'), 'a2');
+  assert.equal(finishFailure('CONSENT_REQUIRED'), 'consent');
+  assert.equal(finishFailure('ACCOUNT_NOT_CANDIDATE'), 'account');
+  assert.equal(finishFailure('SIGNUP_EXPIRED'), 'expired');
+  assert.equal(finishFailure('UNAUTHENTICATED'), 'lost');
+  assert.equal(finishFailure('UPSTREAM_UNAVAILABLE'), 'a4');
+  // 응답을 못 받으면 다시 보내지 않는다(결과 모름 → 로그인으로 확인)
+  assert.equal(finishFailure('NETWORK_ERROR'), 'unknown');
+  assert.equal(finishFailure('TIMEOUT'), 'unknown');
+  assert.equal(finishFailure('SIGNUP_SUPERSEDED'), 'superseded');
+  // Gateway 502, 504 가 본문에 UPSTREAM_UNAVAILABLE 을 실어도 결과 모름(다시 보내지 않음), 503 은 다시 시도
+  assert.equal(finishFailure('UPSTREAM_UNAVAILABLE', 502), 'unknown');
+  assert.equal(finishFailure('UPSTREAM_UNAVAILABLE', 504), 'unknown');
+  assert.equal(finishFailure('UPSTREAM_UNAVAILABLE', 503), 'a4');
+  assert.equal(finishFailure('HTTP_502', 502), 'unknown');
+  // 401 은 본문 코드가 없어도(공용 요청 헬퍼의 HTTP_401) 로그인으로 잇는다. 끝난 토큰으로 다시 보내는 a4 가 뜨지 않게(PR #37 코드레빗)
+  assert.equal(finishFailure('HTTP_401', 401), 'lost');
+  assert.equal(finishFailure(undefined, 401), 'lost');
+  // PIN 을 보낼 주소가 https 가 아니면 보내기 전에 막혀서 a4(다시 시도해도 안전)
+  assert.equal(finishFailure('INSECURE_API_BASE'), 'a4');
 });
