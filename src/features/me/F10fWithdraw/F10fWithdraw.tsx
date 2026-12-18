@@ -16,7 +16,7 @@ import { isApiError } from '@/api/client';
 import { contractKeys } from '@/api/contract';
 import { appToday, useHomeData } from '@/api/repay';
 import { isResultUnknown, WITHDRAW_STEPS, withdrawGuide, withdrawHeadTitle, withdrawStepIndex, type WithdrawStep } from '@/domain/accountManage';
-import { buildHomeCards, type HomeCardView } from '@/domain/homeCards';
+import { buildHomeCards, cardHref, type HomeCardView } from '@/domain/homeCards';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Page } from '@/ui/Page';
@@ -84,10 +84,7 @@ export function F10fWithdraw() {
     void summary.refetch();
   };
 
-  const openContract = (view: HomeCardView) => {
-    if (view.open === 'connectQr') router.push({ pathname: '/connect/qr', params: { contractId: String(view.contractId) } });
-    else router.push({ pathname: '/contract/[id]', params: { id: String(view.contractId) } });
-  };
+  const openContract = (view: HomeCardView) => router.push(cardHref(view));
 
   const startCheck = () => {
     setAskOpen(false);

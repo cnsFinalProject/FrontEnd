@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { ContractCard, MeSummary, SummaryContract } from '../types/index.ts';
-import { amountNote, barsOf, buildHomeCards, cardDestination, dDayText, homeCounts, onlyKind, toggleKind } from './homeCards.ts';
+import { amountNote, barsOf, buildHomeCards, cardDestination, cardHref, dDayText, homeCounts, onlyKind, toggleKind } from './homeCards.ts';
 
 const TODAY = '2027-02-19';
 
@@ -159,13 +159,29 @@ test('고르기: 둘 다 켤 수 있고 마지막 하나는 못 끈다, 돈 타�
   assert.deepEqual(onlyKind('borrower'), { lender: false, borrower: true });
 });
 
-test('누르면 갈 곳: 빌려주는 사람의 연결 단계만 연결 화면, 나머지는 약속 상세', () => {
-  assert.equal(cardDestination({ myRole: 'LENDER', status: 'WAITING_PEER' }), 'connectQr');
-  assert.equal(cardDestination({ myRole: 'LENDER', status: 'PEER_JOINED' }), 'connectQr');
-  assert.equal(cardDestination({ myRole: 'LENDER', status: 'PEER_CONFIRMED' }), 'connectQr');
-  assert.equal(cardDestination({ myRole: 'LENDER', status: 'NEGOTIATING' }), 'contract');
-  assert.equal(cardDestination({ myRole: 'LENDER', status: 'REPAYING' }), 'contract');
-  assert.equal(cardDestination({ myRole: 'BORROWER', status: 'WAITING_PEER' }), 'contract');
+test('누르면 갈 곳: 연결 단계는 그 연결 화면, 나머지는 약속 상세', () => {
+  const at = (over: Partial<ContractCard>) => cardDestination(card({ peerName: null, myAction: 'WAIT_PEER', ...over }));
+  // 띄운 QR(상대 없음), 상대가 찍은 뒤
+  assert.equal(at({ status: 'WAITING_PEER' }), 'connectQr');
+  assert.equal(at({ status: 'PEER_JOINED', peerName: '이하린' }), 'connectQr');
+  assert.equal(at({ status: 'PEER_CONFIRMED', peerName: '이하린', myAction: 'CONFIRM_PEER' }), 'connectQr');
+  // 찍은 QR
+  assert.equal(at({ myRole: 'BORROWER', status: 'PEER_JOINED', peerName: '박도윤', myAction: 'CONFIRM_PEER' }), 'connectScan');
+  // 보낸 초대(두 역할). 이름이 빠져 와도 빌리는 사람은 QR 을 띄우지 않으니 초대
+  assert.equal(at({ status: 'WAITING_PEER', peerName: '이하*' }), 'connectInvite');
+  assert.equal(at({ myRole: 'BORROWER', status: 'WAITING_PEER', peerName: '이하*' }), 'connectInvite');
+  assert.equal(at({ myRole: 'BORROWER', status: 'WAITING_PEER' }), 'connectInvite');
+  // 받은 초대(두 역할)
+  assert.equal(at({ status: 'WAITING_PEER', peerName: '이하린', myAction: 'CONFIRM_PEER' }), 'connectOpen');
+  assert.equal(at({ myRole: 'BORROWER', status: 'WAITING_PEER', peerName: '박도윤', myAction: 'CONFIRM_PEER' }), 'connectOpen');
+  assert.equal(at({ status: 'NEGOTIATING', myAction: 'WAIT_OFFER' }), 'contract');
+  assert.equal(at({ status: 'REPAYING' }), 'contract');
   const [view] = buildHomeCards([card({ status: 'PEER_JOINED' })], { toReceive: 0, toRepay: 0, contracts: [] }, TODAY);
   assert.equal(view.open, 'connectQr');
+});
+
+test('갈 곳의 주소: 번호만 싣는다', () => {
+  assert.deepEqual(cardHref({ open: 'connectInvite', contractId: 5001 }), { pathname: '/connect/invite', params: { contractId: '5001' } });
+  assert.deepEqual(cardHref({ open: 'connectOpen', contractId: 7001 }), { pathname: '/connect/open/[contractId]', params: { contractId: '7001' } });
+  assert.deepEqual(cardHref({ open: 'contract', contractId: 42 }), { pathname: '/contract/[id]', params: { id: '42' } });
 });
