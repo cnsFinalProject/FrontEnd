@@ -2,7 +2,7 @@
 // 훅은 렌더 테스트 도구가 없어 직접 시험하지 못하므로, 상태를 고칠지와 알림창을 보일지를 여기서 정하고 테스트한다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { Offer } from '../../../../types/index.ts';
+import type { EndNegotiationReason, EndNegotiationRequest, Offer } from '../../../../types/index.ts';
 
 export type NegotiateProblem = 'conflict' | 'unavailable' | 'counterLimit' | null;
 
@@ -132,4 +132,12 @@ export function agreeTarget(
   }
   if (input.triedOfferId === null || !agreeRetryValid(input.triedOfferId, current.receivedOfferId)) return null;
   return { offerId: input.triedOfferId, version: current.version };
+}
+
+/**
+ * 협상 끝내기 요청 본문(API-CTR-19). 거절(REJECTED)만 본 상세의 version 을 싣고,
+ * 「모르는 사람이에요」(PEER_DENIED)와 서명 전 그만두기(QUIT, F4 에서 씀)는 싣지 않는다
+ */
+export function endNegotiationBody(reason: EndNegotiationReason, version: number): EndNegotiationRequest {
+  return reason === 'REJECTED' ? { reason, version } : { reason };
 }
