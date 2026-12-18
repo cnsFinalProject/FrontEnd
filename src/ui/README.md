@@ -12,6 +12,7 @@
 - PIN과 계좌(12.16 0번 묶음, 12.10 피그마): `usePinInput`(입력 상태, 계산과 숫자판 섞기는 `pinInput.ts`), `PinDots`(점 6개 + 틀린 횟수 막대), `PinPad`(하단 고정 숫자판, 잠김 알약), `AccountChip`(「내 주계좌」 칩, 글은 `accountChipLabel.ts`)
 - 홈과 하단 탭(12.16 1번 묶음, 12.10 피그마 F1f): `StatusPill`(상태 알약), `MoneyTile`(받을 돈, 갚을 돈 타일, 금액 글은 `src/domain/money.ts`), `TabBar`(떠 있는 하단 탭, 탭 화면 아래 여백 `useTabBarSpace`), `TabIcons.tsx`(탭 아이콘 4개), `roleColors.ts`(역할 색), `Toggle` 의 `size="sm"`
 - 회차: `InstallmentList`(회차 목록 칸, 묶기는 `src/domain/installmentGroups.ts`), `SumRow`(합계 줄, `src/domain/schedule.ts` 의 `balanceGap`)
+- 협상 조건 쓰기(12.17 F3a 4.3.5): `InstallmentEditor`(회차 고치기 타일, 7o 도 씀, 숫자 칸 규칙 `installmentDraft.ts`), `CountStepper`(수 고르기 줄), `DateSheet`(날짜 고르기 알림창, 달 계산 `calendarMonth.ts`)
 - 글과 그림: `Highlight`(형광 밑줄), `Otter`(수달 자리), `BubbleHeader`(머리 말풍선, 4.3.1 #21), 작은 표시 `Marks.tsx`(체크, 엑스, 시계, 자물쇠), 한국어 줄바꿈 `textWrap.ts`(낱말 중간에서 끊지 않기)
 
 개발 모드에서 `/dev/ui`로 모두 본다.
@@ -54,7 +55,7 @@
 | `pin` | `otter-pin` | 자물쇠 PIN 폰과 돈다발 | F1d | 원본 잘림(위, 아래, 오른쪽) |
 | `findId` | `otter-find-id` | 돋보기 화면 폰과 돈다발(아이디 찾기) | F1h | 원본 잘림(위, 아래, 오른쪽) |
 
-- `src/ui/sign/`(`SignDocument`, `InstallmentEditor`, `ChangeQuota`)도 같은 표를 따른다(아직 없음).
+- `src/ui/sign/`(`SignDocument`, `ChangeQuota`)도 같은 표를 따른다(아직 없음). `InstallmentEditor` 는 F3a 가 먼저 써서 이 폴더(`src/ui/`)에 있다.
 
 ## 토큰 (`theme.ts`)
 

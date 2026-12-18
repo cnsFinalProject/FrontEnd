@@ -6,6 +6,8 @@ import { bubbleCorners, colors, gradients, linearGradient, radius, shadow, size,
 
 export const styles = StyleSheet.create({
   root: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.s, marginBottom: spacing.lg },
+  // 수달 오른쪽(F10d): 순서만 뒤집는다
+  rootRight: { flexDirection: 'row-reverse' },
   otter: { flexShrink: 1, alignItems: 'center' },
   // 옛 틀: 아래 판까지 띄우지 않고 수달을 판 윗선에 14 걸침
   overlap: { zIndex: 1, marginBottom: 0 },
@@ -24,6 +26,8 @@ export const styles = StyleSheet.create({
     backgroundImage: linearGradient(gradients.bubble),
     boxShadow: shadow.bubble,
   },
+  // 수달이 오른쪽이면 꼬리(6)도 아래 오른쪽(12.10 F10d 말풍선 18/18/6/18)
+  bubbleRight: { borderBottomLeftRadius: bubbleCorners.borderBottomRightRadius, borderBottomRightRadius: bubbleCorners.borderBottomLeftRadius },
   note: { ...typography.label, color: colors.action },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
   personAvatar: {

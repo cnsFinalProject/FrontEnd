@@ -1,5 +1,5 @@
 // 연결(F2) 목업 데이터와 상태 · 주인: 진성민
-// API-CTR-04~14 를 흉내 내는 메모리 저장소. 앱을 새로 열거나 DEV 패널 「연결 목업 처음으로」(resetConnectMock)를 누르면 처음으로 돌아간다.
+// API-CTR-04~14 를 흉내 내는 메모리 저장소. 앱을 새로 열거나 DEV 패널 「연결 목업 처음으로」(negotiate.ts resetConnectAndAdopted 가 resetConnectMock 을 부름)를 누르면 처음으로 돌아간다.
 // 시각은 실제 시계(Date.now)로 잰다. 남은 시간 표시와 3분 만료를 화면에서 그대로 확인하기 위해서다.
 // 그래서 상환 중 목업(contract.ts, 오늘 2027-02-19 고정)과 날짜가 다르다. 홈 목록은 서버 순서 그대로 쓰고 updatedAt 으로 다시 줄 세우지 않는다.
 //
@@ -511,21 +511,25 @@ function nextNegotiationAction(myRole: PartyRole) {
   return myRole === 'BORROWER' ? ('PROPOSE' as const) : ('WAIT_OFFER' as const);
 }
 
-/** 하린이 처음 보내는 제안(F3a s1 → F3b s1). 30만원 3회, 기본 목업 이야기와 같은 값 */
-function harinFirstOffer(at: string): Offer {
+/**
+ * 하린이 처음 보내는 제안(F3a s1 → F3b s1). 피그마 F3b s1 그대로: 30만 원, 4월 30일까지 3회(2/28, 3/31, 4/30),
+ * 보낸 말 「4월 말까지 3번에 나눠 갚을게요」. 협상 목업(negotiate.ts)의 상대 흉내도 이 값을 쓴다
+ */
+export function harinFirstOffer(at: string, offerId = 1): Offer {
   return {
-    offerId: 1,
+    offerId,
     round: 1,
     proposerRole: 'BORROWER',
     terms: {
       amount: 300_000,
-      dueDate: '2027-03-31',
+      dueDate: '2027-04-30',
       installments: [
-        { seq: 1, dueDate: '2027-01-31', amount: 100_000 },
-        { seq: 2, dueDate: '2027-02-28', amount: 100_000 },
-        { seq: 3, dueDate: '2027-03-31', amount: 100_000 },
+        { seq: 1, dueDate: '2027-02-28', amount: 100_000 },
+        { seq: 2, dueDate: '2027-03-31', amount: 100_000 },
+        { seq: 3, dueDate: '2027-04-30', amount: 100_000 },
       ],
     },
+    message: '4월 말까지 3번에 나눠 갚을게요',
     changedFields: [],
     status: 'PROPOSED',
     createdAt: at,
@@ -533,8 +537,11 @@ function harinFirstOffer(at: string): Offer {
   };
 }
 
-/** 협상 답 기한 24시간 (F-CTR-11) */
-const OFFER_TTL_MS = 24 * 60 * 60_000;
+/** 협상 답 기한 24시간 (F-CTR-14) */
+export const OFFER_TTL_MS = 24 * 60 * 60_000;
+
+/** 첫 제안 전에도 남은 역제안 수는 5 로 둔다(src/api/MISSING.md M6) */
+const COUNTER_MAX = 5;
 
 /**
  * 상대가 할 일을 한 단계 한다. 실제 API 에는 없는 개발용 함수다.
@@ -562,6 +569,7 @@ export function simulatePeer(contractId: number, flags: DevFlags, now = Date.now
       turnRole: detail.myRole,
       turnExpiresAt: iso(now + OFFER_TTL_MS),
       latestOffer: harinFirstOffer(at),
+      counterRemaining: detail.counterRemaining ?? COUNTER_MAX,
       myAction: 'RESPOND_OFFER',
     }, now);
   }

@@ -199,6 +199,7 @@ export function useInvite(contractId: number | undefined, options?: { enabled?: 
 /**
  * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
  * 실패해도 다시 읽는다: INVALID_STATE, VERSION_CONFLICT 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
+ * networkMode always: 인터넷이 끊겨도 바로 보내 NETWORK_ERROR 로 끝낸다. 기본값(online)이면 멈춰 있다가 연결될 때 저절로 확인이나 끊기가 나간다.
  * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
  */
 function useConnectMutation<TVariables, TResult>(
@@ -208,6 +209,7 @@ function useConnectMutation<TVariables, TResult>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
+    networkMode: 'always',
     onSettled: (_data, error, variables) =>
       refreshAfterConnectChange(
         queryClient,
@@ -233,7 +235,7 @@ export type ScanView = ScanResult & { receivedAt: number };
 
 /**
  * F2d s1 찍기. 응답(상대 이름, 휴대폰 일부, 내 주계좌, 찍은 시각)을 받은 순간 그 폰 시각과 함께 connectKeys.scan 에 넣는다.
- * 상세(API-CTR-02)에는 내 주계좌가 없어서, s2 「내 주계좌」는 이 값으로 그린다(없으면 useMe). 토큰은 넣지 않는다
+ * 상세(API-CTR-02)에는 내 주계좌가 없어서, s2 「내 주계좌」는 useMe 를 먼저 쓰고 아직 못 읽었을 때 이 값으로 그린다. 토큰은 넣지 않는다
  */
 export function useScanQr() {
   const queryClient = useQueryClient();
@@ -246,7 +248,7 @@ export function useScanQr() {
 
 /**
  * 이 기기에서 찍은 응답(useScanQr 가 넣은 값). 서버에 다시 묻지 않는다(enabled false, 무효화에도 다시 부르지 않음).
- * 화면이 보는 동안은 지우지 않고, 앱을 새로 열면 없다(그때 화면은 useMe 로 그린다)
+ * 화면이 보는 동안은 지우지 않고, 앱을 새로 열면 없다
  */
 export function useScanResult(contractId: number | undefined) {
   const queryClient = useQueryClient();

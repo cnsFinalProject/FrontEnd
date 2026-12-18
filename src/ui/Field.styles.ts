@@ -17,6 +17,8 @@ export const styles = StyleSheet.create({
   },
   // 피그마 F7b s2 「덧붙이는 말」: 안쪽 좌우 16, 위아래 13
   boxMulti: { paddingVertical: spacing.md + 1, paddingHorizontal: spacing.lg, borderRadius: radius.lg, justifyContent: 'flex-start' },
+  // 오른쪽 덧붙임이 있으면 글칸과 한 줄로
+  boxRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   boxFocus: { boxShadow: shadow.fieldFocus },
   boxError: { boxShadow: shadow.fieldError },
   boxOff: { opacity: 0.5 },
@@ -27,6 +29,7 @@ export const styles = StyleSheet.create({
     // 웹 브라우저의 검은 포커스 테두리를 없앤다. 포커스는 칸의 올리브 테두리(boxFocus)로 보인다
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', wordBreak: 'keep-all' } as unknown as TextStyle) : null),
   },
+  inputGrow: { flex: 1 },
   inputMulti: { ...typography.fieldText, minHeight: typography.fieldText.lineHeight, textAlignVertical: 'top' },
   foot: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
   help: { ...typography.caption, flex: 1, color: colors.muted },

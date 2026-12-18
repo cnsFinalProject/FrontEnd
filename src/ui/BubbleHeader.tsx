@@ -4,6 +4,7 @@
 // 첫 줄 = 이름이 있으면 사람 줄(이름 원 22 + 이름 Bold 13 남색 + 뒤 글 Bold 12 올리브), 이름이 없으면 작은 라벨 줄(Bold 12 올리브), 또는 없음.
 // 큰 문장 Jua 21. 수달 128×124 는 머리 아래쪽에 붙고 판과 겹치지 않는다(아래 판까지 16).
 // 옛 12.10 틀(Jua 18, 판에 걸친 수달)은 titleSize 'sm', overlap 으로만 그린다(피그마에서 모두 새 규격으로 바뀌어 지금 쓰는 화면은 없음).
+// otterSide 'right' = 말풍선 왼쪽, 수달 오른쪽(12.10 F10d 1649:677). 꼬리 모서리(6)도 수달 쪽 아래 오른쪽으로(탁유진 12.17 더함).
 
 import { Text, View } from 'react-native';
 
@@ -32,15 +33,18 @@ type Props = {
   titleSize?: 'sm' | 'md';
   /** 수달이 아래 판 윗선에 걸침(옛 12.10 틀). 기본 false(새 규격: 판과 안 겹침, 아래 판까지 16) */
   overlap?: boolean;
+  /** 수달 자리. 기본 left. right 면 말풍선이 왼쪽 */
+  otterSide?: 'left' | 'right';
 };
 
-export function BubbleHeader({ title, lead, otter, otterWidth, titleSize = 'md', overlap = false }: Props) {
+export function BubbleHeader({ title, lead, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left' }: Props) {
+  const right = otterSide === 'right';
   return (
-    <View style={[styles.root, overlap && styles.overlap]}>
+    <View style={[styles.root, right && styles.rootRight, overlap && styles.overlap]}>
       <View style={[styles.otter, overlap && styles.otterOverlap]}>
         <Otter pose={otter} place="center" width={otterWidth ?? styles.otterSize.width} />
       </View>
-      <View style={styles.bubble}>
+      <View style={[styles.bubble, right && styles.bubbleRight]}>
         {lead?.kind === 'note' ? <Text style={[styles.note, keepAll]}>{lead.text}</Text> : null}
         {lead?.kind === 'person' ? (
           <View style={styles.person} accessible accessibilityLabel={`${lead.name} ${lead.text}`}>

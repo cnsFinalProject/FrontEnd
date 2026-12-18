@@ -15,12 +15,16 @@ import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { Choice } from '@/ui/Choice';
+import { CountStepper } from '@/ui/CountStepper';
+import { DateSheet } from '@/ui/DateSheet';
 import { ContextBand } from '@/ui/ContextBand';
 import { CountdownRow } from '@/ui/CountdownRow';
 import { Field } from '@/ui/Field';
 import { Highlight } from '@/ui/Highlight';
 import { InfoPill } from '@/ui/InfoPill';
+import { InstallmentEditor } from '@/ui/InstallmentEditor';
 import { InstallmentList, type ScheduleItem } from '@/ui/InstallmentList';
+import { EyeMark } from '@/ui/Marks';
 import { MoneyTile } from '@/ui/MoneyTile';
 import { NoticeBar } from '@/ui/NoticeBar';
 import { CROPPED_POSES, OTTER_POSES, Otter } from '@/ui/Otter';
@@ -126,6 +130,11 @@ export function UiGallery() {
   const [pressed, setPressed] = useState('');
   const [alarm, setAlarm] = useState(true);
   const [pinLocked, setPinLocked] = useState(false);
+  // 회차 고치기(InstallmentEditor), 수 고르기(CountStepper), 날짜 고르기(DateSheet) 예시. 30만 원 3회, 4월 30일까지
+  const [editorAmounts, setEditorAmounts] = useState([100_000, 100_000, 100_000]);
+  const [count, setCount] = useState(3);
+  const [dueOpen, setDueOpen] = useState(false);
+  const [due, setDue] = useState('2027-04-30');
   // 누른 숫자는 보이지 않고 「다 눌렀어요」만 알린다(PIN 은 어디에도 남기지 않는다)
   const pin = usePinInput(useCallback(() => setPressed('PIN 6자리 다 누름'), []));
   const close = () => setSheet(null);
@@ -418,6 +427,14 @@ export function UiGallery() {
             <Card padded>
               <Field label="꺼진 입력칸" value="수정할 수 없어요" onChangeText={() => undefined} disabled />
             </Card>
+            <Card padded>
+              <Field
+                label="오른쪽 버튼(right)"
+                value="barobaro"
+                onChangeText={() => undefined}
+                right={<EyeMark size={size.icon} color={colors.mutedSoft} />}
+              />
+            </Card>
           </StepCard>
         </Section>
 
@@ -494,6 +511,39 @@ export function UiGallery() {
           </StepCard>
         </Section>
 
+        <Section title="InstallmentEditor + CountStepper + DateSheet (회차 고치기)">
+          <StepCard>
+            <Card>
+              <Row title="갚을 기한" sub="이날까지 다 갚아요" right={due.replace(/-/g, '.')} onPress={() => setDueOpen(true)} />
+            </Card>
+            <Card>
+              <CountStepper label="몇 번에 나눠 갚을까요" hint="처음엔 똑같이 나눠요, 최대 12회까지" value={count} min={1} max={12} unit="회" onChange={setCount} />
+            </Card>
+            <InstallmentEditor
+              lines={['2/28', '3/31', '4/30'].map((date, i) => ({ key: String(i), name: `${i + 1}회차`, date, amount: editorAmounts[i] }))}
+              total={300_000}
+              okText="빌릴 돈과 같아요"
+              onChangeAmount={(key, amount) => setEditorAmounts((list) => list.map((value, i) => (String(i) === key ? amount : value)))}
+              onReset={() => {
+                setEditorAmounts([100_000, 100_000, 100_000]);
+                toast('10만 원씩 똑같이 나눴어요');
+              }}
+            />
+          </StepCard>
+          <DateSheet
+            visible={dueOpen}
+            title="갚을 기한"
+            value={due}
+            min="2026-12-18"
+            note="이날까지 다 갚아요"
+            onPick={(date) => {
+              setDue(date);
+              setDueOpen(false);
+            }}
+            onClose={() => setDueOpen(false)}
+          />
+        </Section>
+
         <Section title="SumRow (합계 줄)">
           <StepCard>
             <Card>
@@ -522,6 +572,8 @@ export function UiGallery() {
           <BubbleHeader otter="phone" lead={{ kind: 'note', text: '모의 송금' }} title="주계좌에서 바로 보내요" />
           <Caption>첫 줄 없음</Caption>
           <BubbleHeader otter="phone" title="제안을 보냈어요" />
+          <Caption>otterSide right: 말풍선 왼쪽, 수달 오른쪽, 꼬리 모서리도 오른쪽(F10d)</Caption>
+          <BubbleHeader otter="laptopPassword" otterSide="right" lead={{ kind: 'note', text: '내 정보' }} title="비밀번호를 바꿔요" />
           <Caption>옛 12.10 틀(titleSize sm, overlap): 지금 쓰는 화면 없음</Caption>
           <View>
             <BubbleHeader otter="peek" lead={{ kind: 'note', text: '도윤님, 편한 방식으로 골라요' }} title={'상대와 지금\n같이 있나요?'} titleSize="sm" overlap />

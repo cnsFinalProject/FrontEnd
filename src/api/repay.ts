@@ -51,19 +51,22 @@ export const repayKeys = {
  * 기본값(online)은 오프라인이면 요청을 시작하지 않고 멈춰 「불러오는 중」에 갇힌다. always 로 두면 바로 보내고
  * 오프라인은 NETWORK_ERROR 로 끝나 다시 시도 화면을 띄운다(목업은 그대로 끝남).
  * 「완납 포함」을 바꾸는 동안은 앞 결과를 그대로 보여 준다(placeholderData). 화면 전체가 다시 「불러오는 중」이 되지 않게.
+ * enabled 를 끄면 새로 읽지 않는다(F10f 가 탈퇴한 뒤 캐시를 비웠을 때 지운 토큰으로 다시 읽지 않게).
  */
-export function useHomeData(includeCompleted: boolean) {
+export function useHomeData(includeCompleted: boolean, enabled = true) {
   const [list, summary] = useQueries({
     queries: [
       {
         queryKey: contractKeys.list('ACTIVE', { includeCompleted }),
         queryFn: () => listContracts('ACTIVE', { includeCompleted }),
+        enabled,
         networkMode: 'always' as const,
         placeholderData: keepPreviousData,
       },
       {
         queryKey: repayKeys.summary(includeCompleted),
         queryFn: () => getSummary(includeCompleted),
+        enabled,
         networkMode: 'always' as const,
         placeholderData: keepPreviousData,
       },
