@@ -11,6 +11,8 @@ import { hitSlop, styles } from './AccountHelpLinks.styles';
 export type AccountHelpLink = {
   label: string;
   onPress: () => void;
+  /** 진한 글자(F1a 「회원가입」 14 Bold #4E5738) */
+  strong?: boolean;
 };
 
 type Props = {
@@ -30,7 +32,7 @@ export function AccountHelpLinks({ links }: Props) {
             hitSlop={hitSlop}
             style={({ pressed }) => [styles.link, pressed && styles.pressed]}
           >
-            <Text style={styles.label}>{link.label}</Text>
+            <Text style={[styles.label, link.strong && styles.strong]}>{link.label}</Text>
           </Pressable>
         </Fragment>
       ))}

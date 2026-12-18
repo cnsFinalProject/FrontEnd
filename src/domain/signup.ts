@@ -1,0 +1,104 @@
+// 가입(F1b) 규칙과 오류 나누기, 주인 탁유진
+// 아이디: API-USR-01, 02 「4~20자, 영문 소문자와 숫자」. 비밀번호 규칙은 passwordRules.ts(F-USR-01).
+// 서버 오류 코드(API-USR-02, 04, 05)를 피그마 F1b 알림창(a2~a8)이나 갈 곳으로 바꾼다. 화면은 이 결과만 보고 움직인다.
+// 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
+
+export const LOGIN_ID_MIN = 4;
+export const LOGIN_ID_MAX = 20;
+
+/** 아이디 칸 아래 빨강 글(피그마에 없어 새로 지음) */
+export const LOGIN_ID_RULE_TEXT = '4~20자, 영문 소문자와 숫자로 써 주세요';
+/** API-USR-01 이 쓸 수 있다고 한 아이디(피그마 F1b s1 초록 글) */
+export const LOGIN_ID_OK_TEXT = '쓸 수 있는 아이디예요';
+/** 비밀번호 확인이 다를 때(F1h 이어서와 같은 글) */
+export const PASSWORD_MISMATCH_TEXT = '비밀번호와 달라요, 다시 입력해 주세요';
+/** 가입 요청 30분이 지남(SIGNUP_EXPIRED). 12.18 결정: 토스트 뒤 s1 처음부터 */
+export const SIGNUP_EXPIRED_TOAST = '가입 시간이 지났어요, 처음부터 다시 해 주세요';
+
+export function isLoginIdValid(loginId: string): boolean {
+  return new RegExp(`^[a-z0-9]{${LOGIN_ID_MIN},${LOGIN_ID_MAX}}$`).test(loginId);
+}
+
+/** 칸에 넣은 아이디 다듬기: 앞뒤 빈칸을 지운다(대문자는 바꾸지 않고 규칙 글로 알린다) */
+export function trimLoginId(raw: string): string {
+  return raw.trim();
+}
+
+/** 가입 단계(피그마 F1b s1~s5) */
+export type SignupStep = 'account' | 'terms' | 'guide' | 'identity' | 'done';
+
+export const SIGNUP_STEPS: readonly SignupStep[] = ['account', 'terms', 'guide', 'identity', 'done'];
+
+/** StepCard 머리 「n / 5」의 n 과 구역 이름(피그마 F1b 긴 화면) */
+export const SIGNUP_STEP_TITLE: Record<SignupStep, string> = {
+  account: '아이디와 비밀번호 만들기',
+  terms: '약관 동의',
+  guide: '본인인증 안내',
+  identity: '본인인증',
+  done: '인증 완료',
+};
+
+export function signupStepIndex(step: SignupStep): number {
+  return SIGNUP_STEPS.indexOf(step) + 1;
+}
+
+/** 위 진행바 「1 가입 2 주계좌 3 PIN」(F1b 는 모두 1 가입) */
+export const ONBOARDING_BAR = ['가입', '주계좌', 'PIN'] as const;
+
+/** 뒤로 가기: 앞 단계. s1 과 s5 는 화면을 나간다(null) */
+export function previousStep(step: SignupStep): SignupStep | null {
+  if (step === 'terms') return 'account';
+  if (step === 'guide') return 'terms';
+  if (step === 'identity') return 'guide';
+  return null;
+}
+
+/** API-USR-02 가입 시작 실패 → 할 일 */
+export type SignupStartFailure = 'a5' | 'a6' | 'confirm' | 'toast';
+
+export function signupStartFailure(code: string | undefined): SignupStartFailure {
+  if (code === 'LOGIN_ID_TAKEN') return 'a5';
+  if (code === 'PASSWORD_POLICY') return 'a6';
+  if (code === 'PASSWORD_CONFIRM_MISMATCH') return 'confirm';
+  return 'toast';
+}
+
+/** API-USR-04 약관 동의 실패 → 할 일 */
+export type TermsFailure = 'expired' | 'reload' | 'toast';
+
+export function termsFailure(code: string | undefined): TermsFailure {
+  // 가입 요청 토큰이 끝남(401)도 가입 요청이 없어진 것이라 처음부터
+  if (code === 'SIGNUP_EXPIRED' || code === 'UNAUTHENTICATED') return 'expired';
+  // 약관 버전이 바뀜: 목록을 다시 받아 다시 동의(서버 글 토스트)
+  if (code === 'TERMS_VERSION_MISMATCH' || code === 'TERMS_REQUIRED') return 'reload';
+  return 'toast';
+}
+
+/**
+ * API-USR-05 본인인증 확인 실패 → 할 일(피그마 F1b s4, a8 「다시 확인하기」 결과).
+ * - unknown: 서버가 결과를 확인하지 못함(포트원 503, 연결 끊김, 시간 초과) → a8, 같은 ID 로 다시 조회
+ * - lost: 앞 요청이 이미 성공해 가입 요청 토큰이 끝났을 수 있음(401) → 로그인으로 이어가기
+ * - terms: 약관 동의가 없음 → s2
+ */
+export type IdentityFailure = 'a2' | 'a3' | 'a4' | 'a5' | 'a8' | 'expired' | 'lost' | 'terms' | 'toast';
+
+const RESULT_UNKNOWN = new Set(['UPSTREAM_UNAVAILABLE', 'NETWORK_ERROR', 'TIMEOUT', 'HTTP_502', 'HTTP_503', 'HTTP_504']);
+
+export function identityFailure(code: string | undefined): IdentityFailure {
+  if (code === undefined) return 'toast';
+  if (RESULT_UNKNOWN.has(code)) return 'a8';
+  if (code === 'IDENTITY_NOT_VERIFIED') return 'a2';
+  if (code === 'UNDERAGE') return 'a3';
+  if (code === 'DUPLICATE_IDENTITY') return 'a4';
+  if (code === 'LOGIN_ID_TAKEN') return 'a5';
+  if (code === 'SIGNUP_EXPIRED') return 'expired';
+  if (code === 'UNAUTHENTICATED') return 'lost';
+  if (code === 'TERMS_REQUIRED') return 'terms';
+  return 'toast';
+}
+
+/** a4 본문의 가린 아이디. 서버 details.maskedLoginId 가 없으면 아이디 없이 쓴다 */
+export function duplicateBody(maskedLoginId: string | undefined): string {
+  const head = '한 사람은 계정을 하나만 만들 수 있어요.';
+  return maskedLoginId ? `${head}\n아이디 ${maskedLoginId}로 로그인해 주세요.` : `${head}\n가입한 아이디로 로그인해 주세요.`;
+}

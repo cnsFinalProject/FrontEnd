@@ -1,4 +1,4 @@
-// 문자 본인인증(F1h s1) 자리, 주인 탁유진
+// 문자 본인인증(F1h s1, F1b s4) 자리, 주인 탁유진
 // 피그마 F1h 는 화면 안에서 통신사, 이름, 생년월일, 휴대폰을 넣고 문자로 받은 6자리를 3분 안에 넣는다.
 // 서버(API-USR-16)는 포트원 V2 본인인증 ID 를 받는다. 이 화면 입력을 포트원에 어떻게 잇는지는 아직 미정이라
 // (기능명세 F-USR-04-1 [확인 필요], 미정 사항 4번) 목업 모드만 돈다: 6자리면 통과하고 시험 인증 ID(mock-iv-)를 준다.
@@ -29,8 +29,10 @@ export async function sendIdentityCode(form: IdentityForm): Promise<number> {
  * 받은 6자리를 확인하고 본인인증 ID 를 돌려준다.
  * - IDENTITY_CODE_WRONG: 번호가 틀림 → F1h a1 (목업은 「인증번호 틀림」 스위치)
  * - IDENTITY_CODE_EXPIRED: 3분이 지남 → F1h a2 (목업은 「인증 시간 지남」 스위치나 실제로 3분이 지났을 때)
+ * 가입(F1b)은 서버가 약관 동의(API-USR-04) 때 준 본인인증 ID 로 인증하므로 그 ID 를 넘기면 그대로 돌려준다(presetId).
+ * 계정 찾기(F1h)는 넘기지 않고 목업이 만든 ID 를 받는다
  */
-export async function confirmIdentityCode(code: string): Promise<string> {
+export async function confirmIdentityCode(code: string, presetId?: string): Promise<string> {
   if (!USE_MOCK) throw NOT_READY();
   return mockCall((flags) => {
     if (flags.identityCodeExpired || mockCodeExpiresAt === 0 || Date.now() >= mockCodeExpiresAt) {
@@ -40,6 +42,7 @@ export async function confirmIdentityCode(code: string): Promise<string> {
       throw apiError('IDENTITY_CODE_WRONG', '인증번호가 맞지 않아요.', 400);
     }
     mockCodeExpiresAt = 0;
+    if (presetId) return presetId;
     mockSeq += 1;
     return `mock-iv-${mockSeq}`;
   });

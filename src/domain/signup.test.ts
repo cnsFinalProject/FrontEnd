@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { duplicateBody, identityFailure, isLoginIdValid, previousStep, signupStartFailure, signupStepIndex, termsFailure } from './signup.ts';
+
+test('아이디: 4~20자 영문 소문자와 숫자만', () => {
+  assert.equal(isLoginIdValid('doyun99'), true);
+  assert.equal(isLoginIdValid('abcd'), true);
+  assert.equal(isLoginIdValid('a'.repeat(20)), true);
+  assert.equal(isLoginIdValid('abc'), false);
+  assert.equal(isLoginIdValid('a'.repeat(21)), false);
+  assert.equal(isLoginIdValid('doyun_park'), false);
+  assert.equal(isLoginIdValid('Doyun99'), false);
+  assert.equal(isLoginIdValid('도윤1234'), false);
+});
+
+test('단계 번호와 뒤로 가기', () => {
+  assert.equal(signupStepIndex('account'), 1);
+  assert.equal(signupStepIndex('done'), 5);
+  assert.equal(previousStep('account'), null);
+  assert.equal(previousStep('identity'), 'guide');
+  assert.equal(previousStep('done'), null);
+});
+
+test('가입 시작 실패: 쓰는 아이디 a5, 규칙 a6, 확인 다름은 칸', () => {
+  assert.equal(signupStartFailure('LOGIN_ID_TAKEN'), 'a5');
+  assert.equal(signupStartFailure('PASSWORD_POLICY'), 'a6');
+  assert.equal(signupStartFailure('PASSWORD_CONFIRM_MISMATCH'), 'confirm');
+  assert.equal(signupStartFailure('NETWORK_ERROR'), 'toast');
+});
+
+test('약관 동의 실패: 기한 지남은 처음부터, 버전 바뀜은 다시 받기', () => {
+  assert.equal(termsFailure('SIGNUP_EXPIRED'), 'expired');
+  assert.equal(termsFailure('UNAUTHENTICATED'), 'expired');
+  assert.equal(termsFailure('TERMS_VERSION_MISMATCH'), 'reload');
+  assert.equal(termsFailure(undefined), 'toast');
+});
+
+test('본인인증 확인 실패를 피그마 알림창으로', () => {
+  assert.equal(identityFailure('UPSTREAM_UNAVAILABLE'), 'a8');
+  assert.equal(identityFailure('NETWORK_ERROR'), 'a8');
+  assert.equal(identityFailure('TIMEOUT'), 'a8');
+  assert.equal(identityFailure('HTTP_504'), 'a8');
+  assert.equal(identityFailure('IDENTITY_NOT_VERIFIED'), 'a2');
+  assert.equal(identityFailure('UNDERAGE'), 'a3');
+  assert.equal(identityFailure('DUPLICATE_IDENTITY'), 'a4');
+  assert.equal(identityFailure('LOGIN_ID_TAKEN'), 'a5');
+  assert.equal(identityFailure('SIGNUP_EXPIRED'), 'expired');
+  assert.equal(identityFailure('UNAUTHENTICATED'), 'lost');
+  assert.equal(identityFailure('TERMS_REQUIRED'), 'terms');
+  assert.equal(identityFailure('SOMETHING'), 'toast');
+});
+
+test('a4 본문: 가린 아이디가 있으면 넣는다', () => {
+  assert.match(duplicateBody('doy****'), /아이디 doy\*\*\*\*로 로그인해 주세요/);
+  assert.match(duplicateBody(undefined), /가입한 아이디로/);
+});

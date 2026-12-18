@@ -11,6 +11,7 @@ export const styles = StyleSheet.create({
   link: { minHeight: size.touch, justifyContent: 'center', paddingHorizontal: spacing.md },
   pressed: { opacity: 0.6 },
   label: { ...typography.body, color: colors.muted },
+  strong: { ...typography.bodyStrong, color: colors.action },
   divider: { width: 1, height: spacing.md, backgroundColor: colors.lineDivider },
 });
 
