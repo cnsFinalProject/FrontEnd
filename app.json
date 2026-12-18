@@ -1,9 +1,9 @@
 {
   "expo": {
     "name": "바로바로",
-    "slug": "barobaro",
+    "slug": "baroborrow",
     "version": "0.1.0",
-    "scheme": "barobaro",
+    "scheme": "baroborrow",
     "orientation": "portrait",
     "icon": "./assets/brand/baroborrow.png",
     "userInterfaceStyle": "light",

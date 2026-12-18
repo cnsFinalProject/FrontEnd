@@ -10,7 +10,7 @@ import { MOCK_DELAY_MS } from '@/api/mock';
 import type { KakaoLinkRequest } from '@/types';
 
 /** 목업 모드의 시험 값(실제 카카오 값 아님) */
-const MOCK_KAKAO_AUTH: KakaoLinkRequest = { authorizationCode: 'mock-kakao-code', redirectUri: 'barobaro://kakao' };
+const MOCK_KAKAO_AUTH: KakaoLinkRequest = { authorizationCode: 'mock-kakao-code', redirectUri: 'baroborrow://kakao' };
 
 /**
  * 카카오 로그인 창을 열고 인가 값을 받는다. 사용자가 창을 닫으면 null(원래 화면 그대로).

@@ -48,7 +48,7 @@ test('주계좌를 바꾸면 내 정보와 후보가 새 계좌 기준이 되고
 
 test('카카오 연동: 되면 내 정보 kakaoLinked=true, 「이미 다른 아이디의 카카오」면 KAKAO_ALREADY_LINKED(409)', () => {
   resetUserMock();
-  const body = { authorizationCode: 'mock-code', redirectUri: 'barobaro://kakao' };
+  const body = { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' };
   assert.throws(() => mockLinkKakao({ ...off, kakaoAlreadyLinked: true }, body), { code: 'KAKAO_ALREADY_LINKED', status: 409 });
   assert.equal(mockMe(off).kakaoLinked, false);
   assert.deepEqual(mockLinkKakao(off, body), { kakaoLinked: true });
