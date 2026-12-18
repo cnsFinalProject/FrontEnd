@@ -4,10 +4,10 @@
 // a8 본문은 F3b a8 글 「약속은 맺지 않았고 오간 돈도 없어요.」로(F3a 글은 5번 넘김, 연결 끊음에 틀린 말이라, prep 3-1 #7),
 // 역제안 다 씀(F3b a1 글)과 5번 넘김(F3f N2 글)은 F3a 에 그림이 없어 F3b, F3f 글을 그대로 쓴다.
 
-import type { OfferTerms } from '@/types';
+import type { Offer, OfferTerms } from '@/types';
 import { Sheet } from '@/ui/Sheet';
 
-import { agreeBorrowerBody, sendCounterBody, sendFirstBody, sumMismatchBody } from '../../shared/hooks/negotiateText';
+import { agreeBorrowerBody, offeredOn, sendCounterBody, sendFirstBody, sumMismatchBody } from '../../shared/hooks/negotiateText';
 import { moneyText } from '@/domain/money';
 
 type DialogProps = { visible: boolean; onClose: () => void };
@@ -28,12 +28,12 @@ export function A1SumMismatch({ visible, onClose, onReset, sum, amount }: Dialog
 }
 
 /** a2 첫 제안 보낼까요 → API-CTR-15 */
-export function A2SendConfirm({ visible, onClose, onSend, terms, busy }: DialogProps & { onSend: () => void; terms: OfferTerms | null; busy: boolean }) {
+export function A2SendConfirm({ visible, onClose, onSend, terms, today, busy }: DialogProps & { onSend: () => void; terms: OfferTerms | null; today: string; busy: boolean }) {
   return (
     <Sheet
       visible={visible && terms !== null}
       title="이 조건으로 보낼까요?"
-      body={terms ? sendFirstBody(terms) : ''}
+      body={terms ? sendFirstBody(terms, today) : ''}
       primary={{ label: '보내기', onPress: onSend, busy }}
       secondary={{ label: '다시 볼게요', onPress: onClose }}
       onClose={onClose}
@@ -48,13 +48,14 @@ export function A2bCounterConfirm({
   onSend,
   terms,
   counterRemaining,
+  today,
   busy,
-}: DialogProps & { onSend: () => void; terms: OfferTerms | null; counterRemaining: number | null | undefined; busy: boolean }) {
+}: DialogProps & { onSend: () => void; terms: OfferTerms | null; counterRemaining: number | null | undefined; today: string; busy: boolean }) {
   return (
     <Sheet
       visible={visible && terms !== null}
       title="이 역제안을 보낼까요?"
-      body={terms ? sendCounterBody(terms, counterRemaining) : ''}
+      body={terms ? sendCounterBody(terms, counterRemaining, today) : ''}
       primary={{ label: '보내기', onPress: onSend, busy }}
       secondary={{ label: '다시 볼게요', onPress: onClose }}
       onClose={onClose}
@@ -78,12 +79,12 @@ export function A3Withdraw({ visible, onClose, onWithdraw, counter, peerCall, bu
 }
 
 /** a4 이 조건으로 합의할까요 → API-CTR-18 */
-export function A4Agree({ visible, onClose, onAgree, terms, busy }: DialogProps & { onAgree: () => void; terms: OfferTerms; busy: boolean }) {
+export function A4Agree({ visible, onClose, onAgree, offer, busy }: DialogProps & { onAgree: () => void; offer: Offer; busy: boolean }) {
   return (
     <Sheet
       visible={visible}
       title="이 조건으로 합의할까요?"
-      body={agreeBorrowerBody(terms)}
+      body={agreeBorrowerBody(offer.terms, offeredOn(offer))}
       primary={{ label: '합의', onPress: onAgree, busy }}
       secondary={{ label: '다시 볼게요', onPress: onClose }}
       onClose={onClose}

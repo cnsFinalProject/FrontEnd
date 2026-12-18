@@ -152,7 +152,7 @@ export function F3aPropose({ contractId, detail, refetch, onEnded }: Props) {
       {latest ? (
         <A4Agree
           visible={dialog === 'agree' && flow.shown === 'received'}
-          terms={latest.terms}
+          offer={latest}
           busy={flow.agreeing}
           onAgree={() => flow.agreeOffer(close)}
           onClose={close}

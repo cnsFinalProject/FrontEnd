@@ -29,7 +29,7 @@ import {
   setDueDate,
   setInstallmentAmount,
 } from '../hooks/offerForm';
-import { dayText, dotDay, shortDay } from '../hooks/negotiateText';
+import { changedDays, dotDay, shortDay } from '../hooks/negotiateText';
 import { styles } from './OfferForm.styles';
 import { ValueRow } from './OfferTiles';
 
@@ -84,7 +84,7 @@ export function OfferForm({ role, form, onChange, today, base, splitHint = true,
         label={words.due}
         value={form.dueDate ? dotDay(form.dueDate) : '눌러서 골라요'}
         empty={!form.dueDate}
-        sub={dueChanged && base ? `${dayText(base.dueDate)}에서 바꿈` : form.dueDate ? words.dueNote : undefined}
+        sub={dueChanged && base && form.dueDate ? `${changedDays(base.dueDate, form.dueDate, today).before}에서 바꿈` : form.dueDate ? words.dueNote : undefined}
         changed={dueChanged}
         disabled={disabled}
         onPress={() => setDueOpen(true)}
@@ -103,7 +103,7 @@ export function OfferForm({ role, form, onChange, today, base, splitHint = true,
       </Card>
       {form.amount !== null && form.installments.length > 0 ? (
         <InstallmentEditor
-          lines={form.installments.map((item) => ({ key: String(item.seq), name: `${item.seq}회차`, date: shortDay(item.dueDate), amount: item.amount }))}
+          lines={form.installments.map((item) => ({ key: String(item.seq), name: `${item.seq}회차`, date: shortDay(item.dueDate, today), amount: item.amount }))}
           total={form.amount}
           okText={words.ok}
           disabled={disabled}

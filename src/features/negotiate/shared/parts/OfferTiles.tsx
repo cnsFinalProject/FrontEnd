@@ -7,9 +7,9 @@ import { Pressable, Text, View } from 'react-native';
 
 import { moneyText } from '@/domain/money';
 import { formatTimeOfDay } from '@/domain/remaining';
-import type { OfferInstallment, OfferTerms } from '@/types';
+import type { Offer } from '@/types';
 
-import { dayText, hourMinuteLeft, shortDay } from '../hooks/negotiateText';
+import { dayText, hourMinuteLeft, offeredOn, shortDay } from '../hooks/negotiateText';
 import { styles } from './OfferTiles.styles';
 
 /** 남은 시간 「23:58 / 보냄 18:31」. 기한이 없거나 읽을 수 없으면 그리지 않는다(prep 3-1 #4) */
@@ -121,18 +121,19 @@ export function ChangedRow({ label, before, after }: { label: string; before: st
 }
 
 /** 회차 줄 「1회차 2/28 10만 원」 */
-function Lines({ items }: { items: readonly OfferInstallment[] }) {
+function Lines({ offer }: { offer: Offer }) {
+  const base = offeredOn(offer);
   return (
     <>
-      {items.map((item) => (
+      {offer.terms.installments.map((item) => (
         <View
           key={item.seq}
           style={styles.line}
           accessible
-          accessibilityLabel={`${item.seq}회차, ${dayText(item.dueDate)}, ${moneyText(item.amount)}`}
+          accessibilityLabel={`${item.seq}회차, ${dayText(item.dueDate, base)}, ${moneyText(item.amount)}`}
         >
           <Text style={styles.lineName}>{`${item.seq}회차`}</Text>
-          <Text style={styles.lineDate}>{shortDay(item.dueDate)}</Text>
+          <Text style={styles.lineDate}>{shortDay(item.dueDate, base)}</Text>
           <Text style={styles.lineAmount}>{moneyText(item.amount)}</Text>
         </View>
       ))}
@@ -141,30 +142,31 @@ function Lines({ items }: { items: readonly OfferInstallment[] }) {
 }
 
 /** 회차별 금액 타일. right = 머리 오른쪽(F3b s1 「3회」) */
-export function InstallmentRows({ items, right }: { items: readonly OfferInstallment[]; right?: string }) {
+export function InstallmentRows({ offer, right }: { offer: Offer; right?: string }) {
   return (
     <View style={styles.tile}>
       <View style={styles.row}>
         <Text style={styles.label}>회차별 금액</Text>
         {right ? <Text style={styles.headRight}>{right}</Text> : null}
       </View>
-      <Lines items={items} />
+      <Lines offer={offer} />
     </View>
   );
 }
 
 /** 보낸 제안 요약 「보낸 1차 제안 / 30만 원 / 4월 30일까지」 + 회차 줄(피그마 F3a s2, s5) */
-export function SentTermsTile({ label, terms }: { label: string; terms: OfferTerms }) {
+export function SentTermsTile({ label, offer }: { label: string; offer: Offer }) {
+  const { terms } = offer;
   return (
     <View style={styles.tile}>
       <View style={styles.row}>
         <Text style={styles.label}>{label}</Text>
         <View style={styles.rightCol}>
           <Text style={styles.big}>{moneyText(terms.amount)}</Text>
-          <Text style={styles.meta}>{`${dayText(terms.dueDate)}까지`}</Text>
+          <Text style={styles.meta}>{`${dayText(terms.dueDate, offeredOn(offer))}까지`}</Text>
         </View>
       </View>
-      <Lines items={terms.installments} />
+      <Lines offer={offer} />
     </View>
   );
 }

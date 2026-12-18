@@ -29,6 +29,8 @@ export type ConfirmDialogProps = {
   onSend: () => void;
   terms: OfferTerms | null;
   counterRemaining: number | null | undefined;
+  /** 오늘(한국 날짜). 기한이 1년 넘게 남았으면 해를 붙인다 */
+  today: string;
   busy: boolean;
 };
 
@@ -127,6 +129,7 @@ export function WriteOffer(props: Props) {
         visible={confirmOpen}
         terms={terms}
         counterRemaining={counterRemaining}
+        today={today}
         busy={flow.sending}
         onClose={() => setConfirmOpen(false)}
         onSend={() => {

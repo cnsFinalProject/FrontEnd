@@ -71,13 +71,14 @@ export function A4CounterConfirm({
   onSend,
   terms,
   counterRemaining,
+  today,
   busy,
-}: DialogProps & { onSend: () => void; terms: OfferTerms | null; counterRemaining: number | null | undefined; busy: boolean }) {
+}: DialogProps & { onSend: () => void; terms: OfferTerms | null; counterRemaining: number | null | undefined; today: string; busy: boolean }) {
   return (
     <Sheet
       visible={visible && terms !== null}
       title="이 역제안을 보낼까요?"
-      body={terms ? sendCounterBody(terms, counterRemaining) : ''}
+      body={terms ? sendCounterBody(terms, counterRemaining, today) : ''}
       primary={{ label: '보내기', onPress: onSend, busy }}
       secondary={{ label: '다시 볼게요', onPress: onClose }}
       onClose={onClose}
