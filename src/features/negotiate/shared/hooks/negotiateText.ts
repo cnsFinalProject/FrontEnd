@@ -21,6 +21,8 @@ const yearAfter = (date: string) => `${Number(date.slice(0, 4)) + 1}${date.slice
  * 그보다 멀거나 지난 날이면 해를 붙인다. 갚을 기한은 명세에 끝이 없다(F-CTR-10 「오늘 이후」)
  */
 export function needsYear(date: string, base: string): boolean {
+  // 기준 날을 모르면 헷갈릴 수 있으니 해를 붙인다
+  if (!base) return true;
   return date < base || date >= yearAfter(base);
 }
 
@@ -83,7 +85,8 @@ export function dotDay(date: string): string {
   return date.replace(/-/g, '.');
 }
 
-/** 제안을 보낸 날(한국 날짜). 그 제안의 날짜 글에 해를 붙일지의 기준 */
-export function offeredOn(offer: Pick<Offer, 'createdAt'>): string {
-  return kstDateOf(Date.parse(offer.createdAt));
+/** 제안을 보낸 날(한국 날짜). 그 제안의 날짜 글에 해를 붙일지의 기준. 시각이 없거나 읽을 수 없으면 빈 글(해를 붙임) */
+export function offeredOn(offer: { createdAt?: Offer['createdAt'] | null }): string {
+  const time = offer.createdAt ? Date.parse(offer.createdAt) : NaN;
+  return Number.isNaN(time) ? '' : kstDateOf(time);
 }

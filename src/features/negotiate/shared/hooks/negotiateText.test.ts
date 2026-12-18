@@ -7,6 +7,7 @@ import {
   changedDays,
   dayText,
   hourMinuteLeft,
+  offeredOn,
   sendCounterBody,
   sendFirstBody,
   shortDay,
@@ -55,4 +56,11 @@ test('날짜 하나: 1년 안이면 「4월 30일」, 1년 뒤 같은 날부터�
   assert.equal(shortDay('2027-02-28', TODAY), '2/28');
   assert.equal(shortDay('2028-02-29', TODAY), '2028.02.29');
   assert.equal(sendFirstBody(terms('2028-04-30'), TODAY), '30만 원, 2028년 4월 30일까지 3번. 보내면 고칠 수 없어요.');
+});
+
+test('제안 시각이 없거나 읽을 수 없어도 멈추지 않고, 날짜에는 해를 붙인다', () => {
+  assert.equal(offeredOn({ createdAt: '2026-12-17T15:30:00Z' }), '2026-12-18');
+  for (const createdAt of [null, undefined, '', '잘못된 값']) assert.equal(offeredOn({ createdAt }), '');
+  assert.equal(dayText('2027-04-30', ''), '2027년 4월 30일');
+  assert.equal(shortDay('2027-02-28', ''), '2027.02.28');
 });
