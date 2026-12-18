@@ -23,7 +23,15 @@ import type {
 } from '../../../types/index.ts';
 import { isPasswordValid } from '../../../domain/passwordRules.ts';
 import { isLoginIdValid } from '../../../domain/signup.ts';
-import { activateMockAccount, addMockPendingAccount, MOCK_LOGIN, maskLoginId, mockAccountIds } from './auth.ts';
+import {
+  activateMockAccount,
+  addMockPendingAccount,
+  MOCK_LOGIN,
+  maskLoginId,
+  mockAccountIds,
+  mockCurrentLoginId,
+  setMockCurrentLoginId,
+} from './auth.ts';
 
 /** 가입 약관 3개(기능명세 v0.21 F-USR-07, API-USR-03, 12.18 결정). code 값 이름은 명세에 없어 목업이 지었다 */
 export const MOCK_SIGNUP_TERMS: Terms[] = [
@@ -60,25 +68,28 @@ type SignupRequestState = { loginId: string; password: string; agreed: boolean; 
 const signupMock = {
   seq: 0,
   requests: new Map<string, SignupRequestState>(),
-  person: null as MockSignupPerson | null,
+  /** 이 목업에서 본인인증까지 한 사람(아이디별). 내 정보와 가입 완료는 로그인한 아이디의 사람을 쓴다(PR #37 코드레빗) */
+  persons: new Map<string, MockSignupPerson>(),
 };
 
 export function resetSignupMock(): void {
   signupMock.seq = 0;
   signupMock.requests.clear();
-  signupMock.person = null;
+  signupMock.persons.clear();
 }
 
-/** 이 목업에서 가입한(또는 가입 중인) 사람. 없으면 null */
+/** 지금 로그인한 아이디로 이 목업에서 가입한(또는 가입 중인) 사람. 박도윤이거나 아무도 로그인하지 않았으면 null */
 export function mockSignupPerson(): MockSignupPerson | null {
-  return signupMock.person;
+  const loginId = mockCurrentLoginId();
+  return loginId === null ? null : (signupMock.persons.get(loginId) ?? null);
 }
 
-/** 가입 완료(API-USR-08) 목업이 부른다 */
+/** 가입 완료(API-USR-08) 목업이 부른다. 로그인한 그 사람만 바꾼다 */
 export function activateMockSignupPerson(): void {
-  if (!signupMock.person) return;
-  signupMock.person = { ...signupMock.person, active: true };
-  activateMockAccount(signupMock.person.loginId);
+  const person = mockSignupPerson();
+  if (!person) return;
+  signupMock.persons.set(person.loginId, { ...person, active: true });
+  activateMockAccount(person.loginId);
 }
 
 /** 가입 요청 토큰이 살아 있는지. 아니면 UNAUTHENTICATED(401) */
@@ -168,7 +179,7 @@ export function mockSubmitIdentity(flags: DevFlags, token: string, body: SignupI
     throw { ...apiError('DUPLICATE_IDENTITY', '이미 가입한 계정이 있어요.', 409), details: { maskedLoginId: maskLoginId(MOCK_LOGIN.loginId) } };
   }
   signupMock.requests.delete(token);
-  signupMock.person = { loginId: state.loginId, name: MOCK_PERSON.name, birthDate: MOCK_BIRTH_DATE, phoneMasked: MOCK_PERSON.phoneMasked, active: false };
+  signupMock.persons.set(state.loginId, { loginId: state.loginId, name: MOCK_PERSON.name, birthDate: MOCK_BIRTH_DATE, phoneMasked: MOCK_PERSON.phoneMasked, active: false });
   addMockPendingAccount(state.loginId, state.password);
   const tokens = { accessToken: 'mock-pending-token', refreshToken: 'mock-pending-refresh', ...TOKEN_TIME };
   const base = { status: 'PENDING', nextStep: 'ACCOUNT', ...MOCK_PERSON, tokens } as const;
@@ -182,6 +193,8 @@ export function mockSubmitIdentity(flags: DevFlags, token: string, body: SignupI
 export function mockKakaoLogin(flags: DevFlags, body: KakaoLoginRequest): LoginResponse {
   if (!body.authorizationCode) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 하지 못했어요.', 422);
   if (flags.kakaoNotLinked) throw apiError('KAKAO_NOT_LINKED', '연결된 계정이 없어요.', 404);
+  // 카카오는 박도윤에게 연결돼 있다. 내 정보 목업이 박도윤으로 주게 로그인한 아이디를 적는다(PR #37 코드레빗)
+  setMockCurrentLoginId(MOCK_LOGIN.loginId);
   return {
     tokens: { accessToken: 'mock-access-token', refreshToken: 'mock-refresh-token', ...TOKEN_TIME },
     status: 'ACTIVE',

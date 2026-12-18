@@ -70,7 +70,8 @@ export function F1cMainAccount() {
   const account: AccountView | undefined = candidates.data?.items[0];
   const termsItems = terms.data?.items ?? [];
   const requiredTerms = termsItems.filter((item) => item.required);
-  const allAgreed = !terms.isFetching && requiredTerms.length > 0 && requiredTerms.every((item) => agreed.has(termsKey(item)));
+  // 약관을 다시 읽다 실패하면 옛 버전 동의로 보내지 않게 막는다(PR #37 코드레빗)
+  const allAgreed = !terms.isFetching && !terms.isError && requiredTerms.length > 0 && requiredTerms.every((item) => agreed.has(termsKey(item)));
   /** 체크 줄에 넘기는 값(약관 ID). 지금 버전으로 고른 것만 */
   const agreedIds: ReadonlySet<string> = new Set(termsItems.filter((item) => agreed.has(termsKey(item))).map((item) => item.termsId));
 

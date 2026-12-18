@@ -74,5 +74,8 @@ test('F1d 가입 완료 실패: PIN 은 a1 a2, 계좌와 동의는 F1c, 그 밖�
   assert.equal(finishFailure('SIGNUP_EXPIRED'), 'expired');
   assert.equal(finishFailure('UNAUTHENTICATED'), 'lost');
   assert.equal(finishFailure('UPSTREAM_UNAVAILABLE'), 'a4');
-  assert.equal(finishFailure('NETWORK_ERROR'), 'a4');
+  // 응답을 못 받으면 다시 보내지 않는다(결과 모름 → 로그인으로 확인)
+  assert.equal(finishFailure('NETWORK_ERROR'), 'unknown');
+  assert.equal(finishFailure('TIMEOUT'), 'unknown');
+  assert.equal(finishFailure('SIGNUP_SUPERSEDED'), 'superseded');
 });

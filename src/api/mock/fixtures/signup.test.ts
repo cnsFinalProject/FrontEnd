@@ -13,7 +13,7 @@ import {
   mockSubmitIdentity,
   resetSignupMock,
 } from './signup.ts';
-import { mockLogin, resetAuthMock } from './auth.ts';
+import { mockChangePassword, mockCheckPassword, mockLogin, mockWithdraw, resetAuthMock } from './auth.ts';
 import { mockMe, resetUserMock } from './user.ts';
 
 const off = {
@@ -147,4 +147,47 @@ test('카카오 로그인: 연동됐으면 ACTIVE, 미연동 스위치면 KAKAO_
   assert.equal(mockKakaoLogin(off, request).status, 'ACTIVE');
   assert.throws(() => mockKakaoLogin({ ...off, kakaoNotLinked: true }, request), { code: 'KAKAO_NOT_LINKED', status: 404 });
   assert.throws(() => mockKakaoLogin(off, { ...request, authorizationCode: '' }), { code: 'KAKAO_AUTH_FAILED', status: 422 });
+});
+
+/** 다른 아이디로 가입 시작부터 본인인증 확인까지 */
+function joinAs(loginId: string, password = 'barobaro2@') {
+  const token = mockStartSignup(off, { loginId, password, passwordConfirm: password }).tokens.accessToken;
+  const { identityVerificationId } = mockAgreeTerms(off, token, agreeAll);
+  mockSubmitIdentity(off, token, { identityVerificationId });
+}
+
+test('가입자 A, B 를 만들고 A 로 로그인해 가입을 마치면 A 만 ACTIVE, B 는 PENDING 그대로', () => {
+  resetUserMock();
+  joinAs('mina01');
+  joinAs('jun02');
+  mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
+  assert.equal(mockMe(off).loginId, 'mina01');
+  activateMockSignupPerson();
+  assert.equal(mockMe(off).status, 'ACTIVE');
+  assert.equal(mockLogin(off, { loginId: 'jun02', password: 'barobaro2@' }).status, 'PENDING');
+  assert.equal(mockMe(off).loginId, 'jun02');
+  assert.equal(mockMe(off).status, 'PENDING');
+});
+
+test('가입 계정의 비밀번호 확인과 바꾸기, 탈퇴는 그 계정 것만 바꾼다(박도윤은 그대로)', () => {
+  joinAs('mina01');
+  activateMockSignupPerson();
+  mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
+  assert.throws(() => mockCheckPassword({ password: 'barobaro1!', purpose: 'CHANGE_PASSWORD' }), { code: 'CURRENT_PASSWORD_MISMATCH' });
+  const { verificationToken } = mockCheckPassword({ password: 'barobaro2@', purpose: 'CHANGE_PASSWORD' });
+  mockChangePassword({ verificationToken, newPassword: 'barobaro3#', newPasswordConfirm: 'barobaro3#' });
+  assert.equal(mockLogin(off, { loginId: 'mina01', password: 'barobaro3#' }).status, 'ACTIVE');
+  const withdraw = mockCheckPassword({ password: 'barobaro3#', purpose: 'WITHDRAW' });
+  mockWithdraw({ ...off, emptyList: true }, { verificationToken: withdraw.verificationToken, retentionConsent: true });
+  assert.throws(() => mockLogin(off, { loginId: 'mina01', password: 'barobaro3#' }), { code: 'ACCOUNT_WITHDRAWN' });
+  assert.equal(mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' }).status, 'ACTIVE');
+});
+
+test('가입 대기에서 카카오로 로그인하면 내 정보는 박도윤(카카오가 연결된 계정)', () => {
+  resetUserMock();
+  joinAs('mina01');
+  assert.equal(mockMe(off).loginId, 'mina01');
+  mockKakaoLogin(off, { authorizationCode: 'mock-code', redirectUri: 'barobaro://kakao' });
+  assert.equal(mockMe(off).loginId, 'doyun_park');
+  assert.equal(mockMe(off).status, 'ACTIVE');
 });

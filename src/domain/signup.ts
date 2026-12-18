@@ -114,6 +114,15 @@ export function duplicateBody(maskedLoginId: string | undefined): string {
 export const PENDING_EXPIRED_TOAST = '가입 기한이 지났어요. 회원가입을 처음부터 해 주세요';
 /** 가입 전용 토큰이 끝났거나(401) 저장하지 못함. 로그인하면 남은 단계부터 이어간다(PENDING → F1c, ACTIVE → 홈) */
 export const SIGNUP_LOST_TOAST = '로그인해서 이어 주세요';
+
+/** F1d 가입 완료 응답을 못 받음(결과 모름). 다시 보내지 않고 로그인으로 확인한다(마쳤으면 홈, 아니면 F1c 부터) */
+export const FINISH_UNKNOWN_TOAST = '가입이 끝났는지 확인하지 못했어요';
+
+/** F1d 보내는 사이 다른 계정으로 로그인함(SIGNUP_SUPERSEDED). 그 계정 세션을 그대로 둔다 */
+export const FINISH_SUPERSEDED_TOAST = '다른 계정으로 로그인해서 가입을 멈췄어요';
+
+/** 응답을 못 받아 서버에서 됐는지 모르는 오류(서버가 「못 했다」고 답한 503 은 빼고) */
+const FINISH_UNKNOWN = new Set(['NETWORK_ERROR', 'TIMEOUT', 'HTTP_502', 'HTTP_504']);
 /** 고른 계좌나 동의가 서버와 맞지 않음(후보가 바뀜, 약관 버전이 바뀜) */
 export const ACCOUNT_AGAIN_TOAST = '주계좌를 다시 골라 주세요';
 /** 오픈뱅킹 약관 버전이 바뀜(CONSENT_REQUIRED). F1c 로 돌아가 바뀐 약관만 다시 동의 */
@@ -133,11 +142,14 @@ export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' |
 /**
  * F1d 가입 완료(API-USR-08) 실패.
  * a1 = 쉬운 PIN(서버 판단), a2 = 두 PIN 이 다름, account = 계좌가 후보가 아님(F1c 로), consent = 동의 버전이 바뀜(F1c 로), expired, lost,
- * a4 = 그 밖 모두(503, 연결 끊김 등). 연결이 끊겨 결과를 모르면 a4 「다시 시도」로 같은 값을 다시 보낸다(서버가 한 번만 확정하고,
- * 이미 마쳤으면 401 → lost 로 로그인해 이어간다)
+ * unknown = 응답을 못 받아 결과를 모름(연결 끊김, 시간 초과). 다시 보내지 않고 로그인으로 확인한다(이슈 #35 「결과를 모르면 다시 보내지 않는다」, PR #37 코드레빗),
+ * superseded = 보내는 사이 다른 계정으로 로그인함, a4 = 그 밖(서버가 못 마쳤다고 답한 503 등, 「다시 시도」)
  */
-export function finishFailure(code: string | undefined): 'a1' | 'a2' | 'account' | 'consent' | 'expired' | 'lost' | 'a4' {
+export function finishFailure(code: string | undefined): 'a1' | 'a2' | 'account' | 'consent' | 'expired' | 'lost' | 'unknown' | 'superseded' | 'a4' {
+  if (code && FINISH_UNKNOWN.has(code)) return 'unknown';
   switch (code) {
+    case 'SIGNUP_SUPERSEDED':
+      return 'superseded';
     case 'PIN_POLICY':
       return 'a1';
     case 'PIN_CONFIRM_MISMATCH':

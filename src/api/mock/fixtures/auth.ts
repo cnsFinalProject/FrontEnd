@@ -1,7 +1,7 @@
 // 로그인과 계정 찾기(auth) 목업 데이터, 주인 탁유진
 // 모양: API 명세 초안 v0.6.15 API-USR-11 POST /auth/login 응답(LoginResponse), API-USR-16~18 계정 찾기(12.17 더함),
 // API-USR-24 지금 비밀번호 확인, API-USR-21 비밀번호 바꾸기, API-USR-22 탈퇴(F10d, F10f, 12.17 더함).
-// 목업 계정은 내 정보 목업(user.ts)의 박도윤 하나다. 아이디는 doyunMe.loginId 를 그대로 쓴다.
+// 목업 계정은 내 정보 목업(user.ts)의 박도윤 하나다. 아이디와 이름은 people.ts 에서 읽는다(user.ts 를 읽으면 서로 읽기가 돌아 앱이 멈춤).
 // 비밀번호는 목업 전용 시험 값이다(실제 계정과 상관없음). 가입 규칙(8자 이상, 영문 소문자, 숫자, 특수문자)을 지킨다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -23,10 +23,10 @@ import type {
   WithdrawalRequest,
 } from '../../../types/index.ts';
 import { isPasswordValid } from '../../../domain/passwordRules.ts';
-import { doyunMe } from './user.ts';
+import { DOYUN } from './people.ts';
 
 /** 목업에서 로그인되는 아이디와 비밀번호(시험 값) */
-export const MOCK_LOGIN: LoginRequest = { loginId: doyunMe.loginId, password: 'barobaro1!' };
+export const MOCK_LOGIN: LoginRequest = { loginId: DOYUN.loginId, password: 'barobaro1!' };
 
 /** F-USR-03: 아이디와 비밀번호 중 어느 쪽이 틀렸는지 구분하지 않는다 */
 export const LOGIN_FAILED_MESSAGE = '아이디나 비밀번호가 맞지 않아요.';
@@ -51,8 +51,11 @@ const authMock = {
   withdrawn: false,
   seq: 0,
   tokens: new Map<string, { purpose: TokenPurpose; expiresAt: number }>(),
-  /** 이 목업에서 가입한 계정(아이디 → 비밀번호, 가입 완료 여부). 가입 완료(API-USR-08) 전에 로그인하면 주계좌 선택(F1c)부터 잇는다 */
-  pending: new Map<string, { password: string; active: boolean }>(),
+  /**
+   * 이 목업에서 가입한 계정(아이디 → 비밀번호, 가입 완료 여부, 탈퇴). 가입 완료(API-USR-08) 전에 로그인하면 주계좌 선택(F1c)부터 잇는다.
+   * 비밀번호와 탈퇴는 계정마다 따로 둔다(F10d, F10f 가 로그인한 계정 것을 읽고 바꿈, PR #37 코드레빗)
+   */
+  pending: new Map<string, { password: string; active: boolean; withdrawn: boolean }>(),
   /** 지금 이 목업에 로그인한 아이디. 로그인 성공, 가입(API-USR-05) 때 적는다. 내 정보 목업이 이 사람으로 준다(PR #37 리뷰) */
   current: null as string | null,
 };
@@ -64,8 +67,18 @@ export function mockCurrentLoginId(): string | null {
 
 /** 가입(API-USR-05)이 만든 가입 대기 계정을 남긴다. 아이디 확인과 로그인이 같이 읽는다(PR #36 리뷰) */
 export function addMockPendingAccount(loginId: string, password: string): void {
-  authMock.pending.set(loginId, { password, active: false });
+  authMock.pending.set(loginId, { password, active: false, withdrawn: false });
   authMock.current = loginId;
+}
+
+/** 카카오 로그인(API-USR-14) 목업이 부른다. 카카오는 박도윤에게만 연결돼 있다 */
+export function setMockCurrentLoginId(loginId: string): void {
+  authMock.current = loginId;
+}
+
+/** 지금 로그인한 가입 계정(박도윤이거나 아무도 없으면 undefined) */
+function currentJoined(): { password: string; active: boolean; withdrawn: boolean } | undefined {
+  return authMock.current === null ? undefined : authMock.pending.get(authMock.current);
 }
 
 /** 가입 완료(API-USR-08) 뒤에는 그 계정 로그인이 ACTIVE(홈) */
@@ -129,7 +142,7 @@ export function mockVerifyIdentity(body: IdentityVerificationRequest, now = Date
   if (body.loginId !== undefined && body.loginId !== MOCK_LOGIN.loginId) {
     throw apiError('IDENTITY_MISMATCH', '아이디와 본인 정보가 맞지 않아요.', 400);
   }
-  return { verificationToken: issueToken(body.purpose, now), name: doyunMe.name, ...MOCK_IDENTITY };
+  return { verificationToken: issueToken(body.purpose, now), name: DOYUN.name, ...MOCK_IDENTITY };
 }
 
 /**
@@ -187,6 +200,7 @@ export function mockLogin(flags: DevFlags, body: LoginRequest): LoginResponse {
   const joined = authMock.pending.get(body.loginId);
   if (joined !== undefined) {
     if (body.password !== joined.password) throw apiError('LOGIN_FAILED', LOGIN_FAILED_MESSAGE, 401);
+    if (joined.withdrawn) throw apiError('ACCOUNT_WITHDRAWN', WITHDRAWN_MESSAGE, 401);
     if (flags.loginRateLimited) throw apiError('RATE_LIMITED', LOGIN_RATE_LIMITED_MESSAGE, 429);
     authMock.current = body.loginId;
     if (joined.active) return { tokens: MOCK_TOKENS, status: 'ACTIVE', nextStep: 'NONE', replacedOtherDevice: flags.loginReplacedDevice };
@@ -211,7 +225,7 @@ export function mockLogin(flags: DevFlags, body: LoginRequest): LoginResponse {
  * 맞으면 그 용도에만 쓰는 확인 토큰(5분, 한 번), 틀리면 CURRENT_PASSWORD_MISMATCH(400)
  */
 export function mockCheckPassword(body: PasswordCheckRequest, now = Date.now()): PasswordCheckResponse {
-  if (body.password !== authMock.password) throw apiError('CURRENT_PASSWORD_MISMATCH', CURRENT_PASSWORD_MISMATCH_MESSAGE, 400);
+  if (body.password !== (currentJoined()?.password ?? authMock.password)) throw apiError('CURRENT_PASSWORD_MISMATCH', CURRENT_PASSWORD_MISMATCH_MESSAGE, 400);
   return { verificationToken: issueToken(body.purpose, now) };
 }
 
@@ -229,7 +243,9 @@ export function mockChangePassword(body: PasswordChangeRequest, now = Date.now()
     throw apiError('PASSWORD_CONFIRM_MISMATCH', '새 비밀번호와 달라요.', 400);
   }
   authMock.tokens.delete(body.verificationToken);
-  authMock.password = body.newPassword;
+  const joined = currentJoined();
+  if (joined) joined.password = body.newPassword;
+  else authMock.password = body.newPassword;
 }
 
 /**
@@ -244,5 +260,7 @@ export function mockWithdraw(flags: DevFlags, body: WithdrawalRequest, now = Dat
   // 막는 약속 목록(details.openContracts)은 화면이 쓰지 않는다. 화면은 API-CTR-01 을 다시 불러 그린다(명세 API-USR-22)
   if (!flags.emptyList) throw apiError('WITHDRAWAL_BLOCKED', '아직 진행 중인 약속이 있어요.', 409);
   authMock.tokens.delete(body.verificationToken);
-  authMock.withdrawn = true;
+  const joined = currentJoined();
+  if (joined) joined.withdrawn = true;
+  else authMock.withdrawn = true;
 }

@@ -360,13 +360,17 @@ export async function completeSignup(body: CompleteSignupRequest): Promise<Compl
 
 /**
  * F1d 가입 마치기: 보내고, 받은 일반 토큰을 저장한다(가입 전용 토큰은 끝남). 저장이 안 되면 SESSION_SAVE_FAILED(로그인해서 이어감).
+ * 보낸 뒤 다른 로그인이 먼저 끝났으면 저장하지 않고 SIGNUP_SUPERSEDED(앱 안 코드).
  * 되면 가입 대기 때 불러온 값(내 정보 PENDING 등)을 지운다. 인터넷이 끊겨도 요청을 시작해 오류 안내를 거치게 한다
  */
 export function useCompleteSignup() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: CompleteSignupRequest) => {
+      const sentIn = sessionGeneration();
       const result = await completeSignup(body);
+      // 기다리는 사이 다른 계정으로 로그인했으면 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(본인인증 확인과 같음, PR #37 코드레빗)
+      if (sessionGeneration() !== sentIn) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
       try {
         await saveTokens(result.tokens);
       } catch {

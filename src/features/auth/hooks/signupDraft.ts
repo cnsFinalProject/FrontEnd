@@ -4,6 +4,9 @@
 // 그래서 이 표는 메모리에만 둔다. 앱을 다시 켜면 없어지고, F1d 는 F1c 로 돌려보낸다(가입 대기는 F1c 부터 이어감).
 // 이 파일은 node --test 로도 읽는다.
 
+// 로그아웃이나 다른 계정 로그인(세션이 바뀜)이면 지운다. 다른 사람의 계좌와 동의가 PIN 화면으로 넘어가지 않게(PR #37 코드레빗)
+
+import { onSessionChange } from '../../../lib/session.ts';
 import type { AccountView, ConsentAgreement } from '../../../types/index.ts';
 
 export type SignupDraft = { account: AccountView; consents: ConsentAgreement[] };
@@ -18,7 +21,9 @@ export function readSignupDraft(): SignupDraft | null {
   return draft;
 }
 
-/** 가입을 마쳤거나 처음부터 할 때 */
+/** 가입을 마쳤거나 처음부터 할 때, 세션이 바뀔 때 */
 export function clearSignupDraft(): void {
   draft = null;
 }
+
+onSessionChange(clearSignupDraft);

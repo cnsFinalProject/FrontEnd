@@ -18,7 +18,16 @@ import { useCompleteSignup } from '@/api/auth';
 import { isApiError } from '@/api/client';
 import { useMe } from '@/api/user';
 import { pinProblem } from '@/domain/pinRules';
-import { ACCOUNT_AGAIN_TOAST, CONSENT_AGAIN_TOAST, finishFailure, ONBOARDING_BAR, PENDING_EXPIRED_TOAST, SIGNUP_LOST_TOAST } from '@/domain/signup';
+import {
+  ACCOUNT_AGAIN_TOAST,
+  CONSENT_AGAIN_TOAST,
+  FINISH_SUPERSEDED_TOAST,
+  FINISH_UNKNOWN_TOAST,
+  finishFailure,
+  ONBOARDING_BAR,
+  PENDING_EXPIRED_TOAST,
+  SIGNUP_LOST_TOAST,
+} from '@/domain/signup';
 import { clearTokens } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -91,6 +100,8 @@ export function F1dSetPin() {
         { pin, pinConfirm: pin, candidateId: draft.account.accountRef, consents: draft.consents },
         {
           onSuccess: () => {
+            // 보낸 PIN 이 요청 기록(variables)에 남지 않게 지운다(실패 때와 같음, PR #37 코드레빗)
+            complete.reset();
             setDoneName(me.data?.name ?? '');
             forgetPins();
             clearSignupDraft();
@@ -125,10 +136,17 @@ export function F1dSetPin() {
               toast(PENDING_EXPIRED_TOAST);
               void clearTokens().catch(() => undefined);
               router.dismissTo('/(auth)/login');
-            } else {
+            } else if (failure === 'superseded') {
+              // 다른 계정 세션이 이미 저장됨. 가입 전용 토큰으로 덮지 않고 그 계정으로 둔다
               forgetPins();
               clearSignupDraft();
-              toast(SIGNUP_LOST_TOAST);
+              toast(FINISH_SUPERSEDED_TOAST);
+              router.replace('/(tabs)/home');
+            } else {
+              // lost, unknown: 다시 보내지 않고 로그인으로 확인한다(마쳤으면 홈, 아니면 F1c 부터 이어감)
+              forgetPins();
+              clearSignupDraft();
+              toast(failure === 'unknown' ? FINISH_UNKNOWN_TOAST : SIGNUP_LOST_TOAST, failure === 'unknown' ? { sub: SIGNUP_LOST_TOAST } : undefined);
               router.replace('/(auth)/login-id');
             }
           },

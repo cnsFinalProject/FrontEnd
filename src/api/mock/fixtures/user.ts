@@ -23,7 +23,7 @@ import type {
   SetPrimaryAccountRequest,
   SetPrimaryAccountResponse,
 } from '../../../types/index.ts';
-import { mockCurrentLoginId } from './auth.ts';
+import { DOYUN } from './people.ts';
 import { activateMockSignupPerson, MOCK_OPENBANKING_TERMS, mockSignupPerson } from './signup.ts';
 
 /** 박도윤의 처음 주계좌. 계좌번호는 가린 값만 */
@@ -50,10 +50,10 @@ const doyunAccounts: readonly AccountView[] = [doyunMainAccount, doyunSavingsAcc
 /** 가입을 마친 박도윤 */
 export const doyunMe: Me = {
   userId: 1,
-  loginId: 'doyun_park',
+  loginId: DOYUN.loginId,
   status: 'ACTIVE',
   nextStep: 'NONE',
-  name: '박도윤',
+  name: DOYUN.name,
   phoneMasked: '010-****-1234',
   birthDate: '1990-05-12',
   primaryAccount: doyunMainAccount,
@@ -84,9 +84,9 @@ function currentPrimary(): AccountView {
  * Me.nextStep 은 PENDING 이면 ACCOUNT, primaryAccount 는 null(F2a a0)
  */
 export function mockMe(flags: DevFlags): Me {
+  // 로그인한 아이디의 가입자만(signup.ts 가 아이디로 찾는다)
   const person = mockSignupPerson();
-  const current = mockCurrentLoginId();
-  if (person && (current === null || current === person.loginId)) {
+  if (person) {
     const who = { ...doyunMe, loginId: person.loginId, name: person.name, birthDate: person.birthDate, phoneMasked: person.phoneMasked };
     if (!person.active) return { ...who, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false, kakaoLinked: false };
     return { ...who, primaryAccount: currentPrimary(), kakaoLinked: userMock.kakaoLinked };
