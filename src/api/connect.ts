@@ -199,6 +199,7 @@ export function useInvite(contractId: number | undefined, options?: { enabled?: 
 /**
  * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
  * 실패해도 다시 읽는다: INVALID_STATE, VERSION_CONFLICT 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
+ * networkMode always: 인터넷이 끊겨도 바로 보내 NETWORK_ERROR 로 끝낸다. 기본값(online)이면 멈춰 있다가 연결될 때 저절로 확인이나 끊기가 나간다.
  * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
  */
 function useConnectMutation<TVariables, TResult>(
@@ -208,6 +209,7 @@ function useConnectMutation<TVariables, TResult>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
+    networkMode: 'always',
     onSettled: (_data, error, variables) =>
       refreshAfterConnectChange(
         queryClient,
