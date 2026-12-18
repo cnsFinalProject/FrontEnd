@@ -233,7 +233,7 @@ export type ScanView = ScanResult & { receivedAt: number };
 
 /**
  * F2d s1 찍기. 응답(상대 이름, 휴대폰 일부, 내 주계좌, 찍은 시각)을 받은 순간 그 폰 시각과 함께 connectKeys.scan 에 넣는다.
- * 상세(API-CTR-02)에는 내 주계좌가 없어서, s2 「내 주계좌」는 이 값으로 그린다(없으면 useMe). 토큰은 넣지 않는다
+ * 상세(API-CTR-02)에는 내 주계좌가 없어서, s2 「내 주계좌」는 useMe 를 먼저 쓰고 아직 못 읽었을 때 이 값으로 그린다. 토큰은 넣지 않는다
  */
 export function useScanQr() {
   const queryClient = useQueryClient();
@@ -246,7 +246,7 @@ export function useScanQr() {
 
 /**
  * 이 기기에서 찍은 응답(useScanQr 가 넣은 값). 서버에 다시 묻지 않는다(enabled false, 무효화에도 다시 부르지 않음).
- * 화면이 보는 동안은 지우지 않고, 앱을 새로 열면 없다(그때 화면은 useMe 로 그린다)
+ * 화면이 보는 동안은 지우지 않고, 앱을 새로 열면 없다
  */
 export function useScanResult(contractId: number | undefined) {
   const queryClient = useQueryClient();
