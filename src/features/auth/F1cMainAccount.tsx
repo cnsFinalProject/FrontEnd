@@ -8,8 +8,8 @@
 // 아직 있는지만 보고, 고른 계좌와 동의를 메모리 표(hooks/signupDraft)에 두어 F1d 의 가입 완료(API-USR-08)에 같이 보낸다.
 // 은행이 늦게 답하면(503, 연결 끊김) a2, 「다시 하기」는 다시 읽는다. 들어오는 곳: F1b s5, F1b a7, F1g(가입 대기 로그인), F1d a4.
 
-import { router, Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, Stack, useFocusEffect, useIsFocused } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Text, View } from 'react-native';
 
 import { useTerms } from '@/api/auth';
@@ -76,16 +76,23 @@ export function F1cMainAccount() {
   const agreedIds: ReadonlySet<string> = new Set(termsItems.filter((item) => agreed.has(termsKey(item))).map((item) => item.termsId));
 
   // 후보 읽기(처음, 「주계좌 등록」 때 다시)가 실패하면 까닭대로 나눈다: 은행 늦음은 a2(그리는 값), 기한 지남, 토큰 끝남은 화면을 떠남
-  const loadError = candidates.isError && !candidates.isFetching ? candidates.error : null;
+  // 이 화면이 앞에 있을 때만 알린다. 위에 F1d 가 열려 있는 동안 뒤에서 다시 읽다 실패해도 PIN 화면 위에 a2, 토스트를 띄우지 않고,
+  // F1c 로 돌아왔을 때 띄운다(PR #37 리뷰)
+  const focused = useIsFocused();
+  const loadError = focused && candidates.isError && !candidates.isFetching ? candidates.error : null;
   const loadFailure = loadError ? accountLoadFailure(codeOf(loadError)) : null;
   const slow = loadFailure === 'a2' && candidates.errorUpdatedAt !== dismissedErrorAt;
+  /** 이미 알린 실패(그 실패의 시각). 약관 보기나 F1d 에 갔다 돌아와 같은 실패를 다시 알리지 않게 한다 */
+  const notifiedErrorAt = useRef(0);
+  const errorAt = candidates.errorUpdatedAt;
   useEffect(() => {
-    if (!loadError) return;
+    if (!loadError || errorAt === notifiedErrorAt.current) return;
+    notifiedErrorAt.current = errorAt;
     const failure = accountLoadFailure(codeOf(loadError));
     if (failure === 'expired') leaveExpired();
     else if (failure === 'lost') leaveLost();
     else if (failure === 'toast') toast(textOf(loadError));
-  }, [loadError]);
+  }, [loadError, errorAt]);
 
   // F1d 에서 표를 지우고 돌아오면(a4 「계좌부터 다시 고르기」, 계좌나 약관이 바뀜) s1 부터. 약관이 바뀌었을 수 있어 동의 목록도 다시 받는다
   const refetchTerms = terms.refetch;

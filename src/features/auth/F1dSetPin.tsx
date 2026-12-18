@@ -40,7 +40,7 @@ import { toast } from '@/ui/toast';
 import { usePinInput } from '@/ui/usePinInput';
 
 import { A1PinNotAllowed, A2PinMismatch, A3KakaoLink, A4FinishFailed } from './F1dSetPin.dialogs';
-import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles } from './F1dSetPin.styles';
+import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles, TIGHT_HEIGHT } from './F1dSetPin.styles';
 import { clearSignupDraft, readSignupDraft, type SignupDraft } from './hooks/signupDraft';
 import { AgainPinPlate, NewPinPlate } from './parts/PinStepPlates';
 import { SignupDoneTile } from './parts/SignupDoneTile';
@@ -65,8 +65,7 @@ function goHome() {
 
 export function F1dSetPin() {
   const insets = useSafeAreaInsets();
-  // 낮은 화면(360x640 등)은 수달 머리를 빼서 지금 차례 판의 점이 숫자판 위에 늘 보이게 한다(PR #37 리뷰)
-  const compact = useWindowDimensions().height < COMPACT_HEIGHT;
+  const windowHeight = useWindowDimensions().height;
   const [draft] = useState<SignupDraft | null>(() => readSignupDraft());
   const [stage, setStage] = useState<Stage>('first');
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -277,11 +276,17 @@ export function F1dSetPin() {
   }
 
   const turn = stage === 'again' ? 'again' : 'first';
+  // 낮은 화면은 수달 머리(s2 는 접힌 s1 판도)를 빼서 지금 차례 판의 점이 숫자판 위에 늘 보이게 한다.
+  // 화면 높이가 아니라 안전 영역(위 상태 표시줄, 아래 제스처 막대)을 뺀 높이로 잰다(PR #37 리뷰)
+  const usableHeight = windowHeight - insets.top - insets.bottom;
+  const compact = usableHeight < COMPACT_HEIGHT[turn];
+  // 더 낮은 화면(320x568 등)은 위 단계 막대도 뺀다
+  const tight = usableHeight < TIGHT_HEIGHT;
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ gestureEnabled: stage === 'first' && !complete.isPending }} />
-      <Page title="PIN 설정" onBack={goBack} progress={<StepProgress steps={ONBOARDING_BAR} current={2} />}>
-        <View style={styles.body}>
+      <Page title="PIN 설정" onBack={goBack} progress={tight ? undefined : <StepProgress steps={ONBOARDING_BAR} current={2} />}>
+        <View style={[styles.body, tight && styles.bodyTight]}>
           {compact ? null : (
             <BubbleHeader otter="pin" lead={{ kind: 'note', text: '마지막 단계예요' }} title={'송금할 때 쓸 PIN을\n설정해 주세요'} />
           )}
