@@ -64,6 +64,8 @@ export function F10fWithdraw() {
     activeCount: views.length,
   });
   const busy = verify.checking || withdraw.isPending;
+  // a1 을 연 뒤 앱에 돌아와 목록을 다시 읽는 등으로 탈퇴가 열린 상태가 아니게 되면 a1 을 닫는다(그리는 중에 맞춤, F2e 와 같은 방식)
+  if (askOpen && guide !== 'open') setAskOpen(false);
 
   // 보내는 중에는 막기만 하고, s4 에서는 F1a 로 보낸다. 스스로 떠날 때는 막기를 끄고 옮긴다(usePreventRemove 규칙)
   const [leaving, setLeaving] = useState(false);
@@ -89,6 +91,8 @@ export function F10fWithdraw() {
 
   const startCheck = () => {
     setAskOpen(false);
+    // 지금도 탈퇴가 열린 상태일 때만 본인 확인으로 넘어간다
+    if (guide !== 'open') return;
     setPassword('');
     setStep('check');
   };
