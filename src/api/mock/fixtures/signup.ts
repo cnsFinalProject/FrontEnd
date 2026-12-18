@@ -30,6 +30,7 @@ import {
   maskLoginId,
   mockAccountIds,
   mockCurrentLoginId,
+  mockDoyunPending,
   mockKakaoOwner,
   setMockCurrentLoginId,
 } from './auth.ts';
@@ -221,7 +222,7 @@ export function mockSubmitIdentity(flags: DevFlags, token: string, body: SignupI
 
 /**
  * API-USR-14 카카오 로그인. 목업 카카오가 연결된 계정(처음은 박도윤, 카카오 연동에 성공한 아이디로 바뀜)으로 로그인한다.
- * 그 계정이 이 목업에서 가입 중이면 PENDING(F1c 부터), 아니면 ACTIVE.
+ * 그 계정이 가입 대기면 PENDING(F1c 부터), 아니면 ACTIVE. 가입 대기인지는 아이디 로그인(mockLogin), 내 정보(mockMe)와 같은 기준이다.
  * 「카카오 미연동 로그인」 스위치: KAKAO_NOT_LINKED(404) → F1a a1. 인가 값이 비면 KAKAO_AUTH_FAILED(422)
  */
 export function mockKakaoLogin(flags: DevFlags, body: KakaoLoginRequest): LoginResponse {
@@ -229,12 +230,14 @@ export function mockKakaoLogin(flags: DevFlags, body: KakaoLoginRequest): LoginR
   if (flags.kakaoNotLinked) throw apiError('KAKAO_NOT_LINKED', '연결된 계정이 없어요.', 404);
   // 연동과 로그인이 같은 기록(mockKakaoOwner)을 본다. 내 정보 목업이 그 사람으로 주게 로그인한 아이디를 적는다(PR #37 코드레빗)
   const owner = mockKakaoOwner();
-  const pending = mockSignupPerson(owner)?.active === false;
+  // 박도윤은 「주계좌 없음」 스위치를 켜고 가입을 마치기 전(mockDoyunPending), 새로 가입한 사람은 가입 완료 전(active false)이면 가입 대기(PR #37 코드레빗)
+  const pending = owner === MOCK_LOGIN.loginId ? mockDoyunPending(flags) : mockSignupPerson(owner)?.active === false;
   setMockCurrentLoginId(owner);
   return {
     tokens: { accessToken: 'mock-access-token', refreshToken: 'mock-refresh-token', ...TOKEN_TIME },
     status: pending ? 'PENDING' : 'ACTIVE',
     nextStep: pending ? 'ACCOUNT' : 'NONE',
-    replacedOtherDevice: flags.loginReplacedDevice,
+    // 가입 전용 토큰은 다른 기기 세션을 끊지 않는다(아이디 로그인과 같게, API-USR-11 설명)
+    replacedOtherDevice: pending ? false : flags.loginReplacedDevice,
   };
 }

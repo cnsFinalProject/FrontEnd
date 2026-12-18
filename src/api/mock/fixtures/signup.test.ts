@@ -15,7 +15,7 @@ import {
   resetSignupMock,
   SIGNUP_REQUEST_TTL_MS,
 } from './signup.ts';
-import { mockChangePassword, mockCheckPassword, mockLogin, mockWithdraw, resetAuthMock } from './auth.ts';
+import { mockChangePassword, mockCheckPassword, mockLogin, mockWithdraw, resetAuthMock, setMockKakaoOwner } from './auth.ts';
 import { mockAccountCandidates, mockCompleteSignup, mockLinkKakao, mockMe, mockSetPrimaryAccount, resetUserMock } from './user.ts';
 
 const off = {
@@ -209,6 +209,41 @@ test('카카오 연동과 카카오 로그인은 같은 기록을 본다: 새로
   resetAuthMock();
   mockKakaoLogin(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
   assert.equal(mockMe(off).loginId, 'doyun_park');
+});
+
+test('카카오 로그인도 아이디 로그인, 내 정보와 같은 기준으로 가입 대기를 본다: 「주계좌 없음」 박도윤은 가입을 마치기 전 PENDING(PR #37 코드레빗)', () => {
+  resetUserMock();
+  const pending = { ...off, noMainAccount: true, loginReplacedDevice: true } as DevFlags;
+  const kakao = { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' };
+  const before = mockKakaoLogin(pending, kakao);
+  assert.equal(before.status, 'PENDING');
+  assert.equal(before.nextStep, 'ACCOUNT');
+  // 가입 전용 토큰은 다른 기기 세션을 끊지 않는다(아이디 로그인과 같게)
+  assert.equal(before.replacedOtherDevice, false);
+  assert.equal(mockLogin(pending, { loginId: 'doyun_park', password: 'barobaro1!' }).status, 'PENDING');
+  assert.equal(mockMe(pending).status, 'PENDING');
+  assert.equal(mockCompleteSignup(pending, finishBody(pending), 'doyun_park').status, 'ACTIVE');
+  const after = mockKakaoLogin(pending, kakao);
+  assert.equal(after.status, 'ACTIVE');
+  assert.equal(after.nextStep, 'NONE');
+  assert.equal(after.replacedOtherDevice, true);
+  assert.equal(mockMe(pending).status, 'ACTIVE');
+});
+
+test('카카오가 연결된 새 가입 계정: 가입 완료 전이면 PENDING 으로 그 사람, 마친 뒤에는 ACTIVE(PR #37 코드레빗)', () => {
+  resetUserMock();
+  const kakao = { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' };
+  joinAs('jun02');
+  setMockKakaoOwner('jun02');
+  mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
+  const before = mockKakaoLogin(off, kakao);
+  assert.equal(before.status, 'PENDING');
+  assert.equal(before.nextStep, 'ACCOUNT');
+  assert.equal(mockMe(off).loginId, 'jun02');
+  assert.equal(mockMe(off).status, 'PENDING');
+  assert.equal(mockCompleteSignup(off, finishBody()).status, 'ACTIVE');
+  assert.equal(mockKakaoLogin(off, kakao).status, 'ACTIVE');
+  assert.equal(mockMe(off).status, 'ACTIVE');
 });
 
 test('「주계좌 없음」 박도윤 가입 완료도 박도윤 생년월일(1990-05-12)로 PIN 을 막는다(PR #37 코드레빗)', () => {
