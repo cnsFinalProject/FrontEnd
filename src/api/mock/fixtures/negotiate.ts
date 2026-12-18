@@ -27,7 +27,7 @@ import type {
   PartyRole,
   WithdrawOfferResult,
 } from '../../../types/index.ts';
-import { getConnectContract, harinFirstOffer, OFFER_TTL_MS } from './connect.ts';
+import { getConnectContract, harinFirstOffer, OFFER_TTL_MS, resetConnectMock } from './connect.ts';
 import { doyunAsPeer, harinAsPeer } from './contract.ts';
 
 /** 두 사람 합쳐 역제안 5번 (API-CTR-15, F-CTR-12) */
@@ -80,6 +80,16 @@ export function resetNegotiateMock(): void {
   records = new Map();
   nextOfferId = 100;
   lastViewedId = null;
+}
+
+/**
+ * 연결 목업을 처음으로 되돌릴 때 옮겨 온 협상 기록도 함께 지운다(시작 번호 3001~ 은 그대로).
+ * 연결 번호는 5001 부터 다시 매겨지므로, 남겨 두면 새로 만든 연결 계약을 같은 번호의 옛 협상이 가린다. DEV 패널 「연결 목업 처음으로」
+ */
+export function resetConnectAndAdopted(): void {
+  resetConnectMock();
+  for (const contractId of [...records.keys()]) if (!SEED_IDS.has(contractId)) records.delete(contractId);
+  if (lastViewedId !== null && !SEED_IDS.has(lastViewedId)) lastViewedId = null;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -275,8 +285,7 @@ function ended(detail: ContractDetail, endReason: EndReason, endedByRole: PartyR
 }
 
 /** 스위치와 시계를 반영한 지금 상태. 답 기한(turnExpiresAt)이 지나면 EXPIRED 로 끝난다. 저장된 값은 바꾸지 않는다 */
-function view(record: NegotiateRecord, flags: DevFlags, now: number): ContractDetail {
-  const { detail } = record;
+function view({ detail }: Pick<NegotiateRecord, 'detail'>, flags: DevFlags, now: number): ContractDetail {
   if (detail.status !== 'NEGOTIATING') return detail;
   const end = detail.turnExpiresAt ? Date.parse(detail.turnExpiresAt) : NaN;
   if (!Number.isNaN(end) && now >= end) return ended(detail, 'EXPIRED', null, detail.turnExpiresAt as string);
@@ -284,7 +293,7 @@ function view(record: NegotiateRecord, flags: DevFlags, now: number): ContractDe
   return detail;
 }
 
-/** 연결 목업에서 넘어온 협상 중 계약(아직 옮기기 전). 남은 역제안 수만 채운다 */
+/** 연결 목업에서 넘어온 협상 중 계약(아직 옮기기 전). 남은 역제안 수만 채운다. 협상 스위치는 옮길 원본에 섞이지 않게 여기서 덮어쓰지 않는다(view 가 함) */
 function fromConnect(contractId: number, flags: DevFlags, now: number): ContractDetail | null {
   const detail = getConnectContract(contractId, flags, now);
   if (!detail || detail.status !== 'NEGOTIATING') return null;
@@ -306,7 +315,9 @@ function recordOf(contractId: number, now: number): NegotiateRecord | null {
  */
 export function getNegotiateContract(contractId: number, flags: DevFlags, now = Date.now()): ContractDetail | null {
   const record = recordOf(contractId, now);
-  const detail = record ? view(record, flags, now) : fromConnect(contractId, flags, now);
+  // 옮기기 전(연결 목업 값)에도 같은 규칙으로 보인다(「역제안 5번 다 씀」 스위치, 답 기한)
+  const stored = record?.detail ?? fromConnect(contractId, flags, now);
+  const detail = stored ? view({ detail: stored }, flags, now) : null;
   if (detail && (detail.status === 'NEGOTIATING' || detail.status === 'ENDED' || record)) lastViewedId = contractId;
   return detail;
 }
@@ -342,14 +353,32 @@ function adopt(contractId: number, flags: DevFlags, now: number): NegotiateRecor
   return record;
 }
 
-function save(record: NegotiateRecord, detail: ContractDetail): ContractDetail {
-  record.detail = { ...detail, version: record.detail.version + 1 };
+/**
+ * 바뀐 상세를 저장한다. 남은 역제안 수는 저장된 값을 그대로 두고, 바꿀 때만 counterRemaining 으로 넘긴다
+ * (detail 은 스위치를 덮어쓴 값이라 그대로 저장하면 「역제안 5번 다 씀」을 꺼도 0 이 남는다)
+ */
+function save(record: NegotiateRecord, detail: ContractDetail, counterRemaining = record.detail.counterRemaining): ContractDetail {
+  record.detail = { ...detail, counterRemaining, version: record.detail.version + 1 };
   return record.detail;
 }
 
 /** offers 안의 같은 번호 제안을 바꾼다 */
 function replaceOffer(record: NegotiateRecord, offer: Offer): void {
   record.offers = record.offers.map((item) => (item.offerId === offer.offerId ? offer : item));
+}
+
+/** 열린 마지막 제안을 거절됨으로. 협상 기록(API-CTR-17)과 상세의 latestOffer(API-CTR-02)를 같이 바꾼다 */
+function rejectLatest(record: NegotiateRecord, detail: ContractDetail, at: string): ContractDetail {
+  const latest = detail.latestOffer;
+  if (latest?.status !== 'PROPOSED') return detail;
+  const rejected = answered(latest, 'REJECTED', at);
+  replaceOffer(record, rejected);
+  return { ...detail, latestOffer: rejected };
+}
+
+/** proposer 의 다음 제안이 역제안인지: 상대가 보낸 제안이 하나라도 있는 뒤 */
+function isCounterBy(record: NegotiateRecord, proposerRole: PartyRole): boolean {
+  return record.offers.some((item) => item.proposerRole !== proposerRole);
 }
 
 /** 거둔 제안을 빼고 마지막 제안 */
@@ -399,20 +428,23 @@ function newOffer(record: NegotiateRecord, proposerRole: PartyRole, offerTerms: 
  */
 function applyOffer(record: NegotiateRecord, detail: ContractDetail, proposerRole: PartyRole, offer: Offer, now: number): ContractDetail {
   const at = iso(now);
-  const isCounter = record.offers.some((item) => item.proposerRole !== proposerRole);
+  const isCounter = isCounterBy(record, proposerRole);
   const open = detail.latestOffer?.status === 'PROPOSED' && detail.latestOffer.proposerRole !== proposerRole ? detail.latestOffer : null;
   if (open) replaceOffer(record, answered(open, 'COUNTERED', at));
   record.offers = [...record.offers, offer];
-  const remaining = detail.counterRemaining ?? COUNTER_MAX;
+  const remaining = record.detail.counterRemaining ?? COUNTER_MAX;
   const peerOfProposer = otherRole(proposerRole);
-  return save(record, {
-    ...detail,
-    latestOffer: offer,
-    turnRole: peerOfProposer,
-    turnExpiresAt: iso(now + OFFER_TTL_MS),
-    counterRemaining: isCounter ? remaining - 1 : remaining,
-    myAction: detail.myRole === proposerRole ? 'WAIT_OFFER' : 'RESPOND_OFFER',
-  });
+  return save(
+    record,
+    {
+      ...detail,
+      latestOffer: offer,
+      turnRole: peerOfProposer,
+      turnExpiresAt: iso(now + OFFER_TTL_MS),
+      myAction: detail.myRole === proposerRole ? 'WAIT_OFFER' : 'RESPOND_OFFER',
+    },
+    isCounter ? remaining - 1 : remaining,
+  );
 }
 
 /** 협상 화면 스위치: 내용 바뀜 */
@@ -436,14 +468,14 @@ export function sendOffer(contractId: number, body: OfferRequest, flags: DevFlag
   if (problem || (message !== null && Array.from(message).length > MESSAGE_MAX)) {
     fail('TERMS_INVALID', '조건을 다시 확인해 주세요.', 422, { fieldErrors: [{ field: problem ?? 'message', reason: problem ?? 'TOO_LONG' }] });
   }
-  const isCounter = record.offers.some((item) => item.proposerRole !== detail.myRole);
-  if (isCounter && (detail.counterRemaining ?? COUNTER_MAX) <= 0) {
+  if (isCounterBy(record, detail.myRole) && (detail.counterRemaining ?? COUNTER_MAX) <= 0) {
     // 역제안 5번을 넘김 → 계약 파기(ENDED, COUNTER_LIMIT)
-    save(record, ended(detail, 'COUNTER_LIMIT', null, iso(now)));
+    save(record, ended(detail, 'COUNTER_LIMIT', null, iso(now)), 0);
     fail('COUNTER_LIMIT_EXCEEDED', '역제안을 더 보낼 수 없어요.', 409);
   }
   const offer = newOffer(record, detail.myRole, offerTerms, message, iso(now));
-  const next = applyOffer(record, detail, detail.myRole, offer, now);
+  applyOffer(record, detail, detail.myRole, offer, now);
+  const next = view(record, flags, now);
   return { offer, counterRemaining: next.counterRemaining ?? 0, turnExpiresAt: next.turnExpiresAt ?? iso(now + OFFER_TTL_MS) };
 }
 
@@ -520,14 +552,13 @@ const END_REASON: Record<EndNegotiationRequest['reason'], EndReason> = { REJECT:
 /** API-CTR-19 POST /contracts/{contractId}/end. REJECT 는 받은 제안에 답할 차례일 때만, version 을 대조한다 */
 export function endNegotiation(contractId: number, body: EndNegotiationRequest, flags: DevFlags, now = Date.now()): EndNegotiationResult {
   const record = adopt(contractId, flags, now);
-  const detail = view(record, flags, now);
+  let detail = view(record, flags, now);
   if (detail.status !== 'NEGOTIATING' && detail.status !== 'SIGNING') invalidState(detail);
   if (body.reason === 'REJECT') {
     checkConflict(flags);
     if (body.version !== detail.version) conflict();
     if (detail.status !== 'NEGOTIATING' || detail.myAction !== 'RESPOND_OFFER') invalidState(detail);
-    const latest = detail.latestOffer;
-    if (latest && latest.status === 'PROPOSED') replaceOffer(record, answered(latest, 'REJECTED', iso(now)));
+    detail = rejectLatest(record, detail, iso(now));
   }
   const endReason = END_REASON[body.reason];
   save(record, ended(detail, endReason, detail.myRole, iso(now)));
@@ -559,6 +590,7 @@ const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date
 /**
  * 상대가 할 일을 한다. 실제 API 에는 없는 개발용 함수다(DEV 패널).
  * - auto: 내 제안을 기다리는 중이면 상대가 역제안(남은 수가 0 이면 합의), 상대 첫 제안 전이거나 상대가 거둔 뒤면 상대가 제안
+ *   (거둔 것이 역제안이고 남은 수가 0 이면 더 보낼 수 없으므로 할 일 없음)
  * - agree: 상대가 내 제안에 합의(SIGNING) / reject: 상대가 거절(ENDED REJECTED)
  * - withdraw: 내가 답할 차례인 상대 제안을 상대가 거둠 / expire: 24시간 지남(ENDED EXPIRED)
  * 할 일이 없으면 INVALID_STATE
@@ -580,8 +612,7 @@ export function simulateNegotiatePeer(contractId: number, action: PeerNegotiateA
   }
   if (action === 'reject') {
     if (!myOpen) return invalidState(detail);
-    replaceOffer(record, answered(myOpen, 'REJECTED', at));
-    return save(record, ended(detail, 'REJECTED', peerRole, at));
+    return save(record, ended(rejectLatest(record, detail, at), 'REJECTED', peerRole, at));
   }
   if (action === 'withdraw') {
     if (!peerOpen || detail.myAction !== 'RESPOND_OFFER') return invalidState(detail);
@@ -599,7 +630,8 @@ export function simulateNegotiatePeer(contractId: number, action: PeerNegotiateA
       peerRole === 'LENDER' ? `${monthDay(counter.dueDate)}까지 갚아 주면 좋겠어요` : `월급날이 15일이라 ${monthDay(counter.dueDate)}까지 갚을게요`;
     return applyOffer(record, detail, peerRole, newOffer(record, peerRole, counter, message, at), now);
   }
-  // 상대 첫 제안(빌리는 하린) 또는 상대가 거둔 뒤 다시 보냄
+  // 상대 첫 제안(빌리는 하린) 또는 상대가 거둔 뒤 다시 보냄. 거둔 역제안도 이미 센 것이라(목업 가정) 남은 수가 있어야 다시 보낸다
+  if (isCounterBy(record, peerRole) && (detail.counterRemaining ?? COUNTER_MAX) <= 0) return invalidState(detail);
   const base = latest && latest.proposerRole === peerRole ? latest.terms : harinFirstOffer(at).terms;
   const message = record.offers.length === 0 ? harinFirstOffer(at).message ?? null : null;
   return applyOffer(record, detail, peerRole, newOffer(record, peerRole, base, message, at), now);
