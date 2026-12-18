@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { advanceSection, emptyView, followArrival } from '../../../shared/arrival.ts';
 import {
+  scanAccount,
   CONNECT_TTL_MS,
   cameraPermissionView,
   holdsBeforeFirstRead,
@@ -165,4 +166,18 @@ test('카메라 권한 판: 묻기 전 undetermined 는 카메라 칸, 한 번 �
   assert.equal(cameraPermissionView({ granted: false, status: 'denied', canAskAgain: true }, true, false), 'ask');
   assert.equal(cameraPermissionView({ granted: false, status: 'denied', canAskAgain: false }, true, false), 'settings');
   assert.equal(cameraPermissionView({ granted: false, status: 'denied', canAskAgain: false }, false, true), 'ask');
+});
+
+test('s2 내 주계좌: 찍은 뒤 바꾼 주계좌가 보이고, 내 정보를 못 읽었으면 찍기 응답', () => {
+  const account = (accountRef: string, maskedNumber: string) => ({ accountRef, bankCode: '088', bankName: '모의은행', productName: '모의은행 입출금', maskedNumber });
+  const old = account('acc-1', '110-***-***730');
+  const changed = account('acc-2', '3021-**-77104');
+  const scanned = { myPrimaryAccount: old };
+  assert.equal(scanAccount({ primaryAccount: changed }, scanned), changed);
+  assert.equal(scanAccount(undefined, scanned), old);
+  // 앱을 새로 열어 찍기 응답이 없을 때
+  assert.equal(scanAccount({ primaryAccount: changed }, null), changed);
+  assert.equal(scanAccount(undefined, null), null);
+  // 내 정보가 주계좌 없음이라고 하면 옛 계좌를 보이지 않는다
+  assert.equal(scanAccount({ primaryAccount: null }, scanned), null);
 });

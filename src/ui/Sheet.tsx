@@ -1,6 +1,7 @@
 // 알림창: 머리 「확인」/「예외」 + 제목 + 본문 + 주 버튼 + 보조 글자 버튼. 캐릭터 없음(12.10 결정), 주인 진성민
 // 화면마다 .dialogs.tsx 에 문구와 버튼만 쓰고 모양은 이 부품 하나로(structure.md 5-3).
-// 덮개를 누르거나 안드로이드 뒤로 버튼, 웹 Esc 를 누르면 onClose. 주 버튼이 처리 중(primary.busy)이면 닫히지 않는다.
+// 덮개를 누르거나 안드로이드 뒤로 버튼, 웹 Esc 를 누르면 onClose. 버튼 하나라도 처리 중(busy)이면 닫히지 않고 모든 버튼이 잠긴다.
+// 처리 중 표시(돌기)는 요청을 보낸 버튼에 붙는다(주 버튼 primary.busy, 보조 버튼 secondary.busy, 예: 거절 확인창 「거절하고 끝내기」).
 
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
@@ -24,8 +25,8 @@ type Props = {
   /** 머리 글을 직접 정한다(tone 보다 먼저). F2 피그마 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」. null 이면 머리 글 없음 */
   tag?: string | null;
   primary: SheetAction & { danger?: boolean; busy?: boolean };
-  secondary?: SheetAction;
-  tertiary?: SheetAction;
+  secondary?: SheetAction & { busy?: boolean };
+  tertiary?: SheetAction & { busy?: boolean };
   onClose: () => void;
 };
 
@@ -33,7 +34,7 @@ const TAG: Record<SheetTone, string | undefined> = { confirm: '확인', warn: '�
 
 export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, primary, secondary, tertiary, onClose }: Props) {
   const tag = tagProp === undefined ? TAG[tone] : tagProp;
-  const busy = Boolean(primary.busy);
+  const busy = Boolean(primary.busy || secondary?.busy || tertiary?.busy);
   const pushOverlay = useToastStore((state) => state.pushOverlay);
   const popOverlay = useToastStore((state) => state.popOverlay);
   // 열려 있는 동안 토스트를 이 Modal 안에서 그리게 한다(toast.ts)
@@ -79,10 +80,15 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
               disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={primary.label}
-              accessibilityState={{ disabled: busy, busy }}
-              style={({ pressed }) => [styles.primary, primary.danger && styles.primaryDanger, pressed && !busy && styles.primaryPressed]}
+              accessibilityState={{ disabled: busy, busy: Boolean(primary.busy) }}
+              style={({ pressed }) => [
+                styles.primary,
+                primary.danger && styles.primaryDanger,
+                busy && !primary.busy && styles.primaryOff,
+                pressed && !busy && styles.primaryPressed,
+              ]}
             >
-              {busy ? (
+              {primary.busy ? (
                 <ActivityIndicator color={colors.surface} accessibilityLabel="처리 중" />
               ) : (
                 <Text style={styles.primaryLabel}>{primary.label}</Text>
@@ -96,10 +102,14 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
                   disabled={busy}
                   accessibilityRole="button"
                   accessibilityLabel={action.label}
-                  accessibilityState={{ disabled: busy }}
-                  style={({ pressed }) => [styles.secondary, busy && styles.secondaryOff, pressed && !busy && styles.secondaryPressed]}
+                  accessibilityState={{ disabled: busy, busy: Boolean(action.busy) }}
+                  style={({ pressed }) => [styles.secondary, busy && !action.busy && styles.secondaryOff, pressed && !busy && styles.secondaryPressed]}
                 >
-                  <Text style={styles.secondaryLabel}>{action.label}</Text>
+                  {action.busy ? (
+                    <ActivityIndicator color={colors.muted} accessibilityLabel="처리 중" />
+                  ) : (
+                    <Text style={styles.secondaryLabel}>{action.label}</Text>
+                  )}
                 </Pressable>
               ) : null,
             )}
