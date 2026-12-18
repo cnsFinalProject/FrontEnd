@@ -223,6 +223,85 @@ export type LoginResponse = {
   replacedOtherDevice: boolean;
 };
 
+/** API-USR-14 POST /auth/kakao/login 요청. 연동(API-USR-15)과 같은 인가 값. 응답은 LoginResponse(ACTIVE 만) */
+export type KakaoLoginRequest = KakaoLinkRequest;
+
+// ─── 가입 (API-USR-01~05) ───────────────────────────────
+
+/** API-USR-01 GET /auth/login-ids/{loginId}/availability 응답. 조회만 하고 아이디를 잡아 두지 않는다 */
+export type LoginIdAvailability = {
+  available: boolean;
+};
+
+/** API-USR-02 POST /auth/signup 요청 */
+export type SignupRequest = {
+  loginId: string;
+  password: string;
+  passwordConfirm: string;
+};
+
+/**
+ * API-USR-02 응답(201). tokens 는 가입 요청 전용 토큰이다: API-USR-04, 05 에만 쓰고 USER 권한이 없다.
+ * 가입 요청은 이때부터 30분이고 갱신해도 늘지 않는다
+ */
+export type SignupResponse = {
+  nextStep: Extract<OnboardingStep, 'TERMS'>;
+  tokens: TokenPair;
+};
+
+/** API-USR-03 약관 범위. SIGNUP = 가입(필수 3개), OPENBANKING = 주계좌 동의 */
+export type TermsScope = 'SIGNUP' | 'OPENBANKING';
+
+/** API-USR-03 GET /terms 약관 한 줄 */
+export type Terms = {
+  termsId: string;
+  /** 약관 종류. 가입 약관 값 이름은 명세에 없다(src/api/MISSING.md) */
+  code: string;
+  title: string;
+  version: string;
+  required: boolean;
+  /** 원문 주소(F1m) */
+  contentUrl: string;
+};
+
+/** API-USR-03 응답 */
+export type TermsList = {
+  items: Terms[];
+};
+
+/** API-USR-04 PUT /me/terms-agreements 요청. 필수 약관은 모두 agreed=true 여야 한다 */
+export type TermsAgreementRequest = {
+  agreements: ConsentAgreement[];
+};
+
+/** API-USR-04 응답. identityVerificationId 로 본인인증 창을 열고 API-USR-05 에 보낸다 */
+export type TermsAgreementResponse = {
+  agreedAt: string;
+  nextStep: Extract<OnboardingStep, 'IDENTITY'>;
+  identityVerificationId: string;
+};
+
+/** API-USR-05 POST /me/identity 요청 */
+export type SignupIdentityRequest = {
+  identityVerificationId: string;
+};
+
+/**
+ * API-USR-05 응답. 서버가 본인인증을 확인하면 가입 대기(PENDING) 계정이 생기고 가입 전용 토큰을 준다(주계좌 선택부터 씀).
+ * 같은 본인인증의 가입 대기가 이미 있으면 새 계정을 만들지 않고 resumeLoginId(그 아이디 전체)와 그 계정의 토큰을 준다(F1b a7)
+ */
+export type SignupIdentityResponse = {
+  status: Extract<Me['status'], 'PENDING'>;
+  nextStep: Extract<OnboardingStep, 'ACCOUNT'>;
+  name: string;
+  /** 예: 1999.**.** */
+  birthDateMasked: string;
+  /** 예: 010-****-2280 */
+  phoneMasked: string;
+  tokens: TokenPair;
+  resumeLoginId?: string;
+};
+
 // ─── 계정 찾기 (API-USR-16, 17, 18) ─────────────────────
 
 /** API-USR-16 본인인증 용도. 확인 토큰은 이 용도에만 쓸 수 있다 */
