@@ -19,8 +19,12 @@ test('F3c r1 내가 거절: 피그마 2029:707, 2029:708 글', () => {
 
 test('F3c r2 서명 전 내가 그만둠, r3 내 차례에 24시간 지남', () => {
   const r2 = view({ endReason: 'QUIT' });
-  assert.equal(r2?.kind, 'r2');
-  assert.equal(r2?.lead, '11월 19일 18:40에 서명 전 약속을\n취소했고, 도윤님에게도 알렸어요');
+  assert.deepEqual(r2, {
+    screen: 'F3c',
+    kind: 'r2',
+    lead: '11월 19일 18:40에 서명 전 약속을\n취소했고, 도윤님에게도 알렸어요',
+    title: '도윤님과의 협상을\n끝냈어요',
+  });
   const r3 = view({ endReason: 'EXPIRED', endedByRole: null, turnRole: 'BORROWER' });
   assert.deepEqual(r3, { screen: 'F3c', kind: 'r3', lead: '24시간 동안 내가 답하지 않아\n11월 19일 18:40에 끝났어요', title: '도윤님과의 협상이\n끝났어요' });
 });
@@ -32,7 +36,7 @@ test('내가 「모르는 사람이에요」로 끊음: F3c 틀 + F3f 변형 글
   assert.equal(denied?.lead, '11월 19일 18:40에\n모르는 사람이라고 끊었어요');
 });
 
-test('F3d d1 상대의 안전 멈춤만 이유 없이(기능명세 F-CTR-15, 코드 정의 SAFETY_STOP 만 숨김)', () => {
+test('F3d d1 상대의 안전 멈춤은 이유 없이(기능명세 F-CTR-15)', () => {
   const lender = { myRole: 'LENDER' as const, peerCall: '하린' };
   assert.deepEqual(view({ ...lender, endReason: 'SAFETY_STOP', endedByRole: 'BORROWER' }), {
     screen: 'F3d',
@@ -42,7 +46,20 @@ test('F3d d1 상대의 안전 멈춤만 이유 없이(기능명세 F-CTR-15, 코
   });
 });
 
-test('상대가 거절, 서명 전 그만둠, 연결 끊음은 이유를 보인다(F3f 2029:329, 2029:359 변형 글)', () => {
+test('상대의 서명 전 그만둠은 상대의 안전 멈춤과 완전히 같다(차이로 안전 멈춤을 짐작하지 못하게)', () => {
+  for (const [myRole, peer] of [['LENDER', 'BORROWER'], ['BORROWER', 'LENDER']] as const) {
+    for (const endedAt of [AT, null]) {
+      for (const turnRole of ['LENDER', 'BORROWER', null] as const) {
+        const same = { myRole, endedByRole: peer, endedAt, turnRole };
+        const quit = view({ ...same, endReason: 'QUIT' });
+        assert.equal(quit?.kind, 'd1');
+        assert.deepEqual(quit, view({ ...same, endReason: 'SAFETY_STOP' }));
+      }
+    }
+  }
+});
+
+test('상대가 거절, 연결 끊음은 이유를 보인다(F3f 2029:329, 2029:359 변형 글)', () => {
   const lender = { myRole: 'LENDER' as const, peerCall: '하린', endedByRole: 'BORROWER' as const };
   assert.deepEqual(view({ ...lender, endReason: 'REJECTED' }), {
     screen: 'F3d',
@@ -50,7 +67,6 @@ test('상대가 거절, 서명 전 그만둠, 연결 끊음은 이유를 보인�
     lead: '11월 19일 18:40에\n하린님이 거절했어요',
     title: '하린님과의 협상이\n끝났어요',
   });
-  assert.equal(view({ ...lender, endReason: 'QUIT' })?.lead, '11월 19일 18:40에\n하린님이 서명 전 약속을 취소했어요');
   assert.equal(view({ ...lender, endReason: 'PEER_DENIED' })?.kind, 'peerDenied');
   assert.equal(view({ ...lender, endReason: 'PEER_DENIED', endedAt: null })?.lead, '하린님이 연결을 끊었어요');
   // 누가 끝냈는지 모르면 이유 없이
