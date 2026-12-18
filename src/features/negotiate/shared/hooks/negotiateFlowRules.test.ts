@@ -6,15 +6,13 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { refreshAfterConnectChange } from '../../../../api/connectRefresh.ts';
 import { scheduleFromDue } from '../../../../domain/schedule.ts';
 import type { Offer } from '../../../../types/index.ts';
+import { entryHeld, entryNeedsRead, entryReadFailed } from '../../../connect/shared/entryRead.ts';
 import {
   agreeRetryValid,
   agreeTarget,
   detailUnread,
   dialogStillValid,
   endedNoticeVisible,
-  entryHeld,
-  entryNeedsRead,
-  entryReadFailed,
   holdsBackWhileWriting,
   offerReplacedWhileAnswering,
   reloadNeeded,

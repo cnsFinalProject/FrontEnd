@@ -18,7 +18,7 @@ import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { errorCode } from '../../connect/shared/connectErrors';
-import { entryHeld, entryNeedsRead, entryReadFailed } from './hooks/negotiateFlowRules';
+import { entryHeld, entryNeedsRead, entryReadFailed } from '../../connect/shared/entryRead';
 import { F3aPropose } from '../borrower/F3aPropose/F3aPropose';
 import { F3bRespond } from '../lender/F3bRespond/F3bRespond';
 import { F3cIEnded } from './F3cIEnded';
