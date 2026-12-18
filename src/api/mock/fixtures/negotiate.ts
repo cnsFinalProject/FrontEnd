@@ -39,7 +39,7 @@ const MESSAGE_MAX = 100;
 
 /**
  * 주소로 바로 여는 시작 번호. 화면 구역 확인용이고 홈 목록에는 올리지 않는다.
- * 3001~3004 는 협상 중, 3101~3107 은 끝난 협상(F3c r1~r3, F3d d1~d3, 내가 「모르는 사람이에요」로 끊음)
+ * 3001~3004 는 협상 중, 3101~3107 은 끝난 협상(F3c r1~r3, F3d 하린님 거절, d2, d3, 내가 「모르는 사람이에요」로 끊음)
  */
 export const NEGOTIATE_SEED_IDS = {
   /** F3a s1 이하린, 첫 제안 쓰기 */
@@ -56,7 +56,7 @@ export const NEGOTIATE_SEED_IDS = {
   endedQuitByMe: 3102,
   /** F3c r3 이하린 차례에 24시간 지남 */
   endedExpiredMyTurn: 3103,
-  /** F3d d1 박도윤 쪽, 하린님이 거절 */
+  /** F3d 박도윤 쪽, 하린님이 거절(이유 보임 「하린님이 거절했어요」, 12.17 점검 확인 2 로 d1 에서 바꿈) */
   endedRejectedByPeer: 3104,
   /** F3d d2 박도윤 쪽, 하린님 차례에 24시간 지남 */
   endedExpiredPeerTurn: 3105,
