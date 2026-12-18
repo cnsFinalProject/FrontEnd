@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { accountChangeNote, accountLine, closedCountText, holderText, kakaoStateText } from './me.ts';
+import { accountChangeNote, accountLine, closedCountText, holderText, kakaoStateText, registerBroken, registerFailure } from './me.ts';
 
 test('F10a 끝난 약속 건수와 카카오 연결 글', () => {
   assert.equal(closedCountText(4), '4건');
@@ -21,4 +21,22 @@ test('계좌 한 줄과 명의는 서버가 가린 번호 그대로', () => {
   const account = { accountRef: 'a', bankCode: '088', bankName: '모의은행', productName: '모의은행 입출금', maskedNumber: '110-***-***482' };
   assert.equal(accountLine(account), '모의은행 110-***-***482');
   assert.equal(holderText('박도윤'), '박도윤 명의');
+});
+
+test('계좌 등록 실패 나누기: 503, 500, 네트워크, 시간 초과는 a2, 401 은 로그인, 400 은 a2 와 로그', () => {
+  assert.equal(registerFailure('UPSTREAM_UNAVAILABLE', 503), 'a2');
+  assert.equal(registerFailure('INTERNAL_ERROR', 500), 'a2');
+  assert.equal(registerFailure('NETWORK_ERROR', 0), 'a2');
+  assert.equal(registerFailure('TIMEOUT', 0), 'a2');
+  assert.equal(registerFailure(undefined, undefined), 'a2');
+  assert.equal(registerFailure('UNAUTHENTICATED', 401), 'login');
+  assert.equal(registerFailure('SESSION_REPLACED', 401), 'replaced');
+  assert.equal(registerFailure('SIGNUP_EXPIRED', 410), 'signupExpired');
+  assert.equal(registerFailure('VALIDATION_FAILED', 400), 'a2Bug');
+});
+
+test('TESTBED 인데 authorizeUrl 이 비면 서버 문제(a2), MOCK 은 괜찮다', () => {
+  assert.equal(registerBroken({ mode: 'TESTBED' }), true);
+  assert.equal(registerBroken({ mode: 'TESTBED', authorizeUrl: 'https://testbed.example/authorize' }), false);
+  assert.equal(registerBroken({ mode: 'MOCK' }), false);
 });

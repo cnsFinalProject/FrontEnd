@@ -134,6 +134,26 @@ export type AccountCandidates = {
   items: AccountView[];
 };
 
+/** API-TR-11 계좌 등록을 어디서 하는지. SIGNUP = 가입(F1c), CHANGE = 주계좌 바꾸기(F10b). 명세 v0.6.35 */
+export type AccountRegistrationPurpose = 'SIGNUP' | 'CHANGE';
+
+/** API-TR-11 POST /openbanking/registrations 요청 */
+export type AccountRegistrationRequest = {
+  purpose: AccountRegistrationPurpose;
+};
+
+/**
+ * API-TR-11 응답(201). MOCK 이면 registered=true(바로 등록됨, 웹뷰 없음).
+ * TESTBED 면 registered=false 이고 authorizeUrl(금융결제원 등록 화면), state, expiresAt(가안 10분)이 온다. 결과는 API-TR-12 가 앱 딥링크로 돌려준다
+ */
+export type AccountRegistrationResponse = {
+  mode: 'MOCK' | 'TESTBED';
+  registered: boolean;
+  authorizeUrl?: string;
+  state?: string;
+  expiresAt?: string;
+};
+
 /** 약관 동의 한 건(오픈뱅킹 동의를 다시 받을 때). 명세 v0.6 API-USR-07 consents[] */
 export type ConsentAgreement = {
   termsId: string;

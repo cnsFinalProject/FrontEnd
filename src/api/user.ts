@@ -5,7 +5,7 @@
 //   API-USR-06 GET /me/accounts/candidates     주계좌 후보(본인 명의, purpose=CHANGE 면 지금 주계좌는 빠짐). F10b s2
 //   API-USR-07 PUT /me/primary-account         주계좌 바꾸기. PIN 은 받지 않는다(명세). F10b a1
 //   API-USR-15 POST /me/social/kakao           카카오 연동. 끊기 API 는 없다. F10c a1
-// 계좌 등록(API-TR-11, 12)은 부르지 않는다(12-16 결정, 후보는 서버 DB 에서).
+// 계좌 등록(API-TR-11)은 src/api/account.ts. 명세 v0.6.35: F10b 는 TR-11(CHANGE) 뒤에 06(CHANGE)을 부른다(새 계좌는 등록 뒤에만 후보에 생김).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 

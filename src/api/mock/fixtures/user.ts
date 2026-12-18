@@ -2,7 +2,8 @@
 // 모양: API 명세 초안 v0.6.15 Me(API-USR-19). 목업에는 로그인한 사람이 없어서 연결을 시작하는 박도윤으로 둔다.
 // 12.17 내 정보 묶음(F10a, F10b, F10c): 주계좌 후보(API-USR-06), 주계좌 바꾸기(07), 카카오 연동(15) 목업을 더했다.
 // 바꾼 주계좌와 카카오 연동은 앱을 다시 켜기 전까지 목업 안에 남는다(getMe 가 바뀐 값을 준다). 처음으로는 resetUserMock.
-// 계좌 등록(금융결제원, API-TR-11, 12)은 만들지 않고 후보는 서버 DB 에서 온다고 본다(12-16 결정).
+// 명세 v0.6.35(12-18): F10b 는 계좌 등록(API-TR-11 CHANGE)이 끝나야 새 계좌가 후보(API-USR-06 CHANGE)에 생긴다.
+// 목업도 같다: 등록 전 CHANGE 후보는 빈 목록, 등록 뒤에는 새솔저축은행(B). 등록은 MOCK 모드라 웹뷰 없이 바로 끝난다(registered=true).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
@@ -10,6 +11,8 @@ import type { DevFlags } from '../../../store/devState.ts';
 import type {
   AccountCandidatePurpose,
   AccountCandidates,
+  AccountRegistrationRequest,
+  AccountRegistrationResponse,
   AccountView,
   KakaoLinkRequest,
   KakaoLinkResponse,
@@ -59,12 +62,26 @@ export const doyunMe: Me = {
 const userMock = {
   primaryAccountRef: doyunMainAccount.accountRef,
   kakaoLinked: doyunMe.kakaoLinked,
+  /** API-TR-11(CHANGE)로 다른 은행 계좌를 등록했는지. 등록 전에는 CHANGE 후보가 없다(명세 v0.6.35) */
+  changeRegistered: false,
 };
 
-/** 바꾼 주계좌와 카카오 연동을 처음으로 되돌린다(테스트, 개발 패널) */
+/** 바꾼 주계좌, 카카오 연동, 계좌 등록을 처음으로 되돌린다(테스트, 개발 패널) */
 export function resetUserMock(): void {
   userMock.primaryAccountRef = doyunMainAccount.accountRef;
   userMock.kakaoLinked = doyunMe.kakaoLinked;
+  userMock.changeRegistered = false;
+}
+
+/**
+ * API-TR-11 계좌 등록 시작(MOCK 모드). 웹뷰 없이 바로 registered=true.
+ * CHANGE 는 다른 은행 계좌(B)를 등록해 그 뒤 CHANGE 후보에 생긴다. 몇 번 불러도 결과가 같다.
+ * 「계좌 등록 실패」 스위치면 UPSTREAM_UNAVAILABLE(503) → F10b a2
+ */
+export function mockRegisterAccount(flags: DevFlags, body: AccountRegistrationRequest): AccountRegistrationResponse {
+  if (flags.accountRegisterFail) throw apiError('UPSTREAM_UNAVAILABLE', '계좌를 등록하지 못했어요.', 503);
+  if (body.purpose === 'CHANGE') userMock.changeRegistered = true;
+  return { mode: 'MOCK', registered: true };
 }
 
 function currentPrimary(): AccountView {
@@ -86,12 +103,13 @@ export function mockMe(flags: DevFlags): Me {
 }
 
 /**
- * API-USR-06 주계좌 후보. CHANGE 는 지금 주계좌를 뺀 본인 명의 계좌(F10b s2).
- * 「바꿀 계좌 없음」이면 빈 목록, 「주계좌 없음」(가입 대기)이면 SIGNUP 으로 보고 전부 준다
+ * API-USR-06 주계좌 후보. CHANGE 는 계좌 등록(API-TR-11 CHANGE) 뒤에만, 지금 주계좌를 뺀 본인 명의 계좌(F10b s2).
+ * 등록 전이나 「바꿀 계좌 없음」이면 빈 목록, 「주계좌 없음」(가입 대기)이면 SIGNUP 으로 보고 전부 준다
  */
 export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidatePurpose): AccountCandidates {
   if (flags.noAccountCandidates) return { items: [] };
   if (purpose === 'SIGNUP' || flags.noMainAccount) return { items: [...doyunAccounts] };
+  if (!userMock.changeRegistered) return { items: [] };
   return { items: doyunAccounts.filter((account) => account.accountRef !== userMock.primaryAccountRef) };
 }
 

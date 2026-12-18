@@ -32,3 +32,26 @@ export function accountLine(account: AccountView): string {
 export function holderText(name: string): string {
   return `${name} 명의`;
 }
+
+/**
+ * 계좌 등록(API-TR-11) 실패를 어떻게 다룰지(백엔드 답 12-18, 공통 규칙).
+ * - a2: UPSTREAM_UNAVAILABLE(503), 서버 오류(500 등), 네트워크 오류, 시간 초과, 그 밖의 모르는 오류 → 「계좌를 등록하지 못했어요」
+ * - a2Bug: 400(purpose 빠짐 같은 앱 실수) → a2 로 막고 오류 코드만 로그에 남긴다
+ * - login: UNAUTHENTICATED(401) → 로그인으로(a2 아님)
+ * - replaced: SESSION_REPLACED → 로그인 첫 화면 a2 「다른 기기 로그인으로 로그아웃됨」
+ * - signupExpired: SIGNUP_EXPIRED(410, 가입 중 PENDING 만료) → 가입 처음부터(F1c 가 쓴다. F10b 는 ACTIVE 라 오지 않는다)
+ */
+export type RegisterFailure = 'a2' | 'a2Bug' | 'login' | 'replaced' | 'signupExpired';
+
+export function registerFailure(code: string | undefined, status: number | undefined): RegisterFailure {
+  if (code === 'SESSION_REPLACED') return 'replaced';
+  if (code === 'UNAUTHENTICATED' || status === 401) return 'login';
+  if (code === 'SIGNUP_EXPIRED') return 'signupExpired';
+  if (status === 400) return 'a2Bug';
+  return 'a2';
+}
+
+/** API-TR-11 응답이 TESTBED 인데 authorizeUrl 이 비었으면 서버 문제라 a2(백엔드 답 12-18) */
+export function registerBroken(result: { mode: 'MOCK' | 'TESTBED'; authorizeUrl?: string }): boolean {
+  return result.mode === 'TESTBED' && !result.authorizeUrl;
+}
