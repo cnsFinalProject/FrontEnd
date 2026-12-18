@@ -75,6 +75,27 @@ export function entryReadFailed(input: { entryUpdatedAt: number; dataUpdatedAt: 
   return input.isError && !input.isFetching && input.entryUpdatedAt > 0 && input.dataUpdatedAt === input.entryUpdatedAt;
 }
 
+/**
+ * 캐시 상세로 들어온 순간, 새로 읽기 전에는 믿을 수 없는 값인지. 들어온 순간의 쿼리 상태로 한 번만 정한다(다시 읽기가 시작되면 상태가 바뀜).
+ * - 마지막 읽기가 실패(status error): 요청은 됐는데 다시 읽지 못하고 나간 때. 실패한 쿼리는 늘 낡은 것(isInvalidated)이라 들어오면 staleTime 과 상관없이 바로 다시 읽는다
+ * - 요청 뒤 다시 읽는 중에 나갔다 바로 들어옴(무효화된 채 fetching): 아직 요청 전 값이다
+ * 마지막 읽기가 성공이면 아님
+ */
+export function entryNeedsRead(
+  state: { data: unknown; status: string; isInvalidated: boolean; fetchStatus: string } | undefined,
+): boolean {
+  if (!state || state.data === undefined) return false;
+  return state.status === 'error' || (state.isInvalidated && state.fetchStatus === 'fetching');
+}
+
+/**
+ * 들어와서 첫 다시 읽기가 끝나기를 기다리며 바꾸는 동작을 잠글지. 새 상세를 받으면(dataUpdatedAt 이 바뀜) 풀리고,
+ * 읽기가 실패하면 entryReadFailed 안내가 이어받는다. 읽는 중이 아니면 잠그지 않아 잠긴 채 남지 않는다
+ */
+export function entryHeld(input: { needsRead: boolean; entryUpdatedAt: number; dataUpdatedAt: number; isFetching: boolean }): boolean {
+  return input.needsRead && input.isFetching && input.dataUpdatedAt === input.entryUpdatedAt;
+}
+
 /** 역제안 쓰는 중 앱 뒤로(안드로이드 뒤로, iOS 밀기)를 「고치지 않고 돌아가기」로 바꿀지. 웹, 끝난 협상, 스스로 떠나는 중(「홈으로」)은 아님 */
 export function holdsBackWhileWriting(input: { web: boolean; writing: boolean; ended: boolean; leaving: boolean }): boolean {
   return !input.web && input.writing && !input.ended && !input.leaving;

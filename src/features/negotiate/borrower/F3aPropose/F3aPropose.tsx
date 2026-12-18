@@ -44,17 +44,19 @@ type Props = {
   detailUpdatedAt: number;
   /** 캐시로 들어왔는데 다시 읽기가 실패 */
   entryUnread: boolean;
+  /** 들어와서 첫 다시 읽기가 끝날 때까지 바꾸는 동작을 잠금 */
+  held: boolean;
   onEnded: () => void;
 };
 
 type Dialog = 'withdraw' | 'agree' | 'reject' | 'deny' | 'usedUp';
 
-export function F3aPropose({ contractId, detail, refetch, detailUpdatedAt, entryUnread, onEnded }: Props) {
+export function F3aPropose({ contractId, detail, refetch, detailUpdatedAt, entryUnread, held, onEnded }: Props) {
   const peerName = detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  const flow = useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch, detailUpdatedAt, entryUnread });
+  const flow = useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch, detailUpdatedAt, entryUnread, held });
   // 확인 알림창은 연 때의 제안에 묶인다(그사이 제안이 바뀌면 닫힘)
-  const { kind: dialog, target, open: setDialog, close } = useOfferDialog<Dialog>(flow.dialogTarget, flow.noticeOpen);
+  const { kind: dialog, target, open: setDialog, close } = useOfferDialog<Dialog>(flow.dialogTarget, flow.noticeOpen || held);
 
   const stage = flow.stage;
   const latest = detail.latestOffer ?? null;

@@ -8,6 +8,7 @@
 //   TERMS_INVALID → 보내기 위 글, 그 밖 → 토스트.
 // - 받던 제안이 거둬지면 토스트 「하린님이 제안을 거뒀어요」(피그마 없음, MISSING.md M7). 거두고 새로 보낸 것을 한 번에 읽으면 「새 제안을 보냈어요」.
 // - 합의는 확인창을 연 제안(target)으로만 보낸다. 「다시 합의」도 처음 합의하려던 제안이 그대로일 때만.
+// - 못 읽은 채 나갔다 들어오면 첫 다시 읽기가 끝날 때까지 요청 중처럼 잠근다(held). 앱 뒤로와 「홈에서 기다리기」는 그대로.
 // - 요청 뒤 상세를 다시 읽지 못하면(unread) 옛 조건으로 이어서 누르지 못하게 「불러오지 못했어요」(다시 불러오기)를 띄운다.
 // - 끝났으면 409, 503 알림창은 거두고 a8 하나만 보인다(알림창 두 개를 겹쳐 띄우지 않음). 판정은 negotiateFlowRules.ts(테스트 있음).
 // 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기와 주소 옮기기를 멈춘다.
@@ -70,15 +71,21 @@ type Options = {
   detailUpdatedAt: number;
   /** 캐시에 남은 상세로 들어왔는데 다시 읽기가 실패했는지(negotiateFlowRules.entryReadFailed) */
   entryUnread: boolean;
+  /** 캐시 상세로 들어와 첫 다시 읽기를 기다리는 중(negotiateFlowRules.entryHeld). 요청 중(busy)과 같게 잠근다 */
+  held: boolean;
 };
 
 export type RefetchDetail = () => Promise<{ data?: Contract; isError: boolean }>;
 
-export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch, detailUpdatedAt, entryUnread }: Options) {
+export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch, detailUpdatedAt, entryUnread, held }: Options) {
   const router = useRouter();
   const focused = useIsFocused();
   const now = useNow(focused ? TICK_MS : HIDDEN_TICK_MS);
-  const once = useSingleFlight();
+  const single = useSingleFlight();
+  /** 요청은 한 번에 하나. 첫 다시 읽기를 기다리는 동안에는 보내지 않는다(버튼도 busy 로 잠김) */
+  const once: typeof single = (run) => {
+    if (!held) single(run);
+  };
   // 요청 뒤 상세를 다시 읽지 못했으면 그때 남은 상세의 시각. ref 는 실패 토스트가 같은 순간에 보는 값
   const [unreadAt, setUnreadAt] = useState<number | null>(null);
   const unreadRef = useRef(false);
@@ -387,7 +394,7 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
     withdrawing: withdraw.isPending,
     agreeing: agree.isPending,
     ending: end.isPending,
-    busy: send.isPending || withdraw.isPending || agree.isPending || end.isPending,
+    busy: held || send.isPending || withdraw.isPending || agree.isPending || end.isPending,
   };
 }
 

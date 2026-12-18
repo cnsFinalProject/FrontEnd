@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+
+import { refreshAfterConnectChange } from '../../../../api/connectRefresh.ts';
 import { scheduleFromDue } from '../../../../domain/schedule.ts';
 import type { Offer } from '../../../../types/index.ts';
 import {
@@ -9,6 +12,8 @@ import {
   detailUnread,
   dialogStillValid,
   endedNoticeVisible,
+  entryHeld,
+  entryNeedsRead,
   entryReadFailed,
   holdsBackWhileWriting,
   offerReplacedWhileAnswering,
@@ -141,4 +146,128 @@ test('합의할 제안: 확인창은 본 제안 그대로(지금 제안으로 �
   assert.deepEqual(agreeTarget({ triedOfferId: 2 }, current), { offerId: 2, version: 5 });
   assert.equal(agreeTarget({ triedOfferId: 1 }, current), null);
   assert.equal(agreeTarget({ triedOfferId: null }, current), null);
+});
+
+/**
+ * NegotiateRoute 처럼 상세 쿼리를 본다. get 을 바꿔 응답을 성공, 실패, 지연으로 만든다.
+ * enter 는 화면에 들어온 것(들어온 순간의 상태를 붙잡음), 돌려준 leave 로 나간다
+ */
+function detailScreen() {
+  const client = new QueryClient();
+  const queryKey = ['contracts', 'detail', 3002] as const;
+  const server = { get: async () => 'old' };
+  const enter = () => {
+    const state = client.getQueryState(queryKey);
+    const needsRead = entryNeedsRead(state);
+    const entryUpdatedAt = state?.dataUpdatedAt ?? 0;
+    const observer = new QueryObserver(client, { queryKey, queryFn: () => server.get(), retry: false, staleTime: 30_000, networkMode: 'always' });
+    const leave = observer.subscribe(() => undefined);
+    const look = () => {
+      const { data, dataUpdatedAt, isError, isFetching } = observer.getCurrentResult();
+      const at = { entryUpdatedAt, dataUpdatedAt };
+      return { data, isFetching, held: entryHeld({ ...at, needsRead, isFetching }), notice: entryReadFailed({ ...at, isError, isFetching }) };
+    };
+    return { look, leave };
+  };
+  const settle = async () => {
+    await client.getQueryCache().find({ queryKey })?.promise?.catch(() => undefined);
+    // 받은 시각(밀리초)이 앞 읽기와 겹치지 않게
+    await new Promise((resolve) => setTimeout(resolve, 3));
+  };
+  /** 요청(POST)이 끝난 뒤 협상 훅이 하는 다시 읽기 */
+  const afterPost = () => refreshAfterConnectChange(client, [['contracts']]);
+  /** 응답을 붙잡아 두는 GET */
+  const delay = () => {
+    const gate = Promise.withResolvers<string>();
+    server.get = () => gate.promise;
+    return gate;
+  };
+  return { client, server, enter, settle, afterPost, delay };
+}
+
+const failing = async (): Promise<string> => {
+  throw new Error('network');
+};
+
+test('보내기 성공, 다시 읽기 실패 뒤 나갔다 들어오면: 다시 읽는 동안 잠그고 성공하면 푼다(30초 안이어도 바로 읽음)', async () => {
+  const screen = detailScreen();
+  const first = screen.enter();
+  await screen.settle();
+  assert.equal(first.look().held, false);
+  screen.server.get = failing;
+  await screen.afterPost();
+  first.leave();
+
+  const get = screen.delay();
+  const again = screen.enter();
+  // 옛 상세가 보이고 읽는 중이며, 실패 안내는 아직 없다
+  assert.deepEqual(again.look(), { data: 'old', isFetching: true, held: true, notice: false });
+  get.resolve('new');
+  await screen.settle();
+  assert.deepEqual(again.look(), { data: 'new', isFetching: false, held: false, notice: false });
+  again.leave();
+  screen.client.clear();
+});
+
+test('다시 들어와 읽기가 또 실패하면 잠금 대신 「불러오지 못했어요」, 그 뒤 다시 들어와도 다시 잠근다', async () => {
+  const screen = detailScreen();
+  const first = screen.enter();
+  await screen.settle();
+  screen.server.get = failing;
+  await screen.afterPost();
+  first.leave();
+
+  const get = screen.delay();
+  const again = screen.enter();
+  assert.equal(again.look().held, true);
+  get.reject(new Error('network'));
+  await screen.settle();
+  assert.deepEqual(again.look(), { data: 'old', isFetching: false, held: false, notice: true });
+  again.leave();
+
+  screen.delay().resolve('new');
+  const third = screen.enter();
+  assert.equal(third.look().held, true);
+  await screen.settle();
+  assert.equal(third.look().held, false);
+  third.leave();
+  screen.client.clear();
+});
+
+test('보낸 뒤 다시 읽는 중에 빨리 나갔다 들어와도 잠그고, 읽으면 푼다', async () => {
+  const screen = detailScreen();
+  const first = screen.enter();
+  await screen.settle();
+  const get = screen.delay();
+  const refreshing = screen.afterPost();
+  await new Promise((resolve) => setTimeout(resolve, 3));
+  first.leave();
+  const again = screen.enter();
+  assert.equal(again.look().held, true);
+  get.resolve('new');
+  await refreshing;
+  await screen.settle();
+  assert.equal(again.look().data, 'new');
+  assert.equal(again.look().held, false);
+  again.leave();
+  screen.client.clear();
+});
+
+test('마지막 읽기가 성공이면 들어와 다시 읽어도 잠그지 않는다(처음 열기, 다른 약속 때문에 무효화된 것 포함)', async () => {
+  const screen = detailScreen();
+  const first = screen.enter();
+  // 캐시 없이 처음 여는 동안은 NegotiateRoute 의 「불러오는 중」
+  assert.equal(first.look().held, false);
+  await screen.settle();
+  first.leave();
+  // 화면이 없을 때 무효화되면 들어와서 다시 읽는다
+  await screen.afterPost();
+  const get = screen.delay();
+  const again = screen.enter();
+  assert.equal(again.look().isFetching, true);
+  assert.equal(again.look().held, false);
+  get.resolve('new');
+  await screen.settle();
+  again.leave();
+  screen.client.clear();
 });
