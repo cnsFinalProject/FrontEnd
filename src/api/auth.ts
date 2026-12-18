@@ -40,7 +40,7 @@ import { mockCompleteSignup } from '@/api/mock/fixtures/user';
 import { mockAgreeTerms, mockCheckLoginId, mockKakaoLogin, mockStartSignup, mockSubmitIdentity, mockTerms } from '@/api/mock/fixtures/signup';
 import { requestKakaoAuth } from '@/lib/kakao';
 import { oneAtATime } from '@/lib/oneAtATime';
-import { isSecureApiBase } from '@/lib/secureTransport';
+import { sendToSecureBase } from '@/lib/secureTransport';
 import { clearTokens, saveTokens, saveTokensIf, sessionGeneration } from '@/lib/session';
 import type {
   CompleteSignupRequest,
@@ -363,9 +363,8 @@ export async function completeSignup(body: CompleteSignupRequest): Promise<Compl
     const sentBy = mockCurrentLoginId();
     return mockCall((flags) => mockCompleteSignup(flags, body, sentBy));
   }
-  // PIN 은 https 로만 보낸다. 주소가 http 면 보내기 전에 막는다. 개발 판(__DEV__)만 내 컴퓨터, 같은 공유기 주소의 http 를 허용한다(PR #37 코드레빗)
-  if (!isSecureApiBase(API_BASE_URL, __DEV__)) throw apiError('INSECURE_API_BASE', 'PIN 은 https 주소로만 보낼 수 있어요. EXPO_PUBLIC_API_BASE_URL 을 확인해 주세요.');
-  return request<CompleteSignupResponse>('/me/pin', { method: 'PUT', body });
+  // PIN 은 https 로만 보낸다. 주소가 http 면 요청을 만들기 전에 멈춘다. 개발 판(__DEV__)만 내 컴퓨터, 같은 공유기 주소의 http 를 허용한다(PR #37 코드레빗)
+  return sendToSecureBase(API_BASE_URL, __DEV__, () => request<CompleteSignupResponse>('/me/pin', { method: 'PUT', body }));
 }
 
 /**
