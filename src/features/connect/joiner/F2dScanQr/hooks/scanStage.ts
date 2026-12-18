@@ -2,7 +2,7 @@
 // 계약 상세(API-CTR-02)의 status, myAction, endReason, endedByRole 로만 고른다. 화면은 계산하지 않고 서버 값을 따른다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { ContractDetail } from '../../../../../types/index.ts';
+import type { AccountView, ContractDetail, Me, ScanResult } from '../../../../../types/index.ts';
 
 /** 피그마 F2d 구역. s1(QR 찍기)은 주소에 계약 번호가 없을 때 */
 export type ScanSection = 's1' | 's2' | 's3' | 's4';
@@ -148,4 +148,15 @@ export function cameraPermissionView(
   if (!permission || permission.granted) return 'camera';
   if (permission.status === 'undetermined' && !answered) return 'camera';
   return permission.canAskAgain || isWeb ? 'ask' : 'settings';
+}
+
+/**
+ * s2 「내 주계좌」. 내 정보(API-USR-19)의 지금 주계좌를 먼저 쓰고, 아직 못 읽었거나 읽기에 실패했을 때만 찍기 응답(API-CTR-06)을 쓴다.
+ * 찍기 응답은 찍은 순간의 값이라, 그 뒤 F10b 에서 주계좌를 바꾸면 옛 계좌다
+ */
+export function scanAccount(
+  me: Pick<Me, 'primaryAccount'> | undefined,
+  scanned: Pick<ScanResult, 'myPrimaryAccount'> | null | undefined,
+): AccountView | null {
+  return me ? me.primaryAccount : (scanned?.myPrimaryAccount ?? null);
 }

@@ -8,6 +8,7 @@ import type { OfferTerms } from '@/types';
 import { Sheet } from '@/ui/Sheet';
 
 import { sendCounterBody, sumMismatchBody } from '../../shared/hooks/negotiateText';
+import { RELOAD_FAILED_BODY } from '../../shared/parts/UnreadNotice';
 
 type DialogProps = { visible: boolean; onClose: () => void };
 
@@ -71,13 +72,14 @@ export function A4CounterConfirm({
   onSend,
   terms,
   counterRemaining,
+  today,
   busy,
-}: DialogProps & { onSend: () => void; terms: OfferTerms | null; counterRemaining: number | null | undefined; busy: boolean }) {
+}: DialogProps & { onSend: () => void; terms: OfferTerms | null; counterRemaining: number | null | undefined; today: string; busy: boolean }) {
   return (
     <Sheet
       visible={visible && terms !== null}
       title="이 역제안을 보낼까요?"
-      body={terms ? sendCounterBody(terms, counterRemaining) : ''}
+      body={terms ? sendCounterBody(terms, counterRemaining, today) : ''}
       primary={{ label: '보내기', onPress: onSend, busy }}
       secondary={{ label: '다시 볼게요', onPress: onClose }}
       onClose={onClose}
@@ -144,15 +146,31 @@ export function A8Ended({ visible, onShow, onHome }: { visible: boolean; onShow:
   );
 }
 
-/** a9 내용이 바뀌었어요(409) → 다시 불러오기 */
-export function A9Changed({ visible, onReload, peerCall }: { visible: boolean; onReload: () => void; peerCall: string }) {
+/** a9 내용이 바뀌었어요(409) → 다시 불러오기(읽는 동안 처리 중, 못 읽으면 본문을 바꾸고 다시 누르게) */
+export function A9Changed({
+  visible,
+  onReload,
+  onHome,
+  peerCall,
+  busy,
+  failed,
+}: {
+  visible: boolean;
+  onReload: () => void;
+  onHome: () => void;
+  peerCall: string;
+  busy: boolean;
+  failed: boolean;
+}) {
   return (
     <Sheet
       visible={visible}
       tag="내용 바뀜"
       title="내용이 바뀌었어요"
-      body={`그사이 ${peerCall}님이 먼저 움직였어요.\n최신 내용을 다시 불러올게요.`}
-      primary={{ label: '다시 불러오기', onPress: onReload }}
+      body={failed ? RELOAD_FAILED_BODY : `그사이 ${peerCall}님이 먼저 움직였어요.\n최신 내용을 다시 불러올게요.`}
+      primary={{ label: '다시 불러오기', onPress: onReload, busy }}
+      // 세션 만료처럼 다시 읽기가 계속 실패하면 나갈 길을 둔다. 처음 모습은 피그마 그대로 버튼 하나
+      secondary={failed ? { label: '홈으로', onPress: onHome } : undefined}
       onClose={onReload}
     />
   );

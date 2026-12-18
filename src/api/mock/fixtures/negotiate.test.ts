@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
-import { approveConnect, createJoin, resetConnectMock, simulatePeer } from './connect.ts';
+import { approveConnect, createJoin, getConnectContract, resetConnectMock, simulatePeer } from './connect.ts';
 import {
   agree,
   changedFieldsOf,
@@ -12,6 +12,7 @@ import {
   getOfferHistory,
   latestNegotiateId,
   NEGOTIATE_SEED_IDS as SEED,
+  resetConnectAndAdopted,
   resetNegotiateMock,
   sendOffer,
   simulateNegotiatePeer,
@@ -234,4 +235,86 @@ test('바뀐 칸: 금액, 기한, 회차 수, 회차별 금액과 날짜', () =>
     'installments[2].dueDate',
   ]);
   assert.deepEqual(changedFieldsOf(a, { ...a, installments: scheduleFromDue(300_000, '2027-04-30', 2) }), ['installments']);
+});
+
+/** 연결 목업에서 QR 로 연결하고 빌려주는 사람(박도윤)이 하린 첫 제안을 받은 계약. 협상 목업으로는 아직 옮기지 않음 */
+function connectedWithFirstOffer(now = T0): number {
+  const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, now);
+  simulatePeer(join.contractId, off, now + 1_000);
+  simulatePeer(join.contractId, off, now + 2_000);
+  approveConnect(join.contractId, off, now + 3_000);
+  simulatePeer(join.contractId, off, now + 4_000);
+  return join.contractId;
+}
+
+test('「역제안 5번 다 씀」은 옮기기 전 연결 계약과 3002 모두 처음부터 0, 끄면 원래 수로 돌아간다', () => {
+  for (const id of [connectedWithFirstOffer(), SEED.lenderFirstOffer]) {
+    const now = T0 + 5_000;
+    const flags = on({ counterUsedUp: true });
+    assert.equal(read(id, flags, now).counterRemaining, 0);
+    assert.equal(read(id, off, now).counterRemaining, COUNTER_MAX);
+    // 켠 채 상대가 거두는 요청을 저장해도 0 이 원본에 남지 않는다
+    simulateNegotiatePeer(id, 'withdraw', flags, now);
+    assert.equal(read(id, flags, now).counterRemaining, 0);
+    assert.equal(read(id, off, now).counterRemaining, COUNTER_MAX);
+  }
+});
+
+test('거절: 협상 기록(API-CTR-17)과 상세 latestOffer(API-CTR-02)가 같은 상태와 시각', () => {
+  const same = (id: number) => {
+    const latest = read(id).latestOffer;
+    const item = getOfferHistory(id, off, T0).items.find((offer) => offer.offerId === latest?.offerId);
+    assert.equal(latest?.status, 'REJECTED');
+    assert.ok(latest?.respondedAt);
+    assert.deepEqual(item, latest);
+  };
+  // 내가 거절
+  endNegotiation(SEED.borrowerCountered, { reason: 'REJECT', version: read(SEED.borrowerCountered).version }, off, T0);
+  same(SEED.borrowerCountered);
+  // 상대가 거절
+  sendOffer(SEED.borrowerWrite, offerBody(read(SEED.borrowerWrite).version), off, T0);
+  simulateNegotiatePeer(SEED.borrowerWrite, 'reject', off, T0);
+  same(SEED.borrowerWrite);
+});
+
+test('상대가 거둔 역제안을 다시 보낼 때도 남은 수를 본다: 1 이면 0, 0 이면 보내지 않음', () => {
+  const id = SEED.borrowerCountered;
+  read(id);
+  const resend = () => {
+    simulateNegotiatePeer(id, 'withdraw', off, T0);
+    return simulateNegotiatePeer(id, 'auto', off, T0);
+  };
+  for (const left of [3, 2, 1, 0]) assert.equal(resend().counterRemaining, left);
+  simulateNegotiatePeer(id, 'withdraw', off, T0);
+  const count = getOfferHistory(id, off, T0).items.length;
+  rejectsWith(() => simulateNegotiatePeer(id, 'auto', off, T0), 'INVALID_STATE', 409);
+  assert.equal(read(id).counterRemaining, 0);
+  assert.equal(getOfferHistory(id, off, T0).items.length, count);
+});
+
+test('연결 목업을 처음으로 돌리면 옮겨 온 협상도 지워져, 같은 번호의 새 QR 계약이 가려지지 않는다', () => {
+  const id = connectedWithFirstOffer();
+  const now = T0 + 5_000;
+  endNegotiation(id, { reason: 'REJECT', version: read(id, off, now).version }, off, now);
+  assert.equal(read(id, off, now).status, 'ENDED');
+  const seedVersion = simulateNegotiatePeer(SEED.lenderFirstOffer, 'withdraw', off, now).version;
+
+  resetConnectAndAdopted();
+  const again = createJoin({ method: 'QR', myRole: 'LENDER' }, off, now);
+  assert.equal(again.contractId, id);
+  assert.equal(getNegotiateContract(id, off, now), null);
+  assert.equal(getConnectContract(id, off, now)?.status, 'WAITING_PEER');
+  // 시작 번호의 협상은 그대로
+  assert.equal(read(SEED.lenderFirstOffer, off, now).version, seedVersion);
+});
+
+test('상대가 제안을 거두고 새로 보낸 뒤, 앞 제안에서 본 번호와 version 으로는 합의되지 않는다', () => {
+  const id = SEED.lenderFirstOffer;
+  const seen = read(id);
+  simulateNegotiatePeer(id, 'withdraw', off, T0);
+  simulateNegotiatePeer(id, 'auto', off, T0);
+  rejectsWith(() => agree(id, { version: seen.version, offerId: seen.latestOffer!.offerId }, off, T0), 'VERSION_CONFLICT', 409);
+  assert.equal(read(id).status, 'NEGOTIATING');
+  const now = read(id);
+  assert.equal(agree(id, { version: now.version, offerId: now.latestOffer!.offerId }, off, T0).status, 'SIGNING');
 });

@@ -14,8 +14,8 @@ import { StepCard } from '@/ui/StepCard';
 import { colors, size } from '@/ui/theme';
 
 import { HomeIcon } from '../../../connect/shared/parts/ConnectIcons';
-import { dayText } from '../hooks/negotiateText';
-import { hasChanges, termsChanges } from '../hooks/termsDiff';
+import { changedDays, dayText, offeredOn } from '../hooks/negotiateText';
+import { changedLines, hasChanges, termsChanges } from '../hooks/termsDiff';
 import { styles } from './NegotiatePlates.styles';
 import { FORM_WORDS } from './OfferForm';
 import { ChangedRow, CounterTile, InstallmentRows, MessageTile, SentTermsTile, TimeLeftTile, ValueRow } from './OfferTiles';
@@ -28,11 +28,13 @@ function Changes({ role, offer, previous }: { role: PartyRole; offer: Offer; pre
   const changes = termsChanges(previous?.terms, offer.terms);
   if (!hasChanges(changes)) return null;
   const words = FORM_WORDS[role];
+  const due = changes.dueDate && changedDays(changes.dueDate.before, changes.dueDate.after, offeredOn(offer));
+  const first = changes.firstDate && changedDays(changes.firstDate.before, changes.firstDate.after, offeredOn(offer));
   return (
     <>
       {changes.amount ? <ChangedRow label={words.amount} before={moneyText(changes.amount.before)} after={moneyText(changes.amount.after)} /> : null}
-      {changes.dueDate ? <ChangedRow label={words.due} before={dayText(changes.dueDate.before)} after={dayText(changes.dueDate.after)} /> : null}
-      {changes.firstDate ? <ChangedRow label={FIRST_DAY[role]} before={dayText(changes.firstDate.before)} after={dayText(changes.firstDate.after)} /> : null}
+      {due ? <ChangedRow label={words.due} before={due.before} after={due.after} /> : null}
+      {first ? <ChangedRow label={FIRST_DAY[role]} before={first.before} after={first.after} /> : null}
       {changes.count ? <ChangedRow label="회차" before={`${changes.count.before}회`} after={`${changes.count.after}회`} /> : null}
     </>
   );
@@ -44,7 +46,7 @@ function Values({ role, offer }: { role: PartyRole; offer: Offer }) {
   return (
     <>
       <ValueRow label={words.amount} value={moneyText(offer.terms.amount)} />
-      <ValueRow label={words.due} value={dayText(offer.terms.dueDate)} />
+      <ValueRow label={words.due} value={dayText(offer.terms.dueDate, offeredOn(offer))} />
     </>
   );
 }
@@ -64,7 +66,7 @@ export function ReceivedPlate({ role, offer, previous, peerCall, counterRemainin
     <StepCard>
       <MessageTile peerCall={peerCall} message={offer.message} at={offer.createdAt} />
       {changed ? <Changes role={role} offer={offer} previous={previous} /> : <Values role={role} offer={offer} />}
-      <InstallmentRows items={offer.terms.installments} right={changed ? undefined : `${offer.terms.installments.length}회`} />
+      <InstallmentRows offer={offer} right={changed ? undefined : `${offer.terms.installments.length}회`} before={changedLines(previous?.terms, offer.terms)} />
       <CounterTile remaining={counterRemaining} />
     </StepCard>
   );
@@ -82,17 +84,19 @@ type SentProps = {
 };
 
 export function SentPlate({ role, offer, previous, now, turnExpiresAt, counterRemaining, variant }: SentProps) {
+  // 요약 타일(F3a s2, s5)은 피그마대로 바뀐 표시가 없다
+  const before = variant === 'changes' ? changedLines(previous?.terms, offer.terms) : undefined;
   const label = offer.round > 1 ? '보낸 역제안' : `보낸 ${offer.round}차 제안`;
   const changed = previous !== null && hasChanges(termsChanges(previous.terms, offer.terms));
   return (
     <StepCard>
       <TimeLeftTile deadline={turnExpiresAt} sentAt={offer.createdAt} now={now} />
       {variant === 'summary' || !changed ? (
-        <SentTermsTile label={label} terms={offer.terms} />
+        <SentTermsTile label={label} offer={offer} before={before} />
       ) : (
         <>
           <Changes role={role} offer={offer} previous={previous} />
-          <InstallmentRows items={offer.terms.installments} />
+          <InstallmentRows offer={offer} before={before} />
         </>
       )}
       <CounterTile remaining={counterRemaining} />

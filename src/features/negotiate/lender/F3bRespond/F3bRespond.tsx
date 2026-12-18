@@ -5,9 +5,8 @@
 // 받은 제안에서 남은 역제안이 0 이면 a1 을 한 번 띄우고 「역제안」은 a1 로만 간다(사용자 12.17 결정 1).
 // 흐름(띠, 서명으로, 끝남, 실패 알림창)은 shared/hooks/useNegotiateFlow.ts 가 F3a 와 같이 맡는다. 알림창은 F3bRespond.dialogs.tsx.
 
-import { usePreventRemove } from 'expo-router';
 import { type ReactNode, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { callName } from '@/domain/people';
 import type { Contract } from '@/types';
@@ -17,8 +16,10 @@ import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
 import { counterUsedUp, writeBlockedByCounter } from '../../shared/hooks/negotiateStage';
-import { useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
+import { type RefetchDetail, useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
+import { useOfferDialog } from '../../shared/hooks/useOfferDialog';
 import { WaitingPlate } from '../../shared/parts/NegotiatePlates';
+import { UnreadNotice } from '../../shared/parts/UnreadNotice';
 import {
   A10AgreeFailed,
   A1CounterUsedUp,
@@ -38,18 +39,24 @@ import { S3CounterSent } from './S3CounterSent';
 type Props = {
   contractId: number;
   detail: Contract;
-  refetch: () => Promise<{ data?: Contract }>;
+  refetch: RefetchDetail;
+  /** 상세를 받은 시각(쿼리 dataUpdatedAt) */
+  detailUpdatedAt: number;
+  /** 캐시로 들어왔는데 다시 읽기가 실패 */
+  entryUnread: boolean;
+  /** 들어와서 첫 다시 읽기가 끝날 때까지 바꾸는 동작을 잠금 */
+  held: boolean;
   onEnded: () => void;
 };
 
-type Dialog = 'usedUp' | 'agree' | 'reject' | 'deny' | 'withdraw' | null;
+type Dialog = 'usedUp' | 'agree' | 'reject' | 'deny' | 'withdraw';
 
-export function F3bRespond({ contractId, detail, refetch, onEnded }: Props) {
+export function F3bRespond({ contractId, detail, refetch, detailUpdatedAt, entryUnread, held, onEnded }: Props) {
   const peerName = detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  const flow = useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch });
-  const [dialog, setDialog] = useState<Dialog>(null);
-  const close = () => setDialog(null);
+  const flow = useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetch, detailUpdatedAt, entryUnread, held });
+  // 확인 알림창은 연 때의 제안에 묶인다(그사이 제안이 바뀌면 닫힘)
+  const { kind: dialog, target, open: setDialog, close } = useOfferDialog<Dialog>(flow.dialogTarget, flow.noticeOpen || held);
 
   const stage = flow.stage;
   const latest = detail.latestOffer ?? null;
@@ -63,7 +70,6 @@ export function F3bRespond({ contractId, detail, refetch, onEnded }: Props) {
     setDialog('usedUp');
   }
 
-  usePreventRemove(Platform.OS !== 'web' && flow.writingCounter, () => flow.stopCounter());
   const onBack = flow.writingCounter ? flow.stopCounter : flow.arrival ? flow.advance : undefined;
 
   let footer: ReactNode = undefined;
@@ -159,7 +165,7 @@ export function F3bRespond({ contractId, detail, refetch, onEnded }: Props) {
         onReject={() => setDialog('reject')}
         onClose={close}
       />
-      <A2Agree visible={dialog === 'agree' && flow.shown === 'received'} busy={flow.agreeing} onAgree={() => flow.agreeOffer(close)} onClose={close} />
+      <A2Agree visible={dialog === 'agree' && flow.shown === 'received'} busy={flow.agreeing} onAgree={() => target && flow.agreeOffer(target, close)} onClose={close} />
       <A3Reject
         visible={dialog === 'reject' && flow.shown === 'received'}
         canRewrite={!usedUp}
@@ -179,8 +185,9 @@ export function F3bRespond({ contractId, detail, refetch, onEnded }: Props) {
         onWithdraw={() => flow.withdrawOffer(close)}
         onClose={close}
       />
-      <A9Changed visible={flow.problem === 'conflict'} peerCall={peerCall} onReload={flow.reload} />
-      <A10AgreeFailed visible={flow.problem === 'unavailable'} busy={flow.agreeing} onRetry={() => flow.agreeOffer()} onClose={flow.closeProblem} />
+      <A9Changed visible={flow.problem === 'conflict'} peerCall={peerCall} busy={flow.reloading} failed={flow.reloadFailed} onReload={flow.reload} onHome={flow.goHome} />
+      <UnreadNotice visible={flow.unreadNotice} busy={flow.reloading} onReload={flow.reload} onHome={flow.goHome} />
+      <A10AgreeFailed visible={flow.problem === 'unavailable'} busy={flow.agreeing} onRetry={flow.retryAgree} onClose={flow.closeProblem} />
       <CounterLimitEnded visible={flow.problem === 'counterLimit'} onShow={flow.showEnded} />
       <A8Ended visible={flow.endedNotice} onShow={flow.showEnded} onHome={flow.goHome} />
     </Page>

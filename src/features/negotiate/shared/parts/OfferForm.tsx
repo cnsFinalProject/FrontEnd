@@ -29,7 +29,7 @@ import {
   setDueDate,
   setInstallmentAmount,
 } from '../hooks/offerForm';
-import { dayText, dotDay, shortDay } from '../hooks/negotiateText';
+import { changedDays, dotDay, shortDay } from '../hooks/negotiateText';
 import { styles } from './OfferForm.styles';
 import { ValueRow } from './OfferTiles';
 
@@ -50,13 +50,19 @@ type Props = {
   /** 회차 수 아래 「처음엔 똑같이 나눠요, 최대 N회까지」. 첫 제안(F3a s1)만 보이고, 역제안 쓰기(F3a s4 1646:113, F3b s2 1650:777)는 피그마에 없어 뺀다 */
   splitHint?: boolean;
   disabled?: boolean;
+  /** 위에 알림창이 뜸. 열어 둔 금액 창과 달력을 닫는다 */
+  closeSheets?: boolean;
 };
 
-export function OfferForm({ role, form, onChange, today, base, splitHint = true, disabled }: Props) {
+export function OfferForm({ role, form, onChange, today, base, splitHint = true, disabled, closeSheets }: Props) {
   const words = FORM_WORDS[role];
   const [amountOpen, setAmountOpen] = useState(false);
   const [amountDraft, setAmountDraft] = useState('');
   const [dueOpen, setDueOpen] = useState(false);
+  if (closeSheets && (amountOpen || dueOpen)) {
+    setAmountOpen(false);
+    setDueOpen(false);
+  }
   const max = Math.max(1, maxCountOf(form, today));
 
   const amountChanged = base != null && form.amount !== null && form.amount !== base.amount;
@@ -84,7 +90,7 @@ export function OfferForm({ role, form, onChange, today, base, splitHint = true,
         label={words.due}
         value={form.dueDate ? dotDay(form.dueDate) : '눌러서 골라요'}
         empty={!form.dueDate}
-        sub={dueChanged && base ? `${dayText(base.dueDate)}에서 바꿈` : form.dueDate ? words.dueNote : undefined}
+        sub={dueChanged && base && form.dueDate ? `${changedDays(base.dueDate, form.dueDate, today).before}에서 바꿈` : form.dueDate ? words.dueNote : undefined}
         changed={dueChanged}
         disabled={disabled}
         onPress={() => setDueOpen(true)}
@@ -103,7 +109,7 @@ export function OfferForm({ role, form, onChange, today, base, splitHint = true,
       </Card>
       {form.amount !== null && form.installments.length > 0 ? (
         <InstallmentEditor
-          lines={form.installments.map((item) => ({ key: String(item.seq), name: `${item.seq}회차`, date: shortDay(item.dueDate), amount: item.amount }))}
+          lines={form.installments.map((item) => ({ key: String(item.seq), name: `${item.seq}회차`, date: shortDay(item.dueDate, today), amount: item.amount }))}
           total={form.amount}
           okText={words.ok}
           disabled={disabled}

@@ -5,11 +5,12 @@
 // 처음 읽은 상태가 끝남이면 바로 끝남 틀(F3c, F3d), 보는 도중 끝나면 F3a, F3b 가 a8 을 띄우고 「끝난 이유 보기」로 끝남 틀로 바꾼다(mode).
 // 내가 거절하거나 「모르는 사람이에요」로 끊으면 a8 없이 바로 F3c(F2e 로 보내지 않음, 12.17 결정 5).
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { useContract } from '@/api/contract';
+import { contractKeys, useContract } from '@/api/contract';
 import { callName } from '@/domain/people';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
@@ -17,6 +18,7 @@ import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { errorCode } from '../../connect/shared/connectErrors';
+import { entryHeld, entryNeedsRead, entryReadFailed } from './hooks/negotiateFlowRules';
 import { F3aPropose } from '../borrower/F3aPropose/F3aPropose';
 import { F3bRespond } from '../lender/F3bRespond/F3bRespond';
 import { F3cIEnded } from './F3cIEnded';
@@ -32,6 +34,9 @@ type Mode = 'live' | 'ended';
 export function NegotiateRoute({ contractId }: { contractId: number | undefined }) {
   const router = useRouter();
   const focused = useIsFocused();
+  // 들어온 순간 캐시 상세가 마지막 읽기에 실패한 값인지(다시 읽기가 시작되기 전에 붙잡음)
+  const queryClient = useQueryClient();
+  const [needsRead] = useState(() => entryNeedsRead(queryClient.getQueryState(contractKeys.detail(contractId ?? 0))));
   const contract = useContract(contractId, {
     refetchInterval: (query) => {
       if (!focused) return false;
@@ -39,8 +44,19 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
       if (code && NOT_FOUND.has(code)) return false;
       return negotiateRefetchInterval(query.state.data);
     },
+    // 인터넷이 끊겨도 읽기를 시작해 실패로 끝낸다. 기본값이면 멈춘 채 「다시 불러오기」가 끝나지 않는다
+    networkMode: 'always',
   });
   const detail = contract.data;
+  // 들어올 때 캐시에 남아 있던 상세의 시각(없으면 0)
+  const [entryUpdatedAt] = useState(contract.dataUpdatedAt);
+  const entryUnread = entryReadFailed({
+    entryUpdatedAt,
+    dataUpdatedAt: contract.dataUpdatedAt,
+    isError: contract.isError,
+    isFetching: contract.isFetching,
+  });
+  const held = entryHeld({ needsRead, entryUpdatedAt, dataUpdatedAt: contract.dataUpdatedAt, isFetching: contract.isFetching });
   const stage = detail ? negotiateStage(detail) : null;
 
   // 처음 읽은 상태로 틀을 정한다(그리는 중에 한 번, React 「이전 값으로 상태 고치기」)
@@ -113,5 +129,5 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
   }
   const role = detail.myRole === 'BORROWER' ? F3aPropose : F3bRespond;
   const Screen = role;
-  return <Screen contractId={contractId} detail={detail} refetch={contract.refetch} onEnded={showEnded} />;
+  return <Screen contractId={contractId} detail={detail} refetch={contract.refetch} detailUpdatedAt={contract.dataUpdatedAt} entryUnread={entryUnread} held={held} onEnded={showEnded} />;
 }

@@ -34,7 +34,7 @@ import { connectedTimeOf } from '../../shared/connectedTime';
 import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { A1QrUnusable, A2NotPeer, A3PeerEnded, A4Disconnect } from './F2dScanQr.dialogs';
 import { styles } from './F2dScanQr.styles';
-import { holdsBeforeFirstRead, type LastScan, scanArrivalBetween, type ScanArrival, scanDecision, scanRefetchInterval, type ScanSection, scanStage } from './hooks/scanStage';
+import { holdsBeforeFirstRead, type LastScan, scanAccount, scanArrivalBetween, type ScanArrival, scanDecision, scanRefetchInterval, type ScanSection, scanStage } from './hooks/scanStage';
 import { S1ScanQr } from './S1ScanQr';
 import { S2ConfirmPeer } from './S2ConfirmPeer';
 import { S3WaitPeer } from './S3WaitPeer';
@@ -74,7 +74,7 @@ export function F2dScanQr({ contractId }: Props) {
       return scanRefetchInterval(query.state.data);
     },
   });
-  // 내 주계좌: 이 기기에서 찍었으면 찍기 응답(API-CTR-06 myPrimaryAccount), 다시 열었으면 내 정보(API-USR-19)
+  // 내 주계좌: 내 정보(API-USR-19)의 지금 주계좌, 아직 못 읽었으면 찍기 응답(API-CTR-06 myPrimaryAccount)(hooks/scanStage.ts scanAccount)
   const scanned = useScanResult(contractId);
   const me = useMe();
   const scan = useScanQr();
@@ -320,7 +320,7 @@ export function F2dScanQr({ contractId }: Props) {
   const peerName = detail?.peer?.name ?? scanned.data?.peer.name ?? '상대';
   const peerCall = callName(peerName);
   const phoneMasked = detail?.peer?.phoneMasked ?? scanned.data?.peer.phoneMasked;
-  const account = scanned.data?.myPrimaryAccount ?? me.data?.primaryAccount;
+  const account = scanAccount(me.data, scanned.data);
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
   // 「연결 18:40」: connectedAt 만(shared/connectedTime.ts, 사용자 12.17 결정). 협상 전 s3 에서는 null 이라 줄을 숨기고 s4 에서 보인다
   const clock = formatTimeOfDay(connectedTimeOf(detail));

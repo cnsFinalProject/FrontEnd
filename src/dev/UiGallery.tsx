@@ -24,6 +24,7 @@ import { Highlight } from '@/ui/Highlight';
 import { InfoPill } from '@/ui/InfoPill';
 import { InstallmentEditor } from '@/ui/InstallmentEditor';
 import { InstallmentList, type ScheduleItem } from '@/ui/InstallmentList';
+import { EyeMark } from '@/ui/Marks';
 import { MoneyTile } from '@/ui/MoneyTile';
 import { NoticeBar } from '@/ui/NoticeBar';
 import { CROPPED_POSES, OTTER_POSES, Otter } from '@/ui/Otter';
@@ -426,6 +427,14 @@ export function UiGallery() {
             <Card padded>
               <Field label="꺼진 입력칸" value="수정할 수 없어요" onChangeText={() => undefined} disabled />
             </Card>
+            <Card padded>
+              <Field
+                label="오른쪽 버튼(right)"
+                value="barobaro"
+                onChangeText={() => undefined}
+                right={<EyeMark size={size.icon} color={colors.mutedSoft} />}
+              />
+            </Card>
           </StepCard>
         </Section>
 
@@ -563,6 +572,8 @@ export function UiGallery() {
           <BubbleHeader otter="phone" lead={{ kind: 'note', text: '모의 송금' }} title="주계좌에서 바로 보내요" />
           <Caption>첫 줄 없음</Caption>
           <BubbleHeader otter="phone" title="제안을 보냈어요" />
+          <Caption>otterSide right: 말풍선 왼쪽, 수달 오른쪽, 꼬리 모서리도 오른쪽(F10d)</Caption>
+          <BubbleHeader otter="laptopPassword" otterSide="right" lead={{ kind: 'note', text: '내 정보' }} title="비밀번호를 바꿔요" />
           <Caption>옛 12.10 틀(titleSize sm, overlap): 지금 쓰는 화면 없음</Caption>
           <View>
             <BubbleHeader otter="peek" lead={{ kind: 'note', text: '도윤님, 편한 방식으로 골라요' }} title={'상대와 지금\n같이 있나요?'} titleSize="sm" overlap />
