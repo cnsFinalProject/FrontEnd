@@ -121,7 +121,7 @@ test('가입 시간 지남: 약관 동의와 본인인증 확인 모두 SIGNUP_E
 });
 
 test('카카오 로그인: 연동됐으면 ACTIVE, 미연동 스위치면 KAKAO_NOT_LINKED(404)', () => {
-  const request = { authorizationCode: 'mock-kakao-code', redirectUri: 'barobaro://kakao' };
+  const request = { authorizationCode: 'mock-kakao-code', redirectUri: 'baroborrow://kakao' };
   assert.equal(mockKakaoLogin(off, request).status, 'ACTIVE');
   assert.throws(() => mockKakaoLogin({ ...off, kakaoNotLinked: true }, request), { code: 'KAKAO_NOT_LINKED', status: 404 });
   assert.throws(() => mockKakaoLogin(off, { ...request, authorizationCode: '' }), { code: 'KAKAO_AUTH_FAILED', status: 422 });
