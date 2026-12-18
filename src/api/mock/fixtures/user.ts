@@ -3,20 +3,26 @@
 // 12.17 내 정보 묶음(F10a, F10b, F10c): 주계좌 후보(API-USR-06), 주계좌 바꾸기(07), 카카오 연동(15) 목업을 더했다.
 // 바꾼 주계좌와 카카오 연동은 앱을 다시 켜기 전까지 목업 안에 남는다(getMe 가 바뀐 값을 준다). 처음으로는 resetUserMock.
 // 계좌 등록(금융결제원, API-TR-11, 12)은 만들지 않고 후보는 서버 DB 에서 온다고 본다(12-16 결정).
+// 12.18 가입 마무리(F1c, F1d): 가입 후보(SIGNUP)는 미리 등록된 주계좌 1개(명세 API-USR-06), 가입 완료(API-USR-08) 목업을 더했다.
+// 이 목업에서 가입한 사람(signup.ts mockSignupPerson)이 있으면 내 정보는 그 사람으로 준다(가입 대기면 PENDING).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
+import { pinProblem } from '../../../domain/pinRules.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type {
   AccountCandidatePurpose,
   AccountCandidates,
   AccountView,
+  CompleteSignupRequest,
+  CompleteSignupResponse,
   KakaoLinkRequest,
   KakaoLinkResponse,
   Me,
   SetPrimaryAccountRequest,
   SetPrimaryAccountResponse,
 } from '../../../types/index.ts';
+import { activateMockSignupPerson, MOCK_OPENBANKING_TERMS, mockSignupPerson } from './signup.ts';
 
 /** 박도윤의 처음 주계좌. 계좌번호는 가린 값만 */
 const doyunMainAccount: AccountView = {
@@ -76,6 +82,12 @@ function currentPrimary(): AccountView {
  * Me.nextStep 은 PENDING 이면 ACCOUNT, primaryAccount 는 null(F2a a0)
  */
 export function mockMe(flags: DevFlags): Me {
+  const person = mockSignupPerson();
+  if (person) {
+    const who = { ...doyunMe, loginId: person.loginId, name: person.name, birthDate: person.birthDate, phoneMasked: person.phoneMasked };
+    if (!person.active) return { ...who, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false, kakaoLinked: false };
+    return { ...who, primaryAccount: currentPrimary(), kakaoLinked: userMock.kakaoLinked };
+  }
   // 카카오 연동값은 스위치와 상관없이 목업에 저장된 값을 쓴다(F10c 에서 연결한 뒤 다시 읽어도 연결됨)
   if (flags.noMainAccount) {
     return { ...doyunMe, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false, kakaoLinked: userMock.kakaoLinked };
@@ -87,11 +99,16 @@ export function mockMe(flags: DevFlags): Me {
 
 /**
  * API-USR-06 주계좌 후보. CHANGE 는 지금 주계좌를 뺀 본인 명의 계좌(F10b s2).
- * 「바꿀 계좌 없음」이면 빈 목록, 「주계좌 없음」(가입 대기)이면 SIGNUP 으로 보고 전부 준다
+ * 「바꿀 계좌 없음」이면 빈 목록, 「주계좌 없음」(가입 대기)이면 전부 준다.
+ * SIGNUP(F1c)은 미리 등록된 주계좌 1개(명세). 「은행 답이 늦음」이면 UPSTREAM_UNAVAILABLE(503, F1c a2)
  */
 export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidatePurpose): AccountCandidates {
+  if (purpose === 'SIGNUP') {
+    if (flags.bankSlow) throw apiError('UPSTREAM_UNAVAILABLE', '은행이 아직 답을 주지 않았어요.', 503);
+    return { items: [doyunMainAccount] };
+  }
   if (flags.noAccountCandidates) return { items: [] };
-  if (purpose === 'SIGNUP' || flags.noMainAccount) return { items: [...doyunAccounts] };
+  if (flags.noMainAccount) return { items: [...doyunAccounts] };
   return { items: doyunAccounts.filter((account) => account.accountRef !== userMock.primaryAccountRef) };
 }
 
@@ -112,4 +129,30 @@ export function mockLinkKakao(flags: DevFlags, body: KakaoLinkRequest): KakaoLin
   if (!body.authorizationCode) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 확인하지 못했어요.', 400);
   userMock.kakaoLinked = true;
   return { kakaoLinked: true };
+}
+
+/**
+ * API-USR-08 가입 완료(F1d). 주계좌, 오픈뱅킹 동의 2개, PIN 을 한 번에 받아 ACTIVE 로 바꾸고 일반 토큰을 준다.
+ * 실패하면 가입 대기 그대로. 스위치: 가입 시간 지남(SIGNUP_EXPIRED 410), 가입 마치기 실패(503, F1d a4).
+ * 이미 마친 뒤 다시 보내면 401(가입 전용 토큰이 끝남, 명세)
+ */
+export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest): CompleteSignupResponse {
+  const person = mockSignupPerson();
+  if (person?.active) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
+  if (flags.signupExpired) throw apiError('SIGNUP_EXPIRED', '가입 기한이 지났어요.', 410);
+  if (!/^\d{6}$/.test(body.pin) || pinProblem(body.pin, person?.birthDate) !== null) {
+    throw apiError('PIN_POLICY', '쓸 수 없는 PIN 이에요.', 400);
+  }
+  if (body.pin !== body.pinConfirm) throw apiError('PIN_CONFIRM_MISMATCH', 'PIN 이 서로 달라요.', 400);
+  const candidate = mockAccountCandidates(flags, 'SIGNUP').items.find((account) => account.accountRef === body.candidateId);
+  if (!candidate) throw apiError('ACCOUNT_NOT_CANDIDATE', '고를 수 없는 계좌예요.', 400);
+  for (const terms of MOCK_OPENBANKING_TERMS) {
+    const agreed = body.consents.find((item) => item.termsId === terms.termsId);
+    if (!agreed || agreed.version !== terms.version) throw apiError('CONSENT_REQUIRED', '은행 연결 동의가 필요해요.', 422);
+  }
+  if (flags.signupFinishFail) throw apiError('UPSTREAM_UNAVAILABLE', '가입을 마치지 못했어요.', 503);
+  userMock.primaryAccountRef = candidate.accountRef;
+  activateMockSignupPerson();
+  const time = { accessTokenExpiresAt: '2027-02-19T10:15:00+09:00', refreshTokenExpiresAt: '2027-02-19T10:30:00+09:00' };
+  return { status: 'ACTIVE', tokens: { accessToken: 'mock-active-token', refreshToken: 'mock-active-refresh', ...time } };
 }

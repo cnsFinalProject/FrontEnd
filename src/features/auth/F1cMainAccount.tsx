@@ -1,0 +1,210 @@
+// F1c 주계좌 등록, 피그마 1208 프론트 1648:445(화면 1648:448, 12.10 흰 배경 새 판), 로그인 전 가입 대기(PENDING), 주인 탁유진
+// 기능: F-USR-08-1 주계좌와 오픈뱅킹 동의(모의 구현), F-TR-16 모의 오픈뱅킹 등록 계좌 조회.
+// 구역(한 번에 하나): s1 주계좌 불러오기(1 / 2) → 「주계좌 등록」 → s4 주계좌 등록 끝(2 / 2) → 「PIN 설정」 → F1d s1.
+// 알림창: a2 은행 답이 늦어요(F1cMainAccount.dialogs).
+// API: 주계좌 후보 API-USR-06 purpose=SIGNUP(src/api/user.ts), 동의 목록 API-USR-03 scope=OPENBANKING(src/api/auth.ts).
+// 12-16 결정: 계좌 등록(금융결제원, API-TR-11, 12, 피그마 12.15 s0)은 만들지 않고 후보는 서버 DB 에서 온다. 그래서 s2, s3 번호는 비어 있다.
+// 가입 중에는 주계좌를 서버에 따로 저장하지 않는다(API-USR-07 은 ACTIVE 만). 「주계좌 등록」은 후보를 한 번 더 읽어 그 계좌가
+// 아직 있는지만 보고, 고른 계좌와 동의를 메모리 표(hooks/signupDraft)에 두어 F1d 의 가입 완료(API-USR-08)에 같이 보낸다.
+// 은행이 늦게 답하면(503, 연결 끊김) a2, 「다시 하기」는 다시 읽는다. 들어오는 곳: F1b s5, F1b a7, F1g(가입 대기 로그인), F1d a4.
+
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, BackHandler, Text, View } from 'react-native';
+
+import { useTerms } from '@/api/auth';
+import { isApiError, USE_MOCK } from '@/api/client';
+import { useAccountCandidates } from '@/api/user';
+import { ACCOUNT_AGAIN_TOAST, accountLoadFailure, ONBOARDING_BAR, PENDING_EXPIRED_TOAST, SIGNUP_LOST_TOAST } from '@/domain/signup';
+import { clearTokens } from '@/lib/session';
+import { useSingleFlight } from '@/lib/useSingleFlight';
+import type { AccountView, Terms } from '@/types';
+import { BubbleHeader } from '@/ui/BubbleHeader';
+import { Button } from '@/ui/Button';
+import { Page } from '@/ui/Page';
+import { StepCard } from '@/ui/StepCard';
+import { StepProgress } from '@/ui/StepProgress';
+import { colors } from '@/ui/theme';
+import { toast } from '@/ui/toast';
+
+import { A2BankSlow } from './F1cMainAccount.dialogs';
+import { styles } from './F1cMainAccount.styles';
+import { clearSignupDraft, readSignupDraft, saveSignupDraft } from './hooks/signupDraft';
+import { BankConsentTile } from './parts/BankConsentTile';
+import { SignupAccountTile } from './parts/SignupAccountTile';
+import { styles as parts } from './parts/SignupFinishParts.styles';
+
+type Step = 'pick' | 'done';
+
+const codeOf = (error: unknown) => (isApiError(error) ? error.code : undefined);
+const textOf = (error: unknown) => (isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
+
+/** 가입 대기 기한이 지남: 이 기기의 가입 전용 토큰을 지우고 F1a 로 */
+function leaveExpired() {
+  toast(PENDING_EXPIRED_TOAST);
+  void clearTokens().catch(() => undefined);
+  router.dismissTo('/(auth)/login');
+}
+
+/** 가입 전용 토큰이 끝남: 로그인하면 남은 단계부터 이어간다 */
+function leaveLost() {
+  toast(SIGNUP_LOST_TOAST);
+  router.replace('/(auth)/login-id');
+}
+
+export function F1cMainAccount() {
+  const [step, setStep] = useState<Step>('pick');
+  /** a2 를 닫은 오류(그 오류의 시각). 다시 읽다가 또 실패하면 a2 가 다시 뜬다 */
+  const [dismissedErrorAt, setDismissedErrorAt] = useState(0);
+  const [agreed, setAgreed] = useState<ReadonlySet<string>>(new Set());
+  const [registering, setRegistering] = useState(false);
+  const once = useSingleFlight();
+  const candidates = useAccountCandidates('SIGNUP');
+  const terms = useTerms('OPENBANKING');
+
+  const account: AccountView | undefined = candidates.data?.items[0];
+  const termsItems = terms.data?.items ?? [];
+  const requiredTerms = termsItems.filter((item) => item.required);
+  const allAgreed = requiredTerms.length > 0 && requiredTerms.every((item) => agreed.has(item.termsId));
+
+  // 후보 읽기(처음, 「주계좌 등록」 때 다시)가 실패하면 까닭대로 나눈다: 은행 늦음은 a2(그리는 값), 기한 지남, 토큰 끝남은 화면을 떠남
+  const loadError = candidates.isError && !candidates.isFetching ? candidates.error : null;
+  const loadFailure = loadError ? accountLoadFailure(codeOf(loadError)) : null;
+  const slow = loadFailure === 'a2' && candidates.errorUpdatedAt !== dismissedErrorAt;
+  useEffect(() => {
+    if (!loadError) return;
+    const failure = accountLoadFailure(codeOf(loadError));
+    if (failure === 'expired') leaveExpired();
+    else if (failure === 'lost') leaveLost();
+    else if (failure === 'toast') toast(textOf(loadError));
+  }, [loadError]);
+
+  // F1d a4 「계좌부터 다시 고르기」로 돌아오면(표를 지우고 옴) s1 부터
+  useFocusEffect(
+    useCallback(() => {
+      if (step === 'done' && !readSignupDraft()) setStep('pick');
+    }, [step]),
+  );
+
+  const toggle = (termsId: string) =>
+    setAgreed((before) => {
+      const next = new Set(before);
+      if (next.has(termsId)) next.delete(termsId);
+      else next.add(termsId);
+      return next;
+    });
+  const toggleAll = () => setAgreed(allAgreed ? new Set() : new Set(termsItems.map((item) => item.termsId)));
+  const openTerms = (item: Terms) => router.push({ pathname: '/(auth)/terms', params: { code: item.code } });
+
+  // 「주계좌 등록」: 후보를 다시 읽어 고른 계좌가 아직 있으면 표에 두고 s4
+  const register = () =>
+    once((done) => {
+      if (!account || !allAgreed) {
+        done();
+        return;
+      }
+      const picked = account;
+      const consents = requiredTerms.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+      setRegistering(true);
+      void candidates
+        .refetch()
+        .then((result) => {
+          // 실패는 위 loadError 가 나눈다(a2, 떠나기, 토스트)
+          if (result.isError) return;
+          const still = result.data?.items.find((item) => item.accountRef === picked.accountRef);
+          if (!still) {
+            toast(ACCOUNT_AGAIN_TOAST);
+            return;
+          }
+          saveSignupDraft({ account: still, consents });
+          setStep('done');
+        })
+        .finally(() => {
+          setRegistering(false);
+          done();
+        });
+    });
+
+  // a2 「다시 하기」: 피그마 「s1 주계좌 등록 다시」. 계좌와 동의가 갖춰졌으면 「주계좌 등록」을 다시, 아니면 후보만 다시 읽는다
+  const retrySlow = () => {
+    setDismissedErrorAt(candidates.errorUpdatedAt);
+    if (account && allAgreed) register();
+    else void candidates.refetch();
+  };
+
+  const goBack = () => {
+    if (registering) return;
+    if (step === 'done') {
+      clearSignupDraft();
+      setStep('pick');
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/(auth)/login');
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (registering) return true;
+      if (step === 'done') {
+        goBack();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  });
+
+  const footer =
+    step === 'pick' ? (
+      <Button label="주계좌 등록" onPress={register} busy={registering} disabled={!account || !allAgreed} />
+    ) : (
+      <Button label="PIN 설정" onPress={() => router.push('/(auth)/pin')} />
+    );
+
+  const draft = step === 'done' ? readSignupDraft() : null;
+
+  return (
+    <Page title="주계좌 등록" onBack={goBack} progress={<StepProgress steps={ONBOARDING_BAR} current={1} />} footer={footer}>
+      <Stack.Screen options={{ gestureEnabled: step === 'pick' && !registering }} />
+      <View style={styles.body}>
+        {step === 'pick' ? (
+          <>
+            <BubbleHeader otter="bankbook" lead={{ kind: 'note', text: '거의 다 왔어요' }} title={'이 계좌를 주계좌로\n등록할까요?'} />
+            <StepCard header={{ index: 1, total: 2, title: '주계좌 불러오기' }}>
+              {USE_MOCK ? <Text style={parts.testNote}>모의 은행 계좌예요, 실제 은행과 연결하지 않아요</Text> : null}
+              {account ? (
+                <SignupAccountTile account={account} chip="owner" />
+              ) : candidates.isPending || candidates.isFetching ? (
+                <View style={styles.loading}>
+                  <ActivityIndicator color={colors.action} />
+                </View>
+              ) : (
+                <View style={styles.empty}>
+                  <Text style={parts.note}>{candidates.isError ? '계좌를 불러오지 못했어요' : '불러올 본인 명의 계좌가 없어요'}</Text>
+                  <Button label="다시 불러오기" kind="text" onPress={() => void candidates.refetch()} />
+                </View>
+              )}
+              {terms.isError ? (
+                <View style={styles.empty}>
+                  <Text style={parts.note}>동의 목록을 불러오지 못했어요</Text>
+                  <Button label="다시 불러오기" kind="text" onPress={() => void terms.refetch()} />
+                </View>
+              ) : (
+                <BankConsentTile items={termsItems} agreed={agreed} onToggle={toggle} onToggleAll={toggleAll} onOpen={openTerms} disabled={registering} />
+              )}
+            </StepCard>
+          </>
+        ) : null}
+        {step === 'done' && draft ? (
+          <StepCard header={{ index: 2, total: 2, title: '주계좌 등록 끝' }} title="주계좌를 등록했어요">
+            <SignupAccountTile account={draft.account} chip="main" />
+            <Text style={parts.note}>주계좌는 내 정보의 계좌 관리에서 바꿀 수 있어요</Text>
+          </StepCard>
+        ) : null}
+      </View>
+
+      <A2BankSlow visible={slow} onRetry={retrySlow} />
+    </Page>
+  );
+}

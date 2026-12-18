@@ -46,6 +46,10 @@
 | 가입 오류 상태 번호 | 목업은 `LOGIN_ID_TAKEN` 409, `PASSWORD_POLICY` 400, `TERMS_REQUIRED` 400, `TERMS_VERSION_MISMATCH` 409, `SIGNUP_EXPIRED` 410, `IDENTITY_NOT_VERIFIED` 400, `UNDERAGE` 403, `DUPLICATE_IDENTITY` 409, `UPSTREAM_UNAVAILABLE` 503, `KAKAO_NOT_LINKED` 404 로 둔다. 앱은 코드로만 나눈다 | v0.6 에 오류 코드 상태 번호 표가 없음(v0.5 값). `TERMS_VERSION_MISMATCH` 는 번호가 어디에도 없음 | F1a, F1b | 손수연 | 탁유진 |
 | 아이디 확인의 아이디가 주소에 들어감 | 앱은 명세대로 `GET /auth/login-ids/{loginId}/availability` 로 부른다 | 위 「초대 대상 조회의 아이디가 주소에 들어감」과 같은 문제(아이디가 gateway 접근 기록에 남음) | F1b s1 | 손수연 | 탁유진 |
 | 같은 사람이 아이디를 바꿔 가입을 다시 시작 | 앱은 가입 요청(API-USR-02)을 받은 뒤 s1 칸을 잠근다(뒤로 와서 바꾸면 내 요청이 잡은 아이디 때문에 `LOGIN_ID_TAKEN`). 다른 아이디로 하려면 가입 화면을 새로 연다. 앞 요청이 잡아 둔 아이디는 30분 뒤 풀린다고 본다 | 앞 가입 요청을 끝내는 API 가 없고, 앞 요청이 잡은 아이디가 언제 풀리는지 없음 | F1b s1 | 손수연 | 탁유진 |
+| 가입 중 고른 주계좌와 동의 | 앱은 F1c 에서 고른 계좌(`candidateId`)와 오픈뱅킹 동의를 메모리에만 두었다가 F1d 가입 완료(API-USR-08)에 PIN 과 함께 보낸다. 앱을 다시 켜면 F1c 부터 다시 고른다 | 명세대로 가입 중 선택은 서버에 남지 않음. 피그마 F1c a2 「은행 답이 늦으면」은 「주계좌 등록」 때인데 이때 부를 API 가 없어, 앱은 후보(API-USR-06)를 다시 읽고 그 실패를 a2 로 본다 | F1c, F1d | 손수연 | 탁유진 |
+| PIN 쉬운 번호 기준 | 앱 가안: 같은 숫자 3번 이어짐, 1씩 오르거나 내리는 숫자 3개, 생년월일(월일 4자리 포함 또는 6자리 생년월일)이면 a1(`src/domain/pinRules.ts`). 서버 `PIN_POLICY` 도 a1 | 명세에 `PIN_POLICY` 의 구체 기준이 없음(기능명세는 111, 123, 생년월일 예시만). 서버와 같은 기준으로 맞출 것 | F1d, F1j, F10g | 손수연 | 탁유진 |
+| 가입 완료 오류 상태 번호 | 앱은 코드로만 나눈다. 목업은 `PIN_POLICY` 400, `PIN_CONFIRM_MISMATCH` 400, `ACCOUNT_NOT_CANDIDATE` 400, `CONSENT_REQUIRED` 422, `SIGNUP_EXPIRED` 410, `UPSTREAM_UNAVAILABLE` 503 | `CONSENT_REQUIRED` 는 v0.5 오류코드 400, v0.6 API-USR-07, 08 본문 422. `ACCOUNT_NOT_CANDIDATE`, `SIGNUP_EXPIRED` 는 번호가 없음 | F1c, F1d | 손수연 | 탁유진 |
+| 가입 후보 개수 | 화면은 목록의 첫 계좌 하나를 그린다(피그마 F1c 는 계좌 하나) | API-USR-06 `purpose=SIGNUP` 은 「등록된 주계좌 1개」인데 응답은 `items[]`. 여러 개가 오면 고르게 할지 없음 | F1c | 손수연 | 탁유진 |
 
 ## 화면에 필요한데 명세에 없는 값 (목업에도 아직 넣지 않음)
 

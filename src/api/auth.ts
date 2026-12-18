@@ -12,6 +12,9 @@
 //   API-USR-04  PUT  /me/terms-agreements  약관 동의(F1b s2). 가입 요청 토큰. 본인인증 ID 를 준다
 //   API-USR-05  POST /me/identity         본인인증 확인(F1b s4). 가입 요청 토큰. 가입 대기(PENDING)와 가입 전용 토큰을 준다
 //   API-USR-14  POST /auth/kakao/login    카카오로 로그인(F1a). 공개 API, 연동된 ACTIVE 만
+//   API-USR-03  GET  /terms?scope=OPENBANKING  오픈뱅킹 동의 2개(F1c). 공개 API
+//   API-USR-08  PUT  /me/pin              가입 완료(F1d). 가입 전용 토큰(기기에 저장한 것). 주계좌, 동의, PIN 을 한 번에 보내고 ACTIVE 와 일반 토큰을 받는다
+// F1c 의 주계좌 후보(API-USR-06 purpose=SIGNUP)는 src/api/user.ts 를 쓴다. 가입 중에는 주계좌 바꾸기(API-USR-07)를 부르지 않는다(ACTIVE 만).
 // 가입 요청 토큰은 기기에 저장하지 않고 가입 화면 메모리에만 둔다(30분, USER 권한 없음). 그래서 04, 05 는 그 토큰을 인자로 받아 직접 싣는다.
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,11 +22,14 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/
 import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
 import { mockFindLoginId, mockLogin, mockResetPassword, mockVerifyIdentity } from '@/api/mock/fixtures/auth';
+import { mockCompleteSignup } from '@/api/mock/fixtures/user';
 import { mockAgreeTerms, mockCheckLoginId, mockKakaoLogin, mockStartSignup, mockSubmitIdentity, mockTerms } from '@/api/mock/fixtures/signup';
 import { requestKakaoAuth } from '@/lib/kakao';
 import { oneAtATime } from '@/lib/oneAtATime';
 import { clearTokens, saveTokens } from '@/lib/session';
 import type {
+  CompleteSignupRequest,
+  CompleteSignupResponse,
   FindLoginIdRequest,
   FindLoginIdResponse,
   IdentityVerificationRequest,
@@ -40,6 +46,7 @@ import type {
   TermsAgreementRequest,
   TermsAgreementResponse,
   TermsList,
+  TermsScope,
 } from '@/types';
 
 /**
@@ -227,13 +234,23 @@ export async function startSignup(body: SignupRequest): Promise<SignupResponse> 
 
 /** API-USR-03 가입 약관 목록 */
 export async function getSignupTerms(): Promise<TermsList> {
-  if (USE_MOCK) return mockCall(() => mockTerms());
-  return request<TermsList>('/terms', { query: { scope: 'SIGNUP' }, auth: false });
+  return getTerms('SIGNUP');
 }
 
-/** F1b s2 약관 목록. 약관은 자주 안 바뀌어 화면에 있는 동안 다시 받지 않는다(버전이 바뀌면 동의 때 TERMS_VERSION_MISMATCH 로 다시 받음) */
+/** API-USR-03 약관 목록. SIGNUP(F1b s2 3개), OPENBANKING(F1c 은행 연결 동의 2개) */
+export async function getTerms(scope: TermsScope): Promise<TermsList> {
+  if (USE_MOCK) return mockCall(() => mockTerms(scope));
+  return request<TermsList>('/terms', { query: { scope }, auth: false });
+}
+
+/** 약관 목록. 약관은 자주 안 바뀌어 화면에 있는 동안 다시 받지 않는다(버전이 바뀌면 동의 때 TERMS_VERSION_MISMATCH, CONSENT_REQUIRED 로 다시 받음) */
+export function useTerms(scope: TermsScope, enabled = true) {
+  return useQuery({ queryKey: ['auth', 'terms', scope], queryFn: () => getTerms(scope), enabled, staleTime: Infinity });
+}
+
+/** F1b s2 약관 목록 */
 export function useSignupTerms(enabled: boolean) {
-  return useQuery({ queryKey: ['auth', 'terms', 'SIGNUP'], queryFn: getSignupTerms, enabled, staleTime: Infinity });
+  return useTerms('SIGNUP', enabled);
 }
 
 /** API-USR-04 약관 동의. TERMS_REQUIRED, TERMS_VERSION_MISMATCH, SIGNUP_EXPIRED */
@@ -305,5 +322,40 @@ export function useKakaoLogin(options: { onLoggedIn?: (result: LoginResponse) =>
       queryClient.clear();
       options.onLoggedIn?.(result);
     },
+  });
+}
+
+// ─── 가입 완료 (F1d) ────────────────────────────────
+
+/**
+ * API-USR-08 가입 완료. 가입 전용 토큰(기기에 저장)으로 부른다. 요청번호(Idempotency-Key)는 쓰지 않는다(명세: 서버가 한 번만 확정).
+ * PIN_POLICY, PIN_CONFIRM_MISMATCH, ACCOUNT_NOT_CANDIDATE, ACCOUNT_OWNER_MISMATCH, CONSENT_REQUIRED, SIGNUP_EXPIRED,
+ * UPSTREAM_UNAVAILABLE(503), UNAUTHENTICATED(401, 이미 마친 뒤 다시 보냄)
+ */
+export async function completeSignup(body: CompleteSignupRequest): Promise<CompleteSignupResponse> {
+  if (USE_MOCK) return mockCall((flags) => mockCompleteSignup(flags, body));
+  return request<CompleteSignupResponse>('/me/pin', { method: 'PUT', body });
+}
+
+/**
+ * F1d 가입 마치기: 보내고, 받은 일반 토큰을 저장한다(가입 전용 토큰은 끝남). 저장이 안 되면 SESSION_SAVE_FAILED(로그인해서 이어감).
+ * 되면 가입 대기 때 불러온 값(내 정보 PENDING 등)을 지운다. 인터넷이 끊겨도 요청을 시작해 오류 안내를 거치게 한다
+ */
+export function useCompleteSignup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CompleteSignupRequest) => {
+      const result = await completeSignup(body);
+      try {
+        await saveTokens(result.tokens);
+      } catch {
+        throw apiError('SESSION_SAVE_FAILED', '가입은 마쳤어요. 로그인해 주세요.', 0);
+      }
+      return result;
+    },
+    networkMode: 'always',
+    // 보낸 값(PIN)을 요청 기록에 남기지 않게 화면이 놓으면 바로 버린다. 화면은 실패 뒤 reset() 도 부른다
+    gcTime: 0,
+    onSuccess: () => queryClient.clear(),
   });
 }

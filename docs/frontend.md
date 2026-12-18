@@ -187,7 +187,7 @@ type ChangeRequest = {
 - 함수 안은 `EXPO_PUBLIC_USE_MOCK=1`이면 `src/api/mock/`, 아니면 실제 호출이다. 실제 호출은 `request<T>(명세 Path)`이고 앞의 `/api/v1`은 `client.ts`가 붙인다. 응답이 명세 모양 그대로라 지금 있는 함수는 변환 없이 연다(`getContract`만 앱 역할 `me`를 붙인다).
 - 목업 지연은 300ms로 통일한다(로딩 화면 확인용).
 - 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 찍은 뒤 연결 단계의 시간 제한, QR 값 모양.
-- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 패널에는 묶음 제목 없이 스위치 27개가 `DEV_FLAG_LABELS` 순서대로 한 줄씩 나열된다. 27개 중 앞 10개는 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`)이다. 만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인은 지금 목업에서 읽는 곳이 없다(만료됨은 변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 다음 2개는 로그인(F1g, `src/api/mock/fixtures/auth.ts`) 스위치다: 다른 기기 로그인 끊음(`replacedOtherDevice` true, 토스트), 로그인 너무 많이 시도(`RATE_LIMITED`). 목업 로그인 계정은 아이디 `doyun_park`, 비밀번호 `barobaro1!`(시험 값)이고 「주계좌 없음」을 켜면 PENDING 으로 로그인돼 F1c 로 간다. 「주계좌 없음」부터 뒤 10개가 연결(F2, `src/api/mock/fixtures/connect.ts`) 스위치다: 주계좌 없음(`noMainAccount`, F2a a0), QR 만료(F2a a1, F2d a1), 이미 쓴 QR, 내 QR 찍음(F2d a1), 상대가 아니라고 함(F2a a2, F2d a3), 없는 아이디(F2b a1), 초대 만료(F2b a4, F2c a1), 초대 거둬짐(F2c 미정), 초대 거절당함(F2b a5), 내 초대 아님(F2c a2, 초대 조회, 수락, 거절만 바꾸고 계약 상세는 그대로). 연결 목업은 실제 시계로 3분이 지나면 끝나고, 패널의 「연결 목업 처음으로」로 다시 연다. 찍은 QR 값은 목업이 띄운 값이 아니어도 한 번만 쓰여서(F-CTR-05), 같은 값을 다시 찍어 보려면 이 버튼을 누른다. 그다음 2개는 내 정보(F10, `src/api/mock/fixtures/user.ts`) 스위치다: 바꿀 계좌 없음(`noAccountCandidates`, F10b s2 안내 한 줄), 이미 다른 아이디의 카카오(`kakaoAlreadyLinked`, F10c a2). 주계좌 바꾸기와 카카오 연결은 목업 안에 남아서(`userMock`) 페이지를 새로 열면 처음으로 돌아간다. 마지막 3개는 계정 찾기(F1h, `src/lib/identity.ts`, `src/api/mock/fixtures/auth.ts`) 스위치다: 인증번호 틀림(`identityCodeWrong`, a1), 인증 시간 지남(`identityCodeExpired`, a2), 가입한 아이디 없음(`accountNotFound`, a3). 목업 본인인증은 6자리면 어떤 숫자든 통과한다. 비밀번호를 바꾸면 목업 로그인 비밀번호도 바뀌고(`authMock`), 페이지를 새로 열면 `barobaro1!` 로 돌아간다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
+- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 패널에는 묶음 제목 없이 스위치 35개가 `DEV_FLAG_LABELS` 순서대로 한 줄씩 나열된다(뒤 8개는 가입 F1a~F1d 스위치, 아래 「시작과 가입」, 「가입 마무리」 절). 35개 중 앞 10개는 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`)이다. 만료됨, 도우미 꺼짐, 잔액 부족, 카카오 미연동 로그인은 지금 목업에서 읽는 곳이 없다(만료됨은 변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 다음 2개는 로그인(F1g, `src/api/mock/fixtures/auth.ts`) 스위치다: 다른 기기 로그인 끊음(`replacedOtherDevice` true, 토스트), 로그인 너무 많이 시도(`RATE_LIMITED`). 목업 로그인 계정은 아이디 `doyun_park`, 비밀번호 `barobaro1!`(시험 값)이고 「주계좌 없음」을 켜면 PENDING 으로 로그인돼 F1c 로 간다. 「주계좌 없음」부터 뒤 10개가 연결(F2, `src/api/mock/fixtures/connect.ts`) 스위치다: 주계좌 없음(`noMainAccount`, F2a a0), QR 만료(F2a a1, F2d a1), 이미 쓴 QR, 내 QR 찍음(F2d a1), 상대가 아니라고 함(F2a a2, F2d a3), 없는 아이디(F2b a1), 초대 만료(F2b a4, F2c a1), 초대 거둬짐(F2c 미정), 초대 거절당함(F2b a5), 내 초대 아님(F2c a2, 초대 조회, 수락, 거절만 바꾸고 계약 상세는 그대로). 연결 목업은 실제 시계로 3분이 지나면 끝나고, 패널의 「연결 목업 처음으로」로 다시 연다. 찍은 QR 값은 목업이 띄운 값이 아니어도 한 번만 쓰여서(F-CTR-05), 같은 값을 다시 찍어 보려면 이 버튼을 누른다. 그다음 2개는 내 정보(F10, `src/api/mock/fixtures/user.ts`) 스위치다: 바꿀 계좌 없음(`noAccountCandidates`, F10b s2 안내 한 줄), 이미 다른 아이디의 카카오(`kakaoAlreadyLinked`, F10c a2). 주계좌 바꾸기와 카카오 연결은 목업 안에 남아서(`userMock`) 페이지를 새로 열면 처음으로 돌아간다. 마지막 3개는 계정 찾기(F1h, `src/lib/identity.ts`, `src/api/mock/fixtures/auth.ts`) 스위치다: 인증번호 틀림(`identityCodeWrong`, a1), 인증 시간 지남(`identityCodeExpired`, a2), 가입한 아이디 없음(`accountNotFound`, a3)(이 3개는 가입 스위치 앞). 목업 본인인증은 6자리면 어떤 숫자든 통과한다. 비밀번호를 바꾸면 목업 로그인 비밀번호도 바뀌고(`authMock`), 페이지를 새로 열면 `barobaro1!` 로 돌아간다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
 - DEV 패널 「상대 한 단계(연결)」: 가장 최근에 만든 연결 목업(`latestConnectId`)에서 상대가 할 일을 한 단계 한다. F2a 는 띄운 QR → 하린이 찍음 → 하린이 맞아요 → (내가 맞아요 뒤) 하린이 조건 보냄(`RESPOND_OFFER`, `latestOffer`). 할 일이 없으면 토스트 「지금은 상대가 할 일이 없어요」. QR 값이 30초를 넘겼으면 목업이 `JOIN_EXPIRED` 로 막는다(화면이 2초 전에 새 값을 받으므로 보통은 통과). F2d 는 찍은 QR → (내가 맞아요 뒤) 도윤이 맞아요(`NEGOTIATING`, s4).
 - F2d 목업 QR 값: 개발 모드(`__DEV__`)에서만 s1 판 아래에 「목업 QR 값」 칸과 「이 값으로 찍기」가 보인다(`src/dev/MockQrInput.tsx`, 실제 빌드에는 그려지지 않음). 웹과 카메라 없는 기기에서 찍기를 확인하는 길이다. 기본값 `mock-qr-doyun-1` 은 박도윤이 띄운 QR 로 받고, F2a 에서 띄운 값(`mock-qr-5001-…`)을 넣으면 `SELF_SCAN`, 같은 값을 두 번 찍으면 `JOIN_ALREADY_USED`(a1). 찍은 연결은 이하린 시점이라 박도윤 시점 홈 목록에는 올리지 않는다.
 - 실시간 연결(4.1.5) 전에는 연결 화면이 `useContract(contractId, { refetchInterval })` 로 상세를 다시 읽는다. 간격은 지금 상세로 정한다(F2a: 연결 중 3초, 연결 뒤 조건 기다림 5초, 그 밖 멈춤, `src/features/connect/starter/F2aShowQr/hooks/connectStage.ts` / F2d: 상대 확인 중 3초, 연결됨과 끝남은 멈춤, `src/features/connect/joiner/F2dScanQr/hooks/scanStage.ts`). QR 값은 `useQrToken`(`src/api/connect.ts`)이 끝나기 2초 전에 새로 받고, 이 시각과 3분 막대는 서버 시계로 잰다(받은 QR 로 서버와 폰 시계 차이를 어림, F-CTR-05). QR 받기가 실패하면 1, 2, 4초 뒤 다시 해 보고 멈춘 뒤 「다시 받기」를 보인다. 다시 읽기는 화면이 보일 때만 돌고, 앱이 백그라운드면 멈춘다(`app/_layout.tsx` 가 AppState 를 TanStack Query focusManager 에 이어 줌, 공통 파일).
@@ -258,7 +258,7 @@ type ChangeRequest = {
 | F2a a1 3분이 지났어요 | 「새 QR 만들기」 · 「비대면 계약으로 바꾸기」 · 닫기 | 새 `/connect/qr` · `/connect/invite` · `/connect` (s1) | `contractId` · `role=LENDER` · 없음 |
 | F2a a2 연결이 끊겼어요 | 「홈으로」 | `/(tabs)/home` | 없음 |
 | F2a a3, a4 (내가 「아니에요」, 「연결 끊기」) | 주 버튼 | `/connect/failed` (F2e s1, s1 변형) | `contractId`, `reason`, `by=ME` |
-| F2a a0 주계좌 없음 | 「주계좌 등록하기」 | F1c `/(auth)/account`(가입 대기 `Me.nextStep=ACCOUNT`, #19 주소. 화면은 아직 자리 표시) | 없음 |
+| F2a a0 주계좌 없음 | 「주계좌 등록하기」 | F1c `/(auth)/account`(가입 대기 `Me.nextStep=ACCOUNT`, #19 주소) | 없음 |
 | F2a s5 연결됨, 빌려주는 사람 | 「홈에서 기다리기」(피그마 F2a 12.10) | `/(tabs)/home` | 없음 |
 | F2b s3 연결됨, 빌려주는 사람 | 「홈에서 기다릴게요」 | `/(tabs)/home` | 없음 |
 | 위와 같음 | 조건이 오면 「하린님이 조건을 보냈어요」 띠 + 버튼 「바로 보기」 | `/contract/[id]/negotiate` (F3b s1) | `id` |
@@ -364,6 +364,17 @@ type ChangeRequest = {
 - **약관 줄 「›」**: F1m 원문 자리(`/(auth)/terms?code=`)로 간다. 원문 화면은 그 WBS 에서 만든다.
 - **예외 스위치**: 이미 쓰는 아이디(a5), 만 19세 미만(a3), 이미 가입한 사람(a4), 진행하던 가입 있음(a7), 본인인증 결과 모름(a8), 가입 시간 지남, 카카오 미연동 로그인(F1a a1).
 
+### 가입 마무리(F1c, F1d) 기준
+
+- **F1c 흐름**: s1 주계좌 불러오기(API-USR-06 `purpose=SIGNUP`, 「본인 명의」 계좌 타일) + 은행 연결 동의 2개(API-USR-03 `scope=OPENBANKING`, 「계좌 조회」, 「출금이체」, 「모두 동의」) → 「주계좌 등록」 → s4 주계좌 등록 끝 → 「PIN 설정」(F1d). 계좌 등록(API-TR-11, 12, 피그마 12.15 s0)은 만들지 않는다(12.16 결정). 목업에서는 판 위에 「모의 은행 계좌예요, 실제 은행과 연결하지 않아요」.
+- **가입 중 주계좌는 서버에 따로 저장하지 않는다**(명세 `Me.nextStep`, API-USR-07 은 ACTIVE 만). 「주계좌 등록」은 후보를 한 번 더 읽어 그 계좌가 아직 있는지만 보고, 고른 계좌와 동의를 메모리 표(`src/features/auth/hooks/signupDraft.ts`)에 둔다. F1d 가 가입 완료(API-USR-08)에 PIN 과 같이 보낸다. 앱을 다시 켜면 표가 없어 F1d 는 F1c 로 돌려보낸다.
+- **F1c a2 「은행 답이 늦어요」**: 후보 읽기가 503, 연결 끊김, 시간 초과일 때(처음, 「주계좌 등록」 때). 「다시 하기」는 다시 읽는다. 가입 대기 기한 지남(`SIGNUP_EXPIRED`)은 토스트 뒤 로그인 정보를 지우고 F1a, 401 은 토스트 뒤 F1g(로그인하면 F1c 부터 이어감).
+- **F1d 흐름**: s1 새 PIN(6자리가 차면 바로) → s2 한 번 더 → 같으면 가입 완료(API-USR-08 `PUT /me/pin`, `pin`, `pinConfirm`, `candidateId`, `consents`) → s3 가입 완료(만세 수달, 이름, 주계좌, PIN 설정) → 「홈으로」 → a3 카카오 연동 권유. 되면 일반 토큰을 저장하고 가입 화면들을 스택에서 지운다.
+- **PIN 규칙**(`src/domain/pinRules.ts`, 기능명세 F-USR-08-2): 같은 숫자 3번 이어짐(111), 1씩 오르거나 내리는 숫자 3개(123, 987), 생년월일(월일 4자리가 들어감, 또는 6자리 생년월일). 앱이 먼저 a1 로 막고 서버도 `PIN_POLICY` 로 막는다. 생년월일은 내 정보(API-USR-19, 가입 대기도 됨)에서 읽고, 못 읽었으면 그 검사만 건너뛴다. PIN 은 ref 에만 두고, 마치거나 화면을 떠나면 지운다.
+- **F1d 알림창**: a1 쓸 수 없는 번호(「다시 설정하기」 → s1), a2 서로 다름(「다시 누르기」 → s2), a4 가입을 마치지 못함(503, 연결 끊김 등. 「다시 시도」는 같은 계좌와 PIN 으로 다시 보내고 누르는 동안 잠금, 「계좌부터 다시 고르기」 → F1c s1). 요청번호는 쓰지 않는다(명세: 서버가 한 번만 확정). 이미 마친 뒤 다시 보내면 401 이라 토스트 뒤 F1g. 계좌나 동의가 서버와 안 맞으면(`ACCOUNT_NOT_CANDIDATE`, `ACCOUNT_OWNER_MISMATCH`, `CONSENT_REQUIRED`) 토스트 「주계좌를 다시 골라 주세요」 뒤 F1c.
+- **숫자판**: 공통 부품 `PinPad`, `PinDots`, `usePinInput` 을 쓴다. 숫자판은 `Page` 아래에 화면 폭 전체로 붙인다(F1i, F10g 도 같은 배치).
+- **예외 스위치**: 은행 답이 늦음(F1c a2), 가입 마치기 실패(F1d a4). 목업 가입 후보는 미리 등록된 주계좌 1개(명세), F1b 에서 본인인증까지 마친 사람이 있으면 내 정보 목업이 그 사람(가입 대기)으로 준다.
+
 ## 송금 · 갚기 연동
 
 trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 걸린 것이다(# = 4-1 번호). 정해지기 전에는 기본값으로 만들고, 바꾸기 쉬운 자리에 둔다.
@@ -410,7 +421,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 
 | 상황 | 흐름 |
 | --- | --- |
-| 가입 끝 | F1d(PIN, 가입 끝) 뒤, 홈 전에 「카카오톡 연동하시겠어요?」 알림창. 선택이다. 건너뛰어도 된다. 이 알림창은 피그마에 없어 새로 만든다(문구 `// TODO`) |
+| 가입 끝 | F1d s3 「홈으로」 → a3 「카카오톡 연동하시겠어요?」(피그마 12.10 F1d 1681:753 글). 선택이다. 「연동하기」 → 홈 위에 F10c, 「나중에」 → 홈 |
 | 내 정보 | F10c 카카오 연결. SDK `login()` → 카카오 액세스 토큰을 연동 API(API-USR-15)로 보냄 → F10a로 돌아옴 (요청 값 협의 중, 명세는 `authorizationCode`와 `redirectUri`, `src/api/MISSING.md`) |
 | 로그인(연동됨) | F1a 「카카오로 로그인」 → SDK `login()` → 카카오 로그인 API(API-USR-14) → 바로바로 토큰 → 홈 (요청 값 협의 중, 명세는 `authorizationCode`와 `redirectUri`, `src/api/MISSING.md`) |
 | 로그인(연동 안 됨) | API-USR-14 가 `KAKAO_NOT_LINKED`(404) → 알림창 a1 「아직 연결 안 됐어요」 → 회원가입(F1b) 또는 아이디로 로그인 뒤 F10c |

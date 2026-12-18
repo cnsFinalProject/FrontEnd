@@ -1,5 +1,6 @@
 // 가입(F1b)과 카카오 로그인(F1a) 목업 데이터, 주인 탁유진
-// 모양: API 명세 초안 v0.6.15 API-USR-01~05(가입), API-USR-14(카카오 로그인).
+// 모양: API 명세 초안 v0.6.15 API-USR-01~05(가입), API-USR-03 OPENBANKING(F1c 동의), API-USR-14(카카오 로그인).
+// 본인인증까지 마친 사람(가입 대기)은 아래 signupPerson 에 남겨, 내 정보(mockMe)와 가입 완료(user.ts mockCompleteSignup)가 같이 읽는다.
 // 가입 요청은 메모리 표 하나로 흉내 낸다: 가입 시작(02)이 가입 요청 토큰을 주고, 약관 동의(04)와 본인인증 확인(05)은 그 토큰만 받는다.
 // 본인인증 결과(이름, 생년월일, 휴대폰)는 시험 값이다(피그마 F1b s5 박도윤). 예외는 개발 패널 스위치로 연다(src/store/devState.ts).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
@@ -18,6 +19,7 @@ import type {
   TermsAgreementRequest,
   TermsAgreementResponse,
   TermsList,
+  TermsScope,
 } from '../../../types/index.ts';
 import { isPasswordValid } from '../../../domain/passwordRules.ts';
 import { isLoginIdValid } from '../../../domain/signup.ts';
@@ -30,8 +32,18 @@ export const MOCK_SIGNUP_TERMS: Terms[] = [
   { termsId: 'terms-esign', code: 'E_SIGNATURE', title: '전자서명 방식', version: '2026-12-01', required: true, contentUrl: 'https://example.com/terms/e-signature' },
 ];
 
-/** 본인인증 결과 시험 값(피그마 F1b s5) */
+/** 오픈뱅킹 동의 2개(F1c 「은행 연결 동의」, 명세 API-USR-03 code OPENBANKING_INQUIRY, OPENBANKING_WITHDRAW) */
+export const MOCK_OPENBANKING_TERMS: Terms[] = [
+  { termsId: 'terms-ob-inquiry', code: 'OPENBANKING_INQUIRY', title: '계좌 조회', version: '2026-12-01', required: true, contentUrl: 'https://example.com/terms/openbanking-inquiry' },
+  { termsId: 'terms-ob-withdraw', code: 'OPENBANKING_WITHDRAW', title: '출금이체', version: '2026-12-01', required: true, contentUrl: 'https://example.com/terms/openbanking-withdraw' },
+];
+
+/** 본인인증 결과 시험 값(피그마 F1b s5). 생년월일 원문은 목업 안에서만(F1d 생년월일 PIN 막기, 피그마 예시 0412) */
 const MOCK_PERSON = { name: '박도윤', birthDateMasked: '1999.**.**', phoneMasked: '010-****-2280' };
+const MOCK_BIRTH_DATE = '1999-04-12';
+
+/** 본인인증까지 마친 가입 대기 사람. active 는 가입 완료(API-USR-08) 뒤 */
+export type MockSignupPerson = { loginId: string; name: string; birthDate: string; phoneMasked: string; active: boolean };
 
 /** a7 진행하던 가입의 아이디(피그마 F1b a7) */
 export const MOCK_RESUME_LOGIN_ID = 'doyun99';
@@ -44,11 +56,23 @@ type SignupRequestState = { loginId: string; agreed: boolean; identityVerificati
 const signupMock = {
   seq: 0,
   requests: new Map<string, SignupRequestState>(),
+  person: null as MockSignupPerson | null,
 };
 
 export function resetSignupMock(): void {
   signupMock.seq = 0;
   signupMock.requests.clear();
+  signupMock.person = null;
+}
+
+/** 이 목업에서 가입한(또는 가입 중인) 사람. 없으면 null */
+export function mockSignupPerson(): MockSignupPerson | null {
+  return signupMock.person;
+}
+
+/** 가입 완료(API-USR-08) 목업이 부른다 */
+export function activateMockSignupPerson(): void {
+  if (signupMock.person) signupMock.person = { ...signupMock.person, active: true };
 }
 
 /** 가입 요청 토큰이 살아 있는지. 아니면 UNAUTHENTICATED(401) */
@@ -88,9 +112,9 @@ export function mockStartSignup(flags: DevFlags, body: SignupRequest): SignupRes
   return { nextStep: 'TERMS', tokens: { accessToken, refreshToken: `${accessToken}-refresh`, ...TOKEN_TIME } };
 }
 
-/** API-USR-03 약관 목록(가입 범위) */
-export function mockTerms(): TermsList {
-  return { items: MOCK_SIGNUP_TERMS };
+/** API-USR-03 약관 목록. SIGNUP 3개(F1b s2), OPENBANKING 2개(F1c) */
+export function mockTerms(scope: TermsScope = 'SIGNUP'): TermsList {
+  return { items: scope === 'OPENBANKING' ? MOCK_OPENBANKING_TERMS : MOCK_SIGNUP_TERMS };
 }
 
 /** API-USR-04 약관 동의. 필수 약관이 모두 같은 버전으로 동의되어야 한다 */
@@ -128,6 +152,7 @@ export function mockSubmitIdentity(flags: DevFlags, token: string, body: SignupI
     throw { ...apiError('DUPLICATE_IDENTITY', '이미 가입한 계정이 있어요.', 409), details: { maskedLoginId: maskLoginId(MOCK_LOGIN.loginId) } };
   }
   signupMock.requests.delete(token);
+  signupMock.person = { loginId: state.loginId, name: MOCK_PERSON.name, birthDate: MOCK_BIRTH_DATE, phoneMasked: MOCK_PERSON.phoneMasked, active: false };
   const tokens = { accessToken: 'mock-pending-token', refreshToken: 'mock-pending-refresh', ...TOKEN_TIME };
   const base = { status: 'PENDING', nextStep: 'ACCOUNT', ...MOCK_PERSON, tokens } as const;
   return flags.signupResume ? { ...base, resumeLoginId: MOCK_RESUME_LOGIN_ID } : base;

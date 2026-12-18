@@ -102,3 +102,50 @@ export function duplicateBody(maskedLoginId: string | undefined): string {
   const head = '한 사람은 계정을 하나만 만들 수 있어요.';
   return maskedLoginId ? `${head}\n아이디 ${maskedLoginId}로 로그인해 주세요.` : `${head}\n가입한 아이디로 로그인해 주세요.`;
 }
+
+// ─── 가입 마무리(F1c 주계좌, F1d PIN) ───
+
+/** 가입 대기(PENDING) 7일이 지남(SIGNUP_EXPIRED). F1g 와 같은 글(loginForm SIGNUP_EXPIRED_TEXT) */
+export const PENDING_EXPIRED_TOAST = '가입 기한이 지났어요. 회원가입을 처음부터 해 주세요';
+/** 가입 전용 토큰이 끝났거나(401) 저장하지 못함. 로그인하면 남은 단계부터 이어간다(PENDING → F1c, ACTIVE → 홈) */
+export const SIGNUP_LOST_TOAST = '로그인해서 이어 주세요';
+/** 고른 계좌나 동의가 서버와 맞지 않음(후보가 바뀜, 약관 버전이 바뀜) */
+export const ACCOUNT_AGAIN_TOAST = '주계좌를 다시 골라 주세요';
+
+/**
+ * F1c 주계좌 후보(API-USR-06)를 못 받았을 때.
+ * a2 = 은행 답이 늦음(503, 연결 끊김, 시간 초과), expired = 가입 기한 지남, lost = 로그인부터, toast = 그 밖(서버 글)
+ */
+export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' | 'lost' | 'toast' {
+  if (!code || RESULT_UNKNOWN.has(code)) return 'a2';
+  if (code === 'SIGNUP_EXPIRED') return 'expired';
+  if (code === 'UNAUTHENTICATED') return 'lost';
+  return 'toast';
+}
+
+/**
+ * F1d 가입 완료(API-USR-08) 실패.
+ * a1 = 쉬운 PIN(서버 판단), a2 = 두 PIN 이 다름, account = 계좌나 동의가 서버와 안 맞음(F1c 로), expired, lost,
+ * a4 = 그 밖 모두(503, 연결 끊김 등). 연결이 끊겨 결과를 모르면 a4 「다시 시도」로 같은 값을 다시 보낸다(서버가 한 번만 확정하고,
+ * 이미 마쳤으면 401 → lost 로 로그인해 이어간다)
+ */
+export function finishFailure(code: string | undefined): 'a1' | 'a2' | 'account' | 'expired' | 'lost' | 'a4' {
+  switch (code) {
+    case 'PIN_POLICY':
+      return 'a1';
+    case 'PIN_CONFIRM_MISMATCH':
+      return 'a2';
+    case 'ACCOUNT_NOT_CANDIDATE':
+    case 'ACCOUNT_OWNER_MISMATCH':
+    case 'CONSENT_REQUIRED':
+      return 'account';
+    case 'SIGNUP_EXPIRED':
+      return 'expired';
+    case 'UNAUTHENTICATED':
+    case 'SESSION_SAVE_FAILED':
+    case 'ONBOARDING_INCOMPLETE':
+      return 'lost';
+    default:
+      return 'a4';
+  }
+}
