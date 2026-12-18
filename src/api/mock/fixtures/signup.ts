@@ -81,12 +81,15 @@ const signupMock = {
   requests: new Map<string, SignupRequestState>(),
   /** 이 목업에서 본인인증까지 한 사람(아이디별). 내 정보와 가입 완료는 로그인한 아이디의 사람을 쓴다(PR #37 코드레빗) */
   persons: new Map<string, MockSignupPerson>(),
+  /** 기한이 지나 지운 가입 요청 토큰. 지운 뒤에 그 토큰으로 다시 와도 401 이 아니라 410(가입 시간 지남)으로 답한다(PR #37 코드레빗) */
+  expired: new Set<string>(),
 };
 
 export function resetSignupMock(): void {
   signupMock.seq = 0;
   signupMock.requests.clear();
   signupMock.persons.clear();
+  signupMock.expired.clear();
 }
 
 /**
@@ -108,14 +111,20 @@ export function activateMockSignupPerson(loginId: string): void {
 /** 30분이 지난 가입 요청을 지운다(잡아 둔 아이디도 풀림). 앱이 가입 요청 토큰을 잃어도(로그인, 로그아웃) 아이디가 영영 묶이지 않게(PR #37 코드레빗) */
 function dropOldRequests(now: number): void {
   for (const [token, state] of signupMock.requests) {
-    if (now - state.startedAt >= SIGNUP_REQUEST_TTL_MS) signupMock.requests.delete(token);
+    if (now - state.startedAt >= SIGNUP_REQUEST_TTL_MS) {
+      signupMock.requests.delete(token);
+      signupMock.expired.add(token);
+    }
   }
 }
 
-/** 가입 요청 토큰이 살아 있는지. 30분이 지났으면 SIGNUP_EXPIRED(410), 없으면 UNAUTHENTICATED(401) */
+/** 가입 요청 토큰이 살아 있는지. 30분이 지났으면(이미 지웠어도) SIGNUP_EXPIRED(410), 모르는 토큰이면 UNAUTHENTICATED(401) */
 function requestOf(token: string, now = Date.now()): SignupRequestState {
   const found = signupMock.requests.get(token);
-  if (!found) throw apiError('UNAUTHENTICATED', '가입 정보를 확인하지 못했어요.', 401);
+  if (!found) {
+    if (signupMock.expired.has(token)) throw apiError('SIGNUP_EXPIRED', '가입 기한이 지났어요.', 410);
+    throw apiError('UNAUTHENTICATED', '가입 정보를 확인하지 못했어요.', 401);
+  }
   if (now - found.startedAt >= SIGNUP_REQUEST_TTL_MS) expire(token);
   return found;
 }
@@ -123,6 +132,7 @@ function requestOf(token: string, now = Date.now()): SignupRequestState {
 /** 가입 시간 지남: 그 요청과 잡아 둔 아이디를 풀고 SIGNUP_EXPIRED(410). 다른 요청은 그대로 */
 function expire(token: string): never {
   signupMock.requests.delete(token);
+  signupMock.expired.add(token);
   throw apiError('SIGNUP_EXPIRED', '가입 기한이 지났어요.', 410);
 }
 

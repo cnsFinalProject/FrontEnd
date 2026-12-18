@@ -158,11 +158,14 @@ export function mockLinkKakao(flags: DevFlags, body: KakaoLinkRequest): KakaoLin
  * API-USR-08 가입 완료(F1d). 주계좌, 오픈뱅킹 동의 2개, PIN 을 한 번에 받아 ACTIVE 로 바꾸고 일반 토큰을 준다.
  * 실패하면 가입 대기 그대로. 스위치: 가입 시간 지남(SIGNUP_EXPIRED 410), 가입 마치기 실패(503, F1d a4).
  * 이미 마친 뒤 다시 보내면 401(가입 전용 토큰이 끝남, 명세).
- * sentBy: 요청을 보낸 때 로그인한 아이디(가입 전용 토큰의 주인). 응답이 늦는 사이 다른 계정으로 바뀌어도 보낸 계정만 마친다(PR #37 코드레빗)
+ * sentBy: 요청을 보낸 때 로그인한 아이디(가입 전용 토큰의 주인). 응답이 늦는 사이 다른 계정으로 바뀌어도 보낸 계정만 마친다(PR #37 코드레빗).
+ * 가입 대기는 이 목업에서 가입한 사람이거나, 「주계좌 없음」으로 가입 대기인 박도윤뿐이다. 그 밖의 아이디는 401.
+ * null(새로 고쳐 목업의 로그인 기록이 비었는데 앱은 저장된 토큰으로 로그인해 있음)은 내 정보 목업(mockMe, stateOf)과 같이 기본 계정 박도윤으로 본다
  */
 export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest, sentBy: string | null = mockCurrentLoginId()): CompleteSignupResponse {
   const person = mockSignupPerson(sentBy);
-  if (!person && !mockDoyunPending(flags)) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
+  const isDoyun = (sentBy ?? DOYUN.loginId) === DOYUN.loginId;
+  if (!person && !(isDoyun && mockDoyunPending(flags))) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
   if (person?.active) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
   if (flags.signupExpired) throw apiError('SIGNUP_EXPIRED', '가입 기한이 지났어요.', 410);
   if (!/^\d{6}$/.test(body.pin) || pinProblem(body.pin, person?.birthDate) !== null) {

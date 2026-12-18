@@ -255,16 +255,22 @@ test('잡아 둔 아이디는 가입 요청 30분이 지나면 풀린다(앱이 
   const { tokens } = mockStartSignup(off, body, start);
   assert.equal(mockCheckLoginId(off, body.loginId, start + SIGNUP_REQUEST_TTL_MS - 1).available, false);
   assert.equal(mockCheckLoginId(off, body.loginId, start + SIGNUP_REQUEST_TTL_MS).available, true);
-  // 지난 요청 토큰은 없어진다(다시 부르면 401)
-  assert.throws(() => mockAgreeTerms(off, tokens.accessToken, agreeAll, start + SIGNUP_REQUEST_TTL_MS), { code: 'UNAUTHENTICATED' });
+  // 아이디 확인이 지난 요청을 지운 뒤에도, 그 토큰으로 약관 동의를 보내면 401 이 아니라 가입 시간 지남(410)
+  assert.throws(() => mockAgreeTerms(off, tokens.accessToken, agreeAll, start + SIGNUP_REQUEST_TTL_MS), { code: 'SIGNUP_EXPIRED', status: 410 });
+  // 모르는 토큰은 그대로 401
+  assert.throws(() => mockAgreeTerms(off, 'mock-signup-unknown', agreeAll, start + SIGNUP_REQUEST_TTL_MS), { code: 'UNAUTHENTICATED', status: 401 });
   // 같은 아이디로 새로 가입을 시작할 수 있다
   assert.equal(mockStartSignup(off, body, start + SIGNUP_REQUEST_TTL_MS).nextStep, 'TERMS');
 });
 
-test('가입 요청 30분이 지난 뒤 약관 동의를 보내면 SIGNUP_EXPIRED(410)', () => {
+test('가입 요청 30분이 지난 뒤 약관 동의를 보내면 SIGNUP_EXPIRED(410), 다른 아이디로 가입을 시작해 지운 뒤에도 410', () => {
   const start = Date.parse('2027-01-10T10:00:00+09:00');
   const { tokens } = mockStartSignup(off, body, start);
   assert.throws(() => mockAgreeTerms(off, tokens.accessToken, agreeAll, start + SIGNUP_REQUEST_TTL_MS), { code: 'SIGNUP_EXPIRED', status: 410 });
+  assert.throws(() => mockAgreeTerms(off, tokens.accessToken, agreeAll, start + SIGNUP_REQUEST_TTL_MS + 1), { code: 'SIGNUP_EXPIRED', status: 410 });
+  const other = mockStartSignup(off, { ...body, loginId: 'jun02' }, start).tokens.accessToken;
+  mockStartSignup(off, { ...body, loginId: 'mina01' }, start + SIGNUP_REQUEST_TTL_MS);
+  assert.throws(() => mockAgreeTerms(off, other, agreeAll, start + SIGNUP_REQUEST_TTL_MS), { code: 'SIGNUP_EXPIRED', status: 410 });
 });
 
 test('「주계좌 없음」으로 가입 대기인 박도윤이 가입을 마치면 스위치가 켜져 있어도 그 뒤로는 ACTIVE', () => {
@@ -280,4 +286,19 @@ test('「주계좌 없음」으로 가입 대기인 박도윤이 가입을 마�
   // 처음으로 되돌리면 다시 가입 대기
   resetAuthMock();
   assert.equal(mockMe(pending).status, 'PENDING');
+});
+
+test('「주계좌 없음」 가입 완료는 박도윤이 보낸 것만: 가입한 사람도 박도윤도 아닌 아이디는 401, 박도윤은 그대로 가입 대기', () => {
+  resetUserMock();
+  const pending = { ...off, noMainAccount: true } as DevFlags;
+  assert.throws(() => mockCompleteSignup(pending, finishBody(pending), 'ghost01'), { code: 'UNAUTHENTICATED', status: 401 });
+  assert.equal(mockMe(pending).status, 'PENDING');
+  assert.equal(mockLogin(pending, { loginId: 'doyun_park', password: 'barobaro1!' }).status, 'PENDING');
+  // 박도윤이 보낸 것은 된다. null 은 내 정보 목업과 같이 기본 계정 박도윤(새로 고쳐 목업의 로그인 기록이 빈 때)
+  assert.equal(mockCompleteSignup(pending, finishBody(pending), 'doyun_park').status, 'ACTIVE');
+  resetAuthMock();
+  assert.equal(mockCompleteSignup(pending, finishBody(pending), null).status, 'ACTIVE');
+  // 스위치가 꺼져 있으면 박도윤은 가입 대기가 아니라 401
+  resetAuthMock();
+  assert.throws(() => mockCompleteSignup(off, finishBody(), 'doyun_park'), { code: 'UNAUTHENTICATED', status: 401 });
 });
