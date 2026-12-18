@@ -47,6 +47,7 @@ test('본인인증 확인 실패를 피그마 알림창으로', () => {
   assert.equal(identityFailure('LOGIN_ID_TAKEN'), 'a5');
   assert.equal(identityFailure('SIGNUP_EXPIRED'), 'expired');
   assert.equal(identityFailure('UNAUTHENTICATED'), 'lost');
+  assert.equal(identityFailure('SESSION_SAVE_FAILED'), 'lost');
   assert.equal(identityFailure('TERMS_REQUIRED'), 'terms');
   assert.equal(identityFailure('SOMETHING'), 'toast');
 });

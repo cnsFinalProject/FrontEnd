@@ -6,7 +6,7 @@ import type { RefObject } from 'react';
 import { Text, type TextInputInstance, View } from 'react-native';
 
 import { passwordRuleState } from '@/domain/passwordRules';
-import { LOGIN_ID_MAX, LOGIN_ID_OK_TEXT, SIGNUP_STEP_TITLE } from '@/domain/signup';
+import { LOGIN_ID_LOCKED_TEXT, LOGIN_ID_MAX, LOGIN_ID_OK_TEXT, SIGNUP_STEP_TITLE } from '@/domain/signup';
 import { Field } from '@/ui/Field';
 import { CheckMark } from '@/ui/Marks';
 import { StepCard } from '@/ui/StepCard';
@@ -23,6 +23,8 @@ type Props = {
   loginIdError?: string;
   /** API-USR-01 이 지금 아이디를 쓸 수 있다고 함 */
   loginIdOk: boolean;
+  /** 가입 요청을 받아 아이디가 잠김(초록 글을 「이 아이디로 가입하고 있어요」로) */
+  loginIdLocked: boolean;
   password: string;
   onPassword: (value: string) => void;
   confirm: string;
@@ -91,7 +93,11 @@ export function AccountStep(props: Props) {
             onSubmitEditing: () => props.passwordRef.current?.focus(),
           }}
         />
-        {props.loginIdOk && !props.loginIdError ? <OkLine text={LOGIN_ID_OK_TEXT} /> : null}
+        {props.loginIdLocked ? (
+          <OkLine text={LOGIN_ID_LOCKED_TEXT} />
+        ) : props.loginIdOk && !props.loginIdError ? (
+          <OkLine text={LOGIN_ID_OK_TEXT} />
+        ) : null}
       </View>
       <View style={styles.block}>
         <Field

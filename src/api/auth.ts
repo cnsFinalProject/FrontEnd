@@ -35,7 +35,7 @@ import {
 import { mockAgreeTerms, mockCheckLoginId, mockKakaoLogin, mockStartSignup, mockSubmitIdentity, mockTerms } from '@/api/mock/fixtures/signup';
 import { requestKakaoAuth } from '@/lib/kakao';
 import { oneAtATime } from '@/lib/oneAtATime';
-import { clearTokens, saveTokens } from '@/lib/session';
+import { clearTokens, saveTokens, sessionGeneration } from '@/lib/session';
 import type {
   FindLoginIdRequest,
   FindLoginIdResponse,
@@ -270,13 +270,17 @@ export async function submitSignupIdentity(signupToken: string, body: SignupIden
 
 /**
  * 본인인증 확인(API-USR-05)이 되면 가입 전용 토큰을 기기에 저장한다(주계좌 선택 F1c 부터 그 토큰으로 이어감).
- * 저장하지 못하면 SESSION_SAVE_FAILED. 이때 서버에는 가입 대기 계정이 생겼으므로 로그인(API-USR-11)으로 이어갈 수 있다
+ * 저장하지 못하면 SESSION_SAVE_FAILED. 이때 서버에는 가입 대기 계정이 생겼으므로 로그인(API-USR-11)으로 이어갈 수 있다.
+ * 보낸 뒤 다른 로그인이 먼저 끝났으면(세션 차례 번호가 바뀜) 저장하지 않고 SIGNUP_SUPERSEDED(앱 안 코드, 화면은 토스트)
  */
 export function useConfirmSignupIdentity() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ signupToken, identityVerificationId }: { signupToken: string; identityVerificationId: string }) => {
+      const sentIn = sessionGeneration();
       const result = await submitSignupIdentity(signupToken, { identityVerificationId });
+      // 기다리는 사이 다른 로그인이 끝났으면(뒤로 가서 로그인) 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(PR #36 리뷰)
+      if (sessionGeneration() !== sentIn) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
       try {
         await saveTokens(result.tokens);
       } catch {
