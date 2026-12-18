@@ -28,7 +28,7 @@ import {
   PENDING_EXPIRED_TOAST,
   SIGNUP_LOST_TOAST,
 } from '@/domain/signup';
-import { clearTokens } from '@/lib/session';
+import { clearTokensIf, sessionGeneration } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -41,7 +41,7 @@ import { usePinInput } from '@/ui/usePinInput';
 
 import { A1PinNotAllowed, A2PinMismatch, A3KakaoLink, A4FinishFailed } from './F1dSetPin.dialogs';
 import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles, TIGHT_HEIGHT } from './F1dSetPin.styles';
-import { clearSignupDraft, readSignupDraft, type SignupDraft } from './hooks/signupDraft';
+import { clearSignupDraft, isCurrentSignupDraft, readSignupDraft, type SignupDraft } from './hooks/signupDraft';
 import { AgainPinPlate, NewPinPlate } from './parts/PinStepPlates';
 import { SignupDoneTile } from './parts/SignupDoneTile';
 import { styles as parts } from './parts/SignupFinishParts.styles';
@@ -50,6 +50,7 @@ type Stage = 'first' | 'again' | 'done';
 type Dialog = 'a1' | 'a2' | 'a3' | 'a4' | null;
 
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : undefined);
+const statusOf = (error: unknown) => (isApiError(error) ? error.status : undefined);
 
 /** F1c 로. F1c 에서 왔으면 뒤로(F1c 가 두 장 쌓이지 않게, 표가 없으면 F1c 는 s1 부터), 아니면 바꿔 끼운다 */
 function backToAccount() {
@@ -95,6 +96,22 @@ export function F1dSetPin() {
         done();
         return;
       }
+      // 이 화면이 처음 읽은 표가 아직 지금 세션의 그 표인지 보낸 직전에 다시 본다(PR #37 코드레빗).
+      // 세션이 바뀌었으면(다른 계정 로그인, 로그아웃) 이전 세션의 계좌와 동의를 새 세션으로 보내지 않는다
+      if (!isCurrentSignupDraft(draft)) {
+        forgetPins();
+        setDialog(null);
+        if (sessionGeneration() !== draft.generation) {
+          toast(SIGNUP_LOST_TOAST);
+          router.replace('/(auth)/login-id');
+        } else {
+          toast(ACCOUNT_AGAIN_TOAST);
+          backToAccount();
+        }
+        done();
+        return;
+      }
+      const sentIn = sessionGeneration();
       complete.mutate(
         { pin, pinConfirm: pin, candidateId: draft.account.accountRef, consents: draft.consents },
         {
@@ -110,7 +127,7 @@ export function F1dSetPin() {
           onError: (error) => {
             // 보낸 PIN 이 요청 기록(variables)에 남지 않게 지운다. 다시 시도는 sentPin ref 로 보낸다
             complete.reset();
-            const failure = finishFailure(codeOf(error));
+            const failure = finishFailure(codeOf(error), statusOf(error));
             if (failure === 'a4') {
               setDialog('a4');
               return;
@@ -133,7 +150,8 @@ export function F1dSetPin() {
               forgetPins();
               clearSignupDraft();
               toast(PENDING_EXPIRED_TOAST);
-              void clearTokens().catch(() => undefined);
+              // 보낸 뒤 다른 계정으로 로그인했으면 그 토큰은 지우지 않는다(PR #37 코드레빗)
+              void clearTokensIf(sentIn).catch(() => undefined);
               router.dismissTo('/(auth)/login');
             } else if (failure === 'superseded') {
               // 다른 계정 세션이 이미 저장됨. 가입 전용 토큰으로 덮지 않고 그 계정으로 둔다

@@ -78,4 +78,9 @@ test('F1d 가입 완료 실패: PIN 은 a1 a2, 계좌와 동의는 F1c, 그 밖�
   assert.equal(finishFailure('NETWORK_ERROR'), 'unknown');
   assert.equal(finishFailure('TIMEOUT'), 'unknown');
   assert.equal(finishFailure('SIGNUP_SUPERSEDED'), 'superseded');
+  // Gateway 502, 504 가 본문에 UPSTREAM_UNAVAILABLE 을 실어도 결과 모름(다시 보내지 않음), 503 은 다시 시도
+  assert.equal(finishFailure('UPSTREAM_UNAVAILABLE', 502), 'unknown');
+  assert.equal(finishFailure('UPSTREAM_UNAVAILABLE', 504), 'unknown');
+  assert.equal(finishFailure('UPSTREAM_UNAVAILABLE', 503), 'a4');
+  assert.equal(finishFailure('HTTP_502', 502), 'unknown');
 });

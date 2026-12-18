@@ -50,7 +50,8 @@ const authMock = {
   password: MOCK_LOGIN.password,
   withdrawn: false,
   seq: 0,
-  tokens: new Map<string, { purpose: TokenPurpose; expiresAt: number }>(),
+  /** owner: 지금 비밀번호 확인(API-USR-24) 토큰을 받은 계정. 다른 계정으로 바뀐 뒤에는 그 토큰을 쓸 수 없다(PR #37 코드레빗) */
+  tokens: new Map<string, { purpose: TokenPurpose; expiresAt: number; owner: string | null }>(),
   /**
    * 이 목업에서 가입한 계정(아이디 → 비밀번호, 가입 완료 여부, 탈퇴). 가입 완료(API-USR-08) 전에 로그인하면 주계좌 선택(F1c)부터 잇는다.
    * 비밀번호와 탈퇴는 계정마다 따로 둔다(F10d, F10f 가 로그인한 계정 것을 읽고 바꿈, PR #37 코드레빗)
@@ -58,7 +59,19 @@ const authMock = {
   pending: new Map<string, { password: string; active: boolean; withdrawn: boolean }>(),
   /** 지금 이 목업에 로그인한 아이디. 로그인 성공, 가입(API-USR-05) 때 적는다. 내 정보 목업이 이 사람으로 준다(PR #37 리뷰) */
   current: null as string | null,
+  /** 「주계좌 없음」 스위치로 가입 대기가 된 박도윤이 가입 완료(API-USR-08)를 마쳤는지. 마치면 스위치가 켜져 있어도 ACTIVE(PR #37 코드레빗) */
+  doyunSignedUp: false,
 };
+
+/** 박도윤이 가입 대기인지: 「주계좌 없음」 스위치가 켜져 있고 아직 가입 완료를 하지 않았을 때 */
+export function mockDoyunPending(flags: DevFlags): boolean {
+  return flags.noMainAccount && !authMock.doyunSignedUp;
+}
+
+/** 「주계좌 없음」으로 가입 대기였던 박도윤이 가입 완료를 마쳤다(user.ts mockCompleteSignup 이 부른다) */
+export function markMockDoyunSignedUp(): void {
+  authMock.doyunSignedUp = true;
+}
 
 /** 지금 로그인한 목업 아이디(아직 아무도 로그인하지 않았으면 null) */
 export function mockCurrentLoginId(): string | null {
@@ -100,6 +113,7 @@ export function resetAuthMock(): void {
   authMock.tokens.clear();
   authMock.pending.clear();
   authMock.current = null;
+  authMock.doyunSignedUp = false;
 }
 
 /** 확인 토큰 유효 시간 5분(API-USR-16) */
@@ -112,14 +126,17 @@ const MOCK_IDENTITY = { birthDateMasked: '1999.04.**', phoneMasked: '010-****-22
 function issueToken(purpose: TokenPurpose, now: number): string {
   authMock.seq += 1;
   const token = `mock-verify-${purpose.toLowerCase()}-${authMock.seq}`;
-  authMock.tokens.set(token, { purpose, expiresAt: now + VERIFICATION_TOKEN_TTL_MS });
+  authMock.tokens.set(token, { purpose, expiresAt: now + VERIFICATION_TOKEN_TTL_MS, owner: authMock.current });
   return token;
 }
 
-/** 토큰이 그 용도로 아직 쓸 수 있는지. 아니면 VERIFICATION_TOKEN_INVALID(400) */
-function checkToken(token: string, purpose: TokenPurpose, now: number): void {
+/**
+ * 토큰이 그 용도로 아직 쓸 수 있는지. 아니면 VERIFICATION_TOKEN_INVALID(400).
+ * sameAccount: 로그인한 계정에 묶인 토큰(비밀번호 바꾸기, 탈퇴)이면 받은 계정과 지금 계정이 같아야 한다
+ */
+function checkToken(token: string, purpose: TokenPurpose, now: number, sameAccount = false): void {
   const found = authMock.tokens.get(token);
-  if (!found || found.purpose !== purpose || found.expiresAt <= now) {
+  if (!found || found.purpose !== purpose || found.expiresAt <= now || (sameAccount && found.owner !== authMock.current)) {
     authMock.tokens.delete(token);
     throw apiError('VERIFICATION_TOKEN_INVALID', '본인인증을 다시 해 주세요.', 400);
   }
@@ -213,7 +230,7 @@ export function mockLogin(flags: DevFlags, body: LoginRequest): LoginResponse {
   if (authMock.withdrawn) throw apiError('ACCOUNT_WITHDRAWN', WITHDRAWN_MESSAGE, 401);
   if (flags.loginRateLimited) throw apiError('RATE_LIMITED', LOGIN_RATE_LIMITED_MESSAGE, 429);
   authMock.current = body.loginId;
-  if (flags.noMainAccount) {
+  if (mockDoyunPending(flags)) {
     // 가입 전용 토큰은 다른 기기 세션을 끊지 않는다(한 기기 정책은 ACTIVE 일반 토큰에만, API-USR-11 설명)
     return { tokens: MOCK_TOKENS, status: 'PENDING', nextStep: 'ACCOUNT', replacedOtherDevice: false };
   }
@@ -235,7 +252,7 @@ export function mockCheckPassword(body: PasswordCheckRequest, now = Date.now()):
  * 지금 비밀번호와 같아도 명세에는 오류가 없어 바꾼다(앱이 먼저 막는다, src/api/MISSING.md)
  */
 export function mockChangePassword(body: PasswordChangeRequest, now = Date.now()): void {
-  checkToken(body.verificationToken, 'CHANGE_PASSWORD', now);
+  checkToken(body.verificationToken, 'CHANGE_PASSWORD', now, true);
   if (!isPasswordValid(body.newPassword)) {
     throw apiError('PASSWORD_POLICY', '8자 이상, 영문 소문자, 숫자, 특수문자를 섞어 주세요.', 400);
   }
@@ -255,7 +272,7 @@ export function mockChangePassword(body: PasswordChangeRequest, now = Date.now()
  * 성공하면 그 뒤 로그인은 ACCOUNT_WITHDRAWN. 토큰은 성공할 때만 쓴다
  */
 export function mockWithdraw(flags: DevFlags, body: WithdrawalRequest, now = Date.now()): void {
-  checkToken(body.verificationToken, 'WITHDRAW', now);
+  checkToken(body.verificationToken, 'WITHDRAW', now, true);
   if (!body.retentionConsent) throw apiError('CONSENT_REQUIRED', '기록 보관에 동의해 주세요.', 422);
   // 막는 약속 목록(details.openContracts)은 화면이 쓰지 않는다. 화면은 API-CTR-01 을 다시 불러 그린다(명세 API-USR-22)
   if (!flags.emptyList) throw apiError('WITHDRAWAL_BLOCKED', '아직 진행 중인 약속이 있어요.', 409);

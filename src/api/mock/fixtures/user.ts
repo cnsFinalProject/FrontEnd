@@ -6,6 +6,8 @@
 // 12.18 가입 마무리(F1c, F1d): 가입 후보(SIGNUP)는 미리 등록된 주계좌 1개(명세 API-USR-06), 가입 완료(API-USR-08) 목업을 더했다.
 // 이 목업에서 가입한 사람(signup.ts mockSignupPerson)으로 로그인해 있으면 내 정보는 그 사람으로 준다(가입 대기면 PENDING).
 // 가입하다가 박도윤(doyun_park)으로 로그인하면 박도윤으로 준다(auth.ts mockCurrentLoginId, PR #37 리뷰).
+// 주계좌와 카카오 연동은 아이디마다 따로 둔다. 두 계정을 번갈아 로그인해도 서로의 값을 덮지 않는다(PR #37 코드레빗).
+// 「주계좌 없음」 스위치로 가입 대기인 박도윤이 가입 완료(F1d)를 마치면, 새로 고치기 전까지는 스위치가 켜져 있어도 ACTIVE 로 준다(auth.ts mockDoyunPending).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
@@ -23,6 +25,7 @@ import type {
   SetPrimaryAccountRequest,
   SetPrimaryAccountResponse,
 } from '../../../types/index.ts';
+import { markMockDoyunSignedUp, mockCurrentLoginId, mockDoyunPending } from './auth.ts';
 import { DOYUN } from './people.ts';
 import { activateMockSignupPerson, MOCK_OPENBANKING_TERMS, mockSignupPerson } from './signup.ts';
 
@@ -63,20 +66,35 @@ export const doyunMe: Me = {
   pinFailedCount: 0,
 };
 
-/** 목업 안에서 바뀐 값(주계좌, 카카오 연동). 처음 값은 doyunMe 와 같다 */
-const userMock = {
-  primaryAccountRef: doyunMainAccount.accountRef,
-  kakaoLinked: doyunMe.kakaoLinked,
-};
+/** 계정 하나의 바뀐 값(주계좌, 카카오 연동). 처음 값은 doyunMe 와 같다 */
+type AccountState = { primaryAccountRef: string; kakaoLinked: boolean };
+
+/** 목업 안에서 바뀐 값. 키는 로그인 아이디 */
+const userMock = new Map<string, AccountState>();
 
 /** 바꾼 주계좌와 카카오 연동을 처음으로 되돌린다(테스트, 개발 패널) */
 export function resetUserMock(): void {
-  userMock.primaryAccountRef = doyunMainAccount.accountRef;
-  userMock.kakaoLinked = doyunMe.kakaoLinked;
+  userMock.clear();
 }
 
-function currentPrimary(): AccountView {
-  return doyunAccounts.find((account) => account.accountRef === userMock.primaryAccountRef) ?? doyunMainAccount;
+/** 그 아이디의 값. 처음 읽으면 처음 값으로 만든다. 아무도 로그인하지 않았으면 박도윤(목업의 기본 계정) */
+function stateOf(loginId: string | null): AccountState {
+  const key = loginId ?? DOYUN.loginId;
+  let found = userMock.get(key);
+  if (!found) {
+    found = { primaryAccountRef: doyunMainAccount.accountRef, kakaoLinked: doyunMe.kakaoLinked };
+    userMock.set(key, found);
+  }
+  return found;
+}
+
+/** 지금 로그인한 계정의 값 */
+function currentState(): AccountState {
+  return stateOf(mockCurrentLoginId());
+}
+
+function primaryOf(state: AccountState): AccountView {
+  return doyunAccounts.find((account) => account.accountRef === state.primaryAccountRef) ?? doyunMainAccount;
 }
 
 /**
@@ -86,18 +104,19 @@ function currentPrimary(): AccountView {
 export function mockMe(flags: DevFlags): Me {
   // 로그인한 아이디의 가입자만(signup.ts 가 아이디로 찾는다)
   const person = mockSignupPerson();
+  const state = currentState();
   if (person) {
     const who = { ...doyunMe, loginId: person.loginId, name: person.name, birthDate: person.birthDate, phoneMasked: person.phoneMasked };
     if (!person.active) return { ...who, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false, kakaoLinked: false };
-    return { ...who, primaryAccount: currentPrimary(), kakaoLinked: userMock.kakaoLinked };
+    return { ...who, primaryAccount: primaryOf(state), kakaoLinked: state.kakaoLinked };
   }
   // 카카오 연동값은 스위치와 상관없이 목업에 저장된 값을 쓴다(F10c 에서 연결한 뒤 다시 읽어도 연결됨)
-  if (flags.noMainAccount) {
-    return { ...doyunMe, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false, kakaoLinked: userMock.kakaoLinked };
+  if (mockDoyunPending(flags)) {
+    return { ...doyunMe, status: 'PENDING', nextStep: 'ACCOUNT', primaryAccount: null, pinSet: false, kakaoLinked: state.kakaoLinked };
   }
-  const changed = userMock.primaryAccountRef !== doyunMainAccount.accountRef || userMock.kakaoLinked !== doyunMe.kakaoLinked;
+  const changed = state.primaryAccountRef !== doyunMainAccount.accountRef || state.kakaoLinked !== doyunMe.kakaoLinked;
   if (!changed) return doyunMe;
-  return { ...doyunMe, primaryAccount: currentPrimary(), kakaoLinked: userMock.kakaoLinked };
+  return { ...doyunMe, primaryAccount: primaryOf(state), kakaoLinked: state.kakaoLinked };
 }
 
 /**
@@ -111,8 +130,9 @@ export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidate
     return { items: [doyunMainAccount] };
   }
   if (flags.noAccountCandidates) return { items: [] };
-  if (flags.noMainAccount) return { items: [...doyunAccounts] };
-  return { items: doyunAccounts.filter((account) => account.accountRef !== userMock.primaryAccountRef) };
+  if (mockDoyunPending(flags) && mockSignupPerson() === null) return { items: [...doyunAccounts] };
+  const state = currentState();
+  return { items: doyunAccounts.filter((account) => account.accountRef !== state.primaryAccountRef) };
 }
 
 /**
@@ -122,7 +142,7 @@ export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidate
 export function mockSetPrimaryAccount(flags: DevFlags, body: SetPrimaryAccountRequest): SetPrimaryAccountResponse {
   const candidate = mockAccountCandidates(flags, 'CHANGE').items.find((account) => account.accountRef === body.candidateId);
   if (!candidate) throw apiError('ACCOUNT_NOT_CANDIDATE', '고를 수 없는 계좌예요. 목록을 다시 불러와 주세요.', 422);
-  userMock.primaryAccountRef = candidate.accountRef;
+  currentState().primaryAccountRef = candidate.accountRef;
   return { primaryAccount: candidate, nextStep: 'NONE' };
 }
 
@@ -130,17 +150,19 @@ export function mockSetPrimaryAccount(flags: DevFlags, body: SetPrimaryAccountRe
 export function mockLinkKakao(flags: DevFlags, body: KakaoLinkRequest): KakaoLinkResponse {
   if (flags.kakaoAlreadyLinked) throw apiError('KAKAO_ALREADY_LINKED', '이미 다른 아이디에 연결된 카카오예요.', 409);
   if (!body.authorizationCode) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 확인하지 못했어요.', 400);
-  userMock.kakaoLinked = true;
+  currentState().kakaoLinked = true;
   return { kakaoLinked: true };
 }
 
 /**
  * API-USR-08 가입 완료(F1d). 주계좌, 오픈뱅킹 동의 2개, PIN 을 한 번에 받아 ACTIVE 로 바꾸고 일반 토큰을 준다.
  * 실패하면 가입 대기 그대로. 스위치: 가입 시간 지남(SIGNUP_EXPIRED 410), 가입 마치기 실패(503, F1d a4).
- * 이미 마친 뒤 다시 보내면 401(가입 전용 토큰이 끝남, 명세)
+ * 이미 마친 뒤 다시 보내면 401(가입 전용 토큰이 끝남, 명세).
+ * sentBy: 요청을 보낸 때 로그인한 아이디(가입 전용 토큰의 주인). 응답이 늦는 사이 다른 계정으로 바뀌어도 보낸 계정만 마친다(PR #37 코드레빗)
  */
-export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest): CompleteSignupResponse {
-  const person = mockSignupPerson();
+export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest, sentBy: string | null = mockCurrentLoginId()): CompleteSignupResponse {
+  const person = mockSignupPerson(sentBy);
+  if (!person && !mockDoyunPending(flags)) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
   if (person?.active) throw apiError('UNAUTHENTICATED', '로그인 정보를 확인하지 못했어요.', 401);
   if (flags.signupExpired) throw apiError('SIGNUP_EXPIRED', '가입 기한이 지났어요.', 410);
   if (!/^\d{6}$/.test(body.pin) || pinProblem(body.pin, person?.birthDate) !== null) {
@@ -154,8 +176,9 @@ export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest)
     if (!agreed || agreed.version !== terms.version) throw apiError('CONSENT_REQUIRED', '은행 연결 동의가 필요해요.', 422);
   }
   if (flags.signupFinishFail) throw apiError('UPSTREAM_UNAVAILABLE', '가입을 마치지 못했어요.', 503);
-  userMock.primaryAccountRef = candidate.accountRef;
-  activateMockSignupPerson();
+  stateOf(sentBy).primaryAccountRef = candidate.accountRef;
+  if (person) activateMockSignupPerson(person.loginId);
+  else markMockDoyunSignedUp();
   const time = { accessTokenExpiresAt: '2027-02-19T10:15:00+09:00', refreshTokenExpiresAt: '2027-02-19T10:30:00+09:00' };
   return { status: 'ACTIVE', tokens: { accessToken: 'mock-active-token', refreshToken: 'mock-active-refresh', ...time } };
 }

@@ -4,6 +4,7 @@ import { beforeEach, test } from 'node:test';
 import type { DevFlags } from '../../../store/devState.ts';
 import {
   activateMockSignupPerson,
+  MOCK_OPENBANKING_TERMS,
   MOCK_RESUME_LOGIN_ID,
   MOCK_SIGNUP_TERMS,
   mockAgreeTerms,
@@ -12,9 +13,10 @@ import {
   mockStartSignup,
   mockSubmitIdentity,
   resetSignupMock,
+  SIGNUP_REQUEST_TTL_MS,
 } from './signup.ts';
 import { mockChangePassword, mockCheckPassword, mockLogin, mockWithdraw, resetAuthMock } from './auth.ts';
-import { mockMe, resetUserMock } from './user.ts';
+import { mockAccountCandidates, mockCompleteSignup, mockLinkKakao, mockMe, mockSetPrimaryAccount, resetUserMock } from './user.ts';
 
 const off = {
   loginIdTaken: false,
@@ -102,7 +104,7 @@ test('내 정보 목업은 로그인한 계정을 준다: 가입하던 중 박�
 test('가입 완료(API-USR-08) 뒤에는 그 아이디 로그인이 ACTIVE', () => {
   const { token, identityVerificationId } = readyForIdentity();
   mockSubmitIdentity(off, token, { identityVerificationId });
-  activateMockSignupPerson();
+  activateMockSignupPerson(body.loginId);
   assert.equal(mockLogin(off, { loginId: body.loginId, password: body.password }).status, 'ACTIVE');
 });
 
@@ -162,7 +164,7 @@ test('가입자 A, B 를 만들고 A 로 로그인해 가입을 마치면 A 만 
   joinAs('jun02');
   mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
   assert.equal(mockMe(off).loginId, 'mina01');
-  activateMockSignupPerson();
+  activateMockSignupPerson('mina01');
   assert.equal(mockMe(off).status, 'ACTIVE');
   assert.equal(mockLogin(off, { loginId: 'jun02', password: 'barobaro2@' }).status, 'PENDING');
   assert.equal(mockMe(off).loginId, 'jun02');
@@ -171,7 +173,7 @@ test('가입자 A, B 를 만들고 A 로 로그인해 가입을 마치면 A 만 
 
 test('가입 계정의 비밀번호 확인과 바꾸기, 탈퇴는 그 계정 것만 바꾼다(박도윤은 그대로)', () => {
   joinAs('mina01');
-  activateMockSignupPerson();
+  activateMockSignupPerson('mina01');
   mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
   assert.throws(() => mockCheckPassword({ password: 'barobaro1!', purpose: 'CHANGE_PASSWORD' }), { code: 'CURRENT_PASSWORD_MISMATCH' });
   const { verificationToken } = mockCheckPassword({ password: 'barobaro2@', purpose: 'CHANGE_PASSWORD' });
@@ -190,4 +192,92 @@ test('가입 대기에서 카카오로 로그인하면 내 정보는 박도윤(�
   mockKakaoLogin(off, { authorizationCode: 'mock-code', redirectUri: 'barobaro://kakao' });
   assert.equal(mockMe(off).loginId, 'doyun_park');
   assert.equal(mockMe(off).status, 'ACTIVE');
+});
+
+/** 가입 완료(API-USR-08)에 보낼 값(F1c 후보와 오픈뱅킹 동의 2개) */
+function finishBody(flags = off) {
+  const candidateId = mockAccountCandidates(flags, 'SIGNUP').items[0].accountRef;
+  const consents = MOCK_OPENBANKING_TERMS.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+  return { pin: '582917', pinConfirm: '582917', candidateId, consents };
+}
+
+test('지금 비밀번호 확인 토큰은 받은 계정에만 쓴다: 다른 계정으로 바꾼 뒤에는 VERIFICATION_TOKEN_INVALID', () => {
+  joinAs('mina01');
+  activateMockSignupPerson('mina01');
+  mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
+  const change = mockCheckPassword({ password: 'barobaro1!', purpose: 'CHANGE_PASSWORD' });
+  const withdraw = mockCheckPassword({ password: 'barobaro1!', purpose: 'WITHDRAW' });
+  mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
+  assert.throws(() => mockChangePassword({ verificationToken: change.verificationToken, newPassword: 'barobaro3#', newPasswordConfirm: 'barobaro3#' }), {
+    code: 'VERIFICATION_TOKEN_INVALID',
+  });
+  assert.throws(() => mockWithdraw({ ...off, emptyList: true }, { verificationToken: withdraw.verificationToken, retentionConsent: true }), {
+    code: 'VERIFICATION_TOKEN_INVALID',
+  });
+  // 두 계정 모두 그대로(비밀번호 안 바뀜, 탈퇴 안 됨)
+  assert.equal(mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' }).status, 'ACTIVE');
+  assert.equal(mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' }).status, 'ACTIVE');
+});
+
+test('주계좌와 카카오 연동은 계정마다 따로: 두 계정을 번갈아 써도 서로 덮지 않는다', () => {
+  resetUserMock();
+  joinAs('mina01');
+  mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
+  mockSetPrimaryAccount(off, { candidateId: 'acc-doyun-02' });
+  mockLinkKakao(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
+  assert.equal(mockCompleteSignup(off, finishBody()).status, 'ACTIVE');
+  assert.equal(mockMe(off).primaryAccount?.accountRef, 'acc-doyun-01');
+  assert.equal(mockMe(off).kakaoLinked, false);
+  mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
+  assert.equal(mockMe(off).primaryAccount?.accountRef, 'acc-doyun-02');
+  assert.equal(mockMe(off).kakaoLinked, true);
+});
+
+test('가입 완료는 요청을 보낸 계정만 마친다: 응답 전에 다른 계정으로 바뀌어도 그 계정은 그대로', () => {
+  resetUserMock();
+  joinAs('mina01');
+  joinAs('jun02');
+  mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
+  const body = finishBody();
+  // 보낸 때 아이디를 적고, 응답 전에 jun02 로 로그인
+  mockLogin(off, { loginId: 'jun02', password: 'barobaro2@' });
+  assert.equal(mockCompleteSignup(off, body, 'mina01').status, 'ACTIVE');
+  assert.equal(mockMe(off).loginId, 'jun02');
+  assert.equal(mockMe(off).status, 'PENDING');
+  assert.equal(mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' }).status, 'ACTIVE');
+  // 보낸 계정이 가입 대기가 아니면(로그인 안 함) 401
+  assert.throws(() => mockCompleteSignup(off, body, null), { code: 'UNAUTHENTICATED' });
+});
+
+test('잡아 둔 아이디는 가입 요청 30분이 지나면 풀린다(앱이 가입 요청 토큰을 잃어도 영영 묶이지 않음)', () => {
+  const start = Date.parse('2027-01-10T10:00:00+09:00');
+  const { tokens } = mockStartSignup(off, body, start);
+  assert.equal(mockCheckLoginId(off, body.loginId, start + SIGNUP_REQUEST_TTL_MS - 1).available, false);
+  assert.equal(mockCheckLoginId(off, body.loginId, start + SIGNUP_REQUEST_TTL_MS).available, true);
+  // 지난 요청 토큰은 없어진다(다시 부르면 401)
+  assert.throws(() => mockAgreeTerms(off, tokens.accessToken, agreeAll, start + SIGNUP_REQUEST_TTL_MS), { code: 'UNAUTHENTICATED' });
+  // 같은 아이디로 새로 가입을 시작할 수 있다
+  assert.equal(mockStartSignup(off, body, start + SIGNUP_REQUEST_TTL_MS).nextStep, 'TERMS');
+});
+
+test('가입 요청 30분이 지난 뒤 약관 동의를 보내면 SIGNUP_EXPIRED(410)', () => {
+  const start = Date.parse('2027-01-10T10:00:00+09:00');
+  const { tokens } = mockStartSignup(off, body, start);
+  assert.throws(() => mockAgreeTerms(off, tokens.accessToken, agreeAll, start + SIGNUP_REQUEST_TTL_MS), { code: 'SIGNUP_EXPIRED', status: 410 });
+});
+
+test('「주계좌 없음」으로 가입 대기인 박도윤이 가입을 마치면 스위치가 켜져 있어도 그 뒤로는 ACTIVE', () => {
+  resetUserMock();
+  const pending = { ...off, noMainAccount: true } as DevFlags;
+  assert.equal(mockLogin(pending, { loginId: 'doyun_park', password: 'barobaro1!' }).status, 'PENDING');
+  assert.equal(mockMe(pending).status, 'PENDING');
+  assert.equal(mockCompleteSignup(pending, finishBody(pending)).status, 'ACTIVE');
+  assert.equal(mockMe(pending).status, 'ACTIVE');
+  assert.equal(mockLogin(pending, { loginId: 'doyun_park', password: 'barobaro1!' }).status, 'ACTIVE');
+  // 마친 뒤 다시 보내면 401(가입 전용 토큰이 끝남)
+  assert.throws(() => mockCompleteSignup(pending, finishBody(pending)), { code: 'UNAUTHENTICATED' });
+  // 처음으로 되돌리면 다시 가입 대기
+  resetAuthMock();
+  assert.equal(mockMe(pending).status, 'PENDING');
 });

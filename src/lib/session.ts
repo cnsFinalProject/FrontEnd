@@ -151,12 +151,47 @@ function bumpGeneration(): void {
   for (const listener of sessionListeners) listener();
 }
 
-/** 로그인(API-USR-11), 카카오 로그인(API-USR-14), 토큰 재발급(API-USR-12) 성공 때 새 토큰으로 바꾼다 */
-export async function saveTokens(tokens: TokenPair): Promise<void> {
+/**
+ * 토큰 저장과 지우기를 한 줄로 세운다. 하나가 끝난 뒤 다음 것을 한다.
+ * 늦게 온 가입 토큰 저장이 그사이 끝난 다른 계정 로그인 저장을 덮지 않게, 「차례 번호 확인 + 저장」을 다른 저장과 겹치지 않게 한다(PR #37 코드레빗)
+ */
+let writing: Promise<unknown> = Promise.resolve();
+
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = writing.then(work, work);
+  writing = next.catch(() => undefined);
+  return next;
+}
+
+async function writeTokens(tokens: TokenPair): Promise<void> {
   const state = await session();
   await storage.set(SESSION_KEYS.tokens, JSON.stringify(tokens));
   state.tokens = tokens;
   bumpGeneration();
+}
+
+async function removeTokens(): Promise<void> {
+  const state = await session();
+  await storage.remove(SESSION_KEYS.tokens);
+  state.tokens = null;
+  bumpGeneration();
+}
+
+/** 로그인(API-USR-11), 카카오 로그인(API-USR-14), 토큰 재발급(API-USR-12) 성공 때 새 토큰으로 바꾼다 */
+export function saveTokens(tokens: TokenPair): Promise<void> {
+  return inTurn(() => writeTokens(tokens));
+}
+
+/**
+ * 보낼 때 적어 둔 세션 차례 번호(expected)가 저장하는 순간에도 같을 때만 저장한다. 같지 않으면 저장하지 않고 false.
+ * 가입(API-USR-05, 08)처럼 응답이 늦게 오는 동안 다른 계정으로 로그인했을 수 있는 저장에 쓴다. 번호 확인과 저장 사이에 다른 저장이 끼지 않는다
+ */
+export function saveTokensIf(expected: number, tokens: TokenPair): Promise<boolean> {
+  return inTurn(async () => {
+    if (generation !== expected) return false;
+    await writeTokens(tokens);
+    return true;
+  });
 }
 
 /**
@@ -164,9 +199,18 @@ export async function saveTokens(tokens: TokenPair): Promise<void> {
  * 기기 저장소에서 먼저 지우고, 된 뒤에 메모리 토큰을 지운다. 저장소 지우기가 실패하면 메모리 토큰이 남아서
  * 다시 로그아웃할 때 API-USR-13 에 토큰을 붙여 보낼 수 있다(지운 척하고 다음 실행 때 저장소에서 다시 읽히는 일을 막는다)
  */
-export async function clearTokens(): Promise<void> {
-  const state = await session();
-  await storage.remove(SESSION_KEYS.tokens);
-  state.tokens = null;
-  bumpGeneration();
+export function clearTokens(): Promise<void> {
+  return inTurn(removeTokens);
+}
+
+/**
+ * 세션 차례 번호가 expected 와 같을 때만 지운다. 늦게 온 실패 응답(가입 기한 지남 등)이 그사이 로그인한 다른 계정의 토큰을 지우지 않게 한다.
+ * 지웠으면 true, 세션이 이미 바뀌어 그대로 두었으면 false
+ */
+export function clearTokensIf(expected: number): Promise<boolean> {
+  return inTurn(async () => {
+    if (generation !== expected) return false;
+    await removeTokens();
+    return true;
+  });
 }

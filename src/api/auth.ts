@@ -30,6 +30,7 @@ import {
   mockChangePassword,
   mockCheckPassword,
   mockFindLoginId,
+  mockCurrentLoginId,
   mockLogin,
   mockResetPassword,
   mockVerifyIdentity,
@@ -39,7 +40,7 @@ import { mockCompleteSignup } from '@/api/mock/fixtures/user';
 import { mockAgreeTerms, mockCheckLoginId, mockKakaoLogin, mockStartSignup, mockSubmitIdentity, mockTerms } from '@/api/mock/fixtures/signup';
 import { requestKakaoAuth } from '@/lib/kakao';
 import { oneAtATime } from '@/lib/oneAtATime';
-import { clearTokens, saveTokens, sessionGeneration } from '@/lib/session';
+import { clearTokens, saveTokens, saveTokensIf, sessionGeneration } from '@/lib/session';
 import type {
   CompleteSignupRequest,
   CompleteSignupResponse,
@@ -296,13 +297,15 @@ export function useConfirmSignupIdentity() {
     mutationFn: async ({ signupToken, identityVerificationId }: { signupToken: string; identityVerificationId: string }) => {
       const sentIn = sessionGeneration();
       const result = await submitSignupIdentity(signupToken, { identityVerificationId });
-      // 기다리는 사이 다른 로그인이 끝났으면(뒤로 가서 로그인) 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(PR #36 리뷰)
-      if (sessionGeneration() !== sentIn) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
+      // 기다리는 사이 다른 로그인이 끝났으면(뒤로 가서 로그인) 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(PR #36 리뷰).
+      // 번호 확인과 저장은 다른 토큰 저장과 겹치지 않게 한 차례에 한다(saveTokensIf, PR #37 코드레빗)
+      let saved: boolean;
       try {
-        await saveTokens(result.tokens);
+        saved = await saveTokensIf(sentIn, result.tokens);
       } catch {
         throw apiError('SESSION_SAVE_FAILED', '가입 정보를 저장하지 못했어요. 로그인해서 이어 주세요.', 0);
       }
+      if (!saved) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
       return result;
     },
     networkMode: 'always',
@@ -354,7 +357,11 @@ export function useKakaoLogin(options: { onLoggedIn?: (result: LoginResponse) =>
  * UPSTREAM_UNAVAILABLE(503), UNAUTHENTICATED(401, 이미 마친 뒤 다시 보냄)
  */
 export async function completeSignup(body: CompleteSignupRequest): Promise<CompleteSignupResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockCompleteSignup(flags, body));
+  // 목업은 보낸 때 로그인한 계정을 적어 두고 그 계정만 마친다(지연 중 다른 계정으로 바뀌어도 그 계정을 마치지 않게, PR #37 코드레빗)
+  if (USE_MOCK) {
+    const sentBy = mockCurrentLoginId();
+    return mockCall((flags) => mockCompleteSignup(flags, body, sentBy));
+  }
   return request<CompleteSignupResponse>('/me/pin', { method: 'PUT', body });
 }
 
@@ -369,13 +376,15 @@ export function useCompleteSignup() {
     mutationFn: async (body: CompleteSignupRequest) => {
       const sentIn = sessionGeneration();
       const result = await completeSignup(body);
-      // 기다리는 사이 다른 계정으로 로그인했으면 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(본인인증 확인과 같음, PR #37 코드레빗)
-      if (sessionGeneration() !== sentIn) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
+      // 기다리는 사이 다른 계정으로 로그인했으면 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(본인인증 확인과 같음).
+      // 번호 확인과 저장은 다른 토큰 저장과 겹치지 않게 한 차례에 한다(saveTokensIf, PR #37 코드레빗)
+      let saved: boolean;
       try {
-        await saveTokens(result.tokens);
+        saved = await saveTokensIf(sentIn, result.tokens);
       } catch {
         throw apiError('SESSION_SAVE_FAILED', '가입은 마쳤어요. 로그인해 주세요.', 0);
       }
+      if (!saved) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
       return result;
     },
     networkMode: 'always',

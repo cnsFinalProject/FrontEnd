@@ -62,7 +62,18 @@ const TOKEN_TIME = { accessTokenExpiresAt: '2027-02-19T10:15:00+09:00', refreshT
  * 가입 요청 하나. password 는 목업 서버 안에서만 둔다(가입 대기 계정 로그인 흉내).
  * unknownShown: 「본인인증 결과 모름」 스위치가 이 요청에 503 을 이미 한 번 줬는지(다음 확인은 성공)
  */
-type SignupRequestState = { loginId: string; password: string; agreed: boolean; identityVerificationId: string | null; unknownShown: boolean };
+type SignupRequestState = {
+  loginId: string;
+  password: string;
+  agreed: boolean;
+  identityVerificationId: string | null;
+  unknownShown: boolean;
+  /** 가입 시작(API-USR-02) 시각. 30분이 지나면 잡아 둔 아이디를 푼다 */
+  startedAt: number;
+};
+
+/** 가입 요청(본인인증 전) 유효 시간 30분(docs/frontend.md 가입 요청 토큰). 지나면 그 아이디를 다시 쓸 수 있다 */
+export const SIGNUP_REQUEST_TTL_MS = 30 * 60_000;
 
 /** 목업 안 가입 요청들. 키는 가입 요청 토큰 */
 const signupMock = {
@@ -78,24 +89,34 @@ export function resetSignupMock(): void {
   signupMock.persons.clear();
 }
 
-/** 지금 로그인한 아이디로 이 목업에서 가입한(또는 가입 중인) 사람. 박도윤이거나 아무도 로그인하지 않았으면 null */
-export function mockSignupPerson(): MockSignupPerson | null {
-  const loginId = mockCurrentLoginId();
+/**
+ * 그 아이디(주지 않으면 지금 로그인한 아이디)로 이 목업에서 가입한(또는 가입 중인) 사람.
+ * 박도윤이거나 아무도 로그인하지 않았으면 null
+ */
+export function mockSignupPerson(loginId: string | null = mockCurrentLoginId()): MockSignupPerson | null {
   return loginId === null ? null : (signupMock.persons.get(loginId) ?? null);
 }
 
-/** 가입 완료(API-USR-08) 목업이 부른다. 로그인한 그 사람만 바꾼다 */
-export function activateMockSignupPerson(): void {
-  const person = mockSignupPerson();
+/** 가입 완료(API-USR-08) 목업이 부른다. 요청을 보낸 그 사람만 바꾼다 */
+export function activateMockSignupPerson(loginId: string): void {
+  const person = mockSignupPerson(loginId);
   if (!person) return;
   signupMock.persons.set(person.loginId, { ...person, active: true });
   activateMockAccount(person.loginId);
 }
 
-/** 가입 요청 토큰이 살아 있는지. 아니면 UNAUTHENTICATED(401) */
-function requestOf(token: string): SignupRequestState {
+/** 30분이 지난 가입 요청을 지운다(잡아 둔 아이디도 풀림). 앱이 가입 요청 토큰을 잃어도(로그인, 로그아웃) 아이디가 영영 묶이지 않게(PR #37 코드레빗) */
+function dropOldRequests(now: number): void {
+  for (const [token, state] of signupMock.requests) {
+    if (now - state.startedAt >= SIGNUP_REQUEST_TTL_MS) signupMock.requests.delete(token);
+  }
+}
+
+/** 가입 요청 토큰이 살아 있는지. 30분이 지났으면 SIGNUP_EXPIRED(410), 없으면 UNAUTHENTICATED(401) */
+function requestOf(token: string, now = Date.now()): SignupRequestState {
   const found = signupMock.requests.get(token);
   if (!found) throw apiError('UNAUTHENTICATED', '가입 정보를 확인하지 못했어요.', 401);
+  if (now - found.startedAt >= SIGNUP_REQUEST_TTL_MS) expire(token);
   return found;
 }
 
@@ -105,33 +126,34 @@ function expire(token: string): never {
   throw apiError('SIGNUP_EXPIRED', '가입 기한이 지났어요.', 410);
 }
 
-function takenIds(flags: DevFlags): Set<string> {
+function takenIds(flags: DevFlags, now: number): Set<string> {
+  dropOldRequests(now);
   const ids = new Set(mockAccountIds());
   for (const { loginId } of signupMock.requests.values()) ids.add(loginId);
   if (flags.loginIdTaken) ids.add('*');
   return ids;
 }
 
-function isTaken(flags: DevFlags, loginId: string): boolean {
-  const ids = takenIds(flags);
+function isTaken(flags: DevFlags, loginId: string, now: number): boolean {
+  const ids = takenIds(flags, now);
   return ids.has('*') || ids.has(loginId);
 }
 
 /** API-USR-01 아이디 확인. 규칙에 안 맞으면 VALIDATION_FAILED(400). 「이미 쓰는 아이디」 스위치면 available=false */
-export function mockCheckLoginId(flags: DevFlags, loginId: string): LoginIdAvailability {
+export function mockCheckLoginId(flags: DevFlags, loginId: string, now = Date.now()): LoginIdAvailability {
   if (!isLoginIdValid(loginId)) throw apiError('VALIDATION_FAILED', '아이디 규칙에 맞지 않아요.', 400);
-  return { available: !isTaken(flags, loginId) };
+  return { available: !isTaken(flags, loginId, now) };
 }
 
 /** API-USR-02 가입 시작. 아이디를 잡아 두고 가입 요청 토큰을 준다 */
-export function mockStartSignup(flags: DevFlags, body: SignupRequest): SignupResponse {
+export function mockStartSignup(flags: DevFlags, body: SignupRequest, now = Date.now()): SignupResponse {
   if (!isLoginIdValid(body.loginId)) throw apiError('VALIDATION_FAILED', '아이디 규칙에 맞지 않아요.', 400);
-  if (isTaken(flags, body.loginId)) throw apiError('LOGIN_ID_TAKEN', '이미 쓰는 아이디예요.', 409);
+  if (isTaken(flags, body.loginId, now)) throw apiError('LOGIN_ID_TAKEN', '이미 쓰는 아이디예요.', 409);
   if (!isPasswordValid(body.password)) throw apiError('PASSWORD_POLICY', '8자 이상, 영문 소문자, 숫자, 특수문자를 섞어 주세요.', 422);
   if (body.password !== body.passwordConfirm) throw apiError('PASSWORD_CONFIRM_MISMATCH', '비밀번호와 달라요.', 422);
   signupMock.seq += 1;
   const accessToken = `mock-signup-${signupMock.seq}`;
-  signupMock.requests.set(accessToken, { loginId: body.loginId, password: body.password, agreed: false, identityVerificationId: null, unknownShown: false });
+  signupMock.requests.set(accessToken, { loginId: body.loginId, password: body.password, agreed: false, identityVerificationId: null, unknownShown: false, startedAt: now });
   return { nextStep: 'TERMS', tokens: { accessToken, refreshToken: `${accessToken}-refresh`, ...TOKEN_TIME } };
 }
 
@@ -142,7 +164,7 @@ export function mockTerms(scope: TermsScope = 'SIGNUP'): TermsList {
 
 /** API-USR-04 약관 동의. 필수 약관이 모두 같은 버전으로 동의되어야 한다 */
 export function mockAgreeTerms(flags: DevFlags, token: string, body: TermsAgreementRequest, now = Date.now()): TermsAgreementResponse {
-  const state = requestOf(token);
+  const state = requestOf(token, now);
   if (flags.signupExpired) expire(token);
   for (const terms of MOCK_SIGNUP_TERMS.filter((item) => item.required)) {
     const agreed = body.agreements.find((item) => item.termsId === terms.termsId);

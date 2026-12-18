@@ -143,10 +143,17 @@ export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' |
  * F1d 가입 완료(API-USR-08) 실패.
  * a1 = 쉬운 PIN(서버 판단), a2 = 두 PIN 이 다름, account = 계좌가 후보가 아님(F1c 로), consent = 동의 버전이 바뀜(F1c 로), expired, lost,
  * unknown = 응답을 못 받아 결과를 모름(연결 끊김, 시간 초과). 다시 보내지 않고 로그인으로 확인한다(이슈 #35 「결과를 모르면 다시 보내지 않는다」, PR #37 코드레빗),
- * superseded = 보내는 사이 다른 계정으로 로그인함, a4 = 그 밖(서버가 못 마쳤다고 답한 503 등, 「다시 시도」)
+ * superseded = 보내는 사이 다른 계정으로 로그인함, a4 = 그 밖(서버가 못 마쳤다고 답한 503 등, 「다시 시도」).
+ * status 는 HTTP 상태(ApiError.status). 502, 504 는 본문 코드와 상관없이 unknown
  */
-export function finishFailure(code: string | undefined): 'a1' | 'a2' | 'account' | 'consent' | 'expired' | 'lost' | 'unknown' | 'superseded' | 'a4' {
+export function finishFailure(
+  code: string | undefined,
+  status?: number,
+): 'a1' | 'a2' | 'account' | 'consent' | 'expired' | 'lost' | 'unknown' | 'superseded' | 'a4' {
   if (code && FINISH_UNKNOWN.has(code)) return 'unknown';
+  // Gateway 가 502, 504 본문에 코드(UPSTREAM_UNAVAILABLE 등)를 실어 보내도 결과를 모르는 것은 같다. 코드보다 HTTP 상태로 먼저 가른다.
+  // 서버가 못 마쳤다고 분명히 답한 503 은 그대로 a4(「다시 시도」)다(PR #37 코드레빗)
+  if (status === 502 || status === 504) return 'unknown';
   switch (code) {
     case 'SIGNUP_SUPERSEDED':
       return 'superseded';

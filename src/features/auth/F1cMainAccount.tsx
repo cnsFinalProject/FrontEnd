@@ -16,7 +16,7 @@ import { useTerms } from '@/api/auth';
 import { isApiError, USE_MOCK } from '@/api/client';
 import { useAccountCandidates } from '@/api/user';
 import { ACCOUNT_AGAIN_TOAST, accountLoadFailure, ONBOARDING_BAR, PENDING_EXPIRED_TOAST, SIGNUP_LOST_TOAST } from '@/domain/signup';
-import { clearTokens } from '@/lib/session';
+import { clearTokensIf, sessionGeneration } from '@/lib/session';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { AccountView, Terms } from '@/types';
@@ -43,10 +43,13 @@ const termsKey = (item: Pick<Terms, 'termsId' | 'version'>) => `${item.termsId}@
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : undefined);
 const textOf = (error: unknown) => (isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
 
-/** 가입 대기 기한이 지남: 이 기기의 가입 전용 토큰을 지우고 F1a 로 */
-function leaveExpired() {
+/**
+ * 가입 대기 기한이 지남: 이 기기의 가입 전용 토큰을 지우고 F1a 로.
+ * openedIn 은 이 화면을 연 세션의 차례 번호. 그사이 다른 계정으로 로그인했으면 그 토큰은 지우지 않는다(PR #37 코드레빗)
+ */
+function leaveExpired(openedIn: number) {
   toast(PENDING_EXPIRED_TOAST);
-  void clearTokens().catch(() => undefined);
+  void clearTokensIf(openedIn).catch(() => undefined);
   router.dismissTo('/(auth)/login');
 }
 
@@ -57,6 +60,7 @@ function leaveLost() {
 }
 
 export function F1cMainAccount() {
+  const [openedIn] = useState(sessionGeneration);
   const [step, setStep] = useState<Step>('pick');
   /** a2 를 닫은 오류(그 오류의 시각). 다시 읽다가 또 실패하면 a2 가 다시 뜬다 */
   const [dismissedErrorAt, setDismissedErrorAt] = useState(0);
@@ -89,10 +93,10 @@ export function F1cMainAccount() {
     if (!loadError || errorAt === notifiedErrorAt.current) return;
     notifiedErrorAt.current = errorAt;
     const failure = accountLoadFailure(codeOf(loadError));
-    if (failure === 'expired') leaveExpired();
+    if (failure === 'expired') leaveExpired(openedIn);
     else if (failure === 'lost') leaveLost();
     else if (failure === 'toast') toast(textOf(loadError));
-  }, [loadError, errorAt]);
+  }, [loadError, errorAt, openedIn]);
 
   // F1d 에서 표를 지우고 돌아오면(a4 「계좌부터 다시 고르기」, 계좌나 약관이 바뀜) s1 부터. 약관이 바뀌었을 수 있어 동의 목록도 다시 받는다
   const refetchTerms = terms.refetch;
@@ -132,6 +136,8 @@ export function F1cMainAccount() {
       }
       const picked = account;
       const consents = requiredTerms.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+      // 다시 읽는 사이 세션이 바뀌면(로그아웃, 다른 계정 로그인) 늦게 온 결과로 표를 다시 만들지 않는다(PR #37 코드레빗)
+      const startedIn = sessionGeneration();
       setRegistering(true);
       void candidates
         .refetch()
@@ -143,7 +149,7 @@ export function F1cMainAccount() {
             toast(ACCOUNT_AGAIN_TOAST);
             return;
           }
-          saveSignupDraft({ account: still, consents });
+          if (!saveSignupDraft({ account: still, consents }, startedIn)) return;
           setStep('done');
         })
         .finally(() => {
