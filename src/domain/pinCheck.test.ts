@@ -43,7 +43,22 @@ test('새 PIN 저장 실패를 나눈다', () => {
 
 test('승인 토큰은 끝나기 20초 전부터 쓰지 않는다', () => {
   const end = Date.parse('2027-02-19T10:03:00Z');
-  assert.equal(approvalAlive('2027-02-19T10:03:00Z', end - 21_000), true);
-  assert.equal(approvalAlive('2027-02-19T10:03:00Z', end - 20_000), false);
-  assert.equal(approvalAlive('엉뚱한 값', end), false);
+  const got = end - 180_000;
+  assert.equal(approvalAlive('2027-02-19T10:03:00Z', got, end - 21_000), true);
+  assert.equal(approvalAlive('2027-02-19T10:03:00Z', got, end - 20_000), false);
+  assert.equal(approvalAlive('엉뚱한 값', got, end), false);
+});
+
+test('휴대폰 시계가 크게 어긋나면 앱에서 막지 않고 서버에 맡긴다', () => {
+  const end = Date.parse('2027-02-19T10:03:00Z');
+  // 휴대폰이 4분 빠름: 받은 때 이미 지난 것으로 보인다
+  const fast = end + 60_000;
+  assert.equal(approvalAlive('2027-02-19T10:03:00Z', fast, fast + 5_000), true);
+  // 휴대폰이 20분 느림
+  const slow = end - 23 * 60_000;
+  assert.equal(approvalAlive('2027-02-19T10:03:00Z', slow, slow + 5_000), true);
+  // 1분 빠름 정도는 그대로 잰다(조금 일찍 다시 묻는다)
+  const bit = end - 120_000;
+  assert.equal(approvalAlive('2027-02-19T10:03:00Z', bit, end - 30_000), true);
+  assert.equal(approvalAlive('2027-02-19T10:03:00Z', bit, end - 10_000), false);
 });

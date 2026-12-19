@@ -74,9 +74,18 @@ export function pinSaveFailure(code: string | undefined): PinSaveFailure {
   return 'retry';
 }
 
-/** 승인 토큰을 아직 보내도 되는지. expiresAt 을 읽지 못하면 쓰지 않는다 */
-export function approvalAlive(expiresAt: string, now: number): boolean {
+/** 서버 expiresAt 이 받은 때(휴대폰 시계)보다 이만큼 넘게 뒤면 휴대폰 시계가 느린 것으로 본다(가안 3분 + 넉넉히) */
+export const APPROVAL_LIFE_MAX_MS = 10 * 60_000;
+
+/**
+ * 승인 토큰을 아직 보내도 되는지. expiresAt 을 읽지 못하면 쓰지 않는다.
+ * 서버 시각(expiresAt)을 휴대폰 시각과 바로 비교하므로, 받은 때(receivedAt) 이미 지났거나 10분 넘게 남았다고 나오면
+ * 휴대폰 시계가 어긋난 것으로 보고 앱에서 막지 않는다(서버가 PIN_APPROVAL_INVALID 로 거절하면 지금 PIN 부터 다시, PR #52 리뷰)
+ */
+export function approvalAlive(expiresAt: string, receivedAt: number, now: number): boolean {
   const end = Date.parse(expiresAt);
   if (Number.isNaN(end)) return false;
+  const life = end - receivedAt;
+  if (life <= APPROVAL_MARGIN_MS || life > APPROVAL_LIFE_MAX_MS) return true;
   return now < end - APPROVAL_MARGIN_MS;
 }

@@ -10,8 +10,13 @@ import { colors, gradients, layout, linearGradient, radius, shadow, spacing, typ
  * 웹 목업에서 잰 값: 다 펼친 모양의 점 아래 끝 + 여유 2 + 숫자판 높이 366(아래 안전 영역 제외)
  */
 export const COMPACT_HEIGHT = 900;
-/** 이보다도 낮으면 보내기 전 확인 판도 줄인다(금액 한 줄만) */
-export const TIGHT_HEIGHT = 700;
+/** 이보다도 낮으면 보내기 전 확인 판도 줄인다(「하린님께」와 금액 한 줄만) */
+export const TIGHT_HEIGHT = 790;
+/**
+ * 이보다도 낮으면(360x640, 320x568 등) 보내기 전 확인 판을 빼고 받는 사람과 금액을 위 제목에 올리며, 숫자판 위아래 회색 글도 뺀다.
+ * 점, 틀린 횟수, 「은행에 보내는 중이에요」가 숫자판에 가리지 않게 한다(PR #52 리뷰, 웹 목업에서 잰 값)
+ */
+export const SMALL_HEIGHT = 712;
 
 export const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },

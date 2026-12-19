@@ -49,7 +49,7 @@ import { toast } from '@/ui/toast';
 import { usePinInput } from '@/ui/usePinInput';
 
 import { A2PinNotAllowed, A3PinMismatch } from './F10gPin.dialogs';
-import { COMPACT_HEIGHT, styles } from './F10gPin.styles';
+import { COMPACT_HEIGHT, styles, TIGHT_HEIGHT } from './F10gPin.styles';
 
 type Stage = 'current' | 'first' | 'again';
 type Dialog = 'a1' | 'locked' | 'a2' | 'a2same' | 'a3' | null;
@@ -89,6 +89,8 @@ export function F10gPin() {
   const [turn, setTurn] = useState(0);
   /** s1 에서 받은 CHANGE_PIN 승인 토큰. 화면 메모리에만 */
   const approval = useRef<PinApprovalResponse | null>(null);
+  /** 승인 토큰을 받은 때(휴대폰 시계). 서버 시각과 휴대폰 시계가 어긋났는지 볼 때 쓴다 */
+  const approvalAt = useRef(0);
   /** s2 에서 정한 PIN. ref 에만 */
   const firstPin = useRef<string | null>(null);
   /** 이 승인 토큰으로 보낸 바꾸기 응답을 못 받은 적이 있음(서버에서는 바뀌었을 수 있음) */
@@ -135,6 +137,7 @@ export function F10gPin() {
             approve.reset();
             if (!current()) return;
             approval.current = result;
+            approvalAt.current = Date.now();
             setRemaining(null);
             setStage('first');
           },
@@ -163,7 +166,7 @@ export function F10gPin() {
   const submit = (pin: string) =>
     once((done) => {
       const held = approval.current;
-      if (!held || !approvalAlive(held.expiresAt, Date.now())) {
+      if (!held || !approvalAlive(held.expiresAt, approvalAt.current, Date.now())) {
         if (unsure.current) {
           // 앞 요청의 응답을 못 받은 채 토큰 시간이 지남: 이미 바뀌었을 수 있어 지금 PIN 을 다시 묻지 않는다
           forget();
@@ -192,8 +195,9 @@ export function F10gPin() {
             if (!alive.current || sentAt !== focusGen.current) return;
             const code = errorCode(error);
             const failure = pinSaveFailure(code);
-            if (failure === 'expired' && unsure.current) {
-              // 앞 요청의 응답을 못 받은 뒤 같은 토큰이 거절됨: 앞 요청이 이미 바꿨을 수 있다
+            if ((failure === 'expired' || failure === 'same') && unsure.current) {
+              // 앞 요청의 응답을 못 받은 뒤 같은 토큰이 거절되거나 같은 PIN 이라 거절됨(서버가 PIN 을 먼저 볼 수 있음):
+              // 앞 요청이 이미 바꿨을 수 있다
               forget();
               toast(PIN_MAYBE_CHANGED_TEXT, { sub: PIN_MAYBE_CHANGED_SUB });
               backToMe();
@@ -326,11 +330,13 @@ export function F10gPin() {
   // 낮은 화면은 머리 말풍선(s3 은 접힌 새 PIN 판도)을 빼서 지금 차례 판의 점이 숫자판 위에 늘 보이게 한다(안전 영역을 뺀 높이로 잰다)
   const usableHeight = windowHeight - insets.top - insets.bottom;
   const compact = usableHeight < COMPACT_HEIGHT[stage];
+  // 더 낮은 화면(320x568 등)은 위 단계 막대도 뺀다
+  const tight = usableHeight < TIGHT_HEIGHT;
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ gestureEnabled: stage === 'current' && !busy }} />
-      <Page title="PIN 바꾸기" onBack={goBack} progress={<StepProgress steps={STEPS} current={STEP_INDEX[stage]} />}>
-        <View style={styles.body}>
+      <Page title="PIN 바꾸기" onBack={goBack} progress={tight ? undefined : <StepProgress steps={STEPS} current={STEP_INDEX[stage]} />}>
+        <View style={[styles.body, tight && styles.bodyTight]}>
           {compact ? null : <BubbleHeader otter="laptopPassword" lead={{ kind: 'note', text: '내 정보' }} title="PIN을 바꿔요" />}
           {compact && stage !== 'current' ? null : (
             <PinCheckPlate

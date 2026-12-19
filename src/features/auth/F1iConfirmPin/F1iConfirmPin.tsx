@@ -21,6 +21,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isApiError } from '@/api/client';
 import { useApprovePin } from '@/api/pin';
 import { useMe } from '@/api/user';
+import { moneyText } from '@/domain/money';
+import { callName } from '@/domain/people';
 import { approvalFailure, PIN_LOCKED_PAD_TEXT, PIN_NOT_SET_TEXT, PIN_RETRY_TEXT, remainingFrom, triesUsed } from '@/domain/pinCheck';
 import { sealOnce } from '@/lib/sealOnce';
 import { useAliveRef } from '@/lib/useAliveRef';
@@ -34,7 +36,7 @@ import { usePinInput } from '@/ui/usePinInput';
 
 import { PinCheckPlate } from '../parts/PinCheckPlate';
 import { A1WrongPin, A2PinLocked } from './F1iConfirmPin.dialogs';
-import { COMPACT_HEIGHT, styles, TIGHT_HEIGHT } from './F1iConfirmPin.styles';
+import { COMPACT_HEIGHT, SMALL_HEIGHT, styles, TIGHT_HEIGHT } from './F1iConfirmPin.styles';
 import { SendSummaryPlate } from './parts/SendSummaryPlate';
 
 /** 무엇을 승인하는지. 대여 송금은 계약, 갚기는 회차 */
@@ -170,12 +172,20 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
     onBack();
   };
 
-  // 안드로이드 뒤로 키: 확인 중, 보내는 중에는 막는다. 이 화면이 앞에 있을 때만 듣는다
+  // 안드로이드 뒤로 키: 위 뒤로 버튼과 같다(확인 중, 보내는 중에는 막고, 아니면 onBack). 키를 그냥 두면 부르는 화면 주소가
+  // 통째로 닫혀 같은 주소 안의 앞 단계(F4f s1 등)를 건너뛴다(PR #52 리뷰). 이 화면이 앞에 있을 때만 듣는다
+  const backRef = useRef(back);
+  useEffect(() => {
+    backRef.current = back;
+  });
   useFocusEffect(
     useCallback(() => {
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => busy);
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        backRef.current();
+        return true;
+      });
       return () => sub.remove();
-    }, [busy]),
+    }, []),
   );
 
   const forgot = () => {
@@ -188,21 +198,31 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
   const usableHeight = windowHeight - insets.top - insets.bottom;
   const compact = usableHeight < COMPACT_HEIGHT;
   const tight = usableHeight < TIGHT_HEIGHT;
+  const small = usableHeight < SMALL_HEIGHT;
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <Page title="PIN 확인" onBack={back}>
+      <Page title={small ? `${callName(peerName)}님께 ${moneyText(amount)}` : 'PIN 확인'} onBack={back}>
         <View style={styles.body}>
           {compact ? null : <BubbleHeader otter="laptopPassword" lead={{ kind: 'note', text: '보내기 전 마지막 확인' }} title="PIN을 입력해 주세요" />}
-          <SendSummaryPlate amount={amount} peerName={peerName} tight={tight} />
-          <PinCheckPlate index={2} title="PIN 6자리" filled={input.filled} used={used} onForgot={forgot} sending={sending} forgotOff={pending} />
+          {small ? null : <SendSummaryPlate amount={amount} peerName={peerName} tight={tight} />}
+          <PinCheckPlate
+            index={small ? 1 : 2}
+            title="PIN 6자리"
+            filled={input.filled}
+            used={used}
+            onForgot={forgot}
+            sending={sending}
+            forgotOff={pending}
+          />
         </View>
       </Page>
       <PinPad
         input={input}
         disabled={pending || pinLocked || wrongOpen || lockOpen || me.isPending}
         lockedText={sending ? '보내는 동안 숫자판은 잠겨요' : pinLocked ? PIN_LOCKED_PAD_TEXT : undefined}
-        bottomHint="6자리를 다 누르면 바로 보내요"
+        topHint={small ? null : undefined}
+        bottomHint={small ? undefined : '6자리를 다 누르면 바로 보내요'}
       />
 
       <A1WrongPin visible={wrongOpen} used={used} onRetry={() => setWrongOpen(false)} onForgot={forgot} />

@@ -54,7 +54,7 @@ import { IdentityPlate } from '../F1hFindAccount/parts/IdentityPlate';
 import { AgainPinPlate, NewPinPlate } from '../parts/PinStepPlates';
 import { styles as parts } from '../parts/SignupFinishParts.styles';
 import { A2PinNotAllowed, A3PinMismatch } from './F1jResetPin.dialogs';
-import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles } from './F1jResetPin.styles';
+import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles, TIGHT_HEIGHT } from './F1jResetPin.styles';
 
 type Stage = 'verify' | 'first' | 'again' | 'done';
 type Dialog = 'a2' | 'a3' | null;
@@ -260,8 +260,9 @@ export function F1jResetPin() {
             if (!alive.current || sentAt !== focusGen.current) return;
             const code = errorCode(error);
             const failure = pinSaveFailure(code);
-            if (failure === 'expired' && unsure.current) {
-              // 앞 요청의 응답을 못 받은 뒤 같은 토큰이 거절됨: 앞 요청이 이미 새 PIN 을 정했을 수 있다
+            if ((failure === 'expired' || failure === 'same') && unsure.current) {
+              // 앞 요청의 응답을 못 받은 뒤 같은 토큰이 거절되거나 같은 PIN 이라 거절됨(서버가 PIN 을 먼저 볼 수 있음):
+              // 앞 요청이 이미 새 PIN 을 정했을 수 있다
               maybeChanged();
               return;
             }
@@ -409,6 +410,8 @@ export function F1jResetPin() {
   // 낮은 화면은 머리 말풍선과 끝난 판을 빼서 지금 차례 판의 점이 숫자판 위에 늘 보이게 한다(안전 영역을 뺀 높이로 잰다)
   const usableHeight = windowHeight - insets.top - insets.bottom;
   const compact = stage !== 'verify' && usableHeight < COMPACT_HEIGHT[stage === 'again' ? 'again' : 'first'];
+  // 더 낮은 화면(320x568 등)은 위 단계 막대와 숫자판 위아래 회색 글도 뺀다
+  const tight = stage !== 'verify' && usableHeight < TIGHT_HEIGHT;
   const footer =
     stage === 'verify' ? (
       <View style={styles.footer}>
@@ -419,8 +422,13 @@ export function F1jResetPin() {
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ gestureEnabled: stage !== 'again' && !busy }} />
-      <Page title="새 PIN 설정" onBack={goBack} progress={<StepProgress steps={STEPS} current={STEP_INDEX[stage]} />} footer={footer}>
-        <View style={styles.body}>
+      <Page
+        title="새 PIN 설정"
+        onBack={goBack}
+        progress={tight ? undefined : <StepProgress steps={STEPS} current={STEP_INDEX[stage]} />}
+        footer={footer}
+      >
+        <View style={[styles.body, tight && styles.bodyTight]}>
           {compact ? null : <BubbleHeader otter="pin" lead={{ kind: 'note', text: 'PIN을 잊었을 때' }} title="새 PIN을 설정해요" />}
           {stage === 'verify' ? (
             <IdentityPlate verified={verifiedId !== null} header={{ index: 1, title: '본인인증' }} test={test} />
@@ -432,7 +440,12 @@ export function F1jResetPin() {
         </View>
       </Page>
       {stage === 'verify' ? null : (
-        <PinPad input={input} disabled={reset.isPending || dialog !== null} bottomHint="6자리가 다 들어가면 바로 넘어가요" />
+        <PinPad
+          input={input}
+          disabled={reset.isPending || dialog !== null}
+          topHint={tight ? null : undefined}
+          bottomHint={tight ? undefined : '6자리가 다 들어가면 바로 넘어가요'}
+        />
       )}
 
       <A2PinNotAllowed visible={dialog === 'a2'} onRetry={retryFirst} />

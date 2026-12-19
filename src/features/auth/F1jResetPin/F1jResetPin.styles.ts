@@ -11,12 +11,20 @@ import { colors, layout, spacing } from '@/ui/theme';
  */
 export const COMPACT_HEIGHT = { first: 860, again: 940 } as const;
 
+/**
+ * 이보다도 낮으면(320x568 등) 위 단계 막대(F1j 는 숫자판 위아래 회색 글도)를 빼고 판 위 여백을 줄인다(F1d 와 같은 방법, PR #52 리뷰).
+ * 웹 목업에서 잰 값
+ */
+export const TIGHT_HEIGHT = 640;
+
 /** s4 완료 만세 수달(F1d 완료와 같음) */
 export const OTTER_DONE_WIDTH = 195;
 
 export const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
   body: { paddingHorizontal: layout.plateX, paddingTop: spacing.md, gap: spacing.md },
+  /** TIGHT_HEIGHT 아래: 판 위 여백도 줄인다 */
+  bodyTight: { paddingTop: spacing.xs },
   footer: { gap: spacing.s },
   done: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: layout.plateX, paddingVertical: spacing.xl },
 });

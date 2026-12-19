@@ -60,7 +60,7 @@ export async function changePin(body: PinChangeRequest): Promise<void> {
 }
 
 /**
- * PIN 승인 훅(F1i, F10g s1). mutate 에 sealOnce(본문)을 넘긴다. 맞든 틀리든 끝나면 내 정보(틀린 횟수, 잠김)를 다시 읽는다.
+ * PIN 승인 훅(F1i, F10g s1). mutate 에 sealOnce(본문)을 넘긴다. 맞든 틀리든 끝나면 내 정보(틀린 횟수, 잠김)를 다시 읽되 기다리지 않는다.
  * 인터넷이 끊겨도 요청을 시작해 오류 안내를 거치게 always
  */
 export function useApprovePin() {
@@ -69,7 +69,10 @@ export function useApprovePin() {
     mutationFn: (take: Sealed<PinApprovalRequest>) => approvePin(take()),
     networkMode: 'always',
     gcTime: 0,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: userKeys.me }),
+    // 다시 읽기를 기다리지 않는다: 돌려주면 내 정보 응답이 늦을 때 승인 결과도 그만큼 늦게 화면에 온다(PR #52 리뷰)
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: userKeys.me });
+    },
   });
 }
 
@@ -92,7 +95,9 @@ export function useResetPin() {
     mutationFn: (take: Sealed<PinResetRequest>) => resetPin(take()),
     networkMode: 'always',
     gcTime: 0,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.me }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: userKeys.me });
+    },
   });
 }
 
@@ -103,6 +108,8 @@ export function useChangePin() {
     mutationFn: (take: Sealed<PinChangeRequest>) => changePin(take()),
     networkMode: 'always',
     gcTime: 0,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.me }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: userKeys.me });
+    },
   });
 }
