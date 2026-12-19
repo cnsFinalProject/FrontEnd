@@ -69,8 +69,10 @@ function goResetPin() {
   router.push({ pathname: '/(auth)/reset-pin', params: { from: 'change' } });
 }
 
+/** 잠김 창 「홈으로」. 내 정보 탭에 이 화면(잠김 창)이 남지 않게 내 정보(F10a)로 걷은 뒤 홈 탭으로(PR #52 리뷰) */
 function goHome() {
-  router.dismissTo('/(tabs)/home');
+  router.dismissTo('/(tabs)/me');
+  router.navigate('/(tabs)/home');
 }
 
 export function F10gPin() {
@@ -115,6 +117,14 @@ export function F10gPin() {
     approval.current = null;
     firstPin.current = null;
     unsure.current = false;
+  };
+
+  /** 응답을 못 받은 바꾸기가 이미 됐을 수 있을 때: 지금 PIN 을 다시 묻지 않고 내 정보로 */
+  const maybeChanged = () => {
+    forget();
+    setDialog(null);
+    toast(PIN_MAYBE_CHANGED_TEXT, { sub: PIN_MAYBE_CHANGED_SUB });
+    backToMe();
   };
 
   /** 승인 토큰이 끝났을 때: 지금 PIN 부터 다시 */
@@ -167,14 +177,9 @@ export function F10gPin() {
     once((done) => {
       const held = approval.current;
       if (!held || !approvalAlive(held.expiresAt, approvalAt.current, Date.now())) {
-        if (unsure.current) {
-          // 앞 요청의 응답을 못 받은 채 토큰 시간이 지남: 이미 바뀌었을 수 있어 지금 PIN 을 다시 묻지 않는다
-          forget();
-          toast(PIN_MAYBE_CHANGED_TEXT, { sub: PIN_MAYBE_CHANGED_SUB });
-          backToMe();
-        } else {
-          restart();
-        }
+        // 앞 요청의 응답을 못 받은 채 토큰 시간이 지남: 이미 바뀌었을 수 있어 지금 PIN 을 다시 묻지 않는다
+        if (unsure.current) maybeChanged();
+        else restart();
         done();
         return;
       }
@@ -198,9 +203,7 @@ export function F10gPin() {
             if ((failure === 'expired' || failure === 'same') && unsure.current) {
               // 앞 요청의 응답을 못 받은 뒤 같은 토큰이 거절되거나 같은 PIN 이라 거절됨(서버가 PIN 을 먼저 볼 수 있음):
               // 앞 요청이 이미 바꿨을 수 있다
-              forget();
-              toast(PIN_MAYBE_CHANGED_TEXT, { sub: PIN_MAYBE_CHANGED_SUB });
-              backToMe();
+              maybeChanged();
               return;
             }
             if (failure === 'notAllowed' || failure === 'same') {
@@ -304,6 +307,11 @@ export function F10gPin() {
 
   const goBack = () => {
     if (busy) return;
+    // 바꾸기 응답을 못 받은 뒤에는 앞 단계로 가서 다른 PIN 을 정하지 못하게 한다(서버에서는 앞 PIN 으로 바뀌었을 수 있음, PR #52 리뷰)
+    if (unsure.current) {
+      maybeChanged();
+      return;
+    }
     if (stage === 'again') {
       retryFirst();
       return;
@@ -354,7 +362,9 @@ export function F10gPin() {
           <AgainPinPlate turn={pinTurn} filled={input.filled} first={2} />
         </View>
       </Page>
-      <PinPad input={input} disabled={busy || dialog !== null || (stage === 'current' && (pinLocked || me.isPending))}
+      <PinPad
+        input={input}
+        disabled={busy || dialog !== null || (stage === 'current' && (pinLocked || me.isPending))}
         lockedText={stage === 'current' && pinLocked ? PIN_LOCKED_PAD_TEXT : undefined}
         topHint={null}
       />

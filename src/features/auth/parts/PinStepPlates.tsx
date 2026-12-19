@@ -13,7 +13,7 @@ import { StepCard } from '@/ui/StepCard';
 import { styles } from './SignupFinishParts.styles';
 
 /** F1d 새 PIN 판 아래 한 줄 */
-export const PIN_USE_HINT = 'PIN은 송금하고 갚을 때 써요';
+const PIN_USE_HINT = 'PIN은 송금하고 갚을 때 써요';
 
 type Props = {
   /** wait = 앞 판이 아직(둘 다 흐림), first = 새 PIN 차례, again = 한 번 더 차례 */

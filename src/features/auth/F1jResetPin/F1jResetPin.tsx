@@ -355,6 +355,11 @@ export function F1jResetPin() {
 
   const goBack = () => {
     if (busy) return;
+    // 저장 응답을 못 받은 뒤에는 앞 단계로 가서 다른 PIN 을 정하지 못하게 한다(서버에서는 앞 PIN 으로 바뀌었을 수 있음, PR #52 리뷰)
+    if (unsure.current) {
+      maybeChanged();
+      return;
+    }
     if (stage === 'again') {
       retryFirst();
       return;
@@ -384,25 +389,29 @@ export function F1jResetPin() {
 
   if (stage === 'done') {
     return (
-      <Page
-        title="새 PIN 설정"
-        onBack={finish}
-        footer={
-          <View style={styles.footer}>
-            <Button label="확인" onPress={finish} />
+      <>
+        {/* 끝 화면은 밀어서 뒤로를 끈다(밀면 finish 를 건너뛰어 온 곳으로 가지 않음). 위 뒤로와 「확인」은 finish */}
+        <Stack.Screen options={{ gestureEnabled: false }} />
+        <Page
+          title="새 PIN 설정"
+          onBack={finish}
+          footer={
+            <View style={styles.footer}>
+              <Button label="확인" onPress={finish} />
+            </View>
+          }
+        >
+          <View style={styles.done}>
+            <View style={parts.doneHead}>
+              <Otter pose="handsUp" width={OTTER_DONE_WIDTH} place="center" />
+              <Text style={parts.doneLead} accessibilityRole="header">
+                새 PIN을 설정했어요
+              </Text>
+              <Text style={parts.doneSub}>이제 새 PIN으로 송금하고 갚을 수 있어요</Text>
+            </View>
           </View>
-        }
-      >
-        <View style={styles.done}>
-          <View style={parts.doneHead}>
-            <Otter pose="handsUp" width={OTTER_DONE_WIDTH} place="center" />
-            <Text style={parts.doneLead} accessibilityRole="header">
-              새 PIN을 설정했어요
-            </Text>
-            <Text style={parts.doneSub}>이제 새 PIN으로 송금하고 갚을 수 있어요</Text>
-          </View>
-        </View>
-      </Page>
+        </Page>
+      </>
     );
   }
 

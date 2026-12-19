@@ -61,4 +61,32 @@ test('휴대폰 시계가 크게 어긋나면 앱에서 막지 않고 서버에 
   const bit = end - 120_000;
   assert.equal(approvalAlive('2027-02-19T10:03:00Z', bit, end - 30_000), true);
   assert.equal(approvalAlive('2027-02-19T10:03:00Z', bit, end - 10_000), false);
+  // 2분 30초 빠름: 받은 때 30초만 남은 것으로 보인다. 새 PIN 을 두 번 누르는 동안 되돌아가지 않게 서버에 맡긴다
+  const quick = end - 30_000;
+  assert.equal(approvalAlive('2027-02-19T10:03:00Z', quick, end + 60_000), true);
+});
+
+test('받은 때 남은 시간 경계(1분 30초, 10분)', () => {
+  const end = Date.parse('2027-02-19T10:03:00Z');
+  const iso = '2027-02-19T10:03:00Z';
+  // 1분 30초 바로 아래는 서버에 맡기고, 1분 30초부터는 휴대폰 시계로 잰다
+  assert.equal(approvalAlive(iso, end - 89_999, end), true);
+  assert.equal(approvalAlive(iso, end - 90_000, end - 20_001), true);
+  assert.equal(approvalAlive(iso, end - 90_000, end - 20_000), false);
+  // 10분까지는 재고, 10분을 넘으면 서버에 맡긴다
+  assert.equal(approvalAlive(iso, end - 600_000, end - 20_000), false);
+  assert.equal(approvalAlive(iso, end - 600_001, end), true);
+});
+
+test('경계 값: 이상한 남은 횟수, 소수, 범위 밖', () => {
+  assert.equal(remainingFrom({ remainingAttempts: Number.NaN }), null);
+  assert.equal(remainingFrom({ remainingAttempts: Number.POSITIVE_INFINITY }), null);
+  assert.equal(remainingFrom({ remainingAttempts: '3' }), null);
+  assert.equal(remainingFrom(undefined), null);
+  assert.equal(triesUsed(2.7, undefined), 2);
+  assert.equal(triesUsed(-1, undefined), 5);
+  assert.equal(triesUsed(9, undefined), 0);
+  assert.equal(approvalFailure('PIN_MISMATCH', -1), 'locked');
+  assert.equal(wrongPinText(0), '5번 더 틀리면 송금과 갚기가 잠겨요.');
+  assert.equal(wrongPinText(5), '1번 더 틀리면 송금과 갚기가 잠겨요.');
 });

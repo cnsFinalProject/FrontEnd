@@ -11,7 +11,7 @@ export const PIN_MAX_TRIES = 5;
 /** 승인 토큰이 끝나기 이만큼 전부터는 쓰지 않는다(보내는 사이에 끝나지 않게). 만료 시간은 서버가 준 expiresAt(가안 3분) */
 export const APPROVAL_MARGIN_MS = 20_000;
 
-/** 잠긴 뒤나 F1j 를 마친 뒤 화면 글 */
+/** 잠김 알림창(F1i, F10g 의 A2PinLocked) 첫 줄 */
 export const PIN_LOCKED_TEXT = '5번 틀려서 송금과 갚기만 잠겼어요.';
 /** 승인 토큰이나 본인인증 확인이 끝났을 때(서버 거절, 앱이 먼저 앎) */
 export const PIN_APPROVAL_EXPIRED_TEXT = '시간이 지났어요. 지금 PIN부터 다시 눌러 주세요.';
@@ -76,16 +76,22 @@ export function pinSaveFailure(code: string | undefined): PinSaveFailure {
 
 /** 서버 expiresAt 이 받은 때(휴대폰 시계)보다 이만큼 넘게 뒤면 휴대폰 시계가 느린 것으로 본다(가안 3분 + 넉넉히) */
 export const APPROVAL_LIFE_MAX_MS = 10 * 60_000;
+/**
+ * 받은 때 남은 시간이 이보다 짧으면 휴대폰 시계가 빠른 것으로 본다(가안 3분의 절반).
+ * 그대로 재면 F10g 처럼 받은 뒤 새 PIN 을 두 번 누르는 화면이 몇 초 만에 「시간이 지났어요」로 되돌아가기를 되풀이한다(PR #52 리뷰)
+ */
+export const APPROVAL_LIFE_MIN_MS = 90_000;
 
 /**
  * 승인 토큰을 아직 보내도 되는지. expiresAt 을 읽지 못하면 쓰지 않는다.
- * 서버 시각(expiresAt)을 휴대폰 시각과 바로 비교하므로, 받은 때(receivedAt) 이미 지났거나 10분 넘게 남았다고 나오면
- * 휴대폰 시계가 어긋난 것으로 보고 앱에서 막지 않는다(서버가 PIN_APPROVAL_INVALID 로 거절하면 지금 PIN 부터 다시, PR #52 리뷰)
+ * 서버 시각(expiresAt)을 휴대폰 시각과 바로 비교하므로, 받은 때(receivedAt) 남은 시간이 1분 30초보다 짧거나 10분 넘게 남았다고 나오면
+ * 휴대폰 시계가 어긋난 것으로 보고 앱에서 막지 않는다(서버가 PIN_APPROVAL_INVALID 로 거절하면 지금 PIN 부터 다시, PR #52 리뷰).
+ * 시계를 믿지 않고 정확히 재려면 서버가 남은 초(expiresIn)를 같이 주어야 한다(src/api/MISSING.md)
  */
 export function approvalAlive(expiresAt: string, receivedAt: number, now: number): boolean {
   const end = Date.parse(expiresAt);
   if (Number.isNaN(end)) return false;
   const life = end - receivedAt;
-  if (life <= APPROVAL_MARGIN_MS || life > APPROVAL_LIFE_MAX_MS) return true;
+  if (life < APPROVAL_LIFE_MIN_MS || life > APPROVAL_LIFE_MAX_MS) return true;
   return now < end - APPROVAL_MARGIN_MS;
 }

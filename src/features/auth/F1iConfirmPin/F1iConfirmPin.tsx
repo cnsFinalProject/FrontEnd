@@ -54,6 +54,12 @@ type Props = {
   sending?: boolean;
   /** 위 뒤로 버튼. 보내는 중에는 누를 수 없다 */
   onBack: () => void;
+  /**
+   * iOS 밀어서 뒤로를 켤지(기본 켬, 확인 중과 보내는 중은 늘 끔). 밀면 부르는 화면의 주소가 통째로 닫히므로,
+   * F4f 처럼 같은 주소 안에 앞 단계가 있는 화면은 false 를 넘긴다. F1i 가 그릴 때마다 이 옵션을 다시 정해서
+   * 부르는 화면이 따로 꺼도 덮어써지기 때문에 여기로 받는다(PR #52 리뷰)
+   */
+  swipeBack?: boolean;
 };
 
 const errorText = (error: unknown) => (isApiError(error) ? error.message : PIN_RETRY_TEXT);
@@ -67,7 +73,7 @@ function goHome() {
   router.dismissTo('/(tabs)/home');
 }
 
-export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = false, onBack }: Props) {
+export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = false, onBack, swipeBack = true }: Props) {
   const insets = useSafeAreaInsets();
   const windowHeight = useWindowDimensions().height;
   const me = useMe();
@@ -201,7 +207,7 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
   const small = usableHeight < SMALL_HEIGHT;
   return (
     <View style={styles.root}>
-      <Stack.Screen options={{ gestureEnabled: !busy }} />
+      <Stack.Screen options={{ gestureEnabled: swipeBack && !busy }} />
       <Page title={small ? `${callName(peerName)}님께 ${moneyText(amount)}` : 'PIN 확인'} onBack={back}>
         <View style={styles.body}>
           {compact ? null : <BubbleHeader otter="laptopPassword" lead={{ kind: 'note', text: '보내기 전 마지막 확인' }} title="PIN을 입력해 주세요" />}
