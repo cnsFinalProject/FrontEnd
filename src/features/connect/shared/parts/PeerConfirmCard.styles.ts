@@ -1,4 +1,4 @@
-// PeerConfirmCard 모양, 피그마 F2a s4 C3(.yt 금색 면, .c 줄 62, 번호 원 28, 값 Jua 28/24), 주인 진성민
+// PeerConfirmCard 모양, 피그마 F2a s4 C3(.yt 금색 면, .c 줄 62, 번호 원 28, 값 Jua 28/24), 비대면은 F2c s2(연파랑 면, 파랑 번호, 역할 알약 28), 주인 진성민
 
 import { StyleSheet } from 'react-native';
 
@@ -30,4 +30,19 @@ export const styles = StyleSheet.create({
   label: { ...typography.bodyStrong, color: colors.muted },
   value: { ...typography.peerValue, flex: 1, color: colors.ink, textAlign: 'right' },
   phone: { ...typography.peerPhone, flex: 1, color: colors.ink, textAlign: 'right' },
+
+  cardBlue: { backgroundColor: colors.lendBg, backgroundImage: linearGradient(gradients.nonFace), boxShadow: shadow.nonFaceCard },
+  rowBlue: { borderTopColor: colors.lendShade },
+  numBlue: { boxShadow: shadow.nonFaceRing },
+  numTextBlue: { color: colors.lend },
+  grow: { flexGrow: 1 },
+  role: {
+    minHeight: size.numCircle,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    backgroundColor: colors.lend,
+    backgroundImage: linearGradient(gradients.idChip),
+  },
+  roleText: { ...typography.bodyStrong, color: colors.surface },
 });

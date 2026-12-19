@@ -72,15 +72,16 @@ export type DevFlags = {
   inviteeNotFound: boolean;
   /** 초대 만료: 보낸 초대는 INVITE_EXPIRED 로 끝나고(F2b a4), 받은 초대 열기는 INVITE_EXPIRED(410, F2c a1) */
   inviteExpired: boolean;
-  /** 초대 거둠: 받은 초대가 INVITE_WITHDRAWN 으로 끝나고 열기는 410 → F2c 알림창 미정(a1 을 같이 쓸지 화면 PR 에서) */
+  /** 초대 거둠: 받은 초대가 INVITE_WITHDRAWN 으로 끝나고 열기는 410 → F2c a4 */
   inviteWithdrawn: boolean;
   /** 초대 거절당함: 보낸 초대가 INVITE_DECLINED 로 끝남 → F2b a5 */
   inviteDeclined: boolean;
   /** 내 초대 아님: 받은 초대 열기가 NOT_INVITEE → F2c a2 */
   notInvitee: boolean;
   /**
-   * 초대 응답 못 받음: 초대 보내기(API-CTR-04)와 거두기(10)가 서버에서는 되고 응답만 TIMEOUT.
-   * 보내기 → F2b 「초대를 보냈는지 확인하지 못했어요」(초대는 하나 생김), 거두기 → 다시 읽은 상세로 홈
+   * 초대 응답 못 받음: 초대 보내기(API-CTR-04), 거두기(10), 받기(13), 거절(14)이 서버에서는 되고 응답만 TIMEOUT.
+   * 보내기 → F2b 「초대를 보냈는지 확인하지 못했어요」(초대는 하나 생김), 거두기 → 다시 읽은 상세로 홈.
+   * 받기, 거절(F2c) → 다시 읽은 초대와 상세로 s3, 홈
    */
   inviteReplyLost: boolean;
 
@@ -153,10 +154,10 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   connectRejected: '상대가 아니라고 함(F2a a2, F2d a3)',
   inviteeNotFound: '없는 아이디(F2b a1)',
   inviteExpired: '초대 만료(F2b a4, F2c a1)',
-  inviteWithdrawn: '초대 거둬짐(F2c 미정)',
+  inviteWithdrawn: '초대 거둬짐(F2c a4)',
   inviteDeclined: '초대 거절당함(F2b a5)',
   notInvitee: '내 초대 아님(F2c a2)',
-  inviteReplyLost: '초대 응답 못 받음(F2b)',
+  inviteReplyLost: '초대 응답 못 받음(F2b, F2c)',
   negotiateConflict: '내용 바뀜(F3a a6, F3b a9)',
   agreeUnavailable: '합의 못 마침(F3a a7, F3b a10)',
   offerNotWithdrawable: '거둘 수 없음(F3a a6, F3b a9)',

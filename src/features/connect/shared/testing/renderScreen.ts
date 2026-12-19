@@ -11,7 +11,7 @@ import type * as Query from '@tanstack/react-query';
 import ts from 'typescript';
 
 type Props = Record<string, unknown>;
-type Navigation = { how: 'push' | 'replace' | 'dismissTo' | 'back'; to?: unknown };
+type Navigation = { how: 'push' | 'replace' | 'dismissTo' | 'dismissAll' | 'back'; to?: unknown };
 
 const nodeRequire = createRequire(import.meta.url);
 const SRC = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -98,6 +98,8 @@ const router = {
   dismissTo: (to: unknown) => navigations.push({ how: 'dismissTo', to }),
   back: () => navigations.push({ how: 'back' }),
   canGoBack: () => true,
+  canDismiss: () => true,
+  dismissAll: () => navigations.push({ how: 'dismissAll' }),
   setParams: () => undefined,
 };
 

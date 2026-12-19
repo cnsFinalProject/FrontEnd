@@ -1,0 +1,403 @@
+// F2c 화면을 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 규칙만 보는 것은 hooks/openStage.test.ts.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type * as AuthMock from '../../../../api/mock/fixtures/auth.ts';
+import type * as ConnectMock from '../../../../api/mock/fixtures/connect.ts';
+import type * as Session from '../../../../lib/session.ts';
+import type * as DevState from '../../../../store/devState.ts';
+import type * as Toast from '../../../../ui/toast.ts';
+import { closeScreens, openScreen, query, real } from '../../shared/testing/renderScreen.ts';
+
+const connect = real<typeof ConnectMock>('api/mock/fixtures/connect');
+const { MOCK_LOGIN, resetAuthMock } = real<typeof AuthMock>('api/mock/fixtures/auth');
+const session = real<typeof Session>('lib/session');
+const { getDevFlags, useDevState } = real<typeof DevState>('store/devState');
+const { useToastStore } = real<typeof Toast>('ui/toast');
+const { contractKeys } = real<{ contractKeys: { lists: readonly unknown[] } }>('api/contract');
+const { connectKeys } = real<{ connectKeys: { invite: (id: number) => readonly unknown[] } }>('api/connect');
+
+const OPEN = { path: 'features/connect/joiner/F2cOpenInvite/F2cOpenInvite', name: 'F2cOpenInvite' };
+const ID = connect.MOCK_INVITE_CONTRACT_ID;
+const LENDER_ID = connect.MOCK_LENDER_INVITE_CONTRACT_ID;
+const ACCEPT = '맞아요, 시작할게요';
+const DECLINE = '제 상대가 아니에요';
+const HOME = { how: 'dismissTo', to: '/(tabs)/home' };
+const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+type Screen = Awaited<ReturnType<typeof openScreen>>;
+type SheetProps = { title: string; body: string; tag: string; primary: { label: string; onPress: () => void }; onClose: () => void };
+const sheet = (screen: Screen) => screen.sheet() as SheetProps | undefined;
+const status = (id = ID) => connect.getConnectContract(id, getDevFlags())?.status;
+const toastText = () => useToastStore.getState().current?.message;
+const field = (screen: Screen, label: string) => screen.parts('Field').find((part) => part.label === label) as { onChangeText: (text: string) => void; error?: string };
+
+async function signIn() {
+  const later = new Date(Date.now() + 3_600_000).toISOString();
+  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later });
+}
+
+/** 로그인한 채 s2 까지 */
+async function openConfirm(client = newClient(), contractId = ID) {
+  await signIn();
+  const screen = await openScreen(OPEN, { contractId }, client);
+  assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+  return screen;
+}
+
+async function logIn(screen: Screen, password = MOCK_LOGIN.password) {
+  await screen.press('로그인하기');
+  await screen.run(() => field(screen, '아이디').onChangeText(MOCK_LOGIN.loginId));
+  await screen.run(() => field(screen, '비밀번호').onChangeText(password));
+  await screen.press('로그인하고 초대 열기');
+}
+
+test.beforeEach(async () => {
+  connect.resetConnectMock();
+  resetAuthMock();
+  session.configureSessionStorage(session.createMemoryStorage());
+  useToastStore.setState({ current: null });
+});
+test.afterEach(async () => {
+  await closeScreens();
+  useDevState.getState().reset();
+  query.onlineManager.setOnline(true);
+});
+
+test('로그인 전: 초대를 읽지 않고 보낸 사람도 보이지 않는다. 로그인하면 홈으로 가지 않고 s2', async () => {
+  const client = newClient();
+  const screen = await openScreen(OPEN, { contractId: ID }, client);
+  assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+  await screen.wait(400);
+  assert.equal(client.getQueryState(connectKeys.invite(ID)), undefined);
+  assert.equal(screen.has('도윤'), false);
+
+  await logIn(screen);
+  assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+  assert.ok(screen.has('박도윤님이 맞나요?'));
+  assert.deepEqual(screen.navigations, []);
+  // 로그인 전 화면이 뒤로 가기로 다시 보이지 않게 스택을 비우고 홈으로
+  await screen.back();
+  assert.deepEqual(screen.navigations, [{ how: 'dismissAll' }, { how: 'replace', to: '/(tabs)/home' }]);
+});
+
+test('로그인 실패는 비밀번호 칸 아래에만, 가입을 덜 마친 계정은 남은 가입 단계로', async () => {
+  const client = newClient();
+  const screen = await openScreen(OPEN, { contractId: ID }, client);
+  assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+  await logIn(screen, 'wrong');
+  assert.ok(await screen.until(() => field(screen, '비밀번호').error === '아이디나 비밀번호가 맞지 않아요'));
+  assert.equal(toastText(), undefined);
+
+  useDevState.setState({ noMainAccount: true });
+  await screen.run(() => field(screen, '비밀번호').onChangeText(MOCK_LOGIN.password));
+  await screen.press('로그인하고 초대 열기');
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [{ how: 'dismissAll' }, { how: 'replace', to: '/(auth)/account' }]);
+  await screen.wait(400);
+  assert.equal(client.getQueryState(connectKeys.invite(ID)), undefined);
+});
+
+test('받기: 두 번 눌러도 한 번, s3 에서 「조건 쓰기」 → 협상. 나갔다 다시 열어도 받기 버튼이 나오지 않는다', async () => {
+  const client = newClient();
+  const screen = await openConfirm(client);
+  const press = screen.button(ACCEPT)?.onPress as () => void;
+  await screen.run(() => {
+    press();
+    press();
+  });
+  // 보내는 중에는 뒤로가 듣지 않는다
+  await screen.back();
+  assert.deepEqual(screen.navigations, []);
+  assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+  assert.equal(connect.getConnectContract(ID, getDevFlags())?.version, 2);
+  assert.equal(toastText(), undefined);
+  await screen.press('조건 쓰기');
+  assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/negotiate', params: { id: String(ID) } } }]);
+  await screen.close();
+
+  const again = await openScreen(OPEN, { contractId: ID }, client);
+  assert.ok(await again.until(() => again.canPress('조건 쓰기')));
+  assert.equal(again.button(ACCEPT), undefined);
+});
+
+test('내가 빌려주는 사람인 초대: 받으면 조건 기다림, 조건이 오면 띠', async () => {
+  const screen = await openConfirm(newClient(), LENDER_ID);
+  assert.ok(screen.has('빌려주는 사람'));
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => screen.canPress('홈에서 기다리기')));
+  connect.simulatePeer(LENDER_ID, getDevFlags());
+  assert.ok(await screen.until(() => screen.parts('NoticeBar').length === 1, 7_000));
+  assert.equal(screen.parts('NoticeBar')[0].text, '하린님이 조건을 보냈어요');
+});
+
+test('거절: a3 에서 거절하면 홈과 토스트. 같은 주소를 다시 열어도 받기 버튼 없이 홈', async () => {
+  const client = newClient();
+  const screen = await openConfirm(client);
+  await screen.press(DECLINE);
+  assert.equal(sheet(screen)?.title, '이 초대를 거절할까요?');
+  assert.equal(status(), 'WAITING_PEER');
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [HOME]);
+  assert.equal(toastText(), '초대를 거절했어요');
+  assert.equal(connect.getConnectContract(ID, getDevFlags())?.endReason, 'INVITE_DECLINED');
+  await screen.close();
+
+  for (const cache of [client, newClient()]) {
+    const again = await openScreen(OPEN, { contractId: ID }, cache);
+    assert.equal(again.button(ACCEPT), undefined);
+    assert.ok(await again.until(() => again.navigations.length > 0));
+    assert.equal(again.button(ACCEPT), undefined);
+    assert.deepEqual(again.navigations, [HOME]);
+    await again.close();
+  }
+});
+
+for (const [flag, tag, title, body, watchedTitle, watchedBody] of [
+  ['inviteExpired', '시간 지남', '초대 시간이 지났어요', '보낸 사람에게 다시 보내 달라고 해 주세요.', '초대 시간이 지났어요', '도윤님께 다시 보내 달라고 해 주세요.'],
+  ['notInvitee', '열 수 없음', '내게 온 초대가 아니에요', '초대받은 아이디로 로그인해야 열 수 있어요.', '내게 온 초대가 아니에요', '초대받은 아이디로 로그인해야 열 수 있어요.'],
+  ['inviteWithdrawn', '열 수 없음', '보낸 사람이 초대를 거뒀어요', '약속은 시작되지 않았어요.', '도윤님이 초대를 거뒀어요', '약속은 시작되지 않았어요.'],
+] as const) {
+  test(`끝난 초대 ${title}: 열 때, a3 을 연 채 보는 도중, 받기를 누른 순간 모두 같은 창 하나로 알리고 홈으로`, async () => {
+    await signIn();
+    useDevState.setState({ [flag]: true });
+    const first = await openScreen(OPEN, { contractId: ID }, newClient());
+    assert.ok(await first.until(() => sheet(first) !== undefined));
+    assert.deepEqual([sheet(first)?.tag, sheet(first)?.title, sheet(first)?.body], [tag, title, body]);
+    assert.equal(first.has('도윤'), false);
+    assert.equal(first.button(ACCEPT), undefined);
+    await first.run(() => sheet(first)?.onClose());
+    assert.deepEqual(first.navigations, [HOME]);
+    await first.close();
+
+    for (const during of ['asking', 'accepting'] as const) {
+      useDevState.setState({ [flag]: false });
+      const screen = await openConfirm();
+      if (during === 'asking') await screen.press(DECLINE);
+      useDevState.setState({ [flag]: true });
+      if (during === 'accepting') await screen.press(ACCEPT);
+      assert.ok(await screen.until(() => sheet(screen)?.title === watchedTitle));
+      assert.equal(sheet(screen)?.body, watchedBody);
+      assert.equal(screen.sheets().length, 1);
+      assert.equal(toastText(), undefined);
+      // 다른 계정이면 앞서 읽은 보낸 사람도 치운다
+      assert.equal(screen.has('박도윤'), flag !== 'notInvitee');
+      assert.equal(screen.canPress(ACCEPT), false);
+      await screen.close();
+    }
+  });
+}
+
+test('다른 기기에서 먼저 받았으면 오류 토스트 없이 s3, 먼저 거절했으면 홈', async () => {
+  const screen = await openConfirm();
+  connect.acceptInvite(ID, getDevFlags());
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+  assert.equal(toastText(), undefined);
+  await screen.close();
+
+  connect.resetConnectMock();
+  const other = await openConfirm();
+  connect.declineInvite(ID, getDevFlags());
+  // 누르지 않아도 3초 다시 읽기가 알아챈다
+  assert.ok(await other.until(() => other.navigations.length > 0));
+  assert.deepEqual(other.navigations, [HOME]);
+});
+
+test('받기 응답을 못 받음: 다시 보내지 않고 다시 읽은 상태로 s3. 거절이면 홈', async () => {
+  const screen = await openConfirm();
+  useDevState.setState({ inviteReplyLost: true });
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+  assert.equal(toastText(), undefined);
+  await screen.close();
+
+  connect.resetConnectMock();
+  const other = await openConfirm();
+  await other.press(DECLINE);
+  await other.run(() => sheet(other)?.primary.onPress());
+  assert.ok(await other.until(() => other.navigations.length > 0));
+  assert.deepEqual(other.navigations, [HOME]);
+  assert.equal(toastText(), '초대를 거절했어요');
+});
+
+test('받기도 다시 읽기도 실패하면 읽을 때까지 받기 버튼을 치운다', async () => {
+  const screen = await openConfirm();
+  useDevState.setState({ networkError: true });
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요')));
+  assert.equal(screen.button(ACCEPT), undefined);
+  useDevState.setState({ networkError: false });
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+  assert.equal(status(), 'WAITING_PEER');
+});
+
+test('거절 확인창을 연 채 못 읽어 안내로 바뀌었다가 다시 읽히면, 누르지 않은 확인창이 저절로 뜨지 않는다', async () => {
+  const client = newClient();
+  const first = await openConfirm(client);
+  await first.close();
+  useDevState.setState({ networkError: true });
+  const screen = await openScreen(OPEN, { contractId: ID }, client);
+  assert.ok(await screen.until(() => screen.canPress(DECLINE)));
+  await screen.press(DECLINE);
+  assert.equal(sheet(screen)?.title, '이 초대를 거절할까요?');
+  // 들어온 뒤 첫 다시 읽기(3초 간격)가 실패한다
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요'), 5_000));
+  assert.equal(sheet(screen), undefined);
+  useDevState.setState({ networkError: false });
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.canPress(DECLINE), 3_000));
+  assert.equal(sheet(screen), undefined);
+  await screen.press(DECLINE);
+  assert.equal(sheet(screen)?.title, '이 초대를 거절할까요?');
+});
+
+/** 이 화면 아래에 떠 있는 홈의 목록처럼, 다시 읽기에 답이 오지 않는 약속 조회 */
+function slowHome(client: ReturnType<typeof newClient>) {
+  const queryKey = [...contractKeys.lists, 'slow'];
+  client.setQueryData(queryKey, []);
+  const observer = new query.QueryObserver(client, { queryKey, queryFn: () => new Promise<never>(() => undefined), staleTime: Infinity });
+  return observer.subscribe(() => undefined);
+}
+
+test('홈 목록의 답이 늦어도 받기와 거절은 기다리지 않는다', async () => {
+  const client = newClient();
+  const stop = slowHome(client);
+  const accepted = await openConfirm(client);
+  await accepted.press(ACCEPT);
+  assert.ok(await accepted.until(() => accepted.canPress('조건 쓰기'), 3_000));
+  await accepted.back();
+  assert.deepEqual(accepted.navigations, [HOME]);
+  await accepted.close();
+  const declined = await openConfirm(client, LENDER_ID);
+  await declined.press(DECLINE);
+  await declined.run(() => sheet(declined)?.primary.onPress());
+  assert.ok(await declined.until(() => declined.navigations.length > 0, 3_000));
+  assert.deepEqual(declined.navigations, [HOME]);
+  stop();
+});
+
+test('홈 목록의 답이 늦어도 받기 실패는 초대만 다시 읽고 알린다', async () => {
+  const client = newClient();
+  const stop = slowHome(client);
+  const screen = await openConfirm(client);
+  useDevState.setState({ networkError: true });
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요'), 3_000));
+  stop();
+});
+
+test('주계좌가 없으면 받기를 보내지 않고 a0', async () => {
+  const screen = await openConfirm();
+  useDevState.setState({ noMainAccount: true });
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => sheet(screen)?.title === '주계좌를 먼저 등록해 주세요'));
+  assert.equal(status(), 'WAITING_PEER');
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.deepEqual(screen.navigations, [{ how: 'push', to: '/(auth)/account' }]);
+});
+
+test('받기를 보내는 중에 나갔다 돌아오면 옛 s2 의 버튼이 열리지 않는다', async () => {
+  const client = newClient();
+  const screen = await openConfirm(client);
+  await screen.press(ACCEPT);
+  await screen.close();
+  const again = await openScreen(OPEN, { contractId: ID }, client);
+  let opened = false;
+  assert.ok(
+    await again.until(() => {
+      opened ||= again.canPress(ACCEPT) && status() !== 'WAITING_PEER';
+      return again.canPress('조건 쓰기');
+    }),
+  );
+  assert.equal(opened, false);
+});
+
+test('못 읽은 채 돌아오면 첫 다시 읽기까지 버튼을 잠그고, 또 실패하면 「불러오지 못했어요」', async () => {
+  const client = newClient();
+  const screen = await openConfirm(client);
+  await screen.close();
+  useDevState.setState({ networkError: true });
+  await client.refetchQueries({ queryKey: connectKeys.invite(ID), type: 'all' });
+  useDevState.setState({ networkError: false });
+  const held = await openScreen(OPEN, { contractId: ID }, client);
+  assert.ok(await held.until(() => held.button(ACCEPT) !== undefined));
+  assert.equal(held.canPress(ACCEPT), false);
+  assert.equal(held.canPress(DECLINE), false);
+  assert.ok(await held.until(() => held.canPress(ACCEPT)));
+  await held.close();
+
+  useDevState.setState({ networkError: true });
+  await client.refetchQueries({ queryKey: connectKeys.invite(ID), type: 'all' });
+  const failed = await openScreen(OPEN, { contractId: ID }, client);
+  assert.ok(await failed.until(() => failed.has('불러오지 못했어요'), 2_000));
+  assert.equal(failed.button(ACCEPT), undefined);
+});
+
+test('인터넷이 끊긴 채 열면 불러오는 중에 멈추지 않고, 뒤로는 거절하지 않고 홈', async () => {
+  await signIn();
+  useDevState.setState({ networkError: true });
+  query.onlineManager.setOnline(false);
+  const screen = await openScreen(OPEN, { contractId: ID }, newClient());
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요'), 2_000));
+  await screen.back();
+  assert.deepEqual(screen.navigations, [HOME]);
+  assert.equal(status(), 'WAITING_PEER');
+});
+
+test('주소의 번호가 잘못됐으면 「약속을 찾을 수 없어요」', async () => {
+  await signIn();
+  for (const contractId of [undefined, 999]) {
+    const screen = await openScreen(OPEN, { contractId }, newClient());
+    assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요')));
+    await screen.close();
+  }
+});
+
+test('로그인이 풀리면 토큰을 지우고 같은 화면의 s1, 다른 기기 로그인이면 F1a a2', async () => {
+  const mock = connect as { getInvite: typeof ConnectMock.getInvite };
+  const original = mock.getInvite;
+  try {
+    for (const code of ['UNAUTHENTICATED', 'SESSION_REPLACED']) {
+      const client = newClient();
+      await signIn();
+      mock.getInvite = () => {
+        throw { code, message: '다시 로그인해 주세요.', status: 401 };
+      };
+      const screen = await openScreen(OPEN, { contractId: ID }, client);
+      if (code === 'UNAUTHENTICATED') {
+        assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+        assert.deepEqual(screen.navigations, []);
+      } else {
+        assert.ok(await screen.until(() => screen.navigations.length > 0));
+        assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/(auth)/login', params: { reason: 'replaced' } } }]);
+      }
+      assert.equal(await session.hasSession(), false);
+      assert.equal(client.getQueryState(connectKeys.invite(ID)), undefined);
+      await screen.close();
+    }
+  } finally {
+    mock.getInvite = original;
+  }
+});
+
+test('받기가 「시간 지남」을 받고 그 뒤 다시 읽기에 실패해도 a1 을 보인다', async () => {
+  const mock = connect as { acceptInvite: typeof ConnectMock.acceptInvite };
+  const original = mock.acceptInvite;
+  try {
+    const screen = await openConfirm();
+    mock.acceptInvite = () => {
+      useDevState.setState({ networkError: true });
+      throw { code: 'INVITE_EXPIRED', message: '초대 시간이 지났어요.', status: 410 };
+    };
+    await screen.press(ACCEPT);
+    assert.ok(await screen.until(() => sheet(screen)?.title === '초대 시간이 지났어요'));
+    assert.equal(screen.has('불러오지 못했어요'), false);
+    assert.equal(screen.canPress(ACCEPT), false);
+  } finally {
+    mock.acceptInvite = original;
+  }
+});

@@ -78,7 +78,7 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
     const id = String(contractId);
     if (redirect === 'qr') router.replace({ pathname: '/connect/qr', params: { contractId: id } });
     else if (redirect === 'scan') router.replace({ pathname: '/connect/scan', params: { contractId: id } });
-    else if (redirect === 'home') router.replace('/(tabs)/home');
+    else if (redirect === 'invite') router.replace({ pathname: '/connect/invite', params: { contractId: id } });
     else if (redirect === 'sign') router.replace({ pathname: '/contract/[id]/sign', params: { id } });
     else router.replace({ pathname: '/contract/[id]', params: { id } });
   }, [focused, redirect, contractId, router]);

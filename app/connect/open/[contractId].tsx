@@ -1,8 +1,13 @@
-// F2c 초대 열기 자리, 주인 진성민. 다음 PR(WBS 4.3.3)에서 채운다.
-// 홈 「연결 대기」 카드 중 받은 초대와, 보낸 초대 화면(F2b)이 받은 초대 번호로 열렸을 때 온다. 로그인, 알림에서 여는 길도 그때 잇는다.
+// F2c 초대 열기(초대를 받은 사람), 주인 진성민. 화면은 src/features/connect/joiner/F2cOpenInvite/F2cOpenInvite.tsx
+// 홈 「연결 대기」 카드 중 받은 초대, 보낸 초대 화면(F2b)이 받은 초대 번호로 열렸을 때 온다. 초대 알림(F9a, 푸시)도 이 주소를 연다(아직 없음).
+// 로그인하지 않았으면 s1 부터. 같은 화면에서 주소 값만 바뀌어도 새로 시작하게 key 를 둔다.
 
-import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
+import { useLocalSearchParams } from 'expo-router';
+
+import { parseContractId } from '@/api/contract';
+import { F2cOpenInvite } from '@/features/connect/joiner/F2cOpenInvite/F2cOpenInvite';
 
 export default function ConnectOpenScreen() {
-  return <ScreenPlaceholder title="F2c 초대 열기" owner="진성민" />;
+  const { contractId } = useLocalSearchParams<{ contractId?: string }>();
+  return <F2cOpenInvite key={contractId ?? ''} contractId={parseContractId(contractId)} />;
 }

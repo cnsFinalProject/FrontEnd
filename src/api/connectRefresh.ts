@@ -51,6 +51,17 @@ function keepInviteData(queryClient: QueryClient, inviteKey: QueryKey): void {
 export function markInviteHandled(queryClient: QueryClient, inviteKey: QueryKey): void {
   handledSet(queryClient).add(hashKey(inviteKey));
   keepInviteData(queryClient, inviteKey);
+  handledListeners.forEach((listener) => listener());
+}
+
+const handledListeners = new Set<() => void>();
+
+/** 표시가 붙는 순간을 듣는다(useInviteHandled). 앞 화면에서 보낸 받기가 끝났을 때 다시 연 화면의 버튼을 바로 치우려고 */
+export function subscribeInviteHandled(listener: () => void): () => void {
+  handledListeners.add(listener);
+  return () => {
+    handledListeners.delete(listener);
+  };
 }
 
 export function isInviteHandled(queryClient: QueryClient, inviteKey: QueryKey): boolean {
@@ -87,12 +98,14 @@ export function settledHandledInvite<TVariables>(
  * 하던 요청도 멈추고, 이번 무효화에서도 뺀다. 같은 화면(F2c s3 연결됨)이 409 오류로 바뀌지 않게 하려는 것이다.
  * 무효화 전에 keys 아래 하던 요청을 먼저 멈춘다. 받아 둔 값이 없는 첫 조회는 무효화가 하던 요청을 그대로 기다려,
  * 요청 전 상태(WAITING_PEER 등)가 캐시에 남기 때문이다. 멈추면 무효화가 새로 부른다.
- * removeQueries 는 쓰지 않는다. 화면이 아직 그 쿼리를 보고 있으면 다음 렌더에서 새로 만들어 다시 부른다
+ * removeQueries 는 쓰지 않는다. 화면이 아직 그 쿼리를 보고 있으면 다음 렌더에서 새로 만들어 다시 부른다.
+ * waitFor 를 주면 모두 다시 읽되 그 키만 기다린다. 화면 아래에 떠 있는 홈 목록의 답이 늦어도 요청이 끝난 것으로 된다(F2c)
  */
 export async function refreshAfterConnectChange(
   queryClient: QueryClient,
   keys: readonly QueryKey[],
   handledInvite?: QueryKey,
+  waitFor: readonly QueryKey[] = keys,
 ): Promise<void> {
   const skipHash = handledInvite ? hashKey(handledInvite) : undefined;
   if (handledInvite) {
@@ -104,7 +117,8 @@ export async function refreshAfterConnectChange(
     predicate: (query: { queryHash: string }) => query.queryHash !== skipHash,
   });
   await Promise.all(keys.map((queryKey) => queryClient.cancelQueries(refreshed(queryKey))));
-  await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries(refreshed(queryKey))));
+  const reads = keys.map((queryKey) => ({ queryKey, done: queryClient.invalidateQueries(refreshed(queryKey)) }));
+  await Promise.all(reads.filter(({ queryKey }) => waitFor.includes(queryKey)).map(({ done }) => done));
 }
 
 /**
