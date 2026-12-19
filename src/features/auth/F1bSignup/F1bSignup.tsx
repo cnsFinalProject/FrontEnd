@@ -423,8 +423,9 @@ export function F1bSignup() {
     });
 
   // 모바일 웹에서 인증 앱을 다녀와 다시 열린 화면. 가입 요청이 메모리에 살아 있으면 잇고, 없으면 처음부터(12.19 결정)
+  // 화면에 남은 토큰이 지금 가입 기억과 다르면(그사이 로그인, 로그아웃, 30분 지남) 창 응답 때처럼 잇지 않는다(PR #50 리뷰)
   useIdentityReturn((returned) => {
-    if (!ticket || identityId !== returned.identityVerificationId) {
+    if (!ticket || identityId !== returned.identityVerificationId || readSavedSignup()?.token !== ticket.token) {
       toast(SIGNUP_LOST_TOAST);
       return true;
     }

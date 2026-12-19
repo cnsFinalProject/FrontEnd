@@ -40,16 +40,19 @@ function injectSdk(): Promise<void> {
 const loadSdk = retryOnFail(injectSdk);
 
 /** 브라우저가 이 화면을 그대로 되살리면(bfcache) undefined 로 끝나는 프로미스. 다 쓰면 stop() */
-function untilPageRestored(): { restored: Promise<undefined>; stop: () => void } {
+function untilPageRestored(): { restored: Promise<undefined>; wasRestored: () => boolean; stop: () => void } {
   let stop = () => {};
+  let restoredNow = false;
   const restored = new Promise<undefined>((resolve) => {
     const onShow = (event: PageTransitionEvent) => {
-      if (event.persisted) resolve(undefined);
+      if (!event.persisted) return;
+      restoredNow = true;
+      resolve(undefined);
     };
     window.addEventListener('pageshow', onShow);
     stop = () => window.removeEventListener('pageshow', onShow);
   });
-  return { restored, stop };
+  return { restored, wasRestored: () => restoredNow, stop };
 }
 
 /** 돌아올 곳: 지금 화면 주소. 앞서 붙은 결과 값(쿼리)과 # 은 뺀다 */
@@ -64,6 +67,8 @@ export async function openPortOneIdentity(identityVerificationId: string): Promi
   const page = untilPageRestored();
   try {
     await loadSdk();
+    // SDK 를 읽는 사이 화면이 되살아났으면 창을 새로 열지 않는다(PR #50 리뷰)
+    if (page.wasRestored()) return null;
     response = await Promise.race([
       PortOne.requestIdentityVerification({
         storeId: STORE_ID,

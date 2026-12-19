@@ -74,11 +74,14 @@ export function F1hFindAccount() {
     findLoginId
       .mutateAsync(identityVerificationId)
       .then((result) => {
+        // 응답이 오기 전에 화면을 떠났으면 재설정 표를 쓰지 않는다(뒤에 연 찾기의 표를 덮지 않게, PR #50 리뷰)
+        if (!alive.current) return;
         setResetFlow(saveResetTicket(result.passwordResetToken, result.maskedLoginId));
         setFound(result);
         setStage('found');
       })
       .catch((error: unknown) => {
+        if (!alive.current) return;
         const failure = errorCode(error);
         if (ID_UNUSABLE.has(failure ?? '')) {
           // 서버가 이 인증을 받지 않음(실패, 취소, 시간 지남): 창부터 다시
