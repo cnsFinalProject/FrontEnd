@@ -6,7 +6,10 @@
 // 「PIN을 잊었어요」, 잠김 「새 PIN 설정」 → F1j s1(from=change). F1j 를 마치면 내 정보로 간다(12.19 결정).
 // 승인 토큰(1회용, 끝나는 때 expiresAt 가안 3분)은 화면 메모리에만 둔다(주소, 저장소, 로그에 넣지 않음). 끝나기 20초 전부터는 쓰지 않고 s1 부터 다시.
 // 지금 PIN 과 같은 새 PIN 은 앱이 알 수 없어(PIN 원문은 서버만 앎) 서버 PIN_SAME_AS_BEFORE 로 a2 를 띄운다.
-// 누른 숫자와 정한 PIN 은 ref 에만 두고, 화면이 가려지거나 떠나면 지운다. 보낸 PIN 은 요청 기록에서 바로 지운다(reset).
+// 누른 숫자와 정한 PIN 은 ref 에만 두고, 화면이 가려지거나 떠나면 지운다. PIN 은 sealOnce 로 감싸 보내 요청 기록(variables)에 남지 않는다.
+// 화면이 가려질 때마다 차례(focusGen)를 올린다. 가려지기 전에 보낸 지금 PIN 확인의 응답, 오류, 내 정보 읽기는 받지 않는다
+//   (F1j 에 갔다 와도 늦은 승인이 새 PIN 단계로 돌려놓지 않게, PR #52 코드레빗). 확인하는 동안에는 「PIN을 잊었어요」도 누를 수 없다.
+// 서버가 잠김(PIN_LOCKED)을 알리면 새로 읽은 내 정보가 풀렸다고 할 때까지 숫자판을 잠가 둔다(F1i 와 같음).
 
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,6 +37,7 @@ import { pinProblem } from '@/domain/pinRules';
 import { A1WrongPin, A2PinLocked } from '@/features/auth/F1iConfirmPin/F1iConfirmPin.dialogs';
 import { PinCheckPlate } from '@/features/auth/parts/PinCheckPlate';
 import { AgainPinPlate, NewPinPlate } from '@/features/auth/parts/PinStepPlates';
+import { sealOnce } from '@/lib/sealOnce';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { PinApprovalResponse } from '@/types';
@@ -89,8 +93,13 @@ export function F10gPin() {
   const firstPin = useRef<string | null>(null);
   /** 이 승인 토큰으로 보낸 바꾸기 응답을 못 받은 적이 있음(서버에서는 바뀌었을 수 있음) */
   const unsure = useRef(false);
+  /** 화면이 가려질 때마다 1씩 오른다. 요청을 보낸 때의 값과 다르면 그 응답은 받지 않는다 */
+  const focusGen = useRef(0);
+  /** 서버가 PIN_LOCKED 를 준 때. 그 뒤 새로 읽은 내 정보가 풀림이라고 할 때까지 잠근다 */
+  const [lockedAt, setLockedAt] = useState<number | null>(null);
 
-  const pinLocked = me.data?.pinLocked === true;
+  const serverLocked = lockedAt !== null && !(me.dataUpdatedAt > lockedAt && me.data?.pinLocked === false);
+  const pinLocked = me.data?.pinLocked === true || serverLocked;
   const used = triesUsed(remaining, me.data?.pinFailedCount);
   // 내 정보가 잠김으로 바뀌면 그때 잠김 창(지금 PIN 차례에서만). 그리는 동안 이전 값과 견준다(effect 안 setState 대신)
   const [seenLocked, setSeenLocked] = useState(false);
@@ -116,20 +125,22 @@ export function F10gPin() {
 
   const checkCurrent = (pin: string) =>
     once((done) => {
+      const sentAt = focusGen.current;
+      /** 이 화면이 아직 있고, 보낸 뒤 가려지지 않았는지 */
+      const current = () => alive.current && sentAt === focusGen.current;
       approve.mutate(
-        { pin, purpose: 'CHANGE_PIN' },
+        sealOnce({ pin, purpose: 'CHANGE_PIN' }),
         {
           onSuccess: (result) => {
-            // 보낸 PIN 이 요청 기록(variables)에 남지 않게 지운다
             approve.reset();
-            if (!alive.current) return;
+            if (!current()) return;
             approval.current = result;
             setRemaining(null);
             setStage('first');
           },
           onError: (error) => {
             approve.reset();
-            if (!alive.current) return;
+            if (!current()) return;
             setTurn((now) => now + 1);
             const left = remainingFrom(isApiError(error) ? error.details : undefined);
             const failure = approvalFailure(errorCode(error), left);
@@ -138,6 +149,7 @@ export function F10gPin() {
               setDialog('a1');
             } else if (failure === 'locked') {
               setRemaining(0);
+              setLockedAt(Date.now());
               setDialog('locked');
             } else {
               toast(failure === 'notSet' ? PIN_NOT_SET_TEXT : errorText(error));
@@ -164,8 +176,9 @@ export function F10gPin() {
         return;
       }
       // mutate 에 넘긴 콜백은 화면이 사라지면 불리지 않는다. 응답 전에 떠나도 바뀐 것은 알리도록 mutateAsync 로 받는다
+      const sentAt = focusGen.current;
       change
-        .mutateAsync({ approvalToken: held.approvalToken, pin, pinConfirm: pin })
+        .mutateAsync(sealOnce({ approvalToken: held.approvalToken, pin, pinConfirm: pin }))
         .then(
           () => {
             change.reset();
@@ -175,7 +188,8 @@ export function F10gPin() {
           },
           (error: unknown) => {
             change.reset();
-            if (!alive.current) return;
+            // 가려진 뒤 온 오류는 받지 않는다(그사이 지금 PIN 부터 다시 시작함). 된 것(위)은 떠난 뒤에도 알린다
+            if (!alive.current || sentAt !== focusGen.current) return;
             const code = errorCode(error);
             const failure = pinSaveFailure(code);
             if (failure === 'expired' && unsure.current) {
@@ -233,14 +247,19 @@ export function F10gPin() {
   }, [stage, turn, clear]);
 
   // 화면이 보이면(처음 열 때, F1j 에서 돌아옴) 내 정보를 다시 읽고, 잠겨 있으면 잠김 창. 가려지면(F1j 로 감) PIN, 승인 토큰, 점을 지우고 s1 부터
+  // 가려질 때 approve.reset() 은 부르지 않는다: 진행 중 요청의 콜백(onSettled 의 done)까지 끊겨 숫자판이 잠긴 채 남는다.
+  // PIN 은 sealOnce 로 보내 요청 기록에 남지 않고, 늦은 응답은 focusGen 으로 버리며 콜백이 reset() 한다
   const { refetch } = me;
   useFocusEffect(
     useCallback(() => {
       setRemaining(null);
+      const shownAt = focusGen.current;
       void refetch().then((result) => {
-        if (alive.current && result.data?.pinLocked) setDialog((now) => now ?? 'locked');
+        if (alive.current && shownAt === focusGen.current && result.data?.pinLocked) setDialog((now) => now ?? 'locked');
       });
       return () => {
+        focusGen.current += 1;
+        unsure.current = false;
         approval.current = null;
         firstPin.current = null;
         clear();
@@ -264,6 +283,7 @@ export function F10gPin() {
   );
 
   const forgot = () => {
+    if (busy) return;
     setDialog(null);
     goResetPin();
   };
@@ -320,6 +340,7 @@ export function F10gPin() {
               filled={stage === 'current' ? input.filled : 0}
               used={used}
               onForgot={forgot}
+              forgotOff={busy}
               done={stage === 'current' ? undefined : '지금 PIN 확인됐어요'}
             />
           )}

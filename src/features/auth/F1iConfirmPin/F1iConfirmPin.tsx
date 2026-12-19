@@ -8,7 +8,10 @@
 // 알림창(F1iConfirmPin.dialogs): a1 틀림(틀린 횟수 n/5), a2 5번 틀려 잠김. 「PIN을 잊었어요」, a2 「새 PIN 설정」 → F1j s1.
 //   F1j 를 마치면 이 화면으로 돌아오고(12.19 결정) 내 정보를 다시 읽어 잠김과 틀린 횟수를 새로 보인다.
 // 틀린 횟수는 서버가 센다. 처음은 내 정보(pinFailedCount), 틀린 뒤에는 오류의 남은 횟수(remainingAttempts)를 보인다.
-// 누른 숫자는 ref 에만 둔다(usePinInput). 보낸 PIN 은 요청 기록에서 바로 지운다(reset). 화면이 가려지면 점을 비운다.
+// 누른 숫자는 ref 에만 둔다(usePinInput). PIN 은 sealOnce 로 감싸 보내 요청 기록(variables)에 남지 않는다. 화면이 가려지면 점을 비운다.
+// 화면이 가려질 때마다 차례(focusGen)를 올린다. 가려지기 전에 보낸 요청의 응답, 오류, 내 정보 읽기는 받지 않는다(F1j 를 연 뒤 늦게 온 승인 등, PR #52 코드레빗).
+//   확인하는 동안에는 「PIN을 잊었어요」도 누를 수 없다.
+// 서버가 잠김(PIN_LOCKED)을 알리면 그 뒤 내 정보를 새로 읽어 잠김이 풀렸다고 확인할 때까지 숫자판을 잠가 둔다(내 정보 읽기가 실패해도).
 
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,6 +22,7 @@ import { isApiError } from '@/api/client';
 import { useApprovePin } from '@/api/pin';
 import { useMe } from '@/api/user';
 import { approvalFailure, PIN_LOCKED_PAD_TEXT, PIN_NOT_SET_TEXT, PIN_RETRY_TEXT, remainingFrom, triesUsed } from '@/domain/pinCheck';
+import { sealOnce } from '@/lib/sealOnce';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { PinApprovalResponse } from '@/types';
@@ -74,12 +78,17 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
   const [remaining, setRemaining] = useState<number | null>(null);
   /** 응답이 올 때마다 하나씩 올려 점을 비운다 */
   const [turn, setTurn] = useState(0);
+  /** 화면이 가려질 때마다 1씩 오른다. 요청을 보낸 때의 값과 다르면 그 응답은 받지 않는다 */
+  const focusGen = useRef(0);
+  /** 서버가 PIN_LOCKED 를 준 때(내 정보 받은 때와 견줌). 그 뒤 새로 읽은 내 정보가 풀림이라고 할 때까지 잠근다 */
+  const [lockedAt, setLockedAt] = useState<number | null>(null);
   const onApprovedRef = useRef(onApproved);
   useEffect(() => {
     onApprovedRef.current = onApproved;
   }, [onApproved]);
 
-  const pinLocked = me.data?.pinLocked === true;
+  const serverLocked = lockedAt !== null && !(me.dataUpdatedAt > lockedAt && me.data?.pinLocked === false);
+  const pinLocked = me.data?.pinLocked === true || serverLocked;
   const used = triesUsed(remaining, me.data?.pinFailedCount);
   // 내 정보가 잠김으로 바뀌면(다른 화면에서 5번 틀림, 개발 스위치) 그때 a2 를 띄운다. 그리는 동안 이전 값과 견준다(effect 안 setState 대신)
   const [seenLocked, setSeenLocked] = useState(false);
@@ -93,18 +102,20 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
     (pin: string) => {
       once((done) => {
         const body = target.purpose === 'DISBURSE' ? { pin, purpose: target.purpose, targetId: target.contractId } : { pin, purpose: target.purpose, targetId: target.installmentId };
-        approve.mutate(body, {
+        const sentAt = focusGen.current;
+        /** 이 화면이 아직 있고, 보낸 뒤 가려지지 않았는지 */
+        const current = () => alive.current && sentAt === focusGen.current;
+        approve.mutate(sealOnce(body), {
           onSuccess: (approval) => {
-            // 보낸 PIN 이 요청 기록(variables)에 남지 않게 지운다
             approve.reset();
-            if (!alive.current) return;
+            if (!current()) return;
             setRemaining(null);
             setTurn((now) => now + 1);
             onApprovedRef.current(approval);
           },
           onError: (error) => {
             approve.reset();
-            if (!alive.current) return;
+            if (!current()) return;
             setTurn((now) => now + 1);
             const left = remainingFrom(isApiError(error) ? error.details : undefined);
             const failure = approvalFailure(isApiError(error) ? error.code : undefined, left);
@@ -113,6 +124,7 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
               setWrongOpen(true);
             } else if (failure === 'locked') {
               setRemaining(0);
+              setLockedAt(Date.now());
               setLockOpen(true);
             } else {
               toast(failure === 'notSet' ? PIN_NOT_SET_TEXT : errorText(error));
@@ -132,14 +144,18 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
   }, [turn, clear]);
 
   // 화면이 보이면(처음 열 때, F1j 에서 돌아옴) 내 정보를 다시 읽어 서버 값으로 횟수를 보이고, 잠겨 있으면 a2 를 띄운다. 가려지면 점과 창을 비운다
+  // 가려질 때 approve.reset() 은 부르지 않는다: 진행 중 요청의 콜백(onSettled 의 done)까지 끊겨 숫자판이 잠긴 채 남는다.
+  // PIN 은 sealOnce 로 보내 요청 기록에 남지 않고, 늦은 응답은 focusGen 으로 버리며 콜백이 reset() 한다
   const { refetch } = me;
   useFocusEffect(
     useCallback(() => {
       setRemaining(null);
+      const shownAt = focusGen.current;
       void refetch().then((result) => {
-        if (alive.current && result.data?.pinLocked) setLockOpen(true);
+        if (alive.current && shownAt === focusGen.current && result.data?.pinLocked) setLockOpen(true);
       });
       return () => {
+        focusGen.current += 1;
         clear();
         setWrongOpen(false);
         setLockOpen(false);
@@ -163,6 +179,7 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
   );
 
   const forgot = () => {
+    if (busy) return;
     setWrongOpen(false);
     setLockOpen(false);
     goResetPin();
@@ -178,7 +195,7 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
         <View style={styles.body}>
           {compact ? null : <BubbleHeader otter="laptopPassword" lead={{ kind: 'note', text: '보내기 전 마지막 확인' }} title="PIN을 입력해 주세요" />}
           <SendSummaryPlate amount={amount} peerName={peerName} tight={tight} />
-          <PinCheckPlate index={2} title="PIN 6자리" filled={input.filled} used={used} onForgot={forgot} sending={sending} />
+          <PinCheckPlate index={2} title="PIN 6자리" filled={input.filled} used={used} onForgot={forgot} sending={sending} forgotOff={pending} />
         </View>
       </Page>
       <PinPad

@@ -18,6 +18,8 @@ export const PIN_APPROVAL_EXPIRED_TEXT = '시간이 지났어요. 지금 PIN부�
 export const RESET_VERIFY_EXPIRED_TEXT = '본인인증 시간이 지났어요. 다시 인증해 주세요.';
 /** F1j 본인인증한 사람이 로그인한 회원이 아님(API-USR-16 IDENTITY_MISMATCH) */
 export const RESET_IDENTITY_MISMATCH_TEXT = '로그인한 분의 휴대폰으로 다시 인증해 주세요.';
+/** F1j 를 로그인 없이 열었거나, 모바일 웹에서 인증 앱을 다녀오는 사이 로그인이 풀림(웹 세션은 메모리에만 있음). F1a 로그인으로 보낸다 */
+export const RESET_NEEDS_LOGIN_TEXT = '로그인이 풀렸어요. 다시 로그인한 뒤 새 PIN을 정해 주세요.';
 /** PIN 을 아직 정하지 않음(PIN_NOT_SET). 가입을 마치지 않은 계정만 생긴다 */
 export const PIN_NOT_SET_TEXT = 'PIN을 아직 정하지 않았어요. 가입을 마쳐 주세요.';
 /** 바꾸기나 다시 정하기 응답을 못 받은 뒤 같은 토큰이 거절됨: 첫 요청이 이미 바꿨을 수 있다 */

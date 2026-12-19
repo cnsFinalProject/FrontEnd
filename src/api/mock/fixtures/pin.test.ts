@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
-import { mockVerifyIdentity, resetAuthMock } from './auth.ts';
+import { mockVerifyIdentity, resetAuthMock, setMockCurrentLoginId } from './auth.ts';
 import { MOCK_PIN, mockApprovePin, mockChangePin, mockPinStatus, mockResetPin, PIN_APPROVAL_TTL_MS, resetPinMock } from './pin.ts';
 
 const off = { pinLocked: false } as DevFlags;
@@ -100,4 +100,18 @@ test('바꾸기는 끝나지 않은 CHANGE_PIN 승인 토큰만 받고, 바꾸�
   rejectsWith(() => mockChangePin({ approvalToken: change.approvalToken, pin: NEXT, pinConfirm: NEXT }, BIRTH, T0), 'PIN_APPROVAL_INVALID');
   rejectsWith(() => mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0), 'PIN_MISMATCH');
   assert.ok(mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0).approvalToken);
+});
+
+test('요청을 보낸 때의 계정으로 처리한다(기다리는 사이 다른 계정으로 로그인해도 보낸 계정의 횟수와 토큰으로)', () => {
+  fresh();
+  setMockCurrentLoginId('harin_lee');
+  // 박도윤(null)이 보낸 틀린 PIN 은 박도윤에게 센다
+  rejectsWith(() => mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0, null), 'PIN_MISMATCH');
+  assert.equal(mockPinStatus(off, null).pinFailedCount, 1);
+  assert.equal(mockPinStatus(off, 'harin_lee').pinFailedCount, 0);
+  // 하린이 받은 RESET_PIN 확인 토큰은 박도윤 요청으로 쓸 수 없고, 하린 요청으로는 된다
+  rejectsWith(() => mockResetPin({ verificationToken: resetToken(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, null), 'VERIFICATION_TOKEN_INVALID');
+  mockResetPin({ verificationToken: resetToken(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, 'harin_lee');
+  // 박도윤의 PIN 은 그대로
+  assert.ok(mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0, null).approvalToken);
 });

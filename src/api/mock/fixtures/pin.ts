@@ -7,6 +7,8 @@
 //   맞으면 틀린 횟수를 0 으로 되돌린다(명세에 없어 앱이 정한 가안, MISSING.md).
 // - 「PIN 잠김」 스위치를 켜면 5번 틀린 것으로 본다. 그 계정이 F1j 로 새 PIN 을 정하면 새로 고치기 전까지 스위치가 켜져 있어도 풀린다.
 // - 승인 토큰은 3분(명세 가안), 한 번만, 받은 계정과 용도, 대상에 묶인다. 새 PIN 을 정하면(10, 23) 그 계정의 남은 승인 토큰을 모두 버린다.
+// - 어느 계정인지는 요청을 보낸 때의 로그인 아이디(loginId)로 정한다. api/pin.ts 가 300ms 기다리기 전에 읽어 넘긴다(PR #52 코드레빗).
+//   넘기지 않으면(테스트) 지금 로그인한 아이디.
 // PIN 은 이 파일 밖으로 내보내지 않고 로그에 쓰지 않는다. 페이지를 새로 열면 처음으로 돌아간다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -97,10 +99,10 @@ function checkNewPin(state: PinState, pin: string, pinConfirm: string, birthDate
  * API-USR-09 PIN 승인. 맞으면 그 용도와 대상에만 쓸 승인 토큰을 준다.
  * DISBURSE, REPAY 는 targetId 가 있어야 하고 CHANGE_PIN 은 없어야 한다(아니면 VALIDATION_ERROR 400)
  */
-export function mockApprovePin(flags: DevFlags, body: PinApprovalRequest, now = Date.now()): PinApprovalResponse {
+export function mockApprovePin(flags: DevFlags, body: PinApprovalRequest, now = Date.now(), loginId = mockCurrentLoginId()): PinApprovalResponse {
   const needsTarget = body.purpose !== 'CHANGE_PIN';
   if (needsTarget !== (body.targetId !== undefined)) throw apiError('VALIDATION_ERROR', '요청 값을 확인해 주세요.', 400);
-  const owner = keyOf(mockCurrentLoginId());
+  const owner = keyOf(loginId);
   const state = stateOf(owner);
   if (failedOf(flags, state) >= MAX_TRIES) throw apiError('PIN_LOCKED', 'PIN 입력이 잠겼어요.', 423);
   if (body.pin !== state.pin) {
@@ -123,9 +125,9 @@ export function mockApprovePin(flags: DevFlags, body: PinApprovalRequest, now = 
  * 규칙에 맞을 때만 토큰을 쓰고, PIN 을 바꾸며 틀린 횟수를 0 으로, 남은 승인 토큰을 버린다.
  * birthDate: 쉬운 번호 검사에 쓸 그 계정 생년월일(api/pin.ts 가 내 정보 목업에서 넘김)
  */
-export function mockResetPin(body: PinResetRequest, birthDate: string | null | undefined, now = Date.now()): void {
-  checkMockResetPinToken(body.verificationToken, now);
-  const owner = keyOf(mockCurrentLoginId());
+export function mockResetPin(body: PinResetRequest, birthDate: string | null | undefined, now = Date.now(), loginId = mockCurrentLoginId()): void {
+  checkMockResetPinToken(body.verificationToken, now, loginId);
+  const owner = keyOf(loginId);
   const state = stateOf(owner);
   checkNewPin(state, body.pin, body.pinConfirm, birthDate);
   spendMockVerificationToken(body.verificationToken);
@@ -139,8 +141,8 @@ export function mockResetPin(body: PinResetRequest, birthDate: string | null | u
  * API-USR-23 PIN 바꾸기(F10g). CHANGE_PIN 승인 토큰(로그인한 계정 것, 끝나지 않음)이 아니면 PIN_APPROVAL_INVALID(403).
  * 규칙에 맞을 때만 토큰을 쓴다(쉬운 번호를 고쳐 다시 보낼 수 있게). 바꾸면 그 계정의 다른 승인 토큰도 버린다
  */
-export function mockChangePin(body: PinChangeRequest, birthDate: string | null | undefined, now = Date.now()): void {
-  const owner = keyOf(mockCurrentLoginId());
+export function mockChangePin(body: PinChangeRequest, birthDate: string | null | undefined, now = Date.now(), loginId = mockCurrentLoginId()): void {
+  const owner = keyOf(loginId);
   const approval = pinMock.approvals.get(body.approvalToken);
   if (!approval || approval.owner !== owner || approval.purpose !== 'CHANGE_PIN' || approval.expiresAt <= now) {
     pinMock.approvals.delete(body.approvalToken);

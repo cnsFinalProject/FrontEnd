@@ -10,6 +10,9 @@
 // 알림창(F1jResetPin.dialogs): a2 쓸 수 없는 번호(앱 검사, PIN_POLICY, PIN_SAME_AS_BEFORE), a3 서로 다름.
 // 되면 틀린 횟수가 0 이 되고 남아 있던 승인 토큰은 서버가 모두 버린다. 원래 하던 송금이나 갚기는 F1i 에서 PIN 부터 새로 받는다.
 // 숫자판은 공통 부품(PinPad, usePinInput). PIN 은 화면 상태에 두지 않고 ref 에만 두며, 화면이 가려지거나 떠나면 지운다.
+// 화면이 가려지면 확인 토큰과 본인인증 ID 도 버리고 본인인증부터 다시 받는다. 가려지기 전에 보낸 확인과 저장의 늦은 오류는 받지 않는다(PR #52 코드레빗).
+// 로그인한 회원만 쓴다(API-USR-16 RESET_PIN 은 회원 토큰). 실제 API 에서 확인을 보내기 직전(창을 마친 뒤, 모바일 웹에서 돌아왔을 때)에 로그인이 없으면
+//   「로그인이 풀렸어요」 토스트 뒤 F1a 로그인으로 보낸다. 웹 세션은 메모리에만 있어 인증 앱을 다녀오면 풀린다(복구는 MISSING.md, PR #52 코드레빗).
 
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -26,11 +29,14 @@ import {
   pinSaveFailure,
   PIN_RETRY_TEXT,
   RESET_IDENTITY_MISMATCH_TEXT,
+  RESET_NEEDS_LOGIN_TEXT,
   RESET_VERIFY_EXPIRED_TEXT,
 } from '@/domain/pinCheck';
 import { pinProblem } from '@/domain/pinRules';
 import { CAN_SKIP_IDENTITY, IDENTITY_FAILED_TEXT, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { TEST_IDENTITY_PREFIX } from '@/lib/identityReturn';
+import { sealOnce } from '@/lib/sealOnce';
+import { hasSession } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { useSingleFlight } from '@/lib/useSingleFlight';
@@ -56,6 +62,9 @@ type Dialog = 'a2' | 'a3' | null;
 const STEPS = ['본인인증', '새 PIN', '한 번 더'] as const;
 const STEP_INDEX: Record<Stage, number> = { verify: 0, first: 1, again: 2, done: 2 };
 const NEW_PIN_HINT = '정한 PIN은 송금하고 갚을 때 써요';
+
+/** 로그인이 없어 확인을 보내지 않음(안내와 이동은 loginMissing 이 함) */
+const NO_LOGIN = Symbol('noLogin');
 
 const errorCode = (error: unknown) => (isApiError(error) ? error.code : undefined);
 const errorText = (error: unknown) => (isApiError(error) ? error.message : PIN_RETRY_TEXT);
@@ -89,6 +98,8 @@ export function F1jResetPin() {
   const firstPin = useRef<string | null>(null);
   /** 이 확인 토큰으로 보낸 새 PIN 응답을 못 받은 적이 있음(서버에서는 정해졌을 수 있음) */
   const unsure = useRef(false);
+  /** 화면이 가려질 때마다 1씩 오른다. 요청을 보낸 때의 값과 다르면 그 응답은 받지 않는다 */
+  const focusGen = useRef(0);
 
   const busy = opening || verifyRequest.isPending || reset.isPending;
   const test = USE_MOCK || (verifiedId?.startsWith(TEST_IDENTITY_PREFIX) ?? false);
@@ -104,20 +115,42 @@ export function F1jResetPin() {
     toast(RESET_VERIFY_EXPIRED_TEXT);
   };
 
-  /** 창을 마친 ID 로 RESET_PIN 확인 토큰을 받는다(API-USR-16) */
+  /**
+   * 로그인이 없으면 토스트 뒤 F1a 로 보내고 true. 있으면 false.
+   * 목업은 묻지 않는다: 첫 화면(app/index)이 아직 로그인 없이 홈으로 들어가고, 목업은 로그인 전을 박도윤으로 본다(다른 목업과 같음)
+   */
+  const loginMissing = async () => {
+    if (USE_MOCK || (await hasSession())) return false;
+    if (alive.current) {
+      toast(RESET_NEEDS_LOGIN_TEXT);
+      router.replace('/(auth)/login');
+    }
+    return true;
+  };
+
+  /**
+   * 창을 마친 ID 로 RESET_PIN 확인 토큰을 받는다(API-USR-16). 보내기 전에 로그인이 있는지 본다(없으면 F1a).
+   * 창을 열기 전에는 묻지 않는다: PC 웹의 포트원 팝업은 누른 그 순간에 열어야 브라우저가 막지 않는다
+   */
   const checkWith = (identityVerificationId: string, done: () => void) => {
+    const sentAt = focusGen.current;
+    /** 이 화면이 아직 있고, 보낸 뒤 가려지지 않았는지 */
+    const current = () => alive.current && sentAt === focusGen.current;
     setVerifiedId(identityVerificationId);
-    verifyRequest
-      .mutateAsync(identityVerificationId)
+    loginMissing()
+      .then((missing) => {
+        if (missing) throw NO_LOGIN;
+        return verifyRequest.mutateAsync(identityVerificationId);
+      })
       .then((result) => {
         verifyRequest.reset();
-        if (!alive.current) return;
+        if (!current()) return;
         ticket.current = { token: result.verificationToken, checkedAt: Date.now() };
         setStage('first');
       })
       .catch((error: unknown) => {
         verifyRequest.reset();
-        if (!alive.current) return;
+        if (error === NO_LOGIN || !current()) return;
         const code = errorCode(error);
         if (code === 'IDENTITY_NOT_VERIFIED') {
           // 서버가 이 인증을 받지 않음(실패, 취소, 시간 지남): 창부터 다시
@@ -169,7 +202,8 @@ export function F1jResetPin() {
       }
     });
 
-  // 모바일 웹에서 인증 앱을 다녀와 다시 열린 화면: 주소의 결과로 잇는다(한 번만). 다른 요청 중이면 받지 않고 놓아 둔다
+  // 모바일 웹에서 인증 앱을 다녀와 다시 열린 화면: 주소의 결과로 잇는다(한 번만). 다른 요청 중이면 받지 않고 놓아 둔다.
+  // 페이지가 새로 열리며 로그인이 풀렸으면 checkWith 가 확인을 보내지 않고 F1a 로그인으로(웹 세션은 메모리에만, 복구는 MISSING.md)
   useIdentityReturn((result) => {
     if (result.kind === 'failed') {
       toast(IDENTITY_FAILED_TEXT);
@@ -208,11 +242,11 @@ export function F1jResetPin() {
         done();
         return;
       }
+      const sentAt = focusGen.current;
       reset.mutate(
-        { verificationToken: held.token, pin, pinConfirm: pin },
+        sealOnce({ verificationToken: held.token, pin, pinConfirm: pin }),
         {
           onSuccess: () => {
-            // 보낸 PIN 이 요청 기록(variables)에 남지 않게 지운다
             reset.reset();
             ticket.current = null;
             firstPin.current = null;
@@ -222,7 +256,8 @@ export function F1jResetPin() {
           },
           onError: (error) => {
             reset.reset();
-            if (!alive.current) return;
+            // 가려진 뒤 온 오류는 받지 않는다(그사이 본인인증부터 다시 시작함). 된 것(위)은 끝 화면으로
+            if (!alive.current || sentAt !== focusGen.current) return;
             const code = errorCode(error);
             const failure = pinSaveFailure(code);
             if (failure === 'expired' && unsure.current) {
@@ -276,16 +311,22 @@ export function F1jResetPin() {
     clear();
   }, [stage, turn, clear]);
 
-  // 화면이 가려지면 들고 있던 PIN 과 점을 지우고 새 PIN 부터 다시 받는다(확인 토큰은 둔다)
+  // 화면이 가려지면 들고 있던 PIN, 확인 토큰, 본인인증 ID 와 점을 지우고 본인인증부터 다시 받는다(끝 화면은 그대로, PR #52 코드레빗)
+  const resetVerify = verifyRequest.reset;
   useFocusEffect(
     useCallback(
       () => () => {
+        focusGen.current += 1;
+        ticket.current = null;
         firstPin.current = null;
+        unsure.current = false;
+        resetVerify();
         clear();
         setDialog(null);
-        setStage((now) => (now === 'again' ? 'first' : now));
+        setVerifiedId(null);
+        setStage((now) => (now === 'done' ? now : 'verify'));
       },
-      [clear],
+      [clear, resetVerify],
     ),
   );
 

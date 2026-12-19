@@ -2,6 +2,7 @@
 // 금색 카드 안에 점 6개와 틀린 횟수 막대(「틀린 횟수 0/5, 5번 틀리면 잠겨요」, PinDots), 카드 아래 「PIN을 잊었어요」 → F1j.
 // 끝난 판은 머리줄만(초록 체크 + done 글, F10g 「지금 PIN 확인됐어요」).
 // sending(F1i 「보내는 중」 조각 1649:1288)이면 점 대신 「은행에 보내는 중이에요」, 「끝날 때까지 이 화면에서 기다려 주세요」.
+// PIN 을 확인하는 동안(forgotOff)과 보내는 동안에는 「PIN을 잊었어요」를 누를 수 없다(늦은 응답이 F1j 위로 오지 않게, PR #52 코드레빗).
 // 틀린 횟수는 서버 값(내 정보 pinFailedCount, 오류의 remainingAttempts)을 화면이 넘긴다.
 
 import { Pressable, Text, View } from 'react-native';
@@ -30,9 +31,12 @@ type Props = {
   done?: string;
   /** F1i 보내는 중 */
   sending?: boolean;
+  /** PIN 을 확인하는 중: 「PIN을 잊었어요」만 잠근다(점은 그대로) */
+  forgotOff?: boolean;
 };
 
-export function PinCheckPlate({ index, title, lead, filled, used, onForgot, done, sending = false }: Props) {
+export function PinCheckPlate({ index, title, lead, filled, used, onForgot, done, sending = false, forgotOff = false }: Props) {
+  const linkOff = sending || forgotOff;
   if (done) return <StepCard header={{ index, title: done, done: true }}>{null}</StepCard>;
   return (
     <StepCard header={{ index, title }}>
@@ -53,9 +57,10 @@ export function PinCheckPlate({ index, title, lead, filled, used, onForgot, done
       </View>
       <Pressable
         onPress={onForgot}
-        disabled={sending}
-        style={({ pressed }) => [styles.link, pressed && styles.linkPressed, sending && styles.linkOff]}
+        disabled={linkOff}
+        style={({ pressed }) => [styles.link, pressed && styles.linkPressed, linkOff && styles.linkOff]}
         accessibilityRole="link"
+        accessibilityState={{ disabled: linkOff }}
         accessibilityHint="본인인증 뒤 새 PIN을 정해요"
       >
         <Text style={styles.linkText}>PIN을 잊었어요</Text>
