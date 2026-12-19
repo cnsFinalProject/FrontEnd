@@ -75,8 +75,12 @@ test('찍은 빌리는 사람 계약이 아니면 맞는 흐름으로', () => {
     kind: 'otherFlow',
     to: 'contract',
   });
-  // 초대 연결은 약속 상세
+  // 초대는 연결 단계면 초대 화면(F2b 가 보낸 초대인지 받은 초대인지 고름), 지났으면 약속 상세
   assert.deepEqual(scanStage({ ...borrower, method: 'INVITE', status: 'WAITING_PEER', myAction: 'CONFIRM_PEER' }), {
+    kind: 'otherFlow',
+    to: 'invite',
+  });
+  assert.deepEqual(scanStage({ ...borrower, method: 'INVITE', status: 'NEGOTIATING', myAction: 'PROPOSE' }), {
     kind: 'otherFlow',
     to: 'contract',
   });

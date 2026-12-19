@@ -78,6 +78,10 @@ test('QR 을 띄운 빌려주는 사람 계약이 아니면 맞는 흐름으로'
   });
   assert.deepEqual(connectStage({ ...lender, method: 'INVITE', status: 'WAITING_PEER', myAction: 'WAIT_PEER' }), {
     kind: 'otherFlow',
+    to: 'invite',
+  });
+  assert.deepEqual(connectStage({ ...lender, method: 'INVITE', status: 'NEGOTIATING', myAction: 'WAIT_OFFER' }), {
+    kind: 'otherFlow',
     to: 'contract',
   });
   assert.equal(connectStage({ ...lender, method: 'QR', status: 'WAITING_PEER', myAction: 'WAIT_PEER' }).kind, 'section');

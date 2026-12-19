@@ -1,4 +1,4 @@
-// 캐시에 남은 계약 상세로 들어왔을 때의 잠금(entryRead.ts entryGate)을 useContract 결과에 잇는 훅, F2a, F2d 가 같이 쓴다. 주인 진성민
+// 캐시에 남은 계약 상세로 들어왔을 때의 잠금(entryRead.ts entryGate)을 useContract 결과에 잇는 훅, F2a, F2b, F2d 가 같이 쓴다. 주인 진성민
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
