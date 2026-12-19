@@ -504,10 +504,10 @@ export type AgreeResult = {
   summary: OfferTerms;
 };
 
-/** API-CTR-19 협상을 끝내는 이유. 상태의 endReason 은 REJECTED, PEER_DENIED, QUIT 로 온다(REJECT 와 REJECTED 이름이 다름, MISSING.md) */
-export type EndNegotiationReason = 'REJECT' | 'PEER_DENIED' | 'QUIT';
+/** API-CTR-19 협상을 끝내는 이유. 끝난 뒤 상태의 endReason 과 같은 이름이다(v0.6.39 에서 REJECT 를 REJECTED 로 맞춤) */
+export type EndNegotiationReason = 'REJECTED' | 'PEER_DENIED' | 'QUIT';
 
-/** API-CTR-19 POST /contracts/{contractId}/end 요청. version 은 REJECT 만 필수 */
+/** API-CTR-19 POST /contracts/{contractId}/end 요청. version 은 REJECTED 만 필수 */
 export type EndNegotiationRequest = {
   reason: EndNegotiationReason;
   version?: number;

@@ -5,7 +5,7 @@
 //   API-CTR-16  POST /contracts/{contractId}/offers/{offerId}/withdraw 보낸 제안 거두기(F3a a3, a3b, F3b a6). body version 은 앱 가정(MISSING.md M1)
 //   API-CTR-17  GET  /contracts/{contractId}/offers                    협상 기록(받은 제안의 직전 제안 비교, F3e)
 //   API-CTR-18  POST /contracts/{contractId}/agree                     조건 합의(F3a a4, F3b a2). 503 이면 협상 그대로(F3a a7, F3b a10)
-//   API-CTR-19  POST /contracts/{contractId}/end                       협상 종료: REJECT(거절 F3a a5, F3b a3), PEER_DENIED(모르는 사람이에요 F3a a9, F3b a5), QUIT(서명 전, F4)
+//   API-CTR-19  POST /contracts/{contractId}/end                       협상 종료: REJECTED(거절 F3a a5, F3b a3), PEER_DENIED(모르는 사람이에요 F3a a9, F3b a5), QUIT(서명 전, F4)
 // 협상 상태(차례, 마지막 제안, 남은 역제안 수, 끝난 이유)는 API-CTR-02 getContract(src/api/contract.ts)로 다시 읽는다.
 // 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 협상 기록을 다시 읽고, 그동안 isPending 이다.
 // 응답에 새 version 이 없어서(MISSING.md M2) 다시 읽기가 끝날 때까지 화면이 다음 요청을 잠근다.
@@ -60,7 +60,7 @@ export async function agreeOffer(contractId: number, body: AgreeRequest): Promis
   return request<AgreeResult>(contractPath(contractId, 'agree'), { method: 'POST', body });
 }
 
-/** API-CTR-19 협상 종료. version 은 REJECT 만 필수(그 밖에는 빼고 보낸다) */
+/** API-CTR-19 협상 종료. version 은 REJECTED 만 필수(그 밖에는 빼고 보낸다) */
 export async function endNegotiation(contractId: number, body: EndNegotiationRequest): Promise<EndNegotiationResult> {
   if (USE_MOCK) return mockCall((flags) => store.endNegotiation(contractId, body, flags));
   return request<EndNegotiationResult>(contractPath(contractId, 'end'), { method: 'POST', body });

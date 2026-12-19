@@ -42,7 +42,7 @@ export function A2Agree({ visible, onClose, onAgree, busy }: DialogProps & { onA
 }
 
 /**
- * a3 거절하면 협상이 끝나요. 「조건을 고쳐 보낼래요」 = 역제안 쓰기, 「거절하고 끝내기」 → API-CTR-19 REJECT(처리 중 표시는 이 버튼에).
+ * a3 거절하면 협상이 끝나요. 「조건을 고쳐 보낼래요」 = 역제안 쓰기, 「거절하고 끝내기」 → API-CTR-19 REJECTED(처리 중 표시는 이 버튼에).
  * 남은 역제안이 0 이면(canRewrite false) 「조건을 고쳐 보낼래요」를 빼고 「거절하고 끝내기」를 주 버튼으로(a1 ↔ a3 을 돌지 않게)
  */
 export function A3Reject({
