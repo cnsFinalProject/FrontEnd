@@ -36,6 +36,7 @@ import {
 import { IdentityPlate } from '@/features/auth/F1hFindAccount/parts/IdentityPlate';
 import { CAN_SKIP_IDENTITY, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { sessionGeneration } from '@/lib/session';
+import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { SignupIdentityResponse, Terms } from '@/types';
@@ -75,6 +76,7 @@ export function F1bSignup() {
   const [step, setStep] = useState<SignupStep>('account');
   const [dialog, setDialog] = useState<Dialog>(null);
   const once = useSingleFlight();
+  const alive = useAliveRef();
 
   // s1
   const [loginId, setLoginId] = useState('');
@@ -387,6 +389,8 @@ export function F1bSignup() {
           setOpening(false);
           // 모바일 웹: 인증 앱으로 떠남. 돌아오면 useIdentityReturn 이 잇는다
           if (outcome.kind === 'away') return done();
+          // 창이 열린 채 이 화면을 떠났으면(브라우저 「뒤로」) 모르는 사이 가입 대기 계정이 생기지 않게 API-USR-05 를 보내지 않는다
+          if (!alive.current) return done();
           // 창이 열린 사이 가입 요청이 끝났으면(30분 지남, 로그인이나 로그아웃) 지난 토큰으로 API-USR-05 를 보내지 않는다
           if (sessionGeneration() !== sentIn || readSavedSignup()?.token !== sentToken) {
             restart();
@@ -441,10 +445,10 @@ export function F1bSignup() {
 
   const recheck = () => once((done) => submitIdentity(done));
 
-  // a2 「다시 인증하기」: s4 처음(창을 다시 연다)
+  // a2 「다시 인증하기」: s4 처음. 서버가 인증을 받지 않은 때는 이미 지웠으므로(a2 갈래) 여기서는 완료 표시를 두어,
+  // API-USR-05 만 실패(429, 500)한 뒤에도 마친 같은 ID 로 창을 다시 열지 않고 「본인인증 하기」로 05 만 다시 보낸다(PR #50 리뷰)
   const retryIdentity = () => {
     setDialog(null);
-    setVerifiedBy(null);
     setStep('identity');
   };
 

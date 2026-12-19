@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { apiError } from './client.ts';
-import { FIND_RESULT_UNKNOWN, runFindStep } from './findLoginIdStep.ts';
+import { FIND_RATE_LIMITED_TEXT, FIND_RESULT_UNKNOWN, runFindStep } from './findLoginIdStep.ts';
 
 test('API-USR-17 이 성공하면 결과를 그대로 준다', async () => {
   assert.deepEqual(await runFindStep(async () => ({ maskedLoginId: 'do***' })), { maskedLoginId: 'do***' });
@@ -34,5 +34,14 @@ test('응답을 못 받음(ApiError 가 아닌 오류)도 FIND_RESULT_UNKNOWN', 
       throw new TypeError('Failed to fetch');
     }),
     { code: FIND_RESULT_UNKNOWN, status: 0 },
+  );
+});
+
+test('요청이 너무 많음(429 RATE_LIMITED)은 FIND_RESULT_UNKNOWN 이되 「잠시 뒤」 글로 바꾼다', async () => {
+  await assert.rejects(
+    runFindStep(async () => {
+      throw apiError('RATE_LIMITED', '많아요', 429);
+    }),
+    { code: FIND_RESULT_UNKNOWN, status: 429, message: FIND_RATE_LIMITED_TEXT },
   );
 });

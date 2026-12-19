@@ -20,6 +20,7 @@ import { FIND_RESULT_UNKNOWN } from '@/api/findLoginIdStep';
 import { dotDateOf } from '@/domain/dates';
 import { CAN_SKIP_IDENTITY, IDENTITY_FAILED_TEXT, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { TEST_IDENTITY_PREFIX } from '@/lib/identityReturn';
+import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -62,6 +63,7 @@ export function F1hFindAccount() {
   const [verifiedId, setVerifiedId] = useState<string | null>(null);
   const [resetFlow, setResetFlow] = useState<string | null>(null);
   const once = useSingleFlight();
+  const alive = useAliveRef();
   const findLoginId = useFindLoginId();
 
   const busy = opening || findLoginId.isPending;
@@ -104,6 +106,8 @@ export function F1hFindAccount() {
           setOpening(false);
           // 모바일 웹: 인증 앱으로 떠남. 돌아오면 useIdentityReturn 이 잇는다
           if (outcome.kind === 'away') return done();
+          // 창이 열린 채 이 화면을 떠났으면(브라우저 「뒤로」) API-USR-16, 17 을 보내지 않는다
+          if (!alive.current) return done();
           findWith(outcome.identityVerificationId, done);
         })
         .catch((error: unknown) => {
