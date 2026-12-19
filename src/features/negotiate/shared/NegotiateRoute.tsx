@@ -34,7 +34,7 @@ type Mode = 'live' | 'ended';
 export function NegotiateRoute({ contractId }: { contractId: number | undefined }) {
   const router = useRouter();
   const focused = useIsFocused();
-  // 들어온 순간 캐시 상세가 마지막 읽기에 실패한 값인지(다시 읽기가 시작되기 전에 붙잡음)
+  // 들어온 순간 캐시 상세가 마지막 읽기에 실패했거나 무효화된 값인지(다시 읽기가 시작되기 전에 붙잡음)
   const queryClient = useQueryClient();
   const [needsRead] = useState(() => entryNeedsRead(queryClient.getQueryState(contractKeys.detail(contractId ?? 0))));
   const contract = useContract(contractId, {

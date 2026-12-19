@@ -75,6 +75,28 @@ test('다시 들어와 읽기가 또 실패하면 failed, 그 뒤 3초마다 다
   screen.client.clear();
 });
 
+test('요청을 보내는 중에 나가 무효화만 된 성공 캐시(idle)로 들어와도 잠그고, 읽으면 풀고 실패하면 failed', async () => {
+  for (const [get, after] of [
+    [async () => 'new', 'open'],
+    [failing, 'failed'],
+  ] as const) {
+    const screen = connectScreen();
+    const first = screen.enter();
+    await screen.settle();
+    first.leave();
+    await refreshAfterConnectChange(screen.client, [['contracts']]);
+    const state = screen.client.getQueryState(['contracts', 'detail', 5001]);
+    assert.deepEqual([state?.status, state?.isInvalidated, state?.fetchStatus], ['success', true, 'idle']);
+    screen.server.get = get;
+    const again = screen.enter();
+    assert.equal(again.gate(), 'held');
+    await screen.settle();
+    assert.equal(again.gate(), after);
+    again.leave();
+    screen.client.clear();
+  }
+});
+
 test('캐시 없이 들어왔거나 방금 읽은 상세면 잠그지 않는다', async () => {
   const screen = connectScreen();
   const first = screen.enter();

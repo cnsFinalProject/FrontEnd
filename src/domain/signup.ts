@@ -66,11 +66,12 @@ export function signupStartFailure(code: string | undefined): SignupStartFailure
 }
 
 /** API-USR-04 약관 동의 실패 → 할 일 */
-export type TermsFailure = 'expired' | 'reload' | 'toast';
+export type TermsFailure = 'expired' | 'lost' | 'reload' | 'toast';
 
 export function termsFailure(code: string | undefined): TermsFailure {
-  // 가입 요청 토큰이 끝남(401)도 가입 요청이 없어진 것이라 처음부터
-  if (code === 'SIGNUP_EXPIRED' || code === 'UNAUTHENTICATED') return 'expired';
+  if (code === 'SIGNUP_EXPIRED') return 'expired';
+  // 401 은 이미 끝난 가입 요청 토큰(명세): 앞 본인인증이 서버에서는 성공했을 수 있어 API-USR-05 처럼 로그인으로 잇는다(PR #36 승인 글)
+  if (code === 'UNAUTHENTICATED') return 'lost';
   // 약관 버전이 바뀜: 목록을 다시 받아 다시 동의(서버 글 토스트)
   if (code === 'TERMS_VERSION_MISMATCH' || code === 'TERMS_REQUIRED') return 'reload';
   return 'toast';
@@ -105,4 +106,78 @@ export function identityFailure(code: string | undefined): IdentityFailure {
 export function duplicateBody(maskedLoginId: string | undefined): string {
   const head = '한 사람은 계정을 하나만 만들 수 있어요.';
   return maskedLoginId ? `${head}\n아이디 ${maskedLoginId}로 로그인해 주세요.` : `${head}\n가입한 아이디로 로그인해 주세요.`;
+}
+
+// ─── 가입 마무리(F1c 주계좌, F1d PIN) ───
+
+/** 가입 대기(PENDING) 7일이 지남(SIGNUP_EXPIRED). F1g 와 같은 글(loginForm SIGNUP_EXPIRED_TEXT) */
+export const PENDING_EXPIRED_TOAST = '가입 기한이 지났어요. 회원가입을 처음부터 해 주세요';
+/** 가입 전용 토큰이 끝났거나(401) 저장하지 못함. 로그인하면 남은 단계부터 이어간다(PENDING → F1c, ACTIVE → 홈) */
+export const SIGNUP_LOST_TOAST = '로그인해서 이어 주세요';
+
+/** F1d 가입 완료 응답을 못 받음(결과 모름). 다시 보내지 않고 로그인으로 확인한다(마쳤으면 홈, 아니면 F1c 부터) */
+export const FINISH_UNKNOWN_TOAST = '가입이 끝났는지 확인하지 못했어요';
+
+/** F1d 보내는 사이 다른 계정으로 로그인함(SIGNUP_SUPERSEDED). 그 계정 세션을 그대로 둔다 */
+export const FINISH_SUPERSEDED_TOAST = '다른 계정으로 로그인해서 가입을 멈췄어요';
+
+/** 응답을 못 받아 서버에서 됐는지 모르는 오류(서버가 「못 했다」고 답한 503 은 빼고) */
+const FINISH_UNKNOWN = new Set(['NETWORK_ERROR', 'TIMEOUT', 'HTTP_502', 'HTTP_504']);
+/** 고른 계좌나 동의가 서버와 맞지 않음(후보가 바뀜, 약관 버전이 바뀜) */
+export const ACCOUNT_AGAIN_TOAST = '주계좌를 다시 골라 주세요';
+/** 오픈뱅킹 약관 버전이 바뀜(CONSENT_REQUIRED). F1c 로 돌아가 바뀐 약관만 다시 동의 */
+export const CONSENT_AGAIN_TOAST = '약관이 바뀌었어요, 다시 동의해 주세요';
+
+/**
+ * F1c 주계좌 후보(API-USR-06)를 못 받았을 때.
+ * a2 = 은행 답이 늦음(503, 연결 끊김, 시간 초과), expired = 가입 기한 지남, lost = 로그인부터, toast = 그 밖(서버 글)
+ */
+export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' | 'lost' | 'toast' {
+  if (!code || RESULT_UNKNOWN.has(code)) return 'a2';
+  if (code === 'SIGNUP_EXPIRED') return 'expired';
+  if (code === 'UNAUTHENTICATED') return 'lost';
+  return 'toast';
+}
+
+/**
+ * F1d 가입 완료(API-USR-08) 실패.
+ * a1 = 쉬운 PIN(서버 판단), a2 = 두 PIN 이 다름, account = 계좌가 후보가 아님(F1c 로), consent = 동의 버전이 바뀜(F1c 로), expired, lost,
+ * unknown = 응답을 못 받아 결과를 모름(연결 끊김, 시간 초과). 다시 보내지 않고 로그인으로 확인한다(이슈 #35 「결과를 모르면 다시 보내지 않는다」, PR #37 코드레빗),
+ * superseded = 보내는 사이 다른 계정으로 로그인함, a4 = 그 밖(서버가 못 마쳤다고 답한 503 등, 「다시 시도」).
+ * status 는 HTTP 상태(ApiError.status). 502, 504 는 본문 코드와 상관없이 unknown
+ */
+export function finishFailure(
+  code: string | undefined,
+  status?: number,
+): 'a1' | 'a2' | 'account' | 'consent' | 'expired' | 'lost' | 'unknown' | 'superseded' | 'a4' {
+  if (code && FINISH_UNKNOWN.has(code)) return 'unknown';
+  // Gateway 가 502, 504 본문에 코드(UPSTREAM_UNAVAILABLE 등)를 실어 보내도 결과를 모르는 것은 같다. 코드보다 HTTP 상태로 먼저 가른다.
+  // 서버가 못 마쳤다고 분명히 답한 503 은 그대로 a4(「다시 시도」)다(PR #37 코드레빗)
+  if (status === 502 || status === 504) return 'unknown';
+  // 401 은 본문 코드가 없어도(HTTP_401) 가입 전용 토큰이 끝난 것: 같은 요청을 다시 보내지 않고 로그인으로 잇는다(PR #37 코드레빗)
+  if (status === 401) return 'lost';
+  switch (code) {
+    case 'SIGNUP_SUPERSEDED':
+      return 'superseded';
+    case 'PIN_POLICY':
+      return 'a1';
+    case 'PIN_CONFIRM_MISMATCH':
+      return 'a2';
+    case 'ACCOUNT_NOT_CANDIDATE':
+    case 'ACCOUNT_OWNER_MISMATCH':
+      return 'account';
+    case 'CONSENT_REQUIRED':
+      return 'consent';
+    case 'SIGNUP_EXPIRED':
+      return 'expired';
+    case 'UNAUTHENTICATED':
+    case 'SESSION_SAVE_FAILED':
+    case 'ONBOARDING_INCOMPLETE':
+      return 'lost';
+    // PIN 을 보낼 주소가 https 가 아님(앱 설정 잘못, src/lib/secureTransport.ts). 보내기 전에 막아서 다시 시도해도 안전한 a4 다
+    case 'INSECURE_API_BASE':
+      return 'a4';
+    default:
+      return 'a4';
+  }
 }

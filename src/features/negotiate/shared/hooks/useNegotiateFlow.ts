@@ -32,6 +32,7 @@ import {
   detailUnread,
   type DialogTarget,
   endedNoticeVisible,
+  endNegotiationBody,
   holdsBackWhileWriting,
   type NegotiateProblem,
   offerReplacedWhileAnswering,
@@ -326,13 +327,13 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
 
   const current = { receivedOfferId, version: detail.version };
 
-  /** 협상 끝내기(API-CTR-19): REJECT(거절, version 실음), PEER_DENIED(모르는 사람이에요). 성공하면 끝남 틀 */
-  const endBy = (reason: 'REJECT' | 'PEER_DENIED', onDone?: () => void) =>
+  /** 협상 끝내기(API-CTR-19): REJECTED(거절, version 실음), PEER_DENIED(모르는 사람이에요). 성공하면 끝남 틀 */
+  const endBy = (reason: 'REJECTED' | 'PEER_DENIED', onDone?: () => void) =>
     once((done) => {
       setEndingByMe(true);
       unreadRef.current = false;
       end.mutate(
-        { contractId, body: reason === 'REJECT' ? { reason, version: detail.version } : { reason } },
+        { contractId, body: endNegotiationBody(reason, detail.version) },
         {
           onSuccess: () => onDone?.(),
           onError: (error) => {
@@ -388,7 +389,7 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
     agreeOffer: (confirmed: DialogTarget, onDone?: () => void) => agreeWith(agreeTarget({ confirmed }, current), onDone),
     /** a7, a10 「다시 합의」: 못 마친 그 제안이 그대로일 때만 */
     retryAgree: () => agreeWith(agreeTarget({ triedOfferId }, current)),
-    reject: (onDone?: () => void) => endBy('REJECT', onDone),
+    reject: (onDone?: () => void) => endBy('REJECTED', onDone),
     denyPeer: (onDone?: () => void) => endBy('PEER_DENIED', onDone),
     sending: send.isPending,
     withdrawing: withdraw.isPending,

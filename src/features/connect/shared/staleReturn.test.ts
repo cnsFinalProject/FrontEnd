@@ -6,10 +6,12 @@ import { test } from 'node:test';
 
 import type * as ConnectMock from '../../../api/mock/fixtures/connect.ts';
 import type * as DevState from '../../../store/devState.ts';
+import type * as Toast from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real } from './testing/renderScreen.ts';
 
 const { confirmPeer, createJoin, resetConnectMock, scanQr, simulatePeer } = real<typeof ConnectMock>('api/mock/fixtures/connect');
 const { getDevFlags, useDevState } = real<typeof DevState>('store/devState');
+const { useToastStore } = real<typeof Toast>('ui/toast');
 const { contractKeys, getContract } = real<{ contractKeys: { detail: (id: number) => readonly unknown[] }; getContract: (id: number) => Promise<unknown> }>('api/contract');
 
 const F2A = { path: 'features/connect/starter/F2aShowQr/F2aShowQr', name: 'F2aShowQr' };
@@ -87,6 +89,53 @@ for (const [name, file, make] of [
     assert.ok(await screen.until(() => screen.has('불러오지 못했어요'), 2_000));
   });
 }
+
+for (const [name, file, make] of [
+  ['F2a s4', F2A, askedToConfirm],
+  ['F2d s2', F2D, scanned],
+] as const) {
+  test(`${name}: 「맞아요」를 보내는 중에 나갔다 응답 뒤에 돌아와도(무효화됐지만 읽는 중이 아님) 첫 다시 읽기까지 옛 버튼을 잠근다`, async () => {
+    const contractId = make();
+    const client = newClient();
+    const queryKey = contractKeys.detail(contractId);
+    const first = await openScreen(file, { contractId }, client);
+    assert.ok(await first.until(() => first.canPress('맞아요')));
+    await first.press('맞아요');
+    await first.close();
+    await first.wait(400);
+    const left = client.getQueryState(queryKey);
+    assert.deepEqual([left?.status, left?.isInvalidated, left?.fetchStatus], ['success', true, 'idle']);
+
+    const again = await openScreen(file, { contractId }, client);
+    // 첫 그림부터 옛 구역이 잠겨 있고, 새 상세를 읽으면 다음 구역으로 간다
+    assert.ok(again.button('맞아요'));
+    assert.equal(again.canPress('맞아요'), false);
+    assert.equal(again.canPress('아니에요'), false);
+    assert.ok(await again.until(() => client.getQueryState(queryKey)?.dataUpdatedAt !== left?.dataUpdatedAt));
+    assert.equal(client.getQueryState(queryKey)?.isInvalidated, false);
+  });
+}
+
+test('F2d s2, s3: 첫 다시 읽기를 기다리는 동안 뒤로를 누르면 조용히 무시하지 않고 알리고, 읽은 뒤에는 끊기 확인창을 연다', async () => {
+  for (const confirmed of [false, true]) {
+    const contractId = scanned();
+    if (confirmed) confirmPeer(contractId, getDevFlags());
+    const client = await leftUnread(contractId);
+    setNetworkError(false);
+    useToastStore.setState({ current: null });
+    const screen = await openScreen(F2D, { contractId }, client);
+    const disconnect = () => screen.sheet()?.title === '연결을 끊을까요?';
+    assert.equal(screen.holdsBack(), true);
+    await screen.back();
+    assert.equal(useToastStore.getState().current?.message, '불러오는 중이에요');
+    assert.equal(disconnect(), false);
+    assert.deepEqual(screen.navigations, []);
+    assert.ok(await screen.until(() => screen.canPress(confirmed ? '연결 끊기' : '맞아요')));
+    await screen.back();
+    assert.equal(disconnect(), true);
+    await screen.close();
+  }
+});
 
 test('F2a s3, F2d s3: 못 읽은 채 돌아오면 「연결 끊기」도 잠근다', async () => {
   resetConnectMock();

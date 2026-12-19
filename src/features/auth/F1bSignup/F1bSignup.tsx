@@ -1,23 +1,22 @@
 // F1b 가입, 아이디부터 본인인증까지, 피그마 1208 프론트 1648:87(12.10 흰 배경 새 판), 로그인 전 화면(역할 없음), 주인 탁유진
-// 기능: F-USR-01 가입, F-USR-05 본인인증(포트원 테스트 채널, 지금은 목업만), F-USR-06 가입 제한, F-USR-07 약관.
+// 기능: F-USR-01 가입, F-USR-05 본인인증(포트원 V2 창, 12.19 결정), F-USR-06 가입 제한, F-USR-07 약관.
 // API: API-USR-01 → 02 → 03, 04 → (본인인증 창) → 05 (src/api/auth.ts). 끝나면 가입 대기(PENDING)와 가입 전용 토큰.
 // 구역(한 번에 하나): s1 아이디와 비밀번호 → 「약관 동의」 → a1 → s2 약관 → 「본인인증하기」 → s3 안내 → 「휴대폰으로 인증하기」 →
-//   s4 본인인증(F1h 와 같은 판) → 「인증 완료」 → s5 인증 완료 → 「주계좌 등록」 → F1c s1.
-// 알림창(F1bSignup.dialogs): a1 아이디 확인, a5 쓰는 아이디, a6 비밀번호 규칙, a2 본인인증 못 함(s4 「취소」 포함), a3 만 19세 미만,
-//   a4 이미 가입, a7 진행하던 가입, a8 결과 모름. 인증번호 틀림, 3분 지남은 F1h a1, a2(12.18 결정).
+//   s4 본인인증(F1h 와 같은 판) → 「본인인증 하기」(포트원 창, API-USR-04 가 준 ID) → 마치면 바로 API-USR-05 → s5 인증 완료 → 「주계좌 등록」 → F1c s1.
+// 알림창(F1bSignup.dialogs): a1 아이디 확인, a5 쓰는 아이디, a6 비밀번호 규칙, a2 본인인증 못 함(창 실패나 취소, s4 「취소」 포함), a3 만 19세 미만,
+//   a4 이미 가입, a7 진행하던 가입, a8 결과 모름.
+// 모바일 웹은 인증 앱으로 갔다가 이 화면 주소로 돌아온다. 페이지가 새로 열려 메모리의 가입 요청이 없으면 「처음부터」 안내(12.19 결정).
 // 가입 요청 토큰(30분)은 기기에 저장하지 않고 앱 메모리에만 둔다(signupMemory). 화면을 나갔다 와서 같은 아이디로 「약관 동의」를 누르면
 //   새 요청 없이 s2 부터 잇는다(다른 아이디면 새 가입 요청).
 // 가입 시간이 지나면 토스트 뒤 s1 처음부터(12.18 결정).
 // 본인인증 결과를 모를 때(a8)는 같은 본인인증 ID 로 다시 확인만 한다(새 인증을 시키지 않음, F-USR-05).
 
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BackHandler, type TextInputInstance, View } from 'react-native';
 
 import { agreeSignupTerms, checkLoginId, startSignup, useConfirmSignupIdentity, useSignupTerms } from '@/api/auth';
 import { isApiError } from '@/api/client';
-import { kstDateOf } from '@/domain/dates';
-import { canRequestCode, CARRIERS, CODE_LENGTH, type IdentityForm } from '@/domain/identityForm';
 import { isPasswordValid } from '@/domain/passwordRules';
 import {
   identityFailure,
@@ -34,9 +33,11 @@ import {
   termsFailure,
   trimLoginId,
 } from '@/domain/signup';
-import { A1CodeWrong, A2CodeExpired } from '@/features/auth/F1hFindAccount/F1hFindAccount.dialogs';
 import { IdentityPlate } from '@/features/auth/F1hFindAccount/parts/IdentityPlate';
-import { confirmIdentityCode, sendIdentityCode } from '@/lib/identity';
+import { CAN_SKIP_IDENTITY, startIdentityVerification, testIdentityId } from '@/lib/identity';
+import { sessionGeneration } from '@/lib/session';
+import { useAliveRef } from '@/lib/useAliveRef';
+import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { SignupIdentityResponse, Terms } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -44,7 +45,6 @@ import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
 import { toast } from '@/ui/toast';
-import { useNow } from '@/ui/useNow';
 
 import { A1ConfirmId, A2NotVerified, A3Underage, A4AlreadyJoined, A5IdTaken, A6PasswordRule, A7ResumeSignup, A8ResultUnknown } from './F1bSignup.dialogs';
 import { styles } from './F1bSignup.styles';
@@ -54,9 +54,10 @@ import { DoneStep } from './parts/DoneStep';
 import { GuideStep } from './parts/GuideStep';
 import { TermsStep } from './parts/TermsStep';
 
-type Dialog = 'a1' | 'a2' | 'a3' | 'a4' | 'a5' | 'a6' | 'a7' | 'a8' | 'codeWrong' | 'codeExpired' | null;
+type Dialog = 'a1' | 'a2' | 'a3' | 'a4' | 'a5' | 'a6' | 'a7' | 'a8' | null;
 
-const EMPTY_FORM: IdentityForm = { carrier: CARRIERS[0], name: '', birthDate: '', phone: '' };
+/** 모바일 웹에서 인증 앱을 다녀왔는데 페이지가 새로 열려 가입 요청이 메모리에 없을 때 */
+const SIGNUP_LOST_TOAST = '가입 정보가 사라졌어요. 처음부터 다시 해 주세요.';
 
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : undefined);
 const textOf = (error: unknown) => (isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
@@ -75,6 +76,7 @@ export function F1bSignup() {
   const [step, setStep] = useState<SignupStep>('account');
   const [dialog, setDialog] = useState<Dialog>(null);
   const once = useSingleFlight();
+  const alive = useAliveRef();
 
   // s1
   const [loginId, setLoginId] = useState('');
@@ -98,24 +100,19 @@ export function F1bSignup() {
   const [identityId, setIdentityId] = useState<string | null>(null);
 
   // s4
-  const [form, setForm] = useState<IdentityForm>(EMPTY_FORM);
-  const [code, setCode] = useState('');
-  const [expiresAt, setExpiresAt] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
-  const [checkingCode, setCheckingCode] = useState(false);
-  /** 문자 확인을 마쳤는지. 마쳤으면 a8 「다시 확인하기」는 문자 없이 API-USR-05 만 다시 부른다 */
-  const [verified, setVerified] = useState(false);
+  /** 포트원 창을 여는 중 */
+  const [opening, setOpening] = useState(false);
+  /** 창에서 인증을 마쳤는지. 마쳤으면 「인증 완료」와 a8 「다시 확인하기」는 창 없이 API-USR-05 만 다시 부른다 */
+  /** 본인인증을 마친 방법: 포트원 창(window), 개발 모드 「테스트 본인인증 통과」(test), 아직(null) */
+  const [verifiedBy, setVerifiedBy] = useState<'window' | 'test' | null>(null);
+  const verified = verifiedBy !== null;
   const [maskedLoginId, setMaskedLoginId] = useState<string | undefined>(undefined);
-  const codeRef = useRef<TextInputInstance>(null);
   const confirmIdentity = useConfirmSignupIdentity();
 
   // s5
   const [result, setResult] = useState<SignupIdentityResponse | null>(null);
 
-  const now = useNow(1000);
-  const sent = expiresAt !== null;
-  const leftMs = expiresAt === null ? null : Math.max(0, expiresAt - now);
-  const identityBusy = checkingCode || confirmIdentity.isPending;
+  const identityBusy = opening || confirmIdentity.isPending;
   const busy = starting || agreeing || identityBusy;
 
   const id = trimLoginId(loginId);
@@ -139,9 +136,7 @@ export function F1bSignup() {
     setIdentityId(null);
     setAgreed(new Set());
     setIdCheck(null);
-    setExpiresAt(null);
-    setVerified(false);
-    setCode('');
+    setVerifiedBy(null);
     setDialog(null);
     setStep('account');
   };
@@ -221,8 +216,14 @@ export function F1bSignup() {
   const startRequest = () =>
     once((done) => {
       setStarting(true);
+      // 보낸 뒤 로그인이나 로그아웃으로 세션이 바뀌면 가입 기억(signupMemory)은 지워진다. 늦게 온 응답으로 토큰과 비밀번호를 다시 적지 않는다(PR #37 코드레빗)
+      const sentIn = sessionGeneration();
       startSignup({ loginId: id, password, passwordConfirm: confirm })
         .then((response) => {
+          if (sessionGeneration() !== sentIn) {
+            setDialog(null);
+            return;
+          }
           setTicket({ token: response.tokens.accessToken });
           saveSignup({ loginId: id, password, token: response.tokens.accessToken, startedAt: Date.now() });
           setIdentityId(null);
@@ -297,18 +298,14 @@ export function F1bSignup() {
         .map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
       agreeSignupTerms(ticket.token, { agreements })
         .then((response) => {
-          // 새 본인인증 ID 면 앞 문자(번호, 남은 시간)는 버린다(새 ID 는 문자를 새로 받아야 함)
-          if (response.identityVerificationId !== identityId) {
-            setExpiresAt(null);
-            setCode('');
-          }
           setIdentityId(response.identityVerificationId);
-          setVerified(false);
+          setVerifiedBy(null);
           setStep('guide');
         })
         .catch((error: unknown) => {
           const next = termsFailure(codeOf(error));
           if (next === 'expired') restart();
+          else if (next === 'lost') leaveToLogin(error);
           else {
             toast(textOf(error));
             if (next === 'reload') {
@@ -324,36 +321,17 @@ export function F1bSignup() {
     });
 
   // ─── s4 ───
-  // 3분이 지나면 F1h a2 (보낸 번호마다 한 번). 번호를 다시 받는 중이거나 확인 중, 확인을 마쳤으면 띄우지 않는다
-  const expiredShown = useRef<number | null>(null);
-  useEffect(() => {
-    if (step !== 'identity' || expiresAt === null || leftMs !== 0 || identityBusy || sending || verified || dialog !== null) return;
-    if (expiredShown.current === expiresAt) return;
-    expiredShown.current = expiresAt;
-    setDialog('codeExpired');
-  }, [step, expiresAt, leftMs, identityBusy, sending, verified, dialog]);
-
-  useEffect(() => {
-    if (expiresAt !== null) codeRef.current?.focus();
-  }, [expiresAt]);
-
-  const sendCode = () =>
-    once((done) => {
-      const resend = sent;
-      setSending(true);
-      sendIdentityCode(form)
-        .then((until) => {
-          setExpiresAt(until);
-          setVerified(false);
-          setCode('');
-          if (resend) toast('인증번호를 다시 보냈어요');
-        })
-        .catch((error: unknown) => toast(textOf(error)))
-        .finally(() => {
-          setSending(false);
-          done();
-        });
-    });
+  /**
+   * 앞 요청이 이미 성공했을 수 있다(가입 요청 토큰이 끝남, 401), 또는 성공했는데 앱이 저장하지 못함(SESSION_SAVE_FAILED).
+   * 같은 요청을 다시 보내지 않고, 로그인하면 가입 대기 계정이 주계좌 선택부터 잇는다(API-USR-04, 05 같이 씀)
+   */
+  function leaveToLogin(error: unknown) {
+    forgetSignup();
+    setTicket(null);
+    setDialog(null);
+    toast(codeOf(error) === 'SESSION_SAVE_FAILED' ? textOf(error) : '가입 정보를 확인하지 못했어요, 로그인해서 이어 주세요');
+    router.replace('/(auth)/login-id');
+  }
 
   /** API-USR-05 결과를 화면으로 옮긴다(s4 「인증 완료」와 a8 「다시 확인하기」가 같이 씀) */
   const submitIdentity = (done: () => void) => {
@@ -377,24 +355,13 @@ export function F1bSignup() {
             const details = isApiError(error) ? error.details : undefined;
             setMaskedLoginId(typeof details?.maskedLoginId === 'string' ? details.maskedLoginId : undefined);
           }
-          if (failure === 'a2') {
-            // 서버가 본인인증을 확인하지 못함: 문자부터 다시
-            setVerified(false);
-            setExpiresAt(null);
-            setCode('');
-          }
+          // 서버가 본인인증을 확인하지 못함(실패, 취소): 창부터 다시
+          if (failure === 'a2') setVerifiedBy(null);
           // 이 가입 요청으로는 더 갈 수 없다(만 19세 미만, 이미 가입, 아이디를 다른 사람이 씀)
           if (failure === 'a3' || failure === 'a4' || failure === 'a5') forgetSignup();
           if (failure === 'expired') restart();
-          else if (failure === 'lost') {
-            // 앞 요청이 이미 성공했을 수 있다(가입 요청 토큰이 끝남), 또는 성공했는데 앱이 저장하지 못함(SESSION_SAVE_FAILED).
-            // 같은 요청을 다시 보내지 않고, 로그인하면 가입 대기 계정이 주계좌 선택부터 잇는다
-            forgetSignup();
-            setTicket(null);
-            setDialog(null);
-            toast(codeOf(error) === 'SESSION_SAVE_FAILED' ? textOf(error) : '가입 정보를 확인하지 못했어요, 로그인해서 이어 주세요');
-            router.replace('/(auth)/login-id');
-          } else if (failure === 'terms') {
+          else if (failure === 'lost') leaveToLogin(error);
+          else if (failure === 'terms') {
             setDialog(null);
             setAgreed(new Set());
             setStep('terms');
@@ -409,49 +376,80 @@ export function F1bSignup() {
     );
   };
 
-  const canFinish = !sending && (verified || (sent && code.length === CODE_LENGTH && (leftMs ?? 0) > 0));
-
+  // 「본인인증 하기」: API-USR-04 가 준 ID 로 포트원 창 → 마치면 바로 API-USR-05. 창을 마쳤으면 창 없이 API-USR-05 만 다시
   const finishIdentity = () =>
     once((done) => {
-      if (!canFinish || busy || !identityId) return done();
+      if (busy || !identityId) return done();
       if (verified) return submitIdentity(done);
-      setCheckingCode(true);
-      confirmIdentityCode(code, identityId)
-        .then(() => {
-          setVerified(true);
-          setCheckingCode(false);
+      setOpening(true);
+      const sentIn = sessionGeneration();
+      const sentToken = ticket?.token;
+      startIdentityVerification(identityId)
+        .then((outcome) => {
+          setOpening(false);
+          // 모바일 웹: 인증 앱으로 떠남. 돌아오면 useIdentityReturn 이 잇는다
+          if (outcome.kind === 'away') return done();
+          // 창이 열린 채 이 화면을 떠났으면(브라우저 「뒤로」) 모르는 사이 가입 대기 계정이 생기지 않게 API-USR-05 를 보내지 않는다
+          if (!alive.current) return done();
+          // 창이 열린 사이 가입 요청이 끝났으면(30분 지남, 로그인이나 로그아웃) 지난 토큰으로 API-USR-05 를 보내지 않는다
+          if (sessionGeneration() !== sentIn || readSavedSignup()?.token !== sentToken) {
+            restart();
+            return done();
+          }
+          setVerifiedBy('window');
           submitIdentity(done);
         })
         .catch((error: unknown) => {
-          setCheckingCode(false);
-          const failure = codeOf(error);
-          if (failure === 'IDENTITY_CODE_WRONG') setDialog('codeWrong');
-          else if (failure === 'IDENTITY_CODE_EXPIRED') {
-            setCode('');
-            expiredShown.current = expiresAt;
-            setDialog('codeExpired');
-          } else toast(textOf(error));
+          setOpening(false);
+          // 창 실패나 취소는 a2 「다시 인증하기」, 그 밖(앱 준비 중, 창을 못 엶)은 토스트
+          if (codeOf(error) === 'IDENTITY_FAILED') setDialog('a2');
+          else toast(textOf(error));
           done();
         });
     });
 
+  // 「테스트 본인인증 통과」(개발 모드 + 실제 API): 창 없이 서버가 준 ID 로 API-USR-05
+  const skipIdentity = () =>
+    once((done) => {
+      if (busy || !identityId) return done();
+      try {
+        testIdentityId(identityId);
+      } catch (error) {
+        toast(textOf(error));
+        return done();
+      }
+      setVerifiedBy('test');
+      submitIdentity(done);
+    });
+
+  // 모바일 웹에서 인증 앱을 다녀와 다시 열린 화면. 가입 요청이 메모리에 살아 있으면 잇고, 없으면 처음부터(12.19 결정)
+  // 화면에 남은 토큰이 지금 가입 기억과 다르면(그사이 로그인, 로그아웃, 30분 지남) 창 응답 때처럼 잇지 않는다(PR #50 리뷰)
+  useIdentityReturn((returned) => {
+    if (!ticket || identityId !== returned.identityVerificationId || readSavedSignup()?.token !== ticket.token) {
+      toast(SIGNUP_LOST_TOAST);
+      return true;
+    }
+    setStep('identity');
+    if (returned.kind === 'failed') {
+      setDialog('a2');
+      return true;
+    }
+    // 다른 요청을 보내는 중이라 시작하지 못하면 false(받지 않음): 결과를 버리지 않고 놓아 둔다
+    let started = false;
+    once((done) => {
+      started = true;
+      setVerifiedBy('window');
+      submitIdentity(done);
+    });
+    return started;
+  });
+
   const recheck = () => once((done) => submitIdentity(done));
 
-  const retypeCode = () => {
-    setDialog(null);
-    setCode('');
-    codeRef.current?.focus();
-  };
-  const resendFromDialog = () => {
-    setDialog(null);
-    sendCode();
-  };
-  // a2 「다시 인증하기」: s4 처음(본인 정보는 두고 번호를 다시 받는다)
+  // a2 「다시 인증하기」: s4 처음. 서버가 인증을 받지 않은 때는 이미 지웠으므로(a2 갈래) 여기서는 완료 표시를 두어,
+  // API-USR-05 만 실패(429, 500)한 뒤에도 마친 같은 ID 로 창을 다시 열지 않고 「본인인증 하기」로 05 만 다시 보낸다(PR #50 리뷰)
   const retryIdentity = () => {
     setDialog(null);
-    setVerified(false);
-    setExpiresAt(null);
-    setCode('');
     setStep('identity');
   };
 
@@ -512,7 +510,8 @@ export function F1bSignup() {
       <Button label="휴대폰으로 인증하기" onPress={() => setStep('identity')} />
     ) : step === 'identity' ? (
       <View style={styles.footer}>
-        <Button label="인증 완료" onPress={finishIdentity} busy={identityBusy && dialog === null} disabled={!canFinish} />
+        <Button label={verified ? '인증 완료' : '본인인증 하기'} onPress={finishIdentity} busy={identityBusy && dialog === null} />
+        {CAN_SKIP_IDENTITY && !verified ? <Button label="테스트 본인인증 통과" kind="white" onPress={skipIdentity} disabled={busy} /> : null}
         <Button label="취소" kind="text" onPress={() => !busy && setDialog('a2')} disabled={busy} />
       </View>
     ) : (
@@ -562,21 +561,7 @@ export function F1bSignup() {
         ) : null}
         {step === 'guide' ? <GuideStep /> : null}
         {step === 'identity' ? (
-          <IdentityPlate
-            header={{ index: 4, total: 5, title: SIGNUP_STEP_TITLE.identity }}
-            form={form}
-            onForm={setForm}
-            canSend={canRequestCode(form, kstDateOf(now))}
-            sent={sent}
-            sending={sending}
-            onSend={sendCode}
-            code={code}
-            onCode={setCode}
-            codeRef={codeRef}
-            leftMs={leftMs}
-            verified={verified}
-            busy={identityBusy}
-          />
+          <IdentityPlate header={{ index: 4, total: 5, title: SIGNUP_STEP_TITLE.identity }} verified={verified} test={verifiedBy === 'test'} />
         ) : null}
         {step === 'done' && result ? (
           <DoneStep name={result.name} loginId={id} birthDateMasked={result.birthDateMasked} phoneMasked={result.phoneMasked} />
@@ -591,8 +576,6 @@ export function F1bSignup() {
       <A4AlreadyJoined visible={dialog === 'a4'} maskedLoginId={maskedLoginId} onLogin={goLoginId} onForgot={goFind} onClose={() => setDialog(null)} />
       <A7ResumeSignup visible={dialog === 'a7'} loginId={result?.resumeLoginId ?? ''} onResume={goAccount} />
       <A8ResultUnknown visible={dialog === 'a8'} busy={confirmIdentity.isPending} onRecheck={recheck} onLater={later} />
-      <A1CodeWrong visible={dialog === 'codeWrong'} onRetype={retypeCode} onResend={resendFromDialog} />
-      <A2CodeExpired visible={dialog === 'codeExpired'} onResend={resendFromDialog} onClose={() => setDialog(null)} />
     </Page>
   );
 }

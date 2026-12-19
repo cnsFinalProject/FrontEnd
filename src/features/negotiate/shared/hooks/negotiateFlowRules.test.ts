@@ -251,21 +251,24 @@ test('보낸 뒤 다시 읽는 중에 빨리 나갔다 들어와도 잠그고, �
   screen.client.clear();
 });
 
-test('마지막 읽기가 성공이면 들어와 다시 읽어도 잠그지 않는다(처음 열기, 다른 약속 때문에 무효화된 것 포함)', async () => {
+test('처음 열거나 방금 읽은 상세면 잠그지 않고, 화면이 없을 때 무효화된 상세면 첫 다시 읽기까지 잠근다', async () => {
   const screen = detailScreen();
   const first = screen.enter();
   // 캐시 없이 처음 여는 동안은 NegotiateRoute 의 「불러오는 중」
   assert.equal(first.look().held, false);
   await screen.settle();
   first.leave();
-  // 화면이 없을 때 무효화되면 들어와서 다시 읽는다
+  const fresh = screen.enter();
+  assert.deepEqual(fresh.look(), { data: 'old', isFetching: false, held: false, notice: false });
+  fresh.leave();
+  // 화면이 없을 때 무효화되면(요청을 보내는 중에 나감) 읽지 않고 남아 있다가, 들어와서 다시 읽는다
   await screen.afterPost();
   const get = screen.delay();
   const again = screen.enter();
-  assert.equal(again.look().isFetching, true);
-  assert.equal(again.look().held, false);
+  assert.deepEqual(again.look(), { data: 'old', isFetching: true, held: true, notice: false });
   get.resolve('new');
   await screen.settle();
+  assert.deepEqual(again.look(), { data: 'new', isFetching: false, held: false, notice: false });
   again.leave();
   screen.client.clear();
 });

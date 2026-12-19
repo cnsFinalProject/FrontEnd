@@ -12,7 +12,10 @@
 //   API-USR-04  PUT  /me/terms-agreements  약관 동의(F1b s2). 가입 요청 토큰. 본인인증 ID 를 준다
 //   API-USR-05  POST /me/identity         본인인증 확인(F1b s4). 가입 요청 토큰. 가입 대기(PENDING)와 가입 전용 토큰을 준다
 //   API-USR-14  POST /auth/kakao/login    카카오로 로그인(F1a). 공개 API, 연동된 ACTIVE 만
-// 가입 요청 토큰은 기기에 저장하지 않고 가입 화면 메모리에만 둔다(30분, USER 권한 없음). 그래서 04, 05 는 그 토큰을 인자로 받아 직접 싣는다.
+//   API-USR-03  GET  /terms?scope=OPENBANKING  오픈뱅킹 동의 2개(F1c). 공개 API
+//   API-USR-08  PUT  /me/pin              가입 완료(F1d). 가입 전용 토큰(기기에 저장한 것). 주계좌, 동의, PIN 을 한 번에 보내고 ACTIVE 와 일반 토큰을 받는다
+// F1c 의 주계좌 후보(API-USR-06 purpose=SIGNUP)는 src/api/user.ts 를 쓴다. 가입 중에는 주계좌 바꾸기(API-USR-07)를 부르지 않는다(ACTIVE 만).
+// 가입 요청 토큰은 기기에 저장하지 않고 앱 메모리(signupMemory)에만 둔다(30분, USER 권한 없음). 그래서 04, 05 는 그 토큰을 인자로 받아 직접 싣는다.
 // 로그인한 뒤 내 계정 지키기(F10d, F10f). 경로는 /me 아래지만 비밀번호와 세션을 다루어 여기 둔다:
 //   API-USR-24  POST /me/password/verifications    지금 비밀번호 확인. 용도(CHANGE_PASSWORD, WITHDRAW)에 묶인 확인 토큰(5분, 한 번)
 //   API-USR-21  PUT  /me/password                  비밀번호 바꾸기(F10d). 204, 이 기기를 포함한 모든 세션이 끝난다
@@ -21,22 +24,28 @@
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { apiError, request, USE_MOCK } from '@/api/client';
+import { API_BASE_URL, apiError, request, USE_MOCK } from '@/api/client';
+import { runFindStep } from '@/api/findLoginIdStep';
 import { mockCall } from '@/api/mock';
 import {
   mockChangePassword,
   mockCheckPassword,
   mockFindLoginId,
+  mockCurrentLoginId,
   mockLogin,
   mockResetPassword,
   mockVerifyIdentity,
   mockWithdraw,
 } from '@/api/mock/fixtures/auth';
+import { mockCompleteSignup } from '@/api/mock/fixtures/user';
 import { mockAgreeTerms, mockCheckLoginId, mockKakaoLogin, mockStartSignup, mockSubmitIdentity, mockTerms } from '@/api/mock/fixtures/signup';
 import { requestKakaoAuth } from '@/lib/kakao';
 import { oneAtATime } from '@/lib/oneAtATime';
-import { clearTokens, saveTokens, sessionGeneration } from '@/lib/session';
+import { sendToSecureBase } from '@/lib/secureTransport';
+import { clearTokens, saveTokens, saveTokensIf, sessionGeneration } from '@/lib/session';
 import type {
+  CompleteSignupRequest,
+  CompleteSignupResponse,
   FindLoginIdRequest,
   FindLoginIdResponse,
   IdentityVerificationRequest,
@@ -56,6 +65,7 @@ import type {
   TermsAgreementRequest,
   TermsAgreementResponse,
   TermsList,
+  TermsScope,
   WithdrawalRequest,
 } from '@/types';
 
@@ -188,13 +198,15 @@ export type FoundAccount = FindLoginIdResponse & { name: string };
 
 /**
  * F1h 「아이디 찾기」: 본인인증 ID 로 확인 토큰(FIND_LOGIN_ID)을 받고 바로 아이디를 찾는다(API-USR-16 → 17).
- * 확인 토큰은 화면에 두지 않고 이 안에서만 쓴다
+ * 확인 토큰은 화면에 두지 않고 이 안에서만 쓴다.
+ * API-USR-16 실패는 그대로 던진다(503 이면 화면이 같은 ID 로 다시 부를 수 있음). API-USR-17 실패는 ACCOUNT_NOT_FOUND 만 그대로,
+ * 그 밖은 FIND_RESULT_UNKNOWN 으로 바꿔 던진다(src/api/findLoginIdStep.ts)
  */
 export function useFindLoginId() {
   return useMutation({
     mutationFn: async (identityVerificationId: string): Promise<FoundAccount> => {
       const verified = await verifyIdentity({ identityVerificationId, purpose: 'FIND_LOGIN_ID' });
-      const found = await findLoginId({ verificationToken: verified.verificationToken });
+      const found = await runFindStep(() => findLoginId({ verificationToken: verified.verificationToken }));
       return { ...found, name: verified.name };
     },
     networkMode: 'always',
@@ -244,13 +256,23 @@ export async function startSignup(body: SignupRequest): Promise<SignupResponse> 
 
 /** API-USR-03 가입 약관 목록 */
 export async function getSignupTerms(): Promise<TermsList> {
-  if (USE_MOCK) return mockCall(() => mockTerms());
-  return request<TermsList>('/terms', { query: { scope: 'SIGNUP' }, auth: false });
+  return getTerms('SIGNUP');
 }
 
-/** F1b s2 약관 목록. 약관은 자주 안 바뀌어 화면에 있는 동안 다시 받지 않는다(버전이 바뀌면 동의 때 TERMS_VERSION_MISMATCH 로 다시 받음) */
+/** API-USR-03 약관 목록. SIGNUP(F1b s2 3개), OPENBANKING(F1c 은행 연결 동의 2개) */
+export async function getTerms(scope: TermsScope): Promise<TermsList> {
+  if (USE_MOCK) return mockCall(() => mockTerms(scope));
+  return request<TermsList>('/terms', { query: { scope }, auth: false });
+}
+
+/** 약관 목록. 약관은 자주 안 바뀌어 화면에 있는 동안 다시 받지 않는다(버전이 바뀌면 동의 때 TERMS_VERSION_MISMATCH, CONSENT_REQUIRED 로 다시 받음) */
+export function useTerms(scope: TermsScope, enabled = true) {
+  return useQuery({ queryKey: ['auth', 'terms', scope], queryFn: () => getTerms(scope), enabled, staleTime: Infinity });
+}
+
+/** F1b s2 약관 목록 */
 export function useSignupTerms(enabled: boolean) {
-  return useQuery({ queryKey: ['auth', 'terms', 'SIGNUP'], queryFn: getSignupTerms, enabled, staleTime: Infinity });
+  return useTerms('SIGNUP', enabled);
 }
 
 /** API-USR-04 약관 동의. TERMS_REQUIRED, TERMS_VERSION_MISMATCH, SIGNUP_EXPIRED */
@@ -279,13 +301,15 @@ export function useConfirmSignupIdentity() {
     mutationFn: async ({ signupToken, identityVerificationId }: { signupToken: string; identityVerificationId: string }) => {
       const sentIn = sessionGeneration();
       const result = await submitSignupIdentity(signupToken, { identityVerificationId });
-      // 기다리는 사이 다른 로그인이 끝났으면(뒤로 가서 로그인) 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(PR #36 리뷰)
-      if (sessionGeneration() !== sentIn) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
+      // 기다리는 사이 다른 로그인이 끝났으면(뒤로 가서 로그인) 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(PR #36 리뷰).
+      // 번호 확인과 저장은 다른 토큰 저장과 겹치지 않게 한 차례에 한다(saveTokensIf, PR #37 코드레빗)
+      let saved: boolean;
       try {
-        await saveTokens(result.tokens);
+        saved = await saveTokensIf(sentIn, result.tokens);
       } catch {
         throw apiError('SESSION_SAVE_FAILED', '가입 정보를 저장하지 못했어요. 로그인해서 이어 주세요.', 0);
       }
+      if (!saved) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
       return result;
     },
     networkMode: 'always',
@@ -326,6 +350,52 @@ export function useKakaoLogin(options: { onLoggedIn?: (result: LoginResponse) =>
       queryClient.clear();
       options.onLoggedIn?.(result);
     },
+  });
+}
+
+// ─── 가입 완료 (F1d) ────────────────────────────────
+
+/**
+ * API-USR-08 가입 완료. 가입 전용 토큰(기기에 저장)으로 부른다. 요청번호(Idempotency-Key)는 쓰지 않는다(명세: 서버가 한 번만 확정).
+ * PIN_POLICY, PIN_CONFIRM_MISMATCH, ACCOUNT_NOT_CANDIDATE, ACCOUNT_OWNER_MISMATCH, CONSENT_REQUIRED, SIGNUP_EXPIRED,
+ * UPSTREAM_UNAVAILABLE(503), UNAUTHENTICATED(401, 이미 마친 뒤 다시 보냄)
+ */
+export async function completeSignup(body: CompleteSignupRequest): Promise<CompleteSignupResponse> {
+  // 목업은 보낸 때 로그인한 계정을 적어 두고 그 계정만 마친다(지연 중 다른 계정으로 바뀌어도 그 계정을 마치지 않게, PR #37 코드레빗)
+  if (USE_MOCK) {
+    const sentBy = mockCurrentLoginId();
+    return mockCall((flags) => mockCompleteSignup(flags, body, sentBy));
+  }
+  // PIN 은 https 로만 보낸다. 주소가 http 면 요청을 만들기 전에 멈춘다. 개발 판(__DEV__)만 내 컴퓨터, 같은 공유기 주소의 http 를 허용한다(PR #37 코드레빗)
+  return sendToSecureBase(API_BASE_URL, __DEV__, () => request<CompleteSignupResponse>('/me/pin', { method: 'PUT', body }));
+}
+
+/**
+ * F1d 가입 마치기: 보내고, 받은 일반 토큰을 저장한다(가입 전용 토큰은 끝남). 저장이 안 되면 SESSION_SAVE_FAILED(로그인해서 이어감).
+ * 보낸 뒤 다른 로그인이 먼저 끝났으면 저장하지 않고 SIGNUP_SUPERSEDED(앱 안 코드).
+ * 되면 가입 대기 때 불러온 값(내 정보 PENDING 등)을 지운다. 인터넷이 끊겨도 요청을 시작해 오류 안내를 거치게 한다
+ */
+export function useCompleteSignup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CompleteSignupRequest) => {
+      const sentIn = sessionGeneration();
+      const result = await completeSignup(body);
+      // 기다리는 사이 다른 계정으로 로그인했으면 그 세션을 늦게 온 가입 토큰으로 덮지 않는다(본인인증 확인과 같음).
+      // 번호 확인과 저장은 다른 토큰 저장과 겹치지 않게 한 차례에 한다(saveTokensIf, PR #37 코드레빗)
+      let saved: boolean;
+      try {
+        saved = await saveTokensIf(sentIn, result.tokens);
+      } catch {
+        throw apiError('SESSION_SAVE_FAILED', '가입은 마쳤어요. 로그인해 주세요.', 0);
+      }
+      if (!saved) throw apiError('SIGNUP_SUPERSEDED', '다른 계정으로 로그인해서 가입을 멈췄어요.', 0);
+      return result;
+    },
+    networkMode: 'always',
+    // 보낸 값(PIN)을 요청 기록에 남기지 않게 화면이 놓으면 바로 버린다. 화면은 실패 뒤 reset() 도 부른다
+    gcTime: 0,
+    onSuccess: () => queryClient.clear(),
   });
 }
 

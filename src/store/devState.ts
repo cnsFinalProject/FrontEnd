@@ -97,14 +97,14 @@ export type DevFlags = {
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
   noAccountCandidates: boolean;
+  /** 계좌 등록 실패: 계좌 등록 시작(API-TR-11)이 UPSTREAM_UNAVAILABLE(503) → F10b 알림창 a2 「계좌를 등록하지 못했어요」 */
+  accountRegisterFail: boolean;
   /** 이미 다른 아이디의 카카오: 카카오 연동(API-USR-15)이 KAKAO_ALREADY_LINKED(409) → F10c 알림창 a2 */
   kakaoAlreadyLinked: boolean;
 
-  // ─── 계정 찾기 F1h (src/lib/identity.ts, src/api/mock/fixtures/auth.ts, 탁유진) ───
-  /** 인증번호 틀림: 목업 문자 인증이 6자리를 받지 않음 → F1h 알림창 a1 */
-  identityCodeWrong: boolean;
-  /** 인증 시간 지남: 목업 문자 인증이 3분 지난 번호로 봄 → F1h 알림창 a2 (실제로 3분을 기다리지 않고 보기) */
-  identityCodeExpired: boolean;
+  // ─── 본인인증, 계정 찾기 F1h (src/lib/identity.ts, src/api/mock/fixtures/auth.ts, 탁유진) ───
+  /** 본인인증 창 실패: 목업 포트원 창이 실패나 취소로 끝남 → F1b 알림창 a2, F1h 토스트 */
+  identityFailed: boolean;
   /** 가입한 아이디 없음: 아이디 찾기(API-USR-17)가 ACCOUNT_NOT_FOUND(404) → F1h 알림창 a3 */
   accountNotFound: boolean;
 
@@ -121,6 +121,10 @@ export type DevFlags = {
   signupResultUnknown: boolean;
   /** 가입 시간 지남: API-USR-04, 05 SIGNUP_EXPIRED(410) → 토스트 뒤 F1b s1 처음부터 */
   signupExpired: boolean;
+  /** 은행 답이 늦음: API-USR-06(가입 후보) UPSTREAM_UNAVAILABLE(503) → F1c a2 */
+  bankSlow: boolean;
+  /** 가입 마치기 실패: API-USR-08 UPSTREAM_UNAVAILABLE(503) → F1d a4. 끄고 「다시 시도」를 누르면 성공 */
+  signupFinishFail: boolean;
 };
 
 export type DevFlag = keyof DevFlags;
@@ -158,9 +162,9 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   offerNotWithdrawable: '거둘 수 없음(F3a a6, F3b a9)',
   counterUsedUp: '역제안 5번 다 씀(F3b a1)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
+  accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
-  identityCodeWrong: '인증번호 틀림(F1h a1)',
-  identityCodeExpired: '인증 시간 지남(F1h a2)',
+  identityFailed: '본인인증 창 실패(F1b a2, F1h)',
   accountNotFound: '가입한 아이디 없음(F1h a3)',
   loginIdTaken: '이미 쓰는 아이디(F1b a5)',
   signupUnderage: '만 19세 미만(F1b a3)',
@@ -168,6 +172,8 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   signupResume: '진행하던 가입 있음(F1b a7)',
   signupResultUnknown: '본인인증 결과 모름(F1b a8)',
   signupExpired: '가입 시간 지남(F1b)',
+  bankSlow: '은행 답이 늦음(F1c a2)',
+  signupFinishFail: '가입 마치기 실패(F1d a4)',
 };
 
 const initialFlags: DevFlags = {
@@ -199,9 +205,9 @@ const initialFlags: DevFlags = {
   offerNotWithdrawable: false,
   counterUsedUp: false,
   noAccountCandidates: false,
+  accountRegisterFail: false,
   kakaoAlreadyLinked: false,
-  identityCodeWrong: false,
-  identityCodeExpired: false,
+  identityFailed: false,
   accountNotFound: false,
   loginIdTaken: false,
   signupUnderage: false,
@@ -209,6 +215,8 @@ const initialFlags: DevFlags = {
   signupResume: false,
   signupResultUnknown: false,
   signupExpired: false,
+  bankSlow: false,
+  signupFinishFail: false,
 };
 
 type DevState = DevFlags & {

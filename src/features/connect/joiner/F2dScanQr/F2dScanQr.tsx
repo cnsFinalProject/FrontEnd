@@ -25,6 +25,7 @@ import { Button } from '@/ui/Button';
 import { NoticeBar } from '@/ui/NoticeBar';
 import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
+import { toast } from '@/ui/toast';
 import { useNow } from '@/ui/useNow';
 
 import { advanceSection, ARRIVAL_MS, arrivalDue, emptyView, followArrival, type SectionView } from '../../shared/arrival';
@@ -144,9 +145,13 @@ export function F2dScanQr({ contractId }: Props) {
       else askDisconnect();
     },
   );
-  /** a4 열기. 「맞아요」 요청이 도는 동안은 열지 않는다(요청은 한 번에 하나라 그사이 「끊기」가 조용히 무시되지 않게) */
+  /**
+   * a4 열기. 「맞아요」 요청이 도는 동안은 열지 않는다(요청은 한 번에 하나라 그사이 「끊기」가 조용히 무시되지 않게).
+   * 돌아와 첫 다시 읽기를 기다리는 동안(held)의 뒤로는 아직 옛 상세라 a4 대신 알린다(느린 망이면 20초 넘게 걸려 멈춘 것처럼 보이지 않게)
+   */
   function askDisconnect() {
-    if (!confirm.isPending && gate === 'open') setA4Open(true);
+    if (gate === 'held') toast('불러오는 중이에요');
+    else if (!confirm.isPending && gate === 'open') setA4Open(true);
   }
 
   /** 화면이 스스로 떠나기 시작: 가로채기를 끄고 표시. 요청이 실패하면 undoLeave 로 되돌린다 */

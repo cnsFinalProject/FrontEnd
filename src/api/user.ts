@@ -5,7 +5,7 @@
 //   API-USR-06 GET /me/accounts/candidates     주계좌 후보(본인 명의, purpose=CHANGE 면 지금 주계좌는 빠짐). F10b s2
 //   API-USR-07 PUT /me/primary-account         주계좌 바꾸기. PIN 은 받지 않는다(명세). F10b a1
 //   API-USR-15 POST /me/social/kakao           카카오 연동. 끊기 API 는 없다. F10c a1
-// 계좌 등록(API-TR-11, 12)은 부르지 않는다(12-16 결정, 후보는 서버 DB 에서).
+// 계좌 등록(API-TR-11)은 src/api/account.ts. 명세 v0.6.35: F10b 는 TR-11(CHANGE) 뒤에 06(CHANGE)을 부른다(새 계좌는 등록 뒤에만 후보에 생김).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -62,9 +62,12 @@ export function useMe() {
   return useQuery({ queryKey: userKeys.me, queryFn: getMe });
 }
 
-/** 주계좌 후보. enabled 가 true 일 때만 읽는다(F10b 는 「주계좌 바꾸기」를 누른 뒤) */
+/**
+ * 주계좌 후보. enabled 가 true 일 때만 읽는다(F10b 는 「주계좌 바꾸기」를 누른 뒤).
+ * 인터넷이 끊겨도 요청을 시작해 오류 안내를 거치게 한다(networkMode always). 기본(online)이면 다시 읽기가 멈춰 F1c 「주계좌 등록」이 잠긴 채 남는다(PR #37 코드레빗)
+ */
 export function useAccountCandidates(purpose: AccountCandidatePurpose, enabled = true) {
-  return useQuery({ queryKey: userKeys.candidates(purpose), queryFn: () => listAccountCandidates(purpose), enabled });
+  return useQuery({ queryKey: userKeys.candidates(purpose), queryFn: () => listAccountCandidates(purpose), enabled, networkMode: 'always' });
 }
 
 /**

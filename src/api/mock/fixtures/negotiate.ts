@@ -547,20 +547,18 @@ export function agree(contractId: number, body: AgreeRequest, flags: DevFlags, n
   return { status: 'SIGNING', contractNo: next.contractNo as string, summary: latest.terms };
 }
 
-const END_REASON: Record<EndNegotiationRequest['reason'], EndReason> = { REJECT: 'REJECTED', PEER_DENIED: 'PEER_DENIED', QUIT: 'QUIT' };
-
-/** API-CTR-19 POST /contracts/{contractId}/end. REJECT 는 받은 제안에 답할 차례일 때만, version 을 대조한다 */
+/** API-CTR-19 POST /contracts/{contractId}/end. 요청 reason 이 그대로 끝난 이유(endReason)가 된다. REJECTED 는 받은 제안에 답할 차례일 때만, version 을 대조한다 */
 export function endNegotiation(contractId: number, body: EndNegotiationRequest, flags: DevFlags, now = Date.now()): EndNegotiationResult {
   const record = adopt(contractId, flags, now);
   let detail = view(record, flags, now);
   if (detail.status !== 'NEGOTIATING' && detail.status !== 'SIGNING') invalidState(detail);
-  if (body.reason === 'REJECT') {
+  if (body.reason === 'REJECTED') {
     checkConflict(flags);
     if (body.version !== detail.version) conflict();
     if (detail.status !== 'NEGOTIATING' || detail.myAction !== 'RESPOND_OFFER') invalidState(detail);
     detail = rejectLatest(record, detail, iso(now));
   }
-  const endReason = END_REASON[body.reason];
+  const endReason = body.reason;
   save(record, ended(detail, endReason, detail.myRole, iso(now)));
   return { status: 'ENDED', endReason };
 }

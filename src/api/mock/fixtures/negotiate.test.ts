@@ -157,8 +157,8 @@ test('합의하면 SIGNING 과 문서번호, 503 스위치면 협상 그대로 (
 test('거절하면 ENDED REJECTED, 끝낸 사람은 나. 「모르는 사람이에요」는 PEER_DENIED (API-CTR-19)', () => {
   const id = SEED.borrowerCountered;
   const detail = read(id);
-  rejectsWith(() => endNegotiation(id, { reason: 'REJECT', version: detail.version - 1 }, off, T0), 'VERSION_CONFLICT');
-  assert.deepEqual(endNegotiation(id, { reason: 'REJECT', version: detail.version }, off, T0), { status: 'ENDED', endReason: 'REJECTED' });
+  rejectsWith(() => endNegotiation(id, { reason: 'REJECTED', version: detail.version - 1 }, off, T0), 'VERSION_CONFLICT');
+  assert.deepEqual(endNegotiation(id, { reason: 'REJECTED', version: detail.version }, off, T0), { status: 'ENDED', endReason: 'REJECTED' });
   const ended = read(id);
   assert.equal(ended.endedByRole, 'BORROWER');
   assert.equal(ended.myAction, 'NONE');
@@ -170,6 +170,17 @@ test('거절하면 ENDED REJECTED, 끝낸 사람은 나. 「모르는 사람이�
   const other = SEED.lenderThirdOffer;
   assert.deepEqual(endNegotiation(other, { reason: 'PEER_DENIED' }, off, T0), { status: 'ENDED', endReason: 'PEER_DENIED' });
   rejectsWith(() => endNegotiation(other, { reason: 'PEER_DENIED' }, off, T0), 'INVALID_STATE', 409);
+});
+
+test('끝내는 요청값 그대로 다시 읽은 상세의 endReason 이 된다: 거절, 모르는 사람, 서명 전 그만두기 (API-CTR-19 v0.6.39)', () => {
+  for (const reason of ['REJECTED', 'PEER_DENIED', 'QUIT'] as const) {
+    resetNegotiateMock();
+    const id = SEED.borrowerCountered;
+    const body = reason === 'REJECTED' ? { reason, version: read(id).version } : { reason };
+    assert.deepEqual(endNegotiation(id, body, off, T0), { status: 'ENDED', endReason: reason });
+    assert.equal(read(id).status, 'ENDED');
+    assert.equal(read(id).endReason, reason);
+  }
 });
 
 test('남은 역제안 0 에 역제안을 보내면 COUNTER_LIMIT_EXCEEDED 와 계약 파기(ENDED, COUNTER_LIMIT)', () => {
@@ -270,7 +281,7 @@ test('거절: 협상 기록(API-CTR-17)과 상세 latestOffer(API-CTR-02)가 같
     assert.deepEqual(item, latest);
   };
   // 내가 거절
-  endNegotiation(SEED.borrowerCountered, { reason: 'REJECT', version: read(SEED.borrowerCountered).version }, off, T0);
+  endNegotiation(SEED.borrowerCountered, { reason: 'REJECTED', version: read(SEED.borrowerCountered).version }, off, T0);
   same(SEED.borrowerCountered);
   // 상대가 거절
   sendOffer(SEED.borrowerWrite, offerBody(read(SEED.borrowerWrite).version), off, T0);
@@ -296,7 +307,7 @@ test('상대가 거둔 역제안을 다시 보낼 때도 남은 수를 본다: 1
 test('연결 목업을 처음으로 돌리면 옮겨 온 협상도 지워져, 같은 번호의 새 QR 계약이 가려지지 않는다', () => {
   const id = connectedWithFirstOffer();
   const now = T0 + 5_000;
-  endNegotiation(id, { reason: 'REJECT', version: read(id, off, now).version }, off, now);
+  endNegotiation(id, { reason: 'REJECTED', version: read(id, off, now).version }, off, now);
   assert.equal(read(id, off, now).status, 'ENDED');
   const seedVersion = simulateNegotiatePeer(SEED.lenderFirstOffer, 'withdraw', off, now).version;
 

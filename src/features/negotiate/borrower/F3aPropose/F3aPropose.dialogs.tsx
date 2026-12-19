@@ -94,7 +94,7 @@ export function A4Agree({ visible, onClose, onAgree, offer, busy }: DialogProps 
 }
 
 /**
- * a5 거절하면 협상이 끝나요. 주 버튼 「고쳐서 보낼게요」 = 역제안 쓰기, 「거절하고 끝내기」 → API-CTR-19 REJECT(처리 중 표시는 이 버튼에).
+ * a5 거절하면 협상이 끝나요. 주 버튼 「고쳐서 보낼게요」 = 역제안 쓰기, 「거절하고 끝내기」 → API-CTR-19 REJECTED(처리 중 표시는 이 버튼에).
  * 남은 역제안이 0 이면(canRewrite false) 「고쳐서 보낼게요」를 빼고 「거절하고 끝내기」를 주 버튼으로(a1 ↔ a5 를 돌지 않게)
  */
 export function A5Reject({

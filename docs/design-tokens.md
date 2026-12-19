@@ -423,7 +423,6 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 
 | 묶음 | 토큰 | 값 | 뜻 |
 | --- | --- | --- | --- |
-| 인증번호 칸 | `size.codeCell` | 60 (폭 46은 6칸 나눔) | r14, 지금 칸 테두리 2 #E8B21C + 고리, 숫자 Do Hyeon 30(`typography.pinKey`) |
 | 찾은 아이디 | `typography.loginIdLg`, `size.avatarFound` | Do Hyeon 46 / 54, 원 48 | F1h s2 결과 카드 342x196 |
 
 `StepCard` 머리의 `total` 은 이제 없어도 된다. 없으면 「n / N」을 그리지 않는다(F1h s3 「비밀번호」 판).

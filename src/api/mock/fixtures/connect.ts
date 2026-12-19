@@ -8,6 +8,7 @@
 // - 받는 흐름(F2d QR 찍기, F2c 초대 열기): 나 = 이하린(harin_lee), 상대 = 박도윤
 // 상대가 할 일(QR 찍기, 맞아요, 초대 받기)은 simulatePeer 로 한 단계씩 넘긴다.
 // devState 스위치는 저장된 상태를 바꾸지 않고 읽을 때만 덮어써서, 끄면 원래대로 돌아간다.
+// 주계좌가 있는지는 내 정보 목업(user.ts mockMe)과 같은 값으로 본다. 「주계좌 없음」을 켠 채 가입을 마치거나(F1d), 새로 가입한 아이디가 가입을 마치면 약속을 시작할 수 있다(PR #37).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
@@ -33,6 +34,7 @@ import type {
   ScanResult,
 } from '../../../types/index.ts';
 import { doyunAsPeer, harinAsPeer } from './contract.ts';
+import { mockMe } from './user.ts';
 
 /** 연결 유효 시간 3분, QR 값 30초 (API-CTR-04, 05) */
 export const CONNECT_TTL_MS = 3 * 60_000;
@@ -232,8 +234,9 @@ function save(record: ConnectRecord, detail: ContractDetail, now: number): Contr
   return record.detail;
 }
 
+/** 주계좌가 없으면(가입 대기) ONBOARDING_INCOMPLETE. 스위치만 보지 않고 내 정보 목업의 주계좌를 본다(가입을 마치면 풀림) */
 function requireAccount(flags: DevFlags): void {
-  if (flags.noMainAccount) {
+  if (mockMe(flags).primaryAccount === null) {
     fail('ONBOARDING_INCOMPLETE', '주계좌를 먼저 등록해 주세요.', 403, { nextStep: 'ACCOUNT' });
   }
 }
