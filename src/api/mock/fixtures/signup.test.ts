@@ -308,6 +308,26 @@ test('주계좌, 카카오 연동, 계좌 등록(F10b)은 계정마다 따로: �
   assert.notEqual(mockAccountCandidates(off, 'CHANGE').items.length, 0);
 });
 
+test('계좌 등록(F10b)은 요청을 보낸 계정에만 남는다: 응답 전에 다른 계정으로 바뀌어도 그 계정은 후보가 그대로 비어 있다', () => {
+  resetUserMock();
+  joinAs('mina01');
+  mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
+  assert.equal(mockCompleteSignup(off, finishBody()).status, 'ACTIVE');
+  // 박도윤이 등록을 보내고(보낸 때 아이디를 적음), 응답 전에 mina01 로 로그인
+  mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
+  mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
+  mockRegisterAccount(off, { purpose: 'CHANGE' }, 'doyun_park');
+  // 지금 계정(mina01)은 등록하지 않았으므로 후보도 없고 바꾸기도 안 된다(PR #39 코드레빗)
+  assert.deepEqual(mockAccountCandidates(off, 'CHANGE').items, []);
+  assert.throws(() => mockSetPrimaryAccount(off, { candidateId: 'acc-doyun-02' }), { code: 'ACCOUNT_NOT_CANDIDATE' });
+  // 보낸 계정(박도윤)에는 남아 있다
+  mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
+  assert.deepEqual(
+    mockAccountCandidates(off, 'CHANGE').items.map((account) => account.accountRef),
+    ['acc-doyun-02'],
+  );
+});
+
 test('가입 완료는 요청을 보낸 계정만 마친다: 응답 전에 다른 계정으로 바뀌어도 그 계정은 그대로', () => {
   resetUserMock();
   joinAs('mina01');

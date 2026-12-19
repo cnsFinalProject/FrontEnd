@@ -146,12 +146,17 @@ export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidate
 
 /**
  * API-TR-11 계좌 등록 시작(MOCK 모드). 웹뷰 없이 바로 registered=true.
- * CHANGE 는 다른 은행 계좌(B)를 등록해 그 뒤 CHANGE 후보에 생긴다. 지금 로그인한 계정에만 남는다. 몇 번 불러도 결과가 같다.
+ * CHANGE 는 다른 은행 계좌(B)를 등록해 그 뒤 CHANGE 후보에 생긴다. 몇 번 불러도 결과가 같다.
+ * sentBy: 요청을 보낸 때 로그인한 아이디. 응답을 기다리는 사이 다른 계정으로 바뀌어도 보낸 계정에만 남긴다(PR #39 코드레빗, 가입 완료 목업과 같음)
  * 「계좌 등록 실패」 스위치면 UPSTREAM_UNAVAILABLE(503) → F10b a2
  */
-export function mockRegisterAccount(flags: DevFlags, body: AccountRegistrationRequest): AccountRegistrationResponse {
+export function mockRegisterAccount(
+  flags: DevFlags,
+  body: AccountRegistrationRequest,
+  sentBy: string | null = mockCurrentLoginId(),
+): AccountRegistrationResponse {
   if (flags.accountRegisterFail) throw apiError('UPSTREAM_UNAVAILABLE', '계좌를 등록하지 못했어요.', 503);
-  if (body.purpose === 'CHANGE') currentState().changeRegistered = true;
+  if (body.purpose === 'CHANGE') stateOf(sentBy).changeRegistered = true;
   return { mode: 'MOCK', registered: true, authorizeUrl: null, state: null, expiresAt: null };
 }
 

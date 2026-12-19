@@ -43,3 +43,9 @@ export async function leaveExpiredSignup(sessionAt: number, readStatus: ReadStat
   if (cleared) return 'login';
   return placeOfCurrentSession(readStatus);
 }
+
+/**
+ * 보낸 세션이 서버에서 끝났을 때(401, SESSION_REPLACED) 갈 곳. 고르는 규칙은 leaveExpiredSignup 과 같다.
+ * login 이면 그 세션의 토큰을 지웠거나(못 지웠어도) 세션이 없다. home, account 면 그사이 로그인한 다른 계정이 갈 곳(F10b 계좌 등록, PR #39 리뷰)
+ */
+export const leaveEndedSession = leaveExpiredSignup;

@@ -11,12 +11,17 @@ import { useMutation } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
+import { mockCurrentLoginId } from '@/api/mock/fixtures/auth';
 import { mockRegisterAccount } from '@/api/mock/fixtures/user';
 import type { AccountRegistrationRequest, AccountRegistrationResponse } from '@/types';
 
 /** API-TR-11 계좌 등록 시작. 업무 오류는 UPSTREAM_UNAVAILABLE(503) 하나, 나머지는 공통 규칙(domain/me.ts registerFailure) */
 export async function registerAccount(body: AccountRegistrationRequest): Promise<AccountRegistrationResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockRegisterAccount(flags, body));
+  // 목업은 보낸 때 로그인한 계정을 적어 두고 그 계정에만 등록을 남긴다(기다리는 사이 다른 계정으로 바뀌어도, PR #39 코드레빗)
+  if (USE_MOCK) {
+    const sentBy = mockCurrentLoginId();
+    return mockCall((flags) => mockRegisterAccount(flags, body, sentBy));
+  }
   return request<AccountRegistrationResponse>('/openbanking/registrations', { method: 'POST', body });
 }
 
