@@ -171,11 +171,12 @@ export function useLogout(options: { onLoggedOut?: () => void } = {}) {
 
 /**
  * API-USR-16 본인인증 확인 토큰. 실패는 ApiError.
- * - IDENTITY_NOT_VERIFIED: 본인인증이 안 끝남, IDENTITY_MISMATCH: 같이 보낸 아이디와 다른 사람, UPSTREAM_UNAVAILABLE: 포트원이 답하지 않음
+ * - IDENTITY_NOT_VERIFIED: 본인인증이 안 끝남, IDENTITY_MISMATCH: 같이 보낸 아이디(또는 로그인한 회원)와 다른 사람, UPSTREAM_UNAVAILABLE: 포트원이 답하지 않음
+ * - PIN 다시 정하기(RESET_PIN, F1j)만 회원 로그인으로 부른다(명세 「회원」). 다른 용도는 로그인 전에 부른다
  */
 export async function verifyIdentity(body: IdentityVerificationRequest): Promise<IdentityVerificationResponse> {
   if (USE_MOCK) return mockCall(() => mockVerifyIdentity(body));
-  return request<IdentityVerificationResponse>('/auth/identity-verifications', { method: 'POST', body, auth: false });
+  return request<IdentityVerificationResponse>('/auth/identity-verifications', { method: 'POST', body, auth: body.purpose === 'RESET_PIN' });
 }
 
 /** API-USR-17 아이디 찾기. ACCOUNT_NOT_FOUND(가입한 아이디 없음), VERIFICATION_TOKEN_INVALID(토큰 끝남) */

@@ -155,6 +155,19 @@ function checkToken(token: string, purpose: TokenPurpose, now: number, sameAccou
   }
 }
 
+/**
+ * PIN 다시 정하기(API-USR-10, fixtures/pin.ts)가 RESET_PIN 확인 토큰을 본다. 로그인한 계정이 받은 토큰만 된다.
+ * 보고만 하고 지우지 않는다. 규칙에 맞아 PIN 을 바꿀 때 spendMockVerificationToken 으로 지운다(비밀번호 재설정 목업과 같음)
+ */
+export function checkMockResetPinToken(token: string, now: number): void {
+  checkToken(token, 'RESET_PIN', now, true);
+}
+
+/** 쓴 확인 토큰을 지운다(한 번만) */
+export function spendMockVerificationToken(token: string): void {
+  authMock.tokens.delete(token);
+}
+
 /** 서버가 가린 아이디 모양(피그마 「doy****」: 앞 3글자 + 별 4개) */
 export function maskLoginId(loginId: string): string {
   return `${loginId.slice(0, 3)}****`;

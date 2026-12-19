@@ -18,7 +18,7 @@ const off = { noMainAccount: false, noAccountCandidates: false, accountRegisterF
 
 test('내 정보 목업: 「주계좌 없음」이면 가입 대기(PENDING, nextStep=ACCOUNT)이고 primaryAccount 는 null (F2a a0)', () => {
   resetUserMock();
-  assert.equal(mockMe(off), doyunMe);
+  assert.deepEqual(mockMe(off), doyunMe);
   const pending = mockMe({ ...off, noMainAccount: true });
   assert.equal(pending.status, 'PENDING');
   assert.equal(pending.nextStep, 'ACCOUNT');
@@ -75,7 +75,7 @@ test('주계좌를 바꾸면 내 정보와 후보가 새 계좌 기준이 되고
   // 지금 주계좌는 후보가 아니다
   assert.throws(() => mockSetPrimaryAccount(off, { candidateId: 'acc-doyun-02' }), { code: 'ACCOUNT_NOT_CANDIDATE' });
   resetUserMock();
-  assert.equal(mockMe(off), doyunMe);
+  assert.deepEqual(mockMe(off), doyunMe);
 });
 
 test('카카오 연동: 되면 내 정보 kakaoLinked=true, 「이미 다른 아이디의 카카오」면 KAKAO_ALREADY_LINKED(409)', () => {

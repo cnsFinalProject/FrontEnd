@@ -70,6 +70,7 @@ const off: DevFlags = {
   signupExpired: false,
   bankSlow: false,
   signupFinishFail: false,
+  pinLocked: false,
 };
 const on = (patch: Partial<DevFlags>): DevFlags => ({ ...off, ...patch });
 const T0 = Date.parse('2027-02-19T09:40:00Z');
