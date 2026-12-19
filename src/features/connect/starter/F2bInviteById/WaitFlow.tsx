@@ -27,6 +27,7 @@ import { advanceSection, ARRIVAL_MS, arrivalDue } from '../../shared/arrival';
 import { errorCode, toastConnectError } from '../../shared/connectErrors';
 import { connectedTimeOf } from '../../shared/connectedTime';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
+import { entryNeedsRead } from '../../shared/entryRead';
 import { notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { ConnectedCard } from '../../shared/parts/ConnectedCard';
 import { BellIcon } from '../../shared/parts/ConnectIcons';
@@ -74,6 +75,11 @@ export function WaitFlow({ contractId }: { contractId: number }) {
   const { shown, arrival } = view;
   const advance = () => setView(advanceSection(view));
 
+  // 이번에 들어와 새로 읽은 상세로 s2, s3 을 본 적이 있는지. 캐시에 남은 기다림은 세지 않는다(나가 있는 사이 끝났으면 F2e)
+  const [entryUpdatedAt] = useState(() => queryClient.getQueryState(contractKeys.detail(contractId))?.dataUpdatedAt ?? 0);
+  const [watching, setWatching] = useState(false);
+  if (!watching && serverSection && contract.dataUpdatedAt !== entryUpdatedAt) setWatching(true);
+
   // 남은 시간이 0 이 되면 한 번 바로 다시 읽어 서버가 만료를 판단한다
   const waiting = serverSection === 's2';
   const remaining = waiting ? inviteRemaining(parseDeadline(detail?.expiresAt), now) : null;
@@ -119,7 +125,6 @@ export function WaitFlow({ contractId }: { contractId: number }) {
   );
 
   // 끝났거나 이 화면 것이 아닌 계약은 다른 주소로. 이 화면이 보일 때만
-  const watching = shown !== null;
   const endedReason = stage?.kind === 'ended' ? stage.reason : null;
   const failedReason = watching ? null : endedReason;
   const withdrawn = stage?.kind === 'withdrawn';
@@ -138,6 +143,10 @@ export function WaitFlow({ contractId }: { contractId: number }) {
     else if (to === 'contract') leave(() => router.replace({ pathname: '/contract/[id]', params: { id } }));
   }, [focused, withdrawn, failedReason, to, contractId, router, leave, leaveWithdrawn]);
 
+  // 거두기가 실패하고 다시 읽기도 실패했을 때, 화면에 남은 상세를 받은 시각. 새로 읽을 때까지 다시 거두지 못하게 한다
+  const [unreadAt, setUnreadAt] = useState<number | null>(null);
+  const unread = unreadAt !== null && contract.dataUpdatedAt === unreadAt;
+
   const [a3Open, setA3Open] = useState(false);
   // 기다림이 끝났으면(상대가 받음, 만료, 거절) 거두기 확인은 닫는다. 만료, 거절이면 같은 창이 a4, a5 로 바뀐다
   if (a3Open && !waiting) setA3Open(false);
@@ -154,8 +163,9 @@ export function WaitFlow({ contractId }: { contractId: number }) {
           onSuccess: leaveWithdrawn,
           onError: (error) => {
             setA3Open(false);
-            const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
-            if (afterWithdrawFailure(fresh) === 'notice') toastConnectError(error);
+            const fresh = queryClient.getQueryState<Contract>(contractKeys.detail(contractId));
+            if (fresh && entryNeedsRead(fresh)) setUnreadAt(fresh.dataUpdatedAt);
+            if (afterWithdrawFailure(fresh?.data) === 'notice') toastConnectError(error);
           },
           onSettled: done,
         },
@@ -169,7 +179,7 @@ export function WaitFlow({ contractId }: { contractId: number }) {
   const progress = <StepProgress steps={CONNECT_STEPS} current={0} />;
   const loadCode = errorCode(contract.error);
   if (loadCode && NOT_FOUND.has(loadCode)) return <InviteMissing onHome={goHome} />;
-  if (!detail || gate === 'failed') {
+  if (!detail || gate === 'failed' || unread) {
     return (
       <Page title={TITLE} progress={progress} onBack={goHome}>
         <View style={styles.message}>

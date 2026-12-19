@@ -11,7 +11,7 @@ import { closeScreens, openScreen, query, real } from '../../shared/testing/rend
 const { createJoin, getConnectContract, listConnectContracts, resetConnectMock, simulatePeer } = real<typeof ConnectMock>('api/mock/fixtures/connect');
 const { getDevFlags, useDevState } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof Toast>('ui/toast');
-const { contractKeys, getContract } = real<{ contractKeys: { detail: (id: number) => readonly unknown[] }; getContract: (id: number) => Promise<unknown> }>('api/contract');
+const { contractKeys, getContract } = real<{ contractKeys: { all: readonly unknown[]; lists: readonly unknown[]; detail: (id: number) => readonly unknown[] }; getContract: (id: number) => Promise<unknown> }>('api/contract');
 
 const FIND = { path: 'features/connect/starter/F2bInviteById/FindFlow', name: 'FindFlow' };
 const WAIT = { path: 'features/connect/starter/F2bInviteById/WaitFlow', name: 'WaitFlow' };
@@ -75,6 +75,33 @@ test('보냈는지 모름: 저절로 다시 보내지 않고 알림창. 「닫�
   assert.equal(sent().length, 1);
   assert.deepEqual(screen.navigations, []);
 });
+
+for (const failing of ['목록', '요약'] as const) {
+  test(`「홈에서 확인하기」: 홈의 ${failing}만 새로 읽지 못해도 알린다`, async () => {
+    const client = newClient();
+    const screen = await askToSend(client);
+    useDevState.setState({ inviteReplyLost: true });
+    await screen.run(() => sheet(screen)?.primary.onPress());
+    assert.ok(await screen.until(() => sheet(screen)?.title === '초대를 보냈는지\n확인하지 못했어요'));
+    // 뒤에 쌓여 있는 홈이 읽는 두 조회(api/repay.ts useHomeData)
+    let broken = false;
+    const watch = (queryKey: readonly unknown[], name: string) =>
+      new query.QueryObserver(client, {
+        queryKey,
+        queryFn: async () => {
+          if (broken && name === failing) throw new Error('읽지 못함');
+          return name;
+        },
+      }).subscribe(() => undefined);
+    const stops = [watch([...contractKeys.lists, 'ACTIVE'], '목록'), watch([...contractKeys.all, 'summary', false], '요약')];
+    await screen.wait(50);
+    broken = true;
+    await screen.run(() => sheet(screen)?.primary.onPress());
+    assert.ok(await screen.until(() => useToastStore.getState().current?.message === '새로 불러오지 못했어요', 2_000));
+    assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+    stops.forEach((stop) => stop());
+  });
+}
 
 test('a1 은 닫히는 동안에도 본문에 찾던 아이디가 남고, 창은 늘 하나다', async () => {
   const client = newClient();
@@ -164,3 +191,60 @@ test('거두기: 성공하면 홈과 토스트, 그사이 상대가 받았으면
   assert.equal(useToastStore.getState().current, null);
   assert.deepEqual(other.navigations, []);
 });
+
+test('거두기도 다시 읽기도 실패하면 새로 읽을 때까지 거두기를 감추고, 읽으면 다시 연다(캐시 없이 연 화면)', async () => {
+  const contractId = invite();
+  const screen = await openScreen(WAIT, { contractId }, newClient());
+  assert.ok(await screen.until(() => screen.canPress('보낸 초대 거두기')));
+  await screen.press('보낸 초대 거두기');
+  useDevState.setState({ networkError: true });
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요')));
+  assert.equal(screen.button('보낸 초대 거두기'), undefined);
+  assert.equal(sheet(screen), undefined);
+  // 또 실패해도 그대로 잠겨 있다
+  await screen.press('다시 불러오기');
+  await screen.wait(400);
+  assert.equal(screen.button('보낸 초대 거두기'), undefined);
+  useDevState.setState({ networkError: false });
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.canPress('보낸 초대 거두기')));
+  assert.deepEqual(screen.navigations, []);
+});
+
+/** s2 를 보다 나간 캐시. 다시 들어오면 바로 새로 읽는다(staleTime 0) */
+async function leftWaiting(contractId: number) {
+  const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } });
+  await client.fetchQuery({ queryKey: contractKeys.detail(contractId), queryFn: () => getContract(contractId) });
+  return client;
+}
+
+for (const [flag, reason, title] of [
+  ['inviteExpired', 'INVITE_EXPIRED', '초대 시간이 지났어요'],
+  ['inviteDeclined', 'INVITE_DECLINED', undefined],
+] as const) {
+  test(`기다림 캐시를 남기고 나간 사이 끝났으면(${reason}) 알림창이 아니라 F2e 로 간다`, async () => {
+    const contractId = invite();
+    const client = await leftWaiting(contractId);
+    useDevState.setState({ [flag]: true });
+    const screen = await openScreen(WAIT, { contractId }, client);
+    assert.ok(await screen.until(() => screen.navigations.length > 0 || sheet(screen) !== undefined));
+    assert.equal(sheet(screen), undefined);
+    const [move] = screen.navigations as { how: string; to: { pathname: string; params: { reason: string } } }[];
+    assert.equal(move.how, 'replace');
+    assert.equal(move.to.pathname, '/connect/failed');
+    assert.equal(move.to.params.reason, reason);
+  });
+
+  test(`돌아와 기다림을 새로 읽은 뒤 끝나면(${reason}) 그 자리 알림창`, async () => {
+    const contractId = invite();
+    const client = await leftWaiting(contractId);
+    const entered = client.getQueryState(contractKeys.detail(contractId))?.dataUpdatedAt;
+    const screen = await openScreen(WAIT, { contractId }, client);
+    assert.ok(await screen.until(() => client.getQueryState(contractKeys.detail(contractId))?.dataUpdatedAt !== entered));
+    useDevState.setState({ [flag]: true });
+    assert.ok(await screen.until(() => sheet(screen) !== undefined));
+    if (title) assert.equal(sheet(screen)?.title, title);
+    assert.deepEqual(screen.navigations, []);
+  });
+}

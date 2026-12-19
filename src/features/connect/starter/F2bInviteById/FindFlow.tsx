@@ -123,13 +123,13 @@ export function FindFlow({ role, again }: { role: PartyRole; again: number | und
     );
   };
 
-  /** 「홈에서 확인하기」: 홈 목록을 새로 읽고 간다. 못 읽으면 옛 목록이라고 알린다(초대가 없는 줄 알고 또 보내지 않게) */
+  /** 「홈에서 확인하기」: 홈의 목록과 금액 요약을 새로 읽고 간다(홈은 둘 다 읽어야 카드를 바꾼다). 하나라도 못 읽으면 옛 카드라고 알린다(초대가 없는 줄 알고 또 보내지 않게) */
   const checkAtHome = () =>
     navigateOnce(() => {
       closeDialog();
-      const lists = { queryKey: contractKeys.lists, type: 'active' } as const;
+      const active = { queryKey: contractKeys.all, type: 'active' } as const;
       void queryClient.invalidateQueries({ queryKey: contractKeys.all }).then(() => {
-        if (queryClient.getQueryCache().findAll(lists).some((query) => query.state.status === 'error')) {
+        if (queryClient.getQueryCache().findAll(active).some((query) => query.state.status === 'error')) {
           toast('새로 불러오지 못했어요', { sub: '잠시 뒤 다시 당겨 주세요' });
         }
       });
