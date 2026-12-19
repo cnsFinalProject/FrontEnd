@@ -19,9 +19,8 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { useRegisterAccount } from '@/api/account';
 import { isApiError } from '@/api/client';
 import { useContracts } from '@/api/contract';
-import { getMe, useAccountCandidates, useMe, userKeys, useSetPrimaryAccount } from '@/api/user';
+import { useAccountCandidates, useMe, userKeys, useSetPrimaryAccount } from '@/api/user';
 import { accountChangeNote, registerBroken, registerFailure } from '@/domain/me';
-import { leaveEndedSession } from '@/features/auth/hooks/expiredSignup';
 import { sessionGeneration } from '@/lib/session';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { AccountView, Me } from '@/types';
@@ -33,6 +32,7 @@ import { toast } from '@/ui/toast';
 
 import { A1ChangeAccount, A2RegisterFailed } from './F10bAccount.dialogs';
 import { styles } from './F10bAccount.styles';
+import { endRegisterSession } from './hooks/registerSession';
 import { openTestbedRegistration } from './hooks/testbedRegistration';
 import { AccountCard } from './parts/AccountCard';
 import { MePlate } from './parts/MePlate';
@@ -131,26 +131,25 @@ export function F10bAccount() {
   };
 
   /**
-   * 등록이 401, SESSION_REPLACED 로 끝남. 보낸 세션이면 토큰과 불러온 값(캐시)을 지우고 로그인으로 간다(지우다 실패해도 이동은 한다).
-   * 그사이 다른 계정으로 로그인했으면 그 계정의 토큰과 값은 그대로 두고 그 계정이 갈 곳으로(가입 대기면 F1c, 아니면 홈).
-   * 이동까지 끝나야 돌아온다. 그동안 버튼 잠금이 풀리지 않아 등록을 다시 보내지 않는다(PR #39 코드레빗, 진성민님 리뷰). 공통 처리로 모으는 일은 이슈로 따로
+   * 등록이 401, SESSION_REPLACED 로 끝남. 보낸 세션이면 토큰을 지우고 로그인으로 간다(기기 저장소에서 못 지워도 간다).
+   * 그사이 로그아웃이나 다른 계정 로그인이면 그 세션은 이미 제 화면에 있으므로 화면, 토큰, 불러온 값을 건드리지 않는다(hooks/registerSession).
+   * 이동까지 끝나야 돌아온다. 그동안 버튼 잠금이 풀리지 않아 등록을 다시 보내지 않는다(PR #39 코드레빗). 공통 처리로 모으는 일은 이슈로 따로
    */
   const leaveSession = async (sentIn: number, replaced: boolean) => {
-    const place = await leaveEndedSession(sentIn, getMe).catch(() => 'login' as const);
-    if (place === 'login') {
-      router.replace(replaced ? { pathname: '/(auth)/login', params: { reason: 'replaced' } } : '/(auth)/login');
-      // 로그아웃처럼 화면을 옮긴 뒤 앞 사람의 서버 값을 지운다(useLogout 과 같은 순서, docs/frontend.md 「실제 API로 바꿀 때」 4번)
-      queryClient.clear();
-    } else router.replace(place === 'account' ? '/(auth)/account' : '/(tabs)/home');
+    const end = await endRegisterSession(sentIn);
+    if (end === 'stay') return;
+    router.replace(replaced ? { pathname: '/(auth)/login', params: { reason: 'replaced' } } : '/(auth)/login');
+    // 토큰을 지웠으면 화면을 옮긴 뒤 앞 사람의 서버 값도 지운다(useLogout 과 같은 순서, docs/frontend.md 「실제 API로 바꿀 때」 4번)
+    if (end === 'login') queryClient.clear();
   };
 
   /** 계좌 등록 실패(백엔드 답 12-18): 로그인이 풀렸으면 로그인으로, 그 밖에는 a2. sentIn 은 등록을 보낸 때의 세션 차례 번호 */
   const onRegisterError = async (error: unknown, sentIn: number) => {
     const code = isApiError(error) ? error.code : undefined;
     const kind = registerFailure(code, isApiError(error) ? error.status : undefined);
-    if (kind === 'login' || kind === 'replaced') return leaveSession(sentIn, kind === 'replaced');
-    // 그사이 로그아웃이나 다른 계정 로그인: 이전 세션의 실패를 지금 화면에 띄우지 않는다
+    // 그사이 로그아웃이나 다른 계정 로그인: 이전 세션의 실패로 지금 화면을 바꾸지 않는다(로그인으로 보내지도, a2 를 띄우지도 않음)
     if (sessionGeneration() !== sentIn) return;
+    if (kind === 'login' || kind === 'replaced') return leaveSession(sentIn, kind === 'replaced');
     // 400 은 앱이 잘못 보낸 것이라 코드만 남긴다(오류 전문과 개인정보는 남기지 않음, AGENTS.md)
     if (kind === 'a2Bug') console.warn('[F10b] 계좌 등록 요청이 잘못됨', code);
     // SIGNUP_EXPIRED 는 가입 중(PENDING)에만 와서 F10b(ACTIVE)에는 오지 않는다. 오면 a2 로 둔다
