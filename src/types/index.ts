@@ -134,6 +134,27 @@ export type AccountCandidates = {
   items: AccountView[];
 };
 
+/** API-TR-11 계좌 등록을 어디서 하는지. SIGNUP = 가입(F1c), CHANGE = 주계좌 바꾸기(F10b). 명세 v0.6.35 */
+export type AccountRegistrationPurpose = 'SIGNUP' | 'CHANGE';
+
+/** API-TR-11 POST /openbanking/registrations 요청 */
+export type AccountRegistrationRequest = {
+  purpose: AccountRegistrationPurpose;
+};
+
+/**
+ * API-TR-11 응답(201). MOCK 이면 registered=true(바로 등록됨, 금융결제원 화면 없음)이고 아래 세 칸은 null.
+ * TESTBED 면 registered=false 이고 authorizeUrl(금융결제원 등록 화면), state, expiresAt(가안 10분)이 온다. 결과는 API-TR-12 가 앱 딥링크로 돌려준다.
+ * 명세 공통 규칙대로 값이 없어도 칸을 빼지 않고 null 로 온다(PR #39 리뷰)
+ */
+export type AccountRegistrationResponse = {
+  mode: 'MOCK' | 'TESTBED';
+  registered: boolean;
+  authorizeUrl: string | null;
+  state: string | null;
+  expiresAt: string | null;
+};
+
 /** 약관 동의 한 건(오픈뱅킹 동의를 다시 받을 때). 명세 v0.6 API-USR-07 consents[] */
 export type ConsentAgreement = {
   termsId: string;
@@ -153,6 +174,23 @@ export type SetPrimaryAccountRequest = {
 export type SetPrimaryAccountResponse = {
   primaryAccount: AccountView;
   nextStep: 'NONE';
+};
+
+/** API-USR-08 PUT /me/pin 가입 완료 요청(F1d). 주계좌, 오픈뱅킹 동의, PIN 을 한 번에. 가입 전용 토큰으로 부른다 */
+export type CompleteSignupRequest = {
+  /** 숫자 6자리. 평문은 HTTPS 본문으로만 보내고 서버가 해시로 저장한다. 로그에 남기지 않는다 */
+  pin: string;
+  pinConfirm: string;
+  /** F1c 에서 고른 API-USR-06 후보의 accountRef */
+  candidateId: string;
+  /** 오픈뱅킹 조회, 출금이체 동의 2건(API-USR-03 scope=OPENBANKING) */
+  consents: ConsentAgreement[];
+};
+
+/** API-USR-08 응답. 성공하면 ACTIVE 와 일반 토큰(가입 전용 토큰은 그때 끝난다) */
+export type CompleteSignupResponse = {
+  status: 'ACTIVE';
+  tokens: TokenPair;
 };
 
 /** API-USR-15 POST /me/social/kakao 요청. 명세는 인가 코드 방식(앱 SDK 와 맞출 것, src/api/MISSING.md) */
@@ -466,10 +504,10 @@ export type AgreeResult = {
   summary: OfferTerms;
 };
 
-/** API-CTR-19 협상을 끝내는 이유. 상태의 endReason 은 REJECTED, PEER_DENIED, QUIT 로 온다(REJECT 와 REJECTED 이름이 다름, MISSING.md) */
-export type EndNegotiationReason = 'REJECT' | 'PEER_DENIED' | 'QUIT';
+/** API-CTR-19 협상을 끝내는 이유. 끝난 뒤 상태의 endReason 과 같은 이름이다(v0.6.39 에서 REJECT 를 REJECTED 로 맞춤) */
+export type EndNegotiationReason = 'REJECTED' | 'PEER_DENIED' | 'QUIT';
 
-/** API-CTR-19 POST /contracts/{contractId}/end 요청. version 은 REJECT 만 필수 */
+/** API-CTR-19 POST /contracts/{contractId}/end 요청. version 은 REJECTED 만 필수 */
 export type EndNegotiationRequest = {
   reason: EndNegotiationReason;
   version?: number;

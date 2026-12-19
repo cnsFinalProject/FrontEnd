@@ -4,6 +4,7 @@ import { beforeEach, test } from 'node:test';
 import type { TokenPair } from '../types/index.ts';
 import {
   clearTokens,
+  clearTokensIf,
   configureSessionStorage,
   createDeviceId,
   createMemoryStorage,
@@ -12,6 +13,7 @@ import {
   hasSession,
   parseTokens,
   saveTokens,
+  saveTokensIf,
   SESSION_KEYS,
   sessionGeneration,
   type SessionStorage,
@@ -143,4 +145,71 @@ test('세션 차례 번호: 토큰을 넣거나 지우면 오른다', async () =
   assert.equal(sessionGeneration(), start + 1);
   await clearTokens();
   assert.equal(sessionGeneration(), start + 2);
+});
+
+/** 저장이 느린 저장소(set 이 다음 차례까지 기다림). 저장끼리 겹치는지 보려고 쓴다 */
+function slowStorage(): SessionStorage {
+  const inner = createMemoryStorage();
+  const later = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+  return {
+    get: inner.get,
+    set: async (key, value) => {
+      await later();
+      await inner.set(key, value);
+    },
+    remove: async (key) => {
+      await later();
+      await inner.remove(key);
+    },
+  };
+}
+
+const other: TokenPair = { ...tokens, accessToken: 'other-access', refreshToken: 'other-refresh' };
+
+test('조건부 저장: 보낸 뒤 다른 로그인 저장이 먼저 시작됐으면 늦게 온 저장은 하지 않는다(덮지 않음)', async () => {
+  configureSessionStorage(slowStorage());
+  const sentIn = sessionGeneration();
+  const login = saveTokens(other);
+  const late = saveTokensIf(sentIn, tokens);
+  await login;
+  assert.equal(await late, false);
+  assert.equal(await getAccessToken(), 'other-access');
+});
+
+test('조건부 저장: 세션이 그대로면 저장하고, 뒤에 온 로그인 저장은 그 뒤에 한다', async () => {
+  configureSessionStorage(slowStorage());
+  const sentIn = sessionGeneration();
+  const first = saveTokensIf(sentIn, tokens);
+  const login = saveTokens(other);
+  assert.equal(await first, true);
+  await login;
+  assert.equal(await getAccessToken(), 'other-access');
+});
+
+test('조건부 지우기: 그사이 다른 계정으로 로그인했으면 그 토큰은 지우지 않는다', async () => {
+  configureSessionStorage(slowStorage());
+  const sentIn = sessionGeneration();
+  await saveTokens(other);
+  assert.equal(await clearTokensIf(sentIn), false);
+  assert.equal(await getAccessToken(), 'other-access');
+  assert.equal(await clearTokensIf(sessionGeneration()), true);
+  assert.equal(await hasSession(), false);
+});
+
+test('저장이 실패해도 다음 저장은 이어서 한다', async () => {
+  const inner = createMemoryStorage();
+  let fail = true;
+  configureSessionStorage({
+    ...inner,
+    set: async (key, value) => {
+      if (fail && key === SESSION_KEYS.tokens) {
+        fail = false;
+        throw new Error('disk full');
+      }
+      await inner.set(key, value);
+    },
+  });
+  await assert.rejects(saveTokens(tokens));
+  await saveTokens(other);
+  assert.equal(await getAccessToken(), 'other-access');
 });

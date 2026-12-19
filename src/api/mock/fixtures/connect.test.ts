@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
+import { resetAuthMock } from './auth.ts';
 import {
   acceptInvite,
   approveConnect,
@@ -25,6 +26,8 @@ import {
   scanQr,
   simulatePeer,
 } from './connect.ts';
+import { MOCK_OPENBANKING_TERMS, MOCK_SIGNUP_TERMS, mockAgreeTerms, mockStartSignup, mockSubmitIdentity, resetSignupMock } from './signup.ts';
+import { mockAccountCandidates, mockCompleteSignup, resetUserMock } from './user.ts';
 
 // devState.ts 는 zustand 를 불러오므로 테스트는 같은 모양의 값을 직접 만든다
 const off: DevFlags = {
@@ -51,6 +54,7 @@ const off: DevFlags = {
   inviteDeclined: false,
   notInvitee: false,
   noAccountCandidates: false,
+  accountRegisterFail: false,
   kakaoAlreadyLinked: false,
   identityCodeWrong: false,
   identityCodeExpired: false,
@@ -65,6 +69,8 @@ const off: DevFlags = {
   signupResume: false,
   signupResultUnknown: false,
   signupExpired: false,
+  bankSlow: false,
+  signupFinishFail: false,
 };
 const on = (patch: Partial<DevFlags>): DevFlags => ({ ...off, ...patch });
 const T0 = Date.parse('2027-02-19T09:40:00Z');
@@ -178,6 +184,46 @@ test('F2d 주계좌 없음: 찍으면 ONBOARDING_INCOMPLETE(details.nextStep=ACC
   );
   // 값을 쓰지 않았으므로 주계좌를 등록한 뒤(스위치 끔) 같은 값으로 다시 찍을 수 있다
   assert.equal(scanQr('qr-from-doyun-no-account', off, T0).peer.name, '박도윤');
+});
+
+/** 내 정보, 로그인, 가입 목업을 처음으로(테스트가 중간에 실패해도 뒤 테스트에 남지 않게 앞뒤로 부른다) */
+function resetAccountMocks() {
+  resetAuthMock();
+  resetUserMock();
+  resetSignupMock();
+}
+
+/** 가입 완료(API-USR-08, F1d)에 보낼 값. 후보 계좌와 은행 연결 동의 2개 */
+function finishSignup(flags: DevFlags) {
+  const candidateId = mockAccountCandidates(flags, 'SIGNUP').items[0].accountRef;
+  const consents = MOCK_OPENBANKING_TERMS.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+  return mockCompleteSignup(flags, { pin: '582917', pinConfirm: '582917', candidateId, consents });
+}
+
+test('F2a a0: 「주계좌 없음」을 켠 채 가입을 마치면(F1d) 약속을 시작할 수 있다(PR #37)', (t) => {
+  resetAccountMocks();
+  t.after(resetAccountMocks);
+  const pending = on({ noMainAccount: true });
+  // 가입 전에는 지금처럼 주계좌 알림창(F2a a0)
+  rejectsWith(() => createJoin({ method: 'QR', myRole: 'LENDER' }, pending, T0), 'ONBOARDING_INCOMPLETE', 403);
+  rejectsWith(() => scanQr('qr-from-doyun-no-account', pending, T0), 'ONBOARDING_INCOMPLETE', 403);
+  assert.equal(finishSignup(pending).status, 'ACTIVE');
+  // 스위치는 켠 채로 둬도 가입을 마쳤으니 약속이 시작된다
+  assert.equal(createJoin({ method: 'QR', myRole: 'LENDER' }, pending, T0).status, 'WAITING_PEER');
+  assert.equal(scanQr('qr-from-doyun-no-account', pending, T0).peer.name, '박도윤');
+});
+
+test('F2a a0: 새로 가입한 아이디도 가입 대기 동안은 막히고, 가입을 마치면 약속을 시작할 수 있다(PR #37)', (t) => {
+  resetAccountMocks();
+  t.after(resetAccountMocks);
+  const password = 'barobaro2@';
+  const { tokens } = mockStartSignup(off, { loginId: 'mina01', password, passwordConfirm: password });
+  const agreements = MOCK_SIGNUP_TERMS.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+  const { identityVerificationId } = mockAgreeTerms(off, tokens.accessToken, { agreements });
+  mockSubmitIdentity(off, tokens.accessToken, { identityVerificationId });
+  rejectsWith(() => createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0), 'ONBOARDING_INCOMPLETE', 403);
+  assert.equal(finishSignup(off).status, 'ACTIVE');
+  assert.equal(createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0).status, 'WAITING_PEER');
 });
 
 test('F2d a1: 지난 QR, 이미 쓴 QR, 내 QR 은 찍을 수 없다', () => {
