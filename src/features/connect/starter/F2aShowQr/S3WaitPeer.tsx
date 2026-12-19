@@ -18,9 +18,11 @@ type Props = {
   /** 「18:40」(connectedAt), 없으면 줄을 숨김 */
   clock: string | null;
   onDisconnect: () => void;
+  /** 돌아와 첫 다시 읽기를 기다리는 동안 잠금 */
+  disabled?: boolean;
 };
 
-export function S3WaitPeer({ peerName, peerCall, clock, onDisconnect }: Props) {
+export function S3WaitPeer({ peerName, peerCall, clock, onDisconnect, disabled }: Props) {
   return (
     <StepCard header={{ index: 3, total: 5, title: `${peerCall}님 확인 기다림` }}>
       <Text style={styles.headline} accessibilityRole="header">
@@ -36,7 +38,7 @@ export function S3WaitPeer({ peerName, peerCall, clock, onDisconnect }: Props) {
           </View>
         ) : null}
       </View>
-      <Button kind="white" danger label="연결 끊기" onPress={onDisconnect} />
+      <Button kind="white" danger label="연결 끊기" onPress={onDisconnect} disabled={disabled} />
     </StepCard>
   );
 }

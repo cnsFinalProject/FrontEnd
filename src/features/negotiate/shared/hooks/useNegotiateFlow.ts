@@ -70,9 +70,9 @@ type Options = {
   refetch: RefetchDetail;
   /** detail 을 받은 시각(쿼리 dataUpdatedAt). 요청 뒤 다시 읽었는지 본다 */
   detailUpdatedAt: number;
-  /** 캐시에 남은 상세로 들어왔는데 다시 읽기가 실패했는지(negotiateFlowRules.entryReadFailed) */
+  /** 캐시에 남은 상세로 들어왔는데 다시 읽기가 실패했는지(connect/shared/entryRead.ts entryReadFailed) */
   entryUnread: boolean;
-  /** 캐시 상세로 들어와 첫 다시 읽기를 기다리는 중(negotiateFlowRules.entryHeld). 요청 중(busy)과 같게 잠근다 */
+  /** 캐시 상세로 들어와 첫 다시 읽기를 기다리는 중(connect/shared/entryRead.ts entryHeld). 요청 중(busy)과 같게 잠근다 */
   held: boolean;
 };
 

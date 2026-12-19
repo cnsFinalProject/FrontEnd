@@ -1,7 +1,7 @@
 // F1f 홈(약속 있음), 피그마 1208 프론트 12.10 판 1649:226(섹션 1649:209), 둘 다 보는 화면, 주인 탁유진
 // 위에서부터: 로고와 종 → 수달 + 말풍선(「도윤님, 안녕하세요 / 약속 3건, 같이 챙겨요」) → 받을 돈 / 갚을 돈 타일 판
 // → 「내 약속」 판(「완납 포함」, 받을 약속 / 갚을 약속 고르기, 카드) → 떠 있는 「+ 가족한테 돈 빌리기」와 흰 가림판 → 하단 탭.
-// 이동: 카드 → 약속 상세 /contract/[id](F5a, F5c), 빌려주는 사람의 연결 단계 카드 → /connect/qr(F2a), 「가족한테 돈 빌리기」 → /connect(F2a), 돈 타일 → 아래 목록을 그쪽만(12.16 결정).
+// 이동: 카드 → 약속 상세 /contract/[id](F5a, F5c), 연결 단계 카드 → /connect/qr(F2a, 띄운 사람), /connect/scan(F2d, 찍은 사람), 「가족한테 돈 빌리기」 → /connect(F2a), 돈 타일 → 아래 목록을 그쪽만(12.16 결정).
 // 숫자는 서버 값(API-CTR-01 카드, API-TR-01 요약)을 src/domain/homeCards.ts 가 합친 것.
 
 import { router, useScrollToTop } from 'expo-router';
@@ -61,13 +61,15 @@ export function F1fHome({ views, counts, summary, firstName, includeCompleted, o
     setFilter(onlyKind(role));
     scrollRef.current?.scrollTo({ y: panelY.current, animated: true });
   };
-  // 빌려주는 사람의 연결 단계 카드는 연결 화면(F2a), 나머지는 약속 상세(src/domain/homeCards.ts cardDestination)
+  // QR 연결 단계 카드는 연결 화면(F2a, F2d), 나머지는 약속 상세(src/domain/homeCards.ts cardDestination)
   const openCard = useCallback(
     (view: HomeCardView) =>
       go(() =>
         view.open === 'connectQr'
           ? router.push({ pathname: '/connect/qr', params: { contractId: String(view.contractId) } })
-          : router.push({ pathname: '/contract/[id]', params: { id: String(view.contractId) } }),
+          : view.open === 'connectScan'
+            ? router.push({ pathname: '/connect/scan', params: { contractId: String(view.contractId) } })
+            : router.push({ pathname: '/contract/[id]', params: { id: String(view.contractId) } }),
       ),
     [go],
   );

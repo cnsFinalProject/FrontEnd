@@ -18,9 +18,9 @@ import { Segmented } from '@/ui/Segmented';
 import { StepCard } from '@/ui/StepCard';
 import { StepProgress } from '@/ui/StepProgress';
 
+import { A0NoMainAccount } from '../shared/A0NoMainAccount';
 import { errorCode, onboardingStep, toastConnectError } from '../shared/connectErrors';
 import { CONNECT_STEPS } from '../shared/connectSteps';
-import { A0NoMainAccount } from './F2aChoose.dialogs';
 import { styles } from './F2aChoose.styles';
 import { MethodCard } from './parts/MethodCard';
 

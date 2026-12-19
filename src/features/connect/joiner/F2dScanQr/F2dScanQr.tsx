@@ -25,10 +25,12 @@ import { Button } from '@/ui/Button';
 import { NoticeBar } from '@/ui/NoticeBar';
 import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
+import { toast } from '@/ui/toast';
 import { useNow } from '@/ui/useNow';
 
 import { advanceSection, ARRIVAL_MS, arrivalDue, emptyView, followArrival, type SectionView } from '../../shared/arrival';
 import { errorCode, onboardingStep, toastConnectError } from '../../shared/connectErrors';
+import { useEntryGate } from '../../shared/useEntryGate';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { connectedTimeOf } from '../../shared/connectedTime';
 import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
@@ -73,7 +75,11 @@ export function F2dScanQr({ contractId }: Props) {
       if (code && NOT_FOUND.has(code)) return false;
       return scanRefetchInterval(query.state.data);
     },
+    // 인터넷이 끊겨도 읽기를 시작해 실패로 끝낸다. 기본값이면 멈춘 채 「다시 불러오기」가 끝나지 않는다
+    networkMode: 'always',
   });
+  // 못 읽은 채 나갔다 돌아왔으면 첫 다시 읽기가 끝날 때까지 바꾸는 버튼을 잠그고, 실패하면 「불러오지 못했어요」(shared/entryRead.ts)
+  const gate = useEntryGate(contractId, contract);
   // 내 주계좌: 내 정보(API-USR-19)의 지금 주계좌, 아직 못 읽었으면 찍기 응답(API-CTR-06 myPrimaryAccount)(hooks/scanStage.ts scanAccount)
   const scanned = useScanResult(contractId);
   const me = useMe();
@@ -128,7 +134,8 @@ export function F2dScanQr({ contractId }: Props) {
   // 찍기(API-CTR-06)를 보내는 중과 찍기 성공 뒤 첫 상세를 못 읽은 동안(holding)도 가로채고 떠나지 않는다
   // (서버에는 붙었는데 화면이 떠나 계약 번호를 잃지 않게. 첫 읽기가 실패해 있으면 다시 불러온다)
   const confirming = shown === 's2' || shown === 's3';
-  const canAskDisconnect = confirming && stage?.kind === 'section' && !notFound;
+  // 「불러오지 못했어요」 판(gate failed)에도 a4 가 없어 가로채지 않는다
+  const canAskDisconnect = confirming && stage?.kind === 'section' && !notFound && gate !== 'failed';
   const disablePrevention = usePreventRemove(
     Platform.OS !== 'web' && !leaving && !notFound && (canAskDisconnect || arrival !== null || scan.isPending || holding),
     () => {
@@ -138,9 +145,13 @@ export function F2dScanQr({ contractId }: Props) {
       else askDisconnect();
     },
   );
-  /** a4 열기. 「맞아요」 요청이 도는 동안은 열지 않는다(요청은 한 번에 하나라 그사이 「끊기」가 조용히 무시되지 않게) */
+  /**
+   * a4 열기. 「맞아요」 요청이 도는 동안은 열지 않는다(요청은 한 번에 하나라 그사이 「끊기」가 조용히 무시되지 않게).
+   * 돌아와 첫 다시 읽기를 기다리는 동안(held)의 뒤로는 아직 옛 상세라 a4 대신 알린다(느린 망이면 20초 넘게 걸려 멈춘 것처럼 보이지 않게)
+   */
   function askDisconnect() {
-    if (!confirm.isPending) setA4Open(true);
+    if (gate === 'held') toast('불러오는 중이에요');
+    else if (!confirm.isPending && gate === 'open') setA4Open(true);
   }
 
   /** 화면이 스스로 떠나기 시작: 가로채기를 끄고 표시. 요청이 실패하면 undoLeave 로 되돌린다 */
@@ -300,7 +311,8 @@ export function F2dScanQr({ contractId }: Props) {
   }
   // 계약 번호가 있는데 아직 상세가 없음(찍은 직후에는 s1 을 둔 채 기다림. 첫 읽기가 실패하면 s1 이어도 안내).
   // 뒤로는 onBack: 찍은 뒤 3분 안이면 떠나지 않고 다시 불러오기, 그 밖은 방식 고르기
-  if (contractId !== undefined && !detail && (shown !== 's1' || contract.isError)) {
+  // 못 읽은 채 나갔다 돌아와 또 실패했을 때도 같은 판(옛 상세의 「맞아요」를 열어 두지 않음)
+  if (contractId !== undefined && (gate === 'failed' || (!detail && (shown !== 's1' || contract.isError)))) {
     return (
       <Page title={title} progress={progress} onBack={onBack}>
         <View style={styles.message}>
@@ -324,6 +336,7 @@ export function F2dScanQr({ contractId }: Props) {
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
   // 「연결 18:40」: connectedAt 만(shared/connectedTime.ts, 사용자 12.17 결정). 협상 전 s3 에서는 null 이라 줄을 숨기고 s4 에서 보인다
   const clock = formatTimeOfDay(connectedTimeOf(detail));
+  const held = gate === 'held';
   const busyEnding = reject.isPending || cancel.isPending;
 
   let footer: ReactNode = undefined;
@@ -333,8 +346,8 @@ export function F2dScanQr({ contractId }: Props) {
   } else if (shown === 's2') {
     footer = (
       <View style={styles.footer}>
-        <Button label="맞아요" onPress={onConfirm} busy={confirm.isPending} disabled={busyEnding} />
-        <Button kind="text" label="아니에요" onPress={() => setA2Open(true)} disabled={confirm.isPending || busyEnding} />
+        <Button label="맞아요" onPress={onConfirm} busy={confirm.isPending || held} disabled={busyEnding} />
+        <Button kind="text" label="아니에요" onPress={() => setA2Open(true)} disabled={confirm.isPending || busyEnding || held} />
       </View>
     );
   }
@@ -355,7 +368,7 @@ export function F2dScanQr({ contractId }: Props) {
           </>
         ) : null}
         {shown === 's2' ? <S2ConfirmPeer peerName={peerName} phoneMasked={phoneMasked} myAccount={myAccount} /> : null}
-        {shown === 's3' ? <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={askDisconnect} /> : null}
+        {shown === 's3' ? <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={askDisconnect} disabled={held} /> : null}
         {shown === 's4' ? <S4Connected peerName={peerName} clock={clock} onWrite={onWrite} /> : null}
       </View>
 

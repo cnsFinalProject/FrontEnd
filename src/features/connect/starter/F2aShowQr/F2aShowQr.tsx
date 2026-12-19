@@ -36,6 +36,7 @@ import { BellIcon } from '../../shared/parts/ConnectIcons';
 import { errorCode, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { connectedTimeOf } from '../../shared/connectedTime';
+import { useEntryGate } from '../../shared/useEntryGate';
 import { A1QrExpired, A2PeerRejected, A3NotPeer, A4Disconnect } from './F2aShowQr.dialogs';
 import { styles } from './F2aShowQr.styles';
 import { advanceSection, ARRIVAL_MS, arrivalDue } from '../../shared/arrival';
@@ -80,7 +81,11 @@ export function F2aShowQr({ contractId }: Props) {
       if (code && NOT_FOUND.has(code)) return false;
       return connectRefetchInterval(query.state.data);
     },
+    // 인터넷이 끊겨도 읽기를 시작해 실패로 끝낸다. 기본값이면 멈춘 채 QR 닫기(뒤로)의 다시 읽기가 끝나지 않아 뒤로가 잠긴다
+    networkMode: 'always',
   });
+  // 못 읽은 채 나갔다 돌아왔으면 첫 다시 읽기가 끝날 때까지 바꾸는 버튼을 잠그고, 실패하면 「불러오지 못했어요」(shared/entryRead.ts)
+  const gate = useEntryGate(contractId, contract);
   const me = useMe();
   const approve = useApproveConnect();
   const reject = useRejectConnect();
@@ -166,12 +171,21 @@ export function F2aShowQr({ contractId }: Props) {
   /**
    * 열어 둔 QR 계약을 닫고 이동(s2 뒤로, 「비대면 계약으로 바꾸기」, 앱의 하드웨어 뒤로).
    * 끊기 전에 상세를 한 번 다시 읽어, 아직 기다리는 중(WAITING_PEER)일 때만 끊는다(closeQrDecision).
-   * 상대가 그새 찍었으면 확인 없이 끊지 않고 서버 구역으로 넘긴다. 끊기가 INVALID_STATE 여도 다시 읽고 넘긴다
+   * 상대가 그새 찍었으면 확인 없이 끊지 않고 서버 구역으로 넘긴다. 끊기가 INVALID_STATE 여도 다시 읽고 넘긴다.
+   * 다시 읽기나 끊기가 실패하면(인터넷 끊김 등) 안내하고, 뒤로(leaveOnFail)면 닫지 못한 채 나간다: 갇히지 않게.
+   * 남은 QR 은 3분 뒤 서버가 끝내고 그 전에는 홈 카드로 돌아올 수 있다(웹 브라우저 뒤로로 사라질 때와 같은 규칙)
    */
   // 닫기 중(다시 읽기 + 끊기). 다시 읽는 동안에도 「비대면 계약으로 바꾸기」에 바쁨 표시
   const [closingQr, setClosingQr] = useState(false);
-  const closeQrThen = (next: () => void) => {
+  const closeQrThen = (next: () => void, leaveOnFail = false) => {
     if (contractId === undefined) return;
+    const failed = (error: unknown) => {
+      toastConnectError(error);
+      if (!leaveOnFail) return;
+      leftRef.current = true;
+      pendingNavRef.current = next;
+      setLeaving(true);
+    };
     once((finish) => {
       setClosingQr(true);
       const done = () => {
@@ -184,7 +198,7 @@ export function F2aShowQr({ contractId }: Props) {
         if (decision !== 'cancel' || !fresh) {
           done();
           if (decision === 'advance') jumpTo(result.data);
-          else toastConnectError(result.error);
+          else failed(result.error);
           return;
         }
         // 훅이 끊은 뒤 상세를 먼저 다시 읽으므로(「내가 끝냄」→ F2e 로 보내는 효과) 미리 떠난다고 표시한다
@@ -199,7 +213,7 @@ export function F2aShowQr({ contractId }: Props) {
             setCloseFailures((count) => count + 1);
             // 상태가 바뀜(INVALID_STATE), 그사이 상대가 찍음(VERSION_CONFLICT, API v0.6.30): 다시 읽고 서버 구역으로
             if (STATE_CHANGED.has(errorCode(error) ?? '')) void refetchContract().then((again) => jumpTo(again.data));
-            else toastConnectError(error);
+            else failed(error);
           },
           onSettled: done,
         });
@@ -214,7 +228,7 @@ export function F2aShowQr({ contractId }: Props) {
   const disablePrevention = usePreventRemove(Platform.OS !== 'web' && (qrOpen || (arrival !== null && !leaving)), ({ repeat }) => {
     if (leftRef.current) repeat();
     else if (arrival !== null) advance();
-    else closeQrThen(repeat);
+    else closeQrThen(repeat, true);
   });
 
   /** 화면이 스스로 떠나기 시작: 가로채기를 끄고 표시. 요청이 실패하면 undoLeave 로 되돌린다 */
@@ -296,7 +310,7 @@ export function F2aShowQr({ contractId }: Props) {
 
   const onBack = () => {
     if (arrival !== null) advance();
-    else if (qrOpen) closeQrThen(() => router.dismissTo('/connect'));
+    else if (qrOpen) closeQrThen(() => router.dismissTo('/connect'), true);
     else if (shown === 's2' || stage?.kind === 'expired') goChoose();
     else goHome();
   };
@@ -371,9 +385,9 @@ export function F2aShowQr({ contractId }: Props) {
       </Page>
     );
   }
-  if (!detail) {
+  if (!detail || gate === 'failed') {
     return (
-      <Page title="약속 상대 연결" progress={progress} onBack={goChoose}>
+      <Page title="약속 상대 연결" progress={progress} onBack={detail ? onBack : goChoose}>
         <View style={styles.message}>
           {contract.isError ? (
             <>
@@ -395,6 +409,7 @@ export function F2aShowQr({ contractId }: Props) {
   const account = me.data?.primaryAccount;
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
   const offerArrived = stage?.kind === 'section' && stage.offerArrived;
+  const held = gate === 'held';
 
   const arrivalText = arrival
     ? arrival.kind === 'peerJoined'
@@ -408,8 +423,8 @@ export function F2aShowQr({ contractId }: Props) {
   } else if (shown === 's4') {
     footer = (
       <View style={styles.footer}>
-        <Button label="맞아요" onPress={onApprove} busy={approve.isPending} />
-        <Button kind="text" label="아니에요" onPress={() => setA3Open(true)} disabled={approve.isPending} />
+        <Button label="맞아요" onPress={onApprove} busy={approve.isPending || held} />
+        <Button kind="text" label="아니에요" onPress={() => setA3Open(true)} disabled={approve.isPending || held} />
       </View>
     );
   } else if (shown === 's5' && offerArrived && contractId !== undefined) {
@@ -444,7 +459,7 @@ export function F2aShowQr({ contractId }: Props) {
           />
         ) : null}
         {shown === 's3' ? (
-          <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={() => setA4Open(true)} />
+          <S3WaitPeer peerName={peerName} peerCall={peerCall} clock={clock} onDisconnect={() => setA4Open(true)} disabled={held} />
         ) : null}
         {shown === 's4' ? <S4ConfirmPeer peerName={peerName} phoneMasked={detail.peer?.phoneMasked} myAccount={myAccount} /> : null}
         {shown === 's5' ? <S5Connected peerName={peerName} peerCall={peerCall} clock={clock} onHome={goHome} /> : null}

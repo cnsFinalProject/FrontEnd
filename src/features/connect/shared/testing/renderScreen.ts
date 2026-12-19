@@ -1,0 +1,261 @@
+// 연결 화면(.tsx)을 node --test 에서 실제 React 로 돌려 보는 도우미(테스트 전용, 앱이 불러오지 않음). 주인 진성민
+// 화면, API 훅, 목업은 실제 파일을 그대로 쓰고, 그리기만 가짜로 바꾼다: react-native, src/ui, 아이콘, expo-router 는 받은 값만 기록한다.
+// 그래서 버튼이 잠겼는지, 눌렀을 때 무엇을 보내고 어디로 가는지를 모양과 상관없이 본다. 새 패키지 없이 이미 있는 typescript 와 react-dom 만 쓴다.
+
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import type * as Query from '@tanstack/react-query';
+import ts from 'typescript';
+
+type Props = Record<string, unknown>;
+type Navigation = { how: 'push' | 'replace' | 'dismissTo' | 'back'; to?: unknown };
+
+const nodeRequire = createRequire(import.meta.url);
+const SRC = fileURLToPath(new URL('../../../../', import.meta.url));
+
+// 목업으로 돌린다(client.ts 가 불러올 때 읽음). act 는 개발용 React 에만 있다
+process.env.EXPO_PUBLIC_USE_MOCK = '1';
+const g = globalThis as Record<string, unknown>;
+g.__DEV__ = false;
+g.IS_REACT_ACT_ENVIRONMENT = true;
+
+/** react-dom 이 뿌리로 받아 주는 가장 작은 DOM. 화면은 실제 태그를 하나도 그리지 않는다 */
+function fakeRoot() {
+  const listen = { addEventListener: () => undefined, removeEventListener: () => undefined };
+  const document = { ...listen, nodeType: 9, nodeName: '#document', activeElement: null, defaultView: globalThis };
+  g.window ??= globalThis;
+  g.HTMLIFrameElement ??= class {};
+  g.document ??= document;
+  return { ...listen, nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: document, textContent: '' };
+}
+
+const React = nodeRequire('react') as typeof import('react');
+const { createRoot } = nodeRequire('react-dom/client') as {
+  createRoot: (root: unknown) => { render: (element: unknown) => void; unmount: () => void };
+};
+
+/** 화면이 쓰는 것과 같은 TanStack Query. 테스트도 이것을 쓴다(import 하면 다른 사본이라 onlineManager 등이 따로 논다) */
+export const query = nodeRequire('@tanstack/react-query') as typeof Query;
+// node 에는 window 가 없어 서버로 보고 다시 읽기 간격을 끄므로, 앱처럼 돌게 한다
+query.environmentManager.setIsServer(() => false);
+
+/** 지금 화면에 있는 가짜 부품과 그 값 */
+const live = new Map<object, { name: string; props: Props }>();
+const navigations: Navigation[] = [];
+const prevention = { on: false, onBack: () => undefined as void };
+const screen = { platform: 'ios' };
+
+/** 이름만 있는 가짜 부품. 값을 기록하고 안에 든 것(children, footer 등)만 이어 그린다 */
+function fakeComponent(name: string) {
+  return function Fake(props: Props) {
+    const key = React.useRef({}).current;
+    React.useLayoutEffect(() => {
+      live.set(key, { name, props });
+    });
+    React.useLayoutEffect(
+      () => () => {
+        live.delete(key);
+      },
+      [key],
+    );
+    const { children, footer, progress, right, icon, devInput } = props;
+    return React.createElement(React.Fragment, null, ...[children, footer, progress, right, icon, devInput].filter((part) => isNode(part)) as never[]);
+  };
+}
+
+/** 글자는 기록만 하고 그리지 않는다(실제 글 노드를 만들지 않게) */
+function isNode(part: unknown): boolean {
+  if (Array.isArray(part)) return part.every((item) => !['string', 'number'].includes(typeof item));
+  return typeof part === 'object' && part !== null;
+}
+
+function textOf(part: unknown): string {
+  if (typeof part === 'string' || typeof part === 'number') return String(part);
+  if (Array.isArray(part)) return part.map(textOf).join('');
+  if (typeof part === 'object' && part !== null && 'props' in part) return textOf((part as { props: Props }).props.children);
+  return '';
+}
+
+/** 무엇을 꺼내도 가짜 부품을 주는 모듈 */
+function fakeModule(known: Record<string, unknown> = {}) {
+  const made = new Map<string, unknown>();
+  return new Proxy(known, {
+    get: (target, key) => {
+      if (typeof key !== 'string' || key in target) return Reflect.get(target, key);
+      if (key === '__esModule') return true;
+      if (!made.has(key)) made.set(key, fakeComponent(key));
+      return made.get(key);
+    },
+  });
+}
+
+const router = {
+  push: (to: unknown) => navigations.push({ how: 'push', to }),
+  replace: (to: unknown) => navigations.push({ how: 'replace', to }),
+  dismissTo: (to: unknown) => navigations.push({ how: 'dismissTo', to }),
+  back: () => navigations.push({ how: 'back' }),
+  canGoBack: () => true,
+  setParams: () => undefined,
+};
+
+/** 모양 값(theme, styles)은 무엇을 꺼내도 빈 값 */
+const anyValue: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : anyValue) });
+const stylesModule = new Proxy({}, { get: (_target, key) => (key === '__esModule' ? true : anyValue) });
+
+const FAKES: Record<string, unknown> = {
+  'react-native': fakeModule({
+    Platform: {
+      get OS() {
+        return screen.platform;
+      },
+    },
+    StyleSheet: { create: (styles: unknown) => styles },
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
+    Keyboard: { dismiss: () => undefined },
+    Linking: { openSettings: () => undefined },
+  }),
+  'expo-router': fakeModule({
+    useRouter: () => router,
+    useIsFocused: () => true,
+    useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
+    usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {
+      React.useLayoutEffect(() => {
+        prevention.on = on;
+        prevention.onBack = () => onBack({ repeat: router.back });
+      });
+      return () => {
+        prevention.on = false;
+      };
+    },
+  }),
+  'expo-camera': fakeModule({ useCameraPermissions: () => [{ granted: true, status: 'granted', canAskAgain: true }, () => undefined, () => undefined] }),
+  'expo-secure-store': {},
+};
+
+/** 그대로 쓰는 패키지. 나머지(그림, 네이티브)는 가짜 */
+const REAL_PACKAGES = /^(react|react\/jsx-runtime|@tanstack\/react-query|zustand)$/;
+
+const modules = new Map<string, { exports: unknown }>();
+
+function resolveFile(request: string, from: string): string {
+  const base = request.startsWith('@/') ? join(SRC, request.slice(2)) : join(dirname(from), request);
+  const found = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find((path) => existsSync(path) && extname(path) !== '');
+  if (!found) throw new Error(`${from} 에서 ${request} 를 찾지 못함`);
+  return found;
+}
+
+/** src 아래 파일을 CommonJS 로 바꿔 돌린다. 그리는 부품만 가짜로 바꾼다 */
+function load(file: string): unknown {
+  const cached = modules.get(file);
+  if (cached) return cached.exports;
+  const module = { exports: {} as unknown };
+  modules.set(file, module);
+  const code = ts.transpileModule(readFileSync(file, 'utf8'), {
+    fileName: file,
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const require = (request: string): unknown => {
+    if (request in FAKES) return FAKES[request];
+    if (/\.(svg|png|jpg)$/.test(request)) return { __esModule: true, default: fakeComponent(request) };
+    if (/\.styles$/.test(request) || request.endsWith('ui/theme')) return stylesModule;
+    if (/^@\/ui\/[A-Z]/.test(request) || request.endsWith('parts/ConnectIcons')) return fakeModule({ initialOf: (name: string) => name.slice(0, 1) });
+    if (request.startsWith('@/') || request.startsWith('.')) return load(resolveFile(request, file));
+    if (REAL_PACKAGES.test(request)) return nodeRequire(request);
+    return (FAKES[request] = fakeModule());
+  };
+  new Function('require', 'module', 'exports', code)(require, module, module.exports);
+  return module.exports;
+}
+
+/** src 아래 실제 파일의 내보내기(목업, 스위치, 쿼리 키). 화면과 같은 것을 쓴다 */
+export function real<T>(path: string): T {
+  return load(resolveFile(`@/${path}`, SRC)) as T;
+}
+
+/** 아직 닫지 않은 화면과 그 쿼리 저장소 */
+const opened = new Map<() => void, Query.QueryClient>();
+
+/**
+ * 열린 화면을 모두 닫고 쿼리 타이머를 지운다. 테스트마다 afterEach 로 부른다.
+ * 중간에 실패해도 화면의 시계(setInterval)가 남아 테스트가 끝나지 않는 일이 없게 한다
+ */
+export async function closeScreens(): Promise<void> {
+  for (const [unmount, client] of opened) {
+    await React.act(async () => unmount());
+    client.clear();
+  }
+  opened.clear();
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** 그릴 화면: src 아래 파일(확장자 없이)과 내보낸 이름 */
+export type ScreenFile = { path: string; name: string };
+
+/** 화면을 그린다. 같은 client 로 다시 부르면 나갔다 돌아온 것과 같다 */
+export async function openScreen({ path, name }: ScreenFile, props: Props, client: Query.QueryClient, platform: 'ios' | 'web' = 'ios') {
+  screen.platform = platform;
+  live.clear();
+  navigations.length = 0;
+  prevention.on = false;
+  const Screen = real<Record<string, React.ComponentType>>(path)[name];
+  const root = createRoot(fakeRoot());
+  opened.set(() => root.unmount(), client);
+  await React.act(async () => {
+    root.render(React.createElement(query.QueryClientProvider, { client }, React.createElement(Screen, props)));
+  });
+
+  const all = (type: string) => [...live.values()].filter((part) => part.name === type).map((part) => part.props);
+  const run = (action: () => unknown) =>
+    React.act(async () => {
+      action();
+    });
+  const button = (label: string) => all('Button').find((part) => part.label === label);
+  return {
+    navigations,
+    /** 화면에 그 글이 있는지 */
+    has: (text: string) => all('Text').some((part) => textOf(part.children).includes(text)) || all('StepCard').some((part) => textOf(part.title).includes(text)),
+    button,
+    /** 버튼이 있고 누를 수 있는지 */
+    canPress: (label: string) => {
+      const found = button(label);
+      return Boolean(found) && !found?.disabled && !found?.busy;
+    },
+    press: (label: string) => run(() => (button(label) as { onPress: () => void }).onPress()),
+    /** 떠 있는 알림창 */
+    sheet: () => all('Sheet').find((part) => part.visible),
+    sheets: () => all('Sheet'),
+    parts: all,
+    run,
+    /** 앱 뒤로 버튼(앱바) */
+    back: () => run(() => (all('Page')[0] as { onBack: () => void }).onBack()),
+    /** 안드로이드 뒤로, iOS 밀기를 화면이 가로채는지 */
+    holdsBack: () => prevention.on,
+    /** 목업 응답(300ms)과 다시 읽기를 기다린다 */
+    wait: (ms: number) =>
+      React.act(async () => {
+        await wait(ms);
+      }),
+    /** 참이 될 때까지 기다린다. 끝내 아니면 false */
+    until: async (done: () => boolean, ms = 5_000) => {
+      for (let passed = 0; passed < ms && !done(); passed += 50) {
+        await React.act(async () => {
+          await wait(50);
+        });
+      }
+      return done();
+    },
+    close: () =>
+      React.act(async () => {
+        root.unmount();
+      }),
+  };
+}
