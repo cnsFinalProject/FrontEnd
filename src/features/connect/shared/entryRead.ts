@@ -14,14 +14,16 @@ export function entryReadFailed(input: { entryUpdatedAt: number; dataUpdatedAt: 
 /**
  * 캐시 상세로 들어온 순간, 새로 읽기 전에는 믿을 수 없는 값인지. 들어온 순간의 쿼리 상태로 한 번만 정한다(다시 읽기가 시작되면 상태가 바뀜).
  * - 마지막 읽기가 실패(status error): 요청은 됐는데 다시 읽지 못하고 나간 때. 실패한 쿼리는 늘 낡은 것(isInvalidated)이라 들어오면 staleTime 과 상관없이 바로 다시 읽는다
- * - 요청 뒤 다시 읽는 중에 나갔다 바로 들어옴(무효화된 채 fetching): 아직 요청 전 값이다
- * 마지막 읽기가 성공이면 아님
+ * - 무효화된 성공 캐시(isInvalidated): 요청은 됐는데 새 상세를 아직 받지 못한 요청 전 값이다. 다시 읽는 중에 나갔다 바로 들어온 때(fetching)와,
+ *   요청을 보내는 중에 나가 응답 뒤 다시 읽지 않은 때(idle, 보는 화면이 없으면 무효화만 된다) 모두. 들어오면 바로 다시 읽는다.
+ *   다른 약속의 요청으로 함께 무효화된 때도 구분할 수 없어 같이 잠근다(읽으면 풀림)
+ * 무효화되지 않은 성공 캐시면 아님(staleTime 이 지나 다시 읽는 것 포함)
  */
 export function entryNeedsRead(
-  state: { data: unknown; status: string; isInvalidated: boolean; fetchStatus: string } | undefined,
+  state: { data: unknown; status: string; isInvalidated: boolean } | undefined,
 ): boolean {
   if (!state || state.data === undefined) return false;
-  return state.status === 'error' || (state.isInvalidated && state.fetchStatus === 'fetching');
+  return state.status === 'error' || state.isInvalidated;
 }
 
 /**

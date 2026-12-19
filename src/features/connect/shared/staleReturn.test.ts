@@ -88,6 +88,32 @@ for (const [name, file, make] of [
   });
 }
 
+for (const [name, file, make] of [
+  ['F2a s4', F2A, askedToConfirm],
+  ['F2d s2', F2D, scanned],
+] as const) {
+  test(`${name}: 「맞아요」를 보내는 중에 나갔다 응답 뒤에 돌아와도(무효화됐지만 읽는 중이 아님) 첫 다시 읽기까지 옛 버튼을 잠근다`, async () => {
+    const contractId = make();
+    const client = newClient();
+    const queryKey = contractKeys.detail(contractId);
+    const first = await openScreen(file, { contractId }, client);
+    assert.ok(await first.until(() => first.canPress('맞아요')));
+    await first.press('맞아요');
+    await first.close();
+    await first.wait(400);
+    const left = client.getQueryState(queryKey);
+    assert.deepEqual([left?.status, left?.isInvalidated, left?.fetchStatus], ['success', true, 'idle']);
+
+    const again = await openScreen(file, { contractId }, client);
+    // 첫 그림부터 옛 구역이 잠겨 있고, 새 상세를 읽으면 다음 구역으로 간다
+    assert.ok(again.button('맞아요'));
+    assert.equal(again.canPress('맞아요'), false);
+    assert.equal(again.canPress('아니에요'), false);
+    assert.ok(await again.until(() => client.getQueryState(queryKey)?.dataUpdatedAt !== left?.dataUpdatedAt));
+    assert.equal(client.getQueryState(queryKey)?.isInvalidated, false);
+  });
+}
+
 test('F2a s3, F2d s3: 못 읽은 채 돌아오면 「연결 끊기」도 잠근다', async () => {
   resetConnectMock();
   const shown = createJoin({ method: 'QR', myRole: 'LENDER' }, getDevFlags()).contractId;
