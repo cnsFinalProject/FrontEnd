@@ -156,14 +156,27 @@ function issueToken(purpose: TokenPurpose, now: number): string {
 
 /**
  * 토큰이 그 용도로 아직 쓸 수 있는지. 아니면 VERIFICATION_TOKEN_INVALID(400).
- * sameAccount: 로그인한 계정에 묶인 토큰(비밀번호 바꾸기, 탈퇴)이면 받은 계정과 지금 계정이 같아야 한다
+ * sameAccount: 로그인한 계정에 묶인 토큰(비밀번호 바꾸기, 탈퇴)이면 받은 계정과 지금 계정(account, 기본은 지금 로그인한 아이디)이 같아야 한다
  */
-function checkToken(token: string, purpose: TokenPurpose, now: number, sameAccount = false): void {
+function checkToken(token: string, purpose: TokenPurpose, now: number, sameAccount = false, account: string | null = authMock.current): void {
   const found = authMock.tokens.get(token);
-  if (!found || found.purpose !== purpose || found.expiresAt <= now || (sameAccount && found.owner !== authMock.current)) {
+  if (!found || found.purpose !== purpose || found.expiresAt <= now || (sameAccount && found.owner !== account)) {
     authMock.tokens.delete(token);
     throw apiError('VERIFICATION_TOKEN_INVALID', '본인인증을 다시 해 주세요.', 400);
   }
+}
+
+/**
+ * PIN 다시 정하기(API-USR-10, fixtures/pin.ts)가 RESET_PIN 확인 토큰을 본다. 그 요청을 보낸 계정(loginId)이 받은 토큰만 된다.
+ * 보고만 하고 지우지 않는다. 규칙에 맞아 PIN 을 바꿀 때 spendMockVerificationToken 으로 지운다(비밀번호 재설정 목업과 같음)
+ */
+export function checkMockResetPinToken(token: string, now: number, loginId: string | null = authMock.current): void {
+  checkToken(token, 'RESET_PIN', now, true, loginId);
+}
+
+/** 쓴 확인 토큰을 지운다(한 번만) */
+export function spendMockVerificationToken(token: string): void {
+  authMock.tokens.delete(token);
 }
 
 /** 서버가 가린 아이디 모양(피그마 「doy****」: 앞 3글자 + 별 4개) */

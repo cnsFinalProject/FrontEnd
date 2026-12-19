@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { DevFlags } from '../../../store/devState.ts';
+import { mockVerifyIdentity, resetAuthMock, setMockCurrentLoginId } from './auth.ts';
+import { MOCK_PIN, mockApprovePin, mockChangePin, mockPinStatus, mockResetPin, PIN_APPROVAL_TTL_MS, resetPinMock } from './pin.ts';
+
+const off = { pinLocked: false } as DevFlags;
+const locked = { pinLocked: true } as DevFlags;
+const T0 = Date.parse('2027-02-19T09:40:00Z');
+/** 쉬운 번호 규칙에 걸리지 않는 다른 PIN(시험 값) */
+const OTHER = '469027';
+const NEXT = '360471';
+const BIRTH = '1990-05-12';
+
+function fresh() {
+  resetAuthMock();
+  resetPinMock();
+}
+
+function rejectsWith(run: () => unknown, code: string, status?: number) {
+  assert.throws(run, (error: { code: string; status: number }) => {
+    assert.equal(error.code, code);
+    if (status !== undefined) assert.equal(error.status, status);
+    return true;
+  });
+}
+
+function resetToken(now = T0): string {
+  return mockVerifyIdentity({ identityVerificationId: 'mock-iv-1', purpose: 'RESET_PIN' }, now).verificationToken;
+}
+
+test('틀리면 남은 횟수를 주고, 5번째에 잠기며, 잠긴 뒤에는 맞아도 잠김이다', () => {
+  fresh();
+  for (let left = 4; left >= 1; left -= 1) {
+    assert.throws(
+      () => mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0),
+      (error: { code: string; status: number; details?: { remainingAttempts: number } }) => {
+        assert.equal(error.code, 'PIN_MISMATCH');
+        assert.equal(error.status, 422);
+        assert.equal(error.details?.remainingAttempts, left);
+        return true;
+      },
+    );
+  }
+  assert.deepEqual(mockPinStatus(off), { pinFailedCount: 4, pinLocked: false });
+  rejectsWith(() => mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0), 'PIN_LOCKED', 423);
+  rejectsWith(() => mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0), 'PIN_LOCKED', 423);
+  assert.deepEqual(mockPinStatus(off), { pinFailedCount: 5, pinLocked: true });
+});
+
+test('맞으면 승인 토큰과 끝나는 때를 주고 틀린 횟수를 0 으로 되돌린다. 용도마다 대상 값을 본다', () => {
+  fresh();
+  rejectsWith(() => mockApprovePin(off, { pin: OTHER, purpose: 'REPAY', targetId: 7 }, T0), 'PIN_MISMATCH');
+  const approval = mockApprovePin(off, { pin: MOCK_PIN, purpose: 'REPAY', targetId: 7 }, T0);
+  assert.match(approval.approvalToken, /^mock-pin-approval-/);
+  assert.equal(Date.parse(approval.expiresAt), T0 + PIN_APPROVAL_TTL_MS);
+  assert.equal(mockPinStatus(off).pinFailedCount, 0);
+  rejectsWith(() => mockApprovePin(off, { pin: MOCK_PIN, purpose: 'DISBURSE' }, T0), 'VALIDATION_ERROR', 400);
+  rejectsWith(() => mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN', targetId: 1 }, T0), 'VALIDATION_ERROR', 400);
+});
+
+test('「PIN 잠김」 스위치는 5번 틀린 것으로 보고, 다시 정하면 켜져 있어도 풀린다', () => {
+  fresh();
+  assert.deepEqual(mockPinStatus(locked), { pinFailedCount: 5, pinLocked: true });
+  rejectsWith(() => mockApprovePin(locked, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0), 'PIN_LOCKED', 423);
+  mockResetPin({ verificationToken: resetToken(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0);
+  assert.deepEqual(mockPinStatus(locked), { pinFailedCount: 0, pinLocked: false });
+  assert.ok(mockApprovePin(locked, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0).approvalToken);
+});
+
+test('다시 정하기는 쉬운 번호, 다른 확인, 지금과 같은 번호를 막고 그때는 확인 토큰을 남긴다', () => {
+  fresh();
+  const token = resetToken();
+  rejectsWith(() => mockResetPin({ verificationToken: token, pin: '111234', pinConfirm: '111234' }, BIRTH, T0), 'PIN_POLICY', 422);
+  rejectsWith(() => mockResetPin({ verificationToken: token, pin: OTHER, pinConfirm: NEXT }, BIRTH, T0), 'PIN_CONFIRM_MISMATCH', 422);
+  rejectsWith(() => mockResetPin({ verificationToken: token, pin: MOCK_PIN, pinConfirm: MOCK_PIN }, BIRTH, T0), 'PIN_SAME_AS_BEFORE', 422);
+  mockResetPin({ verificationToken: token, pin: OTHER, pinConfirm: OTHER }, BIRTH, T0);
+  // 확인 토큰은 한 번만
+  rejectsWith(() => mockResetPin({ verificationToken: token, pin: NEXT, pinConfirm: NEXT }, BIRTH, T0), 'VERIFICATION_TOKEN_INVALID');
+  rejectsWith(() => mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0), 'PIN_MISMATCH');
+});
+
+test('다시 정하면 그 전에 받은 승인 토큰은 쓸 수 없다', () => {
+  fresh();
+  const before = mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0);
+  mockResetPin({ verificationToken: resetToken(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0);
+  rejectsWith(() => mockChangePin({ approvalToken: before.approvalToken, pin: NEXT, pinConfirm: NEXT }, BIRTH, T0), 'PIN_APPROVAL_INVALID', 403);
+});
+
+test('바꾸기는 끝나지 않은 CHANGE_PIN 승인 토큰만 받고, 바꾸면 새 PIN 으로 승인된다', () => {
+  fresh();
+  const repay = mockApprovePin(off, { pin: MOCK_PIN, purpose: 'REPAY', targetId: 7 }, T0);
+  rejectsWith(() => mockChangePin({ approvalToken: repay.approvalToken, pin: OTHER, pinConfirm: OTHER }, BIRTH, T0), 'PIN_APPROVAL_INVALID', 403);
+  const old = mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0);
+  rejectsWith(() => mockChangePin({ approvalToken: old.approvalToken, pin: OTHER, pinConfirm: OTHER }, BIRTH, T0 + PIN_APPROVAL_TTL_MS), 'PIN_APPROVAL_INVALID');
+  const change = mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0);
+  rejectsWith(() => mockChangePin({ approvalToken: change.approvalToken, pin: MOCK_PIN, pinConfirm: MOCK_PIN }, BIRTH, T0), 'PIN_SAME_AS_BEFORE');
+  mockChangePin({ approvalToken: change.approvalToken, pin: OTHER, pinConfirm: OTHER }, BIRTH, T0);
+  rejectsWith(() => mockChangePin({ approvalToken: change.approvalToken, pin: NEXT, pinConfirm: NEXT }, BIRTH, T0), 'PIN_APPROVAL_INVALID');
+  rejectsWith(() => mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0), 'PIN_MISMATCH');
+  assert.ok(mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0).approvalToken);
+});
+
+test('요청을 보낸 때의 계정으로 처리한다(기다리는 사이 다른 계정으로 로그인해도 보낸 계정의 횟수와 토큰으로)', () => {
+  fresh();
+  setMockCurrentLoginId('harin_lee');
+  // 박도윤(null)이 보낸 틀린 PIN 은 박도윤에게 센다
+  rejectsWith(() => mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0, null), 'PIN_MISMATCH');
+  assert.equal(mockPinStatus(off, null).pinFailedCount, 1);
+  assert.equal(mockPinStatus(off, 'harin_lee').pinFailedCount, 0);
+  // 하린이 받은 RESET_PIN 확인 토큰은 박도윤 요청으로 쓸 수 없고, 하린 요청으로는 된다
+  rejectsWith(() => mockResetPin({ verificationToken: resetToken(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, null), 'VERIFICATION_TOKEN_INVALID');
+  mockResetPin({ verificationToken: resetToken(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, 'harin_lee');
+  // 박도윤의 PIN 은 그대로
+  assert.ok(mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0, null).approvalToken);
+});

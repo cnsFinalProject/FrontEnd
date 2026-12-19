@@ -61,16 +61,17 @@ src/
   api/                       서버 부르기
                              지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts(진성민),
                              user.ts(내 정보, 주계좌 바꾸기, 카카오 연동), auth.ts, findLoginIdStep.ts(아이디 찾기 API-USR-17 실패 나누기, 탁유진),
-                             repay.ts(홈 금액 요약만, 탁유진), notice.ts(알림 설정, 탁유진), MISSING.md
+                             repay.ts(홈 금액 요약만, 탁유진), notice.ts(알림 설정, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
-      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, notice.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts와 각 *.test.ts)
+      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, notice.ts, pin.ts와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19), 휴대폰 브라우저 가르기 mobileBrowser.ts(12.19),
                              useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진),
-                             포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19) 있음)
+                             포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
+                             PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19) 있음)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx, MockQrInput.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
@@ -167,8 +168,8 @@ export default function ContractDetailRoute() {
 | F1g | 아이디로 로그인 | `auth/F1gLoginWithId.tsx` | - | 1649:462 |
 | F1h | 계정 찾기, 아이디 확인 | `auth/F1hFindAccount/F1hFindAccount.tsx` | a1~a3 | 1649:540 |
 | F1h 이어서 | 새 비밀번호 설정 | `auth/F1hFindAccount/F1hNewPassword.tsx` | a1, a2 (따로 `F1hNewPassword.dialogs.tsx`) | 1649:816 |
-| F1i | PIN 확인 | 화면 아님 → `ui/PinSheet.tsx` | a1, a2 | 1649:1028 |
-| F1j | PIN 다시 정하기 | `auth/F1jResetPin/` (큰 화면) | a1~a3 | 1681:181 |
+| F1i | PIN 확인 | 화면 아님 → 부품 `auth/F1iConfirmPin/` (송금, 갚기 화면이 그림) | a1, a2 | 1649:1028 |
+| F1j | PIN 다시 정하기 | `auth/F1jResetPin/` (큰 화면) | a2, a3 (a1 인증번호는 포트원 창으로 바뀌어 없음) | 1681:181 |
 | F1l | 본인인증 창 (12.19 부터 F1b s4 와 F1h 는 포트원 창을 바로 연다(`src/lib/identity.ts`). 이 화면은 4.2.18 에서 다른 화면이 본인인증을 부를 때 쓴다) | `auth/F1lVerify.tsx` (창으로 띄움) | a1~a3 | - |
 | F1m | 약관 원문 | `auth/F1mTerms.tsx` | - | - |
 
@@ -186,6 +187,7 @@ export default function ContractDetailRoute() {
 - F1h 부분: `parts/IdentityPlate`(s1 본인인증 판, 포트원 창 안내와 「본인인증 완료」), `FoundPlates`(s2, s3), `PassChip`, `PasswordRules`(규칙 알약 4개).
 - F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
 - F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)이다.
+- PIN 묶음(12.19, 4.2.8, 4.2.9, 4.2.16): F1i 는 `auth/F1iConfirmPin/`(`F1iConfirmPin.tsx`, `.dialogs` a1 a2, `.styles`, `parts/SendSummaryPlate` 보내는 돈 판), 지금 PIN 판은 `auth/parts/PinCheckPlate`(F1i, F10g 같이 씀), 새 PIN 판 둘은 F1d 의 `PinStepPlates` 를 번호와 안내만 바꿔 쓴다. 틀린 횟수와 오류 나누기는 `domain/pinCheck.ts`(테스트 있음), API 는 `api/pin.ts`, 목업은 `api/mock/fixtures/pin.ts`(테스트 있음). 개발 시험 화면 `app/dev/pin-confirm.tsx` → `src/dev/PinConfirmTrial.tsx`.
 - **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」이 생겼다(처음 프레임 1845:1042 는 피그마에서 지워짐. F1c 를 만들 때는 F1c 화면의 「계좌 등록」 댓글을 기준으로 본다, PR #39 리뷰). 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(시스템 브라우저 `openAuthSessionAsync`, 앱 안 웹뷰 아님, 12.18 백엔드 답) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 을 null 로 답함). 카드는 `ui/AccountRegisterCard`(8절). 지금 F1c(PR #37)는 이 단계 없이 s1, s4 이고, 계좌 등록 단계는 #37, #39 머지 뒤 따로 PR 로 더한다(#39 의 등록 함수와 실패 처리를 같이 씀, 12.18 진성민님). F10b 도 「주계좌 바꾸기」가 계좌 등록(API-TR-11 `CHANGE`)부터 부른다(명세 v0.6.35, 12.18).
   - 실제 연동 때는 `expo-web-browser`와 돌아올 딥링크 `baroborrow://openbanking/result`, 빈 경로 `app/openbanking/result.tsx` 가 필요하다(테스트베드 P7). 지금 `package.json`에 없다.
   - 피그마 이름 「s0」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
@@ -359,7 +361,7 @@ export default function ContractDetailRoute() {
 | F10c | 카카오 연결 (끊기 없음) | `me/F10cKakao.tsx` | a1, a2 | 1649:408 |
 | F10d | 비밀번호 바꾸기 | `me/F10dPassword.tsx` | a1 | 1649:674 |
 | F10f | 회원 탈퇴 | `me/F10fWithdraw/` (큰 화면) | a1, a2 | 1649:1149 |
-| F10g | PIN 바꾸기 | `me/F10gPin.tsx` | a1~a3 | 1681:435 |
+| F10g | PIN 바꾸기 | `me/F10gPin.tsx` (+ `.dialogs`, `.styles`) | a1, a2 는 F1i 것을 씀, a2 쓸 수 없는 번호, a3 서로 다름 | 1681:435 |
 | F10h | 알림 설정 (켜기, 끄기만) | `me/F10hNotifications.tsx` | - | - |
 
 - **F10b 계좌 등록 단계 (명세 v0.6.35, 12.18 백엔드 요청으로 12.16 「등록 없음」 결정을 바꿈):** 「주계좌 바꾸기」 → 계좌 등록(API-TR-11 `purpose=CHANGE`) → s2 새 계좌(API-USR-06 `purpose=CHANGE`, 새 계좌는 등록 뒤에만 생김) → a1 「주계좌를 바꿀까요?」 → API-USR-07. 등록 응답에 `authorizeUrl` 이 없으면(MOCK) 바로 s2, 있으면(TESTBED) 금융결제원 화면과 API-TR-12 결과 받기(`me/hooks/testbedRegistration.ts`, P7 에서 채움). 등록 실패는 a2 「계좌를 등록하지 못했어요 / 다시 시도해 주세요」 뒤 s1 에 머문다(피그마 a2 2194:624, 12.18 진성민님이 더함, 모양은 F1c 알림창과 같음). a2 는 503, 500, 네트워크 오류, 시간 초과, 결과 FAILED, TESTBED 인데 `authorizeUrl` 없음, 400(코드만 로그)일 때. 401 은 로그인으로, `SESSION_REPLACED` 는 로그인 첫 화면 a2 로(`domain/me.ts` `registerFailure`). 이때 보낸 세션의 토큰을 지우고(지웠으면 불러온 값, 캐시도), 이동이 끝날 때까지 버튼을 잠가 둔다(`me/hooks/registerSession.ts`). 보낸 뒤 로그아웃하거나 다른 계정으로 로그인했으면 그 세션은 이미 제 화면에 있으므로 성공, 실패, 401 어느 결과로도 화면, 토큰, 값을 건드리지 않는다. 등록 뒤 새 계좌 목록을 다 읽을 때까지 「주계좌 바꾸기」를 잠근다(PR #39 코드레빗). 금융결제원 화면을 그냥 닫으면 알림창 없이 그 자리. 후보가 없으면 s2 에 「바꿀 수 있는 다른 본인 계좌가 없어요」 한 줄(12.17 결정). PIN 은 묻지 않는다.
@@ -448,6 +450,7 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `user.ts` | 진성민 | getMe(API-USR-19), 주계좌 후보와 바꾸기(API-USR-06, 07), 카카오 연동(API-USR-15). 06, 07, 15 는 12.17 내 정보 묶음에서 탁유진이 더함 |
 | `repay.ts` | 탁유진 | 홈 금액 요약 getSummary, useHomeData(API-TR-01)만 있음(12.16). 갚기는 아직 없음 |
 | `auth.ts`(+ `findLoginIdStep.ts`), `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `notice.ts` | 탁유진 | auth.ts 는 로그인과 로그아웃(API-USR-13, 12.17), notice.ts 는 알림 설정(API-NTF-05, 06, 12.17)만 있음. account.ts 는 계좌 등록 시작(API-TR-11, 12.18)만 있음(API-TR-12 는 서버가 받아 앱 딥링크로 돌려보내므로 앱이 부르지 않음) |
+| `pin.ts` | 탁유진 | 있음(12.19). PIN 확인 API-USR-09, 다시 정하기 10, 바꾸기 23 과 훅 |
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 아직 없음 |
 | `negotiate.ts` | 진성민 | 있음(4.3.5). 협상 API-CTR-15~19 와 훅 |
 | 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
@@ -501,7 +504,7 @@ export const roleText = {
 | `RoundBackButton` | 원형 뒤로 | `Page` 안 |
 | `Sheet` | 알림창 (ConfirmSheet) | 모든 `.dialogs.tsx` |
 | `toast` | 어두운 띠 두 줄 토스트, 되돌리기와 「PDF 보기」 (F7b a6, F7d). 그리는 곳 `ToastHost` | 내 정보 결과, 거절 보냄, PDF 준비 등 |
-| `PinSheet` + `PinPad` | PIN 판 (F1i), 숫자 섞기, 5번 틀리면 잠김. 12.10 판은 점(`PinDots`)이 카드 안, 숫자판(`PinPad`)이 화면 맨 아래라 나눴고 입력 상태는 `usePinInput` 하나(12.16). `PinSheet` 는 아직 없음(F1i 12.10 은 알림창이 아닌 화면이라 PIN 화면 작업 때 정함) | 송금, 갚기, PIN 바꾸기 |
+| `PinPad` | PIN 숫자판, 숫자 섞기, 5번 틀리면 잠김. 12.10 판은 점(`PinDots`)이 카드 안, 숫자판(`PinPad`)이 화면 맨 아래라 나눴고 입력 상태는 `usePinInput` 하나(12.16). `PinSheet` 는 만들지 않는다: F1i 12.10 은 알림창이 아닌 화면이라 `auth/F1iConfirmPin/` 부품으로 만들었다(12.19) | 송금, 갚기, PIN 바꾸기 |
 | `BubbleHeader` | 머리 말풍선: 수달 + 말풍선(첫 줄 설명 / 사람 / 없음 + 큰 문장, 자동 높이). 옛 12.10 틀과 12.16 새 머리를 속성으로 고름 | F2a s1, 새 머리 화면 |
 | `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 포즈 33개, 그림 파일은 `assets/otter` 30장(목록은 `src/ui/README.md`) | 입력 화면, 끝 화면 |
 | `Avatar` | 이름 첫 글자 원 32, 36, 44 | 사람 알약, 맥락 띠, 서명 줄 |
@@ -532,7 +535,7 @@ export const roleText = {
 
 - 이름과 props는 [frontend.md](frontend.md) 「공통 부품」 표가 기준이다. 표에 없는 부품을 만들면 그 표와 이 목록에 같이 더한다.
 - 서명 부품 `ui/sign/SignDocument`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다(4.1.2 범위 밖). `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다. `InstallmentEditor` 는 F3a(4.3.5)가 먼저 써서 `ui/sign/` 이 아니라 `src/ui/InstallmentEditor.tsx` 로 만들었다(7o 도 같이 씀).
-- 4.1.2에서 빼고 화면 작업 때 만드는 것: `PinSheet`, `AccountRegisterCard`, `InstallmentBar`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Note`, `RoleRoute`, `useStepScroll`. (`PinPad`, `AccountChip`, `Toggle` 은 12.16 0번 묶음, `MoneyTile`, `TabBar`, `StatusPill` 은 1번 묶음으로 만듦. 금액 글은 부품 `Money` 대신 `src/domain/money.ts` 계산으로 둠)
+- 4.1.2에서 빼고 화면 작업 때 만드는 것: `AccountRegisterCard`, `InstallmentBar`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Note`, `RoleRoute`, `useStepScroll`. (`PinPad`, `AccountChip`, `Toggle` 은 12.16 0번 묶음, `MoneyTile`, `TabBar`, `StatusPill` 은 1번 묶음으로 만듦. 금액 글은 부품 `Money` 대신 `src/domain/money.ts` 계산으로 둠)
 
 ### 8-2. 역할 색 = `src/ui/roleColors.ts`
 12.16 만듦(1번 묶음), 아래 모양 그대로. 고정 모양 파일(`*.styles.ts`)은 같은 토큰을 직접 쓰고, 글자 색처럼 그릴 때 역할로 고르는 값만 여기서 꺼낸다(`MoneyTile`).
@@ -674,7 +677,7 @@ src/features/
 
 src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  NoticeBar
           Button  Card  Row(+RowPill)  Badge  Note  Field  Choice  Toggle  Money  Empty  RoundBackButton
-          Sheet  toast(+ToastHost)  PinSheet  PinPad  Otter  Avatar  ProfilePill  StatusPill  MoneyTile
+          Sheet  toast(+ToastHost)  PinPad  Otter  Avatar  ProfilePill  StatusPill  MoneyTile
           Segmented  ContextBand  InfoPill  CountdownRow  Highlight  InstallmentList  SumRow
           InstallmentEditor  CountStepper  DateSheet
           InstallmentBar  AccountChip  AccountRegisterCard  StepProgress  TabBar  LoadingScreen  ErrorScreen
