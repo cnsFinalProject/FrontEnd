@@ -54,6 +54,7 @@ const off: DevFlags = {
   inviteDeclined: false,
   notInvitee: false,
   noAccountCandidates: false,
+  accountRegisterFail: false,
   kakaoAlreadyLinked: false,
   identityCodeWrong: false,
   identityCodeExpired: false,

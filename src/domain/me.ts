@@ -2,7 +2,7 @@
 // 피그마 1208 프론트 12.10 판 F10a 1649:29, F10b 1649:140, F10c 1649:408 글을 숫자와 상태에 맞춰 만든다.
 // 건수는 계약 목록(API-CTR-01)의 totalCount 다. 아직 못 읽었으면(undefined) 숫자 없는 글로 쓴다.
 
-import type { AccountView } from '../types/index.ts';
+import type { AccountRegistrationResponse, AccountView } from '../types/index.ts';
 
 /** F10a 「끝난 약속 보기」 오른쪽 「4건」. 못 읽었으면 null(오른쪽에 숫자 없이 화살표만) */
 export function closedCountText(count: number | undefined): string | null {
@@ -31,4 +31,27 @@ export function accountLine(account: AccountView): string {
 /** 계좌 카드 「박도윤 명의」 */
 export function holderText(name: string): string {
   return `${name} 명의`;
+}
+
+/**
+ * 계좌 등록(API-TR-11) 실패를 어떻게 다룰지(백엔드 답 12-18, 공통 규칙).
+ * - a2: UPSTREAM_UNAVAILABLE(503), 서버 오류(500 등), 네트워크 오류, 시간 초과, 그 밖의 모르는 오류 → 「계좌를 등록하지 못했어요」
+ * - a2Bug: 400(purpose 빠짐 같은 앱 실수) → a2 로 막고 오류 코드만 로그에 남긴다
+ * - login: UNAUTHENTICATED(401) → 로그인으로(a2 아님)
+ * - replaced: SESSION_REPLACED → 로그인 첫 화면 a2 「다른 기기 로그인으로 로그아웃됨」
+ * - signupExpired: SIGNUP_EXPIRED(410, 가입 중 PENDING 만료) → 가입 처음부터(F1c 가 쓴다. F10b 는 ACTIVE 라 오지 않는다)
+ */
+export type RegisterFailure = 'a2' | 'a2Bug' | 'login' | 'replaced' | 'signupExpired';
+
+export function registerFailure(code: string | undefined, status: number | undefined): RegisterFailure {
+  if (code === 'SESSION_REPLACED') return 'replaced';
+  if (code === 'UNAUTHENTICATED' || status === 401) return 'login';
+  if (code === 'SIGNUP_EXPIRED') return 'signupExpired';
+  if (status === 400) return 'a2Bug';
+  return 'a2';
+}
+
+/** API-TR-11 응답이 TESTBED 인데 authorizeUrl 이 비었으면 서버 문제라 a2(백엔드 답 12-18) */
+export function registerBroken(result: Pick<AccountRegistrationResponse, 'mode' | 'authorizeUrl'>): boolean {
+  return result.mode === 'TESTBED' && !result.authorizeUrl;
 }
