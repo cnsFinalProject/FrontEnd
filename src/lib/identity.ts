@@ -3,15 +3,23 @@
 // 이 화면 주소로 돌아온다(useIdentityReturn). 휴대폰 앱은 아직 준비 중(portone.ts).
 // 결과는 서버가 포트원에 다시 물어 확정한다(API-USR-05, 16). 앱은 본인인증 ID 만 넘긴다.
 // - 가입(F1b): 서버가 약관 동의(API-USR-04) 때 준 ID 로 연다. 계정 찾기(F1h): 앱이 crypto.randomUUID() 로 만든다(src/api/MISSING.md).
-// - 목업 모드: 창 없이 통과한다(가입은 받은 ID, 찾기는 mock-iv-번호). 「본인인증 창 실패」 스위치를 켜면 실패.
+// - 목업 모드: 포트원 상점 ID 와 채널 키(.env)가 있으면 진짜 포트원 테스트 창을 열고, 없으면 앱 안 테스트 인증 창을 연다
+//   (testIdentity.ts, TestIdentityWindow, 12.19 사용자 결정). 어느 창이든 마치면 서버 확인 대신 목업이 받는다
+//   (가입은 받은 ID, 찾기는 포트원 창 ID 나 mock-iv-번호). 포트원 창 ID 는 목업 API-USR-16 이 받도록 목업에 적어 둔다
+//   (markMockIdentityVerified). 「본인인증 창 실패」 스위치를 켜면 창을 마친 뒤 실패.
+//   모바일 웹에서 인증 앱을 다녀와 주소로 받은 결과도 다음 API 앞에서 같은 목업 처리를 거친다(acceptReturnedIdentity).
+//   다만 가입(presetId 있음)은 휴대폰 브라우저면 키가 있어도 앱 안 테스트 창을 연다. 인증 앱을 다녀오면 새 문서라 가입 요청 기억이
+//   사라져 가입을 끝낼 수 없기 때문(백엔드와 가입 요청 복구를 정할 때까지, PR #54 리뷰 곽호윤 제안).
 // - 개발 모드 + 실제 API: 「테스트 본인인증 통과」는 창 없이 시험 ID 를 서버에 바로 보낸다(testIdentityId).
 // 본인인증 ID 와 포트원 오류 글은 로그와 화면에 남기지 않는다(AGENTS.md).
 
 import { apiError, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
+import { markMockIdentityVerified } from '@/api/mock/fixtures/auth';
 
 import { TEST_IDENTITY_PREFIX } from './identityReturn';
-import { openPortOneIdentity } from './portone';
+import { openPortOneIdentity, PORTONE_READY, portoneLeavesPage } from './portone';
+import { openTestIdentityWindow } from './testIdentity';
 
 /** done: 창에서 인증을 마침(서버 확인 전). away: 인증 앱으로 떠남(돌아오면 주소로 결과를 읽음) */
 export type IdentityOutcome = { kind: 'done'; identityVerificationId: string } | { kind: 'away' };
@@ -31,22 +39,60 @@ function randomId(): string {
 }
 
 /**
+ * 목업 모드에서 포트원 창 대신 앱 안 테스트 인증 창을 여는지.
+ * 키가 없으면 늘. 키가 있어도 가입(presetId 있음)을 휴대폰 브라우저에서 하면 연다(인증 앱을 다녀오면 가입 요청 기억이 없음).
+ * 누른 순간 바로 정한다(PC 팝업은 누른 순간 열어야 막히지 않으므로 앞에서 기다리지 않는다)
+ */
+function opensTestWindow(presetId: string | undefined): boolean {
+  if (!USE_MOCK) return false;
+  if (!PORTONE_READY) return true;
+  return presetId !== undefined && portoneLeavesPage();
+}
+
+/**
  * 포트원 본인인증 창을 연다. presetId 는 가입(서버가 준 ID). 없으면 새 ID 를 만든다(계정 찾기).
  * 실패나 취소는 IDENTITY_FAILED, 앱에서는 IDENTITY_NOT_READY(ApiError)
  */
 export async function startIdentityVerification(presetId?: string): Promise<IdentityOutcome> {
-  if (USE_MOCK) {
-    return mockCall((flags): IdentityOutcome => {
-      if (flags.identityFailed) throw apiError('IDENTITY_FAILED', IDENTITY_FAILED_TEXT, 0);
-      if (presetId) return { kind: 'done', identityVerificationId: presetId };
-      mockSeq += 1;
-      return { kind: 'done', identityVerificationId: `mock-iv-${mockSeq}` };
-    });
+  // 목업 모드 앱 안 테스트 인증 창(키 없음, 또는 휴대폰 브라우저 가입). 「취소」는 포트원 창 취소와 같게 IDENTITY_FAILED
+  if (opensTestWindow(presetId)) {
+    const testWindow = openTestIdentityWindow();
+    if (!testWindow) throw apiError('IDENTITY_NOT_READY', '테스트 인증 창을 열지 못했어요.', 0);
+    if (!(await testWindow)) throw apiError('IDENTITY_FAILED', IDENTITY_FAILED_TEXT, 0);
+    return { kind: 'done', identityVerificationId: await mockIdentity(presetId) };
   }
   const result = await openPortOneIdentity(presetId ?? randomId());
   if (!result) return { kind: 'away' };
   if (result.failed) throw apiError('IDENTITY_FAILED', IDENTITY_FAILED_TEXT, 0);
+  // 목업 모드는 포트원 테스트 창을 마친 뒤 서버 확인 대신 목업이 받는다
+  if (USE_MOCK) return { kind: 'done', identityVerificationId: await mockIdentity(result.identityVerificationId) };
   return { kind: 'done', identityVerificationId: result.identityVerificationId };
+}
+
+/**
+ * 모바일 웹에서 인증 앱을 다녀와 주소로 받은 성공 결과를 다음 API(가입 API-USR-05, 찾기 API-USR-16) 앞에서 거친다.
+ * 목업은 창 응답과 같게 목업이 받는다(「본인인증 창 실패」 스위치면 IDENTITY_FAILED, 포트원 ID 는 목업에 적어 둠).
+ * 실제 API 는 받은 ID 를 그대로 돌려준다(서버가 포트원에 다시 물어 확정)
+ */
+export async function acceptReturnedIdentity(identityVerificationId: string): Promise<string> {
+  if (!USE_MOCK) return identityVerificationId;
+  return mockIdentity(identityVerificationId);
+}
+
+/**
+ * 목업이 창 결과를 받는다. 「본인인증 창 실패」 스위치면 실패. ID 가 없으면(계정 찾기 테스트 창) mock-iv-번호.
+ * ID 가 있으면(포트원 테스트 창, 가입의 받은 ID) 목업 API-USR-16 이 받도록 적어 둔다
+ */
+function mockIdentity(identityVerificationId?: string): Promise<string> {
+  return mockCall((flags): string => {
+    if (flags.identityFailed) throw apiError('IDENTITY_FAILED', IDENTITY_FAILED_TEXT, 0);
+    if (identityVerificationId) {
+      markMockIdentityVerified(identityVerificationId);
+      return identityVerificationId;
+    }
+    mockSeq += 1;
+    return `mock-iv-${mockSeq}`;
+  });
 }
 
 /**

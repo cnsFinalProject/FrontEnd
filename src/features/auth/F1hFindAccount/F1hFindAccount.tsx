@@ -18,7 +18,7 @@ import { isApiError } from '@/api/client';
 import { type FoundAccount, useFindLoginId } from '@/api/auth';
 import { FIND_RESULT_UNKNOWN } from '@/api/findLoginIdStep';
 import { dotDateOf } from '@/domain/dates';
-import { CAN_SKIP_IDENTITY, IDENTITY_FAILED_TEXT, startIdentityVerification, testIdentityId } from '@/lib/identity';
+import { acceptReturnedIdentity, CAN_SKIP_IDENTITY, IDENTITY_FAILED_TEXT, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { TEST_IDENTITY_PREFIX } from '@/lib/identityReturn';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
@@ -115,7 +115,8 @@ export function F1hFindAccount() {
         })
         .catch((error: unknown) => {
           setOpening(false);
-          toast(errorText(error));
+          // 창이 열린 채 이 화면을 떠나 창이 취소로 닫혔으면(테스트 인증 창) 다른 화면에 토스트를 띄우지 않는다
+          if (alive.current) toast(errorText(error));
           done();
         });
     });
@@ -134,6 +135,7 @@ export function F1hFindAccount() {
 
   // 모바일 웹에서 인증 앱을 다녀와 다시 열린 화면: 주소의 결과로 잇는다(한 번만)
   // 다른 요청을 보내는 중이라 시작하지 못하면 false(받지 않음): 결과를 버리지 않고 놓아 둔다
+  // 목업은 창 응답처럼 목업이 먼저 받는다(「본인인증 창 실패」 스위치면 API-USR-16 을 부르지 않고 창 실패 토스트, PR #54 코드레빗)
   useIdentityReturn((result) => {
     if (result.kind === 'failed') {
       toast(IDENTITY_FAILED_TEXT);
@@ -142,7 +144,18 @@ export function F1hFindAccount() {
     let started = false;
     once((done) => {
       started = true;
-      findWith(result.identityVerificationId, done);
+      setOpening(true);
+      acceptReturnedIdentity(result.identityVerificationId)
+        .then((identityVerificationId) => {
+          setOpening(false);
+          if (!alive.current) return done();
+          findWith(identityVerificationId, done);
+        })
+        .catch((error: unknown) => {
+          setOpening(false);
+          if (alive.current) toast(errorText(error));
+          done();
+        });
     });
     return started;
   });

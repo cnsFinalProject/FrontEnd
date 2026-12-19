@@ -13,10 +13,24 @@ import * as PortOne from '@portone/browser-sdk/v2';
 import { apiError } from '@/api/client';
 
 import type { PortOneResult } from './identityReturn';
+import { isMobileBrowser } from './mobileBrowser';
 import { retryOnFail } from './retryOnFail';
 
 const STORE_ID = process.env.EXPO_PUBLIC_PORTONE_STORE_ID ?? '';
 const CHANNEL_KEY = process.env.EXPO_PUBLIC_PORTONE_CHANNEL_KEY ?? '';
+
+/** 상점 ID 와 채널 키가 다 있어 포트원 창을 열 수 있는지. 목업 모드는 없으면 테스트 인증 창을 연다(identity.ts) */
+export const PORTONE_READY = Boolean(STORE_ID && CHANNEL_KEY);
+
+/**
+ * 이 브라우저에서 포트원 창이 인증 앱으로 페이지를 떠나는지(휴대폰 브라우저). 떠나면 돌아올 때 새 문서라 메모리가 비어 있다.
+ * 목업 가입은 이때 앱 안 테스트 창을 쓴다(identity.ts)
+ */
+export function portoneLeavesPage(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const uaMobile = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile;
+  return isMobileBrowser({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints ?? 0, uaMobile });
+}
 
 /** SDK 0.2.3 이 읽는 스크립트 주소(node_modules/@portone/browser-sdk/dist/v2.js 와 같은 값) */
 const SDK_URL = 'https://cdn.portone.io/v2/browser-sdk.js';
