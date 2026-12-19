@@ -1,4 +1,4 @@
-// S2ConfirmPeer 모양, 피그마 F2d s2(내 주계좌 줄 44, 흰 타일). F2a s4 와 같은 값, 주인 진성민
+// MyAccountRow 모양, 피그마 F2a s4 C3(.acc 내 주계좌 줄 44, 흰 타일), F2d s2 도 같은 값, 주인 진성민
 
 import { StyleSheet } from 'react-native';
 

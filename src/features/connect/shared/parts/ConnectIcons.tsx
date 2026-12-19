@@ -1,4 +1,4 @@
-// 연결(F2) 화면의 작은 그림: 바꾸기 화살표, 연필, 종, 은행, 집, 종이비행기, 휴대폰, 지우기 X, 주인 진성민
+// 연결(F2) 화면의 작은 그림: 바꾸기 화살표, 연필, 종, 은행, 집, 종이비행기, 휴대폰, 지우기 X, 편지 봉투, 펼침 화살표, 주인 진성민
 // 피그마 F2a 12.10 아이콘과 같은 선 그림. 색은 토큰으로 받는다. 읽기 도구에서는 숨긴다(src/ui/Marks.tsx 와 같은 방식).
 
 import { View } from 'react-native';
@@ -56,4 +56,14 @@ export function PhoneIcon(props: Props) {
 /** 아이디 지우기 X (F2b s1) */
 export function ClearIcon(props: Props) {
   return <Icon {...props} d={['M7 7l10 10', 'M17 7L7 17']} />;
+}
+
+/** 받은 초대 편지 봉투 (F2c s1) */
+export function MailIcon(props: Props) {
+  return <Icon {...props} d={['M5 6h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 18H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 6z', 'M4 7.5l8 6 8-6']} />;
+}
+
+/** 「아이디로 로그인」 펼침 화살표 (F2c s1b) */
+export function DownIcon(props: Props) {
+  return <Icon {...props} d={['M6 9.5l6 6 6-6']} />;
 }
