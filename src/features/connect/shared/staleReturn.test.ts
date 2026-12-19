@@ -6,10 +6,12 @@ import { test } from 'node:test';
 
 import type * as ConnectMock from '../../../api/mock/fixtures/connect.ts';
 import type * as DevState from '../../../store/devState.ts';
+import type * as Toast from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real } from './testing/renderScreen.ts';
 
 const { confirmPeer, createJoin, resetConnectMock, scanQr, simulatePeer } = real<typeof ConnectMock>('api/mock/fixtures/connect');
 const { getDevFlags, useDevState } = real<typeof DevState>('store/devState');
+const { useToastStore } = real<typeof Toast>('ui/toast');
 const { contractKeys, getContract } = real<{ contractKeys: { detail: (id: number) => readonly unknown[] }; getContract: (id: number) => Promise<unknown> }>('api/contract');
 
 const F2A = { path: 'features/connect/starter/F2aShowQr/F2aShowQr', name: 'F2aShowQr' };
@@ -113,6 +115,27 @@ for (const [name, file, make] of [
     assert.equal(client.getQueryState(queryKey)?.isInvalidated, false);
   });
 }
+
+test('F2d s2, s3: 첫 다시 읽기를 기다리는 동안 뒤로를 누르면 조용히 무시하지 않고 알리고, 읽은 뒤에는 끊기 확인창을 연다', async () => {
+  for (const confirmed of [false, true]) {
+    const contractId = scanned();
+    if (confirmed) confirmPeer(contractId, getDevFlags());
+    const client = await leftUnread(contractId);
+    setNetworkError(false);
+    useToastStore.setState({ current: null });
+    const screen = await openScreen(F2D, { contractId }, client);
+    const disconnect = () => screen.sheet()?.title === '연결을 끊을까요?';
+    assert.equal(screen.holdsBack(), true);
+    await screen.back();
+    assert.equal(useToastStore.getState().current?.message, '불러오는 중이에요');
+    assert.equal(disconnect(), false);
+    assert.deepEqual(screen.navigations, []);
+    assert.ok(await screen.until(() => screen.canPress(confirmed ? '연결 끊기' : '맞아요')));
+    await screen.back();
+    assert.equal(disconnect(), true);
+    await screen.close();
+  }
+});
 
 test('F2a s3, F2d s3: 못 읽은 채 돌아오면 「연결 끊기」도 잠근다', async () => {
   resetConnectMock();
