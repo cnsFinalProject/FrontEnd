@@ -238,7 +238,9 @@ export function F2dScanQr({ contractId }: Props) {
           ? () => router.replace({ pathname: '/contract/[id]', params: { id } })
           : otherTo === 'qr'
             ? () => router.replace({ pathname: '/connect/qr', params: { contractId: id } })
-            : null;
+            : otherTo === 'invite'
+              ? () => router.replace({ pathname: '/connect/invite', params: { contractId: id } })
+              : null;
     if (!go) return;
     // 스스로 떠나는 이동이라 가로채기를 끄고 보낸다
     leftRef.current = true;

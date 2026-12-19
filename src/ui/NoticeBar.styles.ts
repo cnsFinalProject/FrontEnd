@@ -19,5 +19,7 @@ export const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   text: { ...typography.notice, flex: 1, color: colors.surface },
   action: { ...typography.notice, color: colors.accentYellow },
+  actionBlue: { color: colors.nonFaceLine },
   progress: { position: 'absolute', left: 0, bottom: 0, height: size.noticeProgress, backgroundColor: colors.accentYellow },
+  progressBlue: { backgroundColor: colors.nonFaceLine },
 });

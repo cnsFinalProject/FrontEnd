@@ -46,21 +46,44 @@ export type HomeCardView = {
   label: string;
 };
 
-/** 카드를 누르면 갈 곳. connectQr = /connect/qr?contractId=(F2a s2~s5), connectScan = /connect/scan?contractId=(F2d s2~s4), contract = /contract/[id](F5a, F5c) */
-export type CardDestination = 'connectQr' | 'connectScan' | 'contract';
+/**
+ * 카드를 누르면 갈 곳. 연결 단계: connectQr = 띄운 QR(F2a), connectScan = 찍은 QR(F2d), connectInvite = 보낸 초대(F2b),
+ * connectOpen = 받은 초대(F2c, 아직 자리 표시. 4.3.3 PR 에서 채움). contract = 약속 상세(F5a, F5c)
+ */
+export type CardDestination = 'connectQr' | 'connectScan' | 'connectInvite' | 'connectOpen' | 'contract';
 
 const CONNECTING: readonly ContractStatus[] = ['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED'];
 
 /**
- * 빌려주는 사람의 연결 단계 카드는 연결 화면(F2a)으로 돌아간다(웹 뒤로 등으로 나온 연결에 홈에서 다시 들어옴, PR #21).
- * 카드(API-CTR-01)에는 연결 방식(QR, 초대)이 없어서, 초대 연결이면 F2a 가 상세(API-CTR-02)의 method 를 보고 약속 상세로 넘긴다.
- * 빌리는 사람의 「상대 확인 중」(QR 을 찍은 뒤)은 F2d 로 돌아간다. 못 읽어 나간 연결도 홈에서 같은 계약으로 다시 들어온다(PR #44).
- * 빌리는 사람의 연결 대기(초대)와 나머지는 약속 상세.
+ * 연결 단계 카드는 그 연결 화면으로 돌아간다(「홈에서 기다리기」로 나온 연결에 홈에서 다시 들어옴, PR #21, 12.18 결정).
+ * 카드(API-CTR-01)에는 연결 방식(QR, 초대)이 없어 다른 값으로 고른다:
+ * - 연결 대기에 내가 확인할 차례(CONFIRM_PEER) = 받은 초대. 상대 이름이 있거나 내가 빌리는 사람 = 보낸 초대(QR 은 찍히기 전에 상대가 없고, 빌려주는 사람만 띄운다)
+ * - 상대 확인 중 = QR. 빌려주는 사람이 띄운 쪽, 빌리는 사람이 찍은 쪽
+ * 잘못 골라도 연결 화면들이 상세(API-CTR-02)의 method 를 보고 서로 넘겨 준다
  */
-export function cardDestination(card: Pick<ContractCard, 'myRole' | 'status'>): CardDestination {
+export function cardDestination(card: Pick<ContractCard, 'myRole' | 'status' | 'myAction' | 'peerName'>): CardDestination {
   if (!CONNECTING.includes(card.status)) return 'contract';
-  if (card.myRole === 'LENDER') return 'connectQr';
-  return card.status === 'WAITING_PEER' ? 'contract' : 'connectScan';
+  const lender = card.myRole === 'LENDER';
+  if (card.status !== 'WAITING_PEER') return lender ? 'connectQr' : 'connectScan';
+  if (card.myAction === 'CONFIRM_PEER') return 'connectOpen';
+  return lender && card.peerName === null ? 'connectQr' : 'connectInvite';
+}
+
+/** 갈 곳의 주소. 홈(F1f)과 회원 탈퇴(F10f)의 약속 줄이 같이 쓴다 */
+export function cardHref({ open, contractId }: Pick<HomeCardView, 'open' | 'contractId'>) {
+  const id = String(contractId);
+  switch (open) {
+    case 'connectQr':
+      return { pathname: '/connect/qr', params: { contractId: id } } as const;
+    case 'connectScan':
+      return { pathname: '/connect/scan', params: { contractId: id } } as const;
+    case 'connectInvite':
+      return { pathname: '/connect/invite', params: { contractId: id } } as const;
+    case 'connectOpen':
+      return { pathname: '/connect/open/[contractId]', params: { contractId: id } } as const;
+    case 'contract':
+      return { pathname: '/contract/[id]', params: { id } } as const;
+  }
 }
 
 /** 칸이 이보다 많으면 날짜는 이번 차례와 기한 지난 칸에만 쓴다(카드 안 폭 307 에 「12/24」 28 이 들어가는 칸 수) */

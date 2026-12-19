@@ -96,7 +96,7 @@ export async function rejectConnect(contractId: number): Promise<RejectConnectRe
 export type CancelConnectRequest = { contractId: number; version: number };
 
 /**
- * API-CTR-10 연결 끊기, QR 닫기(WAITING_PEER), 또는 상대가 열기 전 보낸 초대 거두기.
+ * API-CTR-10 연결 끊기, QR 닫기(WAITING_PEER), 또는 상대가 수락하기 전까지 보낸 초대 거두기(열어 본 것은 상관없음).
  * 서버가 version 을 대조해 그사이 상대가 움직였으면(QR 을 찍음 등) VERSION_CONFLICT(409)로 막는다. 화면은 상세를 다시 읽고 구역을 다시 고른다
  */
 export async function cancelConnect({ contractId, version }: CancelConnectRequest): Promise<CancelConnectResult> {
@@ -176,6 +176,15 @@ export function useQrToken(contractId: number | undefined, options?: { enabled?:
     retry: qrShouldRetry,
     retryDelay: qrRetryDelay,
   });
+}
+
+/**
+ * 초대 대상 조회(F2b s1 「찾기」, API-CTR-11). 조회지만 누를 때만 부르므로 mutation 으로 둔다(이름과 휴대폰 일부가 쿼리 캐시에 남지 않게).
+ * 계약을 바꾸지 않아 다시 읽을 것이 없다. networkMode always: 인터넷이 끊겨도 바로 실패로 끝낸다.
+ * 늦게 온 앞 결과는 화면이 버린다(hooks/inviteForm.ts)
+ */
+export function useFindInvitee() {
+  return useMutation({ mutationFn: findInvitee, networkMode: 'always', gcTime: 0 });
 }
 
 /**

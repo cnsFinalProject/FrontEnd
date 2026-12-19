@@ -67,8 +67,8 @@ test('s3 시간 지남과 초대 변형', () => {
   assert.equal(declined.title, '연결이 안 됐어요');
   assert.deepEqual([declined.primary, declined.secondary], ['reinvite', 'home']);
   const inviteExpired = notConnectedView('INVITE_EXPIRED', 'ME', '이하린');
-  assert.equal(inviteExpired.lead.text, '님이 열지 않았어요');
-  assert.equal(inviteExpired.note, '초대는 3분 안에 열어야 해요');
+  assert.equal(inviteExpired.lead.text, '님이 받지 않았어요');
+  assert.equal(inviteExpired.note, '초대는 3분 안에 받아야 해요');
 });
 
 test('s3 라벨 줄: 찍기 전 만료는 「QR은 3분 안에 찍어야 해요」, 찍은 뒤 만료는 「연결을 마치기 전에 3분이 지났어요」, 나머지는 같다', () => {

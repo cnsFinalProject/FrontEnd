@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { styles } from './NoticeBar.styles';
+import { hangulWord, keepAll } from './textWrap';
 
 type Props = {
   text: string;
@@ -14,11 +15,14 @@ type Props = {
   actionLabel?: string;
   /** 글 앞 그림(종 등) */
   icon?: ReactNode;
-  /** 0~1, 아래 노랑 줄 길이 */
+  /** 0~1, 아래 줄 길이 */
   progress?: number;
+  /** 「바로 보기」와 아래 줄 색. gold(기본) 노랑, blue 연파랑(비대면 계약 F2b, F2c) */
+  tone?: 'gold' | 'blue';
 };
 
-export function NoticeBar({ text, onPress, actionLabel = '바로 보기', icon, progress }: Props) {
+export function NoticeBar({ text, onPress, actionLabel = '바로 보기', icon, progress, tone = 'gold' }: Props) {
+  const blue = tone === 'blue';
   const ratio = progress == null ? undefined : Math.min(1, Math.max(0, progress));
   return (
     <Pressable
@@ -29,9 +33,11 @@ export function NoticeBar({ text, onPress, actionLabel = '바로 보기', icon, 
       style={({ pressed }) => [styles.root, pressed && styles.pressed]}
     >
       {icon}
-      <Text style={styles.text}>{text}</Text>
-      <Text style={styles.action}>{`${actionLabel} ›`}</Text>
-      {ratio != null ? <View style={[styles.progress, { width: `${ratio * 100}%` }]} /> : null}
+      <Text style={[styles.text, keepAll]} {...hangulWord}>
+        {text}
+      </Text>
+      <Text style={[styles.action, blue && styles.actionBlue]}>{`${actionLabel} ›`}</Text>
+      {ratio != null ? <View style={[styles.progress, blue && styles.progressBlue, { width: `${ratio * 100}%` }]} /> : null}
     </Pressable>
   );
 }
