@@ -18,6 +18,9 @@ import { retryOnFail } from './retryOnFail';
 const STORE_ID = process.env.EXPO_PUBLIC_PORTONE_STORE_ID ?? '';
 const CHANNEL_KEY = process.env.EXPO_PUBLIC_PORTONE_CHANNEL_KEY ?? '';
 
+/** 상점 ID 와 채널 키가 다 있어 포트원 창을 열 수 있는지. 목업 모드는 없으면 테스트 인증 창을 연다(identity.ts) */
+export const PORTONE_READY = Boolean(STORE_ID && CHANNEL_KEY);
+
 /** SDK 0.2.3 이 읽는 스크립트 주소(node_modules/@portone/browser-sdk/dist/v2.js 와 같은 값) */
 const SDK_URL = 'https://cdn.portone.io/v2/browser-sdk.js';
 

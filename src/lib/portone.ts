@@ -6,6 +6,9 @@ import { apiError } from '@/api/client';
 
 import type { PortOneResult } from './identityReturn';
 
+/** 앱은 포트원 창을 아직 열 수 없다. 목업 모드는 테스트 인증 창을 연다(identity.ts) */
+export const PORTONE_READY = false;
+
 /** 포트원 창을 연다. 창이 끝나면 결과, 모바일 웹처럼 인증 앱으로 떠나면 null */
 export async function openPortOneIdentity(identityVerificationId: string): Promise<PortOneResult | null> {
   void identityVerificationId;
