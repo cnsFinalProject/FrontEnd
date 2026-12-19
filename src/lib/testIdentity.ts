@@ -1,5 +1,5 @@
 // 목업 모드 테스트 인증 창 열고 닫기, 주인 탁유진
-// 목업 모드에 포트원 상점 ID 와 채널 키가 없으면 startIdentityVerification(identity.ts)이 포트원 창 대신 이 창을 연다(12.19 사용자 결정).
+// 목업 모드에 포트원 상점 ID 와 채널 키가 없거나, 휴대폰 브라우저로 가입하면 startIdentityVerification(identity.ts)이 포트원 창 대신 이 창을 연다(12.19 사용자 결정, PR #54 리뷰).
 // 창 모양은 src/features/auth/parts/TestIdentityWindow.tsx, 창 자리는 app/(auth)/_layout.tsx 에 하나 둔다.
 // 포트원 창처럼 「여는 쪽은 결과를 기다리는 프로미스」로 쓴다: 「인증 완료」면 true, 「취소」나 창 자리가 사라지면 false.
 // 창 자리가 없는 화면에서 부르면 열 수 없다(null). 기다림이 끝나지 않아 버튼이 잠긴 채 남지 않게 한다.
