@@ -6,6 +6,7 @@
 // 알림창(F1bSignup.dialogs): a1 아이디 확인, a5 쓰는 아이디, a6 비밀번호 규칙, a2 본인인증 못 함(창 실패나 취소, s4 「취소」 포함), a3 만 19세 미만,
 //   a4 이미 가입, a7 진행하던 가입, a8 결과 모름.
 // 모바일 웹은 인증 앱으로 갔다가 이 화면 주소로 돌아온다. 페이지가 새로 열려 메모리의 가입 요청이 없으면 「처음부터」 안내(12.19 결정).
+//   목업 모드는 휴대폰 브라우저 가입이면 포트원 키가 있어도 앱 안 테스트 창을 열어 이 복귀를 거치지 않는다(identity.ts, PR #54 리뷰).
 // 가입 요청 토큰(30분)은 기기에 저장하지 않고 앱 메모리에만 둔다(signupMemory). 화면을 나갔다 와서 같은 아이디로 「약관 동의」를 누르면
 //   새 요청 없이 s2 부터 잇는다(다른 아이디면 새 가입 요청).
 // 가입 시간이 지나면 토스트 뒤 s1 처음부터(12.18 결정).
@@ -34,7 +35,7 @@ import {
   trimLoginId,
 } from '@/domain/signup';
 import { IdentityPlate } from '@/features/auth/F1hFindAccount/parts/IdentityPlate';
-import { CAN_SKIP_IDENTITY, startIdentityVerification, testIdentityId } from '@/lib/identity';
+import { acceptReturnedIdentity, CAN_SKIP_IDENTITY, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { sessionGeneration } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
@@ -435,11 +436,31 @@ export function F1bSignup() {
       return true;
     }
     // 다른 요청을 보내는 중이라 시작하지 못하면 false(받지 않음): 결과를 버리지 않고 놓아 둔다
+    // 목업은 창 응답처럼 목업이 먼저 받는다(「본인인증 창 실패」 스위치면 API-USR-05 를 보내지 않고 a2, PR #54 코드레빗)
     let started = false;
     once((done) => {
       started = true;
-      setVerifiedBy('window');
-      submitIdentity(done);
+      setOpening(true);
+      const sentIn = sessionGeneration();
+      const sentToken = ticket.token;
+      acceptReturnedIdentity(returned.identityVerificationId)
+        .then(() => {
+          setOpening(false);
+          if (!alive.current) return done();
+          // 목업이 받는 사이 가입 요청이 끝났으면 창 응답 때처럼 지난 토큰으로 API-USR-05 를 보내지 않는다
+          if (sessionGeneration() !== sentIn || readSavedSignup()?.token !== sentToken) {
+            restart();
+            return done();
+          }
+          setVerifiedBy('window');
+          submitIdentity(done);
+        })
+        .catch((error: unknown) => {
+          setOpening(false);
+          if (codeOf(error) === 'IDENTITY_FAILED') setDialog('a2');
+          else toast(textOf(error));
+          done();
+        });
     });
     return started;
   });

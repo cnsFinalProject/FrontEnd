@@ -5,6 +5,7 @@ import type { DevFlags } from '../../../store/devState.ts';
 import {
   LOGIN_FAILED_MESSAGE,
   MOCK_LOGIN,
+  markMockIdentityVerified,
   maskLoginId,
   mockChangePassword,
   mockCheckPassword,
@@ -113,6 +114,21 @@ test('계정 찾기 목업: 가입 없음, 다른 용도 토큰, 5분 지난 토
     'IDENTITY_MISMATCH',
   );
   resetAuthMock();
+});
+
+test('계정 찾기 목업: 포트원 테스트 창을 마친 ID 는 적어 둔 뒤에만 받는다 (API-USR-16, PR #54 코드레빗)', () => {
+  resetAuthMock();
+  const now = 1_000;
+  const portoneId = '0f6d2c1e-1111-4222-8333-944455556666';
+  assert.equal(code(() => mockVerifyIdentity({ identityVerificationId: portoneId, purpose: 'FIND_LOGIN_ID' }, now)), 'IDENTITY_NOT_VERIFIED');
+  markMockIdentityVerified(portoneId);
+  const verified = mockVerifyIdentity({ identityVerificationId: portoneId, purpose: 'FIND_LOGIN_ID' }, now);
+  assert.equal(mockFindLoginId(off, { verificationToken: verified.verificationToken }, now).maskedLoginId, 'doy****');
+  // 적어 둔 ID 만 받는다
+  assert.equal(code(() => mockVerifyIdentity({ identityVerificationId: 'portone-x', purpose: 'FIND_LOGIN_ID' }, now)), 'IDENTITY_NOT_VERIFIED');
+  // 처음으로 돌리면 적어 둔 ID 도 지운다
+  resetAuthMock();
+  assert.equal(code(() => mockVerifyIdentity({ identityVerificationId: portoneId, purpose: 'FIND_LOGIN_ID' }, now)), 'IDENTITY_NOT_VERIFIED');
 });
 
 test('계정 관리 목업: 지금 비밀번호 확인 → 비밀번호 바꾸기 → 새 비밀번호로 로그인 (API-USR-24, 21)', () => {

@@ -63,6 +63,8 @@ const authMock = {
   doyunSignedUp: false,
   /** 목업 카카오 계정이 연결된 아이디. null 이면 처음 값 박도윤. 카카오 연동(API-USR-15)에 성공한 아이디로 바뀐다(PR #37 코드레빗) */
   kakaoOwner: null as string | null,
+  /** 목업 모드에서 포트원 테스트 창을 마친 본인인증 ID(markMockIdentityVerified). API-USR-16 이 mock-iv- 값처럼 받는다(PR #54 코드레빗) */
+  verifiedIds: new Set<string>(),
 };
 
 /** 박도윤이 가입 대기인지: 「주계좌 없음」 스위치가 켜져 있고 아직 가입 완료를 하지 않았을 때 */
@@ -117,6 +119,14 @@ export function mockAccountIds(): string[] {
   return [MOCK_LOGIN.loginId, ...authMock.pending.keys()];
 }
 
+/**
+ * 목업 모드에서 포트원 테스트 창(키가 있을 때)을 마친 본인인증 ID 를 「인증됨」으로 적는다(src/lib/identity.ts 가 부른다).
+ * 실서버는 포트원에 다시 물어 확인하지만, 목업은 포트원에 묻지 않으므로 창이 돌려준 ID 를 여기 적어 API-USR-16 이 받게 한다
+ */
+export function markMockIdentityVerified(identityVerificationId: string): void {
+  authMock.verifiedIds.add(identityVerificationId);
+}
+
 /** 바꾼 비밀번호, 탈퇴, 받은 확인 토큰을 처음으로 되돌린다(테스트, 개발 패널) */
 export function resetAuthMock(): void {
   authMock.password = MOCK_LOGIN.password;
@@ -127,6 +137,7 @@ export function resetAuthMock(): void {
   authMock.current = null;
   authMock.doyunSignedUp = false;
   authMock.kakaoOwner = null;
+  authMock.verifiedIds.clear();
 }
 
 /** 확인 토큰 유효 시간 5분(API-USR-16) */
@@ -175,11 +186,13 @@ export function maskLoginId(loginId: string): string {
 
 /**
  * API-USR-16 본인인증 확인 토큰.
- * - 인증 ID 는 목업 문자 인증(src/lib/identity.ts)이 준 「mock-iv-」 값만 받는다. 아니면 IDENTITY_NOT_VERIFIED(400)
+ * - 인증 ID 는 목업 테스트 인증 창이 준 「mock-iv-」 값과, 목업 모드에서 포트원 테스트 창을 마쳐 적어 둔 값(markMockIdentityVerified)만 받는다.
+ *   아니면 IDENTITY_NOT_VERIFIED(400)
  * - 아이디를 같이 보냈는데 목업 계정이 아니면 IDENTITY_MISMATCH(400)
  */
 export function mockVerifyIdentity(body: IdentityVerificationRequest, now = Date.now()): IdentityVerificationResponse {
-  if (!body.identityVerificationId.startsWith('mock-iv-')) {
+  const id = body.identityVerificationId;
+  if (!id.startsWith('mock-iv-') && !authMock.verifiedIds.has(id)) {
     throw apiError('IDENTITY_NOT_VERIFIED', '본인인증이 끝나지 않았어요.', 400);
   }
   if (body.loginId !== undefined && body.loginId !== MOCK_LOGIN.loginId) {
