@@ -100,6 +100,13 @@ test('F2b: 초대 보내기와 거두기 요청은 once 안에서만, 화면 옮
   assert.match(wait, /if \(leftRef\.current\) return;\s*leftRef\.current = true;/);
 });
 
+test('F2c: 로그인, 받기, 거절 요청은 once 안에서만, 화면 옮기기는 한 번만', () => {
+  assert.deepEqual(mutatesOutsideOnce(read('../joiner/F2cOpenInvite/LoginFlow.tsx')), []);
+  const open = read('../joiner/F2cOpenInvite/OpenFlow.tsx');
+  assert.deepEqual(mutatesOutsideOnce(open), []);
+  assert.match(open, /if \(leftRef\.current\) return;\s*leftRef\.current = true;/);
+});
+
 test('F2a 방식 고르기: 대면 + 빌려줘요(QR 만들기) 요청은 once 안에서만 보낸다', () => {
   assert.deepEqual(mutatesOutsideOnce(read('../starter/F2aChoose.tsx')), []);
 });
