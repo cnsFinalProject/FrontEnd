@@ -8,7 +8,10 @@
 /** 포트원 창 한 번의 결과. failed 는 실패나 취소(포트원이 code 를 줌) */
 export type PortOneResult = { identityVerificationId: string; failed: boolean };
 
-export type IdentityReturn = { kind: 'none' } | { kind: 'done'; identityVerificationId: string } | { kind: 'failed'; identityVerificationId: string };
+/** txId 는 포트원 거래 ID(identityVerificationTxId). 같은 본인인증 ID 로 창을 다시 열면 거래 ID 가 달라진다 */
+export type IdentityReturn =
+  | { kind: 'none' }
+  | { kind: 'done' | 'failed'; identityVerificationId: string; txId: string | null };
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -26,17 +29,31 @@ export function readIdentityReturn(params: Params): IdentityReturn {
   if (!id) return { kind: 'none' };
   const type = first(params.transactionType);
   if (type !== undefined && type !== 'IDENTITY_VERIFICATION') return { kind: 'none' };
-  return first(params.code) ? { kind: 'failed', identityVerificationId: id } : { kind: 'done', identityVerificationId: id };
+  const txId = first(params.identityVerificationTxId)?.trim() || null;
+  return { kind: first(params.code) ? 'failed' : 'done', identityVerificationId: id, txId };
+}
+
+/**
+ * 결과 하나를 가리키는 값. 본인인증 ID 만으로 세면, 가입처럼 서버가 준 같은 ID 로 실패 뒤 다시 인증했을 때
+ * 새 결과(다른 거래 ID, 성공)를 앞 결과로 보고 버린다(PR #50 리뷰)
+ */
+export function identityReturnKey(result: { kind: 'done' | 'failed'; identityVerificationId: string; txId: string | null }): string {
+  return `${result.kind}:${result.identityVerificationId}:${result.txId ?? ''}`;
 }
 
 const handled = new Set<string>();
 
 /**
- * 같은 결과를 한 번만 처리한다. 처음이면 true.
+ * 같은 결과(identityReturnKey)를 한 번만 처리한다. 처음이면 true.
  * StrictMode 에서 효과가 두 번 돌거나 화면이 다시 붙어도 서버 확인을 두 번 부르지 않게 앱 메모리에 남긴다
  */
-export function claimIdentityReturn(identityVerificationId: string): boolean {
-  if (handled.has(identityVerificationId)) return false;
-  handled.add(identityVerificationId);
+export function claimIdentityReturn(key: string): boolean {
+  if (handled.has(key)) return false;
+  handled.add(key);
   return true;
+}
+
+/** 화면이 받지 못한 결과(다른 요청을 보내는 중)는 놓아 두어 다음에 다시 받을 수 있게 한다 */
+export function releaseIdentityReturn(key: string): void {
+  handled.delete(key);
 }

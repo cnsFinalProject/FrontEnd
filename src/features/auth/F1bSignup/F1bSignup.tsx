@@ -101,7 +101,9 @@ export function F1bSignup() {
   /** 포트원 창을 여는 중 */
   const [opening, setOpening] = useState(false);
   /** 창에서 인증을 마쳤는지. 마쳤으면 「인증 완료」와 a8 「다시 확인하기」는 창 없이 API-USR-05 만 다시 부른다 */
-  const [verified, setVerified] = useState(false);
+  /** 본인인증을 마친 방법: 포트원 창(window), 개발 모드 「테스트 본인인증 통과」(test), 아직(null) */
+  const [verifiedBy, setVerifiedBy] = useState<'window' | 'test' | null>(null);
+  const verified = verifiedBy !== null;
   const [maskedLoginId, setMaskedLoginId] = useState<string | undefined>(undefined);
   const confirmIdentity = useConfirmSignupIdentity();
 
@@ -132,7 +134,7 @@ export function F1bSignup() {
     setIdentityId(null);
     setAgreed(new Set());
     setIdCheck(null);
-    setVerified(false);
+    setVerifiedBy(null);
     setDialog(null);
     setStep('account');
   };
@@ -295,7 +297,7 @@ export function F1bSignup() {
       agreeSignupTerms(ticket.token, { agreements })
         .then((response) => {
           setIdentityId(response.identityVerificationId);
-          setVerified(false);
+          setVerifiedBy(null);
           setStep('guide');
         })
         .catch((error: unknown) => {
@@ -352,7 +354,7 @@ export function F1bSignup() {
             setMaskedLoginId(typeof details?.maskedLoginId === 'string' ? details.maskedLoginId : undefined);
           }
           // 서버가 본인인증을 확인하지 못함(실패, 취소): 창부터 다시
-          if (failure === 'a2') setVerified(false);
+          if (failure === 'a2') setVerifiedBy(null);
           // 이 가입 요청으로는 더 갈 수 없다(만 19세 미만, 이미 가입, 아이디를 다른 사람이 씀)
           if (failure === 'a3' || failure === 'a4' || failure === 'a5') forgetSignup();
           if (failure === 'expired') restart();
@@ -390,7 +392,7 @@ export function F1bSignup() {
             restart();
             return done();
           }
-          setVerified(true);
+          setVerifiedBy('window');
           submitIdentity(done);
         })
         .catch((error: unknown) => {
@@ -412,7 +414,7 @@ export function F1bSignup() {
         toast(textOf(error));
         return done();
       }
-      setVerified(true);
+      setVerifiedBy('test');
       submitIdentity(done);
     });
 
@@ -420,15 +422,21 @@ export function F1bSignup() {
   useIdentityReturn((returned) => {
     if (!ticket || identityId !== returned.identityVerificationId) {
       toast(SIGNUP_LOST_TOAST);
-      return;
+      return true;
     }
     setStep('identity');
     if (returned.kind === 'failed') {
       setDialog('a2');
-      return;
+      return true;
     }
-    setVerified(true);
-    once((done) => submitIdentity(done));
+    // 다른 요청을 보내는 중이라 시작하지 못하면 false(받지 않음): 결과를 버리지 않고 놓아 둔다
+    let started = false;
+    once((done) => {
+      started = true;
+      setVerifiedBy('window');
+      submitIdentity(done);
+    });
+    return started;
   });
 
   const recheck = () => once((done) => submitIdentity(done));
@@ -436,7 +444,7 @@ export function F1bSignup() {
   // a2 「다시 인증하기」: s4 처음(창을 다시 연다)
   const retryIdentity = () => {
     setDialog(null);
-    setVerified(false);
+    setVerifiedBy(null);
     setStep('identity');
   };
 
@@ -548,7 +556,7 @@ export function F1bSignup() {
         ) : null}
         {step === 'guide' ? <GuideStep /> : null}
         {step === 'identity' ? (
-          <IdentityPlate header={{ index: 4, total: 5, title: SIGNUP_STEP_TITLE.identity }} verified={verified} />
+          <IdentityPlate header={{ index: 4, total: 5, title: SIGNUP_STEP_TITLE.identity }} verified={verified} test={verifiedBy === 'test'} />
         ) : null}
         {step === 'done' && result ? (
           <DoneStep name={result.name} loginId={id} birthDateMasked={result.birthDateMasked} phoneMasked={result.phoneMasked} />

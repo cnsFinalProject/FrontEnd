@@ -19,6 +19,7 @@ import { type FoundAccount, useFindLoginId } from '@/api/auth';
 import { FIND_RESULT_UNKNOWN } from '@/api/findLoginIdStep';
 import { dotDateOf } from '@/domain/dates';
 import { CAN_SKIP_IDENTITY, IDENTITY_FAILED_TEXT, startIdentityVerification, testIdentityId } from '@/lib/identity';
+import { TEST_IDENTITY_PREFIX } from '@/lib/identityReturn';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -125,9 +126,18 @@ export function F1hFindAccount() {
     });
 
   // 모바일 웹에서 인증 앱을 다녀와 다시 열린 화면: 주소의 결과로 잇는다(한 번만)
+  // 다른 요청을 보내는 중이라 시작하지 못하면 false(받지 않음): 결과를 버리지 않고 놓아 둔다
   useIdentityReturn((result) => {
-    if (result.kind === 'failed') toast(IDENTITY_FAILED_TEXT);
-    else once((done) => findWith(result.identityVerificationId, done));
+    if (result.kind === 'failed') {
+      toast(IDENTITY_FAILED_TEXT);
+      return true;
+    }
+    let started = false;
+    once((done) => {
+      started = true;
+      findWith(result.identityVerificationId, done);
+    });
+    return started;
   });
 
   // a3 「다시 확인하기」: s1 처음으로(다른 사람 휴대폰으로 인증했을 수 있어 창부터 다시)
@@ -174,7 +184,7 @@ export function F1hFindAccount() {
         {stage === 'verify' ? (
           <>
             <BubbleHeader otter="laptopId" title="아이디 찾기" />
-            <IdentityPlate verified={verifiedId !== null} />
+            <IdentityPlate verified={verifiedId !== null} test={verifiedId?.startsWith(TEST_IDENTITY_PREFIX) ?? false} />
           </>
         ) : null}
         {stage === 'found' && found ? (
