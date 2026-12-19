@@ -893,8 +893,6 @@ export const size = {
   otterProfile: 168,
   /** 내 정보 줄 타일 높이 60 (12.10 F10a 342x60) */
   menuRow: 60,
-  /** 인증번호 한 칸 46x60 (12.10 F1h s1, 폭은 6칸 나눔) */
-  codeCell: 60,
   /** 찾은 아이디 프로필 원 48 (12.10 F1h s2) */
   avatarFound: 48,
 } as const;

@@ -97,11 +97,9 @@ export type DevFlags = {
   /** 이미 다른 아이디의 카카오: 카카오 연동(API-USR-15)이 KAKAO_ALREADY_LINKED(409) → F10c 알림창 a2 */
   kakaoAlreadyLinked: boolean;
 
-  // ─── 계정 찾기 F1h (src/lib/identity.ts, src/api/mock/fixtures/auth.ts, 탁유진) ───
-  /** 인증번호 틀림: 목업 문자 인증이 6자리를 받지 않음 → F1h 알림창 a1 */
-  identityCodeWrong: boolean;
-  /** 인증 시간 지남: 목업 문자 인증이 3분 지난 번호로 봄 → F1h 알림창 a2 (실제로 3분을 기다리지 않고 보기) */
-  identityCodeExpired: boolean;
+  // ─── 본인인증, 계정 찾기 F1h (src/lib/identity.ts, src/api/mock/fixtures/auth.ts, 탁유진) ───
+  /** 본인인증 창 실패: 목업 포트원 창이 실패나 취소로 끝남 → F1b 알림창 a2, F1h 토스트 */
+  identityFailed: boolean;
   /** 가입한 아이디 없음: 아이디 찾기(API-USR-17)가 ACCOUNT_NOT_FOUND(404) → F1h 알림창 a3 */
   accountNotFound: boolean;
 
@@ -160,8 +158,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
-  identityCodeWrong: '인증번호 틀림(F1h a1)',
-  identityCodeExpired: '인증 시간 지남(F1h a2)',
+  identityFailed: '본인인증 창 실패(F1b a2, F1h)',
   accountNotFound: '가입한 아이디 없음(F1h a3)',
   loginIdTaken: '이미 쓰는 아이디(F1b a5)',
   signupUnderage: '만 19세 미만(F1b a3)',
@@ -203,8 +200,7 @@ const initialFlags: DevFlags = {
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,
-  identityCodeWrong: false,
-  identityCodeExpired: false,
+  identityFailed: false,
   accountNotFound: false,
   loginIdTaken: false,
   signupUnderage: false,

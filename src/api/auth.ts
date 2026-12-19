@@ -25,6 +25,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { API_BASE_URL, apiError, request, USE_MOCK } from '@/api/client';
+import { runFindStep } from '@/api/findLoginIdStep';
 import { mockCall } from '@/api/mock';
 import {
   mockChangePassword,
@@ -197,13 +198,15 @@ export type FoundAccount = FindLoginIdResponse & { name: string };
 
 /**
  * F1h 「아이디 찾기」: 본인인증 ID 로 확인 토큰(FIND_LOGIN_ID)을 받고 바로 아이디를 찾는다(API-USR-16 → 17).
- * 확인 토큰은 화면에 두지 않고 이 안에서만 쓴다
+ * 확인 토큰은 화면에 두지 않고 이 안에서만 쓴다.
+ * API-USR-16 실패는 그대로 던진다(503 이면 화면이 같은 ID 로 다시 부를 수 있음). API-USR-17 실패는 ACCOUNT_NOT_FOUND 만 그대로,
+ * 그 밖은 FIND_RESULT_UNKNOWN 으로 바꿔 던진다(src/api/findLoginIdStep.ts)
  */
 export function useFindLoginId() {
   return useMutation({
     mutationFn: async (identityVerificationId: string): Promise<FoundAccount> => {
       const verified = await verifyIdentity({ identityVerificationId, purpose: 'FIND_LOGIN_ID' });
-      const found = await findLoginId({ verificationToken: verified.verificationToken });
+      const found = await runFindStep(() => findLoginId({ verificationToken: verified.verificationToken }));
       return { ...found, name: verified.name };
     },
     networkMode: 'always',
