@@ -29,7 +29,8 @@ export const styles = StyleSheet.create({
     // 웹 브라우저의 검은 포커스 테두리를 없앤다. 포커스는 칸의 올리브 테두리(boxFocus)로 보인다
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', wordBreak: 'keep-all' } as unknown as TextStyle) : null),
   },
-  inputGrow: { flex: 1 },
+  // minWidth 0: 웹 input 은 제 기본 폭 아래로 줄지 않아, 오른쪽 버튼이 넓으면(F2b 「찾기」) 칸 밖으로 밀려난다
+  inputGrow: { flex: 1, minWidth: 0 },
   inputMulti: { ...typography.fieldText, minHeight: typography.fieldText.lineHeight, textAlignVertical: 'top' },
   foot: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
   help: { ...typography.caption, flex: 1, color: colors.muted },

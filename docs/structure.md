@@ -209,7 +209,7 @@ export default function ContractDetailRoute() {
 |---|---|---|---|---|
 | F2a s1 | 역할과 방식 고르기 | starter | `connect/starter/F2aChoose.tsx` | a0 |
 | F2a s2~s5 | QR 띄우기, 상대 확인 기다림, 연결됨 | starter (빌려주는 사람) | `connect/starter/F2aShowQr/` (큰 화면) | a1~a4 |
-| F2b | 아이디로 초대 보내기 | starter | `connect/starter/F2bInviteById.tsx` | a1, a1b, a2~a5 |
+| F2b | 아이디로 초대 보내기 | starter | `connect/starter/F2bInviteById/` (큰 화면, 흐름 둘) | a1, a1b, a2~a5 |
 | F2c | 초대 열기 | joiner | `connect/joiner/F2cOpenInvite/` (큰 화면) | a1~a3 |
 | F2d | QR 찍고 확인 | joiner (빌리는 사람) | `connect/joiner/F2dScanQr/` (큰 화면) | a1~a4 |
 | F2e | 연결 안 됨 | shared | `connect/shared/F2eNotConnected/` | - |
@@ -218,6 +218,7 @@ export default function ContractDetailRoute() {
 - F2a(4.3.1)로 만든 것: `starter/F2aChoose.tsx`(+ `.styles.ts`, a0 은 `shared/A0NoMainAccount.tsx`), `starter/parts/MethodCard.tsx`(대면, 비대면 카드), `starter/F2aShowQr/`(`F2aShowQr.tsx` 구역 고르기와 띠, `S2ShowQr`~`S5Connected`, `F2aShowQr.dialogs.tsx` a1~a4, `parts/QrPlate`, `hooks/connectStage.ts` 상태 → 구역 순수 함수와 테스트), `shared/parts/PeerConfirmCard.tsx`, `shared/parts/ConnectIcons.tsx`(바꾸기, 연필, 종, 은행, 집 그림), `shared/connectErrors.ts`(실패 토스트), `shared/connectSteps.ts`(진행바 칸). 부름말 「하린」은 `src/domain/people.ts` `callName`, 「연결 18:40」은 `src/domain/remaining.ts` `formatTimeOfDay`.
 - F2d, F2e(4.3.4, 4.3.9)로 만든 것: `joiner/F2dScanQr/`(`F2dScanQr.tsx` 구역 고르기와 띠, 뒤로 가로채기, `S1ScanQr`~`S4Connected`, `F2dScanQr.dialogs.tsx` a1~a4, `parts/ScanFrame`(카메라 네모, 권한 없음 판), `hooks/scanStage.ts` 상태 → 구역, 찍기 잠금 순수 함수와 테스트), `shared/F2eNotConnected/`(`F2eNotConnected.tsx`, `hooks/notConnectedView.ts` 주소 값(`reason`, `by`, `scanned`) → 구역과 글, 테스트), F2a 와 같이 쓰려고 옮긴 `shared/parts/PulseAvatar.tsx`(펄스 링)와 `shared/arrival.ts`(도착 띠 규칙, 테스트), 새로 만든 `shared/connectedTime.ts`(「연결 18:40」 시각 규칙 connectedAt 만, 없으면 줄 숨김, 테스트), `src/dev/MockQrInput.tsx`(개발 모드 목업 QR 값).
 - 연결 화면이 같이 쓰는 규칙(4.3.1 고침): `shared/entryRead.ts`(못 읽은 채 돌아온 화면 잠금, 협상 F3a, F3b 도 씀), `shared/useEntryGate.ts`(연결 화면용 훅). 화면을 node 테스트에서 실제 목업으로 돌려 보는 도우미는 `shared/testing/renderScreen.ts`(테스트 전용, 앱은 불러오지 않음).
+- F2b(4.3.2)로 만든 것: `starter/F2bInviteById/`(`F2bInviteById.tsx` 주소 값으로 흐름 고르기, `FindFlow.tsx` s1 찾기와 보내기, `WaitFlow.tsx` s2, s3 다시 읽기와 거두기, `S1FindById`, `S2WaitInvite`, `.dialogs.tsx` a1, a1b, a2~a5 와 「보냈는지 모름」(흐름마다 창 하나), `hooks/inviteForm.ts` 칸 규칙과 실패 나누기, 주소 값 읽기, `hooks/inviteStage.ts` 상태 → 구역, 남은 시간. 둘 다 테스트), `inviteFlow.test.ts` 실제 화면을 목업으로 돌림). 구역은 3개지만 흐름이 둘이라 폴더로 나눴다. F2c 와 같이 쓰려고 `shared/parts/NonFaceCard.tsx`(비대면 연파랑 카드), `shared/parts/ConnectedCard.tsx`(연결됨 판, F2b s3).
 - F2a 는 피그마 12.10 틀(판 머리줄 `StepCard header`, 하단 고정 영역 = `Page footer`, 대면 금색, 비대면 연파랑)로 그린다. 색과 크기는 `design-tokens.md` 7-2절.
 - F2c 구역: s1 로그인 전 안내, s1b 로그인하고 초대 열기, s2 초대 확인, s3 연결됨(기능명세 F-CTR-08). 초대는 링크가 없고 앱 알림과 푸시로만 온다(API-CTR-04). 로그인 전에는 API를 부르지 않고 푸시 글자만 보인다(API-CTR-12).
 
@@ -394,7 +395,7 @@ repay/borrower/F6aRepay/
 ```
 - 폴더 안 대표 파일 이름은 폴더 이름과 같게(`F6aRepay/F6aRepay.tsx`). `index.tsx`로 하지 않는다. 검색하면 이름이 바로 보인다.
 - 구역 수는 피그마 긴 화면의 구역 라벨(s1, s2, s3b …)로 센다. 같은 모양의 예시 구역(F1m 약관 종류, F5a 회차별 영수증)은 하나로 센다.
-- 이 기준으로 큰 화면인 것: F1b, F1j, F2aShowQr, F2c, F2d, F3a, F3b, F4a, F4c, F4f(알림창), F4h, F4n, F5d, F6a, F8b, F10f, 7a, 7b, 7e, 7h, 7j, 7m, 7p. 4절 표에도 모두 적었다.
+- 이 기준으로 큰 화면인 것: F1b, F1j, F2aShowQr, F2b(흐름 둘), F2c, F2d, F3a, F3b, F4a, F4c, F4f(알림창), F4h, F4n, F5d, F6a, F8b, F10f, 7a, 7b, 7e, 7h, 7j, 7m, 7p. 4절 표에도 모두 적었다.
 
 ### 5-3. 알림창 파일
 ```tsx
@@ -601,7 +602,7 @@ export const roleColors = {
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b 자리 표시, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c 자리 표시, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 
 ---
 
@@ -632,7 +633,7 @@ src/features/
   calendar/shared/  F5fCalendar
   inbox/shared/     F9Inbox (F9a F9b)
   connect/
-    starter/        F2aChoose  F2aShowQr/  F2bInviteById
+    starter/        F2aChoose  F2aShowQr/  F2bInviteById/
     joiner/         F2cOpenInvite/  F2dScanQr/
     shared/         F2eNotConnected  parts/PeerConfirmCard
   negotiate/

@@ -32,6 +32,7 @@ const off = {
   inviteWithdrawn: false,
   inviteDeclined: false,
   notInvitee: false,
+  inviteReplyLost: false,
   negotiateConflict: false,
   agreeUnavailable: false,
   offerNotWithdrawable: false,

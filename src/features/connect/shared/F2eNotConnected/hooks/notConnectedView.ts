@@ -93,7 +93,7 @@ const LEAD: Record<NotConnectedVariant, { withName: string | null; noName: strin
   s2InviteDeclined: { withName: '님이 거절했어요', noName: '상대가 거절했어요' },
   s3: { withName: null, noName: 'QR은 3분 안에 찍어야 해요' },
   s3Scanned: { withName: null, noName: '연결을 마치기 전에 3분이 지났어요' },
-  s3Invite: { withName: '님이 열지 않았어요', noName: '상대가 열지 않았어요' },
+  s3Invite: { withName: '님이 받지 않았어요', noName: '상대가 받지 않았어요' },
 };
 
 const TITLE: Record<NotConnectedVariant, string> = {
@@ -115,7 +115,7 @@ const NOTE: Record<NotConnectedVariant, string | null> = {
   s2InviteDeclined: '아는 사람이면 다시 초대할 수 있어요',
   s3: null,
   s3Scanned: null,
-  s3Invite: '초대는 3분 안에 열어야 해요',
+  s3Invite: '초대는 3분 안에 받아야 해요',
 };
 
 const ACTIONS: Record<NotConnectedVariant, [NotConnectedAction, NotConnectedAction]> = {

@@ -204,6 +204,8 @@ export async function getInstallments(contractId: number): Promise<InstallmentLi
 
 export const contractKeys = {
   all: ['contracts'] as const,
+  /** 모든 계약 목록(범위, 조건 상관없이) */
+  lists: ['contracts', 'list'] as const,
   list: (scope: ContractScope, query: ContractListQuery = {}) => ['contracts', 'list', scope, query] as const,
   detail: (contractId: number) => ['contracts', 'detail', contractId] as const,
   installments: (contractId: number) => ['contracts', 'installments', contractId] as const,

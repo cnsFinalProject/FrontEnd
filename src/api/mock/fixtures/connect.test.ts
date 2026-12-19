@@ -53,6 +53,7 @@ const off: DevFlags = {
   inviteWithdrawn: false,
   inviteDeclined: false,
   notInvitee: false,
+  inviteReplyLost: false,
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,
@@ -457,6 +458,32 @@ test('F2b a1, a1b, a3, a4, a5: 없는 아이디, 내 아이디, 거두기, 만�
   assert.equal(getConnectContract(join.contractId, on({ inviteDeclined: true }), T0)?.endReason, 'INVITE_DECLINED');
   assert.equal(getConnectContract(join.contractId, off, T0 + CONNECT_TTL_MS)?.endReason, 'INVITE_EXPIRED');
   assert.deepEqual(cancelConnect(join.contractId, off, T0), { status: 'CANCELLED', endReason: 'INVITE_WITHDRAWN' });
+});
+
+test('F2b 빌리는 사람이 보낸 초대: 상대가 받으면 첫 제안은 나(PROPOSE)', () => {
+  const join = createJoin({ method: 'INVITE', myRole: 'BORROWER', inviteeLoginId: 'harin_lee' }, off, T0);
+  const accepted = simulatePeer(join.contractId, off, T0 + 30_000);
+  assert.equal(accepted.status, 'NEGOTIATING');
+  assert.equal(accepted.myAction, 'PROPOSE');
+});
+
+test('F2b 「초대 응답 못 받음」: 보내기와 거두기는 되고 응답만 TIMEOUT. QR 은 바꾸지 않는다', () => {
+  const lost = on({ inviteReplyLost: true });
+  rejectsWith(() => createJoin({ method: 'INVITE', myRole: 'LENDER', inviteeLoginId: 'harin_lee' }, lost, T0), 'TIMEOUT');
+  const sent = listConnectContracts(off, T0).filter(({ detail }) => detail.peer?.loginId === 'harin_lee');
+  assert.equal(sent.length, 1);
+  const { contractId, version } = sent[0].detail;
+  rejectsWith(() => cancelConnect(contractId, lost, T0, version), 'TIMEOUT');
+  assert.equal(getConnectContract(contractId, off, T0)?.endReason, 'INVITE_WITHDRAWN');
+  assert.ok(createJoin({ method: 'QR', myRole: 'LENDER' }, lost, T0).token);
+});
+
+test('F2b 거두기와 받기가 겹침: 그사이 상대가 받았으면 거두지 않는다', () => {
+  const join = createJoin({ method: 'INVITE', myRole: 'LENDER', inviteeLoginId: 'harin_lee' }, off, T0);
+  const version = getConnectContract(join.contractId, off, T0)?.version;
+  simulatePeer(join.contractId, off, T0 + 1_000);
+  rejectsWith(() => cancelConnect(join.contractId, off, T0 + 2_000, version), 'INVALID_STATE', 409);
+  assert.equal(getConnectContract(join.contractId, off, T0 + 2_000)?.status, 'NEGOTIATING');
 });
 
 test('F2c 받은 초대: 열기 → 수락하면 바로 협상, 첫 제안은 나 (API-CTR-12, 13)', () => {

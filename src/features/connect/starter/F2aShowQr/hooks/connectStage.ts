@@ -19,18 +19,18 @@ export type ConnectStage =
   | { kind: 'iEnded'; reason: 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' }
   /** 연결 단계를 지났거나 연결 단계가 아닌 이유로 끝남(SIGNING, CANCEL_AGREED, UNSENT_24H, 초대 종료 등) → /contract/[id] */
   | { kind: 'elsewhere' }
-  /** QR 을 띄운 빌려주는 사람 화면이 아님 → scan = QR 을 찍은 쪽(F2d), contract = 초대 연결 등(/contract/[id]) */
-  | { kind: 'otherFlow'; to: 'scan' | 'contract' };
+  /** QR 을 띄운 빌려주는 사람 화면이 아님 → scan = QR 을 찍은 쪽(F2d), invite = 아직 연결 단계인 초대(F2b), contract = 그 밖(/contract/[id]) */
+  | { kind: 'otherFlow'; to: 'scan' | 'invite' | 'contract' };
 
 type StageInput = Pick<ContractDetail, 'status' | 'myAction' | 'endReason' | 'myRole'> &
   Partial<Pick<ContractDetail, 'endedByRole' | 'method'>>;
 
 export function connectStage(detail: StageInput): ConnectStage {
   // 이 화면(/connect/qr)은 QR 을 띄운 빌려주는 사람 것이다(F-CTR-05). 다른 흐름의 계약 번호로 열리면 맞는 곳으로
-  if (detail.method !== undefined && detail.method !== 'QR') return { kind: 'otherFlow', to: 'contract' };
+  const connecting = detail.status === 'WAITING_PEER' || detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED';
+  if (detail.method !== undefined && detail.method !== 'QR') return { kind: 'otherFlow', to: connecting ? 'invite' : 'contract' };
   if (detail.myRole !== 'LENDER') {
     // 빌리는 사람은 연결 단계일 때만 찍는 쪽 화면(F2d), 그 밖은 약속 상세
-    const connecting = detail.status === 'WAITING_PEER' || detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED';
     return { kind: 'otherFlow', to: connecting ? 'scan' : 'contract' };
   }
   switch (detail.status) {
