@@ -163,7 +163,11 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
     if (focused && signedOut) onSignedOut(replaced);
   }, [focused, signedOut, replaced, onSignedOut]);
 
+  /** 「불러오지 못했어요」로 바뀌는 때 */
+  const unreadable = stage.kind === 'failed' || (stage.kind === 'confirm' && (gate === 'failed' || (unread && !sending)));
   const [asking, setAsking] = useState<'decline' | 'a0' | null>(null);
+  // 안내로 바뀌어 창이 사라질 때 닫는다(다시 읽혔을 때 누르지 않은 창이 저절로 뜨지 않게, F2b 와 같게)
+  if (asking && unreadable) setAsking(null);
   const dialog: OpenDialogKind | null = leaving
     ? null
     : stage.kind === 'closed'
@@ -205,7 +209,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
     once((done) => decline.mutate(contractId, { onSuccess: leaveDeclined, onError: onActionError, onSettled: sent(done) }));
 
   if (stage.kind === 'missing') return <InviteMissing onHome={goHome} />;
-  if (stage.kind === 'failed' || (stage.kind === 'confirm' && (gate === 'failed' || (unread && !sending)))) {
+  if (unreadable) {
     const source = readsDetail ? contract : invite;
     return (
       <Page title={TITLE} progress={<StepProgress steps={CONNECT_STEPS} current={0} />} onBack={goHome}>

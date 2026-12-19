@@ -15,6 +15,7 @@ const { MOCK_LOGIN, resetAuthMock } = real<typeof AuthMock>('api/mock/fixtures/a
 const session = real<typeof Session>('lib/session');
 const { getDevFlags, useDevState } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof Toast>('ui/toast');
+const { contractKeys } = real<{ contractKeys: { lists: readonly unknown[] } }>('api/contract');
 const { connectKeys } = real<{ connectKeys: { invite: (id: number) => readonly unknown[] } }>('api/connect');
 
 const OPEN = { path: 'features/connect/joiner/F2cOpenInvite/F2cOpenInvite', name: 'F2cOpenInvite' };
@@ -232,6 +233,61 @@ test('받기도 다시 읽기도 실패하면 읽을 때까지 받기 버튼을 
   await screen.press('다시 불러오기');
   assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
   assert.equal(status(), 'WAITING_PEER');
+});
+
+test('거절 확인창을 연 채 못 읽어 안내로 바뀌었다가 다시 읽히면, 누르지 않은 확인창이 저절로 뜨지 않는다', async () => {
+  const client = newClient();
+  const first = await openConfirm(client);
+  await first.close();
+  useDevState.setState({ networkError: true });
+  const screen = await openScreen(OPEN, { contractId: ID }, client);
+  assert.ok(await screen.until(() => screen.canPress(DECLINE)));
+  await screen.press(DECLINE);
+  assert.equal(sheet(screen)?.title, '이 초대를 거절할까요?');
+  // 들어온 뒤 첫 다시 읽기(3초 간격)가 실패한다
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요'), 5_000));
+  assert.equal(sheet(screen), undefined);
+  useDevState.setState({ networkError: false });
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.canPress(DECLINE), 3_000));
+  assert.equal(sheet(screen), undefined);
+  await screen.press(DECLINE);
+  assert.equal(sheet(screen)?.title, '이 초대를 거절할까요?');
+});
+
+/** 이 화면 아래에 떠 있는 홈의 목록처럼, 다시 읽기에 답이 오지 않는 약속 조회 */
+function slowHome(client: ReturnType<typeof newClient>) {
+  const queryKey = [...contractKeys.lists, 'slow'];
+  client.setQueryData(queryKey, []);
+  const observer = new query.QueryObserver(client, { queryKey, queryFn: () => new Promise<never>(() => undefined), staleTime: Infinity });
+  return observer.subscribe(() => undefined);
+}
+
+test('홈 목록의 답이 늦어도 받기와 거절은 기다리지 않는다', async () => {
+  const client = newClient();
+  const stop = slowHome(client);
+  const accepted = await openConfirm(client);
+  await accepted.press(ACCEPT);
+  assert.ok(await accepted.until(() => accepted.canPress('조건 쓰기'), 3_000));
+  await accepted.back();
+  assert.deepEqual(accepted.navigations, [HOME]);
+  await accepted.close();
+  const declined = await openConfirm(client, LENDER_ID);
+  await declined.press(DECLINE);
+  await declined.run(() => sheet(declined)?.primary.onPress());
+  assert.ok(await declined.until(() => declined.navigations.length > 0, 3_000));
+  assert.deepEqual(declined.navigations, [HOME]);
+  stop();
+});
+
+test('홈 목록의 답이 늦어도 받기 실패는 초대만 다시 읽고 알린다', async () => {
+  const client = newClient();
+  const stop = slowHome(client);
+  const screen = await openConfirm(client);
+  useDevState.setState({ networkError: true });
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요'), 3_000));
+  stop();
 });
 
 test('주계좌가 없으면 받기를 보내지 않고 a0', async () => {

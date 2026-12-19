@@ -25,6 +25,7 @@
 // 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
 
 import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 
 import { request, USE_MOCK } from '@/api/client';
 import { contractKeys } from '@/api/contract';
@@ -38,6 +39,7 @@ import {
   type QrView,
   refreshAfterConnectChange,
   settledHandledInvite,
+  subscribeInviteHandled,
   withSkew,
 } from '@/api/connectRefresh';
 import { mockCall } from '@/api/mock';
@@ -216,16 +218,19 @@ export function useInvite(contractId: number | undefined, options?: UseInviteOpt
   });
 }
 
-/** 이 기기에서 이 초대를 받거나 거절했는지(connectRefresh.ts). 표시는 요청이 끝날 때 붙고 그때 화면도 다시 그려진다 */
+/** 이 기기에서 이 초대를 받거나 거절했는지(connectRefresh.ts). 표시는 요청이 끝날 때 붙고 그때 화면도 바로 다시 그려진다 */
 export function useInviteHandled(contractId: number): boolean {
-  return isInviteHandled(useQueryClient(), connectKeys.invite(contractId));
+  const queryClient = useQueryClient();
+  const handled = () => isInviteHandled(queryClient, connectKeys.invite(contractId));
+  return useSyncExternalStore(subscribeInviteHandled, handled, handled);
 }
 
 /**
  * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
  * 실패해도 다시 읽는다: INVALID_STATE, VERSION_CONFLICT 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
  * networkMode always: 인터넷이 끊겨도 바로 보내 NETWORK_ERROR 로 끝낸다. 기본값(online)이면 멈춰 있다가 연결될 때 저절로 확인이나 끊기가 나간다.
- * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
+ * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts).
+ * 이때(F2c)는 받은 초대만 다시 읽기를 기다리고, 홈 목록과 금액 요약은 기다리지 않는다(답이 늦으면 뒤로와 실패 안내가 멈춰서)
  */
 function useConnectMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
@@ -240,6 +245,7 @@ function useConnectMutation<TVariables, TResult>(
         queryClient,
         [contractKeys.all, connectKeys.all],
         settledHandledInvite(error, variables, handledInvite),
+        handledInvite ? [connectKeys.all] : undefined,
       ),
   });
 }
