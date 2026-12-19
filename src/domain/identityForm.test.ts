@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  canFinishCode,
   canRequestCode,
+  codeLeftMs,
   codeTimeRatio,
   formatBirthDate,
   formatCode,
@@ -41,6 +43,20 @@ test('남은 시간 막대는 0~1', () => {
   assert.equal(codeTimeRatio(180_000), 1);
   assert.equal(codeTimeRatio(90_000), 0.5);
   assert.equal(codeTimeRatio(-5), 0);
+});
+
+test('「인증 완료」는 누른 순간이 3분 안일 때만 받는다(1초 표본이 늦어도)', () => {
+  const sentAt = 1_000_000;
+  assert.equal(codeLeftMs(null, sentAt), null);
+  assert.equal(codeLeftMs(sentAt, sentAt + 60_000), 120_000);
+  assert.equal(codeLeftMs(sentAt, sentAt + 200_000), 0);
+  assert.equal(canFinishCode(sentAt, '123456', sentAt + 179_999), true);
+  // 마지막 표본은 179.5초라 아직 남았다고 보여도, 누른 때가 180.1초면 받지 않는다
+  assert.equal(canFinishCode(sentAt, '123456', sentAt + 179_500), true);
+  assert.equal(canFinishCode(sentAt, '123456', sentAt + 180_100), false);
+  assert.equal(canFinishCode(sentAt, '123456', sentAt + 180_000), false);
+  assert.equal(canFinishCode(sentAt, '12345', sentAt + 1_000), false);
+  assert.equal(canFinishCode(null, '123456', sentAt), false);
 });
 
 test('오늘 날짜는 기기 시각으로 YYYY-MM-DD', () => {

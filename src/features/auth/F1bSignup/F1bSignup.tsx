@@ -34,7 +34,7 @@ import {
   trimLoginId,
 } from '@/domain/signup';
 import { IdentityPlate } from '@/features/auth/F1hFindAccount/parts/IdentityPlate';
-import { CAN_SKIP_IDENTITY, startIdentityVerification, testIdentityId } from '@/lib/identity';
+import { acceptReturnedIdentity, CAN_SKIP_IDENTITY, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { sessionGeneration } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
@@ -435,11 +435,31 @@ export function F1bSignup() {
       return true;
     }
     // 다른 요청을 보내는 중이라 시작하지 못하면 false(받지 않음): 결과를 버리지 않고 놓아 둔다
+    // 목업은 창 응답처럼 목업이 먼저 받는다(「본인인증 창 실패」 스위치면 API-USR-05 를 보내지 않고 a2, PR #54 코드레빗)
     let started = false;
     once((done) => {
       started = true;
-      setVerifiedBy('window');
-      submitIdentity(done);
+      setOpening(true);
+      const sentIn = sessionGeneration();
+      const sentToken = ticket.token;
+      acceptReturnedIdentity(returned.identityVerificationId)
+        .then(() => {
+          setOpening(false);
+          if (!alive.current) return done();
+          // 목업이 받는 사이 가입 요청이 끝났으면 창 응답 때처럼 지난 토큰으로 API-USR-05 를 보내지 않는다
+          if (sessionGeneration() !== sentIn || readSavedSignup()?.token !== sentToken) {
+            restart();
+            return done();
+          }
+          setVerifiedBy('window');
+          submitIdentity(done);
+        })
+        .catch((error: unknown) => {
+          setOpening(false);
+          if (codeOf(error) === 'IDENTITY_FAILED') setDialog('a2');
+          else toast(textOf(error));
+          done();
+        });
     });
     return started;
   });

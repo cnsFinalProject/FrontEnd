@@ -62,6 +62,20 @@ export function canRequestCode(form: IdentityForm, today: string): boolean {
   return isValidName(form.name) && isValidBirthDate(form.birthDate, today) && isValidPhone(form.phone);
 }
 
+/** 인증번호를 받은 때(sentAt)부터 now 까지 남은 시간(ms, 0 이상). 아직 안 받았으면 null */
+export function codeLeftMs(sentAt: number | null, now: number): number | null {
+  return sentAt === null ? null : Math.max(0, sentAt + CODE_TTL_MS - now);
+}
+
+/**
+ * 「인증 완료」를 받을지: 인증번호를 받았고, now 가 3분 안이고, 숫자 6자리.
+ * 누를 때는 now 에 누른 순간(Date.now())을 넣는다. 1초마다 읽는 시각은 늦을 수 있어 3분이 막 지난 코드를 받을 수 있다(PR #54 코드레빗)
+ */
+export function canFinishCode(sentAt: number | null, code: string, now: number): boolean {
+  const left = codeLeftMs(sentAt, now);
+  return left !== null && left > 0 && code.length === CODE_LENGTH;
+}
+
 /** 남은 시간 막대 채움(0~1) */
 export function codeTimeRatio(leftMs: number): number {
   return Math.min(1, Math.max(0, leftMs / CODE_TTL_MS));
