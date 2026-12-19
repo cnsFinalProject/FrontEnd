@@ -46,18 +46,21 @@ export type HomeCardView = {
   label: string;
 };
 
-/** 카드를 누르면 갈 곳. connectQr = /connect/qr?contractId=(F2a s2~s5), contract = /contract/[id](F5a, F5c) */
-export type CardDestination = 'connectQr' | 'contract';
+/** 카드를 누르면 갈 곳. connectQr = /connect/qr?contractId=(F2a s2~s5), connectScan = /connect/scan?contractId=(F2d s2~s4), contract = /contract/[id](F5a, F5c) */
+export type CardDestination = 'connectQr' | 'connectScan' | 'contract';
 
 const CONNECTING: readonly ContractStatus[] = ['WAITING_PEER', 'PEER_JOINED', 'PEER_CONFIRMED'];
 
 /**
  * 빌려주는 사람의 연결 단계 카드는 연결 화면(F2a)으로 돌아간다(웹 뒤로 등으로 나온 연결에 홈에서 다시 들어옴, PR #21).
  * 카드(API-CTR-01)에는 연결 방식(QR, 초대)이 없어서, 초대 연결이면 F2a 가 상세(API-CTR-02)의 method 를 보고 약속 상세로 넘긴다.
- * 빌리는 사람의 연결 단계(F2d 찍는 쪽, F2c 초대 받은 쪽)와 나머지는 약속 상세.
+ * 빌리는 사람의 「상대 확인 중」(QR 을 찍은 뒤)은 F2d 로 돌아간다. 못 읽어 나간 연결도 홈에서 같은 계약으로 다시 들어온다(PR #44).
+ * 빌리는 사람의 연결 대기(초대)와 나머지는 약속 상세.
  */
 export function cardDestination(card: Pick<ContractCard, 'myRole' | 'status'>): CardDestination {
-  return card.myRole === 'LENDER' && CONNECTING.includes(card.status) ? 'connectQr' : 'contract';
+  if (!CONNECTING.includes(card.status)) return 'contract';
+  if (card.myRole === 'LENDER') return 'connectQr';
+  return card.status === 'WAITING_PEER' ? 'contract' : 'connectScan';
 }
 
 /** 칸이 이보다 많으면 날짜는 이번 차례와 기한 지난 칸에만 쓴다(카드 안 폭 307 에 「12/24」 28 이 들어가는 칸 수) */

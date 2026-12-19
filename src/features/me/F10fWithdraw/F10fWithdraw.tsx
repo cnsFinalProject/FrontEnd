@@ -86,6 +86,7 @@ export function F10fWithdraw() {
 
   const openContract = (view: HomeCardView) => {
     if (view.open === 'connectQr') router.push({ pathname: '/connect/qr', params: { contractId: String(view.contractId) } });
+    else if (view.open === 'connectScan') router.push({ pathname: '/connect/scan', params: { contractId: String(view.contractId) } });
     else router.push({ pathname: '/contract/[id]', params: { id: String(view.contractId) } });
   };
 

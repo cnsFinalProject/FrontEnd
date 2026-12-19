@@ -159,13 +159,17 @@ test('고르기: 둘 다 켤 수 있고 마지막 하나는 못 끈다, 돈 타�
   assert.deepEqual(onlyKind('borrower'), { lender: false, borrower: true });
 });
 
-test('누르면 갈 곳: 빌려주는 사람의 연결 단계만 연결 화면, 나머지는 약속 상세', () => {
+test('누르면 갈 곳: 빌려주는 사람의 연결 단계와 빌리는 사람이 찍은 QR 은 연결 화면, 나머지는 약속 상세', () => {
   assert.equal(cardDestination({ myRole: 'LENDER', status: 'WAITING_PEER' }), 'connectQr');
   assert.equal(cardDestination({ myRole: 'LENDER', status: 'PEER_JOINED' }), 'connectQr');
   assert.equal(cardDestination({ myRole: 'LENDER', status: 'PEER_CONFIRMED' }), 'connectQr');
   assert.equal(cardDestination({ myRole: 'LENDER', status: 'NEGOTIATING' }), 'contract');
   assert.equal(cardDestination({ myRole: 'LENDER', status: 'REPAYING' }), 'contract');
+  assert.equal(cardDestination({ myRole: 'BORROWER', status: 'PEER_JOINED' }), 'connectScan');
+  assert.equal(cardDestination({ myRole: 'BORROWER', status: 'PEER_CONFIRMED' }), 'connectScan');
+  // 빌리는 사람의 연결 대기는 초대뿐(QR 은 찍으면 바로 상대 확인 중)
   assert.equal(cardDestination({ myRole: 'BORROWER', status: 'WAITING_PEER' }), 'contract');
+  assert.equal(cardDestination({ myRole: 'BORROWER', status: 'NEGOTIATING' }), 'contract');
   const [view] = buildHomeCards([card({ status: 'PEER_JOINED' })], { toReceive: 0, toRepay: 0, contracts: [] }, TODAY);
   assert.equal(view.open, 'connectQr');
 });
