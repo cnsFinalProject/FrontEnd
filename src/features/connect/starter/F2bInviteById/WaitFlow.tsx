@@ -150,8 +150,9 @@ export function WaitFlow({ contractId }: { contractId: number }) {
   const [a3Open, setA3Open] = useState(false);
   // 기다림이 끝났으면(상대가 받음, 만료, 거절) 거두기 확인은 닫는다. 만료, 거절이면 같은 창이 a4, a5 로 바뀐다
   if (a3Open && !waiting) setA3Open(false);
-  const dialog: WaitDialogKind | null =
-    leaving || !watching ? null : endedReason === 'INVITE_EXPIRED' ? 'expired' : endedReason === 'INVITE_DECLINED' ? 'declined' : a3Open && waiting ? 'withdraw' : null;
+  // a4, a5 는 보는 도중 끝났을 때만. a3 은 캐시로 그린 s2 에서도 버튼이 열려 있으므로 새로 읽기 전에도 뜬다
+  const endedDialog: WaitDialogKind | null = endedReason === 'INVITE_EXPIRED' ? 'expired' : endedReason === 'INVITE_DECLINED' ? 'declined' : null;
+  const dialog: WaitDialogKind | null = leaving ? null : endedReason ? (watching ? endedDialog : null) : a3Open && waiting ? 'withdraw' : null;
   /** 거두기. 지금 보고 있는 상세의 version 을 싣는다. 그사이 상대가 받았으면 서버가 409 로 막고, 훅이 다시 읽은 상태로 넘어간다 */
   const onWithdraw = () => {
     if (!detail) return;

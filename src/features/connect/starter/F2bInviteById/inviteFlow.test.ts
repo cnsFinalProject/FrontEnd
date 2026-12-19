@@ -248,3 +248,31 @@ for (const [flag, reason, title] of [
     assert.deepEqual(screen.navigations, []);
   });
 }
+
+test('기다림 캐시로 돌아온 직후에도 거두기를 누르면 확인창이 뜨고 거둘 수 있다', async () => {
+  const contractId = invite();
+  const client = await leftWaiting(contractId);
+  const queryKey = contractKeys.detail(contractId);
+  const entered = client.getQueryState(queryKey)?.dataUpdatedAt;
+  const screen = await openScreen(WAIT, { contractId }, client);
+  assert.equal(screen.canPress('보낸 초대 거두기'), true);
+  await screen.press('보낸 초대 거두기');
+  assert.equal(client.getQueryState(queryKey)?.dataUpdatedAt, entered, '아직 새로 읽기 전');
+  assert.equal(sheet(screen)?.title, '보낸 초대를 거둘까요?');
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+  assert.equal(getConnectContract(contractId, getDevFlags())?.endReason, 'INVITE_WITHDRAWN');
+});
+
+test('돌아온 직후 연 거두기 확인창은 새로 읽은 상세가 끝남이면 닫히고 F2e 로 간다', async () => {
+  const contractId = invite();
+  const client = await leftWaiting(contractId);
+  useDevState.setState({ inviteExpired: true });
+  const screen = await openScreen(WAIT, { contractId }, client);
+  await screen.press('보낸 초대 거두기');
+  assert.equal(sheet(screen)?.title, '보낸 초대를 거둘까요?');
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.equal(sheet(screen), undefined);
+  assert.equal((screen.navigations[0] as { to: { pathname: string } }).to.pathname, '/connect/failed');
+});
