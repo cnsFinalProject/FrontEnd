@@ -125,7 +125,7 @@ function waitContent(kind: WaitDialogKind, { peerCall, withdrawing, onKeep, onWi
     tone: 'warn',
     tag: null,
     title: expired ? '초대 시간이 지났어요' : `${peerCall}님이 초대를 받지 않았어요`,
-    body: expired ? `${peerCall}님이 3분 안에 열지 않았어요. 다시 초대할 수 있어요.` : '아이디를 확인하고 다시 초대해 주세요.',
+    body: expired ? `${peerCall}님이 3분 안에 받지 않았어요. 다시 초대할 수 있어요.` : '아이디를 확인하고 다시 초대해 주세요.',
     primary: { label: '다시 초대하기', onPress: onReinvite },
     secondary: { label: '홈으로', onPress: onHome },
     onClose: onHome,

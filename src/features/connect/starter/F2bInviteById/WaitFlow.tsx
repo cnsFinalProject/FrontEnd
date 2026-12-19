@@ -149,7 +149,8 @@ export function WaitFlow({ contractId }: { contractId: number }) {
 
   const [a3Open, setA3Open] = useState(false);
   // 기다림이 끝났으면(상대가 받음, 만료, 거절) 거두기 확인은 닫는다. 만료, 거절이면 같은 창이 a4, a5 로 바뀐다
-  if (a3Open && !waiting) setA3Open(false);
+  // 「불러오지 못했어요」로 바뀌어 창이 사라질 때도 닫는다(다시 읽혔을 때 누르지 않은 창이 저절로 뜨지 않게)
+  if (a3Open && (!waiting || gate === 'failed' || unread)) setA3Open(false);
   // a4, a5 는 보는 도중 끝났을 때만. a3 은 캐시로 그린 s2 에서도 버튼이 열려 있으므로 새로 읽기 전에도 뜬다
   const endedDialog: WaitDialogKind | null = endedReason === 'INVITE_EXPIRED' ? 'expired' : endedReason === 'INVITE_DECLINED' ? 'declined' : null;
   const dialog: WaitDialogKind | null = leaving ? null : endedReason ? (watching ? endedDialog : null) : a3Open && waiting ? 'withdraw' : null;

@@ -276,3 +276,20 @@ test('돌아온 직후 연 거두기 확인창은 새로 읽은 상세가 끝남
   assert.equal(sheet(screen), undefined);
   assert.equal((screen.navigations[0] as { to: { pathname: string } }).to.pathname, '/connect/failed');
 });
+
+test('거두기 확인창을 연 채 못 읽어 안내로 바뀌었다가 다시 읽히면, 누르지 않은 확인창이 저절로 뜨지 않는다', async () => {
+  const contractId = invite();
+  const client = await leftWaiting(contractId);
+  useDevState.setState({ networkError: true });
+  const screen = await openScreen(WAIT, { contractId }, client);
+  await screen.press('보낸 초대 거두기');
+  assert.equal(sheet(screen)?.title, '보낸 초대를 거둘까요?');
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요'), 2_000));
+  assert.equal(sheet(screen), undefined);
+  useDevState.setState({ networkError: false });
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.canPress('보낸 초대 거두기'), 3_000));
+  assert.equal(sheet(screen), undefined);
+  await screen.press('보낸 초대 거두기');
+  assert.equal(sheet(screen)?.title, '보낸 초대를 거둘까요?');
+});
