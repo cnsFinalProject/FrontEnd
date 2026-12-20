@@ -6,6 +6,7 @@ import { MOCK_OPENBANKING_TERMS, MOCK_SIGNUP_TERMS, mockAgreeTerms, mockStartSig
 import {
   doyunMe,
   mockAccountCandidates,
+  mockBirthDateOf,
   mockCompleteSignup,
   mockLinkKakao,
   mockMe,
@@ -119,4 +120,19 @@ test('가입 완료(API-USR-08): 쉬운 PIN, 다른 PIN, 동의 빠짐을 막고
 
 test('가입 후보: 「은행 답이 늦음」이면 UPSTREAM_UNAVAILABLE(503)', () => {
   assert.throws(() => mockAccountCandidates({ ...off, bankSlow: true }, 'SIGNUP'), { code: 'UPSTREAM_UNAVAILABLE', status: 503 });
+});
+
+test('PIN 규칙에 쓰는 생년월일은 넘긴 계정 것이다(가입한 사람이면 그 사람, 아니면 박도윤)', () => {
+  resetUserMock();
+  resetSignupMock();
+  const flags = { ...off } as DevFlags;
+  const { tokens } = mockStartSignup(flags, { loginId: 'newbie02', password: 'barobaro1!', passwordConfirm: 'barobaro1!' });
+  const agreements = MOCK_SIGNUP_TERMS.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+  const { identityVerificationId } = mockAgreeTerms(flags, tokens.accessToken, { agreements });
+  mockSubmitIdentity(flags, tokens.accessToken, { identityVerificationId });
+  // 지금 로그인은 가입한 newbie02 지만, 박도윤(null)과 모르는 아이디는 박도윤 생년월일
+  assert.equal(mockBirthDateOf('newbie02'), mockMe(flags).birthDate);
+  assert.notEqual(mockBirthDateOf('newbie02'), doyunMe.birthDate);
+  assert.equal(mockBirthDateOf(null), doyunMe.birthDate);
+  assert.equal(mockBirthDateOf('someone_else'), doyunMe.birthDate);
 });

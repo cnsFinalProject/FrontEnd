@@ -115,6 +115,15 @@ export function mockMe(flags: DevFlags): Me {
   return { ...baseMe(flags), ...mockPinStatus(flags) };
 }
 
+/**
+ * 그 아이디의 생년월일(PIN 규칙 검사용). 이 목업에서 가입한 사람이면 그 사람, 아니면(null 포함) 기본 계정 박도윤.
+ * PIN 바꾸기와 다시 정하기는 요청을 보낸 때의 계정으로 읽는다: 응답을 기다리는 사이 계정이 바뀌어도 그 계정의 생일로 보지 않게(PR #52 코드레빗)
+ */
+export function mockBirthDateOf(loginId: string | null): string | null {
+  const person = mockSignupPerson(loginId);
+  return person ? person.birthDate : doyunMe.birthDate;
+}
+
 /** PIN 틀린 횟수를 뺀 내 정보 */
 function baseMe(flags: DevFlags): Me {
   // 로그인한 아이디의 가입자만(signup.ts 가 아이디로 찾는다)

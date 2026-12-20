@@ -175,7 +175,11 @@ export function useLogout(options: { onLoggedOut?: () => void } = {}) {
  * - PIN 다시 정하기(RESET_PIN, F1j)만 회원 로그인으로 부르고 https 주소로만 보낸다(INSECURE_API_BASE). 다른 용도는 로그인 전에 부른다
  */
 export async function verifyIdentity(body: IdentityVerificationRequest): Promise<IdentityVerificationResponse> {
-  if (USE_MOCK) return mockCall(() => mockVerifyIdentity(body));
+  if (USE_MOCK) {
+    // 확인 토큰은 보낸 때 로그인한 계정에 묶는다(기다리는 사이 계정이 바뀌어도, PR #52 코드레빗)
+    const sentBy = mockCurrentLoginId();
+    return mockCall(() => mockVerifyIdentity(body, undefined, sentBy));
+  }
   // RESET_PIN 은 로그인 토큰을 싣는다. 토큰이 평문으로 나가지 않게 PIN 요청과 같은 https 문을 지난다(PR #52 코드레빗)
   if (body.purpose === 'RESET_PIN') {
     return sendToSecureBase(API_BASE_URL, __DEV__, () => request<IdentityVerificationResponse>('/auth/identity-verifications', { method: 'POST', body }));

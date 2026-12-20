@@ -10,8 +10,10 @@
 // 화면이 가려질 때마다 차례(focusGen)를 올린다. 가려지기 전에 보낸 지금 PIN 확인의 응답, 오류, 내 정보 읽기는 받지 않는다
 //   (F1j 에 갔다 와도 늦은 승인이 새 PIN 단계로 돌려놓지 않게, PR #52 코드레빗). 확인하는 동안에는 「PIN을 잊었어요」도 누를 수 없다.
 // 서버가 잠김(PIN_LOCKED)을 알리면 새로 읽은 내 정보가 풀렸다고 할 때까지 숫자판을 잠가 둔다(F1i 와 같음).
+// 잠김 창은 이 화면이 앞에 있을 때만 띄운다. 가려진 동안(F1j) 잠김으로 바뀌면 돌아왔을 때 다시 읽은 내 정보로 띄운다(PR #52 코드레빗).
+// 바꾸기의 결과 모름(응답 못 받음, HTTP 504)은 화면이 가려져도 남겨, 그 뒤 뒤로 가면 「PIN이 이미 바뀌었을 수 있어요」를 안내한다.
 
-import { router, Stack, useFocusEffect } from 'expo-router';
+import { router, Stack, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +34,7 @@ import {
   remainingFrom,
   triesUsed,
 } from '@/domain/pinCheck';
-import { isResultUnknown } from '@/domain/accountManage';
+import { isUnknownResultError } from '@/domain/accountManage';
 import { pinProblem } from '@/domain/pinRules';
 import { A1WrongPin, A2PinLocked } from '@/features/auth/F1iConfirmPin/F1iConfirmPin.dialogs';
 import { PinCheckPlate } from '@/features/auth/parts/PinCheckPlate';
@@ -106,10 +108,12 @@ export function F10gPin() {
   const pinLocked = me.data?.pinLocked === true || serverLocked;
   const used = triesUsed(remaining, me.data?.pinFailedCount);
   // 내 정보가 잠김으로 바뀌면 그때 잠김 창(지금 PIN 차례에서만). 그리는 동안 이전 값과 견준다(effect 안 setState 대신)
+  // 가려진 동안(F1j 위)에는 띄우지 않는다: 돌아오면 포커스 때 다시 읽은 내 정보로 띄운다(PR #52 코드레빗)
+  const focused = useIsFocused();
   const [seenLocked, setSeenLocked] = useState(false);
   if (pinLocked !== seenLocked) {
     setSeenLocked(pinLocked);
-    if (pinLocked && stage === 'current') setDialog((now) => now ?? 'locked');
+    if (pinLocked && focused && stage === 'current') setDialog((now) => now ?? 'locked');
   }
   const busy = approve.isPending || change.isPending;
 
@@ -196,10 +200,13 @@ export function F10gPin() {
           },
           (error: unknown) => {
             change.reset();
-            // 가려진 뒤 온 오류는 받지 않는다(그사이 지금 PIN 부터 다시 시작함). 된 것(위)은 떠난 뒤에도 알린다
-            if (!alive.current || sentAt !== focusGen.current) return;
             const code = errorCode(error);
             const failure = pinSaveFailure(code);
+            // 응답을 못 받음(끊김, 시간 넘김, HTTP 504 는 본문 코드와 상관없이): 서버에서는 바뀌었을 수 있다.
+            // 화면이 가려진 뒤 왔어도 남겨 둔다(뒤로 가면 안내, PR #52 코드레빗)
+            if (failure === 'retry' && isUnknownResultError(error)) unsure.current = true;
+            // 가려진 뒤 온 오류는 화면에 받지 않는다(그사이 지금 PIN 부터 다시 시작함). 된 것(위)은 떠난 뒤에도 알린다
+            if (!alive.current || sentAt !== focusGen.current) return;
             if ((failure === 'expired' || failure === 'same') && unsure.current) {
               // 앞 요청의 응답을 못 받은 뒤 같은 토큰이 거절되거나 같은 PIN 이라 거절됨(서버가 PIN 을 먼저 볼 수 있음):
               // 앞 요청이 이미 바꿨을 수 있다
@@ -215,9 +222,8 @@ export function F10gPin() {
             } else if (failure === 'expired') {
               restart();
             } else {
-              // 인터넷 끊김, 503 등: 같은 승인 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시. 응답을 못 받았으면 표시해 두고,
+              // 인터넷 끊김, 503 등: 같은 승인 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시. 응답을 못 받았으면(위) 표시해 두고,
               // 다시 보냈을 때 토큰이 거절되면 「이미 바뀌었을 수 있어요」로 안내한다
-              if (isResultUnknown(code) || !isApiError(error)) unsure.current = true;
               setTurn((now) => now + 1);
               toast(errorText(error));
             }
@@ -264,9 +270,9 @@ export function F10gPin() {
       void refetch().then((result) => {
         if (alive.current && shownAt === focusGen.current && result.data?.pinLocked) setDialog((now) => now ?? 'locked');
       });
+      // 결과 모름(unsure)은 지우지 않는다: 가린 뒤 돌아와 뒤로 가도 「PIN이 이미 바뀌었을 수 있어요」를 안내한다
       return () => {
         focusGen.current += 1;
-        unsure.current = false;
         approval.current = null;
         firstPin.current = null;
         clear();

@@ -115,3 +115,14 @@ test('요청을 보낸 때의 계정으로 처리한다(기다리는 사이 다�
   // 박도윤의 PIN 은 그대로
   assert.ok(mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0, null).approvalToken);
 });
+
+test('RESET_PIN 확인 토큰은 보낸 때의 계정에 묶인다(받는 사이 다른 계정으로 바뀌어도)', () => {
+  fresh();
+  // 박도윤(null)이 보낸 확인 요청의 응답이 오기 전에 하린으로 로그인이 바뀜
+  setMockCurrentLoginId('harin_lee');
+  const sent = () => mockVerifyIdentity({ identityVerificationId: 'mock-iv-1', purpose: 'RESET_PIN' }, T0, null).verificationToken;
+  // 하린 요청으로는 쓸 수 없고(목업은 그 토큰을 버림), 보낸 박도윤 요청으로는 된다
+  rejectsWith(() => mockResetPin({ verificationToken: sent(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, 'harin_lee'), 'VERIFICATION_TOKEN_INVALID');
+  mockResetPin({ verificationToken: sent(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, null);
+  assert.ok(mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0, null).approvalToken);
+});

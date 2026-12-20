@@ -17,7 +17,7 @@ import { API_BASE_URL, request, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
 import { mockCurrentLoginId } from '@/api/mock/fixtures/auth';
 import { mockApprovePin, mockChangePin, mockResetPin } from '@/api/mock/fixtures/pin';
-import { mockMe } from '@/api/mock/fixtures/user';
+import { mockBirthDateOf } from '@/api/mock/fixtures/user';
 import { userKeys } from '@/api/user';
 import type { Sealed } from '@/lib/sealOnce';
 import { sendToSecureBase } from '@/lib/secureTransport';
@@ -41,8 +41,10 @@ export async function approvePin(body: PinApprovalRequest): Promise<PinApprovalR
  */
 export async function resetPin(body: PinResetRequest): Promise<void> {
   if (USE_MOCK) {
+    // 계정과 생년월일은 보낸 때 것으로(기다리는 사이 계정이 바뀌어도 보낸 계정으로 본다, PR #52 코드레빗)
     const owner = mockCurrentLoginId();
-    return mockCall((flags) => mockResetPin(body, mockMe(flags).birthDate, undefined, owner));
+    const birthDate = mockBirthDateOf(owner);
+    return mockCall(() => mockResetPin(body, birthDate, undefined, owner));
   }
   await sendToSecureBase(API_BASE_URL, __DEV__, () => request<void>('/me/pin/reset', { method: 'POST', body }));
 }
@@ -54,7 +56,8 @@ export async function resetPin(body: PinResetRequest): Promise<void> {
 export async function changePin(body: PinChangeRequest): Promise<void> {
   if (USE_MOCK) {
     const owner = mockCurrentLoginId();
-    return mockCall((flags) => mockChangePin(body, mockMe(flags).birthDate, undefined, owner));
+    const birthDate = mockBirthDateOf(owner);
+    return mockCall(() => mockChangePin(body, birthDate, undefined, owner));
   }
   await sendToSecureBase(API_BASE_URL, __DEV__, () => request<void>('/me/pin', { method: 'PATCH', body }));
 }

@@ -12,8 +12,9 @@
 // 화면이 가려질 때마다 차례(focusGen)를 올린다. 가려지기 전에 보낸 요청의 응답, 오류, 내 정보 읽기는 받지 않는다(F1j 를 연 뒤 늦게 온 승인 등, PR #52 코드레빗).
 //   확인하는 동안에는 「PIN을 잊었어요」도 누를 수 없다.
 // 서버가 잠김(PIN_LOCKED)을 알리면 그 뒤 내 정보를 새로 읽어 잠김이 풀렸다고 확인할 때까지 숫자판을 잠가 둔다(내 정보 읽기가 실패해도).
+// 잠김 창(a2)은 이 화면이 앞에 있을 때만 띄운다. 가려진 동안(F1j) 잠김으로 바뀌면 돌아왔을 때 다시 읽은 내 정보로 띄운다(PR #52 코드레빗).
 
-import { router, Stack, useFocusEffect } from 'expo-router';
+import { router, Stack, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -99,10 +100,12 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
   const pinLocked = me.data?.pinLocked === true || serverLocked;
   const used = triesUsed(remaining, me.data?.pinFailedCount);
   // 내 정보가 잠김으로 바뀌면(다른 화면에서 5번 틀림, 개발 스위치) 그때 a2 를 띄운다. 그리는 동안 이전 값과 견준다(effect 안 setState 대신)
+  // 이 화면이 가려진 동안(F1j 위)에는 띄우지 않는다: 돌아오면 포커스 때 다시 읽은 내 정보로 띄운다(PR #52 코드레빗)
+  const focused = useIsFocused();
   const [seenLocked, setSeenLocked] = useState(false);
   if (pinLocked !== seenLocked) {
     setSeenLocked(pinLocked);
-    if (pinLocked) setLockOpen(true);
+    if (pinLocked && focused) setLockOpen(true);
   }
   const pending = approve.isPending;
 

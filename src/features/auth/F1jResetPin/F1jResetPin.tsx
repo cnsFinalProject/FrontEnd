@@ -7,10 +7,12 @@
 //   모바일 웹은 인증 앱으로 갔다가 이 주소로 돌아와 이어서 부른다(useIdentityReturn). 창을 마친 ID 는 화면에 두고,
 //   API-USR-16 만 실패하면(503 등) 창 없이 같은 ID 로 다시 확인한다.
 // 확인 토큰(5분, 한 번)은 화면 메모리에만 둔다(주소, 저장소, 로그에 넣지 않음). 4분 40초가 지나면 쓰지 않고 본인인증부터 다시.
+//   흐른 시간은 기기 시계와 앱 시계 가운데 긴 쪽으로 잰다(시계를 뒤로 돌려도 짧아지지 않게, src/lib/elapsedClock.ts, PR #52 코드레빗).
 // 알림창(F1jResetPin.dialogs): a2 쓸 수 없는 번호(앱 검사, PIN_POLICY, PIN_SAME_AS_BEFORE), a3 서로 다름.
 // 되면 틀린 횟수가 0 이 되고 남아 있던 승인 토큰은 서버가 모두 버린다. 원래 하던 송금이나 갚기는 F1i 에서 PIN 부터 새로 받는다.
 // 숫자판은 공통 부품(PinPad, usePinInput). PIN 은 화면 상태에 두지 않고 ref 에만 두며, 화면이 가려지거나 떠나면 지운다.
-// 화면이 가려지면 확인 토큰과 본인인증 ID 도 버리고 본인인증부터 다시 받는다. 가려지기 전에 보낸 확인과 저장의 늦은 오류는 받지 않는다(PR #52 코드레빗).
+// 화면이 가려지면 확인 토큰과 본인인증 ID 도 버리고 본인인증부터 다시 받는다. 가려지기 전에 연 창, 보낸 확인과 저장의 늦은 결과는 받지 않는다(PR #52 코드레빗).
+//   다만 저장의 결과 모름(응답 못 받음, HTTP 504)은 가려져도 남겨, 그 뒤 뒤로 가면 「PIN이 이미 바뀌었을 수 있어요」를 안내한다.
 // 로그인한 회원만 쓴다(API-USR-16 RESET_PIN 은 회원 토큰). 실제 API 에서 확인을 보내기 직전(창을 마친 뒤, 모바일 웹에서 돌아왔을 때)에 로그인이 없으면
 //   「로그인이 풀렸어요」 토스트 뒤 F1a 로그인으로 보낸다. 웹 세션은 메모리에만 있어 인증 앱을 다녀오면 풀린다(복구는 MISSING.md, PR #52 코드레빗).
 
@@ -22,7 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isApiError, USE_MOCK } from '@/api/client';
 import { useResetPin, useVerifyResetPin } from '@/api/pin';
 import { useMe } from '@/api/user';
-import { isResultUnknown, passwordCheckAlive } from '@/domain/accountManage';
+import { checkTokenAliveAfter, isUnknownResultError } from '@/domain/accountManage';
 import {
   PIN_MAYBE_CHANGED_SUB,
   PIN_MAYBE_CHANGED_TEXT,
@@ -33,6 +35,7 @@ import {
   RESET_VERIFY_EXPIRED_TEXT,
 } from '@/domain/pinCheck';
 import { pinProblem } from '@/domain/pinRules';
+import { clockNow, type ClockStamp, elapsedMs } from '@/lib/elapsedClock';
 import { CAN_SKIP_IDENTITY, IDENTITY_FAILED_TEXT, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { TEST_IDENTITY_PREFIX } from '@/lib/identityReturn';
 import { sealOnce } from '@/lib/sealOnce';
@@ -92,8 +95,8 @@ export function F1jResetPin() {
   const [verifiedId, setVerifiedId] = useState<string | null>(null);
   /** 저장이 실패해 점을 비울 때 올린다 */
   const [turn, setTurn] = useState(0);
-  /** API-USR-16 이 준 RESET_PIN 확인 토큰과 받은 때. 화면 메모리에만 */
-  const ticket = useRef<{ token: string; checkedAt: number } | null>(null);
+  /** API-USR-16 이 준 RESET_PIN 확인 토큰과 받은 때(두 시계로 잼). 화면 메모리에만 */
+  const ticket = useRef<{ token: string; checkedAt: ClockStamp } | null>(null);
   /** s2 에서 정한 PIN. 화면 상태가 아니라 ref 에만 둔다 */
   const firstPin = useRef<string | null>(null);
   /** 이 확인 토큰으로 보낸 새 PIN 응답을 못 받은 적이 있음(서버에서는 정해졌을 수 있음) */
@@ -145,7 +148,7 @@ export function F1jResetPin() {
       .then((result) => {
         verifyRequest.reset();
         if (!current()) return;
-        ticket.current = { token: result.verificationToken, checkedAt: Date.now() };
+        ticket.current = { token: result.verificationToken, checkedAt: clockNow() };
         setStage('first');
       })
       .catch((error: unknown) => {
@@ -173,19 +176,22 @@ export function F1jResetPin() {
     once((done) => {
       if (busy) return done();
       if (verifiedId) return checkWith(verifiedId, done);
+      const openedAt = focusGen.current;
+      /** 창을 연 이 화면이 아직 있고, 그사이 다른 화면에 가려지지 않았는지 */
+      const current = () => alive.current && openedAt === focusGen.current;
       setOpening(true);
       startIdentityVerification()
         .then((outcome) => {
           setOpening(false);
           // 모바일 웹: 인증 앱으로 떠남. 돌아오면 useIdentityReturn 이 잇는다
           if (outcome.kind === 'away') return done();
-          // 창이 열린 채 이 화면을 떠났으면 서버에 보내지 않는다
-          if (!alive.current) return done();
+          // 창이 열린 채 이 화면을 떠났거나 가려졌으면(가려지면 본인인증부터 다시) 서버에 보내지 않고 새 PIN 차례도 열지 않는다(PR #52 코드레빗)
+          if (!current()) return done();
           checkWith(outcome.identityVerificationId, done);
         })
         .catch((error: unknown) => {
           setOpening(false);
-          toast(errorText(error));
+          if (current()) toast(errorText(error));
           done();
         });
     });
@@ -236,7 +242,7 @@ export function F1jResetPin() {
   const submit = (pin: string) =>
     once((done) => {
       const held = ticket.current;
-      if (!held || !passwordCheckAlive(held.checkedAt, Date.now())) {
+      if (!held || !checkTokenAliveAfter(elapsedMs(held.checkedAt, clockNow()))) {
         if (unsure.current) maybeChanged();
         else expire();
         done();
@@ -256,10 +262,14 @@ export function F1jResetPin() {
           },
           onError: (error) => {
             reset.reset();
-            // 가려진 뒤 온 오류는 받지 않는다(그사이 본인인증부터 다시 시작함). 된 것(위)은 끝 화면으로
-            if (!alive.current || sentAt !== focusGen.current) return;
             const code = errorCode(error);
             const failure = pinSaveFailure(code);
+            // 응답을 못 받음(끊김, 시간 넘김, HTTP 504 는 본문 코드와 상관없이): 서버에서는 정해졌을 수 있다.
+            // 화면이 가려진 뒤 왔어도 남겨 둔다(뒤로 가면 안내, PR #52 코드레빗)
+            const lost = failure === 'retry' && isUnknownResultError(error);
+            if (lost) unsure.current = true;
+            // 가려진 뒤 온 오류는 화면에 받지 않는다(그사이 본인인증부터 다시 시작함). 된 것(위)은 끝 화면으로
+            if (!alive.current || sentAt !== focusGen.current) return;
             if ((failure === 'expired' || failure === 'same') && unsure.current) {
               // 앞 요청의 응답을 못 받은 뒤 같은 토큰이 거절되거나 같은 PIN 이라 거절됨(서버가 PIN 을 먼저 볼 수 있음):
               // 앞 요청이 이미 새 PIN 을 정했을 수 있다
@@ -275,9 +285,8 @@ export function F1jResetPin() {
             } else if (failure === 'expired') {
               expire();
             } else {
-              // 인터넷 끊김, 503 등: 같은 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시 누르게 한다. 응답을 못 받았으면 표시해 두고,
+              // 인터넷 끊김, 503 등: 같은 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시 누르게 한다. 응답을 못 받았으면(위 lost) 표시해 두고,
               // 다시 보냈을 때 토큰이 거절되면 「이미 바뀌었을 수 있어요」로 안내한다
-              if (isResultUnknown(code) || !isApiError(error)) unsure.current = true;
               setTurn((now) => now + 1);
               toast(errorText(error));
             }
@@ -313,6 +322,7 @@ export function F1jResetPin() {
   }, [stage, turn, clear]);
 
   // 화면이 가려지면 들고 있던 PIN, 확인 토큰, 본인인증 ID 와 점을 지우고 본인인증부터 다시 받는다(끝 화면은 그대로, PR #52 코드레빗)
+  // 결과 모름(unsure)은 지우지 않는다: 가린 뒤 돌아와 뒤로 가도 「PIN이 이미 바뀌었을 수 있어요」를 안내한다
   const resetVerify = verifyRequest.reset;
   useFocusEffect(
     useCallback(
@@ -320,7 +330,6 @@ export function F1jResetPin() {
         focusGen.current += 1;
         ticket.current = null;
         firstPin.current = null;
-        unsure.current = false;
         resetVerify();
         clear();
         setDialog(null);

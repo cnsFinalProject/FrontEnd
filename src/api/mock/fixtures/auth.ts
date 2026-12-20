@@ -147,10 +147,11 @@ export const VERIFICATION_TOKEN_TTL_MS = 5 * 60_000;
 const MOCK_JOINED_AT = '2026-10-02T14:20:00+09:00';
 const MOCK_IDENTITY = { birthDateMasked: '1999.04.**', phoneMasked: '010-****-2280' };
 
-function issueToken(purpose: TokenPurpose, now: number): string {
+/** owner: 토큰을 받은 계정. 기본은 지금 로그인한 아이디 */
+function issueToken(purpose: TokenPurpose, now: number, owner: string | null = authMock.current): string {
   authMock.seq += 1;
   const token = `mock-verify-${purpose.toLowerCase()}-${authMock.seq}`;
-  authMock.tokens.set(token, { purpose, expiresAt: now + VERIFICATION_TOKEN_TTL_MS, owner: authMock.current });
+  authMock.tokens.set(token, { purpose, expiresAt: now + VERIFICATION_TOKEN_TTL_MS, owner });
   return token;
 }
 
@@ -189,8 +190,10 @@ export function maskLoginId(loginId: string): string {
  * - 인증 ID 는 목업 테스트 인증 창이 준 「mock-iv-」 값과, 목업 모드에서 포트원 테스트 창을 마쳐 적어 둔 값(markMockIdentityVerified)만 받는다.
  *   아니면 IDENTITY_NOT_VERIFIED(400)
  * - 아이디를 같이 보냈는데 목업 계정이 아니면 IDENTITY_MISMATCH(400)
+ * - sentBy: 요청을 보낸 때 로그인한 아이디. 토큰은 이 계정에 묶는다(응답을 기다리는 사이 계정이 바뀌어도
+ *   RESET_PIN 토큰이 보낸 계정 것으로 남게, PR #52 코드레빗). 기본은 지금 로그인한 아이디
  */
-export function mockVerifyIdentity(body: IdentityVerificationRequest, now = Date.now()): IdentityVerificationResponse {
+export function mockVerifyIdentity(body: IdentityVerificationRequest, now = Date.now(), sentBy: string | null = authMock.current): IdentityVerificationResponse {
   const id = body.identityVerificationId;
   if (!id.startsWith('mock-iv-') && !authMock.verifiedIds.has(id)) {
     throw apiError('IDENTITY_NOT_VERIFIED', '본인인증이 끝나지 않았어요.', 400);
@@ -198,7 +201,7 @@ export function mockVerifyIdentity(body: IdentityVerificationRequest, now = Date
   if (body.loginId !== undefined && body.loginId !== MOCK_LOGIN.loginId) {
     throw apiError('IDENTITY_MISMATCH', '아이디와 본인 정보가 맞지 않아요.', 400);
   }
-  return { verificationToken: issueToken(body.purpose, now), name: DOYUN.name, ...MOCK_IDENTITY };
+  return { verificationToken: issueToken(body.purpose, now, sentBy), name: DOYUN.name, ...MOCK_IDENTITY };
 }
 
 /**

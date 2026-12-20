@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import {
   canChangePassword,
+  checkTokenAliveAfter,
   newPasswordProblem,
   PASSWORD_CHECK_MARGIN_MS,
   PASSWORD_CHECK_TTL_MS,
@@ -13,6 +14,7 @@ import {
   WITHDRAW_STEPS,
   changePasswordRejection,
   isResultUnknown,
+  isUnknownResultError,
   withdrawGuide,
   withdrawHeadTitle,
   withdrawStepIndex,
@@ -79,6 +81,30 @@ test('탈퇴 머리 글: 막힘일 때만 진행 중 약속 글, 나머지는 �
 test('결과를 모르는 오류: 끊김, 시간 넘김, Gateway 504', () => {
   for (const code of ['NETWORK_ERROR', 'TIMEOUT', 'HTTP_504']) assert.equal(isResultUnknown(code), true);
   for (const code of [undefined, 'HTTP_500', 'VERIFICATION_TOKEN_INVALID']) assert.equal(isResultUnknown(code), false);
+});
+
+test('던져진 오류의 결과 모름: 504 는 본문 코드가 있어도, ApiError 가 아니면 늘', () => {
+  assert.equal(isUnknownResultError({ code: 'GATEWAY_TIMEOUT', message: '늦어요', status: 504 }), true);
+  assert.equal(isUnknownResultError({ code: 'HTTP_504', message: '늦어요', status: 504 }), true);
+  assert.equal(isUnknownResultError({ code: 'TIMEOUT', message: '늦어요', status: 0 }), true);
+  assert.equal(isUnknownResultError({ code: 'NETWORK_ERROR', message: '끊김', status: 0 }), true);
+  assert.equal(isUnknownResultError(new Error('끊김')), true);
+  assert.equal(isUnknownResultError(undefined), true);
+  for (const [code, status] of [
+    ['VERIFICATION_TOKEN_INVALID', 401],
+    ['PIN_POLICY', 400],
+    ['HTTP_503', 503],
+    ['HTTP_500', 500],
+  ] as const) {
+    assert.equal(isUnknownResultError({ code, message: '거절', status }), false);
+  }
+});
+
+test('확인 토큰은 받은 뒤 4분 40초 전까지만 보낸다', () => {
+  const edge = PASSWORD_CHECK_TTL_MS - PASSWORD_CHECK_MARGIN_MS;
+  assert.equal(checkTokenAliveAfter(edge - 1_000), true);
+  assert.equal(checkTokenAliveAfter(edge), false);
+  assert.equal(checkTokenAliveAfter(Number.POSITIVE_INFINITY), false);
 });
 
 test('새 비밀번호 거절: 규칙은 새 비밀번호 칸, 확인 다름은 한 번 더 칸', () => {
