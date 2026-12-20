@@ -125,6 +125,11 @@ export type DevFlags = {
   bankSlow: boolean;
   /** 가입 마치기 실패: API-USR-08 UPSTREAM_UNAVAILABLE(503) → F1d a4. 끄고 「다시 시도」를 누르면 성공 */
   signupFinishFail: boolean;
+  /**
+   * PIN 잠김: 5번 틀린 것으로 본다. 내 정보 pinLocked=true, PIN 승인(API-USR-09)은 PIN_LOCKED(423) → F1i a2, F10g 도 같은 창.
+   * F1j 로 새 PIN 을 정하면 새로 고치기 전까지 켜져 있어도 풀린다(fixtures/pin.ts)
+   */
+  pinLocked: boolean;
 };
 
 export type DevFlag = keyof DevFlags;
@@ -174,6 +179,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   signupExpired: '가입 시간 지남(F1b)',
   bankSlow: '은행 답이 늦음(F1c a2)',
   signupFinishFail: '가입 마치기 실패(F1d a4)',
+  pinLocked: 'PIN 잠김(F1i a2, F10g)',
 };
 
 const initialFlags: DevFlags = {
@@ -217,6 +223,7 @@ const initialFlags: DevFlags = {
   signupExpired: false,
   bankSlow: false,
   signupFinishFail: false,
+  pinLocked: false,
 };
 
 type DevState = DevFlags & {

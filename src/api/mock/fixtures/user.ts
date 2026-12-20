@@ -9,6 +9,7 @@
 // 가입하다가 박도윤(doyun_park)으로 로그인하면 박도윤으로 준다(auth.ts mockCurrentLoginId, PR #37 리뷰).
 // 주계좌, 카카오 연동, 계좌 등록(CHANGE)은 아이디마다 따로 둔다. 두 계정을 번갈아 로그인해도 서로의 값을 덮지 않는다(PR #37 코드레빗, #39 진성민님 리뷰).
 // 「주계좌 없음」 스위치로 가입 대기인 박도윤이 가입 완료(F1d)를 마치면, 새로 고치기 전까지는 스위치가 켜져 있어도 ACTIVE 로 준다(auth.ts mockDoyunPending).
+// 12.19 PIN(F1i, F1j, F10g): 내 정보의 틀린 횟수와 잠김(pinFailedCount, pinLocked)은 PIN 목업(pin.ts)이 계정마다 준다. 가입 완료 때 정한 PIN 도 거기에 둔다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
@@ -30,6 +31,7 @@ import type {
 } from '../../../types/index.ts';
 import { markMockDoyunSignedUp, mockCurrentLoginId, mockDoyunPending, setMockKakaoOwner } from './auth.ts';
 import { DOYUN } from './people.ts';
+import { mockPinStatus, setMockPin } from './pin.ts';
 import { activateMockSignupPerson, MOCK_OPENBANKING_TERMS, mockSignupPerson } from './signup.ts';
 
 /** 박도윤의 처음 주계좌. 계좌번호는 가린 값만 */
@@ -110,6 +112,20 @@ function primaryOf(state: AccountState): AccountView {
  * Me.nextStep 은 PENDING 이면 ACCOUNT, primaryAccount 는 null(F2a a0)
  */
 export function mockMe(flags: DevFlags): Me {
+  return { ...baseMe(flags), ...mockPinStatus(flags) };
+}
+
+/**
+ * 그 아이디의 생년월일(PIN 규칙 검사용). 이 목업에서 가입한 사람이면 그 사람, 아니면(null 포함) 기본 계정 박도윤.
+ * PIN 바꾸기와 다시 정하기는 요청을 보낸 때의 계정으로 읽는다: 응답을 기다리는 사이 계정이 바뀌어도 그 계정의 생일로 보지 않게(PR #52 코드레빗)
+ */
+export function mockBirthDateOf(loginId: string | null): string | null {
+  const person = mockSignupPerson(loginId);
+  return person ? person.birthDate : doyunMe.birthDate;
+}
+
+/** PIN 틀린 횟수를 뺀 내 정보 */
+function baseMe(flags: DevFlags): Me {
   // 로그인한 아이디의 가입자만(signup.ts 가 아이디로 찾는다)
   const person = mockSignupPerson();
   const state = currentState();
@@ -209,6 +225,7 @@ export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest,
   }
   if (flags.signupFinishFail) throw apiError('UPSTREAM_UNAVAILABLE', '가입을 마치지 못했어요.', 503);
   stateOf(sentBy).primaryAccountRef = candidate.accountRef;
+  setMockPin(sentBy, body.pin);
   if (person) activateMockSignupPerson(person.loginId);
   else markMockDoyunSignedUp();
   const time = { accessTokenExpiresAt: '2027-02-19T10:15:00+09:00', refreshTokenExpiresAt: '2027-02-19T10:30:00+09:00' };
