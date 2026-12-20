@@ -27,6 +27,8 @@ export const PIN_MAYBE_CHANGED_TEXT = 'PIN이 이미 바뀌었을 수 있어요.
 export const PIN_MAYBE_CHANGED_SUB = '새 PIN으로 써 보고, 안 되면 다시 정해 주세요.';
 /** 잠긴 뒤 알림창을 닫았을 때 숫자판 아래 글 */
 export const PIN_LOCKED_PAD_TEXT = 'PIN이 잠겨 있어요. 새 PIN을 정해 주세요';
+/** 새 PIN 을 저장하는 동안 숫자판 위 안내(F1j, F10g, PR #52 코드레빗) */
+export const PIN_SAVING_TEXT = '새 PIN을 저장하는 중이에요';
 /** 그 밖의 실패(인터넷 끊김, 503 등) */
 export const PIN_RETRY_TEXT = '잠시 뒤 다시 해 주세요.';
 

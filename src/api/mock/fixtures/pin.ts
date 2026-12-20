@@ -145,7 +145,8 @@ export function mockChangePin(body: PinChangeRequest, birthDate: string | null |
   const owner = keyOf(loginId);
   const approval = pinMock.approvals.get(body.approvalToken);
   if (!approval || approval.owner !== owner || approval.purpose !== 'CHANGE_PIN' || approval.expiresAt <= now) {
-    pinMock.approvals.delete(body.approvalToken);
+    // 이 계정의 CHANGE_PIN 토큰이 끝난 것일 때만 버린다. 다른 계정이나 다른 용도(송금, 갚기)의 토큰은 거절만 하고 남긴다(PR #52 코드레빗)
+    if (approval && approval.owner === owner && approval.purpose === 'CHANGE_PIN') pinMock.approvals.delete(body.approvalToken);
     throw apiError('PIN_APPROVAL_INVALID', '확인 시간이 지났어요.', 403);
   }
   const state = stateOf(owner);

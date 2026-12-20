@@ -11,8 +11,10 @@
 // 알림창(F1jResetPin.dialogs): a2 쓸 수 없는 번호(앱 검사, PIN_POLICY, PIN_SAME_AS_BEFORE), a3 서로 다름.
 // 되면 틀린 횟수가 0 이 되고 남아 있던 승인 토큰은 서버가 모두 버린다. 원래 하던 송금이나 갚기는 F1i 에서 PIN 부터 새로 받는다.
 // 숫자판은 공통 부품(PinPad, usePinInput). PIN 은 화면 상태에 두지 않고 ref 에만 두며, 화면이 가려지거나 떠나면 지운다.
-// 화면이 가려지면 확인 토큰과 본인인증 ID 도 버리고 본인인증부터 다시 받는다. 가려지기 전에 연 창, 보낸 확인과 저장의 늦은 결과는 받지 않는다(PR #52 코드레빗).
-//   다만 저장의 결과 모름(응답 못 받음, HTTP 504)은 가려져도 남겨, 그 뒤 뒤로 가면 「PIN이 이미 바뀌었을 수 있어요」를 안내한다.
+// 화면이 가려지면 확인 토큰과 본인인증 ID 도 버리고 본인인증부터 다시 받는다. 가려지기 전에 연 창과 보낸 확인의 늦은 결과, 저장의 늦은 오류는
+//   받지 않는다(PR #52 코드레빗). 저장의 늦은 성공은 받아 끝 화면으로 간다: 서버에서 PIN 이 실제로 바뀌었으므로 다시 정하게 하지 않는다.
+//   저장의 결과 모름(응답 못 받음, HTTP 504)은 가려져도 남겨, 그 뒤 뒤로 가면 「PIN이 이미 바뀌었을 수 있어요」를 안내한다(저장이 되면 지움).
+// 저장하는 동안 숫자판은 잠기고 「새 PIN을 저장하는 중이에요」가 보인다(PR #52 코드레빗).
 // 로그인한 회원만 쓴다(API-USR-16 RESET_PIN 은 회원 토큰). 실제 API 에서 확인을 보내기 직전(창을 마친 뒤, 모바일 웹에서 돌아왔을 때)에 로그인이 없으면
 //   「로그인이 풀렸어요」 토스트 뒤 F1a 로그인으로 보낸다. 웹 세션은 메모리에만 있어 인증 앱을 다녀오면 풀린다(복구는 MISSING.md, PR #52 코드레빗).
 
@@ -30,6 +32,7 @@ import {
   PIN_MAYBE_CHANGED_TEXT,
   pinSaveFailure,
   PIN_RETRY_TEXT,
+  PIN_SAVING_TEXT,
   RESET_IDENTITY_MISMATCH_TEXT,
   RESET_NEEDS_LOGIN_TEXT,
   RESET_VERIFY_EXPIRED_TEXT,
@@ -252,10 +255,12 @@ export function F1jResetPin() {
       reset.mutate(
         sealOnce({ verificationToken: held.token, pin, pinConfirm: pin }),
         {
+          // 가려진 뒤 온 성공도 받는다(PIN 은 이미 바뀜, 위 머리 설명). 결과 모름도 풀린다(PR #52 리뷰)
           onSuccess: () => {
             reset.reset();
             ticket.current = null;
             firstPin.current = null;
+            unsure.current = false;
             if (!alive.current) return;
             setDialog(null);
             setStage('done');
@@ -461,6 +466,7 @@ export function F1jResetPin() {
         <PinPad
           input={input}
           disabled={reset.isPending || dialog !== null}
+          lockedText={reset.isPending ? PIN_SAVING_TEXT : undefined}
           topHint={tight ? null : undefined}
           bottomHint={tight ? undefined : '6자리가 다 들어가면 바로 넘어가요'}
         />

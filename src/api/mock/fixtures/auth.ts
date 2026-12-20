@@ -161,8 +161,11 @@ function issueToken(purpose: TokenPurpose, now: number, owner: string | null = a
  */
 function checkToken(token: string, purpose: TokenPurpose, now: number, sameAccount = false, account: string | null = authMock.current): void {
   const found = authMock.tokens.get(token);
-  if (!found || found.purpose !== purpose || found.expiresAt <= now || (sameAccount && found.owner !== account)) {
-    authMock.tokens.delete(token);
+  const otherAccount = sameAccount && found !== undefined && found.owner !== account;
+  if (!found || found.purpose !== purpose || found.expiresAt <= now || otherAccount) {
+    // 이 용도와 이 계정의 토큰이 끝난 것일 때만 버린다. 다른 용도(비밀번호 재설정 등)나 다른 계정의 토큰은 거절만 하고 남겨
+    // 잘못 넘어온 요청이 따로 진행 중인 절차를 처음부터 다시 하게 만들지 않는다(PR #52 코드레빗)
+    if (found && found.purpose === purpose && !otherAccount) authMock.tokens.delete(token);
     throw apiError('VERIFICATION_TOKEN_INVALID', '본인인증을 다시 해 주세요.', 400);
   }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
-import { mockVerifyIdentity, resetAuthMock, setMockCurrentLoginId } from './auth.ts';
+import { mockFindLoginId, mockResetPassword, mockVerifyIdentity, resetAuthMock, setMockCurrentLoginId } from './auth.ts';
 import { MOCK_PIN, mockApprovePin, mockChangePin, mockPinStatus, mockResetPin, PIN_APPROVAL_TTL_MS, resetPinMock } from './pin.ts';
 
 const off = { pinLocked: false } as DevFlags;
@@ -125,4 +125,17 @@ test('RESET_PIN 확인 토큰은 보낸 때의 계정에 묶인다(받는 사이
   rejectsWith(() => mockResetPin({ verificationToken: sent(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, 'harin_lee'), 'VERIFICATION_TOKEN_INVALID');
   mockResetPin({ verificationToken: sent(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, null);
   assert.ok(mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0, null).approvalToken);
+});
+
+test('거절할 때 다른 계정이나 다른 용도의 토큰은 버리지 않는다(잘못 넘어온 요청이 따로 하던 절차를 끊지 않게)', () => {
+  fresh();
+  // 박도윤(null)의 CHANGE_PIN 승인 토큰을 하린 요청이 쓰면 거절만 되고, 박도윤은 그대로 쓸 수 있다
+  const { approvalToken } = mockApprovePin(off, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0, null);
+  rejectsWith(() => mockChangePin({ approvalToken, pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, 'harin_lee'), 'PIN_APPROVAL_INVALID', 403);
+  mockChangePin({ approvalToken, pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, null);
+  // 비밀번호 재설정 토큰을 PIN 다시 정하기에 넘기면 거절만 되고, 비밀번호 재설정은 그대로 된다
+  const found = mockFindLoginId(off, { verificationToken: mockVerifyIdentity({ identityVerificationId: 'mock-iv-2', purpose: 'FIND_LOGIN_ID' }, T0).verificationToken }, T0);
+  const wrongUse = { verificationToken: found.passwordResetToken, pin: NEXT, pinConfirm: NEXT };
+  rejectsWith(() => mockResetPin(wrongUse, BIRTH, T0, null), 'VERIFICATION_TOKEN_INVALID');
+  mockResetPassword({ verificationToken: found.passwordResetToken, newPassword: 'newpass1!', newPasswordConfirm: 'newpass1!' }, T0);
 });

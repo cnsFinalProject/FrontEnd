@@ -10,6 +10,7 @@
 // 화면이 가려질 때마다 차례(focusGen)를 올린다. 가려지기 전에 보낸 지금 PIN 확인의 응답, 오류, 내 정보 읽기는 받지 않는다
 //   (F1j 에 갔다 와도 늦은 승인이 새 PIN 단계로 돌려놓지 않게, PR #52 코드레빗). 확인하는 동안에는 「PIN을 잊었어요」도 누를 수 없다.
 // 서버가 잠김(PIN_LOCKED)을 알리면 새로 읽은 내 정보가 풀렸다고 할 때까지 숫자판을 잠가 둔다(F1i 와 같음).
+// 새 PIN 을 저장하는 동안 숫자판은 잠기고 「새 PIN을 저장하는 중이에요」가 보인다(F1j 와 같음).
 // 잠김 창은 이 화면이 앞에 있을 때만 띄운다. 가려진 동안(F1j) 잠김으로 바뀌면 돌아왔을 때 다시 읽은 내 정보로 띄운다(PR #52 코드레빗).
 // 바꾸기의 결과 모름(응답 못 받음, HTTP 504)은 화면이 가려져도 남겨, 그 뒤 뒤로 가면 「PIN이 이미 바뀌었을 수 있어요」를 안내한다.
 
@@ -30,6 +31,7 @@ import {
   PIN_MAYBE_CHANGED_TEXT,
   PIN_NOT_SET_TEXT,
   PIN_RETRY_TEXT,
+  PIN_SAVING_TEXT,
   pinSaveFailure,
   remainingFrom,
   triesUsed,
@@ -371,7 +373,7 @@ export function F10gPin() {
       <PinPad
         input={input}
         disabled={busy || dialog !== null || (stage === 'current' && (pinLocked || me.isPending))}
-        lockedText={stage === 'current' && pinLocked ? PIN_LOCKED_PAD_TEXT : undefined}
+        lockedText={change.isPending ? PIN_SAVING_TEXT : stage === 'current' && pinLocked ? PIN_LOCKED_PAD_TEXT : undefined}
         topHint={null}
       />
 
