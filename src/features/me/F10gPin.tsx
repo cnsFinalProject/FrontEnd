@@ -12,7 +12,9 @@
 // 서버가 잠김(PIN_LOCKED)을 알리면 새로 읽은 내 정보가 풀렸다고 할 때까지 숫자판을 잠가 둔다(F1i 와 같음).
 // 새 PIN 을 저장하는 동안 숫자판은 잠기고 「새 PIN을 저장하는 중이에요」가 보인다(F1j 와 같음).
 // 잠김 창은 이 화면이 앞에 있을 때만 띄운다. 가려진 동안(F1j) 잠김으로 바뀌면 돌아왔을 때 다시 읽은 내 정보로 띄운다(PR #52 코드레빗).
-// 바꾸기의 결과 모름(응답 못 받음, HTTP 504)은 화면이 가려져도 남겨, 그 뒤 뒤로 가면 「PIN이 이미 바뀌었을 수 있어요」를 안내한다.
+// 바꾸기의 결과 모름(응답 못 받음, HTTP 504 는 본문 코드보다 먼저, pinSaveOutcome)은 화면이 가려져도 남겨, 그 뒤 뒤로 가면
+//   「PIN이 이미 바뀌었을 수 있어요」를 안내한다. 결과 모름인 동안 iOS 밀어서 뒤로는 끈다(PR #52 코드레빗).
+// 승인 토큰을 받은 뒤 지난 시간은 기기 시계와 앱 시계 가운데 긴 쪽으로 잰다(src/lib/elapsedClock.ts, 휴대폰 시계가 어긋났을 때 씀).
 
 import { router, Stack, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,15 +34,16 @@ import {
   PIN_NOT_SET_TEXT,
   PIN_RETRY_TEXT,
   PIN_SAVING_TEXT,
-  pinSaveFailure,
+  pinSaveOutcome,
+  pinSaveUnknownText,
   remainingFrom,
   triesUsed,
 } from '@/domain/pinCheck';
-import { isUnknownResultError } from '@/domain/accountManage';
 import { pinProblem } from '@/domain/pinRules';
 import { A1WrongPin, A2PinLocked } from '@/features/auth/F1iConfirmPin/F1iConfirmPin.dialogs';
 import { PinCheckPlate } from '@/features/auth/parts/PinCheckPlate';
 import { AgainPinPlate, NewPinPlate } from '@/features/auth/parts/PinStepPlates';
+import { clockNow, type ClockStamp, elapsedMs } from '@/lib/elapsedClock';
 import { sealOnce } from '@/lib/sealOnce';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useSingleFlight } from '@/lib/useSingleFlight';
@@ -95,12 +98,18 @@ export function F10gPin() {
   const [turn, setTurn] = useState(0);
   /** s1 에서 받은 CHANGE_PIN 승인 토큰. 화면 메모리에만 */
   const approval = useRef<PinApprovalResponse | null>(null);
-  /** 승인 토큰을 받은 때(휴대폰 시계). 서버 시각과 휴대폰 시계가 어긋났는지 볼 때 쓴다 */
-  const approvalAt = useRef(0);
+  /** 승인 토큰을 받은 때(두 시계로 잼). 서버 시각과 휴대폰 시계가 어긋났는지, 받은 뒤 얼마나 지났는지 볼 때 쓴다 */
+  const approvalAt = useRef<ClockStamp>({ wall: 0, mono: null });
   /** s2 에서 정한 PIN. ref 에만 */
   const firstPin = useRef<string | null>(null);
   /** 이 승인 토큰으로 보낸 바꾸기 응답을 못 받은 적이 있음(서버에서는 바뀌었을 수 있음) */
   const unsure = useRef(false);
+  /** unsure 를 화면에도 둔다(iOS 밀어서 뒤로를 막으려면 다시 그려야 함). 바꿀 때는 markUnsure 로 둘 다 */
+  const [unsureShown, setUnsureShown] = useState(false);
+  const markUnsure = (value: boolean) => {
+    unsure.current = value;
+    setUnsureShown(value);
+  };
   /** 화면이 가려질 때마다 1씩 오른다. 요청을 보낸 때의 값과 다르면 그 응답은 받지 않는다 */
   const focusGen = useRef(0);
   /** 서버가 PIN_LOCKED 를 준 때. 그 뒤 새로 읽은 내 정보가 풀림이라고 할 때까지 잠근다 */
@@ -122,7 +131,7 @@ export function F10gPin() {
   const forget = () => {
     approval.current = null;
     firstPin.current = null;
-    unsure.current = false;
+    markUnsure(false);
   };
 
   /** 응답을 못 받은 바꾸기가 이미 됐을 수 있을 때: 지금 PIN 을 다시 묻지 않고 내 정보로 */
@@ -153,7 +162,7 @@ export function F10gPin() {
             approve.reset();
             if (!current()) return;
             approval.current = result;
-            approvalAt.current = Date.now();
+            approvalAt.current = clockNow();
             setRemaining(null);
             setStage('first');
           },
@@ -182,7 +191,10 @@ export function F10gPin() {
   const submit = (pin: string) =>
     once((done) => {
       const held = approval.current;
-      if (!held || !approvalAlive(held.expiresAt, approvalAt.current, Date.now())) {
+      const at = approvalAt.current;
+      const now = clockNow();
+      // 받은 뒤 지난 시간은 기기 시계와 앱 시계 가운데 긴 쪽(시계를 뒤로 돌려도 짧아지지 않게, PR #52 코드레빗)
+      if (!held || !approvalAlive(held.expiresAt, at.wall, now.wall, elapsedMs(at, now))) {
         // 앞 요청의 응답을 못 받은 채 토큰 시간이 지남: 이미 바뀌었을 수 있어 지금 PIN 을 다시 묻지 않는다
         if (unsure.current) maybeChanged();
         else restart();
@@ -202,11 +214,10 @@ export function F10gPin() {
           },
           (error: unknown) => {
             change.reset();
-            const code = errorCode(error);
-            const failure = pinSaveFailure(code);
-            // 응답을 못 받음(끊김, 시간 넘김, HTTP 504 는 본문 코드와 상관없이): 서버에서는 바뀌었을 수 있다.
-            // 화면이 가려진 뒤 왔어도 남겨 둔다(뒤로 가면 안내, PR #52 코드레빗)
-            if (failure === 'retry' && isUnknownResultError(error)) unsure.current = true;
+            const failure = pinSaveOutcome(error);
+            // 응답을 못 받음(끊김, 시간 넘김, HTTP 504 는 본문 코드보다 먼저): 서버에서는 바뀌었을 수 있다.
+            // 확정 거절(토큰 버림, 처음부터 다시)로 가지 않는다. 화면이 가려진 뒤 왔어도 남겨 둔다(뒤로 가면 안내, PR #52 코드레빗)
+            if (failure === 'unknown') markUnsure(true);
             // 가려진 뒤 온 오류는 화면에 받지 않는다(그사이 지금 PIN 부터 다시 시작함). 된 것(위)은 떠난 뒤에도 알린다
             if (!alive.current || sentAt !== focusGen.current) return;
             if ((failure === 'expired' || failure === 'same') && unsure.current) {
@@ -224,10 +235,10 @@ export function F10gPin() {
             } else if (failure === 'expired') {
               restart();
             } else {
-              // 인터넷 끊김, 503 등: 같은 승인 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시. 응답을 못 받았으면(위) 표시해 두고,
+              // 인터넷 끊김, 504, 503 등: 같은 승인 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시. 응답을 못 받았으면(위) 표시해 두고,
               // 다시 보냈을 때 토큰이 거절되면 「이미 바뀌었을 수 있어요」로 안내한다
               setTurn((now) => now + 1);
-              toast(errorText(error));
+              toast(failure === 'unknown' ? pinSaveUnknownText(error) : errorText(error));
             }
           },
         )
@@ -350,7 +361,8 @@ export function F10gPin() {
   const tight = usableHeight < TIGHT_HEIGHT;
   return (
     <View style={styles.root}>
-      <Stack.Screen options={{ gestureEnabled: stage === 'current' && !busy }} />
+      {/* 결과 모름이면 밀어서 뒤로를 끈다(밀면 안내 없이 나감). 위 뒤로와 안드로이드 뒤로 키는 안내한 뒤 나간다(PR #52 코드레빗) */}
+      <Stack.Screen options={{ gestureEnabled: stage === 'current' && !busy && !unsureShown }} />
       <Page title="PIN 바꾸기" onBack={goBack} progress={tight ? undefined : <StepProgress steps={STEPS} current={STEP_INDEX[stage]} />}>
         <View style={[styles.body, tight && styles.bodyTight]}>
           {compact ? null : <BubbleHeader otter="laptopPassword" lead={{ kind: 'note', text: '내 정보' }} title="PIN을 바꿔요" />}

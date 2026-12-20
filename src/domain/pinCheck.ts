@@ -5,6 +5,8 @@
 // 틀린 횟수는 서버가 센다. 앱은 남은 횟수(remainingAttempts)나 내 정보(Me.pinFailedCount)를 그대로 보여 줄 뿐이다.
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
+import { isUnknownResultError } from './accountManage.ts';
+
 /** 5번 틀리면 송금과 갚기가 잠긴다(F-USR-09) */
 export const PIN_MAX_TRIES = 5;
 
@@ -76,6 +78,28 @@ export function pinSaveFailure(code: string | undefined): PinSaveFailure {
   return 'retry';
 }
 
+/** 새 PIN 저장(API-USR-10, 23) 오류를 화면이 할 일로. unknown: 결과 모름(서버에서는 바뀌었을 수 있음) */
+export type PinSaveOutcome = PinSaveFailure | 'unknown';
+
+/**
+ * 결과 모름(연결 끊김, 시간 넘김, HTTP 504)을 본문 코드보다 먼저 본다(F1j, F10g 같이 씀, PR #52 코드레빗).
+ * 504 본문에 PIN_POLICY, PIN_APPROVAL_INVALID 같은 코드가 실려도 확정 거절로 보지 않는다(토큰을 버리거나 처음부터 다시 하지 않음).
+ * 504 가 아닌 상태(400, 403, 422 등)의 거절은 pinSaveFailure 대로
+ */
+export function pinSaveOutcome(error: unknown): PinSaveOutcome {
+  if (isUnknownResultError(error)) return 'unknown';
+  return pinSaveFailure((error as { code: string }).code);
+}
+
+/**
+ * 결과 모름 토스트 글. 504 본문의 글(예: 쓸 수 없는 번호)은 실제 결과가 아닐 수 있어 쓰지 않고,
+ * 앱이 만든 끊김, 시간 넘김 글만 쓴다
+ */
+export function pinSaveUnknownText(error: unknown): string {
+  const { code, message } = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; message?: unknown };
+  return (code === 'NETWORK_ERROR' || code === 'TIMEOUT') && typeof message === 'string' ? message : PIN_RETRY_TEXT;
+}
+
 /** 서버 expiresAt 이 받은 때(휴대폰 시계)보다 이만큼 넘게 뒤면 휴대폰 시계가 느린 것으로 본다(가안 3분 + 넉넉히) */
 export const APPROVAL_LIFE_MAX_MS = 10 * 60_000;
 /**
@@ -84,16 +108,25 @@ export const APPROVAL_LIFE_MAX_MS = 10 * 60_000;
  */
 export const APPROVAL_LIFE_MIN_MS = 90_000;
 
+/** 승인 토큰 유효 시간 가안(명세 「초안 3분」, src/api/MISSING.md 「PIN 승인 토큰 시간」). 휴대폰 시계가 어긋났을 때 받은 뒤 지난 시간의 상한으로 쓴다 */
+export const APPROVAL_TTL_GUESS_MS = 3 * 60_000;
+
 /**
  * 승인 토큰을 아직 보내도 되는지. expiresAt 을 읽지 못하면 쓰지 않는다.
  * 서버 시각(expiresAt)을 휴대폰 시각과 바로 비교하므로, 받은 때(receivedAt) 남은 시간이 1분 30초보다 짧거나 10분 넘게 남았다고 나오면
- * 휴대폰 시계가 어긋난 것으로 보고 앱에서 막지 않는다(서버가 PIN_APPROVAL_INVALID 로 거절하면 지금 PIN 부터 다시, PR #52 리뷰).
+ * 휴대폰 시계가 어긋난 것으로 보고 expiresAt 대신 받은 뒤 지난 시간으로 잰다: 가안 3분에서 20초를 뺀 2분 40초까지만 쓴다(PR #52 코드레빗).
+ * 그 뒤 서버가 PIN_APPROVAL_INVALID 로 거절하면 지금 PIN 부터 다시(PR #52 리뷰).
+ * elapsed: 받은 뒤 지난 밀리초. 기기 시계와 앱 시계 가운데 긴 쪽(src/lib/elapsedClock.ts)을 넘긴다.
+ *   넘기지 않으면 now - receivedAt 이고, 시계를 뒤로 돌려 음수면 얼마나 지났는지 몰라 끝난 것으로 본다(elapsedClock 과 같음).
  * 시계를 믿지 않고 정확히 재려면 서버가 남은 초(expiresIn)를 같이 주어야 한다(src/api/MISSING.md)
  */
-export function approvalAlive(expiresAt: string, receivedAt: number, now: number): boolean {
+export function approvalAlive(expiresAt: string, receivedAt: number, now: number, elapsed: number = now - receivedAt): boolean {
   const end = Date.parse(expiresAt);
   if (Number.isNaN(end)) return false;
   const life = end - receivedAt;
-  if (life < APPROVAL_LIFE_MIN_MS || life > APPROVAL_LIFE_MAX_MS) return true;
+  if (life < APPROVAL_LIFE_MIN_MS || life > APPROVAL_LIFE_MAX_MS) {
+    const spent = elapsed >= 0 ? elapsed : Number.POSITIVE_INFINITY;
+    return spent < APPROVAL_TTL_GUESS_MS - APPROVAL_MARGIN_MS;
+  }
   return now < end - APPROVAL_MARGIN_MS;
 }

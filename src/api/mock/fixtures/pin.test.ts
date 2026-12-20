@@ -3,7 +3,8 @@ import { test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
 import { mockFindLoginId, mockResetPassword, mockVerifyIdentity, resetAuthMock, setMockCurrentLoginId } from './auth.ts';
-import { MOCK_PIN, mockApprovePin, mockChangePin, mockPinStatus, mockResetPin, PIN_APPROVAL_TTL_MS, resetPinMock } from './pin.ts';
+import { MOCK_PIN, mockApprovePin, mockChangePin, mockPinStatus, mockResetPin, PIN_APPROVAL_TTL_MS, resetPinMock, setMockPin } from './pin.ts';
+import { MOCK_SIGNUP_TERMS, mockAgreeTerms, mockStartSignup, mockSubmitIdentity, resetSignupMock } from './signup.ts';
 
 const off = { pinLocked: false } as DevFlags;
 const locked = { pinLocked: true } as DevFlags;
@@ -125,6 +126,34 @@ test('RESET_PIN 확인 토큰은 보낸 때의 계정에 묶인다(받는 사이
   rejectsWith(() => mockResetPin({ verificationToken: sent(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, 'harin_lee'), 'VERIFICATION_TOKEN_INVALID');
   mockResetPin({ verificationToken: sent(), pin: OTHER, pinConfirm: OTHER }, BIRTH, T0, null);
   assert.ok(mockApprovePin(off, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0, null).approvalToken);
+});
+
+test('가입 대기 계정은 PIN 을 정하기 전이라 승인을 PIN_NOT_SET 으로 거절하고, 가입 완료 때 정한 PIN 으로는 승인한다', () => {
+  fresh();
+  resetSignupMock();
+  // 「주계좌 없음」으로 가입 대기인 박도윤: 시험 PIN 도 받지 않는다
+  const pending = { pinLocked: false, noMainAccount: true } as DevFlags;
+  rejectsWith(() => mockApprovePin(pending, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0, null), 'PIN_NOT_SET', 403);
+  // 틀린 횟수도 세지 않는다
+  assert.equal(mockPinStatus(pending, null).pinFailedCount, 0);
+  // 가입 완료(setMockPin) 뒤에는 그 PIN 으로
+  setMockPin(null, OTHER);
+  rejectsWith(() => mockApprovePin(pending, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0, null), 'PIN_MISMATCH');
+  assert.ok(mockApprovePin(pending, { pin: OTHER, purpose: 'CHANGE_PIN' }, T0, null).approvalToken);
+
+  // 이 목업에서 가입한 사람(가입 완료 전)
+  fresh();
+  const flags = { pinLocked: false } as DevFlags;
+  const { tokens } = mockStartSignup(flags, { loginId: 'newbie03', password: 'barobaro1!', passwordConfirm: 'barobaro1!' });
+  const agreements = MOCK_SIGNUP_TERMS.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+  const { identityVerificationId } = mockAgreeTerms(flags, tokens.accessToken, { agreements });
+  mockSubmitIdentity(flags, tokens.accessToken, { identityVerificationId });
+  rejectsWith(() => mockApprovePin(flags, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0, 'newbie03'), 'PIN_NOT_SET', 403);
+  setMockPin('newbie03', NEXT);
+  assert.ok(mockApprovePin(flags, { pin: NEXT, purpose: 'CHANGE_PIN' }, T0, 'newbie03').approvalToken);
+  // 가입을 마친 박도윤(기본 계정)은 그대로 시험 PIN
+  assert.ok(mockApprovePin(flags, { pin: MOCK_PIN, purpose: 'CHANGE_PIN' }, T0, null).approvalToken);
+  resetSignupMock();
 });
 
 test('거절할 때 다른 계정이나 다른 용도의 토큰은 버리지 않는다(잘못 넘어온 요청이 따로 하던 절차를 끊지 않게)', () => {

@@ -13,7 +13,8 @@
 // 숫자판은 공통 부품(PinPad, usePinInput). PIN 은 화면 상태에 두지 않고 ref 에만 두며, 화면이 가려지거나 떠나면 지운다.
 // 화면이 가려지면 확인 토큰과 본인인증 ID 도 버리고 본인인증부터 다시 받는다. 가려지기 전에 연 창과 보낸 확인의 늦은 결과, 저장의 늦은 오류는
 //   받지 않는다(PR #52 코드레빗). 저장의 늦은 성공은 받아 끝 화면으로 간다: 서버에서 PIN 이 실제로 바뀌었으므로 다시 정하게 하지 않는다.
-//   저장의 결과 모름(응답 못 받음, HTTP 504)은 가려져도 남겨, 그 뒤 뒤로 가면 「PIN이 이미 바뀌었을 수 있어요」를 안내한다(저장이 되면 지움).
+//   저장의 결과 모름(응답 못 받음, HTTP 504 는 본문 코드보다 먼저, pinSaveOutcome)은 가려져도 남겨, 그 뒤 뒤로 가면
+//   「PIN이 이미 바뀌었을 수 있어요」를 안내한다(저장이 되면 지움). 결과 모름인 동안 iOS 밀어서 뒤로는 끈다(PR #52 코드레빗).
 // 저장하는 동안 숫자판은 잠기고 「새 PIN을 저장하는 중이에요」가 보인다(PR #52 코드레빗).
 // 로그인한 회원만 쓴다(API-USR-16 RESET_PIN 은 회원 토큰). 실제 API 에서 확인을 보내기 직전(창을 마친 뒤, 모바일 웹에서 돌아왔을 때)에 로그인이 없으면
 //   「로그인이 풀렸어요」 토스트 뒤 F1a 로그인으로 보낸다. 웹 세션은 메모리에만 있어 인증 앱을 다녀오면 풀린다(복구는 MISSING.md, PR #52 코드레빗).
@@ -26,11 +27,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isApiError, USE_MOCK } from '@/api/client';
 import { useResetPin, useVerifyResetPin } from '@/api/pin';
 import { useMe } from '@/api/user';
-import { checkTokenAliveAfter, isUnknownResultError } from '@/domain/accountManage';
+import { checkTokenAliveAfter } from '@/domain/accountManage';
 import {
   PIN_MAYBE_CHANGED_SUB,
   PIN_MAYBE_CHANGED_TEXT,
-  pinSaveFailure,
+  pinSaveOutcome,
+  pinSaveUnknownText,
   PIN_RETRY_TEXT,
   PIN_SAVING_TEXT,
   RESET_IDENTITY_MISMATCH_TEXT,
@@ -104,6 +106,12 @@ export function F1jResetPin() {
   const firstPin = useRef<string | null>(null);
   /** 이 확인 토큰으로 보낸 새 PIN 응답을 못 받은 적이 있음(서버에서는 정해졌을 수 있음) */
   const unsure = useRef(false);
+  /** unsure 를 화면에도 둔다(iOS 밀어서 뒤로를 막으려면 다시 그려야 함). 바꿀 때는 markUnsure 로 둘 다 */
+  const [unsureShown, setUnsureShown] = useState(false);
+  const markUnsure = (value: boolean) => {
+    unsure.current = value;
+    setUnsureShown(value);
+  };
   /** 화면이 가려질 때마다 1씩 오른다. 요청을 보낸 때의 값과 다르면 그 응답은 받지 않는다 */
   const focusGen = useRef(0);
 
@@ -112,7 +120,7 @@ export function F1jResetPin() {
 
   /** 본인인증부터 다시(확인 토큰이 끝났거나 서버가 받지 않음) */
   const expire = () => {
-    unsure.current = false;
+    markUnsure(false);
     ticket.current = null;
     firstPin.current = null;
     setVerifiedId(null);
@@ -236,7 +244,7 @@ export function F1jResetPin() {
   const maybeChanged = () => {
     ticket.current = null;
     firstPin.current = null;
-    unsure.current = false;
+    markUnsure(false);
     setDialog(null);
     toast(PIN_MAYBE_CHANGED_TEXT, { sub: PIN_MAYBE_CHANGED_SUB });
     finish();
@@ -260,19 +268,17 @@ export function F1jResetPin() {
             reset.reset();
             ticket.current = null;
             firstPin.current = null;
-            unsure.current = false;
+            markUnsure(false);
             if (!alive.current) return;
             setDialog(null);
             setStage('done');
           },
           onError: (error) => {
             reset.reset();
-            const code = errorCode(error);
-            const failure = pinSaveFailure(code);
-            // 응답을 못 받음(끊김, 시간 넘김, HTTP 504 는 본문 코드와 상관없이): 서버에서는 정해졌을 수 있다.
-            // 화면이 가려진 뒤 왔어도 남겨 둔다(뒤로 가면 안내, PR #52 코드레빗)
-            const lost = failure === 'retry' && isUnknownResultError(error);
-            if (lost) unsure.current = true;
+            const failure = pinSaveOutcome(error);
+            // 응답을 못 받음(끊김, 시간 넘김, HTTP 504 는 본문 코드보다 먼저): 서버에서는 정해졌을 수 있다.
+            // 확정 거절(토큰 버림, 본인인증부터 다시)로 가지 않는다. 화면이 가려진 뒤 왔어도 남겨 둔다(뒤로 가면 안내, PR #52 코드레빗)
+            if (failure === 'unknown') markUnsure(true);
             // 가려진 뒤 온 오류는 화면에 받지 않는다(그사이 본인인증부터 다시 시작함). 된 것(위)은 끝 화면으로
             if (!alive.current || sentAt !== focusGen.current) return;
             if ((failure === 'expired' || failure === 'same') && unsure.current) {
@@ -290,10 +296,10 @@ export function F1jResetPin() {
             } else if (failure === 'expired') {
               expire();
             } else {
-              // 인터넷 끊김, 503 등: 같은 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시 누르게 한다. 응답을 못 받았으면(위 lost) 표시해 두고,
+              // 인터넷 끊김, 504, 503 등: 같은 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시 누르게 한다. 응답을 못 받았으면(위 unknown) 표시해 두고,
               // 다시 보냈을 때 토큰이 거절되면 「이미 바뀌었을 수 있어요」로 안내한다
               setTurn((now) => now + 1);
-              toast(errorText(error));
+              toast(failure === 'unknown' ? pinSaveUnknownText(error) : errorText(error));
             }
           },
           onSettled: () => done(),
@@ -444,7 +450,9 @@ export function F1jResetPin() {
     ) : undefined;
   return (
     <View style={styles.root}>
-      <Stack.Screen options={{ gestureEnabled: stage !== 'again' && !busy }} />
+      {/* 결과 모름이면 밀어서 뒤로를 끈다(저장 시간 넘김 뒤 가렸다 돌아오면 verify 단계여도 밀면 안내 없이 나감).
+          위 뒤로와 안드로이드 뒤로 키는 안내한 뒤 나간다(PR #52 코드레빗) */}
+      <Stack.Screen options={{ gestureEnabled: stage !== 'again' && !busy && !unsureShown }} />
       <Page
         title="새 PIN 설정"
         onBack={goBack}

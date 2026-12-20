@@ -1,8 +1,9 @@
 // PIN 확인, 다시 정하기, 바꾸기(pin) 목업, 주인 탁유진
 // 모양: API 명세 v0.6.41 API-USR-09 POST /me/pin/approvals, API-USR-10 POST /me/pin/reset, API-USR-23 PATCH /me/pin (12.19 더함).
 // 백엔드에는 아직 이 API 가 없어 목업을 먼저 만들었다(src/api/MISSING.md).
-// - 계정마다 PIN 과 틀린 횟수를 따로 둔다(키는 로그인 아이디, 로그인 전이면 박도윤). 박도윤의 처음 PIN 은 MOCK_PIN(시험 값).
+// - 계정마다 PIN 과 틀린 횟수를 따로 둔다(키는 로그인 아이디, 로그인 전이면 박도윤). 가입을 마친 박도윤의 처음 PIN 은 MOCK_PIN(시험 값).
 //   이 목업에서 가입한 사람은 가입 완료(API-USR-08) 때 정한 PIN 을 쓴다(user.ts 가 setMockPin 을 부름).
+// - 가입 대기 계정(가입 완료 전인 가입자, 「주계좌 없음」 박도윤)은 PIN 을 정하기 전이라 승인(09)을 PIN_NOT_SET(403)으로 거절한다(PR #52 코드레빗).
 // - 틀리면 PIN_MISMATCH(422, details.remainingAttempts). 5번째로 틀리면 PIN_LOCKED(423). 잠긴 뒤에는 맞아도 PIN_LOCKED.
 //   맞으면 틀린 횟수를 0 으로 되돌린다(명세에 없어 앱이 정한 가안, MISSING.md).
 // - 「PIN 잠김」 스위치를 켜면 5번 틀린 것으로 본다. 그 계정이 F1j 로 새 PIN 을 정하면 새로 고치기 전까지 스위치가 켜져 있어도 풀린다.
@@ -16,8 +17,9 @@ import { apiError } from '../../client.ts';
 import { pinProblem } from '../../../domain/pinRules.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type { PinApprovalRequest, PinApprovalResponse, PinChangeRequest, PinResetRequest } from '../../../types/index.ts';
-import { checkMockResetPinToken, mockCurrentLoginId, spendMockVerificationToken } from './auth.ts';
+import { checkMockResetPinToken, mockCurrentLoginId, mockDoyunPending, spendMockVerificationToken } from './auth.ts';
 import { DOYUN } from './people.ts';
+import { mockSignupPerson } from './signup.ts';
 
 /** 박도윤의 처음 PIN(시험 값). 웹 목업에서 F1i, F10g 를 해 볼 때 누른다(docs/frontend.md) */
 export const MOCK_PIN = '258036';
@@ -32,6 +34,8 @@ type PinState = {
   failed: number;
   /** F1j 로 새 PIN 을 정했는지. 정했으면 「PIN 잠김」 스위치를 따르지 않는다 */
   resetDone: boolean;
+  /** 가입 완료(API-USR-08) 때 PIN 을 정했는지(setMockPin). 가입 대기 계정은 정하기 전까지 PIN_NOT_SET */
+  chosen: boolean;
 };
 
 type Approval = { owner: string; purpose: PinApprovalRequest['purpose']; targetId: number | null; expiresAt: number };
@@ -57,7 +61,7 @@ function stateOf(loginId: string | null): PinState {
   const key = keyOf(loginId);
   let found = pinMock.accounts.get(key);
   if (!found) {
-    found = { pin: MOCK_PIN, failed: 0, resetDone: false };
+    found = { pin: MOCK_PIN, failed: 0, resetDone: false, chosen: false };
     pinMock.accounts.set(key, found);
   }
   return found;
@@ -73,6 +77,18 @@ export function setMockPin(loginId: string | null, pin: string): void {
   const state = stateOf(loginId);
   state.pin = pin;
   state.failed = 0;
+  state.chosen = true;
+}
+
+/**
+ * 아직 PIN 을 정하지 않은 가입 대기 계정인지. 내 정보 목업(user.ts)의 PENDING 과 같은 기준:
+ * 이 목업에서 가입하고 가입 완료 전인 사람, 또는 「주계좌 없음」으로 가입 대기인 박도윤. 가입 완료 때 PIN 을 정했으면 아니다
+ */
+function pinNotSet(flags: DevFlags, owner: string, state: PinState): boolean {
+  if (state.chosen) return false;
+  const person = mockSignupPerson(owner);
+  if (person) return !person.active;
+  return owner === DOYUN.loginId && mockDoyunPending(flags);
 }
 
 /** 내 정보(API-USR-19)의 pinFailedCount, pinLocked */
@@ -104,6 +120,7 @@ export function mockApprovePin(flags: DevFlags, body: PinApprovalRequest, now = 
   if (needsTarget !== (body.targetId !== undefined)) throw apiError('VALIDATION_ERROR', '요청 값을 확인해 주세요.', 400);
   const owner = keyOf(loginId);
   const state = stateOf(owner);
+  if (pinNotSet(flags, owner, state)) throw apiError('PIN_NOT_SET', 'PIN 을 아직 정하지 않았어요.', 403);
   if (failedOf(flags, state) >= MAX_TRIES) throw apiError('PIN_LOCKED', 'PIN 입력이 잠겼어요.', 423);
   if (body.pin !== state.pin) {
     state.failed += 1;
