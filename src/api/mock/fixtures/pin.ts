@@ -3,7 +3,7 @@
 // 백엔드에는 아직 이 API 가 없어 목업을 먼저 만들었다(src/api/MISSING.md).
 // - 계정마다 PIN 과 틀린 횟수를 따로 둔다(키는 로그인 아이디, 로그인 전이면 박도윤). 가입을 마친 박도윤의 처음 PIN 은 MOCK_PIN(시험 값).
 //   이 목업에서 가입한 사람은 가입 완료(API-USR-08) 때 정한 PIN 을 쓴다(user.ts 가 setMockPin 을 부름).
-// - 가입 대기 계정(가입 완료 전인 가입자, 「주계좌 없음」 박도윤)은 PIN 을 정하기 전이라 승인(09)을 PIN_NOT_SET(403)으로 거절한다(PR #52 코드레빗).
+// - 가입 대기 계정(가입 완료 전인 가입자, 「주계좌 없음」 박도윤)은 PIN 을 정하기 전이라 승인(09)과 다시 정하기(10)를 PIN_NOT_SET(403)으로 거절한다(PR #52 코드레빗).
 // - 틀리면 PIN_MISMATCH(422, details.remainingAttempts). 5번째로 틀리면 PIN_LOCKED(423). 잠긴 뒤에는 맞아도 PIN_LOCKED.
 //   맞으면 틀린 횟수를 0 으로 되돌린다(명세에 없어 앱이 정한 가안, MISSING.md).
 // - 「PIN 잠김」 스위치를 켜면 5번 틀린 것으로 본다. 그 계정이 F1j 로 새 PIN 을 정하면 새로 고치기 전까지 스위치가 켜져 있어도 풀린다.
@@ -140,12 +140,20 @@ export function mockApprovePin(flags: DevFlags, body: PinApprovalRequest, now = 
 /**
  * API-USR-10 PIN 다시 정하기(F1j). RESET_PIN 확인 토큰(로그인한 계정 것)으로.
  * 규칙에 맞을 때만 토큰을 쓰고, PIN 을 바꾸며 틀린 횟수를 0 으로, 남은 승인 토큰을 버린다.
+ * 가입 대기 계정은 다시 정할 PIN 이 없어 저장하기 전에 PIN_NOT_SET(403)으로 거절한다(토큰도 쓰지 않음, PR #52 코드레빗).
  * birthDate: 쉬운 번호 검사에 쓸 그 계정 생년월일(api/pin.ts 가 내 정보 목업에서 넘김)
  */
-export function mockResetPin(body: PinResetRequest, birthDate: string | null | undefined, now = Date.now(), loginId = mockCurrentLoginId()): void {
-  checkMockResetPinToken(body.verificationToken, now, loginId);
+export function mockResetPin(
+  flags: DevFlags,
+  body: PinResetRequest,
+  birthDate: string | null | undefined,
+  now = Date.now(),
+  loginId = mockCurrentLoginId(),
+): void {
   const owner = keyOf(loginId);
   const state = stateOf(owner);
+  if (pinNotSet(flags, owner, state)) throw apiError('PIN_NOT_SET', 'PIN 을 아직 정하지 않았어요.', 403);
+  checkMockResetPinToken(body.verificationToken, now, loginId);
   checkNewPin(state, body.pin, body.pinConfirm, birthDate);
   spendMockVerificationToken(body.verificationToken);
   state.pin = body.pin;

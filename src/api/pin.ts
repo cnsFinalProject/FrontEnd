@@ -37,14 +37,15 @@ export async function approvePin(body: PinApprovalRequest): Promise<PinApprovalR
 
 /**
  * API-USR-10 PIN 다시 정하기. 204. 틀린 횟수가 0 이 되고 남아 있던 승인 토큰은 모두 버려진다.
- * VERIFICATION_TOKEN_INVALID(확인 토큰 끝남), PIN_POLICY, PIN_CONFIRM_MISMATCH, PIN_SAME_AS_BEFORE
+ * VERIFICATION_TOKEN_INVALID(확인 토큰 끝남), PIN_POLICY, PIN_CONFIRM_MISMATCH, PIN_SAME_AS_BEFORE,
+ * 목업은 가입 대기 계정이면 PIN_NOT_SET(403, 명세 오류 코드 표의 코드, API-USR-10 에 적혀 있지는 않음, MISSING.md)
  */
 export async function resetPin(body: PinResetRequest): Promise<void> {
   if (USE_MOCK) {
     // 계정과 생년월일은 보낸 때 것으로(기다리는 사이 계정이 바뀌어도 보낸 계정으로 본다, PR #52 코드레빗)
     const owner = mockCurrentLoginId();
     const birthDate = mockBirthDateOf(owner);
-    return mockCall(() => mockResetPin(body, birthDate, undefined, owner));
+    return mockCall((flags) => mockResetPin(flags, body, birthDate, undefined, owner));
   }
   await sendToSecureBase(API_BASE_URL, __DEV__, () => request<void>('/me/pin/reset', { method: 'POST', body }));
 }

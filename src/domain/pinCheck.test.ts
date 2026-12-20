@@ -86,6 +86,29 @@ test('결과 모름 토스트는 504 본문 글을 쓰지 않는다', () => {
   assert.equal(pinSaveUnknownText({ code: 'HTTP_504', message: '요청을 처리하지 못했어요.', status: 504 }), PIN_RETRY_TEXT);
   assert.equal(pinSaveUnknownText({ code: 'NETWORK_ERROR', message: '인터넷 연결을 확인해 주세요.', status: 0 }), '인터넷 연결을 확인해 주세요.');
   assert.equal(pinSaveUnknownText(new TypeError('끊김')), PIN_RETRY_TEXT);
+  // 서버 응답(504)의 본문 코드가 TIMEOUT, NETWORK_ERROR 여도 그 글을 쓰지 않는다(앱이 만든 오류는 status 0)
+  assert.equal(pinSaveUnknownText({ code: 'TIMEOUT', message: '쓸 수 없는 PIN 이에요.', status: 504 }), PIN_RETRY_TEXT);
+  assert.equal(pinSaveUnknownText({ code: 'NETWORK_ERROR', message: '쓸 수 없는 PIN 이에요.', status: 504 }), PIN_RETRY_TEXT);
+  assert.equal(pinSaveUnknownText({ code: 'TIMEOUT', message: '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.', status: 0 }), '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.');
+});
+
+test('PIN 이 없는 계정(PIN_NOT_SET)은 다시 정하기, 바꾸기에서도 notSet', () => {
+  assert.equal(pinSaveFailure('PIN_NOT_SET'), 'notSet');
+  assert.equal(pinSaveOutcome({ code: 'PIN_NOT_SET', message: '서버 글', status: 403 }), 'notSet');
+  assert.equal(pinSaveOutcome({ code: 'PIN_NOT_SET', message: '서버 글', status: 504 }), 'unknown');
+});
+
+test('시계가 맞는 범위에서도 받은 뒤 기기 시계를 뒤로 돌리면 지난 시간으로 막는다', () => {
+  const iso = '2027-02-19T10:03:00Z';
+  const end = Date.parse(iso);
+  const got = end - 180_000;
+  // 받은 직후
+  assert.equal(approvalAlive(iso, got, got + 1_000, 1_000), true);
+  // 200초가 지났는데 기기 시계는 100초 뒤로 감(기기 시계로는 100초만 지난 것으로 보임)
+  assert.equal(approvalAlive(iso, got, got + 100_000, 200_000), false);
+  // 지난 시간이 받은 때 남은 시간에서 20초 넘게 남았을 때까지만
+  assert.equal(approvalAlive(iso, got, got + 100_000, 159_999), true);
+  assert.equal(approvalAlive(iso, got, got + 100_000, 160_000), false);
 });
 
 test('휴대폰 시계가 어긋나면 expiresAt 대신 받은 뒤 지난 시간으로 잰다(가안 3분에서 20초 전까지)', () => {

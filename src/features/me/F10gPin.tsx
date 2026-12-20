@@ -234,6 +234,12 @@ export function F10gPin() {
               setDialog('a3');
             } else if (failure === 'expired') {
               restart();
+            } else if (failure === 'notSet') {
+              // 가입을 마치지 않은 계정(PIN_NOT_SET): 지금 PIN 확인(s1)과 같은 글을 띄우고 내 정보로(PR #52 코드레빗)
+              forget();
+              setDialog(null);
+              toast(PIN_NOT_SET_TEXT);
+              backToMe();
             } else {
               // 인터넷 끊김, 504, 503 등: 같은 승인 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시. 응답을 못 받았으면(위) 표시해 두고,
               // 다시 보냈을 때 토큰이 거절되면 「이미 바뀌었을 수 있어요」로 안내한다

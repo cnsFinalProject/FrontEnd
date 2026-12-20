@@ -31,6 +31,7 @@ import { checkTokenAliveAfter } from '@/domain/accountManage';
 import {
   PIN_MAYBE_CHANGED_SUB,
   PIN_MAYBE_CHANGED_TEXT,
+  PIN_NOT_SET_TEXT,
   pinSaveOutcome,
   pinSaveUnknownText,
   PIN_RETRY_TEXT,
@@ -295,6 +296,14 @@ export function F1jResetPin() {
               setDialog('a3');
             } else if (failure === 'expired') {
               expire();
+            } else if (failure === 'notSet') {
+              // 가입을 마치지 않은 계정(PIN_NOT_SET): 다시 정할 PIN 이 없다. F1i, F10g 와 같은 글을 띄우고 온 곳으로(PR #52 코드레빗)
+              ticket.current = null;
+              firstPin.current = null;
+              markUnsure(false);
+              setDialog(null);
+              toast(PIN_NOT_SET_TEXT);
+              finish();
             } else {
               // 인터넷 끊김, 504, 503 등: 같은 토큰(한 번만 쓰임)으로 「한 번 더」부터 다시 누르게 한다. 응답을 못 받았으면(위 unknown) 표시해 두고,
               // 다시 보냈을 때 토큰이 거절되면 「이미 바뀌었을 수 있어요」로 안내한다
