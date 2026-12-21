@@ -47,7 +47,7 @@ src/
   types/                      도메인 타입
   api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
-  api/<기능>.ts               contract, connect(있음), negotiate(협상 API-CTR-15~19 있음, 진성민), user(내 정보 API-USR-19, 주계좌 후보와 바꾸기 API-USR-06, 07, 카카오 연동 API-USR-15 있음, 진성민). auth(로그인, 로그아웃, 계정 찾기 API-USR-16~18, 비밀번호 확인과 바꾸기, 탈퇴 API-USR-24, 21, 22 있음, 탁유진). repay(홈 금액 요약 getSummary, useHomeData만 있음, 탁유진). notice(상환 알림 설정 API-NTF-05, 06만 있음, 탁유진). change, sign, helper, fund, account는 구현 예정(아직 없음). fund = 대여 송금, 진성민
+  api/<기능>.ts               contract, connect(있음), negotiate(협상 API-CTR-15~19 있음, 진성민), user(내 정보 API-USR-19, 주계좌 후보와 바꾸기 API-USR-06, 07, 카카오 연동 API-USR-15 있음, 진성민). auth(로그인, 로그아웃, 계정 찾기 API-USR-16~18, 비밀번호 확인과 바꾸기, 탈퇴 API-USR-24, 21, 22 있음, 탁유진). repay(홈 금액 요약 getSummary, useHomeData API-TR-01, 갚기 repayInstallment API-TR-04, 송금 상태 getTransfer API-TR-05 있음, 탁유진). notice(상환 알림 설정 API-NTF-05, 06만 있음, 탁유진). change, sign, helper, fund, account는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
   api/mock/fixtures/          목업 데이터
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것
