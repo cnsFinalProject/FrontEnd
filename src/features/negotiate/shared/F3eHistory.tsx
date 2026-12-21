@@ -11,6 +11,7 @@ import { Text, View } from 'react-native';
 import { useContract } from '@/api/contract';
 import { useOfferRecord } from '@/api/negotiate';
 import { callName } from '@/domain/people';
+import { parseDeadline } from '@/domain/remaining';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -33,9 +34,10 @@ function usePurged(offersPurgeAt: string | null | undefined, readAt: number): bo
   const [now, setNow] = useState(() => Date.now());
   const purged = isPurged(offersPurgeAt, Math.max(now, readAt));
   useEffect(() => {
-    if (!offersPurgeAt || purged) return;
-    const left = Date.parse(offersPurgeAt) - Date.now();
-    const id = setTimeout(() => setNow(Date.now()), Math.min(Math.max(left, 0), PURGE_CHECK_MS));
+    // 없거나 읽을 수 없는 날짜면 기다릴 때가 없다(isPurged 와 같은 읽기)
+    const purgeTime = parseDeadline(offersPurgeAt);
+    if (purgeTime === null || purged) return;
+    const id = setTimeout(() => setNow(Date.now()), Math.min(Math.max(purgeTime - Date.now(), 0), PURGE_CHECK_MS));
     return () => clearTimeout(id);
   }, [offersPurgeAt, purged, now]);
   return purged;
@@ -50,7 +52,7 @@ export function F3eHistory({ contractId }: { contractId: number | undefined }) {
   const place = detail ? historyPlace(detail) : null;
   const shown = place === 'ended' || place === 'agreed' ? place : null;
   const purged = usePurged(shown === 'ended' ? detail?.offersPurgeAt : null, contract.dataUpdatedAt);
-  const record = useOfferRecord(contractId, shown && !purged ? detail?.status : undefined);
+  const record = useOfferRecord(contractId, purged ? null : shown);
 
   // 들어올 때 캐시에 남아 있던 상세의 시각(없으면 0, NegotiateRoute 와 같은 방식). 바뀌면 들어온 뒤 읽은 값이다
   const [entryUpdatedAt] = useState(contract.dataUpdatedAt);

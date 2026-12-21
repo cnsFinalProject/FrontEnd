@@ -18,6 +18,8 @@ const { contractKeys, getContract } = real<{
   getContract: (id: number) => Promise<Contract>;
 }>('api/contract');
 
+const { negotiateKeys } = real<{ negotiateKeys: { history: (id: number) => readonly unknown[] } }>('api/negotiate');
+
 const ROUTE = { path: 'features/negotiate/shared/F3eHistory', name: 'F3eHistory' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
 
@@ -189,21 +191,43 @@ test('주소로 바로 열어 돌아갈 화면이 없으면 뒤로 = 협상 종�
   }
 });
 
-test('기록은 계약 상태별로 따로 읽는다: 앞 상태에서 읽어 둔 기록을 쓰지 않는다', async () => {
-  const client = newClient();
-  const contractId = SEED.recordAgreed;
-  const first = await openScreen(ROUTE, { contractId }, client);
-  assert.ok(await first.until(() => first.has('이하린님이 합의했어요')));
-  await first.close();
-  // 같은 약속의 상태만 바뀌었다. 기록이 그대로인지는 새로 읽어야 안다
-  client.setQueryData(contractKeys.detail(contractId), { ...(await getContract(contractId)), status: 'REPAYING' });
-  let reads = 0;
+/** 기록을 몇 번 불렀는지 센다 */
+function countReads() {
+  const count = { reads: 0 };
   mock.getOfferHistory = (...args) => {
-    reads += 1;
+    count.reads += 1;
     return getOfferHistory(...args);
   };
-  const again = await openScreen(ROUTE, { contractId }, client);
-  assert.ok(await again.until(() => reads === 1 && again.has('이하린님이 합의했어요')));
+  return count;
+}
+
+test('협상 중에 읽어 둔 기록은 쓰지 않고 새로 읽는다', async () => {
+  const client = newClient();
+  const contractId = SEED.recordAgreed;
+  // 협상 화면(useOfferHistory)이 마지막 제안 2번을 보낸 때 읽어 둔 기록. 합의가 빠져 있다
+  const before = getOfferHistory(contractId, real<typeof DevState>('store/devState').getDevFlags());
+  const open = before.items.map((item) => (item.status === 'ACCEPTED' ? { ...item, status: 'PROPOSED', respondedAt: null } : item));
+  for (const latestOfferId of [2, null]) client.setQueryData([...negotiateKeys.history(contractId), latestOfferId], { items: open, finalTerms: null });
+  const count = countReads();
+  const screen = await openScreen(ROUTE, { contractId }, client);
+  assert.ok(await screen.until(() => screen.has('이하린님이 합의했어요')));
+  assert.equal(count.reads, 1);
+});
+
+test('맺은 약속을 열어 둔 채 상태가 바뀌어도 기록을 다시 부르거나 불러오는 중으로 바뀌지 않는다', async () => {
+  const client = newClient();
+  const contractId = SEED.recordAgreed;
+  const count = countReads();
+  const screen = await openScreen(ROUTE, { contractId }, client);
+  assert.ok(await screen.until(() => screen.has('합의한 조건')));
+  for (const status of ['DISBURSING', 'REPAYING', 'COMPLETED'] as const) {
+    await screen.run(() => client.setQueryData<Contract>(contractKeys.detail(contractId), (detail) => detail && { ...detail, status }));
+    await screen.wait(50);
+    assert.ok(screen.has('합의한 조건'), status);
+    assert.equal(screen.has('불러오는 중이에요'), false, status);
+  }
+  await screen.wait(400);
+  assert.equal(count.reads, 1);
 });
 
 test('상세는 읽혔고 기록에서 인터넷이 끊겨도 멈추지 않고 「다시 불러오기」', async () => {
@@ -268,27 +292,80 @@ function purgeIn(ms: number) {
 }
 
 test('상세를 읽는 사이 지우는 때가 지나면 기록을 부르지 않고 a1', async () => {
-  let reads = 0;
-  mock.getOfferHistory = (...args) => {
-    reads += 1;
-    return getOfferHistory(...args);
-  };
+  const count = countReads();
   // 목업 응답은 300ms 뒤에 온다
   purgeIn(100);
   const screen = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
   assert.ok(await screen.until(() => screen.sheet() !== undefined));
   assert.equal(screen.sheet()?.title, '협상 기록이 지워졌어요');
-  assert.equal(reads, 0);
+  assert.equal(count.reads, 0);
 });
 
+/** 화면이 거는 1분짜리 시계 확인을 모아 둔다. 실제로 기다리지 않고 시계를 옮긴 뒤 직접 부른다 */
+function holdPurgeTimer() {
+  const [start, now] = [globalThis.setTimeout, Date.now];
+  const held: (() => void)[] = [];
+  globalThis.setTimeout = ((run: () => void, ms?: number) => {
+    if (ms === 60_000) held.push(run);
+    return start(run, ms);
+  }) as typeof setTimeout;
+  return {
+    held,
+    skip: (ms: number) => {
+      Date.now = () => now() + ms;
+    },
+    restore: () => {
+      globalThis.setTimeout = start;
+      Date.now = now;
+    },
+  };
+}
+
 test('화면을 열어 둔 채 지우는 때가 지나면 보이던 기록을 치우고 a1', async () => {
-  purgeIn(2_500);
+  const timer = holdPurgeTimer();
+  try {
+    purgeIn(60 * 60_000);
+    const screen = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
+    assert.ok(await screen.until(() => screen.has('마지막 조건')));
+    assert.equal(screen.sheet(), undefined);
+    assert.equal(timer.held.length, 1);
+    // 아직 남았으면 그대로 두고 다시 기다린다
+    timer.skip(30 * 60_000);
+    await screen.run(timer.held[0]);
+    assert.ok(screen.has('마지막 조건'));
+    assert.equal(timer.held.length, 2);
+    timer.skip(61 * 60_000);
+    await screen.run(timer.held[1]);
+    assert.equal(screen.sheet()?.title, '협상 기록이 지워졌어요');
+    assert.equal(screen.has('마지막 조건'), false);
+    assert.equal(screen.has('1차 제안'), false);
+  } finally {
+    timer.restore();
+  }
+});
+
+test('지우는 날을 읽을 수 없으면 기록을 그대로 보이고, 시계를 되풀이해 보지 않는다', async () => {
+  mock.getNegotiateContract = (...args) => {
+    const detail = getNegotiateContract(...args);
+    return detail && { ...detail, offersPurgeAt: '지난 달' };
+  };
   const screen = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
-  assert.ok(await screen.until(() => screen.has('마지막 조건'), 2_000));
+  assert.ok(await screen.until(() => screen.has('마지막 조건')));
+  let zeros = 0;
+  const start = globalThis.setTimeout;
+  globalThis.setTimeout = ((run: () => void, ms?: number) => {
+    if (!ms) zeros += 1;
+    return start(run, ms);
+  }) as typeof setTimeout;
+  try {
+    // 50ms 씩 스무 번 다시 그릴 틈을 준다
+    await screen.until(() => false, 1_000);
+  } finally {
+    globalThis.setTimeout = start;
+  }
+  assert.ok(zeros < 5, `0ms 타이머 ${zeros}번`);
   assert.equal(screen.sheet(), undefined);
-  assert.ok(await screen.until(() => screen.sheet() !== undefined));
-  assert.equal(screen.has('마지막 조건'), false);
-  assert.equal(screen.has('1차 제안'), false);
+  assert.equal(screen.has('지워져요'), false);
 });
 
 test('지우는 때가 30일 남았으면 바로 지워진 것으로 보지 않는다', async () => {
