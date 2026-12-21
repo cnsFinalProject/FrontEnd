@@ -10,11 +10,14 @@
 // 새로 받은 회차가 모두 다 받음(PAID)인데 약속이 아직 상환 중(REPAYING)이면, 완납(COMPLETED)이 될 때까지 화면이 보이는 동안만 3초마다 약속(API-CTR-02)을 다시 읽는다.
 //   서버가 마지막 회차를 PAID 로 한 뒤 따로(EVT-09) 약속을 바꾸기 때문이다(PR #65 진성민). 알약 「완납」은 약속 상태 그대로이고(앱이 정하지 않음),
 //   이 화면을 연 뒤 10번(약 30초)까지 읽고, 약속 읽기가 실패하면(볼 수 없음 포함) 바로 멈춘다(domain completePollOn). 읽은 약속은 화면 고르기(RoleRoute)와 같은 캐시다.
+//   조건이 처음 맞는 순간에는 3초를 기다리지 않고 바로 한 번 읽는다(옛 REPAYING 캐시로 「0원 남음」에 「상환 중」이 보이는 틈을 줄임, PR #65 코드래빗).
+// 「이 화면을 연 뒤 새로 받음」은 시각(dataUpdatedAt)이 아니라 성공 횟수(dataUpdateCount)가 연 때보다 늘었는지로 본다
+//   (캐시를 넣은 때와 다시 읽기가 성공한 때가 같은 밀리초면 시각이 같아 빈 틀에 머물 수 있어서, PR #65 코드래빗).
 // 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always).
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { contractKeys, useContract, useInstallments } from '@/api/contract';
 import { documentKeys, useContractDocuments, useDocument } from '@/api/document';
@@ -50,10 +53,8 @@ export function useMoneyInData(contract: Contract) {
   const queryClient = useQueryClient();
   const focused = useIsFocused();
   const { contractId } = contract;
-  // 이 화면을 열 때까지 회차를 읽은 횟수. 다시 읽기 한도는 이 뒤로 센다
+  // 이 화면을 열 때까지 회차를 읽은(성공한) 횟수. 이보다 늘어야 이 화면을 연 뒤 새로 받은 회차로 판단하고, 다시 읽기 한도도 이 뒤로 센다
   const [readsBefore] = useState(() => queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0);
-  // 이 화면을 열 때 캐시에 있던 회차를 받은 때. 받은 때가 이것과 달라져야(이 화면을 연 뒤 새로 받음) 그 회차로 판단한다
-  const [cachedAt] = useState(() => queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdatedAt ?? 0);
   // 이 화면을 열 때까지 약속을 읽은 횟수. 완납 기다리기 한도는 이 뒤로 센다
   const [contractReadsBefore] = useState(() => queryClient.getQueryState(contractKeys.detail(contractId))?.dataUpdateCount ?? 0);
 
@@ -83,15 +84,30 @@ export function useMoneyInData(contract: Contract) {
     const listState = queryClient.getQueryState<InstallmentList>(contractKeys.installments(contractId));
     const on = completePollOn({
       status: contractState?.data?.status,
-      installments: listState && listState.dataUpdatedAt !== cachedAt ? listState.data?.installments : undefined,
+      installments: (listState?.dataUpdateCount ?? 0) > readsBefore ? listState?.data?.installments : undefined,
       contractFailed: contractState?.status === 'error',
       tries: (contractState?.dataUpdateCount ?? 0) - contractReadsBefore,
     });
     return on ? COMPLETE_POLL_MS : false;
   };
-  useContract(contractId, { refetchInterval: completePoll, networkMode: 'always' });
-  // 옛 캐시(상세에서 30초 안에 넘어옴)로는 그리지도, 상세로 보내지도 않는다. 새로 읽기 전과 그 읽기가 실패한 동안은 undefined
-  const list = installments.dataUpdatedAt !== cachedAt ? installments.data : undefined;
+  const contractQuery = useContract(contractId, { refetchInterval: completePoll, networkMode: 'always' });
+  // 옛 캐시(상세에서 30초 안에 넘어옴)로는 그리지도, 상세로 보내지도 않는다. 새로 읽기 전과 그 읽기가 실패한 동안은 undefined.
+  // isFetchedAfterMount 를 읽어 두어 이 화면을 연 뒤 첫 읽기가 끝나면(받은 내용과 시각이 캐시와 같아도) 다시 그린다
+  const fresh = installments.isFetchedAfterMount && (queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0) > readsBefore;
+  const list = fresh ? installments.data : undefined;
+  // 완납 기다리기 조건이 처음 맞는 순간 약속을 바로 한 번 읽는다. 그 뒤는 3초마다(completePoll), 한도와 실패하면 멈춤도 같다
+  const completeNow =
+    focused &&
+    completePollOn({
+      status: contract.status,
+      installments: list?.installments,
+      contractFailed: contractQuery.isError,
+      tries: (queryClient.getQueryState(contractKeys.detail(contractId))?.dataUpdateCount ?? 0) - contractReadsBefore,
+    });
+  const { refetch: refetchContract } = contractQuery;
+  useEffect(() => {
+    if (completeNow) void refetchContract();
+  }, [completeNow, refetchContract]);
   const item = list ? latestPaid(list.installments) : null;
   const receiptDetail = useDocument(item?.receiptDocumentId ?? undefined, { refetchInterval: poll });
   const today = appToday();

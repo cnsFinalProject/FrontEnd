@@ -234,7 +234,7 @@ test('마지막 회차를 받았는데 약속이 아직 상환 중이면 완납�
     assert.ok(await screen.until(() => probe(screen).label === '4'), '마지막 회차');
     assert.equal(probe(screen).pill, '상환 중', '완납은 약속 상태 그대로(앱이 정하지 않음)');
     const before = contractReads();
-    assert.ok(await screen.until(() => contractReads() > before), '3초 뒤 약속을 다시 읽는다');
+    assert.ok(await screen.until(() => contractReads() > before), '조건이 맞으면 약속을 다시 읽는다(처음은 바로, 그 뒤 3초마다)');
     assert.equal(probe(screen).pill, '상환 중');
 
     // 서버가 약속을 완납으로 바꿨다(EVT-09)
@@ -269,4 +269,62 @@ test('완납을 기다리며 약속을 다시 읽다 실패하면 멈추고 화�
   } finally {
     restore();
   }
+});
+
+/** 시계를 멈춘 채 run 을 돌린다(캐시를 넣은 때와 다시 읽기가 성공한 때가 같은 밀리초). 끝나면 되돌린다 */
+async function withFrozenClock(run: (frozen: number) => Promise<void>): Promise<void> {
+  const realNow = Date.now;
+  const frozen = realNow();
+  Date.now = () => frozen;
+  try {
+    await run(frozen);
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+for (const [name, contractId, label, stale] of [
+  ['캐시와 서버가 같은 회차(F5b)', F5B_ID, '1', null],
+  ['캐시는 앞 회차, 서버는 새 입금(F6e)', F6E_ID, '2-1', '2-1'],
+] as const) {
+  test(`캐시를 넣은 때와 다시 읽기가 성공한 때가 같은 밀리초여도 새로 받은 회차를 그린다(${name}, PR #65 코드래빗)`, async () => {
+    const server = await getInstallments(contractId);
+    await withFrozenClock(async (frozen) => {
+      const client = await cachedClient(contractId, stale ? beforePaid(server, stale) : server);
+      const screen = await openScreen(PROBE, { contractId }, client);
+      assert.ok(await screen.until(() => probe(screen).label === label), '빈 틀에 머물지 않는다');
+      const state = client.getQueryState(contractKeys.installments(contractId));
+      assert.equal(state?.dataUpdatedAt, frozen, '받은 시각은 캐시를 넣은 때와 같다(시각으로는 새로 받았는지 모름)');
+      assert.equal(probe(screen).nothingPaid, false);
+    });
+  });
+}
+
+test('완납 기다리기 조건이 처음 맞으면 3초를 기다리지 않고 약속을 바로 읽는다(옛 상환 중 캐시, 서버는 이미 완납, PR #65 코드래빗)', async () => {
+  const paidAll = await allPaidF5b();
+  const restore = override(homeInstallmentLists, F5B_ID, () => paidAll);
+  const status = minjaeContract.status;
+  try {
+    // 마지막 회차 전에 읽어 둔 약속(상환 중)이 캐시에 있고, 서버는 그 뒤 완납이 됐다
+    const client = await contractClient(F5B_ID);
+    minjaeContract.status = 'COMPLETED';
+    const screen = await openScreen(PROBE, { contractId: F5B_ID }, client);
+    assert.ok(await screen.until(() => probe(screen).label === '4'), '마지막 회차');
+    assert.ok(await screen.until(() => probe(screen).pill === '완납', 2_000), '3초 간격을 기다리지 않고 「완납」');
+  } finally {
+    minjaeContract.status = status;
+    restore();
+  }
+});
+
+test('상환 중인 보통 약속(안 받은 회차가 있음)은 약속을 다시 읽지 않는다', async () => {
+  const client = await cachedClient(F5B_ID);
+  const contractState = () => client.getQueryState(contractKeys.detail(F5B_ID));
+  const before = contractState()?.dataUpdateCount;
+  const screen = await openScreen(PROBE, { contractId: F5B_ID }, client);
+  assert.ok(await screen.until(() => probe(screen).label === '1'));
+  await screen.wait(3_500);
+  assert.equal(contractState()?.dataUpdateCount, before, '바로 읽기도, 3초 다시 읽기도 없다');
+  assert.equal(contractState()?.fetchStatus, 'idle');
+  assert.equal(probe(screen).pill, '상환 중');
 });
