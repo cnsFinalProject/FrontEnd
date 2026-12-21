@@ -3,8 +3,8 @@ import { test } from 'node:test';
 
 import { CANNOT_SEE_CODES, cannotSeeCode, cannotSeeError } from './cannotSee.ts';
 
-test('볼 수 없음 코드는 없는 약속, 남의 약속, 없는 문서 셋이다', () => {
-  assert.deepEqual([...CANNOT_SEE_CODES].sort(), ['CONTRACT_NOT_FOUND', 'DOCUMENT_NOT_FOUND', 'NOT_PARTY']);
+test('볼 수 없음 코드는 없는 약속, 남의 약속, 없는 문서와 코드 없는 403, 404 다', () => {
+  assert.deepEqual([...CANNOT_SEE_CODES].sort(), ['CONTRACT_NOT_FOUND', 'DOCUMENT_NOT_FOUND', 'HTTP_403', 'HTTP_404', 'NOT_PARTY']);
   assert.equal(cannotSeeCode('NOT_PARTY'), true);
   assert.equal(cannotSeeCode('NETWORK_ERROR'), false);
   assert.equal(cannotSeeCode(null), false);
@@ -19,4 +19,12 @@ test('읽기 오류는 code 로만 가른다(오류가 없거나 모양이 다�
   assert.equal(cannotSeeError(undefined), false);
   assert.equal(cannotSeeError(new Error('NOT_PARTY')), false);
   assert.equal(cannotSeeError({ code: 404 }), false);
+});
+
+test('본문에 코드가 없는 403, 404(api/client 가 만든 HTTP_403, HTTP_404)도 볼 수 없음이다. 코드가 있는 다른 403, 그 밖의 HTTP 코드는 아니다', () => {
+  assert.equal(cannotSeeError({ code: 'HTTP_403', message: '요청을 처리하지 못했어요.', status: 403 }), true);
+  assert.equal(cannotSeeError({ code: 'HTTP_404', message: '요청을 처리하지 못했어요.', status: 404 }), true);
+  for (const code of ['FORBIDDEN', 'SESSION_REPLACED', 'TOKEN_EXPIRED', 'HTTP_401', 'HTTP_500', 'HTTP_409']) {
+    assert.equal(cannotSeeError({ code, message: '', status: code === 'HTTP_401' ? 401 : 403 }), false, code);
+  }
 });
