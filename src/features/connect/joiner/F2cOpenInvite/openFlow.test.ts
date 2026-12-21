@@ -208,20 +208,37 @@ test('다른 기기에서 먼저 받았으면 오류 토스트 없이 s3, 먼저
 });
 
 test('받기 응답을 못 받음: 다시 보내지 않고 다시 읽은 상태로 s3. 거절이면 홈', async () => {
-  const screen = await openConfirm();
-  useDevState.setState({ inviteReplyLost: true });
-  await screen.press(ACCEPT);
-  assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
-  assert.equal(toastText(), undefined);
-  await screen.close();
+  // 목업은 상태를 바꾼 뒤 응답만 잃는다. 다시 보내도 같은 화면에 닿으므로 보낸 횟수를 센다
+  let accepts = 0;
+  let declines = 0;
+  const countAccept = (original: typeof ConnectMock.acceptInvite): typeof ConnectMock.acceptInvite => (...args) => {
+    accepts += 1;
+    return original(...args);
+  };
+  const countDecline = (original: typeof ConnectMock.declineInvite): typeof ConnectMock.declineInvite => (...args) => {
+    declines += 1;
+    return original(...args);
+  };
+  await swapMock('acceptInvite', countAccept, async () => {
+    const screen = await openConfirm();
+    useDevState.setState({ inviteReplyLost: true });
+    await screen.press(ACCEPT);
+    assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+    assert.equal(toastText(), undefined);
+    assert.equal(accepts, 1);
+    await screen.close();
+  });
 
   connect.resetConnectMock();
-  const other = await openConfirm();
-  await other.press(DECLINE);
-  await other.run(() => sheet(other)?.primary.onPress());
-  assert.ok(await other.until(() => other.navigations.length > 0));
-  assert.deepEqual(other.navigations, [HOME]);
-  assert.equal(toastText(), '초대를 거절했어요');
+  await swapMock('declineInvite', countDecline, async () => {
+    const other = await openConfirm();
+    await other.press(DECLINE);
+    await other.run(() => sheet(other)?.primary.onPress());
+    assert.ok(await other.until(() => other.navigations.length > 0));
+    assert.deepEqual(other.navigations, [HOME]);
+    assert.equal(toastText(), '초대를 거절했어요');
+    assert.equal(declines, 1);
+  });
 });
 
 test('받기도 다시 읽기도 실패하면 읽을 때까지 받기 버튼을 치운다', async () => {
