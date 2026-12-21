@@ -1,7 +1,7 @@
 // F3e 협상 기록, 피그마 1208 프론트 F3e 1258:15154(끝난 협상 1258:46295, 맺은 약속 2032:23, 거둔 역제안 2032:52, a1 2032:347), 주인 진성민
 // 두 사람이 같이 쓴다. 말풍선 좌우만 보는 사람 기준(내 제안 오른쪽). 기능명세 F-CTR-13, API-CTR-02, API-CTR-17.
 // 들어오는 곳: 협상 종료 F3c, F3d 「마지막 조건 보기 ›」, 맺은 약속은 차용증 보기 F4n(4.4.10 에서 잇는다).
-// 읽기만 하는 화면이라 정해진 간격으로 다시 읽지 않는다. 기록이 없는 단계의 주소로 열면 맞는 화면으로 보내되, 옛 캐시로는 보내지 않는다.
+// 읽기만 하는 화면이라 정해진 간격으로 다시 읽지 않는다. 기록이 없는 단계의 주소로 열면 맞는 화면으로 보내되, 이 화면에 들어온 뒤 한 번 읽은 상세로만 보낸다.
 // 지우는 날이 지났으면 기록을 부르지 않고 a1 을 띄운다.
 
 import { useIsFocused, useRouter } from 'expo-router';
@@ -37,8 +37,19 @@ export function F3eHistory({ contractId }: { contractId: number | undefined }) {
   const purged = shown === 'ended' && isPurged(detail?.offersPurgeAt, openedAt);
   const record = useOfferRecord(contractId, shown && !purged ? detail?.status : undefined);
 
-  // 협상 중, 서명 중, 연결 단계면 맞는 주소로. 캐시에 남은 옛 상태일 수 있어 다시 읽는 중이거나 읽지 못했으면 보내지 않는다
-  const redirect = place !== null && shown === null && !contract.isFetching && !contract.isError ? place : null;
+  // 들어올 때 캐시에 남아 있던 상세의 시각(없으면 0, NegotiateRoute 와 같은 방식). 바뀌면 들어온 뒤 읽은 값이다
+  const [entryUpdatedAt] = useState(contract.dataUpdatedAt);
+  const elsewhere = place !== null && shown === null && !contract.isFetching && !contract.isError ? place : null;
+  const readSinceEntry = contract.dataUpdatedAt !== entryUpdatedAt;
+  // 캐시가 아직 새것이면 저절로 다시 읽지 않으므로, 다른 화면으로 보내기 전에 한 번 읽는다
+  const needsRead = elsewhere !== null && !readSinceEntry;
+  const { refetch } = contract;
+  useEffect(() => {
+    if (focused && needsRead) void refetch();
+  }, [focused, needsRead, refetch]);
+
+  // 협상 중, 서명 중, 연결 단계면 맞는 주소로
+  const redirect = readSinceEntry ? elsewhere : null;
   useEffect(() => {
     if (!focused || !redirect || contractId === undefined) return;
     const params = { id: String(contractId) };

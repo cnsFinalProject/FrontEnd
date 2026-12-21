@@ -7,9 +7,11 @@ import { test } from 'node:test';
 import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type { Contract } from '../../../types/index.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
 
-const { NEGOTIATE_SEED_IDS: SEED, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
+/** 목업 모듈. 함수를 바꿔 끼우면 화면도 바뀐 것을 부른다 */
+const mock = real<{ -readonly [K in keyof typeof NegotiateMock]: (typeof NegotiateMock)[K] }>('api/mock/fixtures/negotiate');
+const { NEGOTIATE_SEED_IDS: SEED, resetNegotiateMock, getOfferHistory, getNegotiateContract } = mock;
 const { useDevState } = real<typeof DevState>('store/devState');
 const { contractKeys, getContract } = real<{
   contractKeys: { detail: (id: number) => readonly unknown[] };
@@ -24,6 +26,8 @@ test.afterEach(async () => {
   await closeScreens();
   useDevState.setState({ networkError: false });
   query.onlineManager.setOnline(true);
+  mock.getOfferHistory = getOfferHistory;
+  mock.getNegotiateContract = getNegotiateContract;
 });
 
 test('끝난 협상: 기록과 마지막 조건, 「홈으로」는 두 번 눌러도 한 번', async () => {
@@ -127,4 +131,110 @@ test('없는 약속', async () => {
   const screen = await openScreen(ROUTE, { contractId: 999_999 }, newClient());
   assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요')));
   assert.ok(screen.canPress('홈으로'));
+});
+
+test('방금 읽은 캐시가 협상 중이어도 이 화면에서 한 번 읽은 뒤에만 보낸다', async () => {
+  const client = newClient();
+  const contractId = SEED.endedRejectedByPeer;
+  // 30초 안에 읽은 새 캐시(무효화되지 않음). 그사이 상대가 거절해 끝났다
+  client.setQueryData(contractKeys.detail(contractId), { ...(await getContract(contractId)), status: 'NEGOTIATING', endReason: null });
+  const screen = await openScreen(ROUTE, { contractId }, client);
+  assert.deepEqual(screen.navigations, []);
+  assert.ok(await screen.until(() => screen.has('마지막 조건')));
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('합의돼 서명 중인 약속의 주소면 서명 화면으로', async () => {
+  const contractId = SEED.lenderFirstOffer;
+  const flags = real<typeof DevState>('store/devState').getDevFlags();
+  const now = mock.getNegotiateContract(contractId, flags);
+  assert.ok(now?.latestOffer);
+  mock.agree(contractId, { version: now.version, offerId: now.latestOffer.offerId }, flags);
+  const screen = await openScreen(ROUTE, { contractId }, newClient());
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/sign', params: { id: String(contractId) } } }]);
+});
+
+test('당사자가 아니면(NOT_PARTY) 상세에서든 기록에서든 「약속을 찾을 수 없어요」', async () => {
+  const notParty = () => {
+    throw { code: 'NOT_PARTY', message: '', status: 403 };
+  };
+  mock.getOfferHistory = notParty;
+  const byHistory = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
+  assert.ok(await byHistory.until(() => byHistory.has('약속을 찾을 수 없어요')));
+  await closeScreens();
+  mock.getNegotiateContract = notParty;
+  const byDetail = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
+  assert.ok(await byDetail.until(() => byDetail.has('약속을 찾을 수 없어요')));
+});
+
+test('주소의 번호가 잘못되면(undefined) 바로 「약속을 찾을 수 없어요」', async () => {
+  const screen = await openScreen(ROUTE, { contractId: undefined }, newClient());
+  assert.ok(screen.has('약속을 찾을 수 없어요'));
+  await screen.press('홈으로');
+  assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+});
+
+test('주소로 바로 열어 돌아갈 화면이 없으면 뒤로 = 협상 종료, 맺은 약속은 약속 상세', async () => {
+  for (const [contractId, pathname, text] of [
+    [SEED.endedRejectedByPeer, '/contract/[id]/negotiate', '마지막 조건'],
+    [SEED.recordAgreed, '/contract/[id]', '합의한 조건'],
+  ] as const) {
+    setCanGoBack(false);
+    const screen = await openScreen(ROUTE, { contractId }, newClient());
+    assert.ok(await screen.until(() => screen.has(text)));
+    await screen.back();
+    assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname, params: { id: String(contractId) } } }]);
+    await closeScreens();
+  }
+});
+
+test('기록은 계약 상태별로 따로 읽는다: 앞 상태에서 읽어 둔 기록을 쓰지 않는다', async () => {
+  const client = newClient();
+  const contractId = SEED.recordAgreed;
+  const first = await openScreen(ROUTE, { contractId }, client);
+  assert.ok(await first.until(() => first.has('이하린님이 합의했어요')));
+  await first.close();
+  // 같은 약속의 상태만 바뀌었다. 기록이 그대로인지는 새로 읽어야 안다
+  client.setQueryData(contractKeys.detail(contractId), { ...(await getContract(contractId)), status: 'REPAYING' });
+  let reads = 0;
+  mock.getOfferHistory = (...args) => {
+    reads += 1;
+    return getOfferHistory(...args);
+  };
+  const again = await openScreen(ROUTE, { contractId }, client);
+  assert.ok(await again.until(() => reads === 1 && again.has('이하린님이 합의했어요')));
+});
+
+test('상세는 읽혔고 기록에서 인터넷이 끊겨도 멈추지 않고 「다시 불러오기」', async () => {
+  const client = newClient();
+  const contractId = SEED.endedRejectedByMe;
+  client.setQueryData(contractKeys.detail(contractId), await getContract(contractId));
+  query.onlineManager.setOnline(false);
+  useDevState.setState({ networkError: true });
+  const screen = await openScreen(ROUTE, { contractId }, client);
+  assert.ok(await screen.until(() => screen.canPress('다시 불러오기')));
+});
+
+test('대화 판: 이전 값, 바뀜, 회차 금액, 마지막 조건의 회차 줄', async () => {
+  const screen = await openScreen(ROUTE, { contractId: SEED.recordUneven }, newClient());
+  assert.ok(await screen.until(() => screen.has('마지막 조건')));
+  const texts = screen.parts('Text').map((part) => part.children);
+  // 1회차와 2회차 금액만 바뀌었다(3회차 10만 원은 그대로)
+  for (const text of ['30만 원', '10만 원씩', '3번, 회차마다 달라요', '1회차 10만 원, 2회차 10만 원', '3회차 10만 원', '3회차', '4월 30일', '10만 원']) {
+    assert.ok(texts.includes(text), text);
+  }
+  assert.equal(texts.filter((text) => text === '바뀜').length, 4);
+  const labels = screen.parts('View').map((part) => part.accessibilityLabel);
+  assert.ok(labels.includes('빌릴 돈, 20만 원, 이전 30만 원에서 바뀜'));
+  assert.ok(labels.includes('3회차, 4월 30일, 10만 원'));
+});
+
+test('대화 판: 내가 거둔 제안은 표 대신 요약과 안내', async () => {
+  const screen = await openScreen(ROUTE, { contractId: SEED.recordWithdrawn }, newClient());
+  assert.ok(await screen.until(() => screen.has('거둔 역제안')));
+  const texts = screen.parts('Text').map((part) => part.children);
+  assert.ok(texts.includes('30만 원, 2월 28일까지 2번'));
+  assert.ok(texts.includes('보냈다가 거뒀어요. 하린님에게는 보이지 않아요'));
+  assert.equal(texts.filter((text) => text === '나눠 갚기').length, 2);
 });

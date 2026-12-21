@@ -18,7 +18,7 @@ export const styles = StyleSheet.create({
   },
   divider: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
   rule: { flex: 1, height: 1, minWidth: spacing.s, backgroundColor: colors.lineChip },
-  day: { ...typography.badge, color: colors.stepMeta },
+  day: { ...typography.badge, color: colors.muted },
   markIcon: {
     width: 20,
     height: 20,
@@ -28,7 +28,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   markText: { ...typography.bodyStrong, flexShrink: 1, color: colors.ink },
-  meta: { ...typography.count, color: colors.stepMeta },
+  meta: { ...typography.count, color: colors.muted },
 
   turn: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
   turnMine: { justifyContent: 'flex-end' },
@@ -68,7 +68,7 @@ export const styles = StyleSheet.create({
   valueCell: { flex: 1, paddingVertical: spacing.s, paddingHorizontal: spacing.md },
   valueLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   value: { ...typography.bodyStrong, color: colors.ink },
-  before: { ...typography.count, color: colors.mutedSoft, textDecorationLine: 'line-through' },
+  before: { ...typography.count, color: colors.stepMeta, textDecorationLine: 'line-through' },
   changed: {
     ...typography.meta,
     paddingHorizontal: spacing.sm,
@@ -86,11 +86,11 @@ export const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.bandLine,
   },
-  messageLabel: { ...typography.label, color: colors.stepMeta },
+  messageLabel: { ...typography.label, color: colors.muted },
   messageText: { ...typography.body, flex: 1, color: colors.labelStrong },
   withdrawn: { gap: spacing.xs, paddingVertical: spacing.m, paddingHorizontal: spacing.md },
-  withdrawnSummary: { ...typography.bodyStrong, color: colors.mutedSoft, textDecorationLine: 'line-through' },
-  withdrawnNote: { ...typography.note, color: colors.stepMeta },
+  withdrawnSummary: { ...typography.bodyStrong, color: colors.stepMeta, textDecorationLine: 'line-through' },
+  withdrawnNote: { ...typography.note, color: colors.muted },
 
   final: {
     borderRadius: radius.card,

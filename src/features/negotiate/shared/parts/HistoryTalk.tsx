@@ -90,13 +90,12 @@ function Bubble({ offer }: { offer: OfferBubble }) {
 }
 
 function Row({ row, mine, first }: { row: TermsRow; mine: boolean; first: boolean }) {
-  const last = row.lines.length - 1;
   const value = row.lines.join(', ');
   return (
     <View
       style={[styles.row, !first && styles.rowLine]}
       accessible
-      accessibilityLabel={row.before ? `${row.label}, 이전 ${row.before}, 바뀜 ${value}` : `${row.label}, ${value}`}
+      accessibilityLabel={row.before ? `${row.label}, ${value}, 이전 ${row.before}에서 바뀜` : `${row.label}, ${value}`}
     >
       <View style={[styles.labelCell, mine && styles.labelCellMine]}>
         <Text style={styles.label}>{row.label}</Text>
@@ -106,7 +105,7 @@ function Row({ row, mine, first }: { row: TermsRow; mine: boolean; first: boolea
         {row.lines.map((line, i) => (
           <View key={`${i}-${line}`} style={styles.valueLine}>
             <Text style={[styles.value, keepAll]}>{line}</Text>
-            {row.before && i === last ? <Text style={styles.changed}>바뀜</Text> : null}
+            {row.marked.includes(i) ? <Text style={styles.changed}>바뀜</Text> : null}
           </View>
         ))}
       </View>

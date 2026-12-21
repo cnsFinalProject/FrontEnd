@@ -28,7 +28,7 @@ import type {
   WithdrawOfferResult,
 } from '../../../types/index.ts';
 import { getConnectContract, harinFirstOffer, OFFER_TTL_MS, resetConnectMock } from './connect.ts';
-import { doyunAsPeer, harinAsPeer } from './contract.ts';
+import { doyunAsPeer, harinAsPeer, isStoryContract } from './contract.ts';
 
 /** 두 사람 합쳐 역제안 5번 (API-CTR-15, F-CTR-12) */
 export const COUNTER_MAX = 5;
@@ -40,7 +40,7 @@ const MESSAGE_MAX = 100;
 /**
  * 주소로 바로 여는 시작 번호. 화면 구역 확인용이고 홈 목록에는 올리지 않는다.
  * 3001~3004 는 협상 중, 3101~3107 은 끝난 협상(F3c r1~r3, F3d 하린님 거절, d2, d3, 내가 「모르는 사람이에요」로 끊음),
- * 3201~3205 는 협상 기록 F3e 확인용(맺은 약속, 거둔 역제안, 기록 지워짐, 회차마다 다른 금액, 오간 제안 없음)
+ * 3201~3207 은 협상 기록 F3e 확인용(맺은 약속, 거둔 역제안, 기록 지워짐, 회차마다 다른 금액, 오간 제안 없음, 12회차, 내가 거둔 제안만)
  */
 export const NEGOTIATE_SEED_IDS = {
   /** F3a s1 이하린, 첫 제안 쓰기 */
@@ -75,6 +75,10 @@ export const NEGOTIATE_SEED_IDS = {
   recordUneven: 3204,
   /** F3e 첫 제안 전에 끝남(오간 제안 없음) */
   recordEmpty: 3205,
+  /** F3e 12번으로 나눈 역제안(똑같이 나누고 나머지 원은 마지막 회차) */
+  recordMany: 3206,
+  /** F3e 이하린 쪽, 첫 제안을 거두고 끝남 */
+  recordOnlyWithdrawn: 3207,
 } as const;
 
 const SEED_IDS = new Set<number>(Object.values(NEGOTIATE_SEED_IDS));
@@ -263,6 +267,14 @@ function recordSeed(contractId: number, now: number): NegotiateRecord | null {
       };
       const offers = [answered(harinFirstOffer(at(day + 60), 1), 'COUNTERED', at(day + 20)), answered(uneven, 'EXPIRED', at(5))];
       return endedSeed(contractId, 'BORROWER', 'EXPIRED', null, 'BORROWER', offers, now, 4);
+    }
+    case ids.recordMany: {
+      const many = { ...doyunCounter(2, at(6)), terms: terms(1_000_000, '2028-01-31', 12), message: null, status: 'REJECTED' as const, respondedAt: at(4) };
+      return endedSeed(contractId, 'LENDER', 'REJECTED', 'BORROWER', 'BORROWER', [first, many], now, 4);
+    }
+    case ids.recordOnlyWithdrawn: {
+      const withdrawn = answered(harinFirstOffer(at(9), 1), 'WITHDRAWN', at(8));
+      return endedSeed(contractId, 'BORROWER', 'PEER_DENIED', 'BORROWER', 'BORROWER', [withdrawn], now, COUNTER_MAX);
     }
     case ids.recordEmpty:
       return endedSeed(contractId, 'LENDER', 'PEER_DENIED', 'LENDER', 'BORROWER', [], now, COUNTER_MAX);
@@ -566,8 +578,16 @@ export function withdrawOffer(contractId: number, offerId: number, version: numb
   return { offer: withdrawn };
 }
 
+/** 기본 이야기 약속(42, 1042)의 협상: 2026-11-19 이하린 18:31 → 박도윤 18:34 → 18:36 합의(피그마 F3e 2032:23) */
+function storyHistory(): OfferHistory {
+  const at = (clock: string) => `2026-11-19T${clock}:00+09:00`;
+  const accepted = answered(doyunCounter(2, at('18:34')), 'ACCEPTED', at('18:36'));
+  return { items: [answered(harinFirstOffer(at('18:31'), 1), 'COUNTERED', at('18:34')), accepted], finalTerms: accepted.terms };
+}
+
 /** API-CTR-17 GET /contracts/{contractId}/offers */
 export function getOfferHistory(contractId: number, flags: DevFlags, now = Date.now()): OfferHistory {
+  if (isStoryContract(contractId)) return storyHistory();
   const record = recordOf(contractId, now);
   if (record) {
     const detail = view(record, flags, now);

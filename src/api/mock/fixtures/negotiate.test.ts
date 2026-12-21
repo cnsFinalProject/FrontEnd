@@ -331,7 +331,7 @@ test('상대가 제안을 거두고 새로 보낸 뒤, 앞 제안에서 본 번�
   assert.equal(agree(id, { version: now.version, offerId: now.latestOffer!.offerId }, off, T0).status, 'SIGNING');
 });
 
-test('협상 기록 확인용 번호(3201~3205): 끝난 때는 마지막 답 뒤, 마지막 조건은 거둔 제안을 뺀 것', () => {
+test('협상 기록 확인용 번호(3201~3207): 끝난 때는 마지막 답 뒤, 마지막 조건은 거둔 제안을 뺀 것', () => {
   assert.equal(read(SEED.recordAgreed).status, 'CONCLUDED');
   assert.deepEqual(getOfferHistory(SEED.recordAgreed, off, T0).items.map((item) => item.status), ['COUNTERED', 'ACCEPTED']);
   const withdrawn = getOfferHistory(SEED.recordWithdrawn, off, T0);
@@ -343,6 +343,10 @@ test('협상 기록 확인용 번호(3201~3205): 끝난 때는 마지막 답 뒤
     const answers = getOfferHistory(id, off, T0).items.map((item) => Date.parse(item.respondedAt as string));
     assert.ok(Date.parse(read(id).endedAt as string) > Math.max(...answers), String(id));
   }
+  assert.equal(getOfferHistory(SEED.recordMany, off, T0).items[1].terms.installments.length, 12);
+  assert.deepEqual(getOfferHistory(SEED.recordOnlyWithdrawn, off, T0).items.map((item) => item.status), ['WITHDRAWN']);
+  // 기본 이야기 약속도 협상 기록이 있다
+  assert.deepEqual(getOfferHistory(1042, off, T0).items.map((item) => item.status), ['COUNTERED', 'ACCEPTED']);
   const uneven = getOfferHistory(SEED.recordUneven, off, T0).items[1];
   assert.equal(uneven.terms.installments.reduce((sum, item) => sum + item.amount, 0), uneven.terms.amount);
   assert.ok(Array.from(uneven.message as string).length <= 100);
