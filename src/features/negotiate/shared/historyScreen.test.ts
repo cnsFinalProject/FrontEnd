@@ -238,3 +238,22 @@ test('대화 판: 내가 거둔 제안은 표 대신 요약과 안내', async ()
   assert.ok(texts.includes('보냈다가 거뒀어요. 하린님에게는 보이지 않아요'));
   assert.equal(texts.filter((text) => text === '나눠 갚기').length, 2);
 });
+
+test('보내기 전 읽기가 실패하면 저절로 되풀이해 읽지 않고, 「다시 불러오기」를 눌러야 읽는다', async () => {
+  const client = newClient();
+  const contractId = SEED.borrowerCountered;
+  client.setQueryData(contractKeys.detail(contractId), await getContract(contractId));
+  let reads = 0;
+  mock.getNegotiateContract = () => {
+    reads += 1;
+    throw { code: 'INTERNAL_ERROR', message: '', status: 500 };
+  };
+  const screen = await openScreen(ROUTE, { contractId }, client);
+  assert.ok(await screen.until(() => screen.canPress('다시 불러오기')));
+  await screen.wait(1_500);
+  assert.equal(reads, 1);
+  assert.deepEqual(screen.navigations, []);
+  await screen.press('다시 불러오기');
+  await screen.wait(1_000);
+  assert.equal(reads, 2);
+});
