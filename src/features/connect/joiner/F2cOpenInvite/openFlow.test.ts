@@ -18,6 +18,7 @@ const { useToastStore } = real<typeof Toast>('ui/toast');
 const { contractKeys } = real<{ contractKeys: { lists: readonly unknown[]; detail: (id: number) => readonly unknown[] } }>('api/contract');
 const { connectKeys } = real<{ connectKeys: { invite: (id: number) => readonly unknown[] } }>('api/connect');
 
+const NEGOTIATE = { path: 'features/negotiate/shared/NegotiateRoute', name: 'NegotiateRoute' };
 const OPEN = { path: 'features/connect/joiner/F2cOpenInvite/F2cOpenInvite', name: 'F2cOpenInvite' };
 const ID = connect.MOCK_INVITE_CONTRACT_ID;
 const LENDER_ID = connect.MOCK_LENDER_INVITE_CONTRACT_ID;
@@ -542,4 +543,33 @@ test('받기를 보낸 뒤 다른 계정으로 로그인하면, 늦게 온 앞 �
   connect.resetConnectMock();
   const again = await openScreen(OPEN, { contractId: ID }, client);
   assert.ok(await again.until(() => again.canPress(ACCEPT)));
+});
+
+test('받기 전에 읽어 둔 상세가 남아 있어도 「조건 쓰기」는 연결 화면으로 되돌아가지 않는다. 못 읽으면 다시 불러오기', async () => {
+  for (const offline of [false, true]) {
+    connect.resetConnectMock();
+    const client = newClient();
+    client.setQueryData(contractKeys.detail(ID), { ...connect.getConnectContract(ID, getDevFlags()), me: 'borrower' });
+    const screen = await openConfirm(client);
+    await screen.press(ACCEPT);
+    assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+    // 새 상세를 받기 전에 넘어간다
+    await screen.press('조건 쓰기');
+    assert.equal((client.getQueryData(contractKeys.detail(ID)) as { status: string }).status, 'WAITING_PEER');
+    await screen.close();
+    if (offline) {
+      await client.cancelQueries({ queryKey: contractKeys.detail(ID) });
+      useDevState.setState({ networkError: true });
+    }
+    const next = await openScreen(NEGOTIATE, { contractId: ID }, client);
+    if (offline) {
+      assert.ok(await next.until(() => next.has('불러오지 못했어요')));
+      assert.deepEqual(next.navigations, []);
+      useDevState.setState({ networkError: false });
+      await next.press('다시 불러오기');
+    }
+    assert.ok(await next.until(() => next.parts('Button').some((part) => part.label !== '다시 불러오기')));
+    assert.deepEqual(next.navigations, []);
+    await next.close();
+  }
 });

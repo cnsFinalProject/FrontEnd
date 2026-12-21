@@ -292,7 +292,7 @@ type ChangeRequest = {
 | F2c s3 연결됨, 빌려주는 사람 | 「홈에서 기다리기」 / 조건이 오면 「하린님이 조건을 보냈어요」 띠 + 「바로 보기」 | `/(tabs)/home` / `/contract/[id]/negotiate` (F3b s1) | 없음 / `id` |
 | F2b s3(빌리는 사람이 보낸 초대), F2c s3, F2d s4 연결됨, 빌리는 사람 | 「조건 쓰기」 | `/contract/[id]/negotiate` (F3a s1) | `id` |
 | F2e 연결 안 됨 | 「다시 연결하기」 / 「다시 초대하기」 / 「홈으로」, 뒤로(앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기. 웹 브라우저 뒤로는 가로채지 않음) | `/connect` (F2a s1) / `/connect/invite` (아이디를 채운 F2b s1, 읽어 둔 상세가 없으면 `/connect`) / `/(tabs)/home` | 없음 / `role`, `again`(읽어 둔 상세의 내 역할과 그 번호) / 없음 |
-| F3a, F3b 협상(`/contract/[id]/negotiate`) | 주소로 열기 | 상세로 고름: 협상 중이면 내 역할로 F3a(빌리는 사람) 또는 F3b(빌려주는 사람), 끝났으면 협상 종료, 합의됨(`SIGNING`)이면 `/contract/[id]/sign`, 아직 연결 단계면 `/connect/qr` / `/connect/scan`(QR) 또는 `/connect/invite`(초대, 받은 초대면 F2b 가 F2c 로 넘김), 서명 뒤 단계면 `/contract/[id]`. 내 안전 멈춤(`SAFETY_STOP`)으로 끝났으면 `/contract/[id]/sign`(F4b) | `id` |
+| F3a, F3b 협상(`/contract/[id]/negotiate`) | 주소로 열기 | 상세로 고름: 협상 중이면 내 역할로 F3a(빌리는 사람) 또는 F3b(빌려주는 사람), 끝났으면 협상 종료, 합의됨(`SIGNING`)이면 `/contract/[id]/sign`, 아직 연결 단계면 `/connect/qr` / `/connect/scan`(QR) 또는 `/connect/invite`(초대, 받은 초대면 F2b 가 F2c 로 넘김. 캐시에 남은 연결 전 상세면 새로 읽을 때까지 옮기지 않고, 못 읽으면 「불러오지 못했어요」), 서명 뒤 단계면 `/contract/[id]`. 내 안전 멈춤(`SAFETY_STOP`)으로 끝났으면 `/contract/[id]/sign`(F4b) | `id` |
 | F3a s1, F3b s2 조건 쓰기 | 「제안 보내기」 / 「역제안 보내기」 | 알림창 a2 / a2b(F3b a4) 「보내기」 → API-CTR-15 → 같은 주소(F3a s2, s5, F3b s3). 합계가 안 맞으면 a1(F3b a7), 남은 역제안 0 이면 「역제안을 5번 다 썼어요」 | - |
 | F3a s3, F3b s1, s4 받은 제안 | 「역제안」 / 「고치지 않고 돌아가기」(앱 뒤로 같음) | 같은 화면 안 상태 F3a s4, F3b s2 / 받은 제안으로 | - |
 | F3a s3, F3b s1, s4 받은 제안 | 「이 조건으로 합의」 → 「합의」 | API-CTR-18 뒤 `/contract/[id]/sign`(replace). 503 이면 F3a a7, F3b a10 「다시 합의」 | `id` |
