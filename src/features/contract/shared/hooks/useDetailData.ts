@@ -22,11 +22,13 @@ import {
   currentContractDocument,
   detailCard,
   detailHeadline,
+  isPayDayToday,
   ledgerRows,
   nextDue,
   peerCall,
   type StateTileView,
 } from '@/domain/contractDetail';
+import { installmentBarNotes } from '@/domain/moneyIn';
 import type { Contract } from '@/types';
 
 import { detailPollMs, receiptMissing, type DetailRead } from './detailPoll';
@@ -61,7 +63,7 @@ export function useDetailData(contract: Contract) {
   const list = installments.data;
   const role = contract.me;
   const peerName = contract.peer?.name ?? null;
-  const today = appToday();
+  const today = appToday(undefined, contractId);
   const confirmingId = confirmingInstallmentId(list?.pendingRepayment);
   const confirming = confirmingId !== null;
   const receiptWaiting = wait !== null && receiptMissing(list?.installments, wait.installmentId);
@@ -95,7 +97,10 @@ export function useDetailData(contract: Contract) {
     return {
       tiles,
       card: detailCard(list, role, today),
+      // 빌린 사람 카드는 막대 아래 회차 이름과 금액(12.20 F6a s1 2308:209~212, F6g 2339:1260~1262). 빌려준 사람(F5a)은 막대만
+      barNotes: role === 'borrower' ? installmentBarNotes(list.installments) : null,
       headline: detailHeadline(list, role, today),
+      payDay: isPayDayToday(list, role, today),
       next: nextDue(list.installments, today),
       rows: ledgerRows(list, role),
       quota: role === 'borrower' ? changeQuotaText(contract.changeLimits) : null,

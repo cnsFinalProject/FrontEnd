@@ -12,6 +12,7 @@ import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
 import { getNegotiateContract, isNegotiateContract, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
+import { repayStoryContract, repayStoryList, withMockRepays } from '@/api/mock/fixtures/repayStory';
 import {
   baseInstallmentList,
   BORROWER_CONTRACT_ID,
@@ -85,6 +86,9 @@ function findMockContract(contractId: number, flags: DevFlags): ContractDetail |
   const fixture = contractFixtures.find((contract) => contract.contractId === contractId);
   // 스위치는 기본 이야기 약속(42, 1042)에만 건다. 홈 이야기 약속(1043~1045)은 늘 같은 모습
   if (fixture) return isStoryContract(contractId) ? applyFlags(fixture, flags) : fixture;
+  // 갚기 이야기 약속(F6a 1046, F6g 1047~1049, 탁유진 10번). 홈 목록에는 없고 주소로만 연다
+  const repayStory = repayStoryContract(contractId);
+  if (repayStory) return repayStory;
   // 협상(F3) 목업: 시작 번호(3001~), 협상 목업으로 옮겨 온 계약, 연결 목업의 협상 중 계약. 실제 시계를 쓴다
   const negotiating = getNegotiateContract(contractId, flags);
   if (negotiating) return negotiating;
@@ -180,6 +184,8 @@ const EMPTY_INSTALLMENTS: InstallmentList = { principal: 0, paid: 0, remaining: 
  * 홈 금액 요약 목업(src/api/repay.ts, API-TR-01)도 이 값으로 만든다
  */
 export function mockInstallmentList(contractId: number, flags: DevFlags): InstallmentList | null {
+  const repayStory = repayStoryList(contractId);
+  if (repayStory) return repayStory;
   const home = homeInstallmentLists[contractId];
   if (home) return home;
   if (!isStoryContract(contractId)) {
@@ -207,7 +213,8 @@ export async function getInstallments(contractId: number): Promise<InstallmentLi
   if (USE_MOCK) {
     return mockCall((flags) => {
       if (mockNotParty(contractId, flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
-      return mockInstallmentList(contractId, flags) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+      // 이번 세션에 앱으로 갚은 결과(src/api/mock/fixtures/repayStory.ts)를 얹는다. 갚기 전에는 그대로
+      return withMockRepays(contractId, mockInstallmentList(contractId, flags)) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
     });
   }
   return request<InstallmentList>(`/contracts/${encodeURIComponent(String(contractId))}/installments`);

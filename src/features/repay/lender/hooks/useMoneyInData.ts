@@ -68,7 +68,7 @@ export function useMoneyInData(contract: Contract) {
   const list = installments.data;
   const item = list ? latestPaid(list.installments) : null;
   const receiptDetail = useDocument(item?.receiptDocumentId ?? undefined, { refetchInterval: poll });
-  const today = appToday();
+  const today = appToday(undefined, contractId);
   const peerName = contract.peer?.name ?? null;
 
   const view = useMemo(() => {

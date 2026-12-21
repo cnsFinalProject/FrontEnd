@@ -5,6 +5,7 @@
 // 도우미 「열기 ›」: 켜져 있으면 F5d, 꺼져 있으면 s2 켜기 동의(→ a3 → 켜짐, F5d). s3 기억한 답은 주소 값 section=memory 로 연다
 // (s3 로 들어오는 화살표가 피그마에 아직 없어 들어오는 길은 팀 확인). 「고치기」 → F5d, 「지우기」 → 토스트 + 되돌리기, 「도우미 끄기」 → a4.
 // 도우미는 빌려준 사람에게 보이지 않고 저절로 보내지 않는다. 상태: b1 오늘 갚는 날, b2 연체, b3 갚기 확인 중, b4 보낸 변경 요청 답 기다림.
+// 머리 수달: 평소 동전, 연체 긁적이며 땀, 갚는 날 당일은 서류와 돈다발을 건네는 수달 140(12.20 F6a s1 2308:135, F6g s1 2339:167).
 // 기억한 답(API-AI-09)은 빌려준 사람별 목록이라 이 약속 상대의 답만 보인다(peerMemories). 끄면 서버가 모든 답을 지우므로 a4 글은 전체 목록으로 정한다.
 
 import { useLocalSearchParams } from 'expo-router';
@@ -19,6 +20,7 @@ import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 import type { RoleScreenProps } from '@/ui/RoleRoute';
 import { roleText } from '@/ui/roleText';
+import { size } from '@/ui/theme';
 import { toast } from '@/ui/toast';
 
 import { DetailFallback } from '../shared/DetailFallback';
@@ -162,7 +164,8 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
         <BubbleHeader
           lead={{ kind: 'note', text: `${data.peer}과의 약속` }}
           title={view.headline}
-          otter={view.late ? 'scratchSweat' : 'coin'}
+          otter={view.late ? 'scratchSweat' : view.payDay ? 'handMoney' : 'coin'}
+          otterWidth={view.payDay ? size.otterHand : undefined}
           otterSide="right"
         />
         {section === 'detail' ? (

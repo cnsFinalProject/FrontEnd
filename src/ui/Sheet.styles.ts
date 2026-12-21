@@ -1,4 +1,5 @@
 // Sheet(알림창) 모양, 12.15 결 .dlg(흰 326 r26, 머리 11 Bold, 제목 Jua 21, 본문 14, 주 버튼 286x50 r15), 주인 진성민
+// 고개 내민 수달(otter): 12.20 F6a a3 카드 위끝 357, 수달 255~375(124x120, 가운데), 제목 위끝 399(카드에서 42)
 
 import { StyleSheet } from 'react-native';
 
@@ -22,6 +23,15 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     overflow: 'hidden',
   },
+  /** 수달이 있으면 수달과 카드가 함께 화면에 들어가게 카드가 줄어든다(내용은 카드 안에서 스크롤) */
+  cardOtter: { flexShrink: 1 },
+  otter: {
+    width: size.otterDialog,
+    flexShrink: 0,
+    alignItems: 'center',
+    marginBottom: -size.otterDialogOverlap,
+    zIndex: 1,
+  },
   scroll: { flexGrow: 0 },
   content: {
     paddingTop: spacing.gutter + 2,
@@ -29,6 +39,8 @@ export const styles = StyleSheet.create({
     paddingBottom: spacing.s,
     alignItems: 'stretch',
   },
+  /** 수달이 카드 윗선에 걸친 만큼 제목을 내린다(카드 위끝에서 제목까지 42 = 36 + 제목 위 6) */
+  contentOtter: { paddingTop: spacing.dialog + spacing.xs },
   tag: { ...typography.meta, color: colors.dueText, textAlign: 'center' },
   title: { ...typography.bubble, marginTop: spacing.sm, color: colors.ink, textAlign: 'center' },
   body: { ...typography.body, marginTop: spacing.m, color: colors.muted, textAlign: 'center' },

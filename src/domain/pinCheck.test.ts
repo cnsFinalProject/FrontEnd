@@ -4,11 +4,13 @@ import { test } from 'node:test';
 import {
   approvalAlive,
   approvalFailure,
+  confirmPinTitle,
   PIN_RETRY_TEXT,
   pinSaveFailure,
   pinSaveOutcome,
   pinSaveUnknownText,
   remainingFrom,
+  triesCountText,
   triesUsed,
   wrongPinText,
 } from './pinCheck.ts';
@@ -175,4 +177,23 @@ test('경계 값: 이상한 남은 횟수, 소수, 범위 밖', () => {
   assert.equal(approvalFailure('PIN_MISMATCH', -1), 'locked');
   assert.equal(wrongPinText(0), '5번 더 틀리면 송금과 갚기가 잠겨요.');
   assert.equal(wrongPinText(5), '1번 더 틀리면 송금과 갚기가 잠겨요.');
+});
+
+test('갚기 모양 a1 은 피그마처럼 「틀리면」 뒤에서 줄을 바꾸고, 틀린 횟수 글은 n/5', () => {
+  assert.equal(wrongPinText(2, true), '3번 더 틀리면\n송금과 갚기가 잠겨요.');
+  assert.equal(wrongPinText(2), '3번 더 틀리면 송금과 갚기가 잠겨요.');
+  assert.equal(triesCountText(2), '틀린 횟수 2/5');
+  assert.equal(triesCountText(0), '틀린 횟수 0/5');
+});
+
+test('F1i 위 제목: 갚기 모양은 790 아래, 대여 송금은 712 아래에서 받는 사람과 금액을 올린다', () => {
+  const send = { peerName: '박도윤', amount: 30_000 };
+  // 갚기 모양: 900 이상, 790~900 은 큰 제목이 있어 「PIN 확인」
+  assert.equal(confirmPinTitle({ ...send, repay: true, tight: false, small: false }), 'PIN 확인');
+  // 712~790 은 큰 제목과 보내는 돈 카드가 둘 다 빠져 위 제목에 올린다(붙여 쓴 금액)
+  assert.equal(confirmPinTitle({ ...send, repay: true, tight: true, small: false }), '도윤님께 3만원');
+  assert.equal(confirmPinTitle({ ...send, repay: true, tight: true, small: true }), '도윤님께 3만원');
+  // 대여 송금: 712~790 은 보내기 전 확인 판 한 줄에 보여서 그대로, 712 아래만 올린다(띄어 쓴 금액)
+  assert.equal(confirmPinTitle({ ...send, repay: false, tight: true, small: false }), 'PIN 확인');
+  assert.equal(confirmPinTitle({ ...send, repay: false, tight: true, small: true }), '도윤님께 3만 원');
 });

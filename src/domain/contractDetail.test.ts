@@ -23,11 +23,13 @@ import {
   detailCard,
   detailElsewhere,
   detailHeadline,
+  isPayDayToday,
   ledgerRows,
   livePdfUrl,
   PDF_URL_MARGIN_MS,
   PDF_URL_TTL_MS,
   nextDue,
+  paidCountText,
   peerCall,
   peerMemories,
   receiptBubble,
@@ -69,8 +71,8 @@ test('연체: 그 회차는 「2/28 지남」에 배지 없음, 이번 차례를
   const rows = ledgerRows(overdueList, 'lender');
   assert.deepEqual([rows[2].state, rows[2].date + rows[2].tail, rows[2].late, rows[2].badge], ['overdue', '2/28 지남', true, null]);
   assert.equal(rows[3].badge, 'planned');
-  // 빌린 사람은 막대 날짜만 빨강이고 원장 날짜는 회색(피그마 F5c b2)
-  assert.equal(ledgerRows(overdueList, 'borrower')[2].late, false);
+  // 빌린 사람도 원장 날짜가 빨강(12.20 F6g b2 2339:1295, 「지남」은 회색)
+  assert.deepEqual([ledgerRows(overdueList, 'borrower')[2].late, ledgerRows(overdueList, 'borrower')[2].tail], [true, ' 지남']);
   assert.deepEqual(
     detailBars(overdueList.installments).map((bar) => bar.state),
     ['paid', 'paid', 'overdue', 'future'],
@@ -120,6 +122,34 @@ test('약속 카드와 머리 말풍선: 평소 D-4, 연체면 큰 알약 「연
   assert.equal(detailHeadline(overdueList, 'borrower', MOCK_TODAY), '2-2회차 3만원이\n1일 늦었어요');
   const today = detailCard(withSecondPart({ dueDate: MOCK_TODAY, payable: true }), 'borrower', MOCK_TODAY);
   assert.deepEqual(today.smallPill, { kind: 'today', text: '오늘 갚아요' });
+});
+
+test('약속 카드 알약 옆 글: 빌려준 사람은 받은 돈, 빌린 사람은 「4번 중 2번 냈어요」(F6a s1 2308:73, 대체된 회차와 확인 중 회차는 세지 않음)', () => {
+  assert.equal(detailCard(baseInstallmentList, 'lender', MOCK_TODAY).paidNote, '17만원 받았어요');
+  assert.equal(detailCard(baseInstallmentList, 'borrower', MOCK_TODAY).paidNote, '4번 중 2번 냈어요');
+  assert.equal(
+    paidCountText([
+      { label: '1', status: 'PAID' },
+      { label: '2', status: 'SUPERSEDED' },
+      { label: '2-1', status: 'SCHEDULED' },
+      { label: '2-2', status: 'SCHEDULED' },
+    ]),
+    '3번 중 1번 냈어요',
+  );
+  assert.equal(paidCountText([{ label: '1', status: 'PAID' }, { label: '2', status: 'OVERDUE' }, { label: '3', status: 'SCHEDULED' }]), '3번 중 1번 냈어요');
+});
+
+test('빌린 사람의 갚는 날 당일 말풍선(F6a s1 2308:43 「오늘은 2-2회차⏎3만원 갚는 날이에요」), 빌려준 사람과 결과 모르는 갚기는 그대로', () => {
+  const dueToday = withSecondPart({ dueDate: MOCK_TODAY, payable: true });
+  // 이날 머리 수달은 돈 건네는 수달(2308:135)
+  assert.equal(isPayDayToday(dueToday, 'borrower', MOCK_TODAY), true);
+  assert.equal(isPayDayToday(dueToday, 'lender', MOCK_TODAY), false);
+  assert.equal(isPayDayToday({ ...dueToday, pendingRepayment: confirmingRepayment }, 'borrower', MOCK_TODAY), false);
+  assert.equal(isPayDayToday(baseInstallmentList, 'borrower', MOCK_TODAY), false);
+  assert.equal(detailHeadline(dueToday, 'borrower', MOCK_TODAY), '오늘은 2-2회차\n3만원 갚는 날이에요');
+  assert.equal(detailHeadline(dueToday, 'lender', MOCK_TODAY), '받을 돈이\n13만원 남았어요');
+  assert.equal(detailHeadline({ ...dueToday, pendingRepayment: confirmingRepayment }, 'borrower', MOCK_TODAY), '갚을 돈이\n13만원 남았어요');
+  assert.equal(detailHeadline(baseInstallmentList, 'borrower', MOCK_TODAY), '갚을 돈이\n13만원 남았어요');
 });
 
 test('변경 요청 타일: 내가 보낸 요청은 답 기한, 받은 요청은 답할 곳으로', () => {
@@ -226,7 +256,7 @@ test('영수증 화면(피그마 F6f 2327:157): 보는 사람마다 날짜 줄 �
       ['원래 갚을 날', '2027.02.28', ''],
       ['보낸 시각', '2027.02.28 20:05', ''],
       ['보낸 사람', '이하린 (harin_lee)', ''],
-      ['받은 사람', '박도윤 (doyun_park)', ''],
+      ['받은 사람', '박도윤 (doyun99)', ''],
       ['거래번호', 'T-20270228-0158', ''],
       ['차용증', 'L-20261119-0042-2', '회차를 나눈 새 차용증'],
     ],
@@ -266,7 +296,7 @@ test('receiptOf: 영수증 문서만 세어 순서를 정하고, 없는 회차�
 });
 
 test('receiptBubble: 갚은 사람 영수증만 말풍선, 지금까지 갚은 돈', () => {
-  const content = { lender: { name: '박도윤', loginId: 'doyun_park' }, borrower: { name: '이하린', loginId: 'harin_lee' } };
+  const content = { lender: { name: '박도윤', loginId: 'doyun99' }, borrower: { name: '이하린', loginId: 'harin_lee' } };
   assert.deepEqual(receiptBubble(content, 170_000), { lead: '하린님이 갚은 영수증이에요', title: '도윤님께\n17만원 갚았어요' });
   assert.equal(receiptBubble(content, null).title, '영수증');
 });

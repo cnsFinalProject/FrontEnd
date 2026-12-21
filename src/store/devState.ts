@@ -170,7 +170,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   documentFailed: '영수증 PDF 실패(F6f a3)',
   helperOff: '도우미 꺼짐(F5c s2)',
   expired: '만료됨(변경 요청) (목업 없음)',
-  insufficientBalance: '잔액 부족 (목업 없음)',
+  insufficientBalance: '잔액 부족(F6a a3)',
   kakaoNotLinked: '카카오 미연동 로그인(F1a a1)',
   loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
   loginRateLimited: '로그인 너무 많이 시도(F1g)',

@@ -196,6 +196,9 @@ export const colors = {
   faceShade: '#D9BE62',
   /** 금색 카드 안 줄 구분선 (s4) */
   faceDivider: '#F1E2AE',
+  /** 갚기 보내는 돈 카드의 받는 사람 알약 테두리, 카드 나눔 줄 (12.20 F6a s3 2308:337, 2308:341) */
+  sendPillLine: '#D9D2B0',
+  sendDivider: '#EADFB8',
   /** 금색 번호 원 글자, 「연결」 글자 (s4, s5) */
   faceText: '#8A6A08',
   /** 펄스 링 가운데 원 (s3) */
@@ -382,6 +385,8 @@ export const typography = {
   profileName: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 24 },
   /** 이름 첫 글자 원 32 (Jua 16) */
   avatarSm: { fontFamily: fonts.jua, fontSize: 16 },
+  /** 갚기 받는 사람 알약 이름 첫 글자 원 28 (Jua 15, 12.20 F6a s3 2308:339) */
+  avatarSend: { fontFamily: fonts.jua, fontSize: 15, lineHeight: 19 },
   /** 이름 첫 글자 원 36 (Jua 17) */
   avatarMd: { fontFamily: fonts.jua, fontSize: 17 },
   /** 이름 첫 글자 원 44 (Jua 20) */
@@ -432,6 +437,8 @@ export const typography = {
   amountXL: { fontFamily: fonts.black, fontSize: 40, lineHeight: 44, letterSpacing: -1 },
   /** 홈 카드 금액 「9만원」 (3장) */
   amount: { fontFamily: fonts.black, fontSize: 38, letterSpacing: -1 },
+  /** 갚기 보내는 돈 카드 금액 「3만원」 (12.20 F6a s3 2308:336, 92x46. 줄 높이를 피그마 글 상자에 맞춤) */
+  amountSend: { fontFamily: fonts.black, fontSize: 38, lineHeight: 46, letterSpacing: -1 },
   /** 카드 금액 (78회) */
   amountCard: { fontFamily: fonts.black, fontSize: 30, lineHeight: 34.5, letterSpacing: -1 },
   /** 홈 돈 타일 「39」 (8회) + 단위는 amountTileUnit */
@@ -690,6 +697,8 @@ export const shadow = {
   lockPill: '0 6px 14px rgba(43,46,33,0.25)',
   /** 틀린 횟수 막대 빈 칸 (12.10 F1i 1649:1085) */
   triesCell: 'inset 0 2px 2px rgba(78,87,56,0.18)',
+  /** 갚기 a1 알림창 틀린 횟수 막대 빈 칸 (12.20 F6a 2308:875, 안쪽 아래로 1.5 흐림 2) */
+  triesCellDialog: 'inset 0 1.5px 2px rgba(78,87,56,0.18)',
   /** 스위치 켜짐 바닥 (12.10 F10a 상환 알림 1649:75) */
   toggleOn: 'inset 0 2px 3px rgba(53,60,36,0.35)',
   /** 스위치 손잡이 (12.10 F10a 1649:76) */
@@ -853,6 +862,8 @@ export const size = {
   bubble: 224,
   /** 머리 말풍선 수달 폭 (128×124, 12.16 새 규격) */
   otterHead: 128,
+  /** 머리 말풍선 돈 건네는 수달 140×140 (12.20 F6a s1 2308:135, s2 2308:255) */
+  otterHand: 140,
   /**
    * 머리 말풍선 잘라 그린 수달 칸 122×120 과 그 안 그림 폭 150 (12.19 F5b 2235:1274, 12.20 F6e 2321:63, 지갑 수달).
    * 피그마 CROP [[0.8133,0,0],[0,0.6622,0]]: 그림의 왼쪽 위 폭 81.33%, 높이 66.22% 만 보인다(122 / 0.8133 = 150)
@@ -860,6 +871,9 @@ export const size = {
   otterCropWidth: 122,
   otterCropHeight: 120,
   otterCropImage: 150,
+  /** 알림창 위로 고개 내민 수달 폭 124(키 120)와 카드 윗선에 걸치는 깊이 18 (12.20 F6a a3 2308:1060 「수달 상반신 아쉬움」, 카드 위끝 357, 수달 아래끝 375) */
+  otterDialog: 124,
+  otterDialogOverlap: 18,
   /** F2a 금색, 파랑 칩 「QR」「ID」 (s1) */
   methodChip: 52,
   /** F2a 단계 번호 원, 상대 확인 번호 원 */
@@ -878,6 +892,10 @@ export const size = {
   iconTile: 60,
   /** 숫자판 키 높이 (12.10 F1d 108x58, 폭은 3칸 나눔) */
   pinKey: 58,
+  /** 갚기 PIN 판 「PIN을 잊었어요」 흰 알약 높이 (12.20 F6a s3 2308:331 133x40) */
+  forgotPill: 40,
+  /** 갚기 받는 사람 알약 이름 첫 글자 원 (12.20 F6a s3 2308:338 28) */
+  avatarSend: 28,
   /** 숫자판 키 가로 사이 (12.10 F1d 키 7 → 키 2, 세로 사이는 spacing.m) */
   pinKeyGap: 9,
   /** PIN 점 (12.10 F1d 22, 사이 spacing.xl) */

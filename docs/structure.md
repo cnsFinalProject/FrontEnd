@@ -61,17 +61,17 @@ src/
   api/                       서버 부르기
                              지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts(진성민),
                              user.ts(내 정보, 주계좌 바꾸기, 카카오 연동), auth.ts, findLoginIdStep.ts(아이디 찾기 API-USR-17 실패 나누기, 탁유진),
-                             repay.ts(홈 금액 요약만, 탁유진), notice.ts(알림 설정, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
+                             repay.ts(홈 금액 요약, 갚기 API-TR-04, 송금 상태 API-TR-05, 탁유진), notice.ts(알림 설정, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
-      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, notice.ts, pin.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts와 각 *.test.ts)
+      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, repayStory.ts(갚기 이야기 약속과 갚기 처리, 10번), notice.ts, pin.ts와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서)와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
                              useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
-                             PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20) 있음)
+                             PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21) 있음)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx, MockQrInput.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
@@ -179,7 +179,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F1h 부분: `parts/IdentityPlate`(s1 본인인증 판, 포트원 창 안내와 「본인인증 완료」), `FoundPlates`(s2, s3), `PassChip`, `PasswordRules`(규칙 알약 4개).
 - F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
 - F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)이다.
-- PIN 묶음(12.19, 4.2.8, 4.2.9, 4.2.16): F1i 는 `auth/F1iConfirmPin/`(`F1iConfirmPin.tsx`, `.dialogs` a1 a2, `.styles`, `parts/SendSummaryPlate` 보내는 돈 판), 지금 PIN 판은 `auth/parts/PinCheckPlate`(F1i, F10g 같이 씀), 새 PIN 판 둘은 F1d 의 `PinStepPlates` 를 번호와 안내만 바꿔 쓴다. 틀린 횟수와 오류 나누기는 `domain/pinCheck.ts`(테스트 있음), API 는 `api/pin.ts`, 목업은 `api/mock/fixtures/pin.ts`(테스트 있음). 개발 시험 화면 `app/dev/pin-confirm.tsx` → `src/dev/PinConfirmTrial.tsx`.
+- PIN 묶음(12.19, 4.2.8, 4.2.9, 4.2.16): F1i 는 `auth/F1iConfirmPin/`(`F1iConfirmPin.tsx`, `.dialogs` a1 a2, `.styles`, `parts/SendSummaryPlate` 보내는 돈 판, 갚기 모양(`stepPlate`, 12.20 F6a s3)의 보낼 돈 카드 `parts/SendMoneyCard`, 갚기 모양 a1 의 틀린 횟수 막대 `parts/WrongTries`), 지금 PIN 판은 `auth/parts/PinCheckPlate`(F1i, F10g 같이 씀), 새 PIN 판 둘은 F1d 의 `PinStepPlates` 를 번호와 안내만 바꿔 쓴다. 틀린 횟수, 오류 나누기, 위 제목 고르기(`confirmPinTitle`)는 `domain/pinCheck.ts`(테스트 있음), API 는 `api/pin.ts`, 목업은 `api/mock/fixtures/pin.ts`(테스트 있음). 개발 시험 화면 `app/dev/pin-confirm.tsx` → `src/dev/PinConfirmTrial.tsx`.
 - **F1c 계좌 등록 단계 (12.15 피그마 추가, API-TR-11, API-TR-12):** s1 「주계좌 불러오기」 앞에 s0 「계좌 등록」이 생겼다(처음 프레임 1845:1042 는 피그마에서 지워짐. F1c 를 만들 때는 F1c 화면의 「계좌 등록」 댓글을 기준으로 본다, PR #39 리뷰). 「계좌 등록」 버튼 → 금융결제원 계좌 등록 화면(시스템 브라우저 `openAuthSessionAsync`, 앱 안 웹뷰 아님, 12.18 백엔드 답) → 결과를 받아 앱으로 돌아와 s1. 실패하면 a3 「계좌를 등록하지 못했어요」. **모의 모드는 화면 없이 바로 s1**(API-TR-11이 `authorizeUrl` 을 null 로 답함). 카드는 `ui/AccountRegisterCard`(8절). 지금 F1c(PR #37)는 이 단계 없이 s1, s4 이고, 계좌 등록 단계는 #37, #39 머지 뒤 따로 PR 로 더한다(#39 의 등록 함수와 실패 처리를 같이 씀, 12.18 진성민님). F10b 도 「주계좌 바꾸기」가 계좌 등록(API-TR-11 `CHANGE`)부터 부른다(명세 v0.6.35, 12.18).
   - 실제 연동 때는 `expo-web-browser`와 돌아올 딥링크 `baroborrow://openbanking/result`, 빈 경로 `app/openbanking/result.tsx` 가 필요하다(테스트베드 P7). 지금 `package.json`에 없다.
   - 피그마 이름 「s0」은 가안이다. 정식 구역 번호가 정해지면 구역 파일 이름도 따라간다.
@@ -281,7 +281,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 화면 고르기는 `contract/shared/ContractDetailRoute.tsx`, 빈 틀과 a1, a2 는 `contract/shared/DetailFallback.tsx`(영수증도 같이 씀), 값은 `contract/shared/hooks/useDetailData.ts`, 가는 곳은 `useDetailLinks.ts`.
 - F5c 아래 고정 버튼 둘과 못 누르는 이유 글은 `borrower/parts/BorrowerFooter`(갚기 확인 중이면 가운데 한 줄, 아니면 갚기 이유는 오른쪽 버튼 위). F5c s2(도우미 켜기 동의), s3(기억한 답)는 같은 화면 안 구역이다(`borrower/parts/HelperConsent`, `HelperMemory`). s3 은 주소 값 `section=memory` 로 연다(`/contract/42?section=memory`). 알림창 a3, a4 는 `F5cBorrowerDetail.dialogs.tsx`. 갚기 버튼 글은 늘 한 줄이고 좁은 화면(360, 375)이나 긴 금액이면 글자만 줄인다(`Button` 의 `renderLabel` + `shared/parts/FitText`, 배율 셈 `shared/fitScale.ts`, 테스트 있음. 약속 카드 큰 금액과 문서 번호도 같은 부품, 4.5.2 들어옴에서 가져옴). s3 은 이 약속 상대(빌려준 사람)의 기억한 답만 보인다(`domain/contractDetail` `peerMemories`). 지우기 대기열(요청마다 실패 처리, 이미 지워진 답, 도우미를 끄면 취소)은 `borrower/hooks/memoryDeleteQueue.ts`(테스트 있음), 훅은 `useMemoryDelete`(s3 구역이나 화면을 떠나면 바로 보냄, 시험용 부품 `hooks/testing/MemoryDeleteProbe` 로 돌려 보는 테스트 있음). 상세 다시 읽기(갚기 확인 중 5초, 확인 뒤 영수증 번호 기다림 3초 10번)는 `shared/hooks/detailPoll.ts`(테스트 있음). 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 를 먼저 그린다(`src/domain/cannotSee.ts`, `RoleRoute`, `useDetailData` 의 `blocked`).
 - F5a s2~s4는 회차별 영수증 예시다. 앱에서는 영수증 주소(`/contract/[id]/receipt/[no]`, F6f 와 같은 화면)로 연다. 그래서 F5a 파일은 s1 만 그린다. 빌려준 사람 영수증은 피그마 F5a 대로 앱바 「받을 약속」에 말풍선이 없고, 갚은 사람(F6f)만 앱바 「영수증」과 말풍선이 있다(12.21 결정).
-- 연체 날짜 빨강: 빌려준 사람(F5a b1)은 막대, 「다음 받을 날」, 회차 원장 세 곳, 빌린 사람(F5c b2)은 막대 날짜만(12.21 결정, `LATE_DATE_RED_IN_TILES`).
+- 연체 날짜 빨강: 빌려준 사람(F5a b1)은 막대, 「다음 받을 날」, 회차 원장 세 곳, 빌린 사람도 세 곳(12.20 F6g b2 피그마, `LATE_DATE_RED_IN_TILES`). 「지남」은 회색. 12.19 F5c b2 의 막대 날짜만 빨강(12.21 결정)은 F6g b2 로 바꿨다.
 - 약속 상세와 영수증은 알림이나 주소로 바로 들어와도 앱바 뒤로 버튼이 있다. 돌아갈 곳이 없으면 상세는 홈, 영수증은 그 약속 상세로 간다.
 
 ### 4-8. 갚기, 들어옴, 영수증 `repay/` (주인 탁유진)
@@ -297,7 +297,8 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F6a와 F6b의 「보낼 돈 확인」 카드는 `repay/shared/parts/SendSummary.tsx`.
 - 영수증 본문(번호, 금액, 표, 갚은 뒤 남은 돈)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`(12.21 4.5.1). 1차 영수증에는 이자, 지연손해금, 원금 줄과 계좌가 없다(12.20 결정). 「PDF 저장」은 카드 밖 아래 고정 버튼이고 `repay/shared/hooks/useReceiptPdf.ts` 가 맡는다: PDF 를 만드는 중(`GENERATING`)이면 흐린 「PDF 만드는 중」(12.18 F5a b4), 다 되면 받은 주소를 연다(1차, 실제 저장 방식은 팀 확인, `src/api/MISSING.md`).
 - F5b, F6e 들어옴(4.5.2)은 화면 하나다. 주소 `/contract/[id]/received` 의 화면 고르기(빌린 사람, 상환 전 약속은 약속 상세로)까지 `F5bMoneyIn.tsx` 에 있다. 값은 `repay/lender/hooks/useMoneyInData.ts`(이번에 받은 회차, 영수증 찾기, 영수증을 기다리는 3초 다시 읽기), 글과 고르기는 `src/domain/moneyIn.ts`(테스트 있음), 「이번에 받은 돈」 카드는 `repay/lender/parts/MoneyInCard.tsx`. 금액 묶음과 표 줄은 영수증 카드와 같아 `repay/shared/parts/ReceiptBody.tsx`(`ReceiptAmount`, `ReceiptRows`)로 빼서 `ReceiptCard` 와 같이 쓴다. 피그마 F6e 구역 2(영수증)는 따로 그리지 않고 「영수증 보기 ›」로 F6f 화면을 연다.
-- 알림창 추가: F6a, F6g는 a7 「확인하고 있어요」(12.12), a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). F6b는 a5 「확인하고 있어요」(12.12), a6 같은 계좌, a7 은행 연결(12.15). 세 알림창 모두 PIN 직후에 뜬다. 「확인」 뒤에 가는 구역(F6a s2, F6b와 F6g s1)은 가안이다.
+- 알림창 추가: F6a, F6g는 a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). a7 「확인하고 있어요」는 12.20 판에서 알림창이 아니라 화면이다(`A7Checking.tsx`). F6b는 a5 「확인하고 있어요」(12.12), a6 같은 계좌, a7 은행 연결(12.15). 알림창은 PIN 직후에 뜬다. F6a, F6g 의 「확인」 뒤에 가는 구역은 12.20 판 화살표대로 s2(a5 만 s1)이고, F6b 는 그 묶음에서 정한다.
+- F6a, F6g 앱으로 갚기(10번 묶음)는 화면 하나다(`repay/borrower/F6aRepay/`): `F6aRepay.tsx`(주소 `/contract/[id]/repay` 의 역할 고르기와 단계별로 그릴 것), `hooks/useRepayFlow.ts`(단계, 보내기 잠금, 결과 확인, 알림창 닫은 뒤 갈 곳), `S2Confirm.tsx`(s2), s3 은 F1i 부품, `A7Checking.tsx`(a7 화면), `S4Done.tsx`(s4), `F6aRepay.dialogs.tsx`(알림창), 조각 `parts/CheckingSteps`(a7 세로 단계), `parts/SentMoneyCard`(s4 「이번에 보낸 돈」, `ReceiptBody` 를 씀), `parts/NextTurnTile`(「다음은 3회차」), 모양은 `F6aRepay.styles.ts` 와 조각별 `.styles.ts`. 보내기와 결과 확인 순서는 `src/domain/repayFlow.ts`, 글은 `src/domain/repay.ts`(둘 다 테스트 있음), 화면을 목업으로 돌려 보는 테스트는 `F6aRepay.test.ts`. 알림창은 5-3절 「A번호 + 뜻」 하나씩이 아니라 `RepayAlertSheet` 하나가 알림 종류(a3, a4, a5, a6, a8, a9, 공통)로 글을 고른다: 모두 「제목, 본문, 확인」 같은 모양이고, 피그마에 없는 막힘을 공통 알림창 하나로 모으기로 해서(12-21 사용자 결정) 글은 `domain/repay.ts` `repayAlertText` 한 곳에 둔다. 목업은 `api/mock/fixtures/repayStory.ts`(이야기 약속 1046~1049, 갚기 처리, 테스트 있음).
 
 ### 4-9. 연체 `overdue/` (주인 탁유진)
 
@@ -449,7 +450,7 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `connect.ts` | 진성민 | 있음(#13). 연결 API-CTR-04~14 |
 | `connectRefresh.ts` | 진성민 | 있음(#13). 연결 훅이 요청을 마친 뒤 다시 읽을 것과 받거나 거절한 초대 표시 |
 | `user.ts` | 진성민 | getMe(API-USR-19), 주계좌 후보와 바꾸기(API-USR-06, 07), 카카오 연동(API-USR-15). 06, 07, 15 는 12.17 내 정보 묶음에서 탁유진이 더함 |
-| `repay.ts` | 탁유진 | 홈 금액 요약 getSummary, useHomeData(API-TR-01)만 있음(12.16). 갚기는 아직 없음 |
+| `repay.ts` | 탁유진 | 홈 금액 요약 getSummary, useHomeData(API-TR-01, 12.16), 갚기 repayInstallment(API-TR-04), 송금 상태 getTransfer(API-TR-05), 개발 목업 갚기 결과 고르기 setRepayDevState(12.21 10번). 서버에 아직 없어 목업 |
 | `auth.ts`(+ `findLoginIdStep.ts`), `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `notice.ts` | 탁유진 | auth.ts 는 로그인과 로그아웃(API-USR-13, 12.17), notice.ts 는 알림 설정(API-NTF-05, 06, 12.17)만 있음. account.ts 는 계좌 등록 시작(API-TR-11, 12.18)만 있음(API-TR-12 는 서버가 받아 앱 딥링크로 돌려보내므로 앱이 부르지 않음) |
 | `pin.ts` | 탁유진 | 있음(12.19). PIN 확인 API-USR-09, 다시 정하기 10, 바꾸기 23 과 훅 |
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 아직 없음 |
@@ -461,7 +462,7 @@ export function A2DailyLimit(props: DialogProps) { … }
 
 ### 7-2. 화면 동작 = `features/<기능>/hooks/`
 - 「지금 몇 번째 구역인지」, 「입력값」, 「버튼 잠금」처럼 그 화면에서만 쓰는 상태.
-- 예: `repay/hooks/useRepayFlow.ts` (구역 이동, 보내기 중 잠금, 결과 모르면 조회로 넘어가기).
+- 예: `repay/borrower/F6aRepay/hooks/useRepayFlow.ts` (구역 이동, 보내기 중 잠금, 결과 모르면 조회로 넘어가기).
 - 구역 자동 스크롤은 모든 화면이 같이 쓰므로 `src/ui/useStepScroll.ts` 하나.
 
 ### 7-3. 역할에 따라 바뀌는 글자 = `src/ui/roleText.ts`
@@ -659,7 +660,7 @@ src/features/
     shared/parts/   PeerHeader  InstallmentLedger  NextDueTile  StateTile  LinkTile  DetailPlate
   repay/
     lender/         F5bMoneyIn (F5b F6e)  hooks/useMoneyInData  parts/MoneyInCard
-    borrower/       F6aRepay/ (F6a F6g)  F6bRepayOnce
+    borrower/       F6aRepay/ (F6a F6g, hooks/useRepayFlow  parts/CheckingSteps  parts/SentMoneyCard  parts/NextTurnTile)  F6bRepayOnce
     shared/         F6fReceipt  hooks/useReceiptPdf  parts/SendSummary  parts/ReceiptCard  parts/ReceiptBody
   overdue/
     lender/         F8dReasonReceived

@@ -6,6 +6,8 @@
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { isUnknownResultError } from './accountManage.ts';
+import { moneyText, moneyTight } from './money.ts';
+import { callName } from './people.ts';
 
 /** 5번 틀리면 송금과 갚기가 잠긴다(F-USR-09) */
 export const PIN_MAX_TRIES = 5;
@@ -46,10 +48,30 @@ export function triesUsed(remaining: number | null, failedCount: number | undefi
   return Math.min(Math.max(Math.trunc(used), 0), PIN_MAX_TRIES);
 }
 
-/** a1 「PIN이 맞지 않아요」 아래 글. 예: 「3번 더 틀리면 송금과 갚기가 잠겨요.」 */
-export function wrongPinText(used: number): string {
+/**
+ * a1 「PIN이 맞지 않아요」 아래 글. 예: 「3번 더 틀리면 송금과 갚기가 잠겨요.」
+ * breakLine 이면 「틀리면」 뒤에서 줄을 바꾼다(갚기 모양 a1, 12.20 F6a 2308:869 「3번 더 틀리면⏎송금과 갚기가 잠겨요.」)
+ */
+export function wrongPinText(used: number, breakLine = false): string {
   const left = Math.max(PIN_MAX_TRIES - used, 1);
-  return `${left}번 더 틀리면 송금과 갚기가 잠겨요.`;
+  return `${left}번 더 틀리면${breakLine ? '\n' : ' '}송금과 갚기가 잠겨요.`;
+}
+
+/** 틀린 횟수 글. 예: 「틀린 횟수 2/5」(a1 알림창) */
+export function triesCountText(used: number): string {
+  return `틀린 횟수 ${used}/${PIN_MAX_TRIES}`;
+}
+
+/**
+ * F1i 위 제목. 받는 사람과 금액이 판에 하나도 안 보이는 낮은 화면이면 위 제목으로 올리고, 아니면 「PIN 확인」.
+ * 대여 송금(12.10 모양)은 712 아래(small)부터: 그 위에서는 보내기 전 확인 판에 보인다.
+ * 갚기 모양(12.20 stepPlate)은 790 아래(tight)부터: 900 아래에서 보내는 돈 카드가, 790 아래에서 큰 제목까지 빠진다.
+ * 갚기 모양은 12.20 글처럼 붙여 쓴다(「도윤님께 3만원」), 대여 송금은 「하린님께 10만 원」
+ */
+export function confirmPinTitle(view: { repay: boolean; tight: boolean; small: boolean; peerName: string; amount: number }): string {
+  const lifted = view.repay ? view.tight || view.small : view.small;
+  if (!lifted) return 'PIN 확인';
+  return `${callName(view.peerName)}님께 ${view.repay ? moneyTight(view.amount) : moneyText(view.amount)}`;
 }
 
 /** API-USR-09 실패. wrong: a1, locked: 잠김 a2, notSet: 토스트, retry: 토스트 뒤 다시 누르기 */

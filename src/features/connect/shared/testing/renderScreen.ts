@@ -114,12 +114,20 @@ const FAKES: Record<string, unknown> = {
         return screen.platform;
       },
     },
-    StyleSheet: { create: (styles: unknown) => styles },
+    // flatten 은 글자 줄이기(FitText, 약속 카드)가 쓴다. 모양 값은 기록하지 않으므로 빈 값(탁유진 10번 더함)
+    StyleSheet: { create: (styles: unknown) => styles, flatten: () => ({}) },
     AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
     Keyboard: { dismiss: () => undefined },
     Linking: { openSettings: () => undefined },
+    // PIN 확인(F1i)을 그리는 화면(갚기 F6a)용. 뒤로 키는 듣기만 하고, 화면 크기는 390x844(탁유진 10번 더함)
+    BackHandler: { addEventListener: () => ({ remove: () => undefined }) },
+    useWindowDimensions: () => ({ width: 390, height: 844, scale: 1, fontScale: 1 }),
   }),
   'expo-router': fakeModule({
+    // <Stack.Screen options> 는 받은 값만 기록한다(F1i, 갚기 F6a 가 밀어서 뒤로를 켜고 끈다. 탁유진 10번 더함)
+    Stack: Object.assign(fakeComponent('Stack'), { Screen: fakeComponent('StackScreen') }),
+    // 훅 밖에서 쓰는 router(약속 상세 링크, 갚기 F6a)도 useRouter 와 같은 기록(탁유진 10번 더함)
+    router,
     useRouter: () => router,
     useIsFocused: () => true,
     useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
@@ -135,6 +143,7 @@ const FAKES: Record<string, unknown> = {
   }),
   'expo-camera': fakeModule({ useCameraPermissions: () => [{ granted: true, status: 'granted', canAskAgain: true }, () => undefined, () => undefined] }),
   'expo-secure-store': {},
+  'react-native-safe-area-context': fakeModule({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }),
 };
 
 /** 그대로 쓰는 패키지. 나머지(그림, 네이티브)는 가짜 */
@@ -168,7 +177,8 @@ function load(file: string): unknown {
     if (request in FAKES) return FAKES[request];
     if (/\.(svg|png|jpg)$/.test(request)) return { __esModule: true, default: fakeComponent(request) };
     if (/\.styles$/.test(request) || request.endsWith('ui/theme')) return stylesModule;
-    if (/^@\/ui\/[A-Z]/.test(request) || request.endsWith('parts/ConnectIcons')) return fakeModule({ initialOf: (name: string) => name.slice(0, 1) });
+    // RoleRoute 는 그리지 않고 역할로 화면을 고르기만 해서 실제 파일을 쓴다(갚기 F6a 화면 테스트, 탁유진 10번 더함)
+    if ((/^@\/ui\/[A-Z]/.test(request) && request !== '@/ui/RoleRoute') || request.endsWith('parts/ConnectIcons')) return fakeModule({ initialOf: (name: string) => name.slice(0, 1) });
     if (request.startsWith('@/') || request.startsWith('.')) return load(resolveFile(request, file));
     if (REAL_PACKAGES.test(request)) return nodeRequire(request);
     return (FAKES[request] = fakeModule());

@@ -1,18 +1,24 @@
 // 상환(trade) API, 주인 탁유진
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 초안 v0.6.15 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다.
-//   API-TR-01 GET /me/summary   홈 금액 요약 (받을 돈, 갚을 돈 합계, 계약마다 남은 돈, 다음 상환, 연체, 회차)
-// 갚기(F6), 연체(F8) API 는 그 화면 작업 때 이 파일에 더한다.
+//   API-TR-01 GET  /me/summary                        홈 금액 요약 (받을 돈, 갚을 돈 합계, 계약마다 남은 돈, 다음 상환, 연체, 회차)
+//   API-TR-04 POST /installments/{installmentId}/repay 갚기 요청 (헤더 Idempotency-Key, 본문 approvalToken + 회차 금액, 202 transferId)
+//   API-TR-05 GET  /transfers/{transferId}             송금 상태 (대여 송금과 갚기 한 건. 처리 중, 확인 중, 완료, 실패와 이유)
+// 갚기 요청과 송금 상태는 쿼리 캐시에 넣지 않고 화면이 바로 부른다(승인 토큰과 요청번호가 요청 기록에 남지 않게, 10번 F6a).
+// 백엔드에는 아직 TR-04, TR-05 가 없다(src/api/MISSING.md). 연체(F8) API 는 그 화면 작업 때 이 파일에 더한다.
 
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
 
-import { request, USE_MOCK } from '@/api/client';
+import { API_BASE_URL, request, USE_MOCK } from '@/api/client';
 import { contractKeys, listContracts, mockInstallmentList } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import { BORROWER_CONTRACT_ID, contractFixtures, MOCK_TODAY } from '@/api/mock/fixtures/contract';
 import { buildSummary, type SummarySource } from '@/api/mock/fixtures/repay';
+import { mockRepay, mockTransfer, repayStoryToday, setMockRepayScenario } from '@/api/mock/fixtures/repayStory';
 import { kstDateOf } from '@/domain/dates';
-import type { MeSummary } from '@/types';
+import { sendToSecureBase } from '@/lib/secureTransport';
+import { useDevState } from '@/store/devState';
+import type { MeSummary, RepayAccepted, RepayRequest, TransferStatus } from '@/types';
 
 /** API-TR-01 홈 금액 요약. includeCompleted 면 완납한 계약도 남은 돈 0 으로 준다 */
 export async function getSummary(includeCompleted = false): Promise<MeSummary> {
@@ -34,10 +40,48 @@ export async function getSummary(includeCompleted = false): Promise<MeSummary> {
 
 /**
  * 「오늘」(한국 날짜 'YYYY-MM-DD'). 홈 상태 알약의 D-N 을 센다.
- * 목업 회차는 2027-03-01 기준 이야기라서 목업에서는 그 날을 오늘로 쓴다(fixtures/contract.ts MOCK_TODAY)
+ * 목업 회차는 2027-03-01 기준 이야기라서 목업에서는 그 날을 오늘로 쓴다(fixtures/contract.ts MOCK_TODAY).
+ * 약속 번호를 주면 그 약속의 목업 오늘(갚기 이야기 약속 F6a 1046 은 2027-03-05 등, fixtures/repayStory.ts). 실제 서버면 번호와 상관없이 오늘
  */
-export function appToday(now = Date.now()): string {
-  return USE_MOCK ? MOCK_TODAY : kstDateOf(now);
+export function appToday(now = Date.now(), contractId?: number): string {
+  if (!USE_MOCK) return kstDateOf(now);
+  return (contractId === undefined ? null : repayStoryToday(contractId)) ?? MOCK_TODAY;
+}
+
+/**
+ * API-TR-04 갚기 요청. 202 면 transferId 를 받고 결과는 getTransfer 로 확인한다.
+ * idempotencyKey 는 이 시도의 요청번호(src/lib/requestKey.ts). 결과를 모르면 같은 번호, 같은 본문으로만 다시 보낸다(domain/repayFlow).
+ * 본문의 금액은 그 회차의 서버 금액 그대로, 승인 토큰은 화면 메모리에만 둔다. 승인 토큰이 든 요청이라 PIN 과 같이 https 로만 보낸다.
+ * 오류: ROLE_NOT_ALLOWED, PIN_APPROVAL_INVALID, AMOUNT_MISMATCH, REPAYMENT_IN_PROGRESS(details.transferId), INSTALLMENT_NOT_PAYABLE,
+ * INSTALLMENT_NOT_DUE(details.dueDate), INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED, BANK_MAINTENANCE, SAME_ACCOUNT, UPSTREAM_UNAVAILABLE
+ */
+export async function repayInstallment(installmentId: number, body: RepayRequest, idempotencyKey: string): Promise<RepayAccepted> {
+  if (USE_MOCK) {
+    return mockCall((flags) => mockRepay(flags, installmentId, body, idempotencyKey, (contractId) => mockInstallmentList(contractId, flags)));
+  }
+  return sendToSecureBase(API_BASE_URL, __DEV__, () =>
+    request<RepayAccepted>(`/installments/${encodeURIComponent(String(installmentId))}/repay`, {
+      method: 'POST',
+      body,
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+  );
+}
+
+/**
+ * 개발 모드 목업에서만: 갚기 주소의 ?devState= 값으로 다음 갚기 요청이 어떻게 끝날지 고른다(fixtures/repayStory.ts REPAY_SCENARIOS).
+ * 「a2」는 PIN 잠김 스위치를 켠다. 값이 없거나 모르는 값이면 정상(done). 실제 서버나 실제 빌드면 아무것도 하지 않는다
+ */
+export function setRepayDevState(value: string | undefined): void {
+  if (!USE_MOCK || !__DEV__) return;
+  if (value === 'a2') useDevState.setState({ pinLocked: true });
+  setMockRepayScenario(value === 'a2' ? null : (value ?? null));
+}
+
+/** API-TR-05 송금 상태(대여 송금과 갚기 한 건). TRANSFER_NOT_FOUND(404), NOT_PARTY(403) */
+export async function getTransfer(transferId: number): Promise<TransferStatus> {
+  if (USE_MOCK) return mockCall((flags) => mockTransfer(flags, transferId));
+  return request<TransferStatus>(`/transfers/${encodeURIComponent(String(transferId))}`);
 }
 
 /** 약속이 바뀌면(갚기, 변경, 서명) contractKeys.all 무효화로 요약도 같이 새로 읽게 contracts 아래에 둔다 */
