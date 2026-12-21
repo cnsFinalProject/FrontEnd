@@ -189,12 +189,14 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
   /** 받기, 거절이 실패한 뒤. 훅이 초대를 다시 읽고 나서 불린다. 새 상태가 말해 주면 오류를 따로 알리지 않는다 */
   const onActionError = (error: unknown) => {
     setAsking(null);
+    // 요청이 화면을 다시 그리기 전에 끝나면 위의 sending 이 바뀌는 순간을 못 보므로, 여기서도 읽기 결과를 본다
+    const fresh = queryClient.getQueryState(connectKeys.invite(contractId));
+    if (fresh?.status === 'error') setUnreadAt(fresh.dataUpdatedAt);
     const failure = failureOf(error);
     if (failure?.code !== 'INVALID_STATE' && settledFailure(failure)) {
       setActionFailure(failure);
       return;
     }
-    const fresh = queryClient.getQueryState(connectKeys.invite(contractId));
     if (settledFailure(failureOf(fresh?.error))) return;
     if (failure?.code === 'ONBOARDING_INCOMPLETE' && onboardingStep(error) === 'ACCOUNT') setAsking('a0');
     else toastConnectError(error);
