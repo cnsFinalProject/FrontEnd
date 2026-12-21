@@ -676,7 +676,8 @@ function toSigning(record: NegotiateRecord, detail: ContractDetail, offer: Offer
     myAction: 'SAFETY_CHECK',
     turnRole: null,
     turnExpiresAt: null,
-    firstWithPeer: true,
+    // 합의를 풀고 다시 합의한 계약은 앞 값을 지킨다(4002 는 처음 맺는 약속이 아님)
+    firstWithPeer: detail.firstWithPeer ?? true,
     mySafetyCheck: 'NONE',
     checks: ALL_CHECKED,
     document: { version: 1, signatures: [] },

@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 import { LENDER_QUESTIONS } from '../../../domain/safetyQuestions.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type { SafetyAnswerValue } from '../../../types/index.ts';
-import { agree, endNegotiation, getNegotiateContract, NEGOTIATE_SEED_IDS, resetNegotiateMock } from './negotiate.ts';
+import { agree, endNegotiation, getNegotiateContract, NEGOTIATE_SEED_IDS, resetNegotiateMock, simulateNegotiatePeer } from './negotiate.ts';
 import { safetyCheck, simulateSignPeer } from './sign.ts';
 import { SIGN_SEED_IDS } from './signSeeds.ts';
 
@@ -53,6 +53,16 @@ test('협상에서 합의한 계약도 안전 확인으로 이어지고, 서명 
   assert.deepEqual([read(id).mySafetyCheck, read(id).checks?.documentMatchesOffer], ['NONE', true]);
   endNegotiation(id, { reason: 'QUIT' }, off, T0);
   assert.deepEqual([read(id).endReason, read(id).endedByRole], ['QUIT', 'LENDER']);
+});
+
+test('합의를 풀고 다시 합의해도 처음 맺는 약속인지는 그대로다', () => {
+  for (const [id, first] of [[SIGN_SEED_IDS.safetyFirst, true], [SIGN_SEED_IDS.safetyAgain, false]] as const) {
+    simulateSignPeer(id, 'reopen', off, T0);
+    simulateNegotiatePeer(id, 'auto', off, T0);
+    const { version, latestOffer } = read(id);
+    agree(id, { version, offerId: latestOffer!.offerId }, off, T0);
+    assert.deepEqual([read(id).status, read(id).firstWithPeer], ['SIGNING', first]);
+  }
 });
 
 test('상대 흉내: 그만둠은 QUIT, 다시 협상은 안전 확인을 무효로, 서명은 한 번만', () => {

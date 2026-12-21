@@ -6,18 +6,19 @@
 // 연결에서 협상 목업으로 옮겨 간 계약도 함께 지운다(연결 번호를 다시 쓰므로, 시작 번호 3001~ 은 그대로).
 // 「상대 한 단계(연결)」는 가장 최근에 만든 연결 목업에서 상대가 할 일을 한 단계 한다(F2a: 찍음 → 맞아요 → 조건 보냄).
 // 실제 API 에는 없는 개발용이다. 끝나면 계약 쿼리를 다시 읽어 열린 화면이 바로 바뀐다.
-// 「상대 한 단계(협상)」과 그 아래 작은 버튼(합의, 거절, 거둠, 24시간)은 마지막으로 연 협상 화면의 계약에서 상대가 할 일을 한다
+// 「상대 한 단계(협상)」과 그 아래 작은 버튼(합의, 거절, 거둠, 24시간)은 지금 보는(없으면 마지막으로 연) 협상 화면의 계약에서 상대가 할 일을 한다
 // (src/api/mock/fixtures/negotiate.ts simulateNegotiatePeer). 그 아래 줄(그만둠, 다시 협상, 서명)은 서명 단계(F4) 상대가 할 일이다(sign.ts simulateSignPeer).
 // 「협상 목업 처음으로」는 협상 목업과 시작 번호(3001~, 서명 4001~)를 처음으로 되돌린다.
 
 import { useQueryClient } from '@tanstack/react-query';
+import { usePathname } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@/api/client';
 import { clearHandledInvites } from '@/api/connectRefresh';
-import { contractKeys } from '@/api/contract';
+import { contractKeys, parseContractId } from '@/api/contract';
 import { latestConnectId, simulatePeer } from '@/api/mock/fixtures/connect';
 import { latestNegotiateId, resetConnectAndAdopted, resetNegotiateMock, simulateNegotiatePeer, type PeerNegotiateAction } from '@/api/mock/fixtures/negotiate';
 import { simulateSignPeer, type PeerSignAction } from '@/api/mock/fixtures/sign';
@@ -49,6 +50,7 @@ export function DevStatePanel() {
   const { height: windowHeight } = useWindowDimensions();
   const state = useDevState();
   const queryClient = useQueryClient();
+  const pathname = usePathname();
   const activeCount = FLAGS.filter((flag) => state[flag]).length;
 
   const toggle = (flag: DevFlag) => {
@@ -76,8 +78,9 @@ export function DevStatePanel() {
     }
     void queryClient.invalidateQueries({ queryKey: contractKeys.all });
   };
+  /** 지금 보는 약속(주소의 번호). 캐시로 돌아온 화면은 목업을 다시 읽지 않아, 마지막으로 읽은 번호가 다른 약속일 수 있다 */
   const runPeer = (simulate: (contractId: number) => unknown) => {
-    const contractId = latestNegotiateId();
+    const contractId = parseContractId(/^\/contract\/(\d+)\/(negotiate|sign)/.exec(pathname)?.[1]) ?? latestNegotiateId();
     if (contractId === null) {
       toast('지금은 상대가 할 일이 없어요', { sub: '먼저 협상이나 서명 화면을 열어 주세요' });
       return;

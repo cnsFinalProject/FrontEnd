@@ -273,6 +273,31 @@ test('고른 답은 읽기 도구에 전해지고, 보낸 뒤 요청 기록에 �
   assert.ok(await screen.until(() => passed(screen)));
 });
 
+test('웹 키보드 Space 로도 답을 고르고, 「네」면 a1 이 뜨고, 보내는 중에는 고를 수 없다', async () => {
+  const { screen } = await open();
+  const press = async (label: string, key = ' ') => {
+    const view = screen.parts('View').find((part) => part.onKeyDown && part.testID === label) as { onKeyDown: (event: unknown) => void };
+    let prevented = false;
+    await screen.run(() => view.onKeyDown({ key, preventDefault: () => (prevented = true) }));
+    return prevented;
+  };
+  const checked = (label: string) => screen.parts('Pressable').find((part) => part.accessibilityLabel === label)?.['aria-checked'];
+  assert.equal(await press(LENDER_QUESTIONS[0].no, 'a'), false);
+  assert.equal(checked(LENDER_QUESTIONS[0].no), false);
+  // 화면이 내려가지 않게 기본 동작도 막는다
+  assert.equal(await press(LENDER_QUESTIONS[0].no), true);
+  assert.equal(checked(LENDER_QUESTIONS[0].no), true);
+  await press(LENDER_QUESTIONS[1].yes);
+  assert.equal(screen.sheet()?.title, '이 답이면 서명을 멈춰요');
+  await screen.run(secondary(screen).onPress);
+  await answerAllNo(screen);
+  await screen.press('서명하기');
+  assert.ok(await screen.until(() => !screen.canPress('서명하기'), 200));
+  await press(LENDER_QUESTIONS[1].yes);
+  assert.equal(checked(LENDER_QUESTIONS[1].no), true);
+  assert.ok(await screen.until(() => passed(screen)));
+});
+
 test('답하는 도중 상대가 그만두면 이유 없이 알리고, 요청은 막고, 협상 종료로 간다', async () => {
   const { screen, client } = await open();
   await answerAllNo(screen);
