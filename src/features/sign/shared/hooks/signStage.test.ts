@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { signFailure } from './signErrors.ts';
+import { signRedirect, signRefetchInterval, signStage } from './signStage.ts';
+
+const base = { status: 'SIGNING', myRole: 'LENDER', myAction: 'SAFETY_CHECK', method: 'QR', mySafetyCheck: 'NONE' } as const;
+const stageOf = (patch: Partial<Parameters<typeof signStage>[0]>) => signStage({ ...base, ...patch });
+
+test('서명 단계는 할 일로 고르고, 안전 확인을 통과한 기록이 없으면 서명으로 보내지 않는다', () => {
+  assert.equal(stageOf({}), 'safety');
+  assert.equal(stageOf({ myAction: 'SIGN', mySafetyCheck: 'PASS' }), 'sign');
+  assert.equal(stageOf({ myAction: 'SIGN', mySafetyCheck: 'NONE' }), 'safety');
+  assert.equal(stageOf({ myAction: 'SIGN', mySafetyCheck: undefined }), 'safety');
+  assert.equal(stageOf({ myAction: 'WAIT_PEER_SIGN', mySafetyCheck: 'PASS' }), 'waitPeer');
+});
+
+test('내 안전 멈춤만 멈춤 화면이고, 상대가 끝낸 것은 이유와 상관없이 협상 종료', () => {
+  assert.equal(stageOf({ status: 'ENDED', endReason: 'SAFETY_STOP', endedByRole: 'LENDER' }), 'stopped');
+  assert.equal(stageOf({ status: 'ENDED', endReason: 'SAFETY_STOP', endedByRole: 'BORROWER' }), 'ended');
+  assert.equal(stageOf({ status: 'ENDED', endReason: 'QUIT', endedByRole: 'BORROWER' }), 'ended');
+  assert.equal(stageOf({ status: 'ENDED', endReason: 'EXPIRED', endedByRole: null }), 'ended');
+});
+
+test('다른 단계', () => {
+  assert.equal(stageOf({ status: 'NEGOTIATING', myAction: 'WAIT_OFFER' }), 'negotiating');
+  assert.equal(stageOf({ status: 'WAITING_PEER', myAction: 'WAIT_PEER' }), 'negotiating');
+  for (const status of ['CONCLUDED', 'DISBURSING', 'REPAYING', 'COMPLETED', 'CANCELLED'] as const) assert.equal(stageOf({ status }), 'after', status);
+});
+
+test('넘길 곳: 보는 도중 내가 아닌 쪽이 끝냈을 때만 알림창을 위해 기다린다', () => {
+  const quiet = { watching: false, endedByMe: false };
+  assert.equal(signRedirect('ended', quiet), 'negotiate');
+  assert.equal(signRedirect('ended', { watching: true, endedByMe: true }), 'negotiate');
+  assert.equal(signRedirect('ended', { watching: true, endedByMe: false }), null);
+  assert.equal(signRedirect('negotiating', { watching: true, endedByMe: false }), 'negotiate');
+  assert.equal(signRedirect('after', quiet), 'contract');
+  for (const stage of ['safety', 'sign', 'waitPeer', 'stopped'] as const) assert.equal(signRedirect(stage, quiet), null);
+});
+
+test('서명 단계 동안만 5초마다 다시 읽는다', () => {
+  assert.equal(signRefetchInterval({ status: 'SIGNING' }), 5_000);
+  assert.equal(signRefetchInterval({ status: 'ENDED' }), false);
+  assert.equal(signRefetchInterval(undefined), false);
+});
+
+test('실패 나누기: 응답을 못 받은 것은 모두 결과 모름', () => {
+  const error = (code: string, status: number) => ({ code, status, message: '' });
+  assert.equal(signFailure(error('TIMEOUT', 0)), 'unknown');
+  assert.equal(signFailure(error('NETWORK_ERROR', 0)), 'unknown');
+  assert.equal(signFailure(error('GATEWAY_TIMEOUT', 504)), 'unknown');
+  assert.equal(signFailure(new Error('x')), 'unknown');
+  assert.equal(signFailure(error('SAFETY_ALREADY_ANSWERED', 409)), 'answered');
+  assert.equal(signFailure(error('INVALID_STATE', 409)), 'changed');
+  assert.equal(signFailure(error('VALIDATION_FAILED', 400)), 'other');
+});

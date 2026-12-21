@@ -348,6 +348,8 @@ export const typography = {
   title: { fontFamily: fonts.jua, fontSize: 21, letterSpacing: -0.2 },
   /** 구역 큰 문장 한두 줄 (12.15 결 F4e, F4f Jua 24) */
   headline: { fontFamily: fonts.jua, fontSize: 24, lineHeight: 31.2, letterSpacing: -0.2 },
+  /** 끝 화면 가운데 두 줄 제목 「서명을 멈추고 협상을 끝냈어요」 Jua 30 (12.15 F4b 1856:2009) */
+  endTitle: { fontFamily: fonts.jua, fontSize: 30, lineHeight: 39, letterSpacing: -0.2 },
   /** 말풍선 본문, 알림창 제목 (457회) */
   bubble: { fontFamily: fonts.jua, fontSize: 21, lineHeight: 27.3 },
   /** 머리 말풍선 큰 문장, 옛 12.10 F2a 틀 Jua 18 (새 머리는 bubble Jua 21) */
@@ -432,6 +434,8 @@ export const typography = {
   amount: { fontFamily: fonts.black, fontSize: 38, letterSpacing: -1 },
   /** 카드 금액 (78회) */
   amountCard: { fontFamily: fonts.black, fontSize: 30, lineHeight: 34.5, letterSpacing: -1 },
+  /** 도움받을 곳 번호 「112」 Black 28 (12.15 F4b 1856:2011) */
+  helpNumber: { fontFamily: fonts.black, fontSize: 28, lineHeight: 34 },
   /** 홈 돈 타일 「39」 (8회) + 단위는 amountTileUnit */
   amountTile: { fontFamily: fonts.black, fontSize: 26, letterSpacing: -0.5 },
   /** 홈 돈 타일 「만원」 */
@@ -842,6 +846,11 @@ export const size = {
   stemX: 24,
   /** 나뉜 회차 줄 왼쪽 여백 (.kid padding-left 44) */
   kidX: 44,
+  /** 답 고르기 줄 높이, 빈 원 (12.15 F4a 1848:1651 .opt 54, .r 22) */
+  answerRow: 54,
+  answerRing: 22,
+  /** 끝 화면 가운데 수달 폭 (12.15 F4b 1856:2008 118×149) */
+  otterEnd: 118,
   /** 기본 수달 폭 (오른쪽 큰 문장 옆 88~116, 가운데 끝 화면 120) */
   otterSide: 104,
   otterCenter: 120,

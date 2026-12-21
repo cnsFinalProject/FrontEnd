@@ -1,0 +1,15 @@
+// 서명 단계 요청 실패 나누기(순수 함수), 주인 진성민
+// 요청 훅(src/api/sign.ts)이 실패 뒤에도 상세를 다시 읽으므로, 여기서는 다시 읽은 뒤에도 같은 화면에 남았을 때 띄울 안내만 고른다.
+// 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
+
+import { isUnknownResultError } from '../../../../domain/accountManage.ts';
+
+/** answered = 이미 안전 확인에 답함, changed = 그사이 상태가 바뀜, unknown = 처리됐는지 모름, other = 서버 글 */
+export type SignFailure = 'answered' | 'changed' | 'unknown' | 'other';
+
+export function signFailure(error: unknown): SignFailure {
+  if (isUnknownResultError(error)) return 'unknown';
+  const { code } = error as { code: string };
+  if (code === 'SAFETY_ALREADY_ANSWERED') return 'answered';
+  return code === 'INVALID_STATE' ? 'changed' : 'other';
+}
