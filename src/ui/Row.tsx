@@ -5,6 +5,8 @@
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { Highlight } from './Highlight';
+import { splitStrong } from './InfoPill';
 import { CheckMark, CrossMark } from './Marks';
 import { styles } from './Row.styles';
 import { hangulWord, keepAll } from './textWrap';
@@ -15,6 +17,8 @@ export type RowRight = 'check' | 'wait' | 'chevron' | 'x';
 type Props = {
   title: string;
   sub?: string;
+  /** sub 안에서 형광 밑줄을 칠 부분. 예: 「안 보내면 자동으로 취소돼요」의 「자동으로 취소」 */
+  subMark?: string;
   /** 아이콘 칩 안 그림(24). 없으면 칩을 그리지 않는다 */
   icon?: ReactNode;
   /** warn = 봐야 할 것(노랑 칩, 남은 시간 등) */
@@ -62,7 +66,7 @@ export function RowPill({ label }: { label: string }) {
   );
 }
 
-export function Row({ title, sub, icon, tone = 'default', right, onPress }: Props) {
+export function Row({ title, sub, subMark, icon, tone = 'default', right, onPress }: Props) {
   const rightLabel = isRowRight(right) ? RIGHT_LABEL[right] : undefined;
   // 오른쪽에 다른 그림(큰 값 등)을 넣으면 읽기 도구가 그 글도 읽게 라벨을 덮지 않는다
   const customRight = right != null && !isRowRight(right);
@@ -76,7 +80,7 @@ export function Row({ title, sub, icon, tone = 'default', right, onPress }: Prop
         </Text>
         {sub ? (
           <Text style={[styles.sub, keepAll]} {...hangulWord}>
-            {sub}
+            {splitStrong(sub, subMark).map((part, index) => (index === 1 ? <Highlight key={index}>{part}</Highlight> : part))}
           </Text>
         ) : null}
       </View>

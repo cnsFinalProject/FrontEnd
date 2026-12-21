@@ -18,7 +18,7 @@ export const styles = StyleSheet.create({
   // 판 머리 글 14 Bold (F4b 「도움받을 곳」 등)
   label: { ...typography.bodyStrong, color: colors.labelStrong, paddingHorizontal: spacing.sm, marginBottom: spacing.m },
 
-  // 판 제목 Jua 22 + 오른쪽 체크 원 (F4a s4)
+  // 판 제목 Jua 22 + 왼쪽 체크 원 (F4a s4)
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingHorizontal: spacing.sm, paddingBottom: spacing.base },
   title: { ...typography.display, flex: 1, color: colors.ink },
   check: {

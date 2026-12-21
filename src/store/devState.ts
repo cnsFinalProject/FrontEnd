@@ -112,6 +112,12 @@ export type DevFlags = {
   /** 역제안 5번 다 씀: 협상 중 상세의 counterRemaining 이 0 → 「역제안」 막힘, F3b a1. 그래도 역제안을 보내면 COUNTER_LIMIT_EXCEEDED(계약 파기) */
   counterUsedUp: boolean;
 
+  // ─── 서명 F4 (src/api/mock/fixtures/sign.ts) ───
+  /** 안전 확인 응답 못 받음: 안전 확인(API-CTR-20)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 원문(F4c)이나 멈춤(F4b) */
+  safetyReplyLost: boolean;
+  /** 이미 안전 확인에 답함: 다른 기기에서 먼저 통과한 것으로 보고 SAFETY_ALREADY_ANSWERED(409) → 다시 읽은 상세로 */
+  safetyAnswered: boolean;
+
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
   noAccountCandidates: boolean;
@@ -189,6 +195,8 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   agreeUnavailable: '합의 못 마침(F3a a7, F3b a10)',
   offerNotWithdrawable: '거둘 수 없음(F3a a6, F3b a9)',
   counterUsedUp: '역제안 5번 다 씀(F3b a1)',
+  safetyReplyLost: '안전 확인 응답 못 받음(F4a)',
+  safetyAnswered: '이미 안전 확인에 답함(F4a)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
@@ -238,6 +246,8 @@ const initialFlags: DevFlags = {
   agreeUnavailable: false,
   offerNotWithdrawable: false,
   counterUsedUp: false,
+  safetyReplyLost: false,
+  safetyAnswered: false,
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,

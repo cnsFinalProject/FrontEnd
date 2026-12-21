@@ -152,6 +152,8 @@
 | `display` | Jua 22 / 28.6 | 327 | 1258:20000 「약관에 동의해 주세요」 | 카드 안 큰 질문 |
 | `title` | Jua 21, -0.2 (12.15 결, 1208 은 Jua 20 342회) | — | F4a 앱바 1258:30540 「서명 전 안전 확인」 | 앱바 제목 |
 | `headline` | Jua 24 / 31.2, -0.2 | — | F4e, F4f 큰 문장 (12.15 결) | 구역 큰 문장 한두 줄 |
+| `endTitle` | Jua 30 / 39, -0.2 | — | F4b 1856:2009 「서명을 멈추고 협상을 끝냈어요」 (12.15) | 끝 화면 가운데 두 줄 제목 |
+| `helpNumber` | Noto Black 28 / 34 | — | F4b 1856:2011 「112」 (12.15) | 도움받을 곳 번호 |
 | `bubble` | Jua 21 / 27.3 | 457 | 1258:19963 | 말풍선 본문, 알림창 제목 |
 | `bubbleHome` | Jua 19 / 24.7 | — | 홈 시안 v2 | 홈 말풍선 |
 | `section` | Jua 17 | 495 | 1258:19969 「아이디, 비밀번호」 | 단계 카드 제목 |
@@ -286,7 +288,7 @@
 | 밑줄 글자 버튼 (`Button kind="text"`) | 누르는 높이 44, 가운데 | — | `link` 밑줄, `action`(위험은 `danger`) | F4a 「약속 취소」, F4j 「홈으로」 |
 | 앱바 (`Page`, `RoundBackButton`) | 높이 52, 좌우 16, 사이 12. 원형 뒤로 44 r22, 아이콘 20 | `gradients.round`, `shadow.round` | 제목 `title` `ink` | F4a 1258:30540 |
 | 진행바 (`StepProgress`) | 칸 사이 6, 칸 높이 6 r3, 라벨 위 5. 앱바 아래 좌우 16, 위 6 | 끝 `action`, 지금 `due`, 남은 `dotEmpty` | 라벨 `meta`, 지금 칸만 `ink`, 나머지 `mutedSoft` | F4a 1258:30546, F7a 1886:1741 |
-| 판 (`StepCard`) | 366 폭 r28, 안쪽 위아래 16 좌우 12, 타일 사이 12. 머리줄 없음 | `gradients.plate`, `shadow.plate` | 판 머리 글 `bodyStrong` `labelStrong`, 판 제목 `display` `ink` + 체크 원 26 | F4a 1848:1650, F4b |
+| 판 (`StepCard`) | 366 폭 r28, 안쪽 위아래 16 좌우 12, 타일 사이 12. 머리줄 없음 | `gradients.plate`, `shadow.plate` | 판 머리 글 `bodyStrong` `labelStrong`, 판 제목 `display` `ink` + 왼쪽 체크 원 26 | F4a 1848:1650, F4b |
 | 행 타일 (`Card` + `Row`) | 줄 안쪽 13/14, 사이 13. 아이콘 칩 44 r14, 오른쪽 원 26 | 칩 `gradients.iconChip` + `shadow.iconChip`(노랑 `iconChipWarn`), 체크 원 `action` + `shadow.check`, 기다림 원 `shadow.ringEmpty` + 점 3.5 `waitDot` | 제목 `rowTitle` `ink`, 부연 `rowSub` `muted`, 「›」 `chevron` `mutedSoft`. 오른쪽 알약(`RowPill`) = 흰 면 + 1.5 `line` 테두리, `rowPill` `ink` | F4a s4 1848:1707, F4e s1, F7a s4 |
 | 도착 띠 (`NoticeBar`) | r16, 안쪽 11/14, 사이 10. 아래 남은 시간 줄 3 | `dark`, 줄 `accentYellow` | `notice` 흰색, 「바로 보기 ›」 `accentYellow` | F2d s1 (12.10) |
 | 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26. 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음(갚기 F6a, F6g 알림창만 `otter`, 7-9절). 덮개 위아래 여백 24, 카드는 그 안 최대 높이, 넘치면 카드 안이 스크롤 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
@@ -326,7 +328,7 @@
 | 합계 안 맞음 | `shadow.sumBad` | 안쪽 1.5 #E8A79B (면 `dangerTileBg`) | 12.15 시안에 없어 기한 지남 칸 색 |
 | 알약, 탭, 칩 | `shadow.pillLine`, `segmentTrack`, `segmentOn`, `choice`, `choiceOn`, `gradients.segmentOn` | 안쪽 1.5 #CDD1B8 / 안쪽 0 2 4 .22 / 흰 입체 두께 3 #C9CDB4 / 안쪽 1.5 #E1E4D3 / 주 버튼 두께 3 | 사람, 정보 알약 / 고르기 탭 / 고르기 칩 |
 | 글자 | `cardTitle` 15.5 Bold, `fieldLabel` 13.5 Bold, `fieldText` 14 / 21(시안 CSS 15, 피그마 F7b 실측 14), `count` Medium 12.5, `note` Medium 13, `profileName` 17 Bold, `avatarSm` / `Md` / `Lg` Jua 16 / 17 / 20, `toastTitle` 15 Bold, `scheduleName` 15.5 Bold, `scheduleKid` 14.5 Bold, `scheduleAmount` Black 17, `scheduleKidAmount` Black 16, `badge` 12.5 Bold | 시안 800 은 700 으로 | |
-| 크기 | `size.avatarSm` / `Md` / `Lg` 32 / 36 / 44, `profilePill` 42, `field` 46, `segment` 40, `choice` 46, `infoPill` 30, `rowPill` 28, `sumBox` 44, `sumLabel` 58, `sumCheck` 16, `sumState` 124, `sumAmount` 110, `stemWidth` 12, `stemLine` 2, `stemX` 24, `kidX` 44, `otterSide` 104, `otterCenter` 120 | | |
+| 크기 | `size.avatarSm` / `Md` / `Lg` 32 / 36 / 44, `profilePill` 42, `field` 46, `segment` 40, `choice` 46, `infoPill` 30, `rowPill` 28, `sumBox` 44, `sumLabel` 58, `sumCheck` 16, `sumState` 124, `sumAmount` 110, `stemWidth` 12, `stemLine` 2, `stemX` 24, `kidX` 44, `otterSide` 104, `otterCenter` 120, `otterEnd` 118(F4b 1856:2008), `answerRow` 54, `answerRing` 22(F4a 1848:1651) | | |
 | 둥글기 | `radius.badge` 9, `segment` 13 | | |
 
 | 부품 | 크기, 둥글기 | 면, 테두리, 그림자 | 글자 | 예 |

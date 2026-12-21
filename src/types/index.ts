@@ -556,6 +556,34 @@ export type EndNegotiationResult = {
   endReason: EndReason;
 };
 
+// ─── 서명 전 안전 확인 ──────────────────────────────────
+
+export type SafetyAnswerValue = 'YES' | 'NO' | 'UNSURE';
+
+/** 질문 하나의 답. questionCode 이름은 명세에 없어 앱 가안(src/api/MISSING.md) */
+export type SafetyAnswer = {
+  questionCode: string;
+  answer: SafetyAnswerValue;
+};
+
+/** API-CTR-20 POST /contracts/{contractId}/safety-check 요청. answers 는 그 상대와 처음 맺는 약속(firstWithPeer)일 때만 */
+export type SafetyCheckRequest = {
+  answers?: SafetyAnswer[];
+};
+
+/** 도움받을 곳. 예: 경찰 112, 금융감독원 1332 */
+export type HelpLine = {
+  name: string;
+  number: string;
+};
+
+/** API-CTR-20 응답. RENEGOTIATE 는 빌리는 사람이 셋째 질문에 「잘 모르겠어요」일 때만 */
+export type SafetyCheckResult = {
+  result: 'PASS' | 'STOPPED' | 'RENEGOTIATE';
+  /** STOPPED 일 때 */
+  helpLines?: HelpLine[] | null;
+};
+
 // ─── 취소, 변경 ─────────────────────────────────────────
 
 export type CancelRequestStatus = 'REQUESTED' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
