@@ -56,3 +56,14 @@ test('실제로 겹칠 때만 감춘다. 날짜 없는 칸은 넣지 않는다',
   assert.deepEqual(keys(shownBarDates(bars, 29.5, 4, 12)), ['2']);
   assert.deepEqual(keys(shownBarDates(barsWith(4, {}), 20, 4, 12)), []);
 });
+
+test('휴대폰 글자 크기를 키우면(fontScale) 커진 폭으로 겹침을 본다. 배율 1 은 그대로', () => {
+  // 8회차 칸 35: 「11/30」 12 는 33.6 이라 겹치지 않지만, 1.3 배(43.7)면 다음 칸 시작(39)을 넘는다
+  const eight = barsWith(8, { 6: '11/30', 7: '12/31' });
+  assert.deepEqual(keys(shownBarDates(eight, 35, 4, 12, 1)), ['6', '7']);
+  assert.deepEqual(keys(shownBarDates(eight, 35, 4, 12)), ['6', '7']);
+  assert.deepEqual(keys(shownBarDates(eight, 35, 4, 12, 1.3)), ['7']);
+  // 6회차(칸 47, 날짜 모두)는 1.3 배(「1/31」 34.3)여도 칸 간격 51 안이라 그대로
+  const six = barsWith(6, { 1: '1/31', 2: '2/28', 3: '3/31', 4: '4/30', 5: '5/31', 6: '6/30' });
+  assert.deepEqual(keys(shownBarDates(six, 47, 4, 12, 1.3)), ['1', '2', '3', '4', '5', '6']);
+});

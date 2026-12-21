@@ -36,6 +36,8 @@ function prepareTarget(): PdfTarget | null {
       opened.location.href = url;
     },
     cancel: () => opened.close(),
+    // 다른 주소로 보낸 뒤에도 closed 는 읽을 수 있다
+    closed: () => opened.closed,
   };
 }
 
