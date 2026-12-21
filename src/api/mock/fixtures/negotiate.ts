@@ -50,18 +50,26 @@ export const NEGOTIATE_SEED_IDS = {
   borrowerCountered: 3003,
   /** F3b s4 박도윤, 3차 제안 받음 */
   lenderThirdOffer: 3004,
+  /** F3f s3 박도윤, 역제안을 거둔 뒤 다시 내 차례 */
+  lenderWithdrawn: 3005,
+  /** F3f s3 이하린, 첫 제안을 거둔 뒤 다시 내 차례 */
+  borrowerWithdrawn: 3006,
   /** F3c r1 이하린이 거절 */
   endedRejectedByMe: 3101,
-  /** F3c r2 이하린이 서명 전 그만둠 */
+  /** F3f 이하린이 서명 전 그만둠 */
   endedQuitByMe: 3102,
   /** F3c r3 이하린 차례에 24시간 지남 */
   endedExpiredMyTurn: 3103,
-  /** F3d 박도윤 쪽, 하린님이 거절(이유 보임 「하린님이 거절했어요」, 12.17 점검 확인 2 로 d1 에서 바꿈) */
+  /** F3f 박도윤 쪽, 하린님이 거절(이유 보임 「하린님이 거절했어요」) */
   endedRejectedByPeer: 3104,
-  /** F3d d2 박도윤 쪽, 하린님 차례에 24시간 지남 */
+  /** F3f s1 박도윤 쪽, 하린님 차례에 24시간 지남 */
   endedExpiredPeerTurn: 3105,
-  /** F3d d3 박도윤 쪽, 역제안 5번 넘김 */
+  /** F3f s2 박도윤 쪽, 역제안 5번 넘김 */
   endedCounterLimit: 3106,
+  /** F3f 박도윤 쪽, 하린님이 「모르는 사람이에요」로 끊음 */
+  endedPeerDeniedByPeer: 3108,
+  /** F3d d1 박도윤 쪽, 하린님이 서명 전에 그만둠. 안전 확인에서 멈춘 것도 서버가 상대에게는 QUIT 으로 준다(API v0.6.46) */
+  endedQuitByPeer: 3109,
   /** 이하린이 「모르는 사람이에요」로 끊음(F3f 변형 글) */
   endedPeerDeniedByMe: 3107,
 } as const;
@@ -173,6 +181,15 @@ function seedDetail(contractId: number, myRole: PartyRole, now: number): Contrac
   };
 }
 
+/** 24시간 지나 끝난 협상: 마지막 제안을 끝난 때보다 24시간 먼저 보낸 것으로(「11월 18일 18:40에 보낸 역제안」) */
+function expiredSeed(contractId: number, myRole: PartyRole, now: number): NegotiateRecord {
+  const { detail } = endedSeed(contractId, myRole, 'EXPIRED', null, 'BORROWER', [], now, COUNTER_MAX - 1);
+  const end = detail.endedAt as string;
+  const sent = Date.parse(end) - OFFER_TTL_MS;
+  const last = answered(doyunCounter(2, iso(sent)), 'EXPIRED', end);
+  return { offers: [answered(harinFirstOffer(iso(sent - 3 * 60_000), 1), 'COUNTERED', iso(sent)), last], detail: { ...detail, latestOffer: last } };
+}
+
 function endedSeed(
   contractId: number,
   myRole: PartyRole,
@@ -250,18 +267,44 @@ function seed(contractId: number, now: number): NegotiateRecord | null {
         },
       };
     }
+    case ids.lenderWithdrawn: {
+      const withdrawn = answered(o2, 'WITHDRAWN', t3);
+      return {
+        offers: [answered(o1, 'COUNTERED', t2), withdrawn],
+        detail: {
+          ...seedDetail(contractId, 'LENDER', now),
+          myAction: 'PROPOSE',
+          turnRole: 'LENDER',
+          turnExpiresAt: turnEnd(t3),
+          latestOffer: withdrawn,
+          counterRemaining: COUNTER_MAX - 1,
+          version: 6,
+        },
+      };
+    }
+    case ids.borrowerWithdrawn: {
+      const withdrawn = answered(o1, 'WITHDRAWN', t2);
+      return {
+        offers: [withdrawn],
+        detail: { ...seedDetail(contractId, 'BORROWER', now), myAction: 'PROPOSE', turnExpiresAt: turnEnd(t2), latestOffer: withdrawn, version: 4 },
+      };
+    }
     case ids.endedRejectedByMe:
       return endedSeed(contractId, 'BORROWER', 'REJECTED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), answered(o2, 'REJECTED', t3)], now, 4);
     case ids.endedQuitByMe:
       return endedSeed(contractId, 'BORROWER', 'QUIT', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), answered(o2, 'ACCEPTED', t3)], now, 4);
     case ids.endedExpiredMyTurn:
-      return endedSeed(contractId, 'BORROWER', 'EXPIRED', null, 'BORROWER', [answered(o1, 'COUNTERED', t2), answered(o2, 'EXPIRED', t3)], now, 4);
+      return expiredSeed(contractId, 'BORROWER', now);
     case ids.endedRejectedByPeer:
       return endedSeed(contractId, 'LENDER', 'REJECTED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), answered(o2, 'REJECTED', t3)], now, 4);
     case ids.endedExpiredPeerTurn:
-      return endedSeed(contractId, 'LENDER', 'EXPIRED', null, 'BORROWER', [answered(o1, 'COUNTERED', t2), answered(o2, 'EXPIRED', t3)], now, 4);
+      return expiredSeed(contractId, 'LENDER', now);
     case ids.endedCounterLimit:
       return endedSeed(contractId, 'LENDER', 'COUNTER_LIMIT', null, 'LENDER', [answered(o1, 'COUNTERED', t2), answered(o2, 'COUNTERED', t3), o3], now, 0);
+    case ids.endedPeerDeniedByPeer:
+      return endedSeed(contractId, 'LENDER', 'PEER_DENIED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), o2], now, 4);
+    case ids.endedQuitByPeer:
+      return endedSeed(contractId, 'LENDER', 'QUIT', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), answered(o2, 'ACCEPTED', t3)], now, 4);
     case ids.endedPeerDeniedByMe:
       return endedSeed(contractId, 'BORROWER', 'PEER_DENIED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), o2], now, 4);
     default:
