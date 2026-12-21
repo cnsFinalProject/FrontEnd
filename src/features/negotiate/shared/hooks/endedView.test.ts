@@ -46,22 +46,27 @@ test('F3f s1 상대 차례에 24시간 지남: 피그마 1258:46433 글', () => 
     lead: { kind: 'person', name: '이하린', text: '님이 답하지 않았어요' },
     title: '24시간이 지나\n협상이 끝났어요',
     foot: '11월 19일 18:40에 끝났어요',
-    reason: { icon: 'clock', title: '24시간 동안 답이 없었어요', sub: '11월 18일 18:40에 보낸 역제안' },
+    reason: { icon: 'clock', title: '24시간 동안 답이 없었어요', sentSub: '11월 18일 18:40에 보낸 역제안' },
     step: 1,
   });
 });
 
-test('24시간 지남: 서버가 차례를 안 주면 마지막 제안으로 고르고, 그것도 없으면 누가 답하지 않았는지 적지 않는다', () => {
+test('24시간 지남: 답을 기다리던 제안을 받은 쪽으로 고르고, 그런 제안이 없으면 누구인지 적지 않는다', () => {
   const expired = { endReason: 'EXPIRED', endedByRole: null, turnRole: null } as const;
   assert.equal(lender(expired)?.kind, 'expired');
   assert.equal(view(expired)?.kind, 'r3');
   const unknown = { screen: 'F3d', kind: 'd2', lead: '24시간 동안 답이 없어\n11월 19일 18:40에 끝났어요', title: '하린님과의 협상이\n끝났어요' };
-  assert.deepEqual(lender({ ...expired, latestOffer: null }), unknown);
-  // 서버가 차례를 주면 마지막 제안보다 먼저다(상대가 거두고 다시 안 보냄, 내가 거두고 다시 안 보냄)
-  assert.equal(lender({ ...expired, turnRole: 'BORROWER', latestOffer: { ...DOYUN_COUNTER, proposerRole: 'BORROWER' } })?.kind, 'expired');
-  assert.equal(lender({ ...expired, turnRole: 'LENDER' })?.kind, 'r3');
-  // 거둔 제안으로는 누구 차례였는지 알 수 없다
-  assert.deepEqual(lender({ ...expired, latestOffer: { ...DOYUN_COUNTER, status: 'WITHDRAWN' } }), unknown);
+  assert.equal(lender({ ...expired, latestOffer: { ...DOYUN_COUNTER, status: 'PROPOSED' } })?.kind, 'expired');
+  // 답할 제안이 없었으면 차례가 누구든 같은 글(제안 전, 누가 거뒀든, 합의를 푼 뒤, 차례와 제안이 어긋남)
+  for (const turnRole of ['LENDER', 'BORROWER', null] as const) {
+    assert.deepEqual(lender({ ...expired, turnRole, latestOffer: null }), unknown);
+    for (const proposerRole of ['LENDER', 'BORROWER'] as const) {
+      for (const status of ['WITHDRAWN', 'ACCEPTED'] as const) {
+        assert.deepEqual(lender({ ...expired, turnRole, latestOffer: { ...DOYUN_COUNTER, proposerRole, status } }), unknown);
+      }
+    }
+  }
+  assert.deepEqual(lender({ ...expired, turnRole: 'LENDER' }), unknown);
 });
 
 test('F3f s2 역제안 5번 넘김: 피그마 2029:23 글, 이유 타일 없음, 두 쪽 같은 글', () => {
@@ -88,7 +93,7 @@ test('F3f 상대가 거절, 상대가 연결 끊음: 피그마 2029:57, 2029:91 
     lead: { kind: 'person', name: '이하린', text: '님이 거절했어요' },
     title: '협상이\n끝났어요',
     foot: '11월 19일 18:40에 끝났어요',
-    reason: { icon: 'cross', title: '하린님이 거절했어요', sub: '11월 18일 18:40에 보낸 역제안' },
+    reason: { icon: 'cross', title: '하린님이 거절했어요', sentSub: '11월 18일 18:40에 보낸 역제안' },
     step: 1,
   });
   const denied = lender({ endReason: 'PEER_DENIED' }) as ReasonView;
@@ -110,7 +115,7 @@ test('F3f 내가 연결 끊음, 내가 서명 전에 그만둠: 피그마 2029:1
 });
 
 test('이유 타일의 보낸 제안 줄: 첫 제안이면 「제안」, 내 제안이 아니거나 거뒀거나 시각이 없으면 뺀다', () => {
-  const sub = (latestOffer: EndedInput['latestOffer']) => reasonOf(lender({ latestOffer }))?.sub;
+  const sub = (latestOffer: EndedInput['latestOffer']) => reasonOf(lender({ latestOffer }))?.sentSub;
   assert.equal(sub({ ...DOYUN_COUNTER, round: 1 }), '11월 18일 18:40에 보낸 제안');
   assert.equal(sub({ ...DOYUN_COUNTER, proposerRole: 'BORROWER' }), undefined);
   assert.equal(sub({ ...DOYUN_COUNTER, status: 'WITHDRAWN' }), undefined);

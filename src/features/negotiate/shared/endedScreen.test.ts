@@ -59,18 +59,65 @@ test('F3f 이유별: 번호마다 머리, 이유 타일, 진행바', async () =>
   }
 });
 
-test('상대가 서명 전에 끝낸 협상(그만둠, 안전 멈춤)은 같은 화면이고 이유가 없다', async () => {
-  const seen: unknown[] = [];
-  for (const endReason of ['QUIT', 'SAFETY_STOP'] as const) {
-    patchDetail({ endReason, endedAt: '2026-11-19T09:40:00Z' });
-    const screen = await openScreen(ROUTE, { contractId: SEED.endedQuitByPeer }, newClient());
+/** 화면에 보이는 것 전부: 글, 접근성 글, 버튼과 상태, 머리, 진행바, 알림창(모양과 함수만 뺌) */
+const PARTS = ['Page', 'StepProgress', 'BubbleHeader', 'StepCard', 'Card', 'Row', 'View', 'Text', 'Pressable', 'Button', 'Sheet', 'NoticeBar', 'CheckMark', 'ClockMark'];
+const HIDDEN_PROPS = new Set(['style', 'size', 'color', 'progress', 'footer', 'icon']);
+function everything(screen: Screen) {
+  const plain = (value: unknown): boolean =>
+    ['string', 'number', 'boolean'].includes(typeof value) || value === null || (Array.isArray(value) ? value.every(plain) : typeof value === 'object' && !('$$typeof' in value));
+  return PARTS.map((name) => [
+    name,
+    screen.parts(name).map((props) => Object.fromEntries(Object.entries(props).filter(([key, value]) => !HIDDEN_PROPS.has(key) && plain(value)))),
+  ]);
+}
+
+test('상대가 서명 전에 끝낸 협상(그만둠, 안전 멈춤)은 글, 접근성 글, 버튼까지 같은 화면이고 이유가 없다', async () => {
+  const DAY = 24 * 60 * 60_000;
+  for (const myRole of ['LENDER', 'BORROWER'] as const) {
+    for (const offersPurgeAt of [new Date(Date.now() + 30 * DAY).toISOString(), new Date(Date.now() - DAY).toISOString()]) {
+      const seen: unknown[] = [];
+      for (const endReason of ['QUIT', 'SAFETY_STOP'] as const) {
+        patchDetail({ endReason, myRole, endedByRole: myRole === 'LENDER' ? 'BORROWER' : 'LENDER', endedAt: '2026-11-19T09:40:00Z', offersPurgeAt });
+        const screen = await openScreen(ROUTE, { contractId: SEED.endedQuitByPeer }, newClient());
+        assert.ok(await screen.until(() => screen.has('협상 기록')));
+        assert.deepEqual(rows(screen), []);
+        const all = everything(screen);
+        const text = JSON.stringify(all);
+        for (const shown of ['협상이 끝났어요', '차용증은 만들지 않았어요', '오간 돈은 없어요', '협상 기록', '홈으로']) assert.ok(text.includes(shown), shown);
+        for (const clue of ['그만', '안전', '서명 전']) assert.equal(text.includes(clue), false, clue);
+        seen.push(all);
+        await screen.close();
+      }
+      assert.deepEqual(seen[0], seen[1]);
+    }
+  }
+});
+
+test('24시간 지남: 상대가 제안을 거둔 뒤, 내가 거둔 뒤, 첫 제안 전이면 누가 답하지 않았는지도 거뒀다는 것도 적지 않는다', async () => {
+  const flags = useDevState.getState();
+  const cases: [number, boolean][] = [
+    [SEED.borrowerCountered, true],
+    [SEED.lenderWithdrawn, false],
+    [SEED.borrowerWithdrawn, false],
+    [SEED.borrowerWrite, false],
+  ];
+  for (const [contractId, peerWithdraws] of cases) {
+    getNegotiateContract(contractId, flags);
+    if (peerWithdraws) simulateNegotiatePeer(contractId, 'withdraw', flags);
+    simulateNegotiatePeer(contractId, 'expire', flags);
+    const screen = await openScreen(ROUTE, { contractId }, newClient());
     assert.ok(await screen.until(() => screen.has('마지막 조건 보기')));
+    assert.match(header(screen).lead.text, /^24시간 동안 답이 없어\n.+에 끝났어요$/);
     assert.deepEqual(rows(screen), []);
-    seen.push([header(screen), step(screen)]);
-    assert.equal(JSON.stringify(seen).includes('그만'), false);
+    const text = JSON.stringify(everything(screen));
+    for (const clue of ['답하지 않', '거둔', '거뒀', '보낸']) assert.equal(text.includes(clue), false, clue);
     await screen.close();
   }
-  assert.deepEqual(seen[0], seen[1]);
+  // 상대가 제안한 채 내가 답하지 않았으면 그대로 F3c r3
+  simulateNegotiatePeer(SEED.lenderFirstOffer, 'expire', flags);
+  const mine = await openScreen(ROUTE, { contractId: SEED.lenderFirstOffer }, newClient());
+  assert.ok(await mine.until(() => mine.has('마지막 조건 보기')));
+  assert.match(header(mine).lead.text, /^24시간 동안 내가 답하지 않아/);
 });
 
 test('「마지막 조건 보기」와 「홈으로」는 두 번 눌러도 한 번', async () => {
@@ -89,12 +136,21 @@ test('「마지막 조건 보기」와 「홈으로」는 두 번 눌러도 한 
   assert.deepEqual(again.navigations, [HOME]);
 });
 
-test('지우는 때가 지났으면 「협상 기록이 지워졌어요」이고 「마지막 조건 보기」가 없다', async () => {
+test('지우는 때가 지났으면 「협상 기록이 지워졌어요」이고 「마지막 조건 보기」와 보낸 역제안 줄이 없다. 이유는 남는다', async () => {
   patchDetail({ offersPurgeAt: new Date(Date.now() - 1_000).toISOString() });
-  const screen = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
-  assert.ok(await screen.until(() => screen.has('협상 기록이 지워졌어요')));
-  assert.equal(screen.has('마지막 조건 보기'), false);
-  assert.ok(screen.canPress('홈으로'));
+  for (const [contractId, sub] of [
+    [SEED.endedRejectedByPeer, undefined],
+    [SEED.endedExpiredPeerTurn, undefined],
+    [SEED.endedPeerDeniedByPeer, '협상 중에 끊으면 바로 끝나요'],
+  ] as const) {
+    const screen = await openScreen(ROUTE, { contractId }, newClient());
+    assert.ok(await screen.until(() => screen.has('협상 기록이 지워졌어요')));
+    assert.equal(screen.has('마지막 조건 보기'), false);
+    assert.equal(rows(screen).length, 1);
+    assert.equal(screen.parts('Row')[0].sub, sub);
+    assert.ok(screen.canPress('홈으로'));
+    await screen.close();
+  }
 });
 
 test('화면을 열어 둔 채 지우는 때가 지나도 바뀐다', async (t) => {
@@ -104,9 +160,11 @@ test('화면을 열어 둔 채 지우는 때가 지나도 바뀐다', async (t) 
   client.setQueryData(contractKeys.detail(SEED.endedRejectedByPeer), getNegotiateContractNow(60_000));
   const open = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, client);
   assert.ok(open.has('마지막 조건 보기'));
+  assert.match(String(open.parts('Row')[0].sub), /에 보낸 역제안$/);
   await open.run(() => t.mock.timers.tick(90_000));
   assert.ok(open.has('협상 기록이 지워졌어요'));
   assert.equal(open.has('마지막 조건 보기'), false);
+  assert.equal(open.parts('Row')[0].sub, undefined);
   await open.close();
   t.mock.timers.reset();
 });
@@ -173,6 +231,32 @@ test('F3f s3: 첫 제안을 거둔 빌리는 사람은 「제안」이고 남은
   assert.deepEqual(rows(screen), ['거둔 제안은 도윤님이 볼 수 없어요']);
   await screen.press('제안 다시 쓰기');
   assert.ok(screen.canPress('제안 보내기'));
+  // F3a 앱바 뒤로 = 다시 s3
+  assert.equal(screen.holdsBack(), true);
+  await screen.back();
+  assert.ok(screen.canPress('제안 다시 쓰기'));
+  assert.equal(screen.button('제안 보내기'), undefined);
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('F3f s3: 서버가 남은 역제안 수를 주지 않으면 그 줄만 숨긴다', async () => {
+  patchDetail({ counterRemaining: null });
+  const screen = await openScreen(ROUTE, { contractId: SEED.lenderWithdrawn }, newClient());
+  assert.ok(await screen.until(() => screen.canPress('역제안 다시 쓰기')));
+  assert.deepEqual(rows(screen), ['거둔 역제안은 하린님이 볼 수 없어요']);
+});
+
+test('머리 말풍선 셋째 줄(foot): 큰 문장 아래에 보이고, 없으면 그리지 않는다', async () => {
+  const BUBBLE = { path: 'ui/BubbleHeader', name: 'BubbleHeader' };
+  const texts = async (foot?: string | null) => {
+    const screen = await openScreen(BUBBLE, { otter: 'comfort', title: '협상이 끝났어요', foot }, newClient());
+    const found = screen.parts('Text').map((part) => part.children);
+    await screen.close();
+    return found;
+  };
+  assert.deepEqual(await texts('11월 19일 18:40에 끝났어요'), ['협상이 끝났어요', '11월 19일 18:40에 끝났어요']);
+  assert.deepEqual(await texts(null), ['협상이 끝났어요']);
+  assert.deepEqual(await texts(), ['협상이 끝났어요']);
 });
 
 test('거두기 → s3, 다시 써서 보내면 답 기다림, 또 거두면 쓰기 칸이 아니라 다시 s3', async () => {

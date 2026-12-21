@@ -21,7 +21,7 @@
 | `peek` | `otter-peek` | 판 위로 고개 내밈, 체크 배지(기본) | 7번, F1~F10 대부분(노드 715개) | 12.15 600x581 판으로 바꿈(흰 테두리 정리) |
 | `peekHome` | `otter-peek`(파일 따로 없음) | peek 와 같은 그림 | 홈 시안 v2 | 옛 이름. 12.09 `otter-peek-home` 은 바이트까지 같아 지움 |
 | `peekSweat` | `otter-peek-sweat` | 판 위로 고개, 땀 흘리는 아쉬운 얼굴 | 7b, F1, F10 |  |
-| `comfort` | `otter-comfort` | 걱정스런 얼굴로 두 손 모음(토닥), 전신 | 7c, F3c, F3d, F4b, F4m, F8, F10f | @3x 업스케일 |
+| `comfort` | `otter-comfort` | 걱정스런 얼굴로 두 손 모음(토닥), 전신 | 7c, F3c, F3d, F3f, F4b, F4m, F8, F10f | @3x 업스케일 |
 | `sad` | `otter-comfort`(파일 따로 없음) | comfort 와 같은 그림 | 7c | 옛 이름. 12.09 `otter-sad` 은 아래가 잘리고 조각이 붙어 지움 |
 | `pinkyFull` | `otter-pinky-full` | 새끼손가락 약속, 전신 | 7d, F2a, F4c, F4e, F4h | @3x 업스케일. 원본 잘림(아래가 캔버스 끝에서 평평하게) |
 | `pinky` | `otter-pinky-full`(파일 따로 없음) | pinkyFull 과 같은 그림 | 7d | 옛 이름. 12.09 `otter-pinky` 는 아래가 잘리고 조각이 붙어 지움. 원본 잘림(pinkyFull 과 같음) |
