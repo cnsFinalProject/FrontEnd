@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CANNOT_SEE_CODES, cannotSeeCode, cannotSeeError } from './cannotSee.ts';
+import { CANNOT_SEE_CODES, cannotSeeCode, cannotSeeError, firstCannotSee } from './cannotSee.ts';
 
 test('볼 수 없음 코드는 없는 약속, 남의 약속, 없는 문서와 코드 없는 403, 404 다', () => {
   assert.deepEqual([...CANNOT_SEE_CODES].sort(), ['CONTRACT_NOT_FOUND', 'DOCUMENT_NOT_FOUND', 'HTTP_403', 'HTTP_404', 'NOT_PARTY']);
@@ -27,4 +27,15 @@ test('본문에 코드가 없는 403, 404(api/client 가 만든 HTTP_403, HTTP_4
   for (const code of ['FORBIDDEN', 'SESSION_REPLACED', 'TOKEN_EXPIRED', 'HTTP_401', 'HTTP_500', 'HTTP_409']) {
     assert.equal(cannotSeeError({ code, message: '', status: code === 'HTTP_401' ? 401 : 403 }), false, code);
   }
+});
+
+test('여러 읽기 가운데 처음 볼 수 없음인 오류: 코드 없는 403, 404 도, 인터넷 끊김은 아니다(들어옴 F5b, F6e 의 회차와 문서 목록, PR #65)', () => {
+  const forbidden = { code: 'HTTP_403', message: '요청을 처리하지 못했어요.', status: 403 };
+  const missing = { code: 'HTTP_404', message: '요청을 처리하지 못했어요.', status: 404 };
+  const offline = { code: 'NETWORK_ERROR', message: '인터넷 연결을 확인해 주세요.', status: 0 };
+  assert.equal(firstCannotSee([forbidden, null]), forbidden);
+  assert.equal(firstCannotSee([null, missing]), missing);
+  assert.equal(firstCannotSee([offline, missing]), missing);
+  assert.equal(firstCannotSee([offline, null]), null);
+  assert.equal(firstCannotSee([null, null]), null);
 });

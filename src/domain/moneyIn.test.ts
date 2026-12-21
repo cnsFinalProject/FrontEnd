@@ -6,7 +6,6 @@ import { documentLists, receiptDocuments } from '../api/mock/fixtures/document.t
 import type { DocumentItem, Installment, InstallmentList } from '../types/index.ts';
 import { nextDue } from './contractDetail.ts';
 import {
-  cannotSeeCode,
   hasSplit,
   latestPaid,
   moneyInCard,
@@ -230,9 +229,4 @@ test('영수증 다시 읽기: 영수증 문서가 실패하면 한도 안에서
   assert.equal(receiptPollOn({ ...input, detail: 'failed' }), true);
   assert.equal(receiptPollOn({ ...input, detail: 'failed', tries: RECEIPT_POLL_LIMIT }), false);
   assert.equal(receiptPollOn({ ...input, detail: 'cannotSee' }), false);
-});
-
-test('볼 수 없음 코드: 403 NOT_PARTY, 404 CONTRACT_NOT_FOUND, DOCUMENT_NOT_FOUND 만', () => {
-  for (const code of ['NOT_PARTY', 'CONTRACT_NOT_FOUND', 'DOCUMENT_NOT_FOUND']) assert.equal(cannotSeeCode(code), true);
-  for (const code of ['NETWORK_ERROR', 'INTERNAL_ERROR', '', null, undefined]) assert.equal(cannotSeeCode(code), false);
 });

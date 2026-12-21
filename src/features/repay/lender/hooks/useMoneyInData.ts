@@ -2,20 +2,23 @@
 // 이번에 받은 회차는 PAID 중 받은 시각이 가장 늦은 것(latestPaid). 그 회차의 영수증은 receiptDocumentId 로 DOC-03 을 먼저 읽고, 없으면 목록에서 찾는다.
 // 영수증이 아직 없으면(입금 확인 뒤 서버가 늦게 만들 때) 화면이 보이는 동안만 3초마다 회차, 문서 목록, 영수증 문서를 다시 읽는다(실시간 알림 4.1.5 전).
 // 다시 읽기는 이 화면을 연 뒤 10번(약 30초)까지이고, 읽기가 하나라도 실패하면(403, 404 포함) 바로 멈춘다(domain receiptPollOn).
-// 회차나 문서 목록 읽기가 볼 수 없음(403, 404)으로 실패하면 예전 data 가 남아 있어도 blocked 로 돌려준다(화면은 a2 를 먼저 그린다).
+// 회차나 문서 목록 읽기가 볼 수 없음(403, 404, 본문 코드 없는 HTTP_403, HTTP_404 포함, domain/cannotSee)으로 실패하면
+// 예전 data 가 남아 있어도 blocked 로 돌려준다(화면은 a2 를 먼저 그린다).
+// 회차는 화면에 들어올 때마다 꼭 새로 읽고(refetchOnMount always), 이 화면을 연 뒤 받은 회차로만 이번에 받은 회차와 「받은 회차 없음」을 정한다.
+//   전역 staleTime(30초) 안에 약속 상세에서 넘어와도 옛 캐시로 이전 입금을 보이거나 새 입금을 놓쳐 상세로 가지 않게 한다(PR #65 코드래빗).
+//   새로 읽기 전에는 빈 틀, 새로 읽기가 실패하면 a1(옛 금액을 두지 않음). 한 번 새로 받은 뒤 다시 읽기가 실패하면 그대로 둔다.
 // 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always).
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { useMemo, useState } from 'react';
 
-import { isApiError } from '@/api/client';
 import { contractKeys, useInstallments } from '@/api/contract';
 import { documentKeys, useContractDocuments, useDocument } from '@/api/document';
 import { appToday } from '@/api/repay';
+import { cannotSeeError, firstCannotSee } from '@/domain/cannotSee';
 import { nextDue, peerCall } from '@/domain/contractDetail';
 import {
-  cannotSeeCode,
   latestPaid,
   moneyInCard,
   moneyInReceipt,
@@ -30,13 +33,10 @@ import type { Contract, DocumentList, InstallmentList } from '@/types';
 /** 영수증을 기다리는 동안 다시 읽기 간격 */
 export const RECEIPT_POLL_MS = 3_000;
 
-/** 서버가 「볼 수 없음」(403, 404)으로 답한 오류인지 */
-const cannotSee = (error: unknown) => isApiError(error) && cannotSeeCode(error.code);
-
 /** 영수증 문서(API-DOC-03) 읽기가 실패했는지, 볼 수 없음인지 */
 function detailRead(state: { status: string; error: unknown } | undefined): ReceiptDetailRead {
   if (state?.status !== 'error') return 'ok';
-  return cannotSee(state.error) ? 'cannotSee' : 'failed';
+  return cannotSeeError(state.error) ? 'cannotSee' : 'failed';
 }
 
 export function useMoneyInData(contract: Contract) {
@@ -45,6 +45,8 @@ export function useMoneyInData(contract: Contract) {
   const { contractId } = contract;
   // 이 화면을 열 때까지 회차를 읽은 횟수. 다시 읽기 한도는 이 뒤로 센다
   const [readsBefore] = useState(() => queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0);
+  // 이 화면을 열 때 캐시에 있던 회차를 받은 때. 받은 때가 이것과 달라져야(이 화면을 연 뒤 새로 받음) 그 회차로 판단한다
+  const [cachedAt] = useState(() => queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdatedAt ?? 0);
 
   // 세 읽기가 같은 판정을 쓰도록 캐시에서 함께 본다(다시 읽기 간격은 읽기가 끝날 때마다 다시 정해진다).
   // 읽기가 실패해도 예전 data 는 남으므로 상태(status)를 먼저 본다
@@ -63,9 +65,10 @@ export function useMoneyInData(contract: Contract) {
     });
     return on ? RECEIPT_POLL_MS : false;
   };
-  const installments = useInstallments(contractId, { refetchInterval: poll, networkMode: 'always' });
+  const installments = useInstallments(contractId, { refetchInterval: poll, networkMode: 'always', refetchOnMount: 'always' });
   const documents = useContractDocuments(contractId, { refetchInterval: poll });
-  const list = installments.data;
+  // 옛 캐시(상세에서 30초 안에 넘어옴)로는 그리지도, 상세로 보내지도 않는다. 새로 읽기 전과 그 읽기가 실패한 동안은 undefined
+  const list = installments.dataUpdatedAt !== cachedAt ? installments.data : undefined;
   const item = list ? latestPaid(list.installments) : null;
   const receiptDetail = useDocument(item?.receiptDocumentId ?? undefined, { refetchInterval: poll });
   const today = appToday();
@@ -85,7 +88,7 @@ export function useMoneyInData(contract: Contract) {
 
   const receipt = item ? moneyInReceipt(item, receiptDetail.data?.document, documents.data?.items) : null;
   // 회차나 문서 목록 다시 읽기가 볼 수 없음으로 실패하면(예전 data 가 있어도) 그 오류. 영수증 문서 하나의 404 는 여기 넣지 않는다
-  const blocked = [installments.error, documents.error].find(cannotSee) ?? null;
+  const blocked = firstCannotSee([installments.error, documents.error]);
 
   return {
     installments,
@@ -96,7 +99,7 @@ export function useMoneyInData(contract: Contract) {
     receipt,
     peerName,
     peer: peerCall(peerName),
-    /** 회차는 읽었는데 다 받은 회차가 없음(주소로 잘못 들어옴) → 약속 상세로 */
+    /** 이 화면을 연 뒤 새로 읽은 회차에 다 받은 회차가 없음(주소로 잘못 들어옴) → 약속 상세로 */
     nothingPaid: list !== undefined && item === null,
   };
 }

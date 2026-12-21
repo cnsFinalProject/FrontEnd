@@ -173,16 +173,6 @@ export function receiptPending(
 /** 영수증을 기다리며 다시 읽는 횟수 한도. 3초마다라 약 30초(useMoneyInData RECEIPT_POLL_MS) */
 export const RECEIPT_POLL_LIMIT = 10;
 
-/**
- * 서버가 「볼 수 없음」으로 답한 코드(403 NOT_PARTY, 404 CONTRACT_NOT_FOUND, DOCUMENT_NOT_FOUND). 다시 읽어도 같다.
- * 약속 상세 빈 틀(DetailFallback)이 a2 「이 약속을 볼 수 없어요」를 띄우는 코드와 같은 목록이다
- */
-export const CANNOT_SEE_CODES: ReadonlySet<string> = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY', 'DOCUMENT_NOT_FOUND']);
-
-export function cannotSeeCode(code: string | null | undefined): boolean {
-  return code != null && CANNOT_SEE_CODES.has(code);
-}
-
 /** 영수증 문서(API-DOC-03) 읽기: ok = 읽는 중, 읽음, 부르지 않음. failed = 다시 해 볼 실패. cannotSee = 403, 404 */
 export type ReceiptDetailRead = 'ok' | 'failed' | 'cannotSee';
 
