@@ -376,6 +376,8 @@ export const typography = {
   count: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17 },
   /** 맥락 띠 둘째 줄, 판 아래 안내, 토스트 둘째 줄 13 Medium (F4a .band) */
   note: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18.85 },
+  /** 판 안 두 줄 안내 13 Medium, 줄 높이 20 (12.20 F6e 2321:338 「2회차를 2-1회차, 2-2회차로 나눴어요」) */
+  noteLoose: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 20 },
   /** 사람 알약 이름 17 Bold (결 규칙 2절) */
   profileName: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 24 },
   /** 이름 첫 글자 원 32 (Jua 16) */
@@ -480,6 +482,8 @@ export const typography = {
   kind: { fontFamily: fonts.black, fontSize: 14, lineHeight: 17 },
   /** 홈 회차 막대 날짜 「11/6」 (12.10 F1f 1649:288) */
   barDate: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 12 },
+  /** 약속 상세 회차 막대 아래 회차 금액 「2-1회 7만원」 (12.20 F6e 2321:334~337, 나눈 회차가 있을 때만) */
+  barNote: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 12 },
   /** 홈 카드 완납 「완납」 (디자인 규칙 3.6 금액 변형) */
   doneMark: { fontFamily: fonts.jua, fontSize: 30, lineHeight: 36 },
   /** 하단 탭 라벨 (1397:505, 12.10 F1f 1649:351) */
@@ -849,6 +853,13 @@ export const size = {
   bubble: 224,
   /** 머리 말풍선 수달 폭 (128×124, 12.16 새 규격) */
   otterHead: 128,
+  /**
+   * 머리 말풍선 잘라 그린 수달 칸 122×120 과 그 안 그림 폭 150 (12.19 F5b 2235:1274, 12.20 F6e 2321:63, 지갑 수달).
+   * 피그마 CROP [[0.8133,0,0],[0,0.6622,0]]: 그림의 왼쪽 위 폭 81.33%, 높이 66.22% 만 보인다(122 / 0.8133 = 150)
+   */
+  otterCropWidth: 122,
+  otterCropHeight: 120,
+  otterCropImage: 150,
   /** F2a 금색, 파랑 칩 「QR」「ID」 (s1) */
   methodChip: 52,
   /** F2a 단계 번호 원, 상대 확인 번호 원 */

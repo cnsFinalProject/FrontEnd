@@ -53,14 +53,18 @@ export const styles = StyleSheet.create({
   pillLend: { borderColor: statusPill.lender.repaying.line },
   pillRepay: { borderColor: statusPill.borrower.repaying.line },
   pillToday: { borderColor: colors.stateLine, backgroundColor: colors.dueBadgeSoft },
+  // 끝난 약속(들어옴에서 마지막 회차를 받은 뒤). 색은 홈 상태 알약 완납과 같다(두 역할 같은 색)
+  pillDone: { borderColor: statusPill.lender.done.line },
   cell: { justifyContent: 'center', paddingHorizontal: spacing.m },
   frontLend: { backgroundColor: statusPill.lender.repaying.front },
   frontRepay: { backgroundColor: statusPill.borrower.repaying.front },
   backLend: { backgroundColor: statusPill.lender.repaying.back },
   backRepay: { backgroundColor: statusPill.borrower.repaying.back },
+  frontDone: { backgroundColor: statusPill.lender.done.front },
   pillText: { ...typography.rowPill },
   textLend: { color: statusPill.lender.repaying.frontText },
   textRepay: { color: statusPill.borrower.repaying.frontText },
+  textDone: { color: statusPill.lender.done.frontText },
   pillTextToday: { color: colors.dueBadgeText },
   paid: { ...typography.note, color: colors.muted, flexShrink: 1 },
 });
