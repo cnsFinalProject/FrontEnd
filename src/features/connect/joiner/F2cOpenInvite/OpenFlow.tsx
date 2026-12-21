@@ -99,8 +99,16 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
   if (stage.kind === 'confirm' && !confirmed) setConfirmed(true);
   const showsConfirm = stage.kind === 'confirm' || (stage.kind === 'loading' && confirmed);
 
-  /** 받기나 거절이 실패하고 다시 읽기도 실패했을 때, 화면에 남은 초대를 받은 시각. 새로 읽을 때까지 다시 보내지 못하게 한다 */
+  /**
+   * 받기나 거절이 끝났는데 다시 읽기에 실패했을 때, 화면에 남은 초대를 받은 시각. 새로 읽을 때까지 다시 보내지 못하게 한다.
+   * 앞 화면에서 보낸 요청은 이 화면이 실패를 듣지 못하므로(onActionError), 도는 중이던 것이 끝나는 순간의 읽기 결과로 정한다
+   */
   const [unreadAt, setUnreadAt] = useState<number | null>(null);
+  const [wasSending, setWasSending] = useState(sending);
+  if (wasSending !== sending) {
+    setWasSending(sending);
+    if (!sending && invite.isError) setUnreadAt(invite.dataUpdatedAt);
+  }
   const unread = unreadAt !== null && invite.dataUpdatedAt === unreadAt;
 
   // 남은 시간이 0 이 되면 한 번 바로 다시 읽어 서버가 만료를 판단한다
@@ -186,7 +194,6 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
     }
     const fresh = queryClient.getQueryState(connectKeys.invite(contractId));
     if (settledFailure(failureOf(fresh?.error))) return;
-    if (fresh?.status === 'error') setUnreadAt(fresh.dataUpdatedAt);
     if (failure?.code === 'ONBOARDING_INCOMPLETE' && onboardingStep(error) === 'ACCOUNT') setAsking('a0');
     else toastConnectError(error);
   };

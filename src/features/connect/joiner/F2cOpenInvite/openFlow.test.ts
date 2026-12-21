@@ -467,6 +467,53 @@ test('받기의 답이 오기 전에 나갔다 바로 다시 열어도 끝날 �
   );
 });
 
+test('다시 연 화면이 앞 요청보다 먼저 초대를 읽었어도, 그 요청의 응답도 다시 읽기도 실패하면 버튼을 풀지 않고 「불러오지 못했어요」', async () => {
+  for (const [name, label] of [
+    ['acceptInvite', ACCEPT],
+    ['declineInvite', DECLINE],
+  ] as const) {
+    connect.resetConnectMock();
+    let sent = 0;
+    const lose = () => {
+      sent += 1;
+      useDevState.setState({ networkError: true });
+      throw { code: 'TIMEOUT', message: '응답이 늦어요', status: 0 };
+    };
+    await swapMock(name, () => lose, async () => {
+      const client = newClient();
+      const readAt = () => client.getQueryState(connectKeys.invite(ID))?.dataUpdatedAt ?? 0;
+      const screen = await openConfirm(client);
+      if (label === DECLINE) await screen.press(DECLINE);
+      // 다시 읽기가 도는 중에 누르고 바로 나갔다 돌아온다. 읽기가 요청보다 먼저 끝난다
+      const before = readAt();
+      void client.refetchQueries({ queryKey: connectKeys.invite(ID) });
+      await screen.wait(120);
+      if (label === ACCEPT) await screen.press(ACCEPT);
+      else await screen.run(() => sheet(screen)?.primary.onPress());
+      await screen.close();
+      const again = await openScreen(OPEN, { contractId: ID }, client);
+      assert.equal(readAt(), before);
+
+      let opened = false;
+      let readFirst = false;
+      const watch = () => {
+        opened ||= again.canPress(ACCEPT) || again.canPress(DECLINE);
+        readFirst ||= sent === 0 && readAt() > before;
+        return again.has('불러오지 못했어요');
+      };
+      const stop = client.getQueryCache().subscribe(watch);
+      assert.ok(await again.until(watch), label);
+      stop();
+      assert.deepEqual({ readFirst, opened, sent }, { readFirst: true, opened: false, sent: 1 });
+      // 새로 읽으면 풀린다
+      useDevState.setState({ networkError: false });
+      await again.press('다시 불러오기');
+      assert.ok(await again.until(() => again.canPress(ACCEPT)));
+      await again.close();
+    });
+  }
+});
+
 test('거절 확인창을 연 사이 다른 기기에서 받았으면, 상세를 읽는 동안 창이 닫히고 거절을 보내지 않는다', async () => {
   let sent = 0;
   await swapMock(
