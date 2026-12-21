@@ -347,6 +347,12 @@ test('협상 기록 확인용 번호(3201~3207): 끝난 때는 마지막 답 뒤
   assert.deepEqual(getOfferHistory(SEED.recordOnlyWithdrawn, off, T0).items.map((item) => item.status), ['WITHDRAWN']);
   // 기본 이야기 약속도 협상 기록이 있다
   assert.deepEqual(getOfferHistory(1042, off, T0).items.map((item) => item.status), ['COUNTERED', 'ACCEPTED']);
+  // 홈의 상환 중 약속도 회차 목업과 같은 조건의 기록이 있고, 없는 번호는 그대로 404
+  for (const [id, amount, count] of [[1043, 120_000, 4], [1044, 50_000, 1]]) {
+    const { items } = getOfferHistory(id, off, T0);
+    assert.deepEqual(items.map((item) => [item.status, item.proposerRole, item.terms.amount, item.terms.installments.length]), [['ACCEPTED', 'BORROWER', amount, count]]);
+  }
+  rejectsWith(() => getOfferHistory(999_999, off, T0), 'CONTRACT_NOT_FOUND', 404);
   const uneven = getOfferHistory(SEED.recordUneven, off, T0).items[1];
   assert.equal(uneven.terms.installments.reduce((sum, item) => sum + item.amount, 0), uneven.terms.amount);
   assert.ok(Array.from(uneven.message as string).length <= 100);

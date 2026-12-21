@@ -257,3 +257,59 @@ test('보내기 전 읽기가 실패하면 저절로 되풀이해 읽지 않고,
   await screen.wait(1_000);
   assert.equal(reads, 2);
 });
+
+/** 지우는 때가 지금부터 ms 뒤인 끝난 협상 */
+function purgeIn(ms: number) {
+  const offersPurgeAt = new Date(Date.now() + ms).toISOString();
+  mock.getNegotiateContract = (...args) => {
+    const detail = getNegotiateContract(...args);
+    return detail && { ...detail, offersPurgeAt };
+  };
+}
+
+test('상세를 읽는 사이 지우는 때가 지나면 기록을 부르지 않고 a1', async () => {
+  let reads = 0;
+  mock.getOfferHistory = (...args) => {
+    reads += 1;
+    return getOfferHistory(...args);
+  };
+  // 목업 응답은 300ms 뒤에 온다
+  purgeIn(100);
+  const screen = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
+  assert.ok(await screen.until(() => screen.sheet() !== undefined));
+  assert.equal(screen.sheet()?.title, '협상 기록이 지워졌어요');
+  assert.equal(reads, 0);
+});
+
+test('화면을 열어 둔 채 지우는 때가 지나면 보이던 기록을 치우고 a1', async () => {
+  purgeIn(2_500);
+  const screen = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
+  assert.ok(await screen.until(() => screen.has('마지막 조건'), 2_000));
+  assert.equal(screen.sheet(), undefined);
+  assert.ok(await screen.until(() => screen.sheet() !== undefined));
+  assert.equal(screen.has('마지막 조건'), false);
+  assert.equal(screen.has('1차 제안'), false);
+});
+
+test('지우는 때가 30일 남았으면 바로 지워진 것으로 보지 않는다', async () => {
+  purgeIn(30 * 24 * 60 * 60_000);
+  const screen = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
+  assert.ok(await screen.until(() => screen.has('마지막 조건')));
+  await screen.wait(500);
+  assert.equal(screen.sheet(), undefined);
+});
+
+test('내가 거둔 제안에도 보낸 말이 보인다', async () => {
+  const screen = await openScreen(ROUTE, { contractId: SEED.recordOnlyWithdrawn }, newClient());
+  assert.ok(await screen.until(() => screen.has('거둔 제안')));
+  assert.ok(screen.has('보낸 말'));
+  assert.ok(screen.has('4월 말까지 3번에 나눠 갚을게요'));
+});
+
+test('홈의 상환 중 약속(1043, 1044)도 기록이 열린다', async () => {
+  for (const contractId of [1043, 1044]) {
+    const screen = await openScreen(ROUTE, { contractId }, newClient());
+    assert.ok(await screen.until(() => screen.has('합의한 조건')), String(contractId));
+    await closeScreens();
+  }
+});

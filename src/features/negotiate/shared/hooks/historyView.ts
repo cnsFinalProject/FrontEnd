@@ -59,7 +59,7 @@ export type OfferBubble = {
   time: string | null;
   rows: TermsRow[];
   message: string | null;
-  /** 내가 거둔 제안이면 표 대신 줄 그은 요약과 안내 */
+  /** 내가 거둔 제안이면 표 대신 줄 그은 요약과 안내. 보낸 말은 그대로 보인다 */
   withdrawn: { summary: string; note: string } | null;
 };
 

@@ -28,7 +28,7 @@ import type {
   WithdrawOfferResult,
 } from '../../../types/index.ts';
 import { getConnectContract, harinFirstOffer, OFFER_TTL_MS, resetConnectMock } from './connect.ts';
-import { doyunAsPeer, harinAsPeer, isStoryContract } from './contract.ts';
+import { contractFixtures, doyunAsPeer, harinAsPeer, homeInstallmentLists, isStoryContract } from './contract.ts';
 
 /** 두 사람 합쳐 역제안 5번 (API-CTR-15, F-CTR-12) */
 export const COUNTER_MAX = 5;
@@ -585,9 +585,23 @@ function storyHistory(): OfferHistory {
   return { items: [answered(harinFirstOffer(at('18:31'), 1), 'COUNTERED', at('18:34')), accepted], finalTerms: accepted.terms };
 }
 
+/** 홈 이야기 약속(최민재 1043, 정유나 1044)의 협상: 빌리는 사람의 첫 제안에 바로 합의. 조건은 회차 목업과 같다. 아니면 null */
+function homeHistory(contractId: number): OfferHistory | null {
+  const connectedAt = contractFixtures.find((contract) => contract.contractId === contractId)?.connectedAt;
+  const list = homeInstallmentLists[contractId];
+  if (!connectedAt || !list) return null;
+  const at = (minutes: number) => iso(Date.parse(connectedAt) + minutes * 60_000);
+  const installments = list.installments.map((item, i) => ({ seq: i + 1, dueDate: item.dueDate, amount: item.amount }));
+  const offerTerms: OfferTerms = { amount: list.principal, dueDate: installments[installments.length - 1].dueDate, installments };
+  const first: Offer = { ...harinFirstOffer(at(5), 1), terms: offerTerms, message: null };
+  return { items: [answered(first, 'ACCEPTED', at(10))], finalTerms: offerTerms };
+}
+
 /** API-CTR-17 GET /contracts/{contractId}/offers */
 export function getOfferHistory(contractId: number, flags: DevFlags, now = Date.now()): OfferHistory {
   if (isStoryContract(contractId)) return storyHistory();
+  const home = homeHistory(contractId);
+  if (home) return home;
   const record = recordOf(contractId, now);
   if (record) {
     const detail = view(record, flags, now);

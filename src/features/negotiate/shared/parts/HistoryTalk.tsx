@@ -75,7 +75,7 @@ function Bubble({ offer }: { offer: OfferBubble }) {
           ) : (
             offer.rows.map((row, i) => <Row key={row.label} row={row} mine={mine} first={i === 0} />)
           )}
-          {!withdrawn && offer.message ? (
+          {offer.message ? (
             <View style={styles.message} accessible accessibilityLabel={`보낸 말, ${offer.message}`}>
               <Text style={styles.messageLabel}>보낸 말</Text>
               <Text style={[styles.messageText, keepAll]} {...hangulWord}>
