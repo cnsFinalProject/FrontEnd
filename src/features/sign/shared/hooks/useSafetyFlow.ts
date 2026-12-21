@@ -1,0 +1,114 @@
+// 안전 확인 흐름: 고른 답, 알림창 a1(멈춤 확인), a2(약속 취소), 요청과 실패 안내, 주인 진성민
+// 요청은 한 번에 하나(useSingleFlight + 화면을 나갔다 와도 남는 useSignSending). 성공, 실패 모두 상세를 다시 읽고, 다음 화면은 SignRoute 가 상세로 고른다.
+// 결과를 모르면(시간 초과, 연결 끊김) 저절로 다시 보내지 않는다. 다시 읽은 상세가 그대로면 토스트로 알리고 사용자가 다시 누르게 한다.
+// 그때 서버가 이미 받았으면 SAFETY_ALREADY_ANSWERED 라 두 번 저장되지 않는다.
+// 답은 이 훅 안에만 있다. 화면을 나가면 지워지고 처음부터 다시 묻는다. 보낼 때는 sealOnce 로 감싸 요청 기록에도 남지 않는다.
+
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import { contractKeys } from '@/api/contract';
+import { signKeys, useQuitSigning, useSafetyCheck } from '@/api/sign';
+import { allAnswered, answerList, hasStopAnswer, nextQuestionIndex, type SafetyAnswers, type SafetyQuestion } from '@/domain/safetyQuestions';
+import { sealOnce } from '@/lib/sealOnce';
+import { useSingleFlight } from '@/lib/useSingleFlight';
+import type { Contract } from '@/types';
+import { toast } from '@/ui/toast';
+
+import { toastConnectError } from '../../../connect/shared/connectErrors';
+import { signFailure } from './signErrors';
+import { isLiveSignStage, signStage } from './signStage';
+
+type Options = {
+  contractId: number;
+  /** 물을 질문. 처음 맺는 약속이 아니면 빈 목록 */
+  questions: readonly SafetyQuestion[];
+  /** 요청 중이거나 상세를 새로 읽지 못해 잠김 */
+  locked: boolean;
+  /** 답한 뒤 다음 질문으로 화면을 옮긴다 */
+  onNext: (index: number) => void;
+};
+
+export function useSafetyFlow({ contractId, questions, locked, onNext }: Options) {
+  const queryClient = useQueryClient();
+  const single = useSingleFlight();
+  const [answers, setAnswers] = useState<SafetyAnswers>({});
+  const [dialog, setDialog] = useState<'stop' | 'cancel' | null>(null);
+
+  /**
+   * 다시 읽은 뒤에도 보낸 단계 그대로면 왜 넘어가지 못했는지 알린다. 안전 확인은 아직 안전 확인 단계일 때, 취소는 아직 서명 단계일 때.
+   * 화면이 바뀌었으면 그 화면이 답이고, 못 읽었으면 「불러오지 못했어요」가 뜬다
+   */
+  const explain = (error: unknown, request: 'check' | 'stop' | 'quit') => {
+    const failure = signFailure(error);
+    const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
+    const stage = fresh ? signStage(fresh) : null;
+    if (failure === 'answered' && stage === 'sign') {
+      // 다른 기기에서 먼저 통과함. 멈추려던 사람을 말없이 서명 화면으로 보내지 않는다
+      if (request === 'stop') toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });
+      return;
+    }
+    const stuck = stage !== null && (request === 'quit' ? isLiveSignStage(stage) : stage === 'safety');
+    if (!stuck || queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return;
+    if (failure === 'unknown') toast('응답을 받지 못했어요', { sub: '지금 상태를 다시 불러왔어요' });
+    else if (failure === 'changed') toast('그사이 내용이 바뀌었어요', { sub: '지금 상태를 다시 불러왔어요' });
+    else toastConnectError(error);
+  };
+  // 안내는 요청 훅에 건다. mutate 의 콜백은 다시 읽은 상세로 화면이 먼저 바뀌면 불리지 않아, 멈추려던 사람이 말없이 넘어간다
+  const check = useSafetyCheck(contractId, (error, { stopping }) => explain(error, stopping ? 'stop' : 'check'));
+  const quitting = useQuitSigning(contractId, (error) => explain(error, 'quit'));
+
+  const send = (stopping: boolean) => {
+    if (locked) return;
+    single((done) =>
+      check.mutate({ answers: sealOnce(questions.length > 0 ? answerList(questions, answers) : null), stopping }, {
+        onSettled: () => {
+          setDialog(null);
+          done();
+        },
+      }),
+    );
+  };
+
+  const choose = (code: string, answer: 'YES' | 'NO') => {
+    if (locked) return;
+    const next = { ...answers, [code]: answer };
+    setAnswers(next);
+    if (answer === 'YES') return setDialog('stop');
+    const index = nextQuestionIndex(questions, next, code);
+    if (index !== null) onNext(index);
+  };
+
+  return {
+    answers,
+    choose,
+    dialog,
+    /** 답을 다 골라야 「서명하기」가 켜진다 */
+    ready: allAnswered(questions, answers),
+    /** 「서명하기」. 「네」가 남아 있으면(멈추기가 실패한 뒤) 보내지 않고 a1 을 다시 띄운다 */
+    submit: () => (hasStopAnswer(questions, answers) ? setDialog('stop') : send(false)),
+    /** a1 「멈추기」 */
+    stop: () => send(true),
+    /** a1 「답 다시 고르기」: 「네」로 고른 답을 비운다 */
+    rechoose: () => {
+      setAnswers(Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer !== 'YES')));
+      setDialog(null);
+    },
+    askCancel: () => setDialog('cancel'),
+    closeDialog: () => setDialog(null),
+    /** a2 「약속 취소」 */
+    quit: () => {
+      if (locked) return;
+      single((done) =>
+        quitting.mutate(undefined, {
+          onSettled: () => {
+            setDialog(null);
+            done();
+          },
+        }),
+      );
+    },
+    checking: check.isPending,
+    quitting: quitting.isPending,
+  };
+}

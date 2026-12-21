@@ -1,6 +1,6 @@
 // 판(plate): 구역 하나 = 판 하나, 안에 흰 타일 1~3개, 주인 진성민
 // 12.15 결은 머리줄(배지 + 구역 이름 + 「n / N」)이 없다. 옛 머리줄은 header 로만 켠다(F2a~F2d 12.10 틀).
-// label = 판 머리 글 14 Bold, title = 판 제목 Jua 22(checked 면 오른쪽 체크 원).
+// label = 판 머리 글 14 Bold, title = 판 제목 Jua 22(checked 면 왼쪽 체크 원, 피그마 F4a s4).
 // 머리줄에 번호(index)를 주지 않으면 배지 없이 이름만 그린다(12.19 F5b 2235:1276 「받은 돈」, 줄 높이는 배지 자리 24 그대로).
 
 import type { ReactNode } from 'react';
@@ -25,7 +25,7 @@ type Props = {
   label?: string;
   /** 판 제목(Jua 22). 큰 문장이 판 밖에 있으면 쓰지 않는다 */
   title?: string;
-  /** 판 제목 오른쪽 체크 원 */
+  /** 판 제목 왼쪽 체크 원 */
   checked?: boolean;
   /** 옛 머리줄. 기본은 없음(12.15 결) */
   header?: StepCardHeader;
@@ -56,14 +56,14 @@ export function StepCard({ children, label, title, checked, header }: Props) {
       {label ? <Text style={styles.label}>{label}</Text> : null}
       {title ? (
         <View style={styles.titleRow}>
-          <Text style={styles.title} accessibilityRole="header">
-            {title}
-          </Text>
           {checked ? (
             <View style={styles.check} accessible accessibilityLabel="확인됨">
               <CheckMark size={size.checkIcon} color={colors.surface} />
             </View>
           ) : null}
+          <Text style={styles.title} accessibilityRole="header">
+            {title}
+          </Text>
         </View>
       ) : null}
       <View style={styles.body}>{children}</View>

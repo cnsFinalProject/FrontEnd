@@ -69,6 +69,8 @@ const off: DevFlags = {
   agreeUnavailable: false,
   offerNotWithdrawable: false,
   counterUsedUp: false,
+  safetyReplyLost: false,
+  safetyAnswered: false,
   loginIdTaken: false,
   signupUnderage: false,
   signupDuplicate: false,

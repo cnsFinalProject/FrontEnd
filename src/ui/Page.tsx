@@ -6,7 +6,7 @@
 // 스크롤을 끌면 키보드가 내려가고, 키보드가 떠 있어도 버튼은 한 번에 눌린다(keyboardShouldPersistTaps).
 
 import { useRouter } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,6 +25,8 @@ type Props = {
   footer?: ReactNode;
   /** false 면 스크롤 없이 그린다(본문이 스스로 스크롤할 때) */
   scroll?: boolean;
+  /** 본문 스크롤을 화면이 움직일 때(F4a 답을 고르면 다음 질문으로) */
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 };
 
 /** 키보드가 떠 있는지. iOS 는 뜨기 시작할 때(will), 안드로이드는 뜬 뒤(did) 알려 준다 */
@@ -42,7 +44,7 @@ function useKeyboardShown(): boolean {
   return shown;
 }
 
-export function Page({ title, onBack, progress, children, footer, scroll = true }: Props) {
+export function Page({ title, onBack, progress, children, footer, scroll = true, scrollRef }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // 키보드가 떠 있으면 아래 안전 영역(홈 막대)은 키보드 뒤라 footer 아래 여백에서 뺀다
@@ -62,6 +64,7 @@ export function Page({ title, onBack, progress, children, footer, scroll = true 
       <KeyboardAvoidingView style={styles.scroll} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
         {scroll ? (
           <ScrollView
+            ref={scrollRef}
             style={styles.scroll}
             contentContainerStyle={[styles.content, !footer && { paddingBottom: spacing.gutter + insets.bottom }]}
             keyboardShouldPersistTaps="handled"
