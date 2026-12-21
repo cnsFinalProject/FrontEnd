@@ -36,7 +36,9 @@ export const styles = StyleSheet.create({
   numBlue: { boxShadow: shadow.nonFaceRing },
   numTextBlue: { color: colors.lend },
   grow: { flexGrow: 1 },
+  // 큰 글자에서 카드 밖으로 나가지 않게 줄어들고 글이 줄을 바꾼다
   role: {
+    flexShrink: 1,
     minHeight: size.numCircle,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,

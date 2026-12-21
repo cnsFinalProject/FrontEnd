@@ -49,11 +49,11 @@ type Input = {
   acceptedAs: PartyRole | null;
 };
 
-const CLOSED: Record<string, ClosedInvite> = {
-  INVITE_EXPIRED: 'expired',
-  NOT_INVITEE: 'notMine',
-  INVITE_WITHDRAWN: 'withdrawn',
-};
+const CLOSED = new Map<string, ClosedInvite>([
+  ['INVITE_EXPIRED', 'expired'],
+  ['NOT_INVITEE', 'notMine'],
+  ['INVITE_WITHDRAWN', 'withdrawn'],
+]);
 const MISSING = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
 
 /** 초대 조회로는 알 수 없어 계약 상세를 읽어야 하는지: 이미 받거나 거절했거나, 서버가 지금 상태가 아니라고 함 */
@@ -65,7 +65,7 @@ export function needsDetail(handled: boolean, inviteFailure: Failure): boolean {
 export function settledFailure(failure: Failure): boolean {
   if (!failure) return false;
   const code = failure.code ?? '';
-  return code in CLOSED || MISSING.has(code) || code === 'INVALID_STATE' || signedOut(failure) !== null;
+  return CLOSED.has(code) || MISSING.has(code) || code === 'INVALID_STATE' || signedOut(failure) !== null;
 }
 
 function signedOut(failure: Failure): OpenStage | null {
@@ -80,16 +80,18 @@ export function openStage(input: Input): OpenStage {
   if (out) return out;
 
   if (needsDetail(handled, inviteFailure)) {
+    // 서버가 볼 수 없는 약속이라고 했으면, 남아 있는 상세나 방금 받은 것으로 연결됨을 그리지 않는다
+    if (MISSING.has(detailFailure?.code ?? '')) return { kind: 'missing' };
     const stage = detail ? detailStage(detail) : null;
     // 받기 전에 읽어 둔 옛 상세면 새로 읽을 때까지 기다린다
     if (stage && stage.kind !== 'loading') return stage;
     if (acceptedAs) return { kind: 'connected', write: acceptedAs === 'BORROWER', offerArrived: false };
-    if (detailFailure) return { kind: MISSING.has(detailFailure.code ?? '') ? 'missing' : 'failed' };
+    if (detailFailure) return { kind: 'failed' };
     return { kind: 'loading' };
   }
 
   const code = inviteFailure?.code ?? '';
-  const closed = CLOSED[actionFailure?.code ?? ''] ?? CLOSED[code];
+  const closed = CLOSED.get(actionFailure?.code ?? '') ?? CLOSED.get(code);
   if (closed) return { kind: 'closed', reason: closed };
   if (MISSING.has(actionFailure?.code ?? '') || MISSING.has(code)) return { kind: 'missing' };
   // 보는 도중 다시 읽기가 잠깐 실패한 것은 알리지 않는다

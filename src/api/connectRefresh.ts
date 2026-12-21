@@ -118,7 +118,8 @@ export async function refreshAfterConnectChange(
   });
   await Promise.all(keys.map((queryKey) => queryClient.cancelQueries(refreshed(queryKey))));
   const reads = keys.map((queryKey) => ({ queryKey, done: queryClient.invalidateQueries(refreshed(queryKey)) }));
-  await Promise.all(reads.filter(({ queryKey }) => waitFor.includes(queryKey)).map(({ done }) => done));
+  const waits = new Set(waitFor.map((queryKey) => hashKey(queryKey)));
+  await Promise.all(reads.filter(({ queryKey }) => waits.has(hashKey(queryKey))).map(({ done }) => done));
 }
 
 /**

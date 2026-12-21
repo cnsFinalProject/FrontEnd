@@ -64,6 +64,16 @@ test('받은 뒤: 상세를 못 읽어도 초대의 역할로 s3, 빌려주는 �
   assert.deepEqual(lender('RESPOND_OFFER'), { kind: 'connected', write: false, offerArrived: true });
 });
 
+test('받은 뒤 서버가 볼 수 없는 약속이라고 하면 남은 상세나 방금 받은 것이 있어도 없는 약속', () => {
+  for (const code of ['NOT_PARTY', 'CONTRACT_NOT_FOUND']) {
+    for (const base of [{ acceptedAs: 'BORROWER' as const }, { detail: detail() }, {}]) {
+      assert.deepEqual(at({ handled: true, hasInvite: true, ...base, detailFailure: fail(code, 404) }), { kind: 'missing' }, code);
+    }
+  }
+  // 잠깐 못 읽은 것이면 연결됨 그대로
+  assert.deepEqual(at({ handled: true, hasInvite: true, detail: detail(), detailFailure: fail('TIMEOUT', 0) }), { kind: 'connected', write: true, offerArrived: false });
+});
+
 test('이 화면 것이 아닌 계약: 협상이 더 진행됨, 서명 뒤, QR, 내가 보낸 초대', () => {
   const to = (over: Partial<Detail>) => at({ handled: true, detail: detail(over) });
   assert.deepEqual(to({ myAction: 'WAIT_OFFER' }), { kind: 'elsewhere', to: 'negotiate' });
@@ -85,6 +95,9 @@ test('다시 읽기를 멈출 실패: 서버가 답을 정한 것만. 상세는 
   }
   for (const code of ['NETWORK_ERROR', 'TIMEOUT', 'INTERNAL_ERROR', undefined]) assert.equal(settledFailure(fail(code, 500)), false);
   assert.equal(settledFailure(null), false);
+  // 객체가 물려받는 이름과 같은 코드도 모르는 코드로 본다
+  assert.equal(settledFailure(fail('toString', 500)), false);
+  assert.deepEqual(at({ hasInvite: true, inviteFailure: fail('toString', 500) }), { kind: 'confirm' });
   assert.equal(needsDetail(false, null), false);
   assert.equal(needsDetail(false, fail('INVITE_EXPIRED', 410)), false);
   assert.equal(needsDetail(true, null), true);

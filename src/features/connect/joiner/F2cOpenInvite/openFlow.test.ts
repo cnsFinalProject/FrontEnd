@@ -15,7 +15,7 @@ const { MOCK_LOGIN, resetAuthMock } = real<typeof AuthMock>('api/mock/fixtures/a
 const session = real<typeof Session>('lib/session');
 const { getDevFlags, useDevState } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof Toast>('ui/toast');
-const { contractKeys } = real<{ contractKeys: { lists: readonly unknown[] } }>('api/contract');
+const { contractKeys } = real<{ contractKeys: { lists: readonly unknown[]; detail: (id: number) => readonly unknown[] } }>('api/contract');
 const { connectKeys } = real<{ connectKeys: { invite: (id: number) => readonly unknown[] } }>('api/connect');
 
 const OPEN = { path: 'features/connect/joiner/F2cOpenInvite/F2cOpenInvite', name: 'F2cOpenInvite' };
@@ -400,4 +400,146 @@ test('받기가 「시간 지남」을 받고 그 뒤 다시 읽기에 실패해
   } finally {
     mock.acceptInvite = original;
   }
+});
+
+/** 목업 함수를 잠깐 바꾼다. 화면은 같은 목업을 부른다 */
+async function swapMock<K extends 'acceptInvite' | 'declineInvite' | 'getInvite'>(name: K, change: (original: (typeof ConnectMock)[K]) => (typeof ConnectMock)[K], work: () => Promise<void>) {
+  const mock = connect as { -readonly [P in K]: (typeof ConnectMock)[P] };
+  const original = mock[name];
+  mock[name] = change(original);
+  try {
+    await work();
+  } finally {
+    mock[name] = original;
+  }
+}
+
+test('받기의 답이 오기 전에 나갔다 바로 다시 열어도 끝날 때까지 잠겨 또 보내지 않고, 실패했으면 다시 읽은 뒤 풀린다', async () => {
+  let sent = 0;
+  await swapMock(
+    'acceptInvite',
+    (original) => (...args) => {
+      sent += 1;
+      if (sent === 1) throw { code: 'INTERNAL_ERROR', message: '잠시 뒤 다시 해 주세요', status: 500 };
+      return original(...args);
+    },
+    async () => {
+      const client = newClient();
+      const screen = await openConfirm(client);
+      await screen.press(ACCEPT);
+      await screen.close();
+
+      const again = await openScreen(OPEN, { contractId: ID }, client);
+      assert.ok(await again.until(() => again.button(ACCEPT) !== undefined, 200));
+      assert.equal(again.canPress(ACCEPT), false);
+      assert.equal(again.canPress(DECLINE), false);
+      // 잠기기 전에 그려진 버튼을 눌러도 나가지 않는다
+      await again.press(ACCEPT);
+      await again.back();
+      assert.deepEqual(again.navigations, []);
+      // 실패한 뒤 받은 초대를 새로 읽고 나서 풀린다
+      const before = client.getQueryState(connectKeys.invite(ID))?.dataUpdatedAt ?? 0;
+      assert.ok(await again.until(() => again.canPress(ACCEPT)));
+      assert.ok((client.getQueryState(connectKeys.invite(ID))?.dataUpdatedAt ?? 0) > before);
+      assert.equal(sent, 1);
+      await again.press(ACCEPT);
+      assert.ok(await again.until(() => again.canPress('조건 쓰기')));
+      assert.equal(sent, 2);
+    },
+  );
+});
+
+test('거절 확인창을 연 사이 다른 기기에서 받았으면, 상세를 읽는 동안 창이 닫히고 거절을 보내지 않는다', async () => {
+  let sent = 0;
+  await swapMock(
+    'declineInvite',
+    (original) => (...args) => {
+      sent += 1;
+      return original(...args);
+    },
+    async () => {
+      const client = newClient();
+      const screen = await openConfirm(client);
+      await screen.press(DECLINE);
+      connect.acceptInvite(ID, getDevFlags());
+      const invite = () => client.getQueryState(connectKeys.invite(ID));
+      assert.ok(await screen.until(() => invite()?.status === 'error'));
+      assert.equal(client.getQueryState(contractKeys.detail(ID))?.data, undefined);
+      assert.equal(sheet(screen), undefined);
+      assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+      assert.equal(sent, 0);
+    },
+  );
+});
+
+test('로그인하는 중에 화면을 닫은 가입을 덜 마친 계정은, 다시 열면 초대를 읽지 않고 남은 가입 단계로', async () => {
+  const client = newClient();
+  const screen = await openScreen(OPEN, { contractId: ID }, client, 'web');
+  assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+  useDevState.setState({ noMainAccount: true });
+  await logIn(screen);
+  await screen.close();
+  await screen.wait(500);
+  assert.equal(await session.hasSession(), true);
+  assert.deepEqual(screen.navigations, []);
+
+  const again = await openScreen(OPEN, { contractId: ID }, client, 'web');
+  assert.ok(await again.until(() => again.navigations.length > 0));
+  assert.deepEqual(again.navigations, [{ how: 'dismissAll' }, { how: 'replace', to: '/(auth)/account' }]);
+  await again.wait(400);
+  assert.equal(client.getQueryState(connectKeys.invite(ID)), undefined);
+  await again.close();
+
+  // 가입을 마친 계정으로 다시 로그인하면 같은 주소에서 초대를 읽는다
+  useDevState.setState({ noMainAccount: false });
+  await openConfirm(client);
+});
+
+test('401 뒤 기기에서 토큰을 못 지웠으면, 다시 열 때 그 세션으로 초대를 읽지 않고 지우기를 다시 한다', async () => {
+  const storage = session.createMemoryStorage();
+  let broken = true;
+  session.configureSessionStorage({
+    ...storage,
+    remove: async (key) => {
+      if (broken) throw new Error('저장소 오류');
+      await storage.remove(key);
+    },
+  });
+  let reads = 0;
+  await swapMock(
+    'getInvite',
+    () => () => {
+      reads += 1;
+      throw { code: 'UNAUTHENTICATED', message: '다시 로그인해 주세요.', status: 401 };
+    },
+    async () => {
+      await signIn();
+      const client = newClient();
+      for (const failing of [true, true, false]) {
+        broken = failing;
+        const screen = await openScreen(OPEN, { contractId: ID }, client);
+        assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+        await screen.wait(400);
+        assert.equal(reads, 1);
+        assert.equal(await session.hasSession(), failing);
+        await screen.close();
+      }
+    },
+  );
+  await openConfirm();
+});
+
+test('받기를 보낸 뒤 다른 계정으로 로그인하면, 늦게 온 앞 계정의 응답이 새 계정의 초대에 「받음」을 남기지 않는다', async () => {
+  const client = newClient();
+  const screen = await openConfirm(client);
+  await screen.press(ACCEPT);
+  await screen.close();
+  // useLogin 처럼 토큰을 바꾸고 불러온 값을 지운다
+  await signIn();
+  client.clear();
+  await screen.wait(500);
+  assert.equal(status(), 'NEGOTIATING');
+  connect.resetConnectMock();
+  const again = await openScreen(OPEN, { contractId: ID }, client);
+  assert.ok(await again.until(() => again.canPress(ACCEPT)));
 });

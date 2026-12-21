@@ -24,7 +24,7 @@
 // 다시 읽기 전에 하던 조회를 먼저 멈춘다. 요청 전 상태를 받던 첫 조회가 요청 뒤 상태를 덮지 않게 하려는 것이다.
 // 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
 
-import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type QueryKey, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 
 import { request, USE_MOCK } from '@/api/client';
@@ -44,6 +44,7 @@ import {
 } from '@/api/connectRefresh';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/connect';
+import { sessionGeneration } from '@/lib/session';
 import type {
   CancelConnectResult,
   ConnectedResult,
@@ -225,12 +226,23 @@ export function useInviteHandled(contractId: number): boolean {
   return useSyncExternalStore(subscribeInviteHandled, handled, handled);
 }
 
+const INVITE_REPLY_KEY = ['connect', 'inviteReply'] as const;
+
+/**
+ * 이 초대의 받기나 거절이 도는 중인지(끝나고 받은 초대를 다시 읽을 때까지). 보낸 화면을 나갔다 다시 열어도 참이라 또 보내지 않게 잠근다(F2c).
+ * 로그아웃, 로그인은 queryClient.clear 로 요청 기록도 지우므로 앞 계정의 요청이 다음 계정을 잠그지 않는다
+ */
+export function useInviteReplying(contractId: number): boolean {
+  return useIsMutating({ mutationKey: INVITE_REPLY_KEY, predicate: (mutation) => mutation.state.variables === contractId }) > 0;
+}
+
 /**
  * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
  * 실패해도 다시 읽는다: INVALID_STATE, VERSION_CONFLICT 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
  * networkMode always: 인터넷이 끊겨도 바로 보내 NETWORK_ERROR 로 끝낸다. 기본값(online)이면 멈춰 있다가 연결될 때 저절로 확인이나 끊기가 나간다.
  * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts).
- * 이때(F2c)는 받은 초대만 다시 읽기를 기다리고, 홈 목록과 금액 요약은 기다리지 않는다(답이 늦으면 뒤로와 실패 안내가 멈춰서)
+ * 이때(F2c)는 받은 초대만 다시 읽기를 기다리고, 홈 목록과 금액 요약은 기다리지 않는다(답이 늦으면 뒤로와 실패 안내가 멈춰서).
+ * 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답으로 표시하거나 다시 읽지 않는다(user.ts 와 같게)
  */
 function useConnectMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
@@ -238,15 +250,19 @@ function useConnectMutation<TVariables, TResult>(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: handledInvite ? INVITE_REPLY_KEY : undefined,
     mutationFn,
     networkMode: 'always',
-    onSettled: (_data, error, variables) =>
-      refreshAfterConnectChange(
+    onMutate: () => ({ generation: sessionGeneration() }),
+    onSettled: (_data, error, variables, sent) => {
+      if (sent?.generation !== sessionGeneration()) return;
+      return refreshAfterConnectChange(
         queryClient,
         [contractKeys.all, connectKeys.all],
         settledHandledInvite(error, variables, handledInvite),
         handledInvite ? [connectKeys.all] : undefined,
-      ),
+      );
+    },
   });
 }
 

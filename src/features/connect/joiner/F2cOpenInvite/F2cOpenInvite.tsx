@@ -7,8 +7,8 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useLoginRunning } from '@/api/auth';
-import { clearTokensIf, hasSession, sessionGeneration } from '@/lib/session';
 
+import { endOpenSession, readOpenSession } from './hooks/openSession';
 import { InviteMessage, InviteMissing } from './InviteMessage';
 import { LoginFlow } from './LoginFlow';
 import { OpenFlow } from './OpenFlow';
@@ -24,31 +24,38 @@ export function F2cOpenInvite({ contractId }: { contractId: number | undefined }
   // 가입을 덜 마친 계정으로 로그인해 가입 화면으로 떠나는 중
   const leaving = useRef(false);
 
-  // 처음 열 때, 다시 보일 때, 로그인이 끝났을 때 토큰이 있는지 본다. 로그인이 도는 동안에는 보지 않는다
+  // 처음 열 때, 다시 보일 때, 로그인이 끝났을 때 로그인했는지 본다(hooks/openSession.ts). 로그인이 도는 동안에는 보지 않는다
   // (useLogin 이 성공 뒤 불러온 값을 모두 지우므로, 그 전에 초대를 읽기 시작하면 읽던 값이 버려진다)
   useEffect(() => {
     if (!focused || loginRunning) return;
     let on = true;
-    void hasSession()
-      .catch(() => false)
-      .then((value) => {
-        if (on && !leaving.current) setSignedIn(value);
+    void readOpenSession()
+      .catch(() => 'none' as const)
+      .then((session) => {
+        if (!on || leaving.current) return;
+        if (session !== 'signup') {
+          setSignedIn(session === 'member');
+          return;
+        }
+        // 앞서 로그인하는 중에 화면을 닫은, 가입을 덜 마친 계정. 초대를 읽지 않고 남은 가입 단계로(LoginFlow 와 같게)
+        leaving.current = true;
+        if (router.canDismiss()) router.dismissAll();
+        router.replace('/(auth)/account');
       });
     return () => {
       on = false;
     };
-  }, [focused, loginRunning]);
+  }, [focused, loginRunning, router]);
 
   // 로그인이 풀렸으면 이 세션의 토큰을 지우고 같은 화면의 s1 로(다른 기기 로그인이면 F1a a2).
+  // 기기 저장소에서 못 지워도 s1 로 가고, 다시 열 때 초대를 읽지 않고 지우기를 다시 한다.
   // 불러온 값은 OpenFlow 가 사라진 뒤에 지운다. 먼저 지우면 아직 떠 있는 화면이 토큰 없이 다시 읽는다
   const [ended, setEnded] = useState<'login' | 'replaced' | null>(null);
   const onSignedOut = useCallback((replaced: boolean) => {
-    void clearTokensIf(sessionGeneration())
-      .catch(() => false)
-      .then(() => {
-        setSignedIn(replaced ? null : false);
-        setEnded(replaced ? 'replaced' : 'login');
-      });
+    void endOpenSession().then(() => {
+      setSignedIn(replaced ? null : false);
+      setEnded(replaced ? 'replaced' : 'login');
+    });
   }, []);
   useEffect(() => {
     if (!ended) return;

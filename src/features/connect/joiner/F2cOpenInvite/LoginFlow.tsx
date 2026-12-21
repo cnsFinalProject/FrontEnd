@@ -21,6 +21,7 @@ import { toast } from '@/ui/toast';
 
 import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { styles } from './F2cOpenInvite.styles';
+import { noteSignupSession } from './hooks/openSession';
 import { TITLE } from './InviteMessage';
 import { S1LoginFirst } from './S1LoginFirst';
 
@@ -34,12 +35,15 @@ export function LoginFlow({ onLoggedIn, onLeave }: Props) {
   const router = useRouter();
   const navigateOnce = useNavigateOnce();
   const once = useSingleFlight();
-  // 로그인 성공은 화면이 닫힌 뒤에도 불린다(useLogin). 그때는 옮기지 않는다
+  // 로그인 성공은 화면이 닫힌 뒤에도 불린다(useLogin). 그때는 옮기지 않고, 가입을 덜 마친 계정이면 적어 두어 다시 열 때 F1c 로 보낸다
   const alive = useAliveRef();
   const login = useLogin({
     onLoggedIn: (result) => {
-      if (!alive.current) return;
       const next = routeAfterLogin(result);
+      if (!alive.current) {
+        if (next !== '/(tabs)/home') noteSignupSession();
+        return;
+      }
       if (next === '/(tabs)/home') {
         if (result.replacedOtherDevice) toast('다른 기기의 로그인을 끊었어요');
         onLoggedIn();

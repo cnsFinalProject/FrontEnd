@@ -10,7 +10,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Platform, Text, View } from 'react-native';
 
 import { isApiError } from '@/api/client';
-import { connectKeys, useAcceptInvite, useDeclineInvite, useInvite, useInviteHandled } from '@/api/connect';
+import { connectKeys, useAcceptInvite, useDeclineInvite, useInvite, useInviteHandled, useInviteReplying } from '@/api/connect';
 import { useContract } from '@/api/contract';
 import { useMe } from '@/api/user';
 import { accountLine } from '@/domain/me';
@@ -61,7 +61,8 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
   const focused = useIsFocused();
   const accept = useAcceptInvite();
   const decline = useDeclineInvite();
-  const sending = accept.isPending || decline.isPending;
+  // 받기, 거절이 도는 중인지. 이 화면을 나갔다 다시 열었을 때 앞 화면에서 보낸 것도 센다(끝나고 초대를 다시 읽을 때까지)
+  const sending = useInviteReplying(contractId);
   const once = useSingleFlight();
   const navigateOnce = useNavigateOnce();
   /** 받기, 거절을 보낸 순간부터 끝날 때까지. isPending 은 다음 그리기에서야 바뀌어, 누르자마자의 뒤로도 막게 ref 로 둔다 */
@@ -130,7 +131,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
   const goHome = () => leave(onHome);
   function onBack() {
     // 받기를 보내는 중에는 결과를 모른 채 떠나지 않는다(거절은 확인창이 막는다)
-    if (!inFlight.current) goHome();
+    if (!inFlight.current && !sending) goHome();
   }
   const goNegotiate = () => leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } }));
   const leaveDeclined = () =>
@@ -166,15 +167,14 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
   /** 「불러오지 못했어요」로 바뀌는 때 */
   const unreadable = stage.kind === 'failed' || (stage.kind === 'confirm' && (gate === 'failed' || (unread && !sending)));
   const [asking, setAsking] = useState<'decline' | 'a0' | null>(null);
-  // 안내로 바뀌어 창이 사라질 때 닫는다(다시 읽혔을 때 누르지 않은 창이 저절로 뜨지 않게, F2b 와 같게)
-  if (asking && unreadable) setAsking(null);
+  // 안내로 바뀌거나 s2 가 아니게 되면(다른 기기에서 처리해 상세를 읽는 중 포함) 닫는다. 다시 읽혔을 때 누르지 않은 창이 저절로 뜨지 않고(F2b 와 같게),
+  // 이미 처리된 초대에 거절을 보내지 않게. 내가 보낸 거절이 도는 동안은 그대로 둔다
+  if (asking && (unreadable || (stage.kind !== 'confirm' && !sending))) setAsking(null);
   const dialog: OpenDialogKind | null = leaving
     ? null
     : stage.kind === 'closed'
       ? stage.reason
-      : asking === 'decline' && !showsConfirm
-        ? null
-        : asking;
+      : asking;
 
   /** 받기, 거절이 실패한 뒤. 훅이 초대를 다시 읽고 나서 불린다. 새 상태가 말해 주면 오류를 따로 알리지 않는다 */
   const onActionError = (error: unknown) => {
@@ -197,7 +197,9 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
       done();
     };
   };
+  const locked = stage.kind !== 'confirm' || gate === 'held' || sending;
   const onAccept = () => {
+    if (locked) return;
     // 내 정보를 못 불러왔으면 그대로 진행하고 서버가 판단한다(403 → a0)
     if (me.data?.primaryAccount === null) {
       setAsking('a0');
@@ -205,8 +207,10 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
     }
     once((done) => accept.mutate(contractId, { onError: onActionError, onSettled: sent(done) }));
   };
-  const onDecline = () =>
+  const onDecline = () => {
+    if (locked) return;
     once((done) => decline.mutate(contractId, { onSuccess: leaveDeclined, onError: onActionError, onSettled: sent(done) }));
+  };
 
   if (stage.kind === 'missing') return <InviteMissing onHome={goHome} />;
   if (unreadable) {
@@ -227,14 +231,13 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
   const sender = notMine ? null : (detail?.peer ?? invite.data?.creator ?? null);
   const senderName = sender?.name ?? null;
   const role = detail?.myRole ?? invite.data?.myRole;
-  const locked = stage.kind !== 'confirm' || gate === 'held';
 
   let footer: ReactNode = undefined;
   if (showsConfirm || (stage.kind === 'closed' && invite.data && !notMine)) {
     footer = (
       <View style={styles.footer}>
-        <Button label="맞아요, 시작할게요" onPress={onAccept} busy={accept.isPending || (showsConfirm && locked)} disabled={decline.isPending || locked} />
-        <Button kind="text" label="제 상대가 아니에요" onPress={() => setAsking('decline')} disabled={sending || locked} />
+        <Button label="맞아요, 시작할게요" onPress={onAccept} busy={showsConfirm && locked && !decline.isPending} disabled={locked} />
+        <Button kind="text" label="제 상대가 아니에요" onPress={() => setAsking('decline')} disabled={locked} />
       </View>
     );
   } else if (stage.kind === 'connected' && stage.offerArrived) {
