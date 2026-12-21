@@ -6,12 +6,12 @@
 
 공통 부품의 이름과 props 는 [docs/frontend.md](../../docs/frontend.md) 「공통 부품」 표를 따른다. 파일 이름과 부품 목록은 [docs/structure.md](../../docs/structure.md) 8절에 있다. 지금 있는 부품(4.1.2, #16):
 
-- 틀과 버튼: `Page`(키보드 처리), `RoundBackButton`, `StepProgress`(칸 상태 계산 `stepStates.ts`), `Button`, `Sheet`(알림창), `toast`와 `ToastHost`(시간 `toastTiming.ts`), `NoticeBar`(도착 띠)
+- 틀과 버튼: `Page`(키보드 처리), `RoundBackButton`, `StepProgress`(칸 상태 계산 `stepStates.ts`), `Button`(글을 화면이 직접 그리는 `renderLabel`, 12.21 4.5.1 리뷰), `Sheet`(알림창), `toast`와 `ToastHost`(시간 `toastTiming.ts`), `NoticeBar`(도착 띠)
 - 판과 타일: `StepCard`(판), `Card`(흰 타일), `Row`(행 타일 안 줄, 오른쪽 알약 `RowPill`), `CountdownRow`(남은 시간 행, `useNow.ts`, 글은 `src/domain/remaining.ts`)
 - 입력과 사람: `Field`(글자 수 `fieldCount.ts`), `Segmented`(고르기 탭), `Choice`(고르기 칩, `choiceState.ts`), `Toggle`(켜기 끄기), `Avatar`, `ProfilePill`(사람 알약), `ContextBand`(맥락 띠), `InfoPill`(정보 알약)
 - PIN과 계좌(12.16 0번 묶음, 12.10 피그마): `usePinInput`(입력 상태, 계산과 숫자판 섞기는 `pinInput.ts`), `PinDots`(점 6개 + 틀린 횟수 막대), `PinPad`(하단 고정 숫자판, 잠김 알약), `AccountChip`(「내 주계좌」 칩, 글은 `accountChipLabel.ts`)
 - 홈과 하단 탭(12.16 1번 묶음, 12.10 피그마 F1f): `StatusPill`(상태 알약), `MoneyTile`(받을 돈, 갚을 돈 타일, 금액 글은 `src/domain/money.ts`), `TabBar`(떠 있는 하단 탭, 탭 화면 아래 여백 `useTabBarSpace`), `TabIcons.tsx`(탭 아이콘 4개), `roleColors.ts`(역할 색), `Toggle` 의 `size="sm"`
-- 회차: `InstallmentList`(회차 목록 칸, 묶기는 `src/domain/installmentGroups.ts`), `SumRow`(합계 줄, `src/domain/schedule.ts` 의 `balanceGap`)
+- 회차: `InstallmentList`(회차 목록 칸, 묶기는 `src/domain/installmentGroups.ts`), `SumRow`(합계 줄, `src/domain/schedule.ts` 의 `balanceGap`). `InstallmentBar` 날짜 줄은 날짜가 없는 칸도 한 줄 높이이고, 칸보다 긴 날짜(12회차 「11/30」)는 자르지 않고 넘쳐 보인다(홈 카드 막대도 같음, 12.21 4.5.1 리뷰). 넘친 날짜가 뒤 칸 날짜와 실제로 겹칠 때만 앞 날짜를 비운다(`BarDateRow`, 겹침 셈 `src/domain/barDates.ts`). 이번 차례와 가장 최근 연체 날짜가 남고, 막대 색은 그대로이며 회차 원장에는 모든 날짜가 있다. 7회차 이상은 칸 폭을 재기 전 첫 그림에서 날짜를 투명하게 둔다(깜빡임 없게)
 - 약속 상세와 영수증(12.21 4.5.1, 12.18~12.20 피그마 F5a, F5c, F6f): `RoleRoute`(역할 고르기, 불러오는 중과 실패는 `fallback`), `roleText.ts`(역할 낱말), `InstallmentBar`(회차 막대), `Badge`(작은 배지), `DashedLine`(점선), `Button` 의 `faded`(흐린 잠김), `compact`(좁은 흰 버튼)
 - 갚은 돈 들어옴(12.21 4.5.2, 12.19~12.20 피그마 F5b, F6e, 탁유진이 더하고 주인 검토): `InstallmentBar` 의 `notes`(막대 아래 「2-1회 7만원」, 나눈 회차가 있을 때만, 토큰 `typography.barNote`), `StepCard` 의 `header.index` 없음(배지 없이 이름만 「받은 돈」), `BubbleHeader` 의 `accent`(큰 문장 안 금액만 올리브)와 `otterCrop`(수달을 칸 122×120 에 잘라 그림, 칸 위끝은 말풍선보다 8 위, 아래 판까지 띄우지 않음, 토큰 `size.otterCropWidth`, `otterCropHeight`, `otterCropImage`). 판 안 두 줄 안내 토큰 `typography.noteLoose`. 넘기지 않으면 모두 예전 모양 그대로다
 - 협상 조건 쓰기(12.17 F3a 4.3.5): `InstallmentEditor`(회차 고치기 타일, 7o 도 씀, 숫자 칸 규칙 `installmentDraft.ts`), `CountStepper`(수 고르기 줄), `DateSheet`(날짜 고르기 알림창, 달 계산 `calendarMonth.ts`)

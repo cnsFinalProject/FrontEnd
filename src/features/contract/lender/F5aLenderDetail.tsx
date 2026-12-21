@@ -24,8 +24,9 @@ const TITLE = roleText.lender.detailTitle;
 export function F5aLenderDetail({ contract }: RoleScreenProps) {
   const data = useDetailData(contract);
   const links = useDetailLinks(contract.contractId);
-  const { view, installments } = data;
-  if (!view) {
+  const { view, installments, blocked } = data;
+  // 볼 수 없음(403, 404)이 먼저: 예전 data 로 그리지 않는다
+  if (blocked || !view) {
     return (
       <DetailFallback
         title={TITLE}

@@ -51,6 +51,7 @@ export const styles = StyleSheet.create({
   personName: { ...typography.buttonText, color: colors.ink },
   personText: { ...typography.label, color: colors.action },
   title: { ...typography.bubble, color: colors.ink },
+  foot: { ...typography.count, color: colors.muted },
   titleSm: { ...typography.bubbleSm, color: colors.ink },
   // 큰 문장 안 금액(12.19 F5b 2235:1273 SEG #4E5738)
   accent: { color: colors.action },

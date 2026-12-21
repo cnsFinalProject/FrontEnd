@@ -1,8 +1,10 @@
 // F5c s3 기억한 답 보기, 고치기(12.19 2243:1718): 「도우미가 기억한 답」 + 「AI 추천」, 답마다 타일(「고치기」 → F5d, 「지우기」),
 // 「도우미 끄기」 줄(빨강, → a4). 주인 탁유진. 빈 목록, 불러오는 중, 실패도 같은 판 안에 한 줄로 보인다.
+// 보이는 글은 피그마 그대로(2243:2313 답, 물은 것)이고, 읽기 도구 글에는 누구에게 한 답인지(빌려준 사람 「도윤님」)를 앞에 붙인다.
 
 import { Pressable, Text, View } from 'react-native';
 
+import { peerCall } from '@/domain/contractDetail';
 import type { AssistantMemory } from '@/types';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -27,16 +29,19 @@ export function HelperMemory({ memories, loading, failed, onRetry, onEdit, onDel
     <StepCard header={{ index: 3, title: '기억한 답 보기, 고치기' }}>
       <SectionTitle text="도우미가 기억한 답" />
       {memories && memories.length > 0
-        ? memories.map((memory) => (
-            <View key={memory.memoryId} style={[styles.tile, styles.memory]}>
-              <View style={styles.memoryText} accessible accessibilityLabel={`${memory.value}, ${memory.question}`}>
-                <Text style={styles.memoryValue}>{memory.value}</Text>
-                <Text style={styles.memoryQuestion}>{memory.question}</Text>
+        ? memories.map((memory) => {
+            const lender = peerCall(memory.lenderName);
+            return (
+              <View key={memory.memoryId} style={[styles.tile, styles.memory]}>
+                <View style={styles.memoryText} accessible accessibilityLabel={`${lender}, ${memory.value}, ${memory.question}`}>
+                  <Text style={styles.memoryValue}>{memory.value}</Text>
+                  <Text style={styles.memoryQuestion}>{memory.question}</Text>
+                </View>
+                <Badge label="고치기" onPress={onEdit} accessibilityLabel={`${lender} ${memory.value} 고치기`} />
+                <Badge label="지우기" onPress={() => onDelete(memory)} accessibilityLabel={`${lender} ${memory.value} 지우기`} />
               </View>
-              <Badge label="고치기" onPress={onEdit} accessibilityLabel={`${memory.value} 고치기`} />
-              <Badge label="지우기" onPress={() => onDelete(memory)} accessibilityLabel={`${memory.value} 지우기`} />
-            </View>
-          ))
+            );
+          })
         : null}
       {memories && memories.length === 0 ? <Text style={styles.empty}>아직 기억한 답이 없어요</Text> : null}
       {!memories && loading ? <Text style={styles.empty}>불러오는 중이에요</Text> : null}

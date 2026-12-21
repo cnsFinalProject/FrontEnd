@@ -4,6 +4,7 @@
 // 날짜 비교는 「오늘」 글과 「며칠부터 갚을 수 있어요」 안내 글에만 쓰고, 버튼을 켜고 끄는 데는 쓰지 않는다(AGENTS.md 4).
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
+import { elapsedMs, type ClockStamp } from '../lib/elapsedClock.ts';
 import type { ChangeRequest, ContractStatus, DocumentDetail, DocumentItem, Installment, InstallmentList, ReceiptContent, Role, TransferStatus } from '../types/index.ts';
 import { roleText } from '../ui/roleText.ts';
 import { dotDateOf, dotDateTimeOf, kstDateOf, shortDate, shortDateTimeOf, shortDateWithDay } from './dates.ts';
@@ -23,6 +24,15 @@ export function installmentName(label: string): string {
 export function peerCall(name: string | null | undefined): string {
   const call = name ? callName(name) : '';
   return call ? `${call}님` : '상대방';
+}
+
+/**
+ * 약속 상세(F5c s3)에 보일 기억한 답: 이 약속 상대(빌려준 사람)의 답만. API-AI-09 는 빌려준 사람별로 기억한 답을 모두 주고(F-AI-03),
+ * 답에 약속 번호나 사람 번호가 없어 이름(lenderName)으로 가른다(이름이 같은 두 사람은 함께 보임, src/api/MISSING.md).
+ * 상대 이름을 아직 모르면(서버가 비워 줌) 가르지 않는다
+ */
+export function peerMemories<T extends { lenderName: string }>(memories: readonly T[], peerName: string | null | undefined): T[] {
+  return peerName ? memories.filter((memory) => memory.lenderName === peerName) : [...memories];
 }
 
 /** 대체된 회차(SUPERSEDED)를 빼고 회차 순서(1, 2-1, 2-2, 3)로 */
@@ -472,9 +482,28 @@ export function receiptBubble(content: Pick<ReceiptContent, 'lender' | 'borrower
 /** PDF 주소가 이 안에 끝나면 지난 것으로 보고 새로 받는다(여는 사이에 끝나지 않게) */
 export const PDF_URL_MARGIN_MS = 10_000;
 
-/** 지금 열어도 되는 PDF 주소(서버 presigned, 5분). 만드는 중, 실패, 곧 끝나는 주소면 null 이라 다시 읽는다 */
-export function livePdfUrl(detail: Pick<DocumentDetail, 'document' | 'url' | 'urlExpiresAt'> | undefined, now: number): string | null {
+/** PDF 주소(API-DOC-03 url)가 쓰이는 시간. 명세 「presigned 5분」 */
+export const PDF_URL_TTL_MS = 5 * 60_000;
+
+type PdfSource = Pick<DocumentDetail, 'document' | 'url' | 'urlExpiresAt'>;
+
+/** 다 만든(READY) 문서의 PDF 주소. 만드는 중, 실패, 주소 없음이면 null. 갓 다시 읽은 주소는 시간을 따지지 않고 이것으로 연다 */
+export function readyPdfUrl(detail: PdfSource | undefined): string | null {
   if (!detail?.url || detail.document.status !== 'READY') return null;
-  if (detail.urlExpiresAt && Date.parse(detail.urlExpiresAt) - PDF_URL_MARGIN_MS <= now) return null;
   return detail.url;
+}
+
+/**
+ * 가진 PDF 주소를 지금 열어도 되는지. 안 되면 null 이라 다시 읽는다.
+ * 서버 시각(urlExpiresAt)을 폰 시계와 바로 비교하지 않는다(폰 시계가 틀리면 끝난 주소를 연다, PR #61 리뷰).
+ * 주소는 받은 때(received)부터 지난 시간(src/lib/elapsedClock, 기기 시계와 앱 시계 중 긴 쪽)으로 잰다.
+ * 쓸 수 있는 시간은 명세 5분과 「urlExpiresAt − 받은 때 폰 시각」 가운데 짧은 쪽이다. 폰 시계가 틀려 짧게 나오면 다시 읽을 뿐이고,
+ * 길게 나와도 5분을 넘지 않는다
+ */
+export function livePdfUrl(detail: PdfSource | undefined, received: ClockStamp, now: ClockStamp): string | null {
+  const url = readyPdfUrl(detail);
+  if (!url) return null;
+  const end = detail?.urlExpiresAt ? Date.parse(detail.urlExpiresAt) : Number.NaN;
+  const life = Number.isNaN(end) ? PDF_URL_TTL_MS : Math.min(PDF_URL_TTL_MS, end - received.wall);
+  return elapsedMs(received, now) + PDF_URL_MARGIN_MS < life ? url : null;
 }

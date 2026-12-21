@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { baseInstallmentList, confirmingRepayment, MOCK_TODAY, postponeRequest } from '../api/mock/fixtures/contract.ts';
+import {
+  baseInstallmentList,
+  confirmingRepayment,
+  MOCK_TODAY,
+  postponeRequest,
+  postponeRequestFor,
+  storyDueDate,
+} from '../api/mock/fixtures/contract.ts';
 import { documentLists, receiptDocuments } from '../api/mock/fixtures/document.ts';
 import type { ChangeRequest, DocumentItem, Installment, InstallmentList } from '../types/index.ts';
 import {
@@ -19,12 +26,15 @@ import {
   ledgerRows,
   livePdfUrl,
   PDF_URL_MARGIN_MS,
+  PDF_URL_TTL_MS,
   nextDue,
   peerCall,
+  peerMemories,
   receiptBubble,
   receiptContractNote,
   receiptOf,
   receiptView,
+  readyPdfUrl,
   repayBlockReason,
 } from './contractDetail.ts';
 
@@ -122,6 +132,29 @@ test('변경 요청 타일: 내가 보낸 요청은 답 기한, 받은 요청은
   assert.equal(changeTile({ ...postponeRequest, status: 'REJECTED' } as ChangeRequest, 'lender', '이하린'), null);
   const accepted = changeTile({ ...postponeRequest, status: 'ACCEPTED' } as ChangeRequest, 'borrower', '박도윤');
   assert.deepEqual([accepted?.body, accepted?.note], ['수락했어요, 이제 서명만 남았어요', null]);
+});
+
+test('변경 요청 타일 「바꾸기 전」 날짜는 회차 원장과 같다(오늘 갚는 날, 갚기 확인 중, 연체를 같이 켰을 때)', () => {
+  for (const due of ['today', 'overdue'] as const) {
+    const before = postponeRequestFor(due).before.find((item) => item.label === '2-2');
+    assert.equal(before?.dueDate, storyDueDate(due));
+  }
+  assert.equal(changeTile(postponeRequestFor('today'), 'borrower', '박도윤')?.title, '2-2회차 3/1 → 3/12');
+  assert.equal(changeTile(postponeRequestFor('overdue'), 'borrower', '박도윤')?.title, '2-2회차 2/28 → 3/12');
+  assert.equal(changeTile(postponeRequestFor('none'), 'borrower', '박도윤')?.title, '2-2회차 3/5 → 3/12');
+});
+
+test('기억한 답은 이 약속 상대(빌려준 사람)의 답만, 상대 이름을 모르면 가르지 않는다', () => {
+  const memories = [
+    { memoryId: 501, lenderName: '박도윤', value: '매달 5일 월급' },
+    { memoryId: 502, lenderName: '최민재', value: '매달 10일 용돈' },
+  ];
+  assert.deepEqual(
+    peerMemories(memories, '박도윤').map((memory) => memory.memoryId),
+    [501],
+  );
+  assert.deepEqual(peerMemories(memories, '정유나'), []);
+  assert.equal(peerMemories(memories, null).length, 2);
 });
 
 test('버튼 막는 이유: 확인 중 > 열린 요청 > 횟수 다 씀. 갚기는 서버 payable 만 보고 상환일 전에만 안내 글', () => {
@@ -238,15 +271,46 @@ test('receiptBubble: 갚은 사람 영수증만 말풍선, 지금까지 갚은 �
   assert.equal(receiptBubble(content, null).title, '영수증');
 });
 
-test('livePdfUrl: 준비된 주소만, 끝나기 10초 안이면 다시 받게 null', () => {
+test('livePdfUrl: 준비된 주소만, 받은 때부터 지난 시간으로 재고 끝나기 10초 안이면 다시 받게 null', () => {
   const receipt = Object.values(receiptDocuments)[0];
-  const expiresAt = '2027-03-01T01:05:00Z';
-  const end = Date.parse(expiresAt);
-  const ready = { document: receipt.document, url: 'https://example.invalid/r.pdf', urlExpiresAt: expiresAt };
-  assert.equal(livePdfUrl(ready, end - PDF_URL_MARGIN_MS - 1), ready.url);
-  assert.equal(livePdfUrl(ready, end - PDF_URL_MARGIN_MS), null);
-  assert.equal(livePdfUrl({ ...ready, urlExpiresAt: null }, end), ready.url);
-  assert.equal(livePdfUrl({ ...ready, url: null }, 0), null);
-  assert.equal(livePdfUrl({ ...ready, document: { ...receipt.document, status: 'GENERATING' } }, 0), null);
-  assert.equal(livePdfUrl(undefined, 0), null);
+  const at = Date.parse('2027-03-01T01:00:00Z');
+  const received = { wall: at, mono: 1_000 };
+  const later = (ms: number) => ({ wall: at + ms, mono: 1_000 + ms });
+  const ready = { document: receipt.document, url: 'https://example.invalid/r.pdf', urlExpiresAt: '2027-03-01T01:05:00Z' };
+  assert.equal(livePdfUrl(ready, received, later(PDF_URL_TTL_MS - PDF_URL_MARGIN_MS - 1)), ready.url);
+  assert.equal(livePdfUrl(ready, received, later(PDF_URL_TTL_MS - PDF_URL_MARGIN_MS)), null);
+  // urlExpiresAt 이 없어도 명세 5분으로 잰다
+  assert.equal(livePdfUrl({ ...ready, urlExpiresAt: null }, received, later(PDF_URL_TTL_MS - PDF_URL_MARGIN_MS - 1)), ready.url);
+  assert.equal(livePdfUrl({ ...ready, urlExpiresAt: null }, received, later(PDF_URL_TTL_MS)), null);
+  assert.equal(livePdfUrl({ ...ready, url: null }, received, received), null);
+  assert.equal(livePdfUrl({ ...ready, document: { ...receipt.document, status: 'GENERATING' } }, received, received), null);
+  assert.equal(livePdfUrl(undefined, received, received), null);
+  assert.equal(PDF_URL_TTL_MS, 5 * 60_000);
+});
+
+test('livePdfUrl: 서버 시각을 폰 시계와 바로 비교하지 않는다', () => {
+  const receipt = Object.values(receiptDocuments)[0];
+  const serverNow = Date.parse('2027-03-01T01:00:00Z');
+  const ready = { document: receipt.document, url: 'https://example.invalid/r.pdf', urlExpiresAt: '2027-03-01T01:05:00Z' };
+  // 폰 시계가 10분 늦어도 5분을 넘겨 쓰지 않는다(서버 시각과 비교하면 15분이 남은 것으로 보인다)
+  const slow = { wall: serverNow - 10 * 60_000, mono: 0 };
+  assert.equal(livePdfUrl(ready, slow, { wall: slow.wall + 4 * 60_000, mono: 4 * 60_000 }), ready.url);
+  assert.equal(livePdfUrl(ready, slow, { wall: slow.wall + 6 * 60_000, mono: 6 * 60_000 }), null);
+  // 받은 뒤 폰 시계를 뒤로 돌려도 앱 시계로 잰 지난 시간을 쓴다
+  const received = { wall: serverNow, mono: 0 };
+  assert.equal(livePdfUrl(ready, received, { wall: serverNow - 60 * 60_000, mono: 6 * 60_000 }), null);
+  // 폰 시계가 앞서 짧게 나오면 다시 읽을 뿐이다
+  const fast = { wall: serverNow + 10 * 60_000, mono: 0 };
+  assert.equal(livePdfUrl(ready, fast, fast), null);
+  // 앱 시계가 없는데 폰 시계가 거꾸로 가면 얼마나 지났는지 몰라 다시 읽는다
+  assert.equal(livePdfUrl(ready, { wall: serverNow, mono: null }, { wall: serverNow - 1, mono: null }), null);
+});
+
+test('readyPdfUrl: 갓 다시 읽은 주소는 시간을 따지지 않고, 다 만든 문서의 주소만', () => {
+  const receipt = Object.values(receiptDocuments)[0];
+  const ready = { document: receipt.document, url: 'https://example.invalid/r.pdf', urlExpiresAt: '2000-01-01T00:00:00Z' };
+  assert.equal(readyPdfUrl(ready), ready.url);
+  assert.equal(readyPdfUrl({ ...ready, url: null }), null);
+  assert.equal(readyPdfUrl({ ...ready, document: { ...receipt.document, status: 'FAILED' } }), null);
+  assert.equal(readyPdfUrl(undefined), null);
 });

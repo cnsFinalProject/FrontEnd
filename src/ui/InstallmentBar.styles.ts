@@ -9,7 +9,10 @@ import { colors, gradients, linearGradient, radius, shadow, size, spacing, typog
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.xs },
   cell: { flex: 1, gap: spacing.sm },
-  date: { ...typography.label, fontVariant: ['tabular-nums'] },
+  // 날짜 줄: 빈 칸도 한 줄 높이. 가로 줄 안의 날짜는 줄지 않아 칸보다 길면 오른쪽으로 넘친다(자르지 않음, 줄 바꾸지 않음).
+  // 뒤 칸 날짜와 실제로 겹치면 앞 날짜를 비운다(BarDateRow). 겹침 어림에 date 의 fontSize 와 row 의 gap 을 쓴다
+  dateRow: { flexDirection: 'row', minHeight: typography.label.lineHeight },
+  date: { ...typography.label, flexShrink: 0, fontVariant: ['tabular-nums'] },
   dateDefault: { color: colors.roundDate },
   dateOverdue: { color: colors.danger },
   dateCurrent: { color: colors.dueText },

@@ -33,6 +33,8 @@ type Props = {
   title: string;
   /** 첫 줄. 없으면 큰 문장만 */
   lead?: BubbleLead;
+  /** 큰 문장 아래 작은 줄(Noto Medium 12.5). 예: F3e 「11월 19일 18:40에 끝났어요」 */
+  foot?: string | null;
   otter: OtterPose;
   /** 수달 폭. 기본 128(키 124) */
   otterWidth?: number;
@@ -62,7 +64,7 @@ function splitAccent(title: string, accent: string | undefined): [string, string
   return [title.slice(0, at), accent, title.slice(at + accent.length)];
 }
 
-export function BubbleHeader({ title, lead, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left', accent, otterCrop }: Props) {
+export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left', accent, otterCrop }: Props) {
   const right = otterSide === 'right';
   const parts = splitAccent(title, accent);
   const crop = otterCrop ?? null;
@@ -101,6 +103,7 @@ export function BubbleHeader({ title, lead, otter, otterWidth, titleSize = 'md',
             title
           )}
         </Text>
+        {foot ? <Text style={[styles.foot, keepAll]}>{foot}</Text> : null}
       </View>
     </View>
   );

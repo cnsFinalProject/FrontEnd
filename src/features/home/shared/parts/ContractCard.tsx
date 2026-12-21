@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { amountNote, type BarView, type HomeCardView } from '@/domain/homeCards';
 import { moneyText } from '@/domain/money';
+import { BarDateRow } from '@/ui/BarDateRow';
 
 import { styles } from './ContractCard.styles';
 import { NameSlot } from './NameSlot';
@@ -71,9 +72,9 @@ function Bars({ bars }: { bars: BarView[] }) {
     <View style={styles.bars}>
       {bars.map((bar) => (
         <View key={bar.key} style={styles.barCell}>
-          <Text style={[styles.date, DATE_STYLE[bar.state]]} numberOfLines={1}>
-            {bar.date ?? ''}
-          </Text>
+          <BarDateRow bars={bars} bar={bar} style={styles.dateRow} fontSize={styles.date.fontSize} gap={styles.bars.gap}>
+            {(date) => <Text style={[styles.date, DATE_STYLE[bar.state]]}>{date}</Text>}
+          </BarDateRow>
           <View style={[styles.bar, bar.state === 'current' && styles.barCurrent]}>
             {bar.state === 'paid' ? <View style={styles.barFill} /> : null}
           </View>

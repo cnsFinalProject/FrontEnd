@@ -29,7 +29,10 @@ export const styles = StyleSheet.create({
   done: { ...typography.doneMark, color: colors.action },
   bars: { flexDirection: 'row', gap: spacing.xs, marginTop: 18 },
   barCell: { flex: 1, gap: spacing.xs },
-  date: { ...typography.barDate, fontVariant: ['tabular-nums'] },
+  // 날짜 줄: 날짜가 없는 칸(7회차 이상)도 한 줄 높이, 칸보다 긴 날짜는 자르지 않고 오른쪽으로 넘친다(InstallmentBar 와 같음).
+  // 넘친 날짜가 뒤 칸 날짜와 실제로 겹치면 앞 날짜를 비운다(src/ui/BarDateRow)
+  dateRow: { flexDirection: 'row', minHeight: typography.barDate.lineHeight },
+  date: { ...typography.barDate, flexShrink: 0, fontVariant: ['tabular-nums'] },
   dateDefault: { color: colors.roundDate },
   dateOverdue: { color: colors.danger },
   dateCurrent: { color: colors.dueText },

@@ -6,7 +6,7 @@
 
 import { callName } from '../../../../../domain/people.ts';
 
-/** F2e 가 받는 끝난 이유. INVITE_WITHDRAWN 은 A2 그림에 없어 받지 않는다(F2c PR 에서 정함) */
+/** F2e 가 받는 끝난 이유. INVITE_WITHDRAWN 은 받지 않는다(거둔 쪽은 홈, 받은 쪽은 F2c a4) */
 export type NotConnectedReason = 'CONNECT_REJECTED' | 'CONNECT_CANCELLED' | 'CONNECT_EXPIRED' | 'INVITE_DECLINED' | 'INVITE_EXPIRED';
 /** 끝낸 사람. 주소 값 by */
 export type EndedBy = 'ME' | 'PEER';

@@ -156,6 +156,24 @@ export const postponeRequest: ChangeRequest = {
   batchId: null,
 };
 
+/**
+ * 기본 이야기 2-2회차 모습(devState 스위치): 어제가 기한(연체) > 오늘이 기한(오늘 갚는 날, 갚기 확인 중) > 3/5 예정.
+ * 회차 목록(API-TR-03 목업)과 변경 요청의 「바꾸기 전」이 이 값 하나로 같은 날짜를 쓴다
+ */
+export type StoryDue = 'overdue' | 'today' | 'none';
+
+/** 그 모습의 2-2회차 기한(예정이면 피그마 3/5 그대로라 따로 없음) */
+export function storyDueDate(due: Exclude<StoryDue, 'none'>): string {
+  return due === 'overdue' ? OVERDUE_DUE_DATE : MOCK_TODAY;
+}
+
+/** 「변경 요청 답 기다림」 요청(postponeRequest)의 바꾸기 전 2-2회차 기한을 회차 목록과 같게 맞춘다 */
+export function postponeRequestFor(due: StoryDue): ChangeRequest {
+  if (due === 'none') return postponeRequest;
+  const dueDate = storyDueDate(due);
+  return { ...postponeRequest, before: postponeRequest.before.map((item) => (item.label === '2-2' ? { ...item, dueDate } : item)) };
+}
+
 /** 「거절됨」 스위치(7c): 위 미루기 요청을 박도윤이 날짜가 안 맞는다며 거절. API-CTR-33 변경 이력에서 돌려줄 값 */
 export const rejectedRequest: ChangeRequest = {
   ...postponeRequest,

@@ -20,8 +20,8 @@ import {
   homeInstallmentLists,
   isStoryContract,
   MOCK_TODAY,
-  OVERDUE_DUE_DATE,
-  postponeRequest,
+  postponeRequestFor,
+  storyDueDate,
 } from '@/api/mock/fixtures/contract';
 import type { DevFlags } from '@/store/devState';
 import {
@@ -43,13 +43,8 @@ export function toContract(detail: ContractDetail): Contract {
 function applyFlags(detail: ContractDetail, flags: DevFlags): ContractDetail {
   let next = detail;
   if (flags.changePending) {
-    // 연체도 켜져 있으면 요청의 before 2-2회차 기한도 회차 목록(getInstallments)과 같은 어제로 맞춘다
-    const pendingChange = flags.overdue
-      ? {
-          ...postponeRequest,
-          before: postponeRequest.before.map((item) => (item.label === '2-2' ? { ...item, dueDate: OVERDUE_DUE_DATE } : item)),
-        }
-      : postponeRequest;
+    // 연체, 오늘 갚는 날, 갚기 확인 중도 켜져 있으면 요청의 before 2-2회차 기한도 회차 목록(getInstallments)과 같은 날로 맞춘다
+    const pendingChange = postponeRequestFor(mockDueState(flags));
     next = { ...next, pendingChange, changeLimits: next.changeLimits && { ...next.changeLimits, requestsInCurrent: 1 } };
   } else if (flags.rejected) {
     // 거절된 요청은 열린 요청이 아니다(pendingChange = null). 같은 변경 안에서 요청 1번을 쓴 것으로 센다.
@@ -198,10 +193,8 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
   // 연체는 다음 회차(2-2)를 어제가 기한인 OVERDUE 회차로, 오늘 갚는 날은 기한을 오늘로.
   // 갚을 수 있는 건 빌린 사람만이고, 결과를 기다리는 갚기가 있으면 아무도 갚을 수 없다(명세 Installment.payable)
   const payable = contractId === BORROWER_CONTRACT_ID && !flags.repayConfirming;
-  const dueItem =
-    due === 'overdue'
-      ? { status: 'OVERDUE' as const, dueDate: OVERDUE_DUE_DATE, overdueDays: 1, payable }
-      : { dueDate: MOCK_TODAY, payable };
+  const dueDate = storyDueDate(due);
+  const dueItem = due === 'overdue' ? { status: 'OVERDUE' as const, dueDate, overdueDays: 1, payable } : { dueDate, payable };
   return {
     ...baseInstallmentList,
     installments: baseInstallmentList.installments.map((item) => (item.label === '2-2' ? { ...item, ...dueItem } : item)),

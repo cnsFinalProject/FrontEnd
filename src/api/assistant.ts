@@ -71,19 +71,28 @@ export const assistantKeys = {
   memories: ['assistant', 'memories'] as const,
 };
 
-/** API-AI-01. 빌린 사람 화면(F5c)만 부른다(enabled 로 막는다) */
+/**
+ * API-AI-01. 빌린 사람 화면(F5c)만 부른다(enabled 로 막는다).
+ * 인터넷이 끊겨도 읽기를 시작해 실패(「도우미를 불러오지 못했어요」)까지 간다(다른 읽기와 같이 networkMode always, 멈춰 기다리지 않음)
+ */
 export function useAssistantSettings(enabled = true) {
-  return useQuery({ queryKey: assistantKeys.settings, queryFn: getAssistantSettings, enabled });
+  return useQuery({ queryKey: assistantKeys.settings, queryFn: getAssistantSettings, enabled, networkMode: 'always' });
 }
 
-/** API-AI-09 */
+/** API-AI-09. 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always) */
 export function useAssistantMemories(enabled = true) {
-  return useQuery({ queryKey: assistantKeys.memories, queryFn: getAssistantMemories, enabled });
+  return useQuery({ queryKey: assistantKeys.memories, queryFn: getAssistantMemories, enabled, networkMode: 'always' });
+}
+
+/** 켜기, 끄기가 된 뒤 캐시에 둘 설정. 서버 응답 본문이 없어(API-AI-02) 보낸 값으로 만든다 */
+export function settingsAfter(body: AssistantSettingsUpdate): AssistantSettings {
+  return body.enabled ? { enabled: true, consentVersion: body.consentVersion } : { enabled: false, consentVersion: null };
 }
 
 /**
- * 도우미 켜기, 끄기. 성공, 실패 모두 뒤 설정과 기억한 답을 다시 읽는다(끄면 서버가 기억한 답을 지운다).
- * 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면 다시 읽지 않는다. 인터넷이 끊겨도 요청을 시작해 오류 안내를 거친다
+ * 도우미 켜기, 끄기. 되면 보낸 설정을 캐시에 바로 적고(다시 읽기 전에 누른 「열기 ›」가 옛 값으로 가지 않게),
+ * 끄면 기억한 답 캐시도 바로 비운다(서버가 지운다). 성공, 실패 모두 뒤 설정과 기억한 답을 다시 읽는다.
+ * 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면 캐시를 고치지도, 다시 읽지도 않는다. 인터넷이 끊겨도 요청을 시작해 오류 안내를 거친다
  */
 export function useUpdateAssistantSettings() {
   const queryClient = useQueryClient();
@@ -91,6 +100,11 @@ export function useUpdateAssistantSettings() {
     mutationFn: updateAssistantSettings,
     networkMode: 'always',
     onMutate: () => ({ generation: sessionGeneration() }),
+    onSuccess: (_saved, body, sent) => {
+      if (sent?.generation !== sessionGeneration()) return;
+      queryClient.setQueryData<AssistantSettings>(assistantKeys.settings, settingsAfter(body));
+      if (!body.enabled) queryClient.setQueryData<AssistantMemory[]>(assistantKeys.memories, []);
+    },
     onSettled: (_saved, _error, _body, sent) => {
       if (sent?.generation !== sessionGeneration()) return;
       void queryClient.invalidateQueries({ queryKey: assistantKeys.all });
