@@ -1,12 +1,7 @@
-// PIN 바꾸기, 주인 탁유진, F10g (자리만. 화면은 그 WBS 작업에서 만든다)
+// PIN 바꾸기, 주인 탁유진, F10g
 
-import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
-import { BackToMe } from '@/features/me/parts/BackToMe';
+import { F10gPin } from '@/features/me/F10gPin';
 
 export default function PinScreen() {
-  return (
-    <ScreenPlaceholder title="F10g PIN 바꾸기" owner="탁유진">
-      <BackToMe />
-    </ScreenPlaceholder>
-  );
+  return <F10gPin />;
 }

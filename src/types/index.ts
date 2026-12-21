@@ -420,6 +420,43 @@ export type WithdrawalRequest = {
   retentionConsent: boolean;
 };
 
+// ─── PIN (API-USR-09, 10, 23) ──────────────────────────
+// 탁유진이 12.19 더함(F1i, F1j, F10g). PR 제목에 [types]. PIN 원문은 요청 본문으로만 보내고 로그, 주소, 저장소에 넣지 않는다
+
+/** API-USR-09 PIN 승인 용도. 받은 승인 토큰은 이 용도와 대상에만 쓴다 */
+export type PinApprovalPurpose = 'DISBURSE' | 'REPAY' | 'CHANGE_PIN';
+
+/** API-USR-09 POST /me/pin/approvals 요청 */
+export type PinApprovalRequest = {
+  pin: string;
+  purpose: PinApprovalPurpose;
+  /** DISBURSE 면 contractId, REPAY 면 installmentId. CHANGE_PIN 은 보내지 않는다 */
+  targetId?: number;
+};
+
+/** API-USR-09 응답. 승인 토큰은 한 번만 쓴다(만료 가안 3분) */
+export type PinApprovalResponse = {
+  approvalToken: string;
+  /** 승인 토큰이 끝나는 때(ISO) */
+  expiresAt: string;
+};
+
+/** API-USR-10 POST /me/pin/reset 요청(F1j). 204. 성공하면 틀린 횟수가 0 이 되고 남아 있던 승인 토큰은 모두 버려진다 */
+export type PinResetRequest = {
+  /** API-USR-16 RESET_PIN 확인 토큰 */
+  verificationToken: string;
+  pin: string;
+  pinConfirm: string;
+};
+
+/** API-USR-23 PATCH /me/pin 요청(F10g). 204. 성공하면 남아 있던 다른 승인 토큰은 모두 버려진다 */
+export type PinChangeRequest = {
+  /** API-USR-09 CHANGE_PIN 승인 토큰 */
+  approvalToken: string;
+  pin: string;
+  pinConfirm: string;
+};
+
 // ─── 협상 ───────────────────────────────────────────────
 
 export type OfferInstallment = {

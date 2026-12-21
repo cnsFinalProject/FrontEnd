@@ -147,23 +147,40 @@ export const VERIFICATION_TOKEN_TTL_MS = 5 * 60_000;
 const MOCK_JOINED_AT = '2026-10-02T14:20:00+09:00';
 const MOCK_IDENTITY = { birthDateMasked: '1999.04.**', phoneMasked: '010-****-2280' };
 
-function issueToken(purpose: TokenPurpose, now: number): string {
+/** owner: 토큰을 받은 계정. 기본은 지금 로그인한 아이디 */
+function issueToken(purpose: TokenPurpose, now: number, owner: string | null = authMock.current): string {
   authMock.seq += 1;
   const token = `mock-verify-${purpose.toLowerCase()}-${authMock.seq}`;
-  authMock.tokens.set(token, { purpose, expiresAt: now + VERIFICATION_TOKEN_TTL_MS, owner: authMock.current });
+  authMock.tokens.set(token, { purpose, expiresAt: now + VERIFICATION_TOKEN_TTL_MS, owner });
   return token;
 }
 
 /**
  * 토큰이 그 용도로 아직 쓸 수 있는지. 아니면 VERIFICATION_TOKEN_INVALID(400).
- * sameAccount: 로그인한 계정에 묶인 토큰(비밀번호 바꾸기, 탈퇴)이면 받은 계정과 지금 계정이 같아야 한다
+ * sameAccount: 로그인한 계정에 묶인 토큰(비밀번호 바꾸기, 탈퇴)이면 받은 계정과 지금 계정(account, 기본은 지금 로그인한 아이디)이 같아야 한다
  */
-function checkToken(token: string, purpose: TokenPurpose, now: number, sameAccount = false): void {
+function checkToken(token: string, purpose: TokenPurpose, now: number, sameAccount = false, account: string | null = authMock.current): void {
   const found = authMock.tokens.get(token);
-  if (!found || found.purpose !== purpose || found.expiresAt <= now || (sameAccount && found.owner !== authMock.current)) {
-    authMock.tokens.delete(token);
+  const otherAccount = sameAccount && found !== undefined && found.owner !== account;
+  if (!found || found.purpose !== purpose || found.expiresAt <= now || otherAccount) {
+    // 이 용도와 이 계정의 토큰이 끝난 것일 때만 버린다. 다른 용도(비밀번호 재설정 등)나 다른 계정의 토큰은 거절만 하고 남겨
+    // 잘못 넘어온 요청이 따로 진행 중인 절차를 처음부터 다시 하게 만들지 않는다(PR #52 코드레빗)
+    if (found && found.purpose === purpose && !otherAccount) authMock.tokens.delete(token);
     throw apiError('VERIFICATION_TOKEN_INVALID', '본인인증을 다시 해 주세요.', 400);
   }
+}
+
+/**
+ * PIN 다시 정하기(API-USR-10, fixtures/pin.ts)가 RESET_PIN 확인 토큰을 본다. 그 요청을 보낸 계정(loginId)이 받은 토큰만 된다.
+ * 보고만 하고 지우지 않는다. 규칙에 맞아 PIN 을 바꿀 때 spendMockVerificationToken 으로 지운다(비밀번호 재설정 목업과 같음)
+ */
+export function checkMockResetPinToken(token: string, now: number, loginId: string | null = authMock.current): void {
+  checkToken(token, 'RESET_PIN', now, true, loginId);
+}
+
+/** 쓴 확인 토큰을 지운다(한 번만) */
+export function spendMockVerificationToken(token: string): void {
+  authMock.tokens.delete(token);
 }
 
 /** 서버가 가린 아이디 모양(피그마 「doy****」: 앞 3글자 + 별 4개) */
@@ -176,8 +193,10 @@ export function maskLoginId(loginId: string): string {
  * - 인증 ID 는 목업 테스트 인증 창이 준 「mock-iv-」 값과, 목업 모드에서 포트원 테스트 창을 마쳐 적어 둔 값(markMockIdentityVerified)만 받는다.
  *   아니면 IDENTITY_NOT_VERIFIED(400)
  * - 아이디를 같이 보냈는데 목업 계정이 아니면 IDENTITY_MISMATCH(400)
+ * - sentBy: 요청을 보낸 때 로그인한 아이디. 토큰은 이 계정에 묶는다(응답을 기다리는 사이 계정이 바뀌어도
+ *   RESET_PIN 토큰이 보낸 계정 것으로 남게, PR #52 코드레빗). 기본은 지금 로그인한 아이디
  */
-export function mockVerifyIdentity(body: IdentityVerificationRequest, now = Date.now()): IdentityVerificationResponse {
+export function mockVerifyIdentity(body: IdentityVerificationRequest, now = Date.now(), sentBy: string | null = authMock.current): IdentityVerificationResponse {
   const id = body.identityVerificationId;
   if (!id.startsWith('mock-iv-') && !authMock.verifiedIds.has(id)) {
     throw apiError('IDENTITY_NOT_VERIFIED', '본인인증이 끝나지 않았어요.', 400);
@@ -185,7 +204,7 @@ export function mockVerifyIdentity(body: IdentityVerificationRequest, now = Date
   if (body.loginId !== undefined && body.loginId !== MOCK_LOGIN.loginId) {
     throw apiError('IDENTITY_MISMATCH', '아이디와 본인 정보가 맞지 않아요.', 400);
   }
-  return { verificationToken: issueToken(body.purpose, now), name: DOYUN.name, ...MOCK_IDENTITY };
+  return { verificationToken: issueToken(body.purpose, now, sentBy), name: DOYUN.name, ...MOCK_IDENTITY };
 }
 
 /**

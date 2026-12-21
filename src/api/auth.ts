@@ -171,10 +171,19 @@ export function useLogout(options: { onLoggedOut?: () => void } = {}) {
 
 /**
  * API-USR-16 본인인증 확인 토큰. 실패는 ApiError.
- * - IDENTITY_NOT_VERIFIED: 본인인증이 안 끝남, IDENTITY_MISMATCH: 같이 보낸 아이디와 다른 사람, UPSTREAM_UNAVAILABLE: 포트원이 답하지 않음
+ * - IDENTITY_NOT_VERIFIED: 본인인증이 안 끝남, IDENTITY_MISMATCH: 같이 보낸 아이디(또는 로그인한 회원)와 다른 사람, UPSTREAM_UNAVAILABLE: 포트원이 답하지 않음
+ * - PIN 다시 정하기(RESET_PIN, F1j)만 회원 로그인으로 부르고 https 주소로만 보낸다(INSECURE_API_BASE). 다른 용도는 로그인 전에 부른다
  */
 export async function verifyIdentity(body: IdentityVerificationRequest): Promise<IdentityVerificationResponse> {
-  if (USE_MOCK) return mockCall(() => mockVerifyIdentity(body));
+  if (USE_MOCK) {
+    // 확인 토큰은 보낸 때 로그인한 계정에 묶는다(기다리는 사이 계정이 바뀌어도, PR #52 코드레빗)
+    const sentBy = mockCurrentLoginId();
+    return mockCall(() => mockVerifyIdentity(body, undefined, sentBy));
+  }
+  // RESET_PIN 은 로그인 토큰을 싣는다. 토큰이 평문으로 나가지 않게 PIN 요청과 같은 https 문을 지난다(PR #52 코드레빗)
+  if (body.purpose === 'RESET_PIN') {
+    return sendToSecureBase(API_BASE_URL, __DEV__, () => request<IdentityVerificationResponse>('/auth/identity-verifications', { method: 'POST', body }));
+  }
   return request<IdentityVerificationResponse>('/auth/identity-verifications', { method: 'POST', body, auth: false });
 }
 

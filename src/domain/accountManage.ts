@@ -13,7 +13,15 @@ export const PASSWORD_CHECK_MARGIN_MS = 20_000;
 
 /** 지금 비밀번호를 확인한 때(checkedAt)부터 아직 그 토큰을 보내도 되는지 */
 export function passwordCheckAlive(checkedAt: number, now: number): boolean {
-  return now - checkedAt < PASSWORD_CHECK_TTL_MS - PASSWORD_CHECK_MARGIN_MS;
+  return checkTokenAliveAfter(now - checkedAt);
+}
+
+/**
+ * 확인 토큰(5분, API-USR-24 와 API-USR-16 이 같음)을 받은 뒤 elapsed 밀리초가 흘렀을 때 아직 보내도 되는지(4분 40초 전까지).
+ * 흐른 시간은 기기 시계를 뒤로 돌려도 짧아지지 않게 src/lib/elapsedClock.ts 로 잰다(F1j, PR #52 코드레빗)
+ */
+export function checkTokenAliveAfter(elapsed: number): boolean {
+  return elapsed < PASSWORD_CHECK_TTL_MS - PASSWORD_CHECK_MARGIN_MS;
 }
 
 /** 새 비밀번호가 지금 것과 같을 때(API-USR-21 에는 이 오류가 없어 앱이 먼저 막는다, 12.17 결정) */
@@ -97,6 +105,18 @@ const RESULT_UNKNOWN_CODES: ReadonlySet<string> = new Set(['NETWORK_ERROR', 'TIM
 
 export function isResultUnknown(code: string | undefined): boolean {
   return code !== undefined && RESULT_UNKNOWN_CODES.has(code);
+}
+
+/**
+ * 던져진 오류 하나가 결과 모름인지. 위 코드에 더해 HTTP 504 는 본문 코드(GATEWAY_TIMEOUT 등)와 상관없이 결과 모름이다
+ * (본문에 코드가 있으면 code 가 HTTP_504 가 아니게 되므로 status 로 본다, PR #52 코드레빗).
+ * ApiError 모양(code, status)이 아닌 오류도 응답을 받지 못한 것이라 결과 모름
+ */
+export function isUnknownResultError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return true;
+  const { code, status } = error as { code?: unknown; status?: unknown };
+  if (typeof code !== 'string' || typeof status !== 'number') return true;
+  return status === 504 || isResultUnknown(code);
 }
 
 /** API-USR-21 이 새 비밀번호를 거절한 까닭을 어느 칸 아래에 무슨 글로 보일지. 다른 코드는 null */
