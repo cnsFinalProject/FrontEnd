@@ -2,8 +2,8 @@
 // 계약 상세(API-CTR-02)를 읽어: 협상 중이면 내 역할로 F3a(빌리는 사람) 또는 F3b(빌려주는 사람), 끝났으면 끝남 틀,
 // 합의됨(SIGNING)이면 서명(F3a, F3b 가 띠 뒤에 보냄), 아직 연결 단계면 연결 화면, 그 뒤 단계면 약속 상세로 보낸다(docs/structure.md 10절).
 // 내 차례가 아닌 동안(WAIT_OFFER)만 5초마다 다시 읽는다(실시간 RT-06, 07 전, src/api/MISSING.md). 화면이 보이지 않거나 없는 약속(404, 403)이면 멈춘다.
-// 처음 읽은 상태가 끝남이면 바로 끝남 틀(F3c, F3d), 보는 도중 끝나면 F3a, F3b 가 a8 을 띄우고 「끝난 이유 보기」로 끝남 틀로 바꾼다(mode).
-// 내가 거절하거나 「모르는 사람이에요」로 끊으면 a8 없이 바로 F3c(F2e 로 보내지 않음, 12.17 결정 5).
+// 처음 읽은 상태가 끝남이면 바로 끝남 틀(F3c, F3d, F3f), 보는 도중 끝나면 F3a, F3b 가 a8 을 띄우고 「끝난 이유 보기」로 끝남 틀로 바꾼다(mode).
+// 내가 거절하거나 「모르는 사람이에요」로 끊으면 a8 없이 바로 끝남 틀(F2e 로 보내지 않음, 12.17 결정 5).
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useRouter } from 'expo-router';
@@ -23,13 +23,17 @@ import { F3aPropose } from '../borrower/F3aPropose/F3aPropose';
 import { F3bRespond } from '../lender/F3bRespond/F3bRespond';
 import { F3cIEnded } from './F3cIEnded';
 import { F3dPeerEnded } from './F3dPeerEnded';
-import { endedView, purgeLine } from './hooks/endedView';
+import { F3fEndedReason } from './F3fEndedReason';
+import { endedView } from './hooks/endedView';
 import { negotiateRefetchInterval, negotiateStage } from './hooks/negotiateStage';
 import { styles } from './NegotiateRoute.styles';
 
 const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
 
 type Mode = 'live' | 'ended';
+
+/** 끝남 틀의 진입 파일. 어느 것인지는 endedView 표가 고른다 */
+const ENDED = { F3c: F3cIEnded, F3d: F3dPeerEnded, F3f: F3fEndedReason };
 
 export function NegotiateRoute({ contractId }: { contractId: number | undefined }) {
   const router = useRouter();
@@ -117,18 +121,21 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
     );
   }
   if (mode === 'ended' && stage.kind === 'ended') {
-    // F3c(내가 끝냄) 또는 F3d(상대 쪽). 내 안전 멈춤은 위에서 서명 쪽으로 보냄(view null)
+    // F3f(이유별), F3c(내가 끝냄), F3d(이유 숨김). 내 안전 멈춤은 위에서 서명 쪽으로 보냄(view null)
+    const peerName = detail.peer?.name ?? '상대';
     const view = endedView({
       endReason: detail.endReason,
       endedByRole: detail.endedByRole,
       turnRole: detail.turnRole,
+      latestOffer: detail.latestOffer,
       myRole: detail.myRole,
       endedAt: detail.endedAt,
-      peerCall: callName(detail.peer?.name ?? '상대'),
+      peerName,
+      peerCall: callName(peerName),
     });
     if (view) {
-      const Ended = view.screen === 'F3c' ? F3cIEnded : F3dPeerEnded;
-      return <Ended contractId={contractId} view={view} purge={purgeLine(detail.offersPurgeAt)} />;
+      const Ended = ENDED[view.screen];
+      return <Ended contractId={contractId} view={view} offersPurgeAt={detail.offersPurgeAt} />;
     }
   }
   const role = detail.myRole === 'BORROWER' ? F3aPropose : F3bRespond;

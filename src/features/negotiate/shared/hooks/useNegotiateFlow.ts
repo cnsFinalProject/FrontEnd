@@ -11,6 +11,7 @@
 // - 못 읽은 채 나갔다 들어오면 첫 다시 읽기가 끝날 때까지 요청 중처럼 잠근다(held). 앱 뒤로와 「홈에서 기다리기」는 그대로.
 // - 요청 뒤 상세를 다시 읽지 못하면(unread) 옛 조건으로 이어서 누르지 못하게 「불러오지 못했어요」(다시 불러오기)를 띄운다.
 // - 끝났으면 409, 503 알림창은 거두고 a8 하나만 보인다(알림창 두 개를 겹쳐 띄우지 않음). 판정은 negotiateFlowRules.ts(테스트 있음).
+// - 내가 제안을 거두면 F3f s3 「다시 내 차례예요」(withdrawn)를 보이고, 「다시 쓰기」를 눌러야 쓰기 칸을 연다. 앱 뒤로는 다시 s3.
 // 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기와 주소 옮기기를 멈춘다.
 
 import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
@@ -50,6 +51,7 @@ import {
   type NegotiateView,
   peerWithdrewWhileAnswering,
   shownSectionOf,
+  withdrawnByMe,
 } from './negotiateStage';
 import { previousOffer } from './termsDiff';
 
@@ -111,6 +113,11 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
   const [writingFor, setWritingFor] = useState<number | null>(null);
   const writingCounter = writingFor !== null && writingFor === latest?.offerId && latest.status === 'PROPOSED';
   const stopWriting = () => setWritingFor(null);
+  // 내가 거둔 제안(F3f s3)과, 그것을 다시 쓰는 중인 제안 번호. 다른 제안이 되면 저절로 닫힌다. 409 뒤 다시 읽어도 거둔 제안이 그대로면 쓰던 조건을 남긴다
+  const withdrawnOffer = withdrawnByMe(detail);
+  const [rewritingFor, setRewritingFor] = useState<number | null>(null);
+  const rewriting = withdrawnOffer !== null && rewritingFor === withdrawnOffer.offerId;
+  const stopRewriting = () => setRewritingFor(null);
   // 받던 제안이 거둬진 토스트를 띄울 차례(효과가 한 번 띄우고 지움)
   const [withdrawNotice, setWithdrawNotice] = useState(0);
   if (serverSection && serverSection !== view.seen) {
@@ -173,10 +180,10 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
   // 화면이 스스로 떠남(서명으로, 홈으로). 두 번 옮기지 않게
   const leftRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
-  // 역제안 쓰는 중(F3a s4, F3b s2)에 앱의 하드웨어 뒤로, iOS 밀기 = 「고치지 않고 돌아가기」. 웹 브라우저 뒤로는 막지 않는다
+  // 역제안 쓰는 중(F3a s4, F3b s2)에 앱의 하드웨어 뒤로, iOS 밀기 = 「고치지 않고 돌아가기」, 거둔 제안을 다시 쓰는 중이면 s3 로. 웹 브라우저 뒤로는 막지 않는다
   const disablePrevention = usePreventRemove(
-    holdsBackWhileWriting({ web: Platform.OS === 'web', writing: writingCounter, ended: stage.kind === 'ended', leaving }),
-    stopWriting,
+    holdsBackWhileWriting({ web: Platform.OS === 'web', writing: writingCounter || rewriting, ended: stage.kind === 'ended', leaving }),
+    rewriting ? stopRewriting : stopWriting,
   );
   const leave = (go: () => void) => {
     if (leftRef.current) return;
@@ -364,6 +371,11 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
     writingCounter,
     startCounter: () => setWritingFor(latest?.offerId ?? null),
     stopCounter: stopWriting,
+    /** F3f s3 을 그릴 거둔 제안. 다시 쓰는 중이면 null */
+    withdrawn: rewriting ? null : withdrawnOffer,
+    rewriting,
+    startRewrite: () => setRewritingFor(withdrawnOffer?.offerId ?? null),
+    stopRewrite: stopRewriting,
     /** 확인 알림창을 묶을 지금 대상(useOfferDialog). 끝났으면 null */
     dialogTarget: (ended ? null : { section: view.shown, offerId: latest?.offerId ?? null, version: detail.version }) as DialogTarget | null,
     problem: shownProblem,

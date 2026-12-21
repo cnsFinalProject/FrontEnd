@@ -24,7 +24,7 @@ const SOURCES = {
   peekSweat: { source: require('../../assets/otter/otter-peek-sweat.png'), ratio: 320 / 310 },
   /** 옛 이름. comfort 와 같은 파일 */
   sad: { source: require('../../assets/otter/otter-comfort.png'), ratio: 254 / 320 },
-  /** 걱정스런 얼굴로 두 손 모음, 전신. 7c, F3c, F4b, F4m, F8 */
+  /** 걱정스런 얼굴로 두 손 모음, 전신. 7c, F3c, F3d, F3f, F4b, F4m, F8, F10f */
   comfort: { source: require('../../assets/otter/otter-comfort.png'), ratio: 254 / 320 },
   /** 옛 이름. pinkyFull 과 같은 파일 */
   pinky: { source: require('../../assets/otter/otter-pinky-full.png'), ratio: 290 / 320 },
@@ -56,7 +56,7 @@ const SOURCES = {
   card: { source: require('../../assets/otter/otter-card.png'), ratio: 276 / 320 },
   /** 턱 괴고 생각. F3a, F3b, F5d */
   chin: { source: require('../../assets/otter/otter-chin.png'), ratio: 252 / 320 },
-  /** 머리 긁적이며 땀(곤란), 허리 위. F5d */
+  /** 머리 긁적이며 땀(곤란), 전신. F3f, F5d */
   scratchSweat: { source: require('../../assets/otter/otter-scratch-sweat.png'), ratio: 266 / 320 },
   /** 금색 동전 */
   coin: { source: require('../../assets/otter/otter-coin.png'), ratio: 317 / 320 },

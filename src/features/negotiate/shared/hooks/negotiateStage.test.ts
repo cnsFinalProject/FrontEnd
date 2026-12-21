@@ -12,6 +12,7 @@ import {
   peerWithdrewWhileAnswering,
   shownSectionOf,
   WAIT_OFFER_REFETCH_MS,
+  withdrawnByMe,
   writeBlockedByCounter,
 } from './negotiateStage.ts';
 import { previousOffer, termsChanges } from './termsDiff.ts';
@@ -68,6 +69,24 @@ test('거둔 뒤: 내가 거두면 다시 쓰기(1차를 거두면 첫 제안, �
   assert.deepEqual(peerWithdrew, { kind: 'section', section: 'waiting', counter: false, peerWithdrew: true });
   assert.equal(peerWithdrewWhileAnswering('received', peerWithdrew), true);
   assert.equal(peerWithdrewWhileAnswering(null, peerWithdrew), false);
+});
+
+test('F3f s3 다시 내 차례: 내가 거둔 제안이 있고 다시 보낼 수 있을 때만', () => {
+  const mine = offer(2, 'LENDER', 'WITHDRAWN');
+  const back = { ...base, myRole: 'LENDER' as const, latestOffer: mine, counterRemaining: 4 };
+  assert.equal(withdrawnByMe(back), mine);
+  // 남은 수를 모르면 막지 않는다
+  assert.equal(withdrawnByMe({ ...back, counterRemaining: null }), mine);
+  // 역제안을 다 썼으면 쓰기 구역의 안내로, 첫 제안을 거둔 것은 남은 수와 상관없다
+  assert.equal(withdrawnByMe({ ...back, counterRemaining: 0 }), null);
+  const first = offer(1, 'BORROWER', 'WITHDRAWN');
+  assert.equal(withdrawnByMe({ ...base, latestOffer: first, counterRemaining: 0 }), first);
+  // 합의를 풀고 다시 협상할 때처럼 거둔 것이 아니면 바로 쓰기 칸
+  assert.equal(withdrawnByMe({ ...back, latestOffer: offer(2, 'LENDER', 'ACCEPTED') }), null);
+  // 첫 제안 전, 상대가 거둠, 끝난 협상
+  assert.equal(withdrawnByMe(base), null);
+  assert.equal(withdrawnByMe({ ...back, myAction: 'WAIT_OFFER', latestOffer: offer(3, 'BORROWER', 'WITHDRAWN') }), null);
+  assert.equal(withdrawnByMe({ ...back, status: 'ENDED' }), null);
 });
 
 test('협상 밖 상태: 합의(SIGNING), 끝남(내 안전 멈춤 구분), 연결 단계, 그 뒤 단계', () => {

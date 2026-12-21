@@ -107,9 +107,9 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | 피그마 | 그려진 쪽 | 다른 쪽에서 바뀌는 글자 |
 |---|---|---|
 | F3e 협상 기록 | 빌려준 사람 | 글자는 같음(12.16 새 모양). 말풍선 좌우만 보는 사람 기준(내 제안 오른쪽) |
-| F3c 협상 종료, 내가 끝냄 | 빌린 사람 | 거절한 사람이 본다. 역할과 상관없음 (F3a a5, F3b a3 둘 다 이 화면으로) |
-| F3d 협상 종료, 상대가 끝냄 | 빌려준 사람 | 거절당한 사람이 본다. 역할과 상관없음 |
-| F3f 협상 종료, 이유별 | 빌려준 사람 | 「역제안 거둠」 구역은 거둔 사람에게만 |
+| F3c 협상 종료, 내가 끝냄 | 빌린 사람 | 거절했거나 받은 제안에 24시간 답하지 않은 사람이 본다. 역할과 상관없음 (F3a a5, F3b a3 둘 다 이 화면으로) |
+| F3d 협상 종료, 상대 쪽 | 빌려준 사람 | 이유를 적지 않는 끝남만(상대가 서명 전에 그만둠이나 안전 멈춤, 답을 기다리던 제안 없이 24시간 지남). 거절당한 사람은 F3f. 역할과 상관없음 |
+| F3f 협상 종료, 이유별 | 빌려준 사람 | 글자는 같음. 「역제안 거둠」(s3)은 거둔 사람에게만, 첫 제안을 거뒀으면 「역제안」→「제안」 |
 | F4n 차용증 보기 | 둘 다 같음 | 없음 |
 | F4o 송금 기록 | 빌려준 사람 | 보낸 돈과 받은 돈 낱말. 피그마에 빌린 사람 쪽이 없어 글자는 팀 확인 (송금 내역 조회 API-TR-06은 당사자 기준) |
 | F6f 영수증 | 빌린 사람 | 「갚았어요」→「받았어요」 |
@@ -223,20 +223,21 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 |---|---|---|---|---|
 | F3a | 먼저 제안, 역제안 받음 | borrower | `negotiate/borrower/F3aPropose/` (큰 화면) | a1, a2, a2b, a3, a3b, a4~a9 |
 | F3b | 제안 받고 답함, 역제안 | lender | `negotiate/lender/F3bRespond/` (큰 화면) | a1~a10 |
-| F3c | 협상 종료, 내가 끝냄 | shared (거절한 사람) | `negotiate/shared/F3cIEnded.tsx` | - |
-| F3d | 협상 종료, 상대가 끝냄 | shared (거절당한 사람) | `negotiate/shared/F3dPeerEnded.tsx` | - |
+| F3c | 협상 종료, 내가 끝냄 | shared (거절했거나 답하지 않은 사람) | `negotiate/shared/F3cIEnded.tsx` | - |
+| F3d | 협상 종료, 상대 쪽 | shared (이유를 적지 않을 때) | `negotiate/shared/F3dPeerEnded.tsx` | - |
 | F3e | 협상 기록 | shared | `negotiate/shared/F3eHistory.tsx` | a1 |
-| F3f | 협상 종료, 이유별 | shared | `negotiate/shared/F3fEndedReason.tsx` | - |
+| F3f | 협상 종료, 이유별 | shared | `negotiate/shared/F3fEndedReason.tsx`, s3 는 `F3fWithdrawn.tsx` | - |
 
 - 12.07 결정: 빌리는 사람이 먼저 제안, 빌려주는 사람이 역제안(5번까지). 피그마 F3a(하린님이 도윤님에게 먼저 제안)와 같다.
-- F3c와 F3d는 역할이 아니라 **누가 끝냈는지**로 고른다. 빌린 사람(F3a a5)도 빌려준 사람(F3b a3)도 거절할 수 있다.
-- F3c와 F3d의 r2, r3 상태 화면(12.10)은 같은 파일 안 상태로 처리한다.
+- F3c, F3d, F3f는 역할이 아니라 **끝난 이유와 누가 끝냈는지**로 고른다(`shared/hooks/endedView.ts`). 빌린 사람(F3a a5)도 빌려준 사람(F3b a3)도 거절할 수 있고, 거절한 사람은 F3c, 거절당한 사람은 F3f를 본다.
+- F3c의 r3 상태 화면(12.10)은 같은 파일 안 상태로 처리한다. r2(서명 전 그만둠)와 F3d의 d2(상대가 24시간 답하지 않음), d3는 12.16 F3f 그림이 있어 F3f로 그린다. d2 글은 답을 기다리던 제안이 없었을 때만 F3d로 남는다.
 - 조건 카드(금액, 회차, 날짜)는 F3a, F3b가 같이 쓴다 → `negotiate/shared/parts/OfferTiles.tsx`(처음 이름 `TermsCard`, 4.3.5에서 타일 여러 개로 나눠 이 이름으로 만듦).
 - F3a, F3b 본화면은 디자인이 끝났고 알림창은 아직 손보는 중이다. 알림창 번호는 피그마가 바뀌면 따라간다.
 - F3a, F3b(4.3.5, 4.3.6)로 만든 것: 주소 파일은 `shared/NegotiateRoute.tsx`(상세로 F3a, F3b, 끝남, 다른 주소를 고름) 하나를 부른다. `borrower/F3aPropose/`(`F3aPropose.tsx` 구역 고르기와 띠, `S1Write`(s1, 거둔 뒤 다시 쓰기), `S2Sent`(s2, s5 글만 다름), `S3Received`, `S4Counter`, `.dialogs.tsx` a1~a9 + 역제안 다 씀, 5번 넘김), `lender/F3bRespond/`(`S1Received`(s1, s4), `S2Counter`(s2, 거둔 뒤 다시 쓰기), `S3CounterSent`, `.dialogs.tsx` a1~a10 + 5번 넘김). 구역 파일의 모양은 화면 `.styles.ts` 하나를 같이 쓴다.
 - 같이 쓰는 것 `shared/`: `hooks/useNegotiateFlow.ts`(띠, 서명으로, 끝남, 요청과 실패 알림창. 그리는 중 판정은 `hooks/negotiateFlowRules.ts`: 보낸 제안 붙잡기, 끝났을 때 알림창 하나만, 확인창이 연 때의 제안과 같은지), `hooks/useOfferDialog.ts`(확인창을 제안에 묶기), `hooks/negotiateStage.ts`(상세 → write, sent, received, waiting 구역, 다시 읽기 간격, 띠 규칙. 연결 공통 `connect/shared/arrival.ts` 를 씀), `hooks/offerForm.ts`(조건 쓰기 칸 상태), `hooks/termsDiff.ts`(직전 제안과 바뀐 칸), `hooks/negotiateText.ts`(알림창 글), `hooks/negotiateErrors.ts`(실패 나누기). 순수 함수는 모두 node 테스트가 있다. `parts/OfferTiles.tsx`(남은 시간, 협상 횟수, 보낸 말, 값 줄, 바뀐 칸, 회차 목록, 보낸 제안 요약. 4-4 표의 `TermsCard` 자리), `parts/NegotiatePlates.tsx`(받은 제안, 보낸 제안, 기다림 판), `parts/OfferForm.tsx`(빌릴 돈, 기한 달력, 회차 수, 회차 고치기), `parts/WriteOffer.tsx`(쓰기 구역 전체), `parts/MessageField.tsx`(보낼 말), `parts/UnreadNotice.tsx`(요청 뒤 다시 읽지 못함).
-- F3c, F3d(4.3.7, 4.3.8)로 만든 것: 진입 파일 `shared/F3cIEnded.tsx`, `shared/F3dPeerEnded.tsx` 는 같은 틀 `shared/parts/EndedFrame.tsx`(12.16 머리 말풍선, 확인 타일, 지우는 날, 「마지막 조건 보기 ›」, 「홈으로」)를 쓰고, 글과 어느 파일인지는 `shared/hooks/endedView.ts` 표(끝난 이유 × 누가, node 테스트)가 고른다(사용자 12.17 결정 4). F3c = r1 내가 거절, r2 서명 전 내가 그만둠, r3 내 차례에 24시간, 내가 「모르는 사람이에요」로 끊음(F3f 변형 글, 결정 5). F3d = 상대가 거절, 연결 끊음(이유 보임 「하린님이 거절했어요」, F3f 2029:329, 2029:359 글), d1 상대의 안전 멈춤과 서명 전 그만둠(이유 숨김. 그만둠만 이유를 보이면 안전 멈춤을 짐작할 수 있어 둘이 똑같이 보임, 기능명세 F-CTR-15, API 공통 데이터 정의 ContractCard), d2 상대 차례에 24시간, d3 5번 넘김. F3f(4.3.12)는 이 표에 줄을 더하고 이유 행 타일을 틀에 붙인다(d1 에는 붙이지 않는다). 내 안전 멈춤은 `sign`(F4b, F4m)으로 보낸다.
-- F3e(4.3.11)로 만든 것: 진입 파일 `shared/F3eHistory.tsx`(상세와 기록 읽기, 다른 단계면 맞는 주소로, a1), 대화 판과 마지막 조건 카드 `shared/parts/HistoryTalk.tsx`, 글과 줄 규칙 `shared/hooks/historyView.ts`(node 테스트). 피그마가 대화 모양이라 `OfferTiles` 대신 따로 둔다. 끝난 협상(F3c, F3d 에서)과 맺은 약속(F4n 에서)은 계약 상태로 고른다. F4n 의 「협상 기록 ›」는 4.4.10 에서 이 주소로 잇는다.
+- F3f(4.3.12)로 만든 것: 진입 파일 `shared/F3fEndedReason.tsx` 는 F3c, F3d 와 같은 틀에 이유 타일과 끝난 때 줄을 더한 것이다. s1 내 제안에 상대가 24시간 답하지 않음, s2 역제안 5번 넘김(이유 타일 없음), 상대가 거절, 상대가 연결 끊음, 내가 「모르는 사람이에요」로 끊음, 내가 서명 전에 그만둠(진행바 3 서명). 피그마 변형 「하린님이 그만뒀어요」는 만들지 않고 F3d d1 로 보인다. s3 역제안 거둠은 끝난 것이 아니라 협상 화면 안 구역 `shared/F3fWithdrawn.tsx` 이고, F3a, F3b 의 쓰기 구역 앞에 나온다(보일지는 `hooks/negotiateStage.ts` `withdrawnByMe`). 행 타일 그림은 `shared/parts/NegotiateIcons.tsx`, 실제 화면을 목업으로 돌리는 테스트는 `shared/endedScreen.test.ts`.
+- F3c, F3d(4.3.7, 4.3.8)로 만든 것: 진입 파일 `shared/F3cIEnded.tsx`, `shared/F3dPeerEnded.tsx` 는 같은 틀 `shared/parts/EndedFrame.tsx`(12.16 머리 말풍선, 확인 타일, 지우는 날, 「마지막 조건 보기 ›」, 「홈으로」)를 쓰고, 글과 어느 파일인지는 `shared/hooks/endedView.ts` 표(끝난 이유 × 누가, node 테스트)가 고른다(사용자 12.17 결정 4). 화면을 열어 둔 채 지우는 때가 되면 바로 바뀌게 하는 시계는 F3e 와 같이 쓰는 `shared/hooks/usePurgeNow.ts` 다. F3c = r1 내가 거절, r3 상대 제안에 내가 24시간 답하지 않음. F3d = d1 상대의 안전 멈춤과 서명 전 그만둠(이유 숨김. 그만둠만 이유를 보이면 안전 멈춤을 짐작할 수 있어 둘이 똑같이 보임, 기능명세 F-CTR-15, API v0.6.46 부터 서버도 상대에게 둘 다 `QUIT` 으로 줌), d2 24시간이 지났는데 답을 기다리던 제안이 없었을 때(첫 제안 전, 거둔 뒤, 합의를 푼 뒤. 누구인지 적지 않음). 그 밖의 이유는 F3f(아래). 내 안전 멈춤은 `sign`(F4b, F4m)으로 보낸다.
+- F3e(4.3.11)로 만든 것: 진입 파일 `shared/F3eHistory.tsx`(상세와 기록 읽기, 다른 단계면 맞는 주소로, a1), 대화 판과 마지막 조건 카드 `shared/parts/HistoryTalk.tsx`, 글과 줄 규칙 `shared/hooks/historyView.ts`(node 테스트). 피그마가 대화 모양이라 `OfferTiles` 대신 따로 둔다. 끝난 협상(F3c, F3d, F3f 에서)과 맺은 약속(F4n 에서)은 계약 상태로 고른다. F4n 의 「협상 기록 ›」는 4.4.10 에서 이 주소로 잇는다.
 - 역제안 쓰는 중(F3a s4, F3b s2)은 주소가 아니라 화면 안 상태다. 협상 횟수는 서버 `counterRemaining` 을 그대로 「N번 남음」으로 보인다(피그마 「1 / 5」, 「역제안 보내기 3/5」 대신, 사용자 12.17 결정 1).
 
 ### 4-5. 서명 `sign/` (주인 진성민)
@@ -643,7 +644,7 @@ src/features/
   negotiate/
     lender/         F3bRespond/
     borrower/       F3aPropose/
-    shared/         F3cIEnded  F3dPeerEnded  F3eHistory  F3fEndedReason  parts/OfferTiles
+    shared/         F3cIEnded  F3dPeerEnded  F3eHistory  F3fEndedReason  F3fWithdrawn  parts/OfferTiles
   sign/
     lender/         F4aSafetyCheck/  F4bSafetyStop  F4cReadAndSign/  F4eSignProgress
     borrower/       F4hSafetyToSign/  F4mSafetyStop

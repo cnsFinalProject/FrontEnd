@@ -13,7 +13,7 @@ import { dayText, offeredOn, termsLine } from './negotiateText.ts';
 import { evenPart } from './offerForm.ts';
 import { isEvenSplit, previousOffer } from './termsDiff.ts';
 
-/** 기록을 여는 자리. ended = 끝난 협상(F3c, F3d 에서), agreed = 맺은 약속(F4n 에서), 나머지는 다른 주소로 보낸다 */
+/** 기록을 여는 자리. ended = 끝난 협상(F3c, F3d, F3f 에서), agreed = 맺은 약속(F4n 에서), 나머지는 다른 주소로 보낸다 */
 export type HistoryPlace = 'ended' | 'agreed' | 'negotiate' | 'sign' | 'contract';
 
 export function historyPlace(detail: Pick<ContractDetail, 'status' | 'endReason'>): HistoryPlace {

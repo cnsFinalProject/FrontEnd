@@ -33,7 +33,7 @@ type Props = {
   title: string;
   /** 첫 줄. 없으면 큰 문장만 */
   lead?: BubbleLead;
-  /** 큰 문장 아래 작은 줄(Noto Medium 12.5). 예: F3e 「11월 19일 18:40에 끝났어요」 */
+  /** 큰 문장 아래 작은 줄(Noto Medium 12.5). 예: F3e, F3f 「11월 19일 18:40에 끝났어요」 */
   foot?: string | null;
   otter: OtterPose;
   /** 수달 폭. 기본 128(키 124) */
