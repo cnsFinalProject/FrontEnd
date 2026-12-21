@@ -11,6 +11,7 @@ import { Avatar } from '@/ui/Avatar';
 import { InstallmentBar } from '@/ui/InstallmentBar';
 import { StatusPill } from '@/ui/StatusPill';
 
+import { FitText } from './FitText';
 import { styles } from './PeerHeader.styles';
 
 type Props = { role: Role; peerName: string | null; card: DetailCardView };
@@ -36,9 +37,9 @@ export function PeerHeader({ role, peerName, card }: Props) {
           </View>
         )}
         <View style={styles.amount}>
-          <Text style={styles.big} numberOfLines={1} adjustsFontSizeToFit>
+          <FitText style={styles.big} boxStyle={styles.bigBox}>
             {card.remaining}
-          </Text>
+          </FitText>
           <Text style={styles.unit}>남음</Text>
         </View>
       </View>

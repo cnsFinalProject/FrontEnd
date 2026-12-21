@@ -24,3 +24,10 @@ export const styles = StyleSheet.create({
   markText: { ...typography.label, color: colors.muted },
   line: { ...typography.note, color: colors.muted },
 });
+
+/**
+ * 문서 번호를 줄여도 이 크기 아래로는 내리지 않는다: 앱의 가장 작은 본문 글자 11.
+ * 근거: 디자인 규칙 원본 2.3 글자 표의 meta(Noto Medium/Bold 11, 「약속 2건」, 시각, 진행 단계 라벨)와
+ * theme typography.meta, metaRegular(11, 「보기 ›」, 날짜). 10 인 barDate, barNote 는 막대 눈금 글이라 본문이 아니다
+ */
+export const CODE_MIN_FONT = typography.metaRegular.fontSize;

@@ -52,6 +52,18 @@ import { colors, layout, radius, size, spacing, typography } from '@/ui/theme';
 const FLOW = ['연결', '협상', '서명', '송금'];
 const CHANGE = ['고치기', '확인', '답 기다림', '새 차용증'];
 const REVIEW = ['보기', '답하기', '새 차용증'];
+/** 12회차 막대 예: 7회차 이상은 이번 차례만 날짜. 날짜 없는 칸도 한 줄 높이, 「11/30」은 칸보다 길어 오른쪽으로 넘친다 */
+const GALLERY_MANY_BARS: BarView[] = Array.from({ length: 12 }, (_, index) => ({
+  key: String(index + 1),
+  state: index < 10 ? 'paid' : index === 10 ? 'current' : 'future',
+  date: index === 10 ? '11/30' : null,
+}));
+/** 12회차 연체가 연달아 있을 때: 오른쪽부터 남긴 날짜와 겹치는 앞 날짜(11회차 「11/30」)만 비운다. 막대 색은 그대로 */
+const GALLERY_OVERDUE_BARS: BarView[] = Array.from({ length: 12 }, (_, index) => ({
+  key: String(index + 1),
+  state: index < 9 ? 'paid' : 'overdue',
+  date: index === 9 ? '10/31' : index === 10 ? '11/30' : index === 11 ? '12/31' : null,
+}));
 /** 회차 막대 예: 낸 회차 둘, 연체 하나, 남은 하나 */
 const GALLERY_BARS: BarView[] = [
   { key: '1', state: 'paid', date: '1/31' },
@@ -379,6 +391,8 @@ export function UiGallery() {
             <Badge label="예정" tone="quiet" />
             <Badge label="내 주계좌" tone="white" />
           </View>
+          <InstallmentBar bars={GALLERY_MANY_BARS} />
+          <InstallmentBar bars={GALLERY_OVERDUE_BARS} />
           <InstallmentBar bars={GALLERY_BARS} />
           <DashedLine />
           <Caption>12.18 F5a 2204:93 배지 28, 회차 막대 8(연체는 날짜만 빨강), 점선 1.5 #E2E4D4</Caption>

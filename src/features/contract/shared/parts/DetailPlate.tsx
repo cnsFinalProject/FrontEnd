@@ -41,7 +41,8 @@ export function DetailPlate({ role, peerName, view, links, extra }: Props) {
       <LinkTile
         icon="document"
         title="차용증"
-        lines={[view.documentNo, view.documentNote]}
+        code={view.documentNo}
+        lines={[view.documentNote]}
         action="보기 ›"
         actionLabel="차용증 보기"
         onPress={links.document}

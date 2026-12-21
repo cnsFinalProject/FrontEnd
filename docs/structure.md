@@ -64,7 +64,7 @@ src/
                              repay.ts(홈 금액 요약만, 탁유진), notice.ts(알림 설정, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
       fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, notice.ts, pin.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
@@ -277,7 +277,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 - 같이 쓰는 조각(`contract/shared/parts/`, 12.21 4.5.1): `PeerHeader`(약속 카드: 이름 알약 또는 연체 알약, 남은 돈, 회차 막대, 작은 상태 알약), `InstallmentLedger`(회차 원장), `NextDueTile`(다음 받을 날, 다음에 갚을 날), `StateTile`(노란 상태 타일 「확인 중」, 「변경 요청 중」), `LinkTile`(차용증, 상환 일정 도우미), `DetailPlate`(판 하나로 묶음). 흰 타일 면은 `tile.styles.ts`.
 - 화면 고르기는 `contract/shared/ContractDetailRoute.tsx`, 빈 틀과 a1, a2 는 `contract/shared/DetailFallback.tsx`(영수증도 같이 씀), 값은 `contract/shared/hooks/useDetailData.ts`, 가는 곳은 `useDetailLinks.ts`.
-- F5c 아래 고정 버튼 둘과 못 누르는 이유 글은 `borrower/parts/BorrowerFooter`(갚기 확인 중이면 가운데 한 줄, 아니면 갚기 이유는 오른쪽 버튼 위). F5c s2(도우미 켜기 동의), s3(기억한 답)는 같은 화면 안 구역이다(`borrower/parts/HelperConsent`, `HelperMemory`). s3 은 주소 값 `section=memory` 로 연다(`/contract/42?section=memory`). 알림창 a3, a4 는 `F5cBorrowerDetail.dialogs.tsx`.
+- F5c 아래 고정 버튼 둘과 못 누르는 이유 글은 `borrower/parts/BorrowerFooter`(갚기 확인 중이면 가운데 한 줄, 아니면 갚기 이유는 오른쪽 버튼 위). F5c s2(도우미 켜기 동의), s3(기억한 답)는 같은 화면 안 구역이다(`borrower/parts/HelperConsent`, `HelperMemory`). s3 은 주소 값 `section=memory` 로 연다(`/contract/42?section=memory`). 알림창 a3, a4 는 `F5cBorrowerDetail.dialogs.tsx`. 갚기 버튼 글은 늘 한 줄이고 좁은 화면(360, 375)이나 긴 금액이면 글자만 줄인다(`Button` 의 `renderLabel` + `shared/parts/FitText`, 배율 셈 `shared/fitScale.ts`, 테스트 있음. 약속 카드 큰 금액과 문서 번호도 같은 부품, 4.5.2 들어옴에서 가져옴). s3 은 이 약속 상대(빌려준 사람)의 기억한 답만 보인다(`domain/contractDetail` `peerMemories`). 지우기 대기열(요청마다 실패 처리, 이미 지워진 답, 도우미를 끄면 취소)은 `borrower/hooks/memoryDeleteQueue.ts`(테스트 있음), 훅은 `useMemoryDelete`. 상세 다시 읽기(갚기 확인 중 5초, 확인 뒤 영수증 번호 기다림 3초 10번)는 `shared/hooks/detailPoll.ts`(테스트 있음). 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 를 먼저 그린다(`src/domain/cannotSee.ts`, `RoleRoute`, `useDetailData` 의 `blocked`).
 - F5a s2~s4는 회차별 영수증 예시다. 앱에서는 영수증 주소(`/contract/[id]/receipt/[no]`, F6f 와 같은 화면)로 연다. 그래서 F5a 파일은 s1 만 그린다. 빌려준 사람 영수증은 피그마 F5a 대로 앱바 「받을 약속」에 말풍선이 없고, 갚은 사람(F6f)만 앱바 「영수증」과 말풍선이 있다(12.21 결정).
 - 연체 날짜 빨강: 빌려준 사람(F5a b1)은 막대, 「다음 받을 날」, 회차 원장 세 곳, 빌린 사람(F5c b2)은 막대 날짜만(12.21 결정, `LATE_DATE_RED_IN_TILES`).
 - 약속 상세와 영수증은 알림이나 주소로 바로 들어와도 앱바 뒤로 버튼이 있다. 돌아갈 곳이 없으면 상세는 홈, 영수증은 그 약속 상세로 간다.
@@ -291,7 +291,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F5b + F6e | 갚은 돈 들어옴, 회차 다 받음 | lender | `repay/lender/F5bMoneyIn.tsx` | - |
 | F6f | 영수증 | shared | `repay/shared/F6fReceipt.tsx` | a1, a2(`DetailFallback`), a3 |
 
-- 영수증은 F5a(빌려준 사람)와 F6f(빌린 사람)에서 다 연다 → shared. 주소 `/contract/[id]/receipt/[no]`, `no` 는 회차 이름(「1」, 「2-1」). 그 회차 영수증은 문서 목록(API-DOC-02)에서 찾는다.
+- 영수증은 F5a(빌려준 사람)와 F6f(빌린 사람)에서 다 연다 → shared. 주소 `/contract/[id]/receipt/[no]`, `no` 는 회차 이름(「1」, 「2-1」). 그 회차 영수증은 문서 목록(API-DOC-02)에서 찾는다. 캐시 목록에 없으면 문서 목록과 회차 목록을 한 번씩 다시 읽고(인터넷이 끊기면 a1), 그래도 없고 그 약속에 있는 회차면 알림창 「아직 영수증이 없어요」(피그마에 없는 화면, 12-21 사용자 결정 가안 글, a3 과 함께 `F6fReceipt.dialogs.tsx`). 회차 이름이 없거나 그 약속에 없는 회차(대체된 회차 포함)인 잘못된 주소는 a2. 무엇을 그릴지 고르는 규칙은 `shared/receiptGate.ts`(테스트 있음), 화면을 목업으로 돌려 보는 테스트는 `shared/F6fReceipt.test.ts`. 「PDF 저장」을 누른 뒤 여는 순서(웹은 누른 때 새 창 먼저, 막히면 a3)는 `hooks/receiptPdfOpen.ts`(테스트 있음), 토스트 「영수증 PDF를 열었어요」.
 - F6a와 F6b의 「보낼 돈 확인」 카드는 `repay/shared/parts/SendSummary.tsx`.
 - 영수증 본문(번호, 금액, 표, 갚은 뒤 남은 돈)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`(12.21 4.5.1). 1차 영수증에는 이자, 지연손해금, 원금 줄과 계좌가 없다(12.20 결정). 「PDF 저장」은 카드 밖 아래 고정 버튼이고 `repay/shared/hooks/useReceiptPdf.ts` 가 맡는다: PDF 를 만드는 중(`GENERATING`)이면 흐린 「PDF 만드는 중」(12.18 F5a b4), 다 되면 받은 주소를 연다(1차, 실제 저장 방식은 팀 확인, `src/api/MISSING.md`).
 - 알림창 추가: F6a, F6g는 a7 「확인하고 있어요」(12.12), a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). F6b는 a5 「확인하고 있어요」(12.12), a6 같은 계좌, a7 은행 연결(12.15). 세 알림창 모두 PIN 직후에 뜬다. 「확인」 뒤에 가는 구역(F6a s2, F6b와 F6g s1)은 가안이다.
@@ -651,8 +651,8 @@ src/features/
     shared/         F4oTransferLog
   contract/
     lender/         F5aLenderDetail
-    borrower/       F5cBorrowerDetail
-    shared/         ContractDetailRoute  DetailFallback  hooks/useDetailData  hooks/useDetailLinks
+    borrower/       F5cBorrowerDetail  hooks/useMemoryDelete  hooks/memoryDeleteQueue
+    shared/         ContractDetailRoute  DetailFallback  hooks/useDetailData  hooks/detailPoll  hooks/useDetailLinks
     shared/parts/   PeerHeader  InstallmentLedger  NextDueTile  StateTile  LinkTile  DetailPlate
   repay/
     lender/         F5bMoneyIn (F5b F6e)

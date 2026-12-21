@@ -4,9 +4,15 @@
 // 갚은 사람은 앱바 「영수증」 + 머리 말풍선 「하린님이 갚은 영수증이에요 / 도윤님께⏎17만원 갚았어요」(F6f),
 // 받은 사람은 앱바 「받을 약속」에 말풍선 없이 판만(F5a, 12-21 사용자 결정). 판 「1회차 영수증 1 / 2」, 아래 고정 「PDF 저장」 + 「회차 원장 보기」(→ 약속 상세).
 // 앱바 뒤로는 연 화면으로, 돌아갈 곳이 없으면 그 약속 상세로(알림이나 주소로 바로 들어와도 뒤로 버튼이 늘 보이게). 「회차 원장 보기」는 늘 약속 상세로.
-// 상태: b2 PDF 만드는 중(흰 버튼 흐림 「PDF 만드는 중」), a1 불러오지 못함, a2 볼 수 없음(DetailFallback), a3 PDF 저장 실패, 토스트 「영수증 PDF를 저장했어요」.
+// 상태: b2 PDF 만드는 중(흰 버튼 흐림 「PDF 만드는 중」), a1 불러오지 못함, a2 볼 수 없음(DetailFallback), a3 PDF 저장 실패,
+// 토스트 「영수증 PDF를 열었어요」(피그마는 저장했어요, 12-21 사용자 결정으로 열었어요).
+// 무엇을 그릴지는 receiptGate 가 고른다. 읽기 가운데 하나라도 볼 수 없음(403, 404)으로 끝나면 예전 data 가 남아 있어도 a2 가 먼저다.
+// 캐시의 문서 목록에 그 회차 영수증이 없으면 문서 목록과 회차 목록을 한 번씩 다시 읽는다(그동안 빈 틀, 인터넷이 끊기면 a1).
+// 다시 읽어도 없고 그 약속에 있는 회차면(아직 안 갚은 회차 등) 「아직 영수증이 없어요」(피그마에 없는 화면, 12-21 사용자 결정 가안 글,
+// 「약속 보기」 → 그 약속 상세). 회차 이름이 없거나 그 약속에 없는 회차(대체된 회차 포함)인 잘못된 주소는 a2 다.
 
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { useContract, useInstallments } from '@/api/contract';
@@ -18,18 +24,19 @@ import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 import { roleText } from '@/ui/roleText';
-import { Sheet } from '@/ui/Sheet';
 import { StepCard } from '@/ui/StepCard';
 
 import { DetailFallback } from '../../contract/shared/DetailFallback';
+import { A3PdfFailed, NoReceiptYet } from './F6fReceipt.dialogs';
 import { styles } from './F6fReceipt.styles';
 import { useReceiptPdf } from './hooks/useReceiptPdf';
 import { ReceiptCard } from './parts/ReceiptCard';
+import { receiptGate, receiptRecheck } from './receiptGate';
 
 /** 갚은 사람 앱바 제목, 불러오기 전 제목 */
 const TITLE = '영수증';
 
-/** 문서 목록에 그 회차 영수증이 없을 때(아직 발급 전이거나 주소가 잘못됨) */
+/** 주소가 잘못됨(약속 번호, 회차 이름이 없거나 그 약속에 없는 회차): 없는 영수증과 같이 a2 */
 const NO_RECEIPT = apiError('DOCUMENT_NOT_FOUND', '영수증을 찾을 수 없어요.', 404);
 
 type Props = { contractId: number | undefined; label: string | undefined };
@@ -42,27 +49,45 @@ export function F6fReceipt({ contractId, label }: Props) {
   const found = label ? receiptOf(documents.data?.items, label) : null;
   const pdf = useReceiptPdf(found?.item.documentId);
   const detail = pdf.query.data;
+  const reads = { contractId, label, found: found !== null, contract, documents, installments, pdf: pdf.query };
+  const gate = receiptGate(reads);
+  // 캐시의 목록에 그 회차 영수증이 없으면, 이 화면을 연 뒤 문서 목록과 회차 목록을 한 번씩 읽고 나서 판단한다(isFetchedAfterMount)
+  const recheck = receiptRecheck(reads);
+  const { refetch: refetchDocuments } = documents;
+  const { refetch: refetchInstallments } = installments;
+  useEffect(() => {
+    if (recheck.documents) void refetchDocuments();
+  }, [recheck.documents, refetchDocuments]);
+  useEffect(() => {
+    if (recheck.installments) void refetchInstallments();
+  }, [recheck.installments, refetchInstallments]);
 
-  if (!contract.data || !detail || !found) {
-    const missing = contractId === undefined || !label || (documents.data !== undefined && !found);
-    const failed = [contract, documents, pdf.query].find((query) => query.isError);
-    const error = contractId === undefined ? NO_RECEIPT : failed ? failed.error : missing ? NO_RECEIPT : null;
+  const detailHref = { pathname: '/contract/[id]', params: { id: String(contractId) } } as const;
+  // 「회차 원장 보기」, 「약속 보기」: 스택에 그 약속 상세가 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 상세를 연다
+  const toLedger = () => go(() => router.dismissTo(detailHref));
+
+  if (gate.kind !== 'receipt' || !contract.data || !detail || !found) {
+    // 볼 수 없음(403, 404)과 잘못된 주소는 a2, 그 밖의 실패는 a1(DetailFallback 이 오류 코드로 고른다)
+    const error = gate.kind === 'badAddress' ? NO_RECEIPT : gate.kind === 'cannotSee' || gate.kind === 'failed' ? gate.error : null;
     const retry = () => {
       if (contract.isError) void contract.refetch();
-      if (documents.isError || missing) void documents.refetch();
+      if (documents.isError) void documents.refetch();
+      if (installments.isError) void installments.refetch();
       if (pdf.query.isError) void pdf.query.refetch();
     };
-    const retrying = contract.isFetching || documents.isFetching || pdf.query.isFetching;
-    return <DetailFallback title={TITLE} error={error} onRetry={retry} retrying={retrying} />;
+    const retrying = contract.isFetching || documents.isFetching || installments.isFetching || pdf.query.isFetching;
+    return (
+      <>
+        <DetailFallback title={TITLE} error={error} onRetry={retry} retrying={retrying} />
+        <NoReceiptYet visible={gate.kind === 'noReceipt'} onDetail={toLedger} />
+      </>
+    );
   }
 
   const role = contract.data.me;
   const view = receiptView(detail.content, found.item.docNo, role, receiptContractNote(detail.content.contractNo, documents.data?.items));
   const lender = role === 'lender';
   const bubble = lender ? null : receiptBubble(detail.content, installments.data?.paid ?? null);
-  const detailHref = { pathname: '/contract/[id]', params: { id: String(contractId) } } as const;
-  // 「회차 원장 보기」: 스택에 그 약속 상세가 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 상세를 연다
-  const toLedger = () => go(() => router.dismissTo(detailHref));
   // 앱바 뒤로: 연 화면(약속 상세, 들어옴, 완납 등)으로 돌아가고, 알림이나 주소로 바로 들어왔으면 그 약속 상세로
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -96,15 +121,7 @@ export function F6fReceipt({ contractId, label }: Props) {
           <ReceiptCard view={view} />
         </StepCard>
       </View>
-      <Sheet
-        visible={pdf.failed}
-        tone="warn"
-        title="영수증 PDF를 저장하지 못했어요"
-        body={'영수증 내용은 그대로 볼 수 있어요.\n잠시 뒤 다시 저장해 주세요.'}
-        primary={{ label: '다시 저장하기', onPress: pdf.save, busy: pdf.saving }}
-        secondary={{ label: '닫기', onPress: pdf.closeFailed }}
-        onClose={pdf.closeFailed}
-      />
+      <A3PdfFailed visible={pdf.failed} busy={pdf.saving} onRetry={pdf.save} onClose={pdf.closeFailed} />
     </Page>
   );
 }

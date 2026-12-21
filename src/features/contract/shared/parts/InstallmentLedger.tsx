@@ -2,6 +2,7 @@
 // 피그마 12.18 F5a 2204:85(빌려준 사람), 12.19 F5c 2243:1618(빌린 사람), 연체 F5a b1 2204:497, 확인 중 F5a b3 2204:590.
 // 줄 글과 배지는 domain(ledgerRows)이 정한다. 「영수증 ›」 만 누를 수 있고 영수증 화면(/contract/[id]/receipt/[no])으로 간다.
 // 연체 회차는 날짜만 빨강(디자인 규칙 3.6). 빌린 사람은 피그마 F5c b2 대로 원장 날짜를 칠하지 않는다(row.late, 12-21 결정).
+// 날짜 줄(「1/31 다 받음」)은 좁은 화면에서 낱말 중간이 아니라 낱말 사이에서 줄을 바꾼다(keepAll, hangulWord). 390 폭은 피그마 그대로 한 줄.
 
 import { Fragment } from 'react';
 import { Text, View } from 'react-native';
@@ -9,6 +10,7 @@ import { Text, View } from 'react-native';
 import { LEDGER_BADGE_TEXT, type LedgerBadge, type LedgerRow } from '@/domain/contractDetail';
 import { Badge, type BadgeTone } from '@/ui/Badge';
 import { DashedLine } from '@/ui/DashedLine';
+import { hangulWord, keepAll } from '@/ui/textWrap';
 
 import { styles } from './InstallmentLedger.styles';
 
@@ -33,7 +35,7 @@ export function InstallmentLedger({ rows, onReceipt }: Props) {
                 </View>
                 <View style={styles.names}>
                   <Text style={styles.name}>{row.name}</Text>
-                  <Text style={styles.sub}>
+                  <Text style={[styles.sub, keepAll]} {...hangulWord}>
                     <Text style={row.late ? styles.late : null}>{row.date}</Text>
                     {row.tail}
                   </Text>

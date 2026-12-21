@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { baseContract, baseInstallmentList, doneSplitRequest, expiredRequest, postponeRequest, rejectedRequest } from './contract.ts';
+import {
+  baseContract,
+  baseInstallmentList,
+  doneSplitRequest,
+  expiredRequest,
+  MOCK_TODAY,
+  OVERDUE_DUE_DATE,
+  postponeRequest,
+  postponeRequestFor,
+  rejectedRequest,
+  storyDueDate,
+} from './contract.ts';
 
 const sum = (items: readonly { amount: number }[]) => items.reduce((total, item) => total + item.amount, 0);
 
@@ -36,4 +47,19 @@ test('거절됨, 만료됨 스위치용 요청: 끝난 요청이라 상태와 �
   assert.equal(expiredRequest.status, 'EXPIRED');
   assert.equal(expiredRequest.answeredAt, null);
   assert.ok(Date.parse(expiredRequest.expiresAt) > Date.parse(expiredRequest.createdAt));
+});
+
+test('변경 요청 답 기다림 + 오늘 갚는 날(갚기 확인 중), 연체: 요청의 바꾸기 전 2-2회차 기한이 회차 목록과 같다', () => {
+  const before22 = (due: 'today' | 'overdue' | 'none') => postponeRequestFor(due).before.find((item) => item.label === '2-2')?.dueDate;
+  assert.equal(storyDueDate('today'), MOCK_TODAY);
+  assert.equal(storyDueDate('overdue'), OVERDUE_DUE_DATE);
+  assert.equal(before22('today'), MOCK_TODAY);
+  assert.equal(before22('overdue'), OVERDUE_DUE_DATE);
+  assert.equal(postponeRequestFor('none'), postponeRequest);
+  // 바꾸기 전 날짜만 맞추고 금액과 바꾼 뒤는 그대로
+  for (const due of ['today', 'overdue'] as const) {
+    const change = postponeRequestFor(due);
+    assert.equal(sum(change.before), sum(postponeRequest.before));
+    assert.deepEqual(change.after, postponeRequest.after);
+  }
 });

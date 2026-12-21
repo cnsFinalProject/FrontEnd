@@ -6,14 +6,15 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { isApiError } from '@/api/client';
+import { CANNOT_SEE_CODES } from '@/domain/cannotSee';
 import type { RoleFallbackProps } from '@/ui/RoleRoute';
 import { Page } from '@/ui/Page';
 import { Sheet } from '@/ui/Sheet';
 
 import { styles } from './DetailFallback.styles';
 
-/** 서버가 「없음」으로 답한 코드: 다시 불러와도 같다 */
-const CANNOT_SEE = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY', 'DOCUMENT_NOT_FOUND']);
+/** 서버가 「볼 수 없음」으로 답한 코드: 다시 불러와도 같다(목록은 domain/cannotSee 한 곳) */
+const CANNOT_SEE = CANNOT_SEE_CODES;
 
 type Props = RoleFallbackProps & {
   /** 앱바 제목. 기본 「약속 상세」(역할을 아직 모름) */

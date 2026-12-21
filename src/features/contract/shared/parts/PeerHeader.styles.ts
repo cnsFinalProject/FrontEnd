@@ -36,8 +36,11 @@ export const styles = StyleSheet.create({
   },
   name: { ...typography.value, color: colors.ink, flexShrink: 1 },
   amount: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'flex-end', gap: 3 },
-  big: { ...typography.amount, color: colors.ink, flexShrink: 1, fontVariant: ['tabular-nums'] },
-  unit: { ...typography.unit, color: colors.unit },
+  // 금액 칸은 「남음」 앞 남은 폭을 다 쓰고 금액을 오른쪽에 붙인다. 모자라면 FitText 가 글자를 줄인다(자르지 않음)
+  bigBox: { flex: 1, justifyContent: 'flex-end' },
+  big: { ...typography.amount, color: colors.ink, fontVariant: ['tabular-nums'] },
+  // 「남음」은 줄지도 꺾이지도 않는다
+  unit: { ...typography.unit, color: colors.unit, flexShrink: 0 },
   bars: { marginTop: 17 },
   foot: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, marginTop: spacing.base },
   pill: {

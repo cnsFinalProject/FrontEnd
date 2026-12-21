@@ -5,9 +5,11 @@
 // faded 는 잠그면서 꺼진 회색 대신 평소 모양을 40% 흐리게 보인다(12.18 F5a b2 「일정 바꾸자고 하기」, 12.19 F5c 갚기 버튼).
 // 이유 글을 같이 보여 줄 때 쓴다. 이유 글은 쓰는 화면이 버튼 위에 둔다.
 // compact 는 두 버튼을 나란히 둘 때의 좁은 흰 버튼: 글 Bold 15, 좌우 12(12.19 F5c 「일정 바꾸기 요청」 142, 12.20 F6f 「PDF 저장」 124).
+// renderLabel 은 글을 쓰는 화면이 그린다(버튼 글 모양 style 을 넘겨 받음). 좁은 화면에서 한 줄을 지키려고 글자만 줄일 때 쓴다
+// (F5c 「2-2회차 3만원 갚기」, 화면 쪽 FitText). 읽기 도구 글은 그대로 label 이다.
 
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text } from 'react-native';
+import { ActivityIndicator, Pressable, Text, type StyleProp, type TextStyle } from 'react-native';
 
 import { styles } from './Button.styles';
 import { colors } from './theme';
@@ -31,9 +33,11 @@ export type ButtonProps = {
   /** 글자 앞 그림(흰 버튼의 집 아이콘 등) */
   icon?: ReactNode;
   accessibilityHint?: string;
+  /** 글을 직접 그린다(버튼 글 모양을 받음). 없으면 label 을 한 덩이 글로 */
+  renderLabel?: (style: StyleProp<TextStyle>) => ReactNode;
 };
 
-export function Button({ label, onPress, kind = 'primary', danger, disabled, busy, faded, compact, icon, accessibilityHint }: ButtonProps) {
+export function Button({ label, onPress, kind = 'primary', danger, disabled, busy, faded, compact, icon, accessibilityHint, renderLabel }: ButtonProps) {
   const locked = Boolean(disabled || busy || faded);
   const off = Boolean(disabled) && !busy && !faded;
 
@@ -44,7 +48,7 @@ export function Button({ label, onPress, kind = 'primary', danger, disabled, bus
         ? [styles.white, compact && styles.whiteCompact, off && styles.off]
         : [styles.text];
   const pressedStyle = kind === 'primary' ? styles.primaryPressed : kind === 'white' ? styles.whitePressed : styles.textPressed;
-  const labelStyle = [
+  const labelStyle: StyleProp<TextStyle> = [
     kind === 'primary' ? styles.primaryLabel : kind === 'white' ? [styles.whiteLabel, compact && styles.whiteCompactLabel] : styles.textLabel,
     danger && kind !== 'primary' && styles.danger,
     off && styles.offLabel,
@@ -66,7 +70,7 @@ export function Button({ label, onPress, kind = 'primary', danger, disabled, bus
       ) : (
         <>
           {icon}
-          <Text style={labelStyle}>{label}</Text>
+          {renderLabel ? renderLabel(labelStyle) : <Text style={labelStyle}>{label}</Text>}
         </>
       )}
     </Pressable>

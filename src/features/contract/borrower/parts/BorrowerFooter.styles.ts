@@ -11,5 +11,7 @@ export const styles = StyleSheet.create({
   buttons: { marginTop: spacing.xs },
   changeColumn: { flex: 142 },
   repayColumn: { flex: 198 },
+  // 갚기 버튼 글 칸: 버튼 안 좌우 여백을 뺀 폭을 다 쓰고 글은 가운데. 모자라면 FitText 가 글자를 줄인다
+  repayLabel: { flex: 1, justifyContent: 'center' },
   reason: { ...typography.rowPill, color: colors.muted, textAlign: 'center' },
 });

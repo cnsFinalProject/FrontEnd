@@ -14,7 +14,8 @@ const BADGE_SLOT = 82;
 export const styles = StyleSheet.create({
   root: { ...tileBase, paddingBottom: spacing.xs },
   title: { ...typography.rowPill, color: colors.action, marginBottom: spacing.xs },
-  row: { height: size.ledgerRow, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // 줄 높이 60. 좁은 화면에서 날짜 줄이 두 줄이 되면 그만큼 늘어난다(390 폭은 한 줄이라 60 그대로)
+  row: { minHeight: size.ledgerRow, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   bar: {
     width: size.ledgerBarWidth,

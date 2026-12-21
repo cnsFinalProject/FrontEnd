@@ -5,13 +5,14 @@
 // 도우미 「열기 ›」: 켜져 있으면 F5d, 꺼져 있으면 s2 켜기 동의(→ a3 → 켜짐, F5d). s3 기억한 답은 주소 값 section=memory 로 연다
 // (s3 로 들어오는 화살표가 피그마에 아직 없어 들어오는 길은 팀 확인). 「고치기」 → F5d, 「지우기」 → 토스트 + 되돌리기, 「도우미 끄기」 → a4.
 // 도우미는 빌려준 사람에게 보이지 않고 저절로 보내지 않는다. 상태: b1 오늘 갚는 날, b2 연체, b3 갚기 확인 중, b4 보낸 변경 요청 답 기다림.
+// 기억한 답(API-AI-09)은 빌려준 사람별 목록이라 이 약속 상대의 답만 보인다(peerMemories). 끄면 서버가 모든 답을 지우므로 a4 글은 전체 목록으로 정한다.
 
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { ASSISTANT_CONSENT_VERSION, useAssistantMemories, useAssistantSettings, useUpdateAssistantSettings } from '@/api/assistant';
-import { borrowerFooterReasons, changeBlockReason, repayBlockReason } from '@/domain/contractDetail';
+import { borrowerFooterReasons, changeBlockReason, peerMemories, repayBlockReason } from '@/domain/contractDetail';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -48,9 +49,10 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
   const once = useSingleFlight();
   const [agreed, setAgreed] = useState(false);
   const [dialog, setDialog] = useState<'on' | 'off' | null>(null);
-  const { view, installments } = data;
+  const { view, installments, blocked } = data;
 
-  if (!view) {
+  // 볼 수 없음(403, 404)이 먼저: 예전 data 로 그리지 않는다
+  if (blocked || !view) {
     return (
       <DetailFallback
         title={TITLE}
@@ -102,6 +104,8 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
         { enabled: false },
         {
           onSuccess: () => {
+            // 서버가 기억한 답을 다 지웠으므로 기다리던 지우기는 보내지 않는다
+            removal.cancelAll();
             setDialog(null);
             setSection('detail');
             toast('도우미를 껐어요');
@@ -112,7 +116,8 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
       );
     });
 
-  const shownMemories = memories.data?.filter((memory) => !removal.hidden.includes(memory.memoryId));
+  const remainingMemories = memories.data?.filter((memory) => !removal.hidden.includes(memory.memoryId));
+  const shownMemories = remainingMemories ? peerMemories(remainingMemories, data.peerName) : undefined;
   const next = view.next;
   const repayReason = repayBlockReason(next, data.today);
   const changeReason = changeBlockReason({
@@ -201,7 +206,7 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
       <A4TurnOffHelper
         visible={dialog === 'off'}
         busy={update.isPending}
-        memory={shownMemories?.length === 1 ? shownMemories[0].value : null}
+        memory={remainingMemories?.length === 1 ? remainingMemories[0].value : null}
         onTurnOff={turnOff}
         onClose={() => setDialog(null)}
       />
