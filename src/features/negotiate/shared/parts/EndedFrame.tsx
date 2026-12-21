@@ -1,7 +1,7 @@
 // 협상 종료 한 틀(F3c, F3d, F3f 같이), 피그마 1208 프론트 F3c 1258:3827, F3d 1258:3891, F3f 1258:15300 (12.16 머리 말풍선 규격), 주인 진성민
 // 머리 = 왼쪽 수달 + 말풍선. F3c, F3d 는 작은 줄(끝난 때) + 큰 문장, F3f 는 누가 + 무슨 일 + 끝난 때.
 // 판 = 이유 타일(F3f 만) + 확인 타일 「차용증은 만들지 않았어요」, 「오간 돈은 없어요」 + 판 아래 줄 「협상 기록은 12월 19일에 지워져요 | 마지막 조건 보기 ›」, 주 버튼 「홈으로」.
-// 지우는 때가 지났으면(열어 둔 사이 포함) 「협상 기록이 지워졌어요」만 두고 「마지막 조건 보기」와 이유 타일의 「…에 보낸 역제안」은 뺀다.
+// 지우는 때가 지났으면(열어 둔 사이 포함, 그 시각에 맞춰 hooks/usePurgeNow.ts) 「협상 기록이 지워졌어요」만 두고 「마지막 조건 보기」와 이유 타일의 「…에 보낸 역제안」은 뺀다.
 // 「다시 연결하기」는 없다(F-CTR-14, 팀 요청). 글은 hooks/endedView.ts 표가 고른다. 이동은 한 번만(두 번 눌러도 기록이 두 번 열리지 않게).
 
 import { useRouter } from 'expo-router';
@@ -18,18 +18,16 @@ import { StepCard } from '@/ui/StepCard';
 import { StepProgress } from '@/ui/StepProgress';
 import { hangulWord, keepAll } from '@/ui/textWrap';
 import { colors, size } from '@/ui/theme';
-import { useNow } from '@/ui/useNow';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
 import { ClearIcon } from '../../../connect/shared/parts/ConnectIcons';
 import { type EndedReasonRow, type EndedView, purgeNote } from '../hooks/endedView';
+import { usePurgeNow } from '../hooks/usePurgeNow';
 import { styles } from './EndedFrame.styles';
 import { PauseIcon, UnlinkIcon } from './NegotiateIcons';
 
 const FACTS = ['차용증은 만들지 않았어요', '오간 돈은 없어요'] as const;
 const REASON_ICON = { clock: ClockMark, cross: ClearIcon, unlink: UnlinkIcon, pause: PauseIcon } satisfies Record<EndedReasonRow['icon'], unknown>;
-/** 지우는 때가 지났는지 다시 보는 간격 */
-const PURGE_TICK_MS = 30_000;
 
 type Props = {
   contractId: number;
@@ -46,8 +44,7 @@ function Header({ view }: { view: EndedView }) {
 export function EndedFrame({ contractId, view, offersPurgeAt }: Props) {
   const router = useRouter();
   const navigateOnce = useNavigateOnce();
-  const now = useNow(PURGE_TICK_MS);
-  const purge = purgeNote(offersPurgeAt, now);
+  const purge = purgeNote(offersPurgeAt, usePurgeNow(offersPurgeAt));
   const reason = view.screen === 'F3f' ? view.reason : null;
   // 언제 무엇을 보냈는지는 협상 기록이라, 지운 뒤에는 숨긴다
   const reasonSub = reason?.sub ?? (purge?.purged ? undefined : reason?.sentSub);

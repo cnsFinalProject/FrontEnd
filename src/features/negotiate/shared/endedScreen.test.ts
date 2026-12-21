@@ -153,15 +153,17 @@ test('지우는 때가 지났으면 「협상 기록이 지워졌어요」이고
   }
 });
 
-test('화면을 열어 둔 채 지우는 때가 지나도 바뀐다', async (t) => {
-  // 화면 시계(setInterval)와 Date 만 흉내 낸다
-  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
+test('화면을 열어 둔 채 지우는 때가 되면 바로 바뀐다', async (t) => {
+  // 화면 시계(setTimeout, setInterval)와 Date 를 흉내 낸다
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const client = newClient();
-  client.setQueryData(contractKeys.detail(SEED.endedRejectedByPeer), getNegotiateContractNow(60_000));
+  client.setQueryData(contractKeys.detail(SEED.endedRejectedByPeer), getNegotiateContractNow(1_000));
   const open = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, client);
   assert.ok(open.has('마지막 조건 보기'));
   assert.match(String(open.parts('Row')[0].sub), /에 보낸 역제안$/);
-  await open.run(() => t.mock.timers.tick(90_000));
+  await open.run(() => t.mock.timers.tick(999));
+  assert.ok(open.has('마지막 조건 보기'));
+  await open.run(() => t.mock.timers.tick(2));
   assert.ok(open.has('협상 기록이 지워졌어요'));
   assert.equal(open.has('마지막 조건 보기'), false);
   assert.equal(open.parts('Row')[0].sub, undefined);

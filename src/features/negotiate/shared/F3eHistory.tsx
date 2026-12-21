@@ -11,7 +11,6 @@ import { Text, View } from 'react-native';
 import { useContract } from '@/api/contract';
 import { useOfferRecord } from '@/api/negotiate';
 import { callName } from '@/domain/people';
-import { parseDeadline } from '@/domain/remaining';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -22,26 +21,10 @@ import { hangulWord, keepAll } from '@/ui/textWrap';
 import { errorCode } from '../../connect/shared/connectErrors';
 import { styles } from './F3eHistory.styles';
 import { historyPlace, historyView, isPurged, purgedBody } from './hooks/historyView';
+import { usePurgeNow } from './hooks/usePurgeNow';
 import { FinalTermsCard, HistoryTalk } from './parts/HistoryTalk';
 
 const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
-
-/** 지우는 때를 기다리며 시계를 다시 보는 가장 긴 간격. 30일을 한 번에 기다리면 타이머 한도를 넘고, 기기가 잠들었다 깨도 곧 다시 본다 */
-const PURGE_CHECK_MS = 60_000;
-
-/** 지우는 때가 지났는지. 상세를 받은 때(readAt)와, 열어 둔 동안에는 그 시각에 맞춰 다시 본다 */
-function usePurged(offersPurgeAt: string | null | undefined, readAt: number): boolean {
-  const [now, setNow] = useState(() => Date.now());
-  const purged = isPurged(offersPurgeAt, Math.max(now, readAt));
-  useEffect(() => {
-    // 없거나 읽을 수 없는 날짜면 기다릴 때가 없다(isPurged 와 같은 읽기)
-    const purgeTime = parseDeadline(offersPurgeAt);
-    if (purgeTime === null || purged) return;
-    const id = setTimeout(() => setNow(Date.now()), Math.min(Math.max(purgeTime - Date.now(), 0), PURGE_CHECK_MS));
-    return () => clearTimeout(id);
-  }, [offersPurgeAt, purged, now]);
-  return purged;
-}
 
 export function F3eHistory({ contractId }: { contractId: number | undefined }) {
   const router = useRouter();
@@ -51,7 +34,8 @@ export function F3eHistory({ contractId }: { contractId: number | undefined }) {
   const detail = contract.data;
   const place = detail ? historyPlace(detail) : null;
   const shown = place === 'ended' || place === 'agreed' ? place : null;
-  const purged = usePurged(shown === 'ended' ? detail?.offersPurgeAt : null, contract.dataUpdatedAt);
+  const offersPurgeAt = shown === 'ended' ? detail?.offersPurgeAt : null;
+  const purged = isPurged(offersPurgeAt, usePurgeNow(offersPurgeAt, contract.dataUpdatedAt));
   const record = useOfferRecord(contractId, purged ? null : shown);
 
   // 들어올 때 캐시에 남아 있던 상세의 시각(없으면 0, NegotiateRoute 와 같은 방식). 바뀌면 들어온 뒤 읽은 값이다
