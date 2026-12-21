@@ -48,7 +48,7 @@ export type HomeCardView = {
 
 /**
  * 카드를 누르면 갈 곳. 연결 단계: connectQr = 띄운 QR(F2a), connectScan = 찍은 QR(F2d), connectInvite = 보낸 초대(F2b),
- * connectOpen = 받은 초대(F2c, 아직 자리 표시. 4.3.3 PR 에서 채움). contract = 약속 상세(F5a, F5c)
+ * connectOpen = 받은 초대(F2c). contract = 약속 상세(F5a, F5c)
  */
 export type CardDestination = 'connectQr' | 'connectScan' | 'connectInvite' | 'connectOpen' | 'contract';
 

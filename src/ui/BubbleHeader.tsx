@@ -26,6 +26,8 @@ type Props = {
   title: string;
   /** 첫 줄. 없으면 큰 문장만 */
   lead?: BubbleLead;
+  /** 큰 문장 아래 작은 줄(Noto Medium 12.5). 예: F3e 「11월 19일 18:40에 끝났어요」 */
+  foot?: string | null;
   otter: OtterPose;
   /** 수달 폭. 기본 128(키 124) */
   otterWidth?: number;
@@ -37,7 +39,7 @@ type Props = {
   otterSide?: 'left' | 'right';
 };
 
-export function BubbleHeader({ title, lead, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left' }: Props) {
+export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left' }: Props) {
   const right = otterSide === 'right';
   return (
     <View style={[styles.root, right && styles.rootRight, overlap && styles.overlap]}>
@@ -58,6 +60,7 @@ export function BubbleHeader({ title, lead, otter, otterWidth, titleSize = 'md',
         <Text style={[titleSize === 'sm' ? styles.titleSm : styles.title, keepAll]} {...hangulWord} accessibilityRole="header">
           {title}
         </Text>
+        {foot ? <Text style={[styles.foot, keepAll]}>{foot}</Text> : null}
       </View>
     </View>
   );

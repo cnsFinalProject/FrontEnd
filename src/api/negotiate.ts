@@ -66,9 +66,13 @@ export async function endNegotiation(contractId: number, body: EndNegotiationReq
   return request<EndNegotiationResult>(contractPath(contractId, 'end'), { method: 'POST', body });
 }
 
+/** 더 바뀌지 않는 협상 기록: ended = 끝난 협상, agreed = 맺은 약속(송금 전부터 완납, 서명 뒤 취소까지) */
+export type OfferRecordKind = 'ended' | 'agreed';
+
 export const negotiateKeys = {
   all: ['negotiate'] as const,
   history: (contractId: number) => ['negotiate', 'history', contractId] as const,
+  record: (contractId: number, kind: OfferRecordKind | null) => ['negotiate', 'history', contractId, 'record', kind] as const,
 };
 
 /**
@@ -80,6 +84,21 @@ export function useOfferHistory(contractId: number | undefined, options?: { enab
     queryKey: [...negotiateKeys.history(contractId ?? 0), options?.latestOfferId ?? null],
     queryFn: () => getOfferHistory(contractId as number),
     enabled: (options?.enabled ?? true) && contractId !== undefined,
+  });
+}
+
+/**
+ * 다 끝난 협상의 기록(API-CTR-17, F3e). kind = 화면이 읽은 상세로 고른 것. null 이면 부르지 않는다.
+ * 협상 중에 읽어 둔 값(useOfferHistory)에는 마지막 답이 빠져 있을 수 있어 쿼리 키를 따로 둔다.
+ * 맺은 약속의 기록은 상태(송금, 상환, 완납)가 바뀌어도 그대로라 다시 부르지 않는다.
+ * networkMode always: 인터넷이 끊겨도 멈춰 있지 않고 실패로 끝나 「다시 불러오기」를 보인다
+ */
+export function useOfferRecord(contractId: number | undefined, kind: OfferRecordKind | null) {
+  return useQuery({
+    queryKey: negotiateKeys.record(contractId ?? 0, kind),
+    queryFn: () => getOfferHistory(contractId as number),
+    enabled: contractId !== undefined && kind !== null,
+    networkMode: 'always',
   });
 }
 

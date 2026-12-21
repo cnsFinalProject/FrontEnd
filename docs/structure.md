@@ -106,7 +106,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 그려진 쪽 | 다른 쪽에서 바뀌는 글자 |
 |---|---|---|
-| F3e 협상 기록 | 빌려준 사람 | 「첫 받는 날」→「첫 갚는 날」, 「받을 곳」→ 없음 |
+| F3e 협상 기록 | 빌려준 사람 | 글자는 같음(12.16 새 모양). 말풍선 좌우만 보는 사람 기준(내 제안 오른쪽) |
 | F3c 협상 종료, 내가 끝냄 | 빌린 사람 | 거절한 사람이 본다. 역할과 상관없음 (F3a a5, F3b a3 둘 다 이 화면으로) |
 | F3d 협상 종료, 상대가 끝냄 | 빌려준 사람 | 거절당한 사람이 본다. 역할과 상관없음 |
 | F3f 협상 종료, 이유별 | 빌려준 사람 | 「역제안 거둠」 구역은 거둔 사람에게만 |
@@ -204,7 +204,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F2a s1 | 역할과 방식 고르기 | starter | `connect/starter/F2aChoose.tsx` | a0 |
 | F2a s2~s5 | QR 띄우기, 상대 확인 기다림, 연결됨 | starter (빌려주는 사람) | `connect/starter/F2aShowQr/` (큰 화면) | a1~a4 |
 | F2b | 아이디로 초대 보내기 | starter | `connect/starter/F2bInviteById/` (큰 화면, 흐름 둘) | a1, a1b, a2~a5 |
-| F2c | 초대 열기 | joiner | `connect/joiner/F2cOpenInvite/` (큰 화면) | a1~a3 |
+| F2c | 초대 열기 | joiner | `connect/joiner/F2cOpenInvite/` (큰 화면, 로그인 전과 뒤) | a1~a4 |
 | F2d | QR 찍고 확인 | joiner (빌리는 사람) | `connect/joiner/F2dScanQr/` (큰 화면) | a1~a4 |
 | F2e | 연결 안 됨 | shared | `connect/shared/F2eNotConnected/` | - |
 
@@ -213,8 +213,9 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F2d, F2e(4.3.4, 4.3.9)로 만든 것: `joiner/F2dScanQr/`(`F2dScanQr.tsx` 구역 고르기와 띠, 뒤로 가로채기, `S1ScanQr`~`S4Connected`, `F2dScanQr.dialogs.tsx` a1~a4, `parts/ScanFrame`(카메라 네모, 권한 없음 판), `hooks/scanStage.ts` 상태 → 구역, 찍기 잠금 순수 함수와 테스트), `shared/F2eNotConnected/`(`F2eNotConnected.tsx`, `hooks/notConnectedView.ts` 주소 값(`reason`, `by`, `scanned`) → 구역과 글, 테스트), F2a 와 같이 쓰려고 옮긴 `shared/parts/PulseAvatar.tsx`(펄스 링)와 `shared/arrival.ts`(도착 띠 규칙, 테스트), 새로 만든 `shared/connectedTime.ts`(「연결 18:40」 시각 규칙 connectedAt 만, 없으면 줄 숨김, 테스트), `src/dev/MockQrInput.tsx`(개발 모드 목업 QR 값).
 - 연결 화면이 같이 쓰는 규칙(4.3.1 고침): `shared/entryRead.ts`(못 읽은 채 돌아온 화면 잠금, 협상 F3a, F3b 도 씀), `shared/useEntryGate.ts`(연결 화면용 훅). 화면을 node 테스트에서 실제 목업으로 돌려 보는 도우미는 `shared/testing/renderScreen.ts`(테스트 전용, 앱은 불러오지 않음).
 - F2b(4.3.2)로 만든 것: `starter/F2bInviteById/`(`F2bInviteById.tsx` 주소 값으로 흐름 고르기, `FindFlow.tsx` s1 찾기와 보내기, `WaitFlow.tsx` s2, s3 다시 읽기와 거두기, `S1FindById`, `S2WaitInvite`, `.dialogs.tsx` a1, a1b, a2~a5 와 「보냈는지 모름」(흐름마다 창 하나), `hooks/inviteForm.ts` 칸 규칙과 실패 나누기, 주소 값 읽기, `hooks/inviteStage.ts` 상태 → 구역, 남은 시간. 둘 다 테스트), `inviteFlow.test.ts` 실제 화면을 목업으로 돌림). 구역은 3개지만 흐름이 둘이라 폴더로 나눴다. F2c 와 같이 쓰려고 `shared/parts/NonFaceCard.tsx`(비대면 연파랑 카드), `shared/parts/ConnectedCard.tsx`(연결됨 판, F2b s3).
+- F2c(4.3.3)로 만든 것: `joiner/F2cOpenInvite/`(`F2cOpenInvite.tsx` 로그인했는지 보고 흐름 고르기, `LoginFlow.tsx` s1, s1b, `OpenFlow.tsx` s2, s3 다시 읽기와 받기, 거절, `S1LoginFirst`, `S2ConfirmInvite`, `InviteMessage` 불러오는 중과 없는 약속, `.dialogs.tsx` a1~a4 와 a0(창 하나), `hooks/openStage.ts` 초대 조회와 상세 → 구역 순수 함수와 테스트, `hooks/openSession.ts` 열 때의 로그인 상태(토큰을 못 지운 세션, 가입을 덜 마친 세션), `openFlow.test.ts` 실제 화면을 목업으로 돌림). 같이 쓰려고 `shared/parts/MyAccountRow.tsx`(내 주계좌 줄, F2a s4, F2d s2 에서 옮김), `shared/useLastShown.ts`(닫히는 동안 알림창 글 붙잡기, F2b 에서 옮김), `PeerConfirmCard` 의 연파랑 `tone` 과 「내 역할」 줄.
 - F2a 는 피그마 12.10 틀(판 머리줄 `StepCard header`, 하단 고정 영역 = `Page footer`, 대면 금색, 비대면 연파랑)로 그린다. 색과 크기는 `design-tokens.md` 7-2절.
-- F2c 구역: s1 로그인 전 안내, s1b 로그인하고 초대 열기, s2 초대 확인, s3 연결됨(기능명세 F-CTR-08). 초대는 링크가 없고 앱 알림과 푸시로만 온다(API-CTR-04). 로그인 전에는 API를 부르지 않고 푸시 글자만 보인다(API-CTR-12).
+- F2c 구역: s1 로그인 전 안내, s1b 로그인하고 초대 열기, s2 초대 확인, s3 연결됨(기능명세 F-CTR-08). 초대는 링크가 없고 앱 알림과 푸시로만 온다(API-CTR-04). 로그인 전에는 API를 부르지 않는다(API-CTR-12). 보낸 사람 이름 일부는 푸시 글에만 있어 화면에는 아직 없다(`src/api/MISSING.md`).
 
 ### 4-4. 협상 `negotiate/` (주인 진성민)
 
@@ -224,17 +225,18 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F3b | 제안 받고 답함, 역제안 | lender | `negotiate/lender/F3bRespond/` (큰 화면) | a1~a10 |
 | F3c | 협상 종료, 내가 끝냄 | shared (거절한 사람) | `negotiate/shared/F3cIEnded.tsx` | - |
 | F3d | 협상 종료, 상대가 끝냄 | shared (거절당한 사람) | `negotiate/shared/F3dPeerEnded.tsx` | - |
-| F3e | 협상 기록 | shared | `negotiate/shared/F3eHistory.tsx` | - |
+| F3e | 협상 기록 | shared | `negotiate/shared/F3eHistory.tsx` | a1 |
 | F3f | 협상 종료, 이유별 | shared | `negotiate/shared/F3fEndedReason.tsx` | - |
 
 - 12.07 결정: 빌리는 사람이 먼저 제안, 빌려주는 사람이 역제안(5번까지). 피그마 F3a(하린님이 도윤님에게 먼저 제안)와 같다.
 - F3c와 F3d는 역할이 아니라 **누가 끝냈는지**로 고른다. 빌린 사람(F3a a5)도 빌려준 사람(F3b a3)도 거절할 수 있다.
 - F3c와 F3d의 r2, r3 상태 화면(12.10)은 같은 파일 안 상태로 처리한다.
-- 조건 카드(금액, 회차, 날짜)는 F3a, F3b, F3e가 같이 쓴다 → `negotiate/shared/parts/OfferTiles.tsx`(처음 이름 `TermsCard`, 4.3.5에서 타일 여러 개로 나눠 이 이름으로 만듦).
+- 조건 카드(금액, 회차, 날짜)는 F3a, F3b가 같이 쓴다 → `negotiate/shared/parts/OfferTiles.tsx`(처음 이름 `TermsCard`, 4.3.5에서 타일 여러 개로 나눠 이 이름으로 만듦).
 - F3a, F3b 본화면은 디자인이 끝났고 알림창은 아직 손보는 중이다. 알림창 번호는 피그마가 바뀌면 따라간다.
 - F3a, F3b(4.3.5, 4.3.6)로 만든 것: 주소 파일은 `shared/NegotiateRoute.tsx`(상세로 F3a, F3b, 끝남, 다른 주소를 고름) 하나를 부른다. `borrower/F3aPropose/`(`F3aPropose.tsx` 구역 고르기와 띠, `S1Write`(s1, 거둔 뒤 다시 쓰기), `S2Sent`(s2, s5 글만 다름), `S3Received`, `S4Counter`, `.dialogs.tsx` a1~a9 + 역제안 다 씀, 5번 넘김), `lender/F3bRespond/`(`S1Received`(s1, s4), `S2Counter`(s2, 거둔 뒤 다시 쓰기), `S3CounterSent`, `.dialogs.tsx` a1~a10 + 5번 넘김). 구역 파일의 모양은 화면 `.styles.ts` 하나를 같이 쓴다.
 - 같이 쓰는 것 `shared/`: `hooks/useNegotiateFlow.ts`(띠, 서명으로, 끝남, 요청과 실패 알림창. 그리는 중 판정은 `hooks/negotiateFlowRules.ts`: 보낸 제안 붙잡기, 끝났을 때 알림창 하나만, 확인창이 연 때의 제안과 같은지), `hooks/useOfferDialog.ts`(확인창을 제안에 묶기), `hooks/negotiateStage.ts`(상세 → write, sent, received, waiting 구역, 다시 읽기 간격, 띠 규칙. 연결 공통 `connect/shared/arrival.ts` 를 씀), `hooks/offerForm.ts`(조건 쓰기 칸 상태), `hooks/termsDiff.ts`(직전 제안과 바뀐 칸), `hooks/negotiateText.ts`(알림창 글), `hooks/negotiateErrors.ts`(실패 나누기). 순수 함수는 모두 node 테스트가 있다. `parts/OfferTiles.tsx`(남은 시간, 협상 횟수, 보낸 말, 값 줄, 바뀐 칸, 회차 목록, 보낸 제안 요약. 4-4 표의 `TermsCard` 자리), `parts/NegotiatePlates.tsx`(받은 제안, 보낸 제안, 기다림 판), `parts/OfferForm.tsx`(빌릴 돈, 기한 달력, 회차 수, 회차 고치기), `parts/WriteOffer.tsx`(쓰기 구역 전체), `parts/MessageField.tsx`(보낼 말), `parts/UnreadNotice.tsx`(요청 뒤 다시 읽지 못함).
-- F3c, F3d(4.3.7, 4.3.8)로 만든 것: 진입 파일 `shared/F3cIEnded.tsx`, `shared/F3dPeerEnded.tsx` 는 같은 틀 `shared/parts/EndedFrame.tsx`(12.16 머리 말풍선, 확인 타일, 지우는 날, 「마지막 조건 보기 ›」, 「홈으로」)를 쓰고, 글과 어느 파일인지는 `shared/hooks/endedView.ts` 표(끝난 이유 × 누가, node 테스트)가 고른다(사용자 12.17 결정 4). F3c = r1 내가 거절, r2 서명 전 내가 그만둠, r3 내 차례에 24시간, 내가 「모르는 사람이에요」로 끊음(F3f 변형 글, 결정 5). F3d = 상대가 거절, 연결 끊음(이유 보임 「하린님이 거절했어요」, F3f 2029:329, 2029:359 글), d1 상대의 안전 멈춤과 서명 전 그만둠(이유 숨김. 그만둠만 이유를 보이면 안전 멈춤을 짐작할 수 있어 둘이 똑같이 보임, 기능명세 F-CTR-15, API 공통 데이터 정의 ContractCard), d2 상대 차례에 24시간, d3 5번 넘김. F3f(4.3.12)는 이 표에 줄을 더하고 이유 행 타일을 틀에 붙인다(d1 에는 붙이지 않는다). 내 안전 멈춤은 `sign`(F4b, F4m)으로 보낸다. F3e 주소 `app/contract/[id]/negotiate/history.tsx` 는 자리 표시만 두었다.
+- F3c, F3d(4.3.7, 4.3.8)로 만든 것: 진입 파일 `shared/F3cIEnded.tsx`, `shared/F3dPeerEnded.tsx` 는 같은 틀 `shared/parts/EndedFrame.tsx`(12.16 머리 말풍선, 확인 타일, 지우는 날, 「마지막 조건 보기 ›」, 「홈으로」)를 쓰고, 글과 어느 파일인지는 `shared/hooks/endedView.ts` 표(끝난 이유 × 누가, node 테스트)가 고른다(사용자 12.17 결정 4). F3c = r1 내가 거절, r2 서명 전 내가 그만둠, r3 내 차례에 24시간, 내가 「모르는 사람이에요」로 끊음(F3f 변형 글, 결정 5). F3d = 상대가 거절, 연결 끊음(이유 보임 「하린님이 거절했어요」, F3f 2029:329, 2029:359 글), d1 상대의 안전 멈춤과 서명 전 그만둠(이유 숨김. 그만둠만 이유를 보이면 안전 멈춤을 짐작할 수 있어 둘이 똑같이 보임, 기능명세 F-CTR-15, API 공통 데이터 정의 ContractCard), d2 상대 차례에 24시간, d3 5번 넘김. F3f(4.3.12)는 이 표에 줄을 더하고 이유 행 타일을 틀에 붙인다(d1 에는 붙이지 않는다). 내 안전 멈춤은 `sign`(F4b, F4m)으로 보낸다.
+- F3e(4.3.11)로 만든 것: 진입 파일 `shared/F3eHistory.tsx`(상세와 기록 읽기, 다른 단계면 맞는 주소로, a1), 대화 판과 마지막 조건 카드 `shared/parts/HistoryTalk.tsx`, 글과 줄 규칙 `shared/hooks/historyView.ts`(node 테스트). 피그마가 대화 모양이라 `OfferTiles` 대신 따로 둔다. 끝난 협상(F3c, F3d 에서)과 맺은 약속(F4n 에서)은 계약 상태로 고른다. F4n 의 「협상 기록 ›」는 4.4.10 에서 이 주소로 잇는다.
 - 역제안 쓰는 중(F3a s4, F3b s2)은 주소가 아니라 화면 안 상태다. 협상 횟수는 서버 `counterRemaining` 을 그대로 「N번 남음」으로 보인다(피그마 「1 / 5」, 「역제안 보내기 3/5」 대신, 사용자 12.17 결정 1).
 
 ### 4-5. 서명 `sign/` (주인 진성민)
@@ -601,7 +603,7 @@ export const roleColors = {
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c 자리 표시, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b, `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 
 ---
 

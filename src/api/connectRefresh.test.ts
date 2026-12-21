@@ -329,3 +329,25 @@ test('요청 뒤 다시 읽기가 실패하면 옛 값을 받은 시각을 주�
   unsubscribe();
   client.clear();
 });
+
+test('waitFor 는 키의 값으로 고른다: 따로 만든 같은 키도 다시 읽을 때까지 기다리고, 뺀 키는 기다리지 않는다', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: STALE_TIME } } });
+  let answer: (() => void) | undefined;
+  let slow = false;
+  const observe = (queryKey: readonly unknown[], read: () => Promise<number>) => new QueryObserver(client, { queryKey, queryFn: read }).subscribe(() => undefined);
+  const stops = [
+    observe(invite(1), () => (slow ? new Promise<number>((resolve) => (answer = () => resolve(2))) : Promise.resolve(1))),
+    observe([...contractsAll, 'list'], () => (slow ? new Promise<number>(() => undefined) : Promise.resolve(1))),
+  ];
+  await settle(client);
+  slow = true;
+  let done = false;
+  const refresh = refreshAfterConnectChange(client, [['contracts'], ['connect']], undefined, [['connect']]).then(() => (done = true));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(done, false);
+  answer?.();
+  await refresh;
+  assert.equal(client.getQueryData(invite(1)), 2);
+  stops.forEach((stop) => stop());
+  client.clear();
+});
