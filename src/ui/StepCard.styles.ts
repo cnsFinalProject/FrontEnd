@@ -32,7 +32,15 @@ export const styles = StyleSheet.create({
   },
 
   // 옛 머리줄(F2a~F2d 12.10 틀): 배지 + Jua 17 + 「n / N」
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, paddingHorizontal: spacing.sm, paddingBottom: spacing.md },
+  // 배지가 없어도(F5b 「받은 돈」) 줄 높이는 배지 24 그대로라 판 위에서 타일까지 거리가 같다
+  header: {
+    minHeight: size.badge,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    paddingHorizontal: spacing.sm,
+    paddingBottom: spacing.md,
+  },
   badge: {
     width: size.badge,
     height: size.badge,

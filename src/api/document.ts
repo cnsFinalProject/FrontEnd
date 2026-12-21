@@ -61,15 +61,22 @@ export const documentKeys = {
   detail: (documentId: number) => ['documents', 'detail', documentId] as const,
 };
 
+export type UseContractDocumentsOptions = Pick<
+  UseQueryOptions<DocumentList, Error, DocumentList, ReturnType<typeof documentKeys.list>>,
+  'refetchInterval'
+>;
+
 /**
  * API-DOC-02. 차용증 판이 바뀌면(새 차용증 서명) 상세 쪽에서 이 키를 무효로 한다.
- * 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always, 아래 useDocument 도 같음)
+ * 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always, 아래 useDocument 도 같음).
+ * options.refetchInterval: 들어옴(F5b, F6e)이 새 영수증이 목록에 생길 때까지 다시 읽는다(실시간 알림 RT-09 전). 기존 호출(인자 없음)은 그대로
  */
-export function useContractDocuments(contractId: number | undefined) {
+export function useContractDocuments(contractId: number | undefined, options: UseContractDocumentsOptions = {}) {
   return useQuery({
     queryKey: documentKeys.list(contractId ?? 0),
     queryFn: () => getContractDocuments(contractId as number),
     enabled: contractId !== undefined,
+    refetchInterval: options.refetchInterval,
     networkMode: 'always',
   });
 }

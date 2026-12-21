@@ -13,6 +13,14 @@ export const styles = StyleSheet.create({
   overlap: { zIndex: 1, marginBottom: 0 },
   otterOverlap: { marginBottom: -spacing.base },
   otterSize: { width: size.otterHead },
+  // 잘라 그린 수달(otterCrop, 12.19 F5b 2235:1274): 아래 판까지 띄우지 않고(수달 아래끝 = 판 위끝) 말풍선 옆에 사이 8 로 붙인다.
+  // 수달이 오른쪽이면(row-reverse) 왼쪽으로 붙이는 쪽이 flex-end
+  crop: { marginBottom: 0, justifyContent: 'flex-start' },
+  cropRight: { marginBottom: 0, justifyContent: 'flex-end' },
+  // 칸 밖은 자르고 위끝을 말풍선 위끝보다 8 위로 올린다(머리 줄 높이 = 칸 - 8). 칸은 줄지 않고 좁은 화면에서는 말풍선이 준다
+  otterCrop: { overflow: 'hidden', marginTop: -spacing.s, flexShrink: 0 },
+  otterCropImage: { position: 'absolute', left: 0, top: 0 },
+  bubbleCrop: { flexShrink: 1 },
   bubble: {
     width: size.bubble,
     maxWidth: '62%',
@@ -45,4 +53,6 @@ export const styles = StyleSheet.create({
   title: { ...typography.bubble, color: colors.ink },
   foot: { ...typography.count, color: colors.muted },
   titleSm: { ...typography.bubbleSm, color: colors.ink },
+  // 큰 문장 안 금액(12.19 F5b 2235:1273 SEG #4E5738)
+  accent: { color: colors.action },
 });

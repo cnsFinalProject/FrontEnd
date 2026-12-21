@@ -1,6 +1,7 @@
 // 판(plate): 구역 하나 = 판 하나, 안에 흰 타일 1~3개, 주인 진성민
 // 12.15 결은 머리줄(배지 + 구역 이름 + 「n / N」)이 없다. 옛 머리줄은 header 로만 켠다(F2a~F2d 12.10 틀).
 // label = 판 머리 글 14 Bold, title = 판 제목 Jua 22(checked 면 왼쪽 체크 원, 피그마 F4a s4).
+// 머리줄에 번호(index)를 주지 않으면 배지 없이 이름만 그린다(12.19 F5b 2235:1276 「받은 돈」, 줄 높이는 배지 자리 24 그대로).
 
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
@@ -10,8 +11,8 @@ import { styles } from './StepCard.styles';
 import { colors, size } from './theme';
 
 export type StepCardHeader = {
-  /** 1부터 */
-  index: number;
+  /** 1부터. 없으면 번호 배지와 「n / N」 없이 이름만(done 이면 체크 배지는 그린다) */
+  index?: number;
   /** 「n / N」의 N. 없으면 「n / N」을 그리지 않는다(12.10 F1h s3 처럼 막대 밖 구역) */
   total?: number;
   title: string;
@@ -35,19 +36,21 @@ export function StepCard({ children, label, title, checked, header }: Props) {
     <View style={styles.root}>
       {header ? (
         <View style={styles.header} accessibilityRole="header">
-          <View
-            style={[styles.badge, header.done && styles.badgeDone]}
-            accessible={Boolean(header.done)}
-            accessibilityLabel={header.done ? '완료' : undefined}
-          >
-            {header.done ? (
-              <CheckMark size={size.checkIcon} color={colors.surface} />
-            ) : (
-              <Text style={styles.badgeText}>{header.index}</Text>
-            )}
-          </View>
+          {header.done || header.index !== undefined ? (
+            <View
+              style={[styles.badge, header.done && styles.badgeDone]}
+              accessible={Boolean(header.done)}
+              accessibilityLabel={header.done ? '완료' : undefined}
+            >
+              {header.done ? (
+                <CheckMark size={size.checkIcon} color={colors.surface} />
+              ) : (
+                <Text style={styles.badgeText}>{header.index}</Text>
+              )}
+            </View>
+          ) : null}
           <Text style={styles.headerTitle}>{header.title}</Text>
-          {header.total ? <Text style={styles.headerMeta}>{`${header.index} / ${header.total}`}</Text> : null}
+          {header.total && header.index !== undefined ? <Text style={styles.headerMeta}>{`${header.index} / ${header.total}`}</Text> : null}
         </View>
       ) : null}
       {label ? <Text style={styles.label}>{label}</Text> : null}

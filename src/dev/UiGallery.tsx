@@ -72,6 +72,9 @@ const GALLERY_BARS: BarView[] = [
   { key: '3', state: 'future', date: '3/31' },
 ];
 
+// 나눈 회차가 있는 약속의 막대 아래 글(12.20 F6e 2321:334~337). 이번 차례 칸이 없어 모두 #5B6150
+const GALLERY_BAR_NOTES: Record<string, string> = { '1': '1회 10만원', '2-1': '2-1회 7만원', '2-2': '2-2회 3만원', '3': '3회 10만원' };
+
 type SheetCase = 'confirm' | 'warn' | 'danger' | 'three' | 'tag' | null;
 
 // 남은 시간 행을 늘 같은 글로 보이게 하는 고정 시각(2027-02-10 20:14 한국 시간)
@@ -394,8 +397,9 @@ export function UiGallery() {
           <InstallmentBar bars={GALLERY_MANY_BARS} />
           <InstallmentBar bars={GALLERY_OVERDUE_BARS} />
           <InstallmentBar bars={GALLERY_BARS} />
+          <InstallmentBar bars={GALLERY_BARS} notes={GALLERY_BAR_NOTES} />
           <DashedLine />
-          <Caption>12.18 F5a 2204:93 배지 28, 회차 막대 8(연체는 날짜만 빨강), 점선 1.5 #E2E4D4</Caption>
+          <Caption>12.18 F5a 2204:93 배지 28, 회차 막대 8(연체는 날짜만 빨강), 점선 1.5 #E2E4D4. 둘째 줄은 막대 아래 글(notes, 12.20 F6e)</Caption>
         </Section>
 
         <Section title="MoneyTile (받을 돈 / 갚을 돈)">

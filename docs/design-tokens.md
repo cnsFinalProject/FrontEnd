@@ -446,6 +446,16 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 
 - 좁은 흰 버튼(두 버튼 나란히, 「일정 바꾸기 요청」 142, 「PDF 저장」 124)은 글이 Bold 15 라서 `Button compact` 로 `typography.buttonAlert`(Bold 15)를 다시 썼다(2243:1717, 2327:200).
 
+### 7-8. 9번 묶음(갚은 돈 들어옴)에서 더한 토큰 (12.19~12.20 판, 12.21 탁유진)
+
+근거는 피그마 「1208 프론트」 12.19 판 F5b(섹션 2235:1251, 화면 2235:1254), 12.20 판 F6e(섹션 2321:40, 화면 2321:43)를 플러그인으로 잰 값이다. 나머지는 8번 묶음 토큰을 다시 썼다(받은 돈 카드 = `tileBase`, 금액 = `typography.amount`, 표 줄 = `size.receiptRow`, 「이번에 받은 돈」 = `typography.rowPill` + `colors.action`, 말풍선 금액 = `colors.action`, 끝난 약속 알약 = `statusPill.lender.done`).
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 막대 아래 글 | `typography.barNote` | Medium 10 / 12 | 「1회 10만원」「2-1회 7만원」(2321:334~337). 색 `muted`, 이번 차례 `dueText`. 부품 `InstallmentBar notes` |
+| 판 안 두 줄 안내 | `typography.noteLoose` | Medium 13 / 20 | 「2회차를 2-1회차, 2-2회차로 나눴어요」(2321:338). 색 `muted`. 다음 받을 날 타일 아래(`NextDueTile note`) |
+| 잘라 그린 머리 수달 | `size.otterCropWidth`, `otterCropHeight`, `otterCropImage` | 칸 122×120, 그림 폭 150 | 지갑 수달(원본 298×360)을 CROP [[0.8133,0,0],[0,0.6622,0]] 으로(2235:1274, 2321:63), 왼쪽 위(머리, 지갑, 배지)만 보인다. 칸 위끝은 말풍선 위끝보다 8 위(106 대 114), 아래끝 = 판 위끝 226. 피그마 그림자 DROP_SHADOW(0,6 b6 #4E5738@0.28)는 `Otter` 와 같이 그리지 않는다. 부품 `BubbleHeader otterCrop` |
+
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
 ### 옛 theme.ts (프로토타입 colors.js 값)
