@@ -40,7 +40,7 @@ export function termsChanges(previous: OfferTerms | null | undefined, next: Offe
 export type LineBefore = { amount?: number; dueDate?: string };
 
 /** 똑같이 나눈 금액인지(나머지 원은 마지막 회차) */
-function isEvenSplit(terms: OfferTerms): boolean {
+export function isEvenSplit(terms: OfferTerms): boolean {
   const part = Math.floor(terms.amount / terms.installments.length);
   return terms.installments.every((item, i) => i === terms.installments.length - 1 || item.amount === part);
 }

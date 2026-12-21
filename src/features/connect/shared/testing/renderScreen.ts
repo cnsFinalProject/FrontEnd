@@ -180,6 +180,11 @@ export function real<T>(path: string): T {
   return load(resolveFile(`@/${path}`, SRC)) as T;
 }
 
+/** 주소로 바로 연 것처럼 돌아갈 화면이 없게 한다. closeScreens 가 되돌린다 */
+export function setCanGoBack(on: boolean): void {
+  router.canGoBack = () => on;
+}
+
 /** 아직 닫지 않은 화면과 그 쿼리 저장소 */
 const opened = new Map<() => void, Query.QueryClient>();
 
@@ -193,6 +198,7 @@ export async function closeScreens(): Promise<void> {
     client.clear();
   }
   opened.clear();
+  setCanGoBack(true);
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
