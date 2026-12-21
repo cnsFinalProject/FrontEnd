@@ -1,12 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { endedView, purgeLine, type EndedInput } from './endedView.ts';
+import { type EndedInput, type EndedView, endedView, purgeNote, type ReasonView } from './endedView.ts';
 
 /** 2026-11-19 18:40 (한국 시간) */
 const AT = '2026-11-19T09:40:00Z';
-const base: EndedInput = { endReason: 'REJECTED', endedByRole: 'BORROWER', turnRole: 'BORROWER', myRole: 'BORROWER', endedAt: AT, peerCall: '도윤' };
+/** 도윤이 11월 18일 18:40 에 보낸 역제안 */
+const DOYUN_COUNTER = { proposerRole: 'LENDER', round: 2, status: 'EXPIRED', createdAt: '2026-11-18T09:40:00Z' } as const;
+/** 이하린(빌리는 사람) 화면, 상대 박도윤 */
+const base: EndedInput = {
+  endReason: 'REJECTED',
+  endedByRole: 'BORROWER',
+  turnRole: 'BORROWER',
+  latestOffer: DOYUN_COUNTER,
+  myRole: 'BORROWER',
+  endedAt: AT,
+  peerName: '박도윤',
+  peerCall: '도윤',
+};
 const view = (patch: Partial<EndedInput>) => endedView({ ...base, ...patch });
+/** 박도윤(빌려주는 사람) 화면, 상대 이하린(피그마 F3f) */
+const LENDER = { myRole: 'LENDER', peerName: '이하린', peerCall: '하린', endedByRole: 'BORROWER' } as const;
+const lender = (patch: Partial<EndedInput>) => view({ ...LENDER, ...patch });
+const reasonOf = (found: EndedView | null) => (found as ReasonView).reason;
 
 test('F3c r1 내가 거절: 피그마 2029:707, 2029:708 글', () => {
   assert.deepEqual(view({}), {
@@ -17,28 +33,93 @@ test('F3c r1 내가 거절: 피그마 2029:707, 2029:708 글', () => {
   });
 });
 
-test('F3c r2 서명 전 내가 그만둠, r3 내 차례에 24시간 지남', () => {
-  const r2 = view({ endReason: 'QUIT' });
-  assert.deepEqual(r2, {
-    screen: 'F3c',
-    kind: 'r2',
-    lead: '11월 19일 18:40에 서명 전 약속을\n취소했고, 도윤님에게도 알렸어요',
-    title: '도윤님과의 협상을\n끝냈어요',
-  });
-  const r3 = view({ endReason: 'EXPIRED', endedByRole: null, turnRole: 'BORROWER' });
+test('F3c r3 내 차례에 24시간 지남', () => {
+  const r3 = view({ endReason: 'EXPIRED', endedByRole: null });
   assert.deepEqual(r3, { screen: 'F3c', kind: 'r3', lead: '24시간 동안 내가 답하지 않아\n11월 19일 18:40에 끝났어요', title: '도윤님과의 협상이\n끝났어요' });
 });
 
-test('내가 「모르는 사람이에요」로 끊음: F3c 틀 + F3f 변형 글(결정 5)', () => {
-  const denied = view({ endReason: 'PEER_DENIED' });
-  assert.equal(denied?.screen, 'F3c');
-  assert.equal(denied?.kind, 'denied');
-  assert.equal(denied?.lead, '11월 19일 18:40에\n모르는 사람이라고 끊었어요');
+test('F3f s1 상대 차례에 24시간 지남: 피그마 1258:46433 글', () => {
+  assert.deepEqual(lender({ endReason: 'EXPIRED', endedByRole: null }), {
+    screen: 'F3f',
+    kind: 'expired',
+    otter: 'peek',
+    lead: { kind: 'person', name: '이하린', text: '님이 답하지 않았어요' },
+    title: '24시간이 지나\n협상이 끝났어요',
+    foot: '11월 19일 18:40에 끝났어요',
+    reason: { icon: 'clock', title: '24시간 동안 답이 없었어요', sub: '11월 18일 18:40에 보낸 역제안' },
+    step: 1,
+  });
+});
+
+test('24시간 지남: 서버가 차례를 안 주면 마지막 제안으로 고르고, 그것도 없으면 누가 답하지 않았는지 적지 않는다', () => {
+  const expired = { endReason: 'EXPIRED', endedByRole: null, turnRole: null } as const;
+  assert.equal(lender(expired)?.kind, 'expired');
+  assert.equal(view(expired)?.kind, 'r3');
+  const unknown = { screen: 'F3d', kind: 'd2', lead: '24시간 동안 답이 없어\n11월 19일 18:40에 끝났어요', title: '하린님과의 협상이\n끝났어요' };
+  assert.deepEqual(lender({ ...expired, latestOffer: null }), unknown);
+  // 서버가 차례를 주면 마지막 제안보다 먼저다(상대가 거두고 다시 안 보냄, 내가 거두고 다시 안 보냄)
+  assert.equal(lender({ ...expired, turnRole: 'BORROWER', latestOffer: { ...DOYUN_COUNTER, proposerRole: 'BORROWER' } })?.kind, 'expired');
+  assert.equal(lender({ ...expired, turnRole: 'LENDER' })?.kind, 'r3');
+  // 거둔 제안으로는 누구 차례였는지 알 수 없다
+  assert.deepEqual(lender({ ...expired, latestOffer: { ...DOYUN_COUNTER, status: 'WITHDRAWN' } }), unknown);
+});
+
+test('F3f s2 역제안 5번 넘김: 피그마 2029:23 글, 이유 타일 없음, 두 쪽 같은 글', () => {
+  const limit = { endReason: 'COUNTER_LIMIT', endedByRole: null } as const;
+  assert.deepEqual(lender(limit), {
+    screen: 'F3f',
+    kind: 'counterLimit',
+    otter: 'scratchSweat',
+    lead: { kind: 'note', text: '역제안 5번을 다 썼어요' },
+    title: '약속이\n깨졌어요',
+    foot: '11월 19일 18:40에 끝났어요',
+    reason: null,
+    step: 1,
+  });
+  assert.deepEqual(view(limit), lender(limit));
+});
+
+test('F3f 상대가 거절, 상대가 연결 끊음: 피그마 2029:57, 2029:91 글', () => {
+  const rejected = lender({ latestOffer: { ...DOYUN_COUNTER, status: 'REJECTED' } });
+  assert.deepEqual(rejected, {
+    screen: 'F3f',
+    kind: 'peerRejected',
+    otter: 'comfort',
+    lead: { kind: 'person', name: '이하린', text: '님이 거절했어요' },
+    title: '협상이\n끝났어요',
+    foot: '11월 19일 18:40에 끝났어요',
+    reason: { icon: 'cross', title: '하린님이 거절했어요', sub: '11월 18일 18:40에 보낸 역제안' },
+    step: 1,
+  });
+  const denied = lender({ endReason: 'PEER_DENIED' }) as ReasonView;
+  assert.equal(denied.kind, 'peerDenied');
+  assert.deepEqual(denied.lead, { kind: 'person', name: '이하린', text: '님이 연결을 끊었어요' });
+  assert.deepEqual(denied.reason, { icon: 'unlink', title: '하린님이 연결을 끊었어요', sub: '협상 중에 끊으면 바로 끝나요' });
+  // 누가 끝냈는지 모르면 이유 없이
+  assert.equal(lender({ endedByRole: null })?.kind, 'd1');
+  assert.equal(lender({ endReason: 'PEER_DENIED', endedByRole: null })?.kind, 'd1');
+});
+
+test('F3f 내가 연결 끊음, 내가 서명 전에 그만둠: 피그마 2029:125, 2029:193 글. 그만둠만 진행바 3 서명', () => {
+  const denied = view({ endReason: 'PEER_DENIED' }) as ReasonView;
+  assert.deepEqual([denied.kind, denied.lead, denied.title, denied.step], ['iDenied', { kind: 'note', text: '내가 연결을 끊었어요' }, '협상을\n끝냈어요', 1]);
+  assert.deepEqual(denied.reason, { icon: 'unlink', title: '모르는 사람이라고 끊었어요', sub: '도윤님에게도 알렸어요' });
+  const quit = view({ endReason: 'QUIT' }) as ReasonView;
+  assert.deepEqual([quit.kind, quit.lead, quit.title, quit.step], ['iQuit', { kind: 'note', text: '내가 그만뒀어요' }, '서명 전에\n그만뒀어요', 2]);
+  assert.deepEqual(quit.reason, { icon: 'pause', title: '서명 전에 내가 그만뒀어요', sub: '도윤님에게도 알렸어요' });
+});
+
+test('이유 타일의 보낸 제안 줄: 첫 제안이면 「제안」, 내 제안이 아니거나 거뒀거나 시각이 없으면 뺀다', () => {
+  const sub = (latestOffer: EndedInput['latestOffer']) => reasonOf(lender({ latestOffer }))?.sub;
+  assert.equal(sub({ ...DOYUN_COUNTER, round: 1 }), '11월 18일 18:40에 보낸 제안');
+  assert.equal(sub({ ...DOYUN_COUNTER, proposerRole: 'BORROWER' }), undefined);
+  assert.equal(sub({ ...DOYUN_COUNTER, status: 'WITHDRAWN' }), undefined);
+  assert.equal(sub({ ...DOYUN_COUNTER, createdAt: '' }), undefined);
+  assert.equal(sub(null), undefined);
 });
 
 test('F3d d1 상대의 안전 멈춤은 이유 없이(기능명세 F-CTR-15)', () => {
-  const lender = { myRole: 'LENDER' as const, peerCall: '하린' };
-  assert.deepEqual(view({ ...lender, endReason: 'SAFETY_STOP', endedByRole: 'BORROWER' }), {
+  assert.deepEqual(lender({ endReason: 'SAFETY_STOP' }), {
     screen: 'F3d',
     kind: 'd1',
     lead: '11월 19일 18:40에 협상이 끝났어요',
@@ -54,42 +135,26 @@ test('상대의 서명 전 그만둠은 상대의 안전 멈춤과 완전히 같
         const quit = view({ ...same, endReason: 'QUIT' });
         assert.equal(quit?.kind, 'd1');
         assert.deepEqual(quit, view({ ...same, endReason: 'SAFETY_STOP' }));
+        // 이유 타일이나 「그만뒀어요」 글이 붙지 않는다
+        assert.deepEqual(Object.keys(quit ?? {}).sort(), ['kind', 'lead', 'screen', 'title']);
+        assert.equal(JSON.stringify(quit).includes('그만'), false);
       }
     }
   }
 });
 
-test('상대가 거절, 연결 끊음은 이유를 보인다(F3f 2029:329, 2029:359 변형 글)', () => {
-  const lender = { myRole: 'LENDER' as const, peerCall: '하린', endedByRole: 'BORROWER' as const };
-  assert.deepEqual(view({ ...lender, endReason: 'REJECTED' }), {
-    screen: 'F3d',
-    kind: 'peerRejected',
-    lead: '11월 19일 18:40에\n하린님이 거절했어요',
-    title: '하린님과의 협상이\n끝났어요',
-  });
-  assert.equal(view({ ...lender, endReason: 'PEER_DENIED' })?.kind, 'peerDenied');
-  assert.equal(view({ ...lender, endReason: 'PEER_DENIED', endedAt: null })?.lead, '하린님이 연결을 끊었어요');
-  // 누가 끝냈는지 모르면 이유 없이
-  assert.equal(view({ ...lender, endReason: 'REJECTED', endedByRole: null })?.kind, 'd1');
-});
-
-test('F3d d2 상대 차례에 24시간 지남, d3 5번 넘김(두 쪽 같은 글)', () => {
-  const d2 = view({ myRole: 'LENDER', peerCall: '하린', endReason: 'EXPIRED', endedByRole: null, turnRole: 'BORROWER' });
-  assert.equal(d2?.kind, 'd2');
-  assert.equal(d2?.lead, '24시간 동안 답이 없어\n11월 19일 18:40에 끝났어요');
-  const d3 = view({ endReason: 'COUNTER_LIMIT', endedByRole: null });
-  assert.equal(d3?.screen, 'F3d');
-  assert.equal(d3?.lead, '협상 횟수 5번을 다 써서\n11월 19일 18:40에 끝났어요');
-});
-
 test('내 안전 멈춤은 null(서명 쪽 멈춤 화면), 시각이 없으면 그 부분만 뺀다, 모르는 이유는 d1', () => {
   assert.equal(view({ endReason: 'SAFETY_STOP' }), null);
-  assert.equal(view({ endedAt: null })?.lead, '내가 거절했고,\n도윤님에게도 알렸어요');
-  assert.equal(view({ endReason: null, endedByRole: null, endedAt: null })?.lead, '협상이 끝났어요');
+  const lead = (found: EndedView | null) => found?.lead;
+  assert.equal(lead(view({ endedAt: null })), '내가 거절했고,\n도윤님에게도 알렸어요');
+  assert.equal((lender({ endedAt: null }) as ReasonView).foot, null);
+  assert.equal(lead(view({ endReason: null, endedByRole: null, endedAt: null })), '협상이 끝났어요');
 });
 
-test('지우는 날 줄: 한국 날짜로, 없으면 null', () => {
-  assert.equal(purgeLine('2026-12-19T09:40:00Z'), '협상 기록은 12월 19일에 지워져요');
-  assert.equal(purgeLine('2026-12-19T15:30:00Z'), '협상 기록은 12월 20일에 지워져요');
-  assert.equal(purgeLine(null), null);
+test('지우는 날 줄: 한국 날짜로, 그때가 되면 「지워졌어요」, 없으면 null', () => {
+  const end = Date.parse('2026-12-19T09:40:00Z');
+  assert.deepEqual(purgeNote('2026-12-19T09:40:00Z', end - 1), { text: '협상 기록은 12월 19일에 지워져요', purged: false });
+  assert.deepEqual(purgeNote('2026-12-19T09:40:00Z', end), { text: '협상 기록이 지워졌어요', purged: true });
+  assert.equal(purgeNote('2026-12-19T15:30:00Z', end)?.text, '협상 기록은 12월 20일에 지워져요');
+  assert.equal(purgeNote(null, end), null);
 });

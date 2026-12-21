@@ -41,7 +41,7 @@
 | `magnifier` | `otter-magnifier` | 돋보기 들고 반짝 | F1h, F2b, F4k | @3x 업스케일 |
 | `card` | `otter-card` | 카드와 엄지척 | F3a, F3b, F6a | @3x 업스케일 |
 | `chin` | `otter-chin` | 턱 괴고 생각 | F3a, F3b, F5d | @2x, @3x 업스케일 |
-| `scratchSweat` | `otter-scratch-sweat` | 머리 긁적이며 땀(곤란), 허리 위 | F5d | @2x, @3x 업스케일 |
+| `scratchSweat` | `otter-scratch-sweat` | 머리 긁적이며 땀(곤란), 전신 | F3f, F5d | @2x, @3x 업스케일 |
 | `coin` | `otter-coin` | 금색 동전 | 바로바로 ⑥ |  |
 | `bell` | `otter-bell` | 종 울리는 수달, 전신 | (시안 참고) | @3x 업스케일 |
 | `bellHalf` | `otter-bell-half` | 종과 수달 상반신(알림함) | F9a, F9b | @2x, @3x 업스케일 |

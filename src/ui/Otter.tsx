@@ -56,7 +56,7 @@ const SOURCES = {
   card: { source: require('../../assets/otter/otter-card.png'), ratio: 276 / 320 },
   /** 턱 괴고 생각. F3a, F3b, F5d */
   chin: { source: require('../../assets/otter/otter-chin.png'), ratio: 252 / 320 },
-  /** 머리 긁적이며 땀(곤란), 허리 위. F5d */
+  /** 머리 긁적이며 땀(곤란), 전신. F3f, F5d */
   scratchSweat: { source: require('../../assets/otter/otter-scratch-sweat.png'), ratio: 266 / 320 },
   /** 금색 동전 */
   coin: { source: require('../../assets/otter/otter-coin.png'), ratio: 317 / 320 },

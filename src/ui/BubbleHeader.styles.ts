@@ -43,5 +43,6 @@ export const styles = StyleSheet.create({
   personName: { ...typography.buttonText, color: colors.ink },
   personText: { ...typography.label, color: colors.action },
   title: { ...typography.bubble, color: colors.ink },
+  foot: { ...typography.count, color: colors.muted },
   titleSm: { ...typography.bubbleSm, color: colors.ink },
 });
