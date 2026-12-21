@@ -253,6 +253,37 @@ test('받기도 다시 읽기도 실패하면 읽을 때까지 받기 버튼을 
   assert.equal(status(), 'WAITING_PEER');
 });
 
+test('받기도 거절도, 요청과 다시 읽기가 화면을 다시 그리기 전에 실패해도 읽을 때까지 다시 보내지 못한다', async () => {
+  const timer = globalThis.setTimeout;
+  try {
+    for (const label of [ACCEPT, DECLINE]) {
+      for (const delay of [-1, 20]) {
+        connect.resetConnectMock();
+        const screen = await openConfirm();
+        if (label === DECLINE) await screen.press(DECLINE);
+        useDevState.setState({ networkError: true });
+        // 목업의 300ms 기다림만 줄인다(-1 은 곧바로)
+        globalThis.setTimeout = ((run: () => void, ms?: number) => {
+          if (ms !== 300) return timer(run, ms);
+          return delay < 0 ? queueMicrotask(run) : timer(run, delay);
+        }) as typeof setTimeout;
+        if (label === ACCEPT) await screen.press(ACCEPT);
+        else await screen.run(() => sheet(screen)?.primary.onPress());
+        await screen.wait(400);
+        const seen = [screen.has('불러오지 못했어요'), screen.canPress(ACCEPT), screen.canPress(DECLINE)];
+        globalThis.setTimeout = timer;
+        assert.deepEqual(seen, [true, false, false], `${label} ${delay}ms`);
+        useDevState.setState({ networkError: false });
+        await screen.press('다시 불러오기');
+        assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+        await screen.close();
+      }
+    }
+  } finally {
+    globalThis.setTimeout = timer;
+  }
+});
+
 test('거절 확인창을 연 채 못 읽어 안내로 바뀌었다가 다시 읽히면, 누르지 않은 확인창이 저절로 뜨지 않는다', async () => {
   const client = newClient();
   const first = await openConfirm(client);
