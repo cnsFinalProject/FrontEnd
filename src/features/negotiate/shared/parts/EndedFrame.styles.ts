@@ -1,4 +1,4 @@
-// EndedFrame 모양, 피그마 F3c, F3d(확인 타일 = 흰 타일 안 올리브 체크 칸 + 15 Bold 두 줄, 판 아래 작은 줄 12 + 오른쪽 링크 Bold), 주인 진성민
+// EndedFrame 모양, 피그마 F3c, F3d, F3f(확인 타일 = 흰 타일 안 올리브 체크 칸 + 15 Bold 두 줄, 판 아래 작은 줄 12 + 오른쪽 링크 Bold), 주인 진성민
 
 import { StyleSheet } from 'react-native';
 
@@ -25,7 +25,7 @@ export const styles = StyleSheet.create({
   },
   factText: { ...typography.cardTitle, color: colors.ink },
   foot: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, paddingHorizontal: spacing.xs },
-  purge: { ...typography.caption, flex: 1, color: colors.mutedSoft },
+  purge: { ...typography.caption, flex: 1, color: colors.muted },
   spacer: { flex: 1 },
   link: { minHeight: size.touch, justifyContent: 'center' },
   pressed: { opacity: 0.6 },
