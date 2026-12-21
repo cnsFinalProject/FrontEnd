@@ -9,8 +9,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import Bell from '../../assets/icons/bell.svg';
 import DocumentIcon from '../../assets/icons/icon-document.svg';
 import ReceiveIcon from '../../assets/icons/icon-receive.svg';
+import type { BarView } from '@/domain/homeCards';
 import { AccountChip } from '@/ui/AccountChip';
 import { Avatar } from '@/ui/Avatar';
+import { Badge } from '@/ui/Badge';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -20,8 +22,10 @@ import { DateSheet } from '@/ui/DateSheet';
 import { ContextBand } from '@/ui/ContextBand';
 import { CountdownRow } from '@/ui/CountdownRow';
 import { Field } from '@/ui/Field';
+import { DashedLine } from '@/ui/DashedLine';
 import { Highlight } from '@/ui/Highlight';
 import { InfoPill } from '@/ui/InfoPill';
+import { InstallmentBar } from '@/ui/InstallmentBar';
 import { InstallmentEditor } from '@/ui/InstallmentEditor';
 import { InstallmentList, type ScheduleItem } from '@/ui/InstallmentList';
 import { EyeMark } from '@/ui/Marks';
@@ -48,6 +52,25 @@ import { colors, layout, radius, size, spacing, typography } from '@/ui/theme';
 const FLOW = ['연결', '협상', '서명', '송금'];
 const CHANGE = ['고치기', '확인', '답 기다림', '새 차용증'];
 const REVIEW = ['보기', '답하기', '새 차용증'];
+/** 12회차 막대 예: 7회차 이상은 이번 차례만 날짜. 날짜 없는 칸도 한 줄 높이, 「11/30」은 칸보다 길어 오른쪽으로 넘친다 */
+const GALLERY_MANY_BARS: BarView[] = Array.from({ length: 12 }, (_, index) => ({
+  key: String(index + 1),
+  state: index < 10 ? 'paid' : index === 10 ? 'current' : 'future',
+  date: index === 10 ? '11/30' : null,
+}));
+/** 12회차 연체가 연달아 있을 때: 오른쪽부터 남긴 날짜와 겹치는 앞 날짜(11회차 「11/30」)만 비운다. 막대 색은 그대로 */
+const GALLERY_OVERDUE_BARS: BarView[] = Array.from({ length: 12 }, (_, index) => ({
+  key: String(index + 1),
+  state: index < 9 ? 'paid' : 'overdue',
+  date: index === 9 ? '10/31' : index === 10 ? '11/30' : index === 11 ? '12/31' : null,
+}));
+/** 회차 막대 예: 낸 회차 둘, 연체 하나, 남은 하나 */
+const GALLERY_BARS: BarView[] = [
+  { key: '1', state: 'paid', date: '1/31' },
+  { key: '2-1', state: 'paid', date: '2/28' },
+  { key: '2-2', state: 'overdue', date: '2/28' },
+  { key: '3', state: 'future', date: '3/31' },
+];
 
 type SheetCase = 'confirm' | 'warn' | 'danger' | 'three' | 'tag' | null;
 
@@ -165,6 +188,16 @@ export function UiGallery() {
           <Button kind="white" label="홈에서 기다리기" icon={<DocumentIcon width={size.icon} height={size.icon} />} onPress={tap('흰 버튼')} />
           <Button kind="white" danger label="연결 끊기" onPress={tap('흰 버튼 위험')} />
           <Button kind="white" disabled label="홈에서 기다리기" onPress={tap('흰 버튼 꺼짐')} />
+          <Caption>흐림(이유 글과 같이, 12.18 F5a b2) / 좁은 흰 버튼(두 버튼 나란히, 12.19 F5c)</Caption>
+          <Button label="일정 바꾸자고 하기" faded onPress={tap('흐린 버튼')} />
+          <View style={styles.inline}>
+            <View style={styles.flex}>
+              <Button kind="white" compact label="일정 바꾸기 요청" onPress={tap('좁은 흰 버튼')} />
+            </View>
+            <View style={styles.flex}>
+              <Button label="갚기" onPress={tap('주 버튼')} />
+            </View>
+          </View>
           <Caption>밑줄 글자 버튼 / 위험 / 꺼짐</Caption>
           <Button kind="text" label="질문으로 돌아가기" onPress={tap('글자 버튼')} />
           <Button kind="text" danger label="약속 취소" onPress={tap('글자 버튼 위험')} />
@@ -349,6 +382,20 @@ export function UiGallery() {
             <StatusPill role="borrower" tone="done" front="완납" />
           </View>
           <Caption>왼쪽 받을(파랑), 오른쪽 갚을(살구). 갚을 연체는 진한 살구 #C9672A(12.16 결정)</Caption>
+        </Section>
+
+        <Section title="Badge, InstallmentBar, DashedLine (약속 상세)">
+          <View style={styles.inline}>
+            <Badge label="영수증 ›" onPress={tap('영수증 배지')} />
+            <Badge label="이번 차례" tone="due" />
+            <Badge label="예정" tone="quiet" />
+            <Badge label="내 주계좌" tone="white" />
+          </View>
+          <InstallmentBar bars={GALLERY_MANY_BARS} />
+          <InstallmentBar bars={GALLERY_OVERDUE_BARS} />
+          <InstallmentBar bars={GALLERY_BARS} />
+          <DashedLine />
+          <Caption>12.18 F5a 2204:93 배지 28, 회차 막대 8(연체는 날짜만 빨강), 점선 1.5 #E2E4D4</Caption>
         </Section>
 
         <Section title="MoneyTile (받을 돈 / 갚을 돈)">

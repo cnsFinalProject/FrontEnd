@@ -1,0 +1,316 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  baseInstallmentList,
+  confirmingRepayment,
+  MOCK_TODAY,
+  postponeRequest,
+  postponeRequestFor,
+  storyDueDate,
+} from '../api/mock/fixtures/contract.ts';
+import { documentLists, receiptDocuments } from '../api/mock/fixtures/document.ts';
+import type { ChangeRequest, DocumentItem, Installment, InstallmentList } from '../types/index.ts';
+import {
+  borrowerFooterReasons,
+  changeBlockReason,
+  changeQuotaText,
+  changeTile,
+  confirmingTile,
+  contractDocumentNote,
+  currentContractDocument,
+  detailBars,
+  detailCard,
+  detailElsewhere,
+  detailHeadline,
+  ledgerRows,
+  livePdfUrl,
+  PDF_URL_MARGIN_MS,
+  PDF_URL_TTL_MS,
+  nextDue,
+  peerCall,
+  peerMemories,
+  receiptBubble,
+  receiptContractNote,
+  receiptOf,
+  receiptView,
+  readyPdfUrl,
+  repayBlockReason,
+} from './contractDetail.ts';
+
+const withSecondPart = (patch: Partial<Installment>, extra: Partial<InstallmentList> = {}): InstallmentList => ({
+  ...baseInstallmentList,
+  ...extra,
+  installments: baseInstallmentList.installments.map((item) => (item.label === '2-2' ? { ...item, ...patch } : item)),
+});
+const overdueList = withSecondPart({ status: 'OVERDUE', dueDate: '2027-02-28', overdueDays: 1 });
+
+test('회차 원장 빌려준 사람: 「1/31 다 받음」, 이번 차례만 요일, 영수증 있는 낸 회차만 「영수증 ›」', () => {
+  const rows = ledgerRows(baseInstallmentList, 'lender');
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.amount, row.date + row.tail, row.badge]),
+    [
+      ['1회차', '10만원', '1/31 다 받음', 'receipt'],
+      ['2-1회차', '7만원', '2/28 다 받음', 'receipt'],
+      ['2-2회차', '3만원', '3/5(금)', 'current'],
+      ['3회차', '10만원', '3/31', 'planned'],
+    ],
+  );
+  assert.equal(rows[2].accessibilityLabel, '2-2회차 3만원, 3/5(금), 이번 차례');
+});
+
+test('회차 원장 빌린 사람: 모든 날짜에 요일, 「1/31(일)에 다 갚음」', () => {
+  const rows = ledgerRows(baseInstallmentList, 'borrower');
+  assert.equal(rows[0].date + rows[0].tail, '1/31(일)에 다 갚음');
+  assert.equal(rows[3].date, '3/31(수)');
+});
+
+test('연체: 그 회차는 「2/28 지남」에 배지 없음, 이번 차례를 따로 두지 않아 다음 회차는 「예정」', () => {
+  const rows = ledgerRows(overdueList, 'lender');
+  assert.deepEqual([rows[2].state, rows[2].date + rows[2].tail, rows[2].late, rows[2].badge], ['overdue', '2/28 지남', true, null]);
+  assert.equal(rows[3].badge, 'planned');
+  // 빌린 사람은 막대 날짜만 빨강이고 원장 날짜는 회색(피그마 F5c b2)
+  assert.equal(ledgerRows(overdueList, 'borrower')[2].late, false);
+  assert.deepEqual(
+    detailBars(overdueList.installments).map((bar) => bar.state),
+    ['paid', 'paid', 'overdue', 'future'],
+  );
+});
+
+test('갚기 확인 중: 그 회차 배지는 「확인 중」, 끝난 송금(완료, 실패)은 보지 않는다', () => {
+  const pending = withSecondPart({}, { pendingRepayment: confirmingRepayment });
+  assert.equal(ledgerRows(pending, 'borrower')[2].badge, 'confirming');
+  const done = withSecondPart({}, { pendingRepayment: { ...confirmingRepayment, status: 'FAILED' } });
+  assert.equal(ledgerRows(done, 'borrower')[2].badge, 'current');
+  assert.equal(confirmingTile(done, 'borrower', '박도윤'), null);
+  assert.deepEqual(confirmingTile(pending, 'lender', '이하린')?.title, '하린님이 보낸 3만원을\n은행이 확인하고 있어요');
+  assert.deepEqual(confirmingTile(pending, 'borrower', '박도윤')?.title, '2-2회차 3만원 갚기를\n확인하고 있어요');
+});
+
+test('대체된 회차는 빼고 회차 순서로 줄 세운다', () => {
+  const list: InstallmentList = {
+    ...baseInstallmentList,
+    installments: [
+      ...baseInstallmentList.installments.slice().reverse(),
+      { ...baseInstallmentList.installments[0], installmentId: 4202, label: '2', status: 'SUPERSEDED' },
+    ],
+  };
+  assert.deepEqual(
+    ledgerRows(list, 'lender').map((row) => row.label),
+    ['1', '2-1', '2-2', '3'],
+  );
+});
+
+test('다음 회차 타일: 이번 차례 3/5(금) 3만원, 오늘이면 「 오늘」, 연체면 「 지남」', () => {
+  const next = nextDue(baseInstallmentList.installments, MOCK_TODAY);
+  assert.deepEqual([next?.name, next?.date, next?.amount, next?.tail], ['2-2회차', '3/5(금)', '3만원', '']);
+  assert.equal(nextDue(withSecondPart({ dueDate: MOCK_TODAY }).installments, MOCK_TODAY)?.tail, ' 오늘');
+  assert.equal(nextDue(overdueList.installments, MOCK_TODAY)?.tail, ' 지남');
+});
+
+test('약속 카드와 머리 말풍선: 평소 D-4, 연체면 큰 알약 「연체 | 1일」과 한 칸 「상환 중」', () => {
+  const card = detailCard(baseInstallmentList, 'lender', MOCK_TODAY);
+  assert.deepEqual([card.total, card.remaining, card.paidNote, card.overduePill], ['총 받을 돈 30만원', '13만원', '17만원 받았어요', null]);
+  assert.deepEqual(card.smallPill, { kind: 'status', pill: { tone: 'repaying', front: '상환 중', back: 'D-4' } });
+  const late = detailCard(overdueList, 'borrower', MOCK_TODAY);
+  assert.deepEqual(late.overduePill, { tone: 'overdue', front: '연체', back: '1일' });
+  assert.deepEqual(late.smallPill, { kind: 'status', pill: { tone: 'repaying', front: '상환 중', back: null } });
+  assert.equal(detailHeadline(baseInstallmentList, 'lender', MOCK_TODAY), '받을 돈이\n13만원 남았어요');
+  assert.equal(detailHeadline(overdueList, 'lender', MOCK_TODAY), '2-2회차 3만원이\n하루 늦어지고 있어요');
+  assert.equal(detailHeadline(overdueList, 'borrower', MOCK_TODAY), '2-2회차 3만원이\n1일 늦었어요');
+  const today = detailCard(withSecondPart({ dueDate: MOCK_TODAY, payable: true }), 'borrower', MOCK_TODAY);
+  assert.deepEqual(today.smallPill, { kind: 'today', text: '오늘 갚아요' });
+});
+
+test('변경 요청 타일: 내가 보낸 요청은 답 기한, 받은 요청은 답할 곳으로', () => {
+  const mine = changeTile(postponeRequest, 'borrower', '박도윤');
+  assert.equal(mine?.title, '2-2회차 3/5 → 3/12');
+  assert.deepEqual([mine?.body, mine?.note], ['도윤님 답을 기다리고 있어요', '3/2 10:00까지 답이 없으면 원래 약속 그대로예요']);
+  assert.equal(mine?.link?.to, 'sentChange');
+  const received = changeTile(postponeRequest, 'lender', '이하린');
+  assert.equal(received?.link?.to, 'receivedChange');
+  assert.equal(changeTile({ ...postponeRequest, status: 'REJECTED' } as ChangeRequest, 'lender', '이하린'), null);
+  const accepted = changeTile({ ...postponeRequest, status: 'ACCEPTED' } as ChangeRequest, 'borrower', '박도윤');
+  assert.deepEqual([accepted?.body, accepted?.note], ['수락했어요, 이제 서명만 남았어요', null]);
+});
+
+test('변경 요청 타일 「바꾸기 전」 날짜는 회차 원장과 같다(오늘 갚는 날, 갚기 확인 중, 연체를 같이 켰을 때)', () => {
+  for (const due of ['today', 'overdue'] as const) {
+    const before = postponeRequestFor(due).before.find((item) => item.label === '2-2');
+    assert.equal(before?.dueDate, storyDueDate(due));
+  }
+  assert.equal(changeTile(postponeRequestFor('today'), 'borrower', '박도윤')?.title, '2-2회차 3/1 → 3/12');
+  assert.equal(changeTile(postponeRequestFor('overdue'), 'borrower', '박도윤')?.title, '2-2회차 2/28 → 3/12');
+  assert.equal(changeTile(postponeRequestFor('none'), 'borrower', '박도윤')?.title, '2-2회차 3/5 → 3/12');
+});
+
+test('기억한 답은 이 약속 상대(빌려준 사람)의 답만, 상대 이름을 모르면 가르지 않는다', () => {
+  const memories = [
+    { memoryId: 501, lenderName: '박도윤', value: '매달 5일 월급' },
+    { memoryId: 502, lenderName: '최민재', value: '매달 10일 용돈' },
+  ];
+  assert.deepEqual(
+    peerMemories(memories, '박도윤').map((memory) => memory.memoryId),
+    [501],
+  );
+  assert.deepEqual(peerMemories(memories, '정유나'), []);
+  assert.equal(peerMemories(memories, null).length, 2);
+});
+
+test('버튼 막는 이유: 확인 중 > 열린 요청 > 횟수 다 씀. 갚기는 서버 payable 만 보고 상환일 전에만 안내 글', () => {
+  const limits = { changesUsed: 1, changesMax: 3 };
+  const base = { role: 'lender' as const, peerName: '이하린', confirming: false, change: null, limits };
+  assert.equal(changeBlockReason(base), null);
+  assert.equal(changeBlockReason({ ...base, confirming: true }), '확인이 끝나면 일정을 바꿀 수 있어요');
+  assert.equal(changeBlockReason({ ...base, change: { ...postponeRequest, requesterRole: 'LENDER' } }), '하린님이 답하면 다시 보낼 수 있어요');
+  assert.equal(changeBlockReason({ ...base, role: 'borrower', peerName: '박도윤', change: postponeRequest }), '도윤님이 답하면 다시 요청할 수 있어요');
+  assert.equal(changeBlockReason({ ...base, change: postponeRequest }), '받은 요청에 먼저 답해 주세요');
+  assert.equal(changeBlockReason({ ...base, limits: { changesUsed: 3, changesMax: 3 } }), '일정은 약속마다 3번까지 바꿀 수 있어요');
+  assert.equal(changeQuotaText(limits), '2번 (약속마다 3번까지)');
+  assert.deepEqual(borrowerFooterReasons({ confirming: true, repay: null, change: '확인이 끝나면 일정을 바꿀 수 있어요' }), {
+    kind: 'one',
+    text: '확인이 끝나면 다시 갚거나 일정을 바꿀 수 있어요',
+  });
+  assert.deepEqual(borrowerFooterReasons({ confirming: false, repay: '3/5(금)부터 갚을 수 있어요', change: null }), {
+    kind: 'each',
+    repay: '3/5(금)부터 갚을 수 있어요',
+    change: null,
+  });
+
+  const next = nextDue(baseInstallmentList.installments, MOCK_TODAY);
+  assert.equal(repayBlockReason(next, MOCK_TODAY), '3/5(금)부터 갚을 수 있어요');
+  assert.equal(repayBlockReason(next && { ...next, payable: true }, MOCK_TODAY), null);
+  // 기한이 왔어도 서버가 막으면(결과 모르는 갚기 등) 날짜 안내는 하지 않는다
+  assert.equal(repayBlockReason(next && { ...next, dueDate: MOCK_TODAY }, MOCK_TODAY), null);
+});
+
+test('차용증: 대체되지 않은 가장 높은 판, 설명은 변경 종류로', () => {
+  const doc = (version: number, superseded: boolean, changeType: DocumentItem['changeType']): DocumentItem => ({
+    documentId: version,
+    docNo: `L-${version}`,
+    verifyCode: null,
+    signedAt: null,
+    kind: 'SIGNED',
+    version,
+    changeId: null,
+    changeType,
+    superseded,
+    installmentLabel: null,
+    status: 'READY',
+    createdAt: '2027-01-01T00:00:00Z',
+  });
+  const current = currentContractDocument([doc(1, true, null), doc(2, false, 'SPLIT')]);
+  assert.equal(current?.docNo, 'L-2');
+  assert.equal(contractDocumentNote(current), '회차를 나눈 새 차용증');
+  assert.equal(contractDocumentNote(doc(1, false, null)), '두 사람이 서명했어요');
+  assert.equal(contractDocumentNote(doc(3, false, 'POSTPONE')), '날짜를 미룬 새 차용증');
+  assert.equal(currentContractDocument([]), null);
+});
+
+test('부름말: 성을 빼고 「님」, 이름이 없으면 「상대방」', () => {
+  assert.equal(peerCall('이하린'), '하린님');
+  assert.equal(peerCall(null), '상대방');
+});
+
+test('영수증 화면(피그마 F6f 2327:157): 보는 사람마다 날짜 줄 이름, 이름 + 아이디, 변경 새 차용증만 설명', () => {
+  const { document, content } = receiptDocuments[9002];
+  const documents = documentLists[42].items;
+  const borrower = receiptView(content, document.docNo, 'borrower', receiptContractNote(content.contractNo, documents));
+  assert.equal(borrower.title, '2-1회차 영수증');
+  assert.equal(borrower.headline, '2-1회차 7만원 다 갚았어요');
+  assert.deepEqual([borrower.amount, borrower.amountFull], ['7만원', '70,000원']);
+  assert.deepEqual(
+    borrower.rows.map((row) => [row.label, row.value, row.sub ?? '']),
+    [
+      ['회차', '2-1회차', ''],
+      ['원래 갚을 날', '2027.02.28', ''],
+      ['보낸 시각', '2027.02.28 20:05', ''],
+      ['보낸 사람', '이하린 (harin_lee)', ''],
+      ['받은 사람', '박도윤 (doyun_park)', ''],
+      ['거래번호', 'T-20270228-0158', ''],
+      ['차용증', 'L-20261119-0042-2', '회차를 나눈 새 차용증'],
+    ],
+  );
+  assert.deepEqual([borrower.afterLabel, borrower.after, borrower.afterCount], ['갚은 뒤 남은 돈', '13만원', '2번 남음']);
+
+  const first = receiptDocuments[9001];
+  const lender = receiptView(first.content, first.document.docNo, 'lender', receiptContractNote(first.content.contractNo, documents));
+  assert.equal(lender.headline, '1회차 10만원 다 받았어요');
+  assert.deepEqual(lender.rows[1], { label: '원래 받을 날', value: '2027.01.31' });
+  assert.deepEqual(lender.rows[2], { label: '받은 시각', value: '2027.01.31 14:07' });
+  assert.deepEqual(lender.rows[6], { label: '차용증', value: 'L-20261119-0042' });
+  assert.equal(lender.afterLabel, '받은 뒤 남은 돈');
+  assert.equal(receiptView({ ...first.content, remainingInstallments: 0 }, 'R', 'lender', null).afterCount, '');
+});
+
+test('상환 중이 아닌 약속은 그 단계 주소로', () => {
+  assert.equal(detailElsewhere('REPAYING'), null);
+  assert.equal(detailElsewhere('SIGNING'), 'sign');
+  assert.equal(detailElsewhere('DISBURSING'), 'fund');
+  assert.equal(detailElsewhere('COMPLETED'), 'done');
+  assert.equal(detailElsewhere('WAITING_PEER'), 'negotiate');
+  assert.equal(detailElsewhere('ENDED'), 'negotiate');
+});
+
+test('receiptOf: 영수증 문서만 세어 순서를 정하고, 없는 회차면 null', () => {
+  const base = { verifyCode: null, signedAt: null, version: null, changeId: null, changeType: null, superseded: false, status: 'READY' as const, createdAt: '2027-01-31T05:07:00Z' };
+  const items = [
+    { ...base, documentId: 1, docNo: 'L-1', kind: 'SIGNED' as const, installmentLabel: null },
+    { ...base, documentId: 2, docNo: 'R-1', kind: 'RECEIPT' as const, installmentLabel: '1' },
+    { ...base, documentId: 3, docNo: 'R-2', kind: 'RECEIPT' as const, installmentLabel: '2-1' },
+  ];
+  const found = receiptOf(items, '2-1');
+  assert.deepEqual([found?.item.docNo, found?.index, found?.total], ['R-2', 2, 2]);
+  assert.equal(receiptOf(items, '3'), null);
+  assert.equal(receiptOf(undefined, '1'), null);
+});
+
+test('receiptBubble: 갚은 사람 영수증만 말풍선, 지금까지 갚은 돈', () => {
+  const content = { lender: { name: '박도윤', loginId: 'doyun_park' }, borrower: { name: '이하린', loginId: 'harin_lee' } };
+  assert.deepEqual(receiptBubble(content, 170_000), { lead: '하린님이 갚은 영수증이에요', title: '도윤님께\n17만원 갚았어요' });
+  assert.equal(receiptBubble(content, null).title, '영수증');
+});
+
+test('livePdfUrl: 준비된 주소만, 받은 때부터 지난 시간으로 재고 끝나기 10초 안이면 다시 받게 null', () => {
+  const receipt = Object.values(receiptDocuments)[0];
+  const at = Date.parse('2027-03-01T01:00:00Z');
+  const received = { wall: at, mono: 1_000 };
+  const later = (ms: number) => ({ wall: at + ms, mono: 1_000 + ms });
+  const ready = { document: receipt.document, url: 'https://example.invalid/r.pdf', urlExpiresAt: '2027-03-01T01:05:00Z' };
+  assert.equal(livePdfUrl(ready, received, later(PDF_URL_TTL_MS - PDF_URL_MARGIN_MS - 1)), ready.url);
+  assert.equal(livePdfUrl(ready, received, later(PDF_URL_TTL_MS - PDF_URL_MARGIN_MS)), null);
+  // urlExpiresAt 이 없어도 명세 5분으로 잰다
+  assert.equal(livePdfUrl({ ...ready, urlExpiresAt: null }, received, later(PDF_URL_TTL_MS - PDF_URL_MARGIN_MS - 1)), ready.url);
+  assert.equal(livePdfUrl({ ...ready, urlExpiresAt: null }, received, later(PDF_URL_TTL_MS)), null);
+  assert.equal(livePdfUrl({ ...ready, url: null }, received, received), null);
+  assert.equal(livePdfUrl({ ...ready, document: { ...receipt.document, status: 'GENERATING' } }, received, received), null);
+  assert.equal(livePdfUrl(undefined, received, received), null);
+  assert.equal(PDF_URL_TTL_MS, 5 * 60_000);
+});
+
+test('livePdfUrl: 서버 시각을 폰 시계와 바로 비교하지 않는다', () => {
+  const receipt = Object.values(receiptDocuments)[0];
+  const serverNow = Date.parse('2027-03-01T01:00:00Z');
+  const ready = { document: receipt.document, url: 'https://example.invalid/r.pdf', urlExpiresAt: '2027-03-01T01:05:00Z' };
+  // 폰 시계가 10분 늦어도 5분을 넘겨 쓰지 않는다(서버 시각과 비교하면 15분이 남은 것으로 보인다)
+  const slow = { wall: serverNow - 10 * 60_000, mono: 0 };
+  assert.equal(livePdfUrl(ready, slow, { wall: slow.wall + 4 * 60_000, mono: 4 * 60_000 }), ready.url);
+  assert.equal(livePdfUrl(ready, slow, { wall: slow.wall + 6 * 60_000, mono: 6 * 60_000 }), null);
+  // 받은 뒤 폰 시계를 뒤로 돌려도 앱 시계로 잰 지난 시간을 쓴다
+  const received = { wall: serverNow, mono: 0 };
+  assert.equal(livePdfUrl(ready, received, { wall: serverNow - 60 * 60_000, mono: 6 * 60_000 }), null);
+  // 폰 시계가 앞서 짧게 나오면 다시 읽을 뿐이다
+  const fast = { wall: serverNow + 10 * 60_000, mono: 0 };
+  assert.equal(livePdfUrl(ready, fast, fast), null);
+  // 앱 시계가 없는데 폰 시계가 거꾸로 가면 얼마나 지났는지 몰라 다시 읽는다
+  assert.equal(livePdfUrl(ready, { wall: serverNow, mono: null }, { wall: serverNow - 1, mono: null }), null);
+});
+
+test('readyPdfUrl: 갓 다시 읽은 주소는 시간을 따지지 않고, 다 만든 문서의 주소만', () => {
+  const receipt = Object.values(receiptDocuments)[0];
+  const ready = { document: receipt.document, url: 'https://example.invalid/r.pdf', urlExpiresAt: '2000-01-01T00:00:00Z' };
+  assert.equal(readyPdfUrl(ready), ready.url);
+  assert.equal(readyPdfUrl({ ...ready, url: null }), null);
+  assert.equal(readyPdfUrl({ ...ready, document: { ...receipt.document, status: 'FAILED' } }), null);
+  assert.equal(readyPdfUrl(undefined), null);
+});

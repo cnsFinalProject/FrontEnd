@@ -237,6 +237,19 @@ export const colors = {
   toggleOffHome: '#CBCABC',
   /** 홈 이름 알약 면 흰 85% (12.10 F1f 1649:281) */
   namePill: 'rgba(255,255,255,0.85)',
+  // ─── 약속 상세, 영수증 (12.18 F5a 2204:24, 12.19 F5c 2243:1558, 12.20 F6f 2327:41) ───
+  /** 조용한 배지 「예정」, 영수증 번호 배지, 문서 아이콘 원 (2204:117, 2204:142, 2204:121) */
+  badgeQuiet: '#F3F4EC',
+  /** 타일 안 파인 줄 「받는 곳」, 「받은 뒤 남은 돈」 (2204:81, 2204:174). 안쪽 그림자는 shadow.inputInset */
+  well: '#F4F5EC',
+  /** 노란 배지 「이번 차례」, 「확인 중」 (2204:109) */
+  dueBadgeSoft: '#FCEFC2',
+  /** 회차 원장, 영수증 줄 사이 점선 1.5 (2204:103) */
+  ledgerLine: '#E2E4D4',
+  /** 노란 상태 타일 셋째 줄 「2/20 14:00까지 답이 없으면…」 (2204:546) */
+  stateSub: '#8A6A1C',
+  /** 노란 한 칸 알약 「오늘 갚아요」 테두리, 상태 타일 두께 (12.19 F5c b1 2243:2659, 12.18 F5a 2204:541) */
+  stateLine: '#E8D49A',
 } as const;
 
 /** 그라데이션. 모두 위 → 아래(180deg). [위, 아래] */
@@ -293,6 +306,8 @@ export const gradients = {
   pinPanel: ['#FBFBF6', '#F1F2E8'],
   /** 홈 「내 약속」 받을 약속 / 갚을 약속 켜진 칸 (12.10 F1f 1649:272) */
   kindOn: ['#FFFFFF', '#F4F4EE'],
+  /** 노란 상태 타일 「변경 요청 중」, 「확인 중」 (12.18 F5a 2204:541) */
+  stateTile: ['#FFF8DC', '#FCEFC2'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 /**
@@ -425,6 +440,10 @@ export const typography = {
   amountMd: { fontFamily: fonts.black, fontSize: 22, lineHeight: 33 },
   /** 강조 값, 회차 칸 금액 (467회) */
   amountSm: { fontFamily: fonts.black, fontSize: 15, lineHeight: 22.5 },
+  /** 다음 회차 타일 금액 「3만원」 (12.18 F5a 2204:80) */
+  amountNext: { fontFamily: fonts.black, fontSize: 24, lineHeight: 29 },
+  /** 회차 원장 회차 이름과 금액, 문서 타일 제목 Bold 15 (12.18 F5a 2204:90, 2204:126) */
+  ledgerName: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 18 },
   /** 「남음」 단위. 색은 colors.unit */
   unit: { fontFamily: fonts.bold, fontSize: 13 },
   /** PIN 숫자 (281회, 1208 옛 숫자판). 12.10 숫자판 키는 pinKey */
@@ -697,6 +716,10 @@ export const shadow = {
   toggleHomeKnob: '0 1px 2px rgba(16,27,56,0.25)',
   /** 하단 탭 선택 알약 두께 (1397:500, 12.10 F1f 1649:345) */
   tabActive: '0 2px 0 rgba(182,190,158,0.8)',
+  /** 노란 상태 타일 (12.18 F5a 2204:541) */
+  stateTile: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #E8D49A, 0 8px 14px rgba(78,87,56,0.1)',
+  /** 작은 배지, 칩 두께 2 「영수증 ›」, 「내 주계좌」 (12.18 F5a 2204:93, 2204:83) */
+  badge: '0 2px 0 rgba(78,87,56,0.1)',
 } as const;
 
 /** 간격. 피그마에 자동 레이아웃이 거의 없어 좌표로 잰 값 */
@@ -895,6 +918,21 @@ export const size = {
   menuRow: 60,
   /** 찾은 아이디 프로필 원 48 (12.10 F1h s2) */
   avatarFound: 48,
+  /** 회차 원장 줄 높이 60, 세로 막대 8x30 (12.18 F5a 2204:87, 2204:88) */
+  ledgerRow: 60,
+  ledgerBarWidth: 8,
+  ledgerBar: 30,
+  /** 작은 배지 높이 「영수증 ›」, 「이번 차례」, 칩 「내 주계좌」 (12.18 F5a 2204:93) */
+  smallBadge: 28,
+  /** 파인 줄 높이 44, 영수증 남은 돈 파인 줄 60 (12.18 F5a 2204:81, 2204:174) */
+  well: 44,
+  wellLg: 60,
+  /** 영수증 표 줄 높이 (12.18 F5a 2204:147) */
+  receiptRow: 40,
+  /** 차용증, 도우미 타일 아이콘 원 (12.18 F5a 2204:121) */
+  docIcon: 40,
+  /** 약속 상세 작은 상태 알약 높이 (12.18 F5a 2204:70) */
+  smallPill: 30,
 } as const;
 
 /** 테두리 굵기. 피그마는 1.33(=4/3) */
@@ -909,4 +947,6 @@ export const borderWidth = {
 export const opacity = {
   /** 잠긴 숫자판 (12.10 F1i 보내는 중 1649:1296 35%), 꺼진 스위치도 같게(피그마에 꺼진 스위치 없음) */
   locked: 0.35,
+  /** 못 누르는 버튼과 아직 못 쓰는 타일 (12.18 F5a b2 2204:575 「일정 바꾸자고 하기」, b4 2204:636 「PDF 만드는 중」 40%) */
+  faded: 0.4,
 } as const;

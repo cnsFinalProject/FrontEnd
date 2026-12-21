@@ -56,7 +56,7 @@ src/
         parts/               두 역할 화면이 같이 쓰는 조각 (그 기능 안에서만)
       hooks/                 그 기능에서만 쓰는 화면 동작 (스크롤, 입력 상태 등)
   ui/                        모든 기능이 같이 쓰는 부품. 지금 있는 것은 theme.ts, 8-1절 부품 중 4.1.2(#16)로 만든 것, 테스트, README.md
-                             (roleText.ts, 8절 나머지 부품은 만들 것. roleColors.ts 는 12.16)
+                             (8절 나머지 부품은 만들 것. roleColors.ts 는 12.16, roleText.ts 와 RoleRoute 는 12.21 4.5.1)
     sign/                    서명 부품 (이름은 정해짐, 진성민, 아직 없음)
   api/                       서버 부르기
                              지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts(진성민),
@@ -64,7 +64,7 @@ src/
                              repay.ts(홈 금액 요약만, 탁유진), notice.ts(알림 설정, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
       fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, notice.ts, pin.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
@@ -88,20 +88,12 @@ src/
 - **주소는 하나, 화면 파일은 역할별.**
 
 ```tsx
-// app/contract/[id]/index.tsx  (주소 파일은 이 모양 그대로)
-import { useLocalSearchParams } from 'expo-router';
-
-import { parseContractId, useContract } from '@/api/contract';
-import { F5aLenderDetail } from '@/features/contract/lender/F5aLenderDetail';
-import { F5cBorrowerDetail } from '@/features/contract/borrower/F5cBorrowerDetail';
-import { RoleRoute } from '@/ui/RoleRoute';
-
-export default function ContractDetailRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <RoleRoute query={useContract(parseContractId(id))} lender={F5aLenderDetail} borrower={F5cBorrowerDetail} />;
-}
+// 역할 주소의 화면 고르기 (예: features/contract/shared/ContractDetailRoute.tsx)
+const query = useContract(contractId, { networkMode: 'always' });
+return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDetail} fallback={DetailFallback} />;
 ```
-- `RoleRoute`는 `src/ui/RoleRoute.tsx`에 한 번만 만든다. 불러오는 중이면 `LoadingScreen`, 실패면 `ErrorScreen`, 성공이면 `contract.me`에 맞는 화면을 그린다. 모든 역할 주소가 이걸 쓴다.
+- `RoleRoute`는 `src/ui/RoleRoute.tsx`에 한 번만 만든다(12.21 4.5.1). 성공이면 `contract.me`에 맞는 화면을 그리고, 불러오는 중이거나 실패면 `fallback`(`{error, onRetry, retrying}`, `error` 가 null 이면 불러오는 중)을 그린다. 화면마다 피그마의 빈 틀과 알림창(a1 불러오지 못함, a2 볼 수 없음)이 달라서 `LoadingScreen`, `ErrorScreen` 을 따로 두지 않고 주소가 고른다. 주소의 약속 번호가 잘못돼 읽기를 시작하지 않으면 없는 약속(`CONTRACT_NOT_FOUND`)으로 본다. 모든 역할 주소가 이걸 쓴다.
+- 주소 파일(`app/contract/[id]/index.tsx`)은 번호만 읽어 기능의 화면 고르기(`ContractDetailRoute`)에 넘긴다(`negotiate` 와 같은 모양). 상환 중이 아닌 약속이 상세 주소로 오면 그 단계 주소(협상, 서명, 송금, 끝난 약속)로 보낸다(`src/domain/contractDetail.ts` `detailElsewhere`).
 - 약속 번호는 API v0.6.15부터 숫자(`contractId`)다. 주소의 `id` 글자는 `parseContractId`로 바꿔 넘긴다(`src/api/contract.ts`).
 
 ### 3-2. 연결 단계(F2)는 약속이 아직 없다 → `starter/` / `joiner/`
@@ -284,8 +276,12 @@ export default function ContractDetailRoute() {
 | F5a | 받을 약속 상세와 영수증 | lender | `contract/lender/F5aLenderDetail.tsx` | - |
 | F5c | 갚을 약속 상세 | borrower | `contract/borrower/F5cBorrowerDetail.tsx` | a1, a2 |
 
-- 같이 쓰는 조각: `contract/shared/parts/PeerHeader.tsx`(상대 이름 알약, 남은 돈), `contract/shared/parts/InstallmentLedger.tsx`(회차 원장).
-- F5a s2~s4는 회차별 영수증 예시다. 영수증 본문은 `repay/shared/parts/ReceiptCard.tsx`(4-8절)를 쓴다. 그래서 구역은 4개지만 작은 화면이다.
+- 같이 쓰는 조각(`contract/shared/parts/`, 12.21 4.5.1): `PeerHeader`(약속 카드: 이름 알약 또는 연체 알약, 남은 돈, 회차 막대, 작은 상태 알약), `InstallmentLedger`(회차 원장), `NextDueTile`(다음 받을 날, 다음에 갚을 날), `StateTile`(노란 상태 타일 「확인 중」, 「변경 요청 중」), `LinkTile`(차용증, 상환 일정 도우미), `DetailPlate`(판 하나로 묶음). 흰 타일 면은 `tile.styles.ts`.
+- 화면 고르기는 `contract/shared/ContractDetailRoute.tsx`, 빈 틀과 a1, a2 는 `contract/shared/DetailFallback.tsx`(영수증도 같이 씀), 값은 `contract/shared/hooks/useDetailData.ts`, 가는 곳은 `useDetailLinks.ts`.
+- F5c 아래 고정 버튼 둘과 못 누르는 이유 글은 `borrower/parts/BorrowerFooter`(갚기 확인 중이면 가운데 한 줄, 아니면 갚기 이유는 오른쪽 버튼 위). F5c s2(도우미 켜기 동의), s3(기억한 답)는 같은 화면 안 구역이다(`borrower/parts/HelperConsent`, `HelperMemory`). s3 은 주소 값 `section=memory` 로 연다(`/contract/42?section=memory`). 알림창 a3, a4 는 `F5cBorrowerDetail.dialogs.tsx`. 갚기 버튼 글은 늘 한 줄이고 좁은 화면(360, 375)이나 긴 금액이면 글자만 줄인다(`Button` 의 `renderLabel` + `shared/parts/FitText`, 배율 셈 `shared/fitScale.ts`, 테스트 있음. 약속 카드 큰 금액과 문서 번호도 같은 부품, 4.5.2 들어옴에서 가져옴). s3 은 이 약속 상대(빌려준 사람)의 기억한 답만 보인다(`domain/contractDetail` `peerMemories`). 지우기 대기열(요청마다 실패 처리, 이미 지워진 답, 도우미를 끄면 취소)은 `borrower/hooks/memoryDeleteQueue.ts`(테스트 있음), 훅은 `useMemoryDelete`(s3 구역이나 화면을 떠나면 바로 보냄, 시험용 부품 `hooks/testing/MemoryDeleteProbe` 로 돌려 보는 테스트 있음). 상세 다시 읽기(갚기 확인 중 5초, 확인 뒤 영수증 번호 기다림 3초 10번)는 `shared/hooks/detailPoll.ts`(테스트 있음). 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 를 먼저 그린다(`src/domain/cannotSee.ts`, `RoleRoute`, `useDetailData` 의 `blocked`).
+- F5a s2~s4는 회차별 영수증 예시다. 앱에서는 영수증 주소(`/contract/[id]/receipt/[no]`, F6f 와 같은 화면)로 연다. 그래서 F5a 파일은 s1 만 그린다. 빌려준 사람 영수증은 피그마 F5a 대로 앱바 「받을 약속」에 말풍선이 없고, 갚은 사람(F6f)만 앱바 「영수증」과 말풍선이 있다(12.21 결정).
+- 연체 날짜 빨강: 빌려준 사람(F5a b1)은 막대, 「다음 받을 날」, 회차 원장 세 곳, 빌린 사람(F5c b2)은 막대 날짜만(12.21 결정, `LATE_DATE_RED_IN_TILES`).
+- 약속 상세와 영수증은 알림이나 주소로 바로 들어와도 앱바 뒤로 버튼이 있다. 돌아갈 곳이 없으면 상세는 홈, 영수증은 그 약속 상세로 간다.
 
 ### 4-8. 갚기, 들어옴, 영수증 `repay/` (주인 탁유진)
 
@@ -294,11 +290,11 @@ export default function ContractDetailRoute() {
 | F6a + F6g | 앱으로 갚기 (회차 하나) | borrower | `repay/borrower/F6aRepay/` (큰 화면) | a1~a9 |
 | F6b | 한 번에 갚기 | borrower | `repay/borrower/F6bRepayOnce.tsx` | a1~a7 |
 | F5b + F6e | 갚은 돈 들어옴, 회차 다 받음 | lender | `repay/lender/F5bMoneyIn.tsx` | - |
-| F6f | 영수증 | shared | `repay/shared/F6fReceipt.tsx` | - |
+| F6f | 영수증 | shared | `repay/shared/F6fReceipt.tsx` | a1, a2(`DetailFallback`), a3 |
 
-- 영수증은 F5a(빌려준 사람)와 F6f(빌린 사람)에서 다 연다 → shared. 주소 `/contract/[id]/receipt/[no]`.
+- 영수증은 F5a(빌려준 사람)와 F6f(빌린 사람)에서 다 연다 → shared. 주소 `/contract/[id]/receipt/[no]`, `no` 는 회차 이름(「1」, 「2-1」). 그 회차 영수증은 문서 목록(API-DOC-02)에서 찾는다. 캐시 목록에 없으면 문서 목록과 회차 목록을 한 번씩 다시 읽고(인터넷이 끊기면 a1), 그래도 없고 그 약속에 있는 회차면 알림창 「아직 영수증이 없어요」(피그마에 없는 화면, 12-21 사용자 결정 가안 글, a3 과 함께 `F6fReceipt.dialogs.tsx`). 회차 이름이 없거나 그 약속에 없는 회차(대체된 회차 포함)인 잘못된 주소는 a2. 무엇을 그릴지 고르는 규칙은 `shared/receiptGate.ts`(테스트 있음), 화면을 목업으로 돌려 보는 테스트는 `shared/F6fReceipt.test.ts`. 「PDF 저장」을 누른 뒤 여는 순서(웹은 누른 때 새 창 먼저, 막히면 a3)는 `hooks/receiptPdfOpen.ts`(테스트 있음), 토스트 「영수증 PDF를 열었어요」.
 - F6a와 F6b의 「보낼 돈 확인」 카드는 `repay/shared/parts/SendSummary.tsx`.
-- 영수증 본문(회차, 금액, 남은 돈, 「PDF 저장」 버튼)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`. 「PDF 저장」은 「PDF 준비 중」 잠김 모양으로 시작해 PDF가 만들어지면 저절로 풀린다(12.15 피그마 #87, #88, 7d와 같은 모양, API-DOC-03 주소가 null이면 잠김).
+- 영수증 본문(번호, 금액, 표, 갚은 뒤 남은 돈)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`(12.21 4.5.1). 1차 영수증에는 이자, 지연손해금, 원금 줄과 계좌가 없다(12.20 결정). 「PDF 저장」은 카드 밖 아래 고정 버튼이고 `repay/shared/hooks/useReceiptPdf.ts` 가 맡는다: PDF 를 만드는 중(`GENERATING`)이면 흐린 「PDF 만드는 중」(12.18 F5a b4), 다 되면 받은 주소를 연다(1차, 실제 저장 방식은 팀 확인, `src/api/MISSING.md`).
 - 알림창 추가: F6a, F6g는 a7 「확인하고 있어요」(12.12), a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). F6b는 a5 「확인하고 있어요」(12.12), a6 같은 계좌, a7 은행 연결(12.15). 세 알림창 모두 PIN 직후에 뜬다. 「확인」 뒤에 가는 구역(F6a s2, F6b와 F6g s1)은 가안이다.
 
 ### 4-9. 연체 `overdue/` (주인 탁유진)
@@ -468,11 +464,11 @@ export function A2DailyLimit(props: DialogProps) { … }
 
 ### 7-3. 역할에 따라 바뀌는 글자 = `src/ui/roleText.ts`
 ```ts
-// 보는 사람 기준 낱말. 화면마다 따로 쓰지 않는다
+// 보는 사람 기준 낱말. 화면마다 따로 쓰지 않는다 (12.21 4.5.1 에서 만듦, 약속 상세와 영수증 낱말을 더함)
 export const roleText = {
-  lender: { money: '받을 돈', day: '받는 날', done: '다 받았어요', peerAction: '갚았어요' },
-  borrower: { money: '갚을 돈', day: '갚는 날', done: '다 갚았어요', peerAction: '받았어요' },
-} as const;
+  lender: { money: '받을 돈', day: '받는 날', done: '다 받았어요', peerAction: '갚았어요', next: '다음 받을 날', account: '받는 곳', ... },
+  borrower: { money: '갚을 돈', day: '갚는 날', done: '다 갚았어요', peerAction: '받았어요', next: '다음에 갚을 날', account: '보내는 곳', ... },
+} as const satisfies Record<Role, Record<string, string>>;
 ```
 - 화면 고유 문장(「하린님에게서 1번째로 10만원 들어왔어요」)은 화면 파일에 그대로 쓴다. 따로 문구 파일로 빼지 않는다(피그마와 대조하기 쉽게).
 
@@ -525,20 +521,21 @@ export const roleText = {
 | `StatusPill` | 「연체 \| 12일」「상환 중 \| D-17」「서명 대기」 두 칸 또는 한 칸 알약(12.10 F1f, 12.16) | 홈 카드, 상세 |
 | `MoneyTile` | 받을 돈(파랑) / 갚을 돈(살구) 타일(12.10 F1f, 12.16) | 홈, 캘린더, 상세 |
 | `Money` | 「30만원」 표기, 영수증은 아래 작게 「100,000원」 | 전부 |
-| `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리). 홈 카드 막대는 홈 안(`ContractCard`)에 따로 그렸다(12.16) | 상세, 갚기 |
+| `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리, 날짜 위). `{bars}`(값은 `domain/contractDetail` `detailBars`). 홈 카드 막대는 홈 안(`ContractCard`)에 따로 그렸다(12.16). 12.21 4.5.1 | 상세, 갚기 |
 | `AccountChip` | 「내 주계좌」 칩. 돈이 들어가는 쪽은 짙은 칩(12.10 F1i, 12.16) | 송금, 갚기, 내 정보 |
 | `AccountRegisterCard` | 「계좌 등록」 카드와 버튼, 누르면 계좌 등록 화면을 열고 결과를 받음 (12.15) | F1c s0 (F10b 는 카드 없이 「주계좌 바꾸기」 버튼이 등록부터 부름, 12.18) |
 | `StepProgress` | 위 「1 연결 2 협상 3 서명 4 송금」 | 연결부터 송금까지 |
 | `TabBar` | 하단 4탭 v2, 화면 위에 떠 있는 판. 아이콘은 `TabIcons.tsx`. 탭 화면은 `useTabBarSpace()` 만큼 아래를 비움(12.10 F1f, 12.16) | `app/(tabs)/_layout.tsx` |
 | `Empty` | 빈 목록 (「아직 약속이 없어요」) | 홈, 알림함, 끝난 약속 |
 | `LoadingScreen`, `ErrorScreen` | 불러오는 중, 실패 | 전부 |
-| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 행 타일 안 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칩, 켜기 끄기(`Toggle` 은 12.10 F10a, 12.16) | 전부 |
-| `RoleRoute` | 역할 고르기 (3-1절) | 역할 주소 파일 전부 |
+| `Card`, `Row`, `Badge`, `Note`, `Field`, `Choice`, `Toggle` | 흰 타일, 행 타일 안 줄, 배지, 노랑 안내 상자, 입력칸, 고르기 칩, 켜기 끄기(`Toggle` 은 12.10 F10a, 12.16). `Badge` 는 12.21 4.5.1: 28 높이 알약 「영수증 ›」「이번 차례」「예정」「보기 ›」, `{label, tone?:'soft'\|'due'\|'quiet'\|'white', onPress?}` | 전부 |
+| `DashedLine` | 가로 점선 1.5 #E2E4D4(회차 원장, 영수증 표 줄 사이). 12.21 4.5.1 | 상세, 영수증 |
+| `RoleRoute` | 역할 고르기 (3-1절). 12.21 4.5.1 | 역할 주소 파일 전부 |
 | `useStepScroll` | 다음 구역으로 자동 스크롤 | 흐름 화면 전부 |
 
 - 이름과 props는 [frontend.md](frontend.md) 「공통 부품」 표가 기준이다. 표에 없는 부품을 만들면 그 표와 이 목록에 같이 더한다.
 - 서명 부품 `ui/sign/SignDocument`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다(4.1.2 범위 밖). `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다. `InstallmentEditor` 는 F3a(4.3.5)가 먼저 써서 `ui/sign/` 이 아니라 `src/ui/InstallmentEditor.tsx` 로 만들었다(7o 도 같이 씀).
-- 4.1.2에서 빼고 화면 작업 때 만드는 것: `AccountRegisterCard`, `InstallmentBar`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Note`, `RoleRoute`, `useStepScroll`. (`PinPad`, `AccountChip`, `Toggle` 은 12.16 0번 묶음, `MoneyTile`, `TabBar`, `StatusPill` 은 1번 묶음으로 만듦. 금액 글은 부품 `Money` 대신 `src/domain/money.ts` 계산으로 둠)
+- 4.1.2에서 빼고 화면 작업 때 만드는 것: `AccountRegisterCard`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Note`, `useStepScroll`. (`PinPad`, `AccountChip`, `Toggle` 은 12.16 0번 묶음, `MoneyTile`, `TabBar`, `StatusPill` 은 1번 묶음, `InstallmentBar`, `Badge`, `DashedLine`, `RoleRoute`, `roleText` 는 12.21 4.5.1 로 만듦. 금액 글은 부품 `Money` 대신 `src/domain/money.ts` 계산으로 둠. `LoadingScreen`, `ErrorScreen` 은 3-1절대로 화면마다 `fallback` 으로 대신할 수 있음)
 
 ### 8-2. 역할 색 = `src/ui/roleColors.ts`
 12.16 만듦(1번 묶음), 아래 모양 그대로. 고정 모양 파일(`*.styles.ts`)은 같은 토큰을 직접 쓰고, 글자 색처럼 그릴 때 역할로 고르는 값만 여기서 꺼낸다(`MoneyTile`).
@@ -655,12 +652,13 @@ src/features/
     shared/         F4oTransferLog
   contract/
     lender/         F5aLenderDetail
-    borrower/       F5cBorrowerDetail
-    shared/parts/   PeerHeader  InstallmentLedger
+    borrower/       F5cBorrowerDetail  hooks/useMemoryDelete  hooks/memoryDeleteQueue
+    shared/         ContractDetailRoute  DetailFallback  hooks/useDetailData  hooks/detailPoll  hooks/useDetailLinks
+    shared/parts/   PeerHeader  InstallmentLedger  NextDueTile  StateTile  LinkTile  DetailPlate
   repay/
     lender/         F5bMoneyIn (F5b F6e)
     borrower/       F6aRepay/ (F6a F6g)  F6bRepayOnce
-    shared/         F6fReceipt  parts/SendSummary  parts/ReceiptCard
+    shared/         F6fReceipt  hooks/useReceiptPdf  parts/SendSummary  parts/ReceiptCard
   overdue/
     lender/         F8dReasonReceived
     borrower/       F8bOverdueNotice/
@@ -691,7 +689,7 @@ src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  
            Choice(+choiceState.ts), InstallmentList, SumRow, Marks.tsx, textWrap.ts,
            PinDots, PinPad(+usePinInput.ts, pinInput.ts), Toggle, AccountChip(+accountChipLabel.ts),
            StatusPill, MoneyTile, TabBar(+TabIcons.tsx), roleColors.ts, InstallmentEditor, CountStepper,
-           DateSheet(+calendarMonth.ts), 테스트. 나머지는 만들 것.
+           DateSheet(+calendarMonth.ts), InstallmentBar, Badge, DashedLine, RoleRoute, roleText.ts, 테스트. 나머지는 만들 것.
            BottomBar 는 만들지 않음, 8-1절)
 
 화면 하나 = 화면.tsx + 화면.styles.ts (+ 화면.dialogs.tsx)
