@@ -1,6 +1,6 @@
 // F3a 조건 협상, 피그마 1208 프론트 F3a 1258:3078 (긴 화면 1258:26940), 빌리는 사람(이하린) 화면, 주인 진성민
 // 구역: s1 조건 쓰기 > s2 제안 보냄, 답 기다림 > s3 도윤님 역제안 받음 > s4 고쳐서 다시 보내기 > s5 역제안 보냄, 답 기다림.
-// 구역은 서버 상세로 고른다(shared/hooks/negotiateStage.ts): write = s1, sent = s2(1차), s5(역제안), received = s3, s4 는 s3 위 화면 안 상태.
+// 구역은 서버 상세로 고른다(shared/hooks/negotiateStage.ts): write = s1(내가 거둔 뒤면 먼저 F3f s3), sent = s2(1차), s5(역제안), received = s3, s4 는 s3 위 화면 안 상태.
 // 상대가 거둬 기다리는 중(waiting)은 피그마에 없어 기다림 판(F3b 첫 제안 전과 같은 틀) + 토스트.
 // 흐름(띠, 서명으로, 끝남, 실패 알림창)은 shared/hooks/useNegotiateFlow.ts 가 F3b 와 같이 맡는다. 알림창은 F3aPropose.dialogs.tsx.
 
@@ -14,6 +14,7 @@ import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
+import { F3fWithdrawn } from '../../shared/F3fWithdrawn';
 import { counterUsedUp, writeBlockedByCounter } from '../../shared/hooks/negotiateStage';
 import { type RefetchDetail, useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
 import { useOfferDialog } from '../../shared/hooks/useOfferDialog';
@@ -64,7 +65,7 @@ export function F3aPropose({ contractId, detail, refetch, detailUpdatedAt, entry
   const counter = stage.kind === 'section' && stage.counter;
   const usedUp = counterUsedUp(remaining);
 
-  const onBack = flow.writingCounter ? flow.stopCounter : flow.arrival ? flow.advance : undefined;
+  const onBack = flow.writingCounter ? flow.stopCounter : flow.rewriting ? flow.stopRewrite : flow.arrival ? flow.advance : undefined;
 
   let footer: ReactNode = undefined;
   if (flow.arrival) {
@@ -75,7 +76,19 @@ export function F3aPropose({ contractId, detail, refetch, detailUpdatedAt, entry
   const startCounter = () => (usedUp ? setDialog('usedUp') : flow.startCounter());
 
   let section: ReactNode = null;
-  if (flow.shown === 'write') {
+  if (flow.shown === 'write' && flow.withdrawn) {
+    section = (
+      <F3fWithdrawn
+        peerName={peerName}
+        peerCall={peerCall}
+        counter={counter}
+        counterRemaining={remaining}
+        busy={flow.busy}
+        onRewrite={flow.startRewrite}
+        onHome={flow.goHome}
+      />
+    );
+  } else if (flow.shown === 'write') {
     // 내가 거둔 제안이 있으면 그 조건으로 채운다(key 로 새로 시작)
     const initial = latest && latest.proposerRole === 'BORROWER' && latest.status === 'WITHDRAWN' ? latest.terms : null;
     section = (
