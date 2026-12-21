@@ -57,7 +57,9 @@ export function LoginFlow({ onLoggedIn, onLeave }: Props) {
   });
   // 이 화면을 나갔다 다시 열었을 때 앞 로그인이 아직 돌고 있으면 그것도 잠금으로 본다
   const loginRunning = useLoginRunning();
-  const busy = login.isPending || loginRunning;
+  const running = login.isPending || loginRunning;
+  // 로그인이 끝나고 s2 나 F1c 로 바뀌기 전 짧은 틈에도 다시 누르지 못하게. 로그인이 남지 않아 여기 머물면 F2cOpenInvite 가 이 화면을 새로 그려 푼다
+  const busy = running || login.isSuccess;
 
   const [open, setOpen] = useState(false);
   const [loginId, setLoginId] = useState('');
@@ -84,7 +86,7 @@ export function LoginFlow({ onLoggedIn, onLeave }: Props) {
   };
 
   // 로그인하는 동안은 떠나지 않는다(F1g 와 같게)
-  const disablePrevention = usePreventRemove(Platform.OS !== 'web' && busy, () => undefined);
+  const disablePrevention = usePreventRemove(Platform.OS !== 'web' && running, () => undefined);
   // 알림에서 바로 열었으면 돌아갈 화면이 없어 시작 화면 F1a 로
   const onBack = () => {
     if (!busy) navigateOnce(() => (router.canGoBack() ? router.back() : router.replace('/(auth)/login')));

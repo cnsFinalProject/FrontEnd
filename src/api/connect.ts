@@ -242,7 +242,8 @@ export function useInviteReplying(contractId: number): boolean {
  * networkMode always: 인터넷이 끊겨도 바로 보내 NETWORK_ERROR 로 끝낸다. 기본값(online)이면 멈춰 있다가 연결될 때 저절로 확인이나 끊기가 나간다.
  * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts).
  * 이때(F2c)는 받은 초대만 다시 읽기를 기다리고, 홈 목록과 금액 요약은 기다리지 않는다(답이 늦으면 뒤로와 실패 안내가 멈춰서).
- * 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답으로 표시하거나 다시 읽지 않는다(user.ts 와 같게)
+ * 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답으로 표시하거나 다시 읽지 않는다(user.ts 와 같게).
+ * 토큰 재발급(API-USR-12)을 만들 때 이 번호를 올리면 받기에 성공해도 표시가 붙지 않는다. 올리지 않는다(src/lib/session.ts sessionGeneration)
  */
 function useConnectMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
@@ -272,8 +273,10 @@ export function useCreateJoin() {
   // QR 첫 값은 응답을 받은 그 순간의 시각으로 캐시에 넣는다(서버 시계 어림, connectRefresh.ts qrClockSkew).
   // 화면의 onSuccess 는 훅의 다시 읽기(onSettled)를 기다린 뒤에 불려 그 시각이 늦어지므로 여기서 넣는다
   return useConnectMutation(async (body: JoinRequest) => {
+    const sentIn = sessionGeneration();
     const join = await createJoin(body);
-    seedQrToken(queryClient, join, Date.now());
+    // 그사이 계정이 바뀌었으면 앞 계정의 QR 을 남기지 않는다
+    if (sentIn === sessionGeneration()) seedQrToken(queryClient, join, Date.now());
     return join;
   });
 }
@@ -287,8 +290,12 @@ export type ScanView = ScanResult & { receivedAt: number };
 export function useScanQr() {
   const queryClient = useQueryClient();
   return useConnectMutation(async (token: string) => {
+    const sentIn = sessionGeneration();
     const result = await scanQr(token);
-    queryClient.setQueryData<ScanView>(connectKeys.scan(result.contractId), { ...result, receivedAt: Date.now() });
+    // 그사이 계정이 바뀌었으면 앞 계정이 본 상대 이름, 주계좌를 남기지 않는다
+    if (sentIn === sessionGeneration()) {
+      queryClient.setQueryData<ScanView>(connectKeys.scan(result.contractId), { ...result, receivedAt: Date.now() });
+    }
     return result;
   });
 }

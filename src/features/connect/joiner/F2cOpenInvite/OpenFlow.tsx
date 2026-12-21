@@ -40,7 +40,7 @@ import { type Failure, needsDetail, openStage, roleText, settledFailure } from '
 import { InviteMessage, InviteMissing, TITLE } from './InviteMessage';
 import { S2ConfirmInvite } from './S2ConfirmInvite';
 
-/** 보이지 않는 동안 시계 간격(사실상 멈춤) */
+/** 보이지 않거나 남은 시간이 없는 동안 시계 간격(사실상 멈춤) */
 const HIDDEN_TICK_MS = 60_000;
 
 function failureOf(error: unknown): Failure {
@@ -111,8 +111,10 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
   }
   const unread = unreadAt !== null && invite.dataUpdatedAt === unreadAt;
 
+  // 남은 시간은 s2 에만 보여, 그때만 시계를 자주 본다. 멈춘 동안 낡은 시계는 초대를 받은 때로 맞춘다.
   // 남은 시간이 0 이 되면 한 번 바로 다시 읽어 서버가 만료를 판단한다
-  const now = useNow(focused ? 250 : HIDDEN_TICK_MS);
+  const ticked = useNow(focused && stage.kind === 'confirm' ? 250 : HIDDEN_TICK_MS);
+  const now = Math.max(ticked, invite.dataUpdatedAt);
   const remaining = stage.kind === 'confirm' ? inviteRemaining(parseDeadline(invite.data?.expiresAt), now) : null;
   const expiryChecked = useRef(false);
   const refetchInvite = invite.refetch;

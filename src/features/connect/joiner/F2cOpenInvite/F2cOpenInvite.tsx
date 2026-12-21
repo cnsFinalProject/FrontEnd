@@ -23,6 +23,9 @@ export function F2cOpenInvite({ contractId }: { contractId: number | undefined }
   const [loggedInHere, setLoggedInHere] = useState(false);
   // 가입을 덜 마친 계정으로 로그인해 가입 화면으로 떠나는 중
   const leaving = useRef(false);
+  // 방금 로그인이 끝났는지. 그런데도 로그인 전으로 보이면(토큰을 읽지 못함) 잠긴 LoginFlow 를 새로 그려 다시 누를 수 있게 한다
+  const justLoggedIn = useRef(false);
+  const [loginRound, setLoginRound] = useState(0);
 
   // 처음 열 때, 다시 보일 때, 로그인이 끝났을 때 로그인했는지 본다(hooks/openSession.ts). 로그인이 도는 동안에는 보지 않는다
   // (useLogin 이 성공 뒤 불러온 값을 모두 지우므로, 그 전에 초대를 읽기 시작하면 읽던 값이 버려진다)
@@ -35,6 +38,8 @@ export function F2cOpenInvite({ contractId }: { contractId: number | undefined }
         if (!on || leaving.current) return;
         if (session !== 'signup') {
           setSignedIn(session === 'member');
+          if (session === 'none' && justLoggedIn.current) setLoginRound((round) => round + 1);
+          justLoggedIn.current = false;
           return;
         }
         // 앞서 로그인하는 중에 화면을 닫은, 가입을 덜 마친 계정. 초대를 읽지 않고 남은 가입 단계로(LoginFlow 와 같게)
@@ -76,7 +81,9 @@ export function F2cOpenInvite({ contractId }: { contractId: number | undefined }
   if (signedIn) return <OpenFlow contractId={contractId} onHome={goHome} onSignedOut={onSignedOut} />;
   return (
     <LoginFlow
+      key={loginRound}
       onLoggedIn={() => {
+        justLoggedIn.current = true;
         setLoggedInHere(true);
         setEnded(null);
       }}

@@ -529,8 +529,9 @@ test('거절 확인창을 연 사이 다른 기기에서 받았으면, 상세를
       connect.acceptInvite(ID, getDevFlags());
       const invite = () => client.getQueryState(connectKeys.invite(ID));
       assert.ok(await screen.until(() => invite()?.status === 'error'));
+      // 창은 다음 그리기에서 닫힌다. 상세가 오기 전이어야 한다
+      assert.ok(await screen.until(() => sheet(screen) === undefined));
       assert.equal(client.getQueryState(contractKeys.detail(ID))?.data, undefined);
-      assert.equal(sheet(screen), undefined);
       assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
       assert.equal(sent, 0);
     },
@@ -635,5 +636,112 @@ test('받기 전에 읽어 둔 상세가 남아 있어도 「조건 쓰기」는
     assert.ok(await next.until(() => next.parts('Button').some((part) => part.label !== '다시 불러오기')));
     assert.deepEqual(next.navigations, []);
     await next.close();
+  }
+});
+
+test('로그인이 끝나고 s2 로 바뀌기 전에는 로그인 버튼이 다시 눌리지 않는다', async () => {
+  // 로그인했는지 보는 답을 늦춰 그 틈을 늘린다
+  const lib = session as { hasSession: typeof Session.hasSession };
+  const original = lib.hasSession;
+  const screen = await openScreen(OPEN, { contractId: ID }, newClient());
+  assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+  lib.hasSession = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return original();
+  };
+  try {
+    await logIn(screen);
+    // 보내는 중 잠금은 다음 그리기에서 걸린다(그 사이 두 번 누르기는 once 가 막음)
+    assert.ok(await screen.until(() => !screen.canPress('로그인하고 초대 열기')));
+    let reopened = false;
+    assert.ok(
+      await screen.until(() => {
+        reopened ||= screen.canPress('로그인하고 초대 열기');
+        return screen.canPress(ACCEPT);
+      }),
+    );
+    assert.equal(reopened, false);
+  } finally {
+    lib.hasSession = original;
+  }
+});
+
+test('로그인은 끝났는데 토큰을 읽지 못해 s1 에 남으면, 잠긴 채 두지 않고 다시 로그인할 수 있다', async () => {
+  const lib = session as { hasSession: typeof Session.hasSession };
+  const original = lib.hasSession;
+  const screen = await openScreen(OPEN, { contractId: ID }, newClient());
+  assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+  lib.hasSession = () => Promise.reject(new Error('저장소를 읽지 못함'));
+  try {
+    await logIn(screen);
+    assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+    assert.equal(screen.holdsBack(), false);
+  } finally {
+    lib.hasSession = original;
+  }
+  await logIn(screen);
+  assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+});
+
+test('로그인이 풀려 s1 로 돌아온 뒤에도 다시 로그인할 수 있다', async () => {
+  const screen = await openScreen(OPEN, { contractId: ID }, newClient());
+  assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+  await logIn(screen);
+  assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+  await swapMock(
+    'getInvite',
+    () => () => {
+      throw { code: 'UNAUTHENTICATED', message: '', status: 401 };
+    },
+    async () => {
+      assert.ok(await screen.until(() => screen.canPress('로그인하기'), 5_000));
+    },
+  );
+  await logIn(screen);
+  assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+});
+
+test('남은 시간이 0 이 되면 3초를 기다리지 않고 한 번만 바로 다시 읽는다', async () => {
+  let reads = 0;
+  const expiresAt = new Date(Date.now() + 1_200).toISOString();
+  await swapMock(
+    'getInvite',
+    (original) => (...args) => {
+      reads += 1;
+      return { ...original(...args), expiresAt };
+    },
+    async () => {
+      const screen = await openConfirm();
+      assert.equal(reads, 1);
+      assert.ok(await screen.until(() => reads > 1, 2_500));
+      // 서버가 아직 끝내지 않아 같은 답이 와도 0 인 채로 되풀이하지 않는다(다음은 3초 다시 읽기)
+      await screen.wait(1_200);
+      assert.equal(reads, 2);
+    },
+  );
+});
+
+test('0.25초 시계는 남은 시간이 보이는 s2 에서만 돈다', async () => {
+  const [start, stop] = [globalThis.setInterval, globalThis.clearInterval];
+  const fast = new Set<unknown>();
+  globalThis.setInterval = ((run: () => void, ms?: number) => {
+    const id = start(run, ms);
+    if (ms === 250) fast.add(id);
+    return id;
+  }) as typeof setInterval;
+  globalThis.clearInterval = ((id: NodeJS.Timeout) => {
+    fast.delete(id);
+    stop(id);
+  }) as typeof clearInterval;
+  try {
+    const screen = await openConfirm();
+    assert.equal(fast.size, 1);
+    await screen.press(ACCEPT);
+    assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+    assert.equal(fast.size, 0);
+    await screen.close();
+  } finally {
+    globalThis.setInterval = start;
+    globalThis.clearInterval = stop;
   }
 });
