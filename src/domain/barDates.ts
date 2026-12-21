@@ -21,13 +21,15 @@ export function dateTextWidth(text: string, fontSize: number): number {
 
 /**
  * 보일 날짜 칸의 key. 칸은 모두 같은 폭(cellWidth)이고 칸 사이는 gap, 날짜는 칸 왼쪽에서 시작해 오른쪽으로 넘칠 수 있다.
- * 날짜가 없는 칸은 넣지 않는다. 앞 날짜의 끝이 남긴 뒤 날짜의 시작을 넘을 때만 겹친 것으로 본다(딱 붙는 것은 남긴다)
+ * 날짜가 없는 칸은 넣지 않는다. 앞 날짜의 끝이 남긴 뒤 날짜의 시작을 넘을 때만 겹친 것으로 본다(딱 붙는 것은 남긴다).
+ * fontScale 은 휴대폰 글자 크기 배율(설정에서 키우면 날짜 글도 커진다). 1 이면 스타일의 글자 크기 그대로
  */
 export function shownBarDates(
   bars: readonly { key: string; date: string | null }[],
   cellWidth: number,
   gap: number,
   fontSize: number,
+  fontScale = 1,
 ): Set<string> {
   const shown = new Set<string>();
   // 지금까지 남긴 날짜 가운데 가장 왼쪽 날짜가 시작하는 곳
@@ -36,7 +38,7 @@ export function shownBarDates(
     const { key, date } = bars[index];
     if (!date) continue;
     const start = index * (cellWidth + gap);
-    if (start + dateTextWidth(date, fontSize) > nextStart) continue;
+    if (start + dateTextWidth(date, fontSize * fontScale) > nextStart) continue;
     shown.add(key);
     nextStart = start;
   }

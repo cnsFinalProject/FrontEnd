@@ -84,3 +84,43 @@ test('다시 읽기가 던지거나 열기가 실패하면 창을 닫고 실패�
   assert.equal(rejected, 'failed');
   assert.deepEqual(log, ['cancel']);
 });
+
+/** 웹 새 창처럼 닫혔는지 알려 주는 열 곳. closeAt: 'refetch' 면 주소를 다시 읽는 사이에, 'go' 면 주소를 보낸 직후에 닫힌다 */
+function windowTarget(closeAt: 'refetch' | 'go' | null) {
+  const log: string[] = [];
+  let closed = false;
+  const target: PdfTarget = {
+    go: (url) => {
+      log.push(`go ${url}`);
+      if (closeAt === 'go') closed = true;
+    },
+    cancel: () => log.push('cancel'),
+    closed: () => closed,
+  };
+  const refetch = async () => {
+    if (closeAt === 'refetch') closed = true;
+    return URL_A;
+  };
+  return { log, target, refetch };
+}
+
+test('웹: 주소를 다시 읽는 사이에 새 창을 닫으면 주소를 보내지 않고 실패다(a3, 성공 토스트 없음)', async () => {
+  const { log, target, refetch } = windowTarget('refetch');
+  const result = await openReceiptPdf({ prepare: () => target, current: () => null, refetch });
+  assert.equal(result, 'failed');
+  assert.deepEqual(log, []);
+});
+
+test('웹: 주소를 보낸 뒤 창이 닫혀 있으면 실패다', async () => {
+  const { log, target, refetch } = windowTarget('go');
+  const result = await openReceiptPdf({ prepare: () => target, current: () => null, refetch });
+  assert.equal(result, 'failed');
+  assert.deepEqual(log, [`go ${URL_A}`]);
+});
+
+test('웹: 창을 그대로 두면 다시 읽은 주소로 보내고 열었다', async () => {
+  const { log, target, refetch } = windowTarget(null);
+  const result = await openReceiptPdf({ prepare: () => target, current: () => null, refetch });
+  assert.equal(result, 'opened');
+  assert.deepEqual(log, [`go ${URL_A}`]);
+});

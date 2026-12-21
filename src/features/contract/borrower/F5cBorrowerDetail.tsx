@@ -45,7 +45,7 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
   const settings = useAssistantSettings();
   const memories = useAssistantMemories(section === 'memory');
   const update = useUpdateAssistantSettings();
-  const removal = useMemoryDelete();
+  const removal = useMemoryDelete(section === 'memory');
   const once = useSingleFlight();
   const [agreed, setAgreed] = useState(false);
   const [dialog, setDialog] = useState<'on' | 'off' | null>(null);
