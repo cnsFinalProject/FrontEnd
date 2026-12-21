@@ -1,4 +1,4 @@
-// 협상(F3a~F3d) 목업 데이터와 상태, 주인 진성민
+// 협상(F3a~F3e) 목업 데이터와 상태, 주인 진성민
 // API-CTR-15~19 를 흉내 내는 메모리 저장소. 앱을 새로 열거나 DEV 패널 「협상 목업 처음으로」(resetNegotiateMock)를 누르면 처음으로 돌아간다.
 // 연결 목업(connect.ts)이 NEGOTIATING 으로 만든 계약은 협상 요청이나 상대 흉내가 처음 닿을 때 이 저장소로 옮겨 오고(adopt),
 // 그 뒤로는 이 저장소가 그 계약의 상세(API-CTR-02)를 준다. 옮기기 전에는 연결 목업 값을 그대로 보여 준다(남은 역제안 수만 5 로 채움, MISSING.md M6).
@@ -39,7 +39,8 @@ const MESSAGE_MAX = 100;
 
 /**
  * 주소로 바로 여는 시작 번호. 화면 구역 확인용이고 홈 목록에는 올리지 않는다.
- * 3001~3004 는 협상 중, 3101~3107 은 끝난 협상(F3c r1~r3, F3d 하린님 거절, d2, d3, 내가 「모르는 사람이에요」로 끊음)
+ * 3001~3004 는 협상 중, 3101~3107 은 끝난 협상(F3c r1~r3, F3d 하린님 거절, d2, d3, 내가 「모르는 사람이에요」로 끊음),
+ * 3201~3205 는 협상 기록 F3e 확인용(맺은 약속, 거둔 역제안, 기록 지워짐, 회차마다 다른 금액, 오간 제안 없음)
  */
 export const NEGOTIATE_SEED_IDS = {
   /** F3a s1 이하린, 첫 제안 쓰기 */
@@ -64,6 +65,16 @@ export const NEGOTIATE_SEED_IDS = {
   endedCounterLimit: 3106,
   /** 이하린이 「모르는 사람이에요」로 끊음(F3f 변형 글) */
   endedPeerDeniedByMe: 3107,
+  /** F3e 맺은 약속: 박도윤 쪽, 하린님이 2차에 합의하고 서명까지 끝남 */
+  recordAgreed: 3201,
+  /** F3e 거둔 역제안: 박도윤 쪽, 내 역제안 하나를 거둠. 하린님이 거둔 3차 제안도 있음(화면에는 안 보임) */
+  recordWithdrawn: 3202,
+  /** F3e a1: 끝난 지 30일이 지나 기록이 지워짐 */
+  recordPurged: 3203,
+  /** F3e 이하린 쪽, 빌릴 돈과 회차 금액이 바뀐 역제안, 다음 날 끝남 */
+  recordUneven: 3204,
+  /** F3e 첫 제안 전에 끝남(오간 제안 없음) */
+  recordEmpty: 3205,
 } as const;
 
 const SEED_IDS = new Set<number>(Object.values(NEGOTIATE_SEED_IDS));
@@ -183,7 +194,8 @@ function endedSeed(
   now: number,
   counterRemaining: number,
 ): NegotiateRecord {
-  const at = iso(now - 5 * 60_000);
+  // 마지막 답(2분 전)보다 뒤에 끝난 것으로
+  const at = iso(now - 60_000);
   return {
     offers,
     detail: {
@@ -200,6 +212,63 @@ function endedSeed(
       offersPurgeAt: iso(Date.parse(at) + PURGE_MS),
     },
   };
+}
+
+/** F3e 확인용 끝난 협상, 맺은 약속 */
+function recordSeed(contractId: number, now: number): NegotiateRecord | null {
+  const at = (minutes: number) => iso(now - minutes * 60_000);
+  const ids = NEGOTIATE_SEED_IDS;
+  const first = answered(harinFirstOffer(at(9), 1), 'COUNTERED', at(6));
+  const second = doyunCounter(2, at(6));
+  switch (contractId) {
+    case ids.recordAgreed: {
+      const accepted = answered(second, 'ACCEPTED', at(4));
+      return {
+        offers: [first, accepted],
+        detail: {
+          ...seedDetail(contractId, 'LENDER', now),
+          status: 'CONCLUDED',
+          contractNo: contractNoOf(contractId, now),
+          myAction: 'NONE',
+          turnRole: null,
+          latestOffer: accepted,
+          counterRemaining: COUNTER_MAX - 1,
+        },
+      };
+    }
+    case ids.recordWithdrawn: {
+      const mine: Offer = { ...doyunCounter(4, at(7)), terms: terms(300_000, '2027-02-28', 2), message: null };
+      const theirs = answered(harinThird(3, at(5.5)), 'WITHDRAWN', at(5.2));
+      const offers = [first, answered(mine, 'WITHDRAWN', at(6.5)), answered(second, 'COUNTERED', at(5.5)), theirs];
+      return endedSeed(contractId, 'LENDER', 'PEER_DENIED', 'BORROWER', 'BORROWER', offers, now, 3);
+    }
+    case ids.recordPurged: {
+      const past = now - PURGE_MS - 24 * 60 * 60_000;
+      return endedSeed(contractId, 'LENDER', 'REJECTED', 'BORROWER', 'BORROWER', [], past, 4);
+    }
+    case ids.recordUneven: {
+      const day = 24 * 60;
+      const uneven: Offer = {
+        ...doyunCounter(2, at(day + 20)),
+        terms: {
+          amount: 200_000,
+          dueDate: '2027-04-30',
+          installments: [
+            { seq: 1, dueDate: '2027-02-28', amount: 50_000 },
+            { seq: 2, dueDate: '2027-03-31', amount: 50_000 },
+            { seq: 3, dueDate: '2027-04-30', amount: 100_000 },
+          ],
+        },
+        message: '지금은 20만 원까지 빌려줄 수 있어요. 처음 두 번은 5만 원씩만 갚고, 마지막 4월에 남은 10만 원을 한꺼번에 갚아 주면 좋겠어요. 괜찮으면 합의해 주세요',
+      };
+      const offers = [answered(harinFirstOffer(at(day + 60), 1), 'COUNTERED', at(day + 20)), answered(uneven, 'EXPIRED', at(5))];
+      return endedSeed(contractId, 'BORROWER', 'EXPIRED', null, 'BORROWER', offers, now, 4);
+    }
+    case ids.recordEmpty:
+      return endedSeed(contractId, 'LENDER', 'PEER_DENIED', 'LENDER', 'BORROWER', [], now, COUNTER_MAX);
+    default:
+      return null;
+  }
 }
 
 /** 시작 번호를 처음 읽을 때 만든다. 시각은 그때 기준(남은 시간 23:58 근처) */
@@ -265,7 +334,7 @@ function seed(contractId: number, now: number): NegotiateRecord | null {
     case ids.endedPeerDeniedByMe:
       return endedSeed(contractId, 'BORROWER', 'PEER_DENIED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), o2], now, 4);
     default:
-      return null;
+      return recordSeed(contractId, now);
   }
 }
 

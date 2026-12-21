@@ -21,6 +21,7 @@ import * as store from '@/api/mock/fixtures/negotiate';
 import type {
   AgreeRequest,
   AgreeResult,
+  ContractStatus,
   EndNegotiationRequest,
   EndNegotiationResult,
   OfferHistory,
@@ -69,6 +70,7 @@ export async function endNegotiation(contractId: number, body: EndNegotiationReq
 export const negotiateKeys = {
   all: ['negotiate'] as const,
   history: (contractId: number) => ['negotiate', 'history', contractId] as const,
+  record: (contractId: number, status: ContractStatus | undefined) => ['negotiate', 'history', contractId, 'record', status] as const,
 };
 
 /**
@@ -80,6 +82,20 @@ export function useOfferHistory(contractId: number | undefined, options?: { enab
     queryKey: [...negotiateKeys.history(contractId ?? 0), options?.latestOfferId ?? null],
     queryFn: () => getOfferHistory(contractId as number),
     enabled: (options?.enabled ?? true) && contractId !== undefined,
+  });
+}
+
+/**
+ * 다 끝난 협상의 기록(API-CTR-17, F3e). status = 화면이 읽은 계약 상태. 없으면 부르지 않는다.
+ * 협상 중에 읽어 둔 값(useOfferHistory)에는 마지막 답이 빠져 있을 수 있어 쿼리 키를 상태별로 나눈다.
+ * networkMode always: 인터넷이 끊겨도 멈춰 있지 않고 실패로 끝나 「다시 불러오기」를 보인다
+ */
+export function useOfferRecord(contractId: number | undefined, status: ContractStatus | undefined) {
+  return useQuery({
+    queryKey: negotiateKeys.record(contractId ?? 0, status),
+    queryFn: () => getOfferHistory(contractId as number),
+    enabled: contractId !== undefined && status !== undefined,
+    networkMode: 'always',
   });
 }
 
