@@ -8,7 +8,7 @@
 // F3a s4, F3b s2(역제안 쓰기)는 주소나 서버 상태가 아니라 received 위의 화면 안 상태다(useNegotiateFlow 의 writingCounter).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { ContractDetail } from '../../../../types/index.ts';
+import type { ContractDetail, Offer } from '../../../../types/index.ts';
 import { emptyView, followArrival, type SectionView } from '../../../connect/shared/arrival.ts';
 
 export type NegotiateSection = 'write' | 'sent' | 'received' | 'waiting';
@@ -126,4 +126,16 @@ export function counterUsedUp(counterRemaining: number | null | undefined): bool
  */
 export function writeBlockedByCounter(stage: NegotiateStage, counterRemaining: number | null | undefined): boolean {
   return stage.kind === 'section' && stage.section === 'write' && stage.counter && counterUsedUp(counterRemaining);
+}
+
+/**
+ * 내가 거둬서 다시 내 차례인 제안(F3f s3 「다시 내 차례예요」). 첫 제안 전이거나, 역제안을 다 써서 다시 보낼 수 없으면 null(쓰기 구역이 막고 안내).
+ * 서버 상세로만 정한다. 그래서 거둔 직후와 나갔다 돌아온 뒤가 같다
+ */
+export function withdrawnByMe(detail: StageInput & Partial<Pick<ContractDetail, 'counterRemaining'>>): Offer | null {
+  const stage = negotiateStage(detail);
+  const latest = detail.latestOffer ?? null;
+  if (stage.kind !== 'section' || stage.section !== 'write') return null;
+  if (!latest || latest.proposerRole !== detail.myRole || latest.status !== 'WITHDRAWN') return null;
+  return writeBlockedByCounter(stage, detail.counterRemaining) ? null : latest;
 }

@@ -13,7 +13,8 @@ export const styles = StyleSheet.create({
   // 두 줄이면(12.20 F6a s4 「도윤님에게 알림을 보냈어요⏎2-2회차 영수증이 나왔어요」) 줄마다 가운데
   note: { ...typography.note, color: colors.action, marginTop: spacing.md, textAlign: 'center' },
   row: { minHeight: size.receiptRow, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.m },
-  label: { ...typography.note, color: colors.muted },
+  // 이름(「보낸 사람」)은 줄지 않고 값(긴 아이디)만 줄을 바꾼다(PR #65 진성민)
+  label: { ...typography.note, color: colors.muted, flexShrink: 0 },
   values: { flexShrink: 1, alignItems: 'flex-end', gap: spacing.xxs },
   value: { ...typography.bodyStrong, color: colors.ink, textAlign: 'right' },
   sub: { ...typography.note, color: colors.muted, textAlign: 'right' },

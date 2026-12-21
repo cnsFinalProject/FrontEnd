@@ -180,16 +180,6 @@ export function receiptPending(
 /** 영수증을 기다리며 다시 읽는 횟수 한도. 3초마다라 약 30초(useMoneyInData RECEIPT_POLL_MS) */
 export const RECEIPT_POLL_LIMIT = 10;
 
-/**
- * 서버가 「볼 수 없음」으로 답한 코드(403 NOT_PARTY, 404 CONTRACT_NOT_FOUND, DOCUMENT_NOT_FOUND). 다시 읽어도 같다.
- * 약속 상세 빈 틀(DetailFallback)이 a2 「이 약속을 볼 수 없어요」를 띄우는 코드와 같은 목록이다
- */
-export const CANNOT_SEE_CODES: ReadonlySet<string> = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY', 'DOCUMENT_NOT_FOUND']);
-
-export function cannotSeeCode(code: string | null | undefined): boolean {
-  return code != null && CANNOT_SEE_CODES.has(code);
-}
-
 /** 영수증 문서(API-DOC-03) 읽기: ok = 읽는 중, 읽음, 부르지 않음. failed = 다시 해 볼 실패. cannotSee = 403, 404 */
 export type ReceiptDetailRead = 'ok' | 'failed' | 'cannotSee';
 
@@ -215,4 +205,30 @@ export function receiptPollOn(input: ReceiptPollInput): boolean {
   if (input.listFailed || input.detail === 'cannotSee') return false;
   if (input.tries >= RECEIPT_POLL_LIMIT) return false;
   return receiptPending(input.installments, input.documents, input.detail === 'failed');
+}
+
+/** 마지막 회차를 받은 뒤 약속이 완납(COMPLETED)으로 바뀌기를 기다리며 다시 읽는 횟수 한도. 3초마다라 약 30초(useMoneyInData COMPLETE_POLL_MS) */
+export const COMPLETE_POLL_LIMIT = 10;
+
+export type CompletePollInput = {
+  /** 지금 약속 상태(API-CTR-02) */
+  status: ContractStatus | undefined;
+  /** 이 화면을 연 뒤 새로 받은 회차(API-TR-03). 아직 없으면 undefined */
+  installments: readonly Pick<Installment, 'label' | 'status'>[] | undefined;
+  /** 약속의 마지막 읽기가 실패했다(403, 404 포함). 예전 data 가 남아 있어도 이것을 먼저 본다 */
+  contractFailed: boolean;
+  /** 이 화면을 연 뒤 약속을 읽은 횟수 */
+  tries: number;
+};
+
+/**
+ * 완납 반영을 기다리며 약속(API-CTR-02)을 한 번 더 읽을지(PR #65 진성민).
+ * 서버는 마지막 회차가 다 받음(PAID)이 된 뒤 따로(EVT-09) 약속을 COMPLETED 로 바꾸므로, 그 사이에 열면 「0원 남음」인데 알약이 「상환 중」이다.
+ * 완납인지는 앱이 정하지 않고 약속 상태 그대로 쓴다. 보이는 회차(대체된 회차 빼고)가 모두 PAID 인데 약속이 아직 상환 중(REPAYING)일 때만 읽고,
+ * 완납이 되거나, 약속 읽기가 실패했거나(볼 수 없음 포함), 한도(COMPLETE_POLL_LIMIT)에 닿으면 멈추고 그대로 둔다
+ */
+export function completePollOn(input: CompletePollInput): boolean {
+  if (input.status !== 'REPAYING' || input.contractFailed || input.tries >= COMPLETE_POLL_LIMIT) return false;
+  const visible = input.installments ? visibleInstallments(input.installments) : [];
+  return visible.length > 0 && visible.every((item) => item.status === 'PAID');
 }

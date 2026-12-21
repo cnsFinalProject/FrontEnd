@@ -6,7 +6,8 @@ import { documentLists, receiptDocuments } from '../api/mock/fixtures/document.t
 import type { DocumentItem, Installment, InstallmentList } from '../types/index.ts';
 import { nextDue } from './contractDetail.ts';
 import {
-  cannotSeeCode,
+  COMPLETE_POLL_LIMIT,
+  completePollOn,
   hasSplit,
   installmentBarNotes,
   latestPaid,
@@ -238,7 +239,27 @@ test('영수증 다시 읽기: 영수증 문서가 실패하면 한도 안에서
   assert.equal(receiptPollOn({ ...input, detail: 'cannotSee' }), false);
 });
 
-test('볼 수 없음 코드: 403 NOT_PARTY, 404 CONTRACT_NOT_FOUND, DOCUMENT_NOT_FOUND 만', () => {
-  for (const code of ['NOT_PARTY', 'CONTRACT_NOT_FOUND', 'DOCUMENT_NOT_FOUND']) assert.equal(cannotSeeCode(code), true);
-  for (const code of ['NETWORK_ERROR', 'INTERNAL_ERROR', '', null, undefined]) assert.equal(cannotSeeCode(code), false);
+test('완납 기다리기: 보이는 회차가 모두 다 받음인데 약속이 상환 중일 때만 약속을 다시 읽는다(PR #65 진성민)', () => {
+  const allPaid = minjaeList.installments.map((item) => ({ ...item, status: 'PAID' as const }));
+  const input = { status: 'REPAYING' as const, installments: allPaid, contractFailed: false, tries: 0 };
+  assert.equal(completePollOn(input), true);
+  assert.equal(completePollOn({ ...input, status: 'COMPLETED' }), false, '완납이면 멈춘다');
+  assert.equal(completePollOn({ ...input, installments: minjaeList.installments }), false, '안 받은 회차가 있으면 읽지 않는다');
+  assert.equal(completePollOn({ ...input, installments: undefined }), false, '이 화면을 연 뒤 받은 회차가 아직 없으면 판단하지 않는다');
+  assert.equal(completePollOn({ ...input, installments: [] }), false);
+  assert.equal(completePollOn({ ...input, contractFailed: true }), false, '약속 읽기가 실패하면(볼 수 없음 포함) 멈춘다');
+  assert.equal(completePollOn({ ...input, tries: COMPLETE_POLL_LIMIT - 1 }), true);
+  assert.equal(completePollOn({ ...input, tries: COMPLETE_POLL_LIMIT }), false, '한도에 닿으면 멈춘다');
+});
+
+test('완납 기다리기: 대체된 회차(SUPERSEDED)는 세지 않는다', () => {
+  const split = [
+    { label: '1', status: 'PAID' as const },
+    { label: '2', status: 'SUPERSEDED' as const },
+    { label: '2-1', status: 'PAID' as const },
+    { label: '2-2', status: 'PAID' as const },
+  ];
+  const input = { status: 'REPAYING' as const, contractFailed: false, tries: 0 };
+  assert.equal(completePollOn({ ...input, installments: split }), true);
+  assert.equal(completePollOn({ ...input, installments: [{ label: '2', status: 'SUPERSEDED' as const }] }), false);
 });

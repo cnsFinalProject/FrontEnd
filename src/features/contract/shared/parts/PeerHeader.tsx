@@ -15,6 +15,7 @@ import { Avatar } from '@/ui/Avatar';
 import { InstallmentBar } from '@/ui/InstallmentBar';
 import { StatusPill } from '@/ui/StatusPill';
 
+import { peerHeaderLabel } from '../peerHeaderLabel';
 import { FitText } from './FitText';
 import { styles } from './PeerHeader.styles';
 
@@ -30,9 +31,8 @@ export function PeerHeader({ role, peerName, card, barNotes }: Props) {
   const lend = role === 'lender';
   const small = card.smallPill;
   const done = small.kind === 'status' && small.pill.tone === 'done';
-  const smallText = small.kind === 'today' ? small.text : [small.pill.front, small.pill.back].filter(Boolean).join(' ');
-  const who = card.overduePill ? `${card.overduePill.front} ${card.overduePill.back ?? ''}`.trim() : (peerName ?? '');
-  const label = [card.total, who, `${card.remaining} 남음`, smallText, card.paidNote].filter(Boolean).join(', ');
+  // 카드 하나로 읽는다. 막대는 그림이라 숨기고, 막대 아래 회차 금액(barNotes)은 이 글에 막대 순서대로 넣는다(PR #65 코드래빗)
+  const label = peerHeaderLabel(card, peerName, barNotes);
   return (
     <View style={[styles.root, lend ? styles.lend : styles.repay]} accessible accessibilityLabel={label}>
       <Text style={[styles.total, lend ? styles.totalLend : styles.totalRepay]}>{card.total}</Text>

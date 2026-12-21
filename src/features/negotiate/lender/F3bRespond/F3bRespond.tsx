@@ -1,7 +1,7 @@
 // F3b 조건 협상, 피그마 1208 프론트 F3b 1258:3497 (긴 화면 1258:29062), 빌려주는 사람(박도윤) 화면, 주인 진성민
 // 구역: s1 1차 제안 받음 > s2 역제안 쓰기 > s3 역제안 보냄, 답 기다림 > s4 3차 제안 받음.
 // 구역은 서버 상세로 고른다(shared/hooks/negotiateStage.ts): received = s1(1차), s4(3차 이상), s2 는 그 위 화면 안 상태, sent = s3,
-// waiting = 하린님 첫 제안 전(F2a s5 와 같은 기다림 글, prep 추천안) 또는 하린님이 거둔 뒤, write = 내가 역제안을 거둔 뒤(s2 를 거둔 조건으로).
+// waiting = 하린님 첫 제안 전(F2a s5 와 같은 기다림 글, prep 추천안) 또는 하린님이 거둔 뒤, write = 내가 역제안을 거둔 뒤(F3f s3, 「역제안 다시 쓰기」를 누르면 s2 를 거둔 조건으로).
 // 받은 제안에서 남은 역제안이 0 이면 a1 을 한 번 띄우고 「역제안」은 a1 로만 간다(사용자 12.17 결정 1).
 // 흐름(띠, 서명으로, 끝남, 실패 알림창)은 shared/hooks/useNegotiateFlow.ts 가 F3a 와 같이 맡는다. 알림창은 F3bRespond.dialogs.tsx.
 
@@ -15,6 +15,7 @@ import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
+import { F3fWithdrawn } from '../../shared/F3fWithdrawn';
 import { counterUsedUp, writeBlockedByCounter } from '../../shared/hooks/negotiateStage';
 import { type RefetchDetail, useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
 import { useOfferDialog } from '../../shared/hooks/useOfferDialog';
@@ -70,7 +71,7 @@ export function F3bRespond({ contractId, detail, refetch, detailUpdatedAt, entry
     setDialog('usedUp');
   }
 
-  const onBack = flow.writingCounter ? flow.stopCounter : flow.arrival ? flow.advance : undefined;
+  const onBack = flow.writingCounter ? flow.stopCounter : flow.rewriting ? flow.stopRewrite : flow.arrival ? flow.advance : undefined;
 
   let footer: ReactNode = undefined;
   if (flow.arrival) {
@@ -86,7 +87,19 @@ export function F3bRespond({ contractId, detail, refetch, detailUpdatedAt, entry
   const startCounter = () => (usedUp ? setDialog('usedUp') : flow.startCounter());
 
   let section: ReactNode = null;
-  if (flow.shown === 'received' && latest) {
+  if (flow.shown === 'write' && flow.withdrawn) {
+    section = (
+      <F3fWithdrawn
+        peerName={peerName}
+        peerCall={peerCall}
+        counter={stage.kind === 'section' && stage.counter}
+        counterRemaining={remaining}
+        busy={flow.busy}
+        onRewrite={flow.startRewrite}
+        onHome={flow.goHome}
+      />
+    );
+  } else if (flow.shown === 'received' && latest) {
     section = flow.writingCounter ? (
       <S2Counter
         key={`counter-${latest.offerId}`}

@@ -10,6 +10,8 @@
 // 캐시의 문서 목록에 그 회차 영수증이 없으면 문서 목록과 회차 목록을 한 번씩 다시 읽는다(그동안 빈 틀, 인터넷이 끊기면 a1).
 // 다시 읽어도 없고 그 약속에 있는 회차면(아직 안 갚은 회차 등) 「아직 영수증이 없어요」(피그마에 없는 화면, 12-21 사용자 결정 가안 글,
 // 「약속 보기」 → 그 약속 상세). 회차 이름이 없거나 그 약속에 없는 회차(대체된 회차 포함)인 잘못된 주소는 a2 다.
+// 목록에 아직 없어도 그 회차에 영수증 번호(receiptDocumentId)가 있으면 그 문서(API-DOC-03)를 바로 읽어 그린다
+// (들어옴 F5b 가 그 번호로 「영수증 보기」를 보인 뒤 목록이 늦을 때, PR #65 코드래빗). 대체된 회차의 번호는 쓰지 않는다.
 
 import { router } from 'expo-router';
 import { useEffect } from 'react';
@@ -31,7 +33,7 @@ import { A3PdfFailed, NoReceiptYet } from './F6fReceipt.dialogs';
 import { styles } from './F6fReceipt.styles';
 import { useReceiptPdf } from './hooks/useReceiptPdf';
 import { ReceiptCard } from './parts/ReceiptCard';
-import { receiptGate, receiptRecheck } from './receiptGate';
+import { receiptFound, receiptGate, receiptIdOf, receiptRecheck } from './receiptGate';
 
 /** 갚은 사람 앱바 제목, 불러오기 전 제목 */
 const TITLE = '영수증';
@@ -46,10 +48,13 @@ export function F6fReceipt({ contractId, label }: Props) {
   const contract = useContract(contractId, { networkMode: 'always' });
   const documents = useContractDocuments(contractId);
   const installments = useInstallments(contractId, { networkMode: 'always' });
-  const found = label ? receiptOf(documents.data?.items, label) : null;
-  const pdf = useReceiptPdf(found?.item.documentId);
+  const listed = label ? receiptOf(documents.data?.items, label) : null;
+  // 목록에 아직 없으면 그 회차의 영수증 번호로 문서를 바로 읽는다(대체된 회차는 빼고)
+  const receiptId = listed ? undefined : receiptIdOf(installments.data?.installments, label);
+  const pdf = useReceiptPdf(listed?.item.documentId ?? receiptId);
   const detail = pdf.query.data;
-  const reads = { contractId, label, found: found !== null, contract, documents, installments, pdf: pdf.query };
+  const found = listed ?? (label && receiptId !== undefined ? receiptFound(documents.data?.items, label, detail?.document) : null);
+  const reads = { contractId, label, found: found !== null, byId: receiptId !== undefined, contract, documents, installments, pdf: pdf.query };
   const gate = receiptGate(reads);
   // 캐시의 목록에 그 회차 영수증이 없으면, 이 화면을 연 뒤 문서 목록과 회차 목록을 한 번씩 읽고 나서 판단한다(isFetchedAfterMount)
   const recheck = receiptRecheck(reads);

@@ -268,10 +268,13 @@ export function useContracts(scope: ContractScope = 'ACTIVE', query: ContractLis
 /** useInstallments 선택 인자. 기존 호출(인자 없음)은 그대로 */
 export type UseInstallmentsOptions = Pick<
   UseQueryOptions<InstallmentList, Error, InstallmentList, ReturnType<typeof contractKeys.installments>>,
-  'refetchInterval' | 'networkMode'
+  'refetchInterval' | 'networkMode' | 'refetchOnMount'
 >;
 
-/** API-TR-03 상환 회차. options 는 useContract 와 같다(갚기 확인 중이면 결과가 나올 때까지 다시 읽기, 실시간 연결 4.1.5 전) */
+/**
+ * API-TR-03 상환 회차. options 는 useContract 와 같다(갚기 확인 중이면 결과가 나올 때까지 다시 읽기, 실시간 연결 4.1.5 전).
+ * refetchOnMount 'always' 는 들어올 때 캐시가 새것이어도 꼭 다시 읽는다(갚은 돈 들어옴 F5b, F6e)
+ */
 export function useInstallments(contractId: number | undefined, options: UseInstallmentsOptions = {}) {
   return useQuery({
     queryKey: contractKeys.installments(contractId ?? 0),
@@ -279,5 +282,6 @@ export function useInstallments(contractId: number | undefined, options: UseInst
     enabled: contractId !== undefined,
     refetchInterval: options.refetchInterval,
     networkMode: options.networkMode,
+    refetchOnMount: options.refetchOnMount,
   });
 }
