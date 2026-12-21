@@ -49,6 +49,7 @@ export function F3fWithdrawn({ peerName, peerCall, counter, counterRemaining, bu
       </StepCard>
       <View style={styles.actions}>
         <Button label={`${what} 다시 쓰기`} onPress={onRewrite} disabled={busy} />
+        {/* 「홈으로」는 busy 여도 잠그지 않는다(「홈에서 기다리기」와 같음). busy 는 목록까지 다시 읽어야 풀려서, 그사이 인터넷이 끊기면 다시 이어질 때까지 갇힌다. 먼저 나가면 거둠 토스트만 못 본다 */}
         <Button kind="text" label="홈으로" onPress={onHome} />
       </View>
     </View>
