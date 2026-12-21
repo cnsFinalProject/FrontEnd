@@ -702,21 +702,22 @@ test('로그인이 풀려 s1 로 돌아온 뒤에도 다시 로그인할 수 있
 });
 
 test('남은 시간이 0 이 되면 3초를 기다리지 않고 한 번만 바로 다시 읽는다', async () => {
-  let reads = 0;
-  const expiresAt = new Date(Date.now() + 1_200).toISOString();
+  const reads: number[] = [];
   await swapMock(
     'getInvite',
     (original) => (...args) => {
-      reads += 1;
-      return { ...original(...args), expiresAt };
+      reads.push(Date.now());
+      // 첫 답을 준 때부터 잰다(화면을 여는 데 오래 걸려도 같게)
+      return { ...original(...args), expiresAt: new Date(reads[0] + 1_500).toISOString() };
     },
     async () => {
       const screen = await openConfirm();
-      assert.equal(reads, 1);
-      assert.ok(await screen.until(() => reads > 1, 2_500));
-      // 서버가 아직 끝내지 않아 같은 답이 와도 0 인 채로 되풀이하지 않는다(다음은 3초 다시 읽기)
+      assert.ok(await screen.until(() => reads.length > 1));
+      // 3초 다시 읽기는 앞 답을 받고 3초 뒤라 이보다 늦다
+      assert.ok(reads[1] - reads[0] < 2_900, `${reads[1] - reads[0]}ms 뒤에 읽음`);
+      // 서버가 아직 끝내지 않아 같은 답이 와도 0 인 채로 되풀이하지 않는다
       await screen.wait(1_200);
-      assert.equal(reads, 2);
+      assert.equal(reads.length, 2);
     },
   );
 });
