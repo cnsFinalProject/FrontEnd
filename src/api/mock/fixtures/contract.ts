@@ -2,19 +2,19 @@
 // 모양: API 명세 초안 v0.6.15 ContractDetail(API-CTR-02), InstallmentList(API-TR-03), ChangeRequest.
 // 시안 v2 기본 이야기: 이하린(빌린 사람) ↔ 박도윤(빌려준 사람)
 // 30만원 3회(1/31, 2/28, 3/31 각 10만원). 1회차 완납.
-// 2회차를 2-1회차(7만원 2/5), 2-2회차(3만원 2/26)로 나눔(변경 1번 씀, 남은 2번). 2-1회차 완납.
-// 오늘 = 2027-02-19
-// 번호와 시각은 시안 v2 데이터(12.07 v2/data) 값: 차용증 L-20261119-0042 → 새 차용증 L-20261119-0042-2,
-// 영수증 R-20270131-0001(1회차, 2027.01.31 14:07:22), R-20270205-0002(2-1회차, 2027.02.05 09:31:40).
+// 2회차를 2-1회차(7만원 2/28), 2-2회차(3만원 3/5)로 나눔(변경 1번 씀, 남은 2번). 2-1회차 완납.
+// 오늘 = 2027-03-01 (2-2회차 3/5 전, D-4)
+// 날짜와 번호는 피그마 1208 새 판(F5a 12.18, F5c 12.19, F6f 12.20, 4.5.1 에서 맞춤): 차용증 L-20261119-0042 → 새 차용증 L-20261119-0042-2,
+// 영수증 R-20270131-0001(1회차, 2027.01.31 14:07:22), R-20270228-0002(2-1회차, 2027.02.28 20:05:40).
 // 시각은 UTC ISO(Z)로 적는다(한국 시각 - 9시간). 날짜만 쓰는 dueDate 는 'YYYY-MM-DD'.
 // 목업에는 로그인한 사람이 없어서, 같은 약속을 두 번호로 둔다: 42 = 이하린 쪽, 1042 = 박도윤 쪽.
 // 홈(F1f) 목록은 로그인한 박도윤 쪽 약속만 보여서 42 는 빼고, 피그마 홈의 최민재, 정유나, 김서준(1043~1045)을 더했다(아래 「홈 이야기」).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { ChangeLimits, ChangeRequest, ContractDetail, Installment, InstallmentList, Offer, Peer, ScheduleItem } from '../../../types/index.ts';
+import type { ChangeLimits, ChangeRequest, ContractDetail, Installment, InstallmentList, Offer, Peer, ScheduleItem, TransferStatus } from '../../../types/index.ts';
 
 /** 목업 기준 오늘(한국 날짜) */
-export const MOCK_TODAY = '2027-02-19';
+export const MOCK_TODAY = '2027-03-01';
 
 /** 「연체」 스위치용 이번 회차 기한: MOCK_TODAY 하루 전 */
 export const OVERDUE_DUE_DATE = new Date(Date.parse(`${MOCK_TODAY}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -58,18 +58,18 @@ export const currentInstallments: Installment[] = [
   {
     installmentId: 4204,
     label: '2-1',
-    dueDate: '2027-02-05',
+    dueDate: '2027-02-28',
     amount: 70_000,
     status: 'PAID',
     overdueDays: 0,
-    paidAt: '2027-02-05T00:31:40Z',
+    paidAt: '2027-02-28T11:05:40Z',
     payable: false,
     receiptDocumentId: 9002,
   },
   {
     installmentId: 4205,
     label: '2-2',
-    dueDate: '2027-02-26',
+    dueDate: '2027-03-05',
     amount: 30_000,
     status: 'SCHEDULED',
     overdueDays: 0,
@@ -98,6 +98,7 @@ export const baseInstallmentList: InstallmentList = {
   remaining: PRINCIPAL - paidTotal,
   installments: currentInstallments,
   pendingRepayment: null,
+  disbursedAt: '2026-11-19T10:05:00Z',
 };
 
 const toItem = ({ label, dueDate, amount }: ScheduleItem): ScheduleItem => ({ label, dueDate, amount });
@@ -118,8 +119,8 @@ export const doneSplitRequest: ChangeRequest = {
     { label: '3', dueDate: '2027-03-31', amount: 100_000 },
   ],
   after: [
-    { label: '2-1', dueDate: '2027-02-05', amount: 70_000 },
-    { label: '2-2', dueDate: '2027-02-26', amount: 30_000 },
+    { label: '2-1', dueDate: '2027-02-28', amount: 70_000 },
+    { label: '2-2', dueDate: '2027-03-05', amount: 30_000 },
     { label: '3', dueDate: '2027-03-31', amount: 100_000 },
   ],
   message: '월급날이 바뀌어서 2회차를 나눠 갚고 싶어요.',
@@ -134,7 +135,7 @@ export const doneSplitRequest: ChangeRequest = {
   batchId: null,
 };
 
-/** 2-2회차를 2/26 → 3/12 로 미루자는, 보낸 지 얼마 안 된 요청. 「변경 요청 답 기다림」 스위치에서 pendingChange 로 쓴다 */
+/** 2-2회차를 3/5 → 3/12 로 미루자는, 보낸 지 얼마 안 된 요청. 「변경 요청 답 기다림」 스위치에서 pendingChange 로 쓴다 */
 export const postponeRequest: ChangeRequest = {
   changeId: 2,
   changeGroupId: 2,
@@ -143,13 +144,13 @@ export const postponeRequest: ChangeRequest = {
   requesterRole: 'BORROWER',
   before: unfinishedNow,
   after: unfinishedNow.map((item) => (item.label === '2-2' ? { ...item, dueDate: '2027-03-12' } : item)),
-  message: '이번 달 병원비가 생겨서 2주만 미루고 싶어요.',
+  message: '이번 달 병원비가 생겨서 1주만 미루고 싶어요.',
   status: 'PENDING',
-  expiresAt: '2027-02-20T01:00:00Z',
+  expiresAt: '2027-03-02T01:00:00Z',
   rejectReasonCode: null,
   rejectMessage: null,
   source: 'MANUAL',
-  createdAt: '2027-02-19T01:00:00Z',
+  createdAt: '2027-03-01T01:00:00Z',
   answeredAt: null,
   appliedAt: null,
   batchId: null,
@@ -160,15 +161,15 @@ export const rejectedRequest: ChangeRequest = {
   ...postponeRequest,
   status: 'REJECTED',
   rejectReasonCode: 'DATE',
-  rejectMessage: '3월 초는 저도 빠듯해요. 2월 말까지는 어려울까요?',
-  answeredAt: '2027-02-19T03:00:00Z',
+  rejectMessage: '3월 중순은 저도 빠듯해요. 3월 8일까지는 어려울까요?',
+  answeredAt: '2027-03-01T03:00:00Z',
 };
 
 /** 「만료됨」 스위치: 위 미루기 요청이 24시간 답 없이 지남. API-CTR-33 변경 이력에서 돌려줄 값 */
 export const expiredRequest: ChangeRequest = {
   ...postponeRequest,
-  createdAt: '2027-02-18T00:00:00Z',
-  expiresAt: '2027-02-19T00:00:00Z',
+  createdAt: '2027-02-28T00:00:00Z',
+  expiresAt: '2027-03-01T00:00:00Z',
   status: 'EXPIRED',
 };
 
@@ -234,9 +235,9 @@ export const baseContractAsLender: ContractDetail = {
 
 // ─── 홈 이야기 (F1f, 12.16 탁유진) ─────────────────────
 // 피그마 F1f(1649:209) 홈 카드 4장 중 이하린(1042)을 뺀 3장. 박도윤 쪽에서 본 약속이다.
-// 날짜는 피그마(11, 12월)를 목업 오늘(2027-02-19)에 맞춰 옮겼다. 금액과 상태는 피그마 그대로.
+// 날짜는 피그마(11, 12월)를 목업 오늘(2027-03-01)에 맞춰 옮겼다(4.5.1 에서 오늘을 2/19 → 3/1 로 바꾸며 10일씩 뒤로). 금액과 상태는 피그마 그대로.
 //   최민재 1043 = 받을 약속, 2회차 12일 연체, 9만 원 남음 (4회 x 3만 원)
-//   정유나 1044 = 갚을 약속, 3/8 한 번에 5만 원 (D-17)
+//   정유나 1044 = 갚을 약속, 3/18 한 번에 5만 원 (D-17)
 //   김서준 1045 = 받을 약속, 서명 대기, 20만 원 빌려줄 돈
 // devState 스위치(연체, 변경 요청 등)는 위 기본 약속(42, 1042)에만 걸린다.
 
@@ -265,23 +266,23 @@ const bothSigned = (signedAt: string): ContractDetail['document'] => ({
   signOrder: ['LENDER', 'BORROWER'],
 });
 
-/** 최민재 쪽 회차. 1회차 냄, 2회차 2/7 기한 지나 12일 연체, 3회차가 다음 차례 */
+/** 최민재 쪽 회차. 1회차 냄, 2회차 2/17 기한 지나 12일 연체, 3회차가 다음 차례 */
 const minjaeInstallments: Installment[] = [
-  { installmentId: 4301, label: '1', dueDate: '2027-01-07', amount: 30_000, status: 'PAID', overdueDays: 0, paidAt: '2027-01-07T02:10:00Z', payable: false, receiptDocumentId: 9101 },
-  { installmentId: 4302, label: '2', dueDate: '2027-02-07', amount: 30_000, status: 'OVERDUE', overdueDays: 12, paidAt: null, payable: false, receiptDocumentId: null },
-  { installmentId: 4303, label: '3', dueDate: '2027-03-07', amount: 30_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
-  { installmentId: 4304, label: '4', dueDate: '2027-04-07', amount: 30_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
+  { installmentId: 4301, label: '1', dueDate: '2027-01-17', amount: 30_000, status: 'PAID', overdueDays: 0, paidAt: '2027-01-17T02:10:00Z', payable: false, receiptDocumentId: 9101 },
+  { installmentId: 4302, label: '2', dueDate: '2027-02-17', amount: 30_000, status: 'OVERDUE', overdueDays: 12, paidAt: null, payable: false, receiptDocumentId: null },
+  { installmentId: 4303, label: '3', dueDate: '2027-03-17', amount: 30_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
+  { installmentId: 4304, label: '4', dueDate: '2027-04-17', amount: 30_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
 ];
 
 /** 정유나 쪽 회차. 한 번에 갚는 약속, 상환일 전 */
 const yunaInstallments: Installment[] = [
-  { installmentId: 4401, label: '1', dueDate: '2027-03-08', amount: 50_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
+  { installmentId: 4401, label: '1', dueDate: '2027-03-18', amount: 50_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null },
 ];
 
-const listOf = (installments: Installment[]): InstallmentList => {
+const listOf = (installments: Installment[], disbursedAt: string): InstallmentList => {
   const principal = installments.reduce((sum, item) => sum + item.amount, 0);
   const paid = installments.filter((item) => item.status === 'PAID').reduce((sum, item) => sum + item.amount, 0);
-  return { principal, paid, remaining: principal - paid, installments, pendingRepayment: null };
+  return { principal, paid, remaining: principal - paid, installments, pendingRepayment: null, disbursedAt };
 };
 
 const repayingBase: ContractDetail = {
@@ -309,15 +310,15 @@ export const minjaeContract: ContractDetail = {
 export const yunaContract: ContractDetail = {
   ...repayingBase,
   contractId: YUNA_CONTRACT_ID,
-  contractNo: 'L-20270210-0044',
+  contractNo: 'L-20270220-0044',
   myRole: 'BORROWER',
   myAction: 'WAIT_REPAYMENT',
   peer: { name: '정유나', loginId: 'yuna_jung', birthDateMasked: '1997.11.**', birthDate: null, phoneMasked: '010-****-3391' },
-  document: bothSigned('2027-02-10T03:00:00Z'),
-  concludedAt: '2027-02-10T03:00:00Z',
-  disburseDueAt: '2027-02-11T03:00:00Z',
-  joinedAt: '2027-02-10T02:30:00Z',
-  connectedAt: '2027-02-10T02:30:00Z',
+  document: bothSigned('2027-02-20T03:00:00Z'),
+  concludedAt: '2027-02-20T03:00:00Z',
+  disburseDueAt: '2027-02-21T03:00:00Z',
+  joinedAt: '2027-02-20T02:30:00Z',
+  connectedAt: '2027-02-20T02:30:00Z',
 };
 
 /** 김서준이 받아들인 마지막 제안. 20만 원, 2회 */
@@ -335,14 +336,14 @@ const seojunOffer: Offer = {
   },
   changedFields: [],
   status: 'ACCEPTED',
-  createdAt: '2027-02-18T05:00:00Z',
-  respondedAt: '2027-02-18T06:00:00Z',
+  createdAt: '2027-02-28T05:00:00Z',
+  respondedAt: '2027-02-28T06:00:00Z',
 };
 
 export const seojunContract: ContractDetail = {
   ...baseContractAsLender,
   contractId: SEOJUN_CONTRACT_ID,
-  contractNo: 'L-20270218-0045',
+  contractNo: 'L-20270228-0045',
   method: 'INVITE',
   status: 'SIGNING',
   myRole: 'LENDER',
@@ -354,11 +355,11 @@ export const seojunContract: ContractDetail = {
   checks: { bothIdentityVerified: true, bothPrimaryAccount: true, documentMatchesOffer: true },
   firstWithPeer: true,
   mySafetyCheck: 'PASS',
-  document: { version: 1, signatures: [{ role: 'LENDER', signedAt: '2027-02-18T07:00:00Z' }], signOrder: ['LENDER', 'BORROWER'] },
+  document: { version: 1, signatures: [{ role: 'LENDER', signedAt: '2027-02-28T07:00:00Z' }], signOrder: ['LENDER', 'BORROWER'] },
   concludedAt: null,
   disburseDueAt: null,
-  joinedAt: '2027-02-18T04:00:00Z',
-  connectedAt: '2027-02-18T04:00:00Z',
+  joinedAt: '2027-02-28T04:00:00Z',
+  connectedAt: '2027-02-28T04:00:00Z',
   changeLimits: null,
 };
 
@@ -367,8 +368,28 @@ export const contractFixtures: ContractDetail[] = [baseContract, minjaeContract,
 
 /** 기본 약속(42, 1042) 말고 회차가 있는 약속. devState 스위치가 걸리지 않는다 */
 export const homeInstallmentLists: Readonly<Record<number, InstallmentList>> = {
-  [MINJAE_CONTRACT_ID]: listOf(minjaeInstallments),
-  [YUNA_CONTRACT_ID]: listOf(yunaInstallments),
+  [MINJAE_CONTRACT_ID]: listOf(minjaeInstallments, '2026-12-07T06:00:00Z'),
+  [YUNA_CONTRACT_ID]: listOf(yunaInstallments, '2027-02-20T04:00:00Z'),
+};
+
+/**
+ * 갚기 확인 중(devState repayConfirming): 오늘 낸 2-2회차 3만원을 은행이 확인하는 중. 결과를 모르므로 다시 보내지 않고 기다린다
+ * (명세 TransferStatus, nextAction WAIT). 받는 사람도 같은 송금을 본다
+ */
+export const confirmingRepayment: TransferStatus = {
+  transferId: 7212,
+  transferNo: 'T-20270301-0212',
+  kind: 'REPAY',
+  contractId: BORROWER_CONTRACT_ID,
+  installmentId: 4205,
+  amount: 30_000,
+  status: 'CONFIRMING',
+  failureCode: null,
+  failureMessage: null,
+  nextAction: 'WAIT',
+  requestedAt: `${MOCK_TODAY}T05:00:00Z`,
+  withdrawnAt: `${MOCK_TODAY}T05:00:02Z`,
+  depositedAt: null,
 };
 
 /** devState 스위치가 걸리는 기본 이야기 약속인지 */

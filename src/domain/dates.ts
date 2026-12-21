@@ -35,6 +35,31 @@ export function shortDate(date: string): string {
   return `${value.getUTCMonth() + 1}/${value.getUTCDate()}`;
 }
 
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
+/** 'YYYY-MM-DD' → 「2/28(일)」 (약속 상세 다음 갚을 날, 회차 원장). 잘못된 값은 빈 글 */
+export function shortDateWithDay(date: string): string {
+  const time = dayTime(date);
+  if (Number.isNaN(time)) return '';
+  return `${shortDate(date)}(${WEEKDAYS[new Date(time).getUTCDay()]})`;
+}
+
+/** 시각을 한국 시간 「2027.01.31 14:07」 로 (영수증 받은 시각, 보낸 시각). 잘못된 값은 빈 글 */
+export function dotDateTimeOf(at: string): string {
+  const time = Date.parse(at);
+  if (Number.isNaN(time)) return '';
+  const kst = new Date(time + KST_OFFSET).toISOString();
+  return `${kst.slice(0, 10).replace(/-/g, '.')} ${kst.slice(11, 16)}`;
+}
+
+/** 시각을 한국 시간 「2/20 14:00」 로 (변경 요청 답 기한). 잘못된 값은 빈 글 */
+export function shortDateTimeOf(at: string): string {
+  const time = Date.parse(at);
+  if (Number.isNaN(time)) return '';
+  const kst = new Date(time + KST_OFFSET).toISOString();
+  return `${shortDate(kst.slice(0, 10))} ${kst.slice(11, 16)}`;
+}
+
 /** 'YYYY-MM-DD' → 「2월 7일」 (읽기 도구 글). 잘못된 값은 빈 글 */
 export function longDate(date: string): string {
   const time = dayTime(date);

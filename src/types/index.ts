@@ -764,6 +764,8 @@ export type InstallmentList = {
   installments: Installment[];
   /** 결과를 모르는 갚기가 있으면 */
   pendingRepayment?: TransferStatus | null;
+  /** 대여 송금이 빌린 사람 주계좌에 도착한 시각. 송금이 끝나기 전에는 null (API v0.6.41) */
+  disbursedAt?: string | null;
 };
 
 // ─── 홈 금액 요약 (API-TR-01) ───────────────────────────
@@ -931,6 +933,104 @@ export type RealtimeSignalType =
 export type RealtimeSignal =
   | { type: RealtimeSignalType; contractId: number; version: number }
   | { type: 'SESSION_REPLACED' };
+
+// ─── 문서 (API-DOC-02, 03) ──────────────────────────────
+
+/** 원문, 차용증, 회차 영수증, 완납 확인서, 거래 내역 증명서 */
+export type DocumentKind = 'ORIGINAL' | 'SIGNED' | 'RECEIPT' | 'PAYOFF_CONFIRMATION' | 'TRANSACTION_CERTIFICATE';
+
+/** PDF 만드는 중, 준비됨, 실패 */
+export type DocumentStatus = 'GENERATING' | 'READY' | 'FAILED';
+
+/** 문서 한 건(명세 이름 DocumentItem) */
+export type DocumentItem = {
+  documentId: number;
+  /** 예: L-20261119-0042-2, R-20270131-0001 */
+  docNo: string;
+  /** 문서확인번호 (예: BR-2026-7K3Q-9FXA) */
+  verifyCode: string | null;
+  /** 차용증이면 두 사람 서명이 끝난 시각 */
+  signedAt: string | null;
+  kind: DocumentKind;
+  /** 차용증 버전 */
+  version: number | null;
+  /** 변경 새 차용증(version 2 이상)이면 그 판을 만든 변경 요청 번호와 종류. 처음 차용증과 다른 문서는 null */
+  changeId: number | null;
+  changeType: ChangeType | null;
+  /** 대체된 차용증이면 true */
+  superseded: boolean;
+  /** 영수증만 */
+  installmentLabel: string | null;
+  status: DocumentStatus;
+  createdAt: string;
+};
+
+/** API-DOC-02 GET /contracts/{contractId}/documents */
+export type DocumentList = {
+  items: DocumentItem[];
+  signatureRecord: { contractNo: string; signatures: { role: PartyRole; name: string; signedAt: string }[] } | null;
+};
+
+/** 영수증에 적는 사람. 아이디는 화면에만 쓰고 PDF 에는 이름만 있다 */
+export type ReceiptParty = { name: string; loginId: string };
+
+/** API-DOC-03 영수증 내용. 1차는 이자, 지연손해금 칸이 없고 계좌번호도 없다 */
+export type ReceiptContent = {
+  installmentLabel: string;
+  /** 원래 상환일 'YYYY-MM-DD' */
+  dueDate: string;
+  amount: number;
+  principal: number;
+  /** 이 회차를 갚은 뒤 남은 돈 */
+  remainingAfter: number;
+  /** 이 회차를 갚은 뒤 남은 회차 수 */
+  remainingInstallments: number;
+  paidAt: string;
+  /** 거래번호 (예: T-20270131-0193) */
+  transferNo: string;
+  /** 출금이체, 입금이체 은행 거래번호. 화면에는 쓰지 않고 PDF 에만 있다 */
+  withdrawTranId: string;
+  depositTranId: string;
+  /** 갚을 때 효력이 있던 차용증 번호 */
+  contractNo: string;
+  lender: ReceiptParty;
+  borrower: ReceiptParty;
+};
+
+/**
+ * API-DOC-03 GET /documents/{documentId}. PDF 를 만드는 중이어도 200 으로 내용을 준다.
+ * 지금 화면은 영수증만 열어 content 를 영수증 모양으로 둔다. 완납 확인서, 거래 내역 증명서는 그 화면(F9c, F9e)을 만들 때 더한다
+ */
+export type DocumentDetail = {
+  document: DocumentItem;
+  content: ReceiptContent;
+  /** presigned 5분. READY 일 때만 있고 만드는 중이거나 실패면 null */
+  url: string | null;
+  urlExpiresAt: string | null;
+};
+
+// ─── 도우미 (API-AI-01, 02, 09~11) ──────────────────────
+
+/** API-AI-01 GET /assistant/settings. 처음에는 꺼져 있다 */
+export type AssistantSettings = {
+  enabled: boolean;
+  /** 동의한 문구 버전. 끈 뒤에는 null */
+  consentVersion: string | null;
+};
+
+/** API-AI-02 PUT /assistant/settings. 켤 때만 consentVersion 이 필요하다 */
+export type AssistantSettingsUpdate = { enabled: true; consentVersion: string } | { enabled: false };
+
+/** API-AI-09 기억한 답 하나. 빌려준 사람별로 기억한다 */
+export type AssistantMemory = {
+  memoryId: number;
+  lenderName: string;
+  /** 도우미가 물었던 것 */
+  question: string;
+  /** 기억한 답 */
+  value: string;
+  updatedAt: string;
+};
 
 // ─── 오류 ───────────────────────────────────────────────
 

@@ -15,6 +15,7 @@ import { getNegotiateContract, isNegotiateContract, peekNegotiateContract } from
 import {
   baseInstallmentList,
   BORROWER_CONTRACT_ID,
+  confirmingRepayment,
   contractFixtures,
   homeInstallmentLists,
   isStoryContract,
@@ -63,18 +64,26 @@ function applyFlags(detail: ContractDetail, flags: DevFlags): ContractDetail {
 }
 
 /**
- * 목업의 지금 할 일. 명세 코드 정의는 값의 뜻만 있고 여러 개가 겹칠 때 무엇이 먼저인지 없다(src/api/MISSING.md).
- * 목업은 변경 답하기 > 갚기 > 변경 기다림 > 상환 기다림 순으로 둔다.
+ * 목업의 지금 할 일. 명세 v0.6.41 코드 정의 순서 SIGN_CHANGE > RESPOND_CHANGE > REPAY > WAIT_CHANGE > WAIT_REPAYMENT.
+ * REPAY 는 기한이 온(연체 포함) 안 낸 회차가 있는 빌린 사람만. 결과를 기다리는 갚기가 있으면 목업은 REPAY 를 주지 않는다
  */
 function mockRepayingAction(detail: ContractDetail, flags: DevFlags): MyAction {
-  const borrower = detail.myRole === 'BORROWER';
-  if (detail.pendingChange) {
-    const iRequested = detail.pendingChange.requesterRole === detail.myRole;
-    if (!iRequested) return 'RESPOND_CHANGE';
-    if (borrower && flags.overdue) return 'REPAY';
-    return 'WAIT_CHANGE';
-  }
-  return borrower && flags.overdue ? 'REPAY' : 'WAIT_REPAYMENT';
+  const change = detail.pendingChange;
+  if (change?.status === 'ACCEPTED') return 'SIGN_CHANGE';
+  if (change && change.requesterRole !== detail.myRole) return 'RESPOND_CHANGE';
+  if (detail.myRole === 'BORROWER' && mockDueState(flags) !== 'none' && !flags.repayConfirming) return 'REPAY';
+  return change ? 'WAIT_CHANGE' : 'WAIT_REPAYMENT';
+}
+
+/** 기본 이야기 2-2회차 모습: 어제가 기한(연체 1일) > 오늘이 기한 > 3/5 예정. 「갚기 확인 중」은 오늘 낸 것이라 오늘이 기한으로 본다 */
+function mockDueState(flags: DevFlags): 'overdue' | 'today' | 'none' {
+  if (flags.overdue) return 'overdue';
+  return flags.repayDueToday || flags.repayConfirming ? 'today' : 'none';
+}
+
+/** 「볼 수 없는 약속」 스위치: 기본 이야기 약속을 남의 약속처럼 막는다 */
+function mockNotParty(contractId: number, flags: DevFlags): boolean {
+  return flags.notParty && isStoryContract(contractId);
 }
 
 function findMockContract(contractId: number, flags: DevFlags): ContractDetail | null {
@@ -92,6 +101,7 @@ function findMockContract(contractId: number, flags: DevFlags): ContractDetail |
 export async function getContract(contractId: number): Promise<Contract> {
   if (USE_MOCK) {
     return mockCall((flags) => {
+      if (mockNotParty(contractId, flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
       const found = findMockContract(contractId, flags);
       if (!found) return mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
       return toContract(found);
@@ -105,7 +115,7 @@ export async function getContract(contractId: number): Promise<Contract> {
 export type ContractScope = 'ACTIVE' | 'CLOSED';
 
 /**
- * 상환 중 목업의 마지막 변경 시각. 목업 오늘(MOCK_TODAY 2027-02-19) 한국 10시.
+ * 상환 중 목업의 마지막 변경 시각. 목업 오늘(MOCK_TODAY 2027-03-01) 한국 10시.
  * 상세의 joinedAt(연결된 시각, 2026-11-19)은 카드의 updatedAt 이 아니라서 쓰지 않는다
  */
 const MOCK_UPDATED_AT = `${MOCK_TODAY}T01:00:00Z`;
@@ -168,7 +178,7 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
   return request<ContractListResponse>('/me/contracts', { query: { scope, includeCompleted, cursor, size } });
 }
 
-const EMPTY_INSTALLMENTS: InstallmentList = { principal: 0, paid: 0, remaining: 0, installments: [], pendingRepayment: null };
+const EMPTY_INSTALLMENTS: InstallmentList = { principal: 0, paid: 0, remaining: 0, installments: [], pendingRepayment: null, disbursedAt: null };
 
 /**
  * 목업 회차(스위치 반영). 회차가 없는 약속(연결, 협상, 서명 단계)은 빈 회차, 모르는 번호는 null.
@@ -183,21 +193,29 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
       isConnectContract(contractId) || isNegotiateContract(contractId) || contractFixtures.some((contract) => contract.contractId === contractId);
     return known ? { ...EMPTY_INSTALLMENTS } : null;
   }
-  if (!flags.overdue) return baseInstallmentList;
-  // 연체: 다음 회차(2-2)를 어제가 기한인 OVERDUE 회차로. 갚을 수 있는 건 빌린 사람만
-  const borrower = contractId === BORROWER_CONTRACT_ID;
+  const due = mockDueState(flags);
+  if (due === 'none') return baseInstallmentList;
+  // 연체는 다음 회차(2-2)를 어제가 기한인 OVERDUE 회차로, 오늘 갚는 날은 기한을 오늘로.
+  // 갚을 수 있는 건 빌린 사람만이고, 결과를 기다리는 갚기가 있으면 아무도 갚을 수 없다(명세 Installment.payable)
+  const payable = contractId === BORROWER_CONTRACT_ID && !flags.repayConfirming;
+  const dueItem =
+    due === 'overdue'
+      ? { status: 'OVERDUE' as const, dueDate: OVERDUE_DUE_DATE, overdueDays: 1, payable }
+      : { dueDate: MOCK_TODAY, payable };
   return {
     ...baseInstallmentList,
-    installments: baseInstallmentList.installments.map((item) =>
-      item.label === '2-2' ? { ...item, status: 'OVERDUE' as const, dueDate: OVERDUE_DUE_DATE, overdueDays: 1, payable: borrower } : item,
-    ),
+    installments: baseInstallmentList.installments.map((item) => (item.label === '2-2' ? { ...item, ...dueItem } : item)),
+    pendingRepayment: flags.repayConfirming ? { ...confirmingRepayment, contractId } : null,
   };
 }
 
 /** API-TR-03 상환 회차. 대체된 회차(SUPERSEDED)는 기본으로 빼고 준다 */
 export async function getInstallments(contractId: number): Promise<InstallmentList> {
   if (USE_MOCK) {
-    return mockCall((flags) => mockInstallmentList(contractId, flags) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404));
+    return mockCall((flags) => {
+      if (mockNotParty(contractId, flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
+      return mockInstallmentList(contractId, flags) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+    });
   }
   return request<InstallmentList>(`/contracts/${encodeURIComponent(String(contractId))}/installments`);
 }
@@ -247,10 +265,19 @@ export function useContracts(scope: ContractScope = 'ACTIVE', query: ContractLis
   });
 }
 
-export function useInstallments(contractId: number | undefined) {
+/** useInstallments 선택 인자. 기존 호출(인자 없음)은 그대로 */
+export type UseInstallmentsOptions = Pick<
+  UseQueryOptions<InstallmentList, Error, InstallmentList, ReturnType<typeof contractKeys.installments>>,
+  'refetchInterval' | 'networkMode'
+>;
+
+/** API-TR-03 상환 회차. options 는 useContract 와 같다(갚기 확인 중이면 결과가 나올 때까지 다시 읽기, 실시간 연결 4.1.5 전) */
+export function useInstallments(contractId: number | undefined, options: UseInstallmentsOptions = {}) {
   return useQuery({
     queryKey: contractKeys.installments(contractId ?? 0),
     queryFn: () => getInstallments(contractId as number),
     enabled: contractId !== undefined,
+    refetchInterval: options.refetchInterval,
+    networkMode: options.networkMode,
   });
 }

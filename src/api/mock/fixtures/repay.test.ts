@@ -25,7 +25,7 @@ test('홈 이야기 약속: 최민재 받을 연체, 정유나 갚을, 김서준
 
 test('요약 한 줄: 다음 상환은 안 낸 회차 중 가장 이른 것, 연체 일수는 가장 긴 것', () => {
   const row = toSummaryContract({ contractId: MINJAE_CONTRACT_ID, myRole: 'LENDER', status: 'REPAYING', list: homeInstallmentLists[MINJAE_CONTRACT_ID] });
-  assert.equal(row.nextDueDate, '2027-02-07');
+  assert.equal(row.nextDueDate, '2027-02-17');
   assert.equal(row.nextAmount, 30_000);
   assert.equal(row.overdue, true);
   assert.equal(row.overdueDays, 12);

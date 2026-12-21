@@ -34,7 +34,7 @@ export async function getSummary(includeCompleted = false): Promise<MeSummary> {
 
 /**
  * 「오늘」(한국 날짜 'YYYY-MM-DD'). 홈 상태 알약의 D-N 을 센다.
- * 목업 회차는 2027-02-19 기준 이야기라서 목업에서는 그 날을 오늘로 쓴다(fixtures/contract.ts MOCK_TODAY)
+ * 목업 회차는 2027-03-01 기준 이야기라서 목업에서는 그 날을 오늘로 쓴다(fixtures/contract.ts MOCK_TODAY)
  */
 export function appToday(now = Date.now()): string {
   return USE_MOCK ? MOCK_TODAY : kstDateOf(now);

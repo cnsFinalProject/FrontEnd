@@ -2,7 +2,7 @@
 // 개발 모드에서만 화면 오른쪽 아래 버튼(src/dev/DevStatePanel)으로 켜고 끈다.
 // 목업(src/api/mock)이 이 값을 읽어 예외 응답을 흉내 낸다. 실제 API 모드에서는 쓰지 않는다.
 // 시안의 「예외 보기」 버튼은 앱에 넣지 않고 이 스위치로 대신한다.
-// 읽는 목업이 아직 없는 스위치(만료됨, 도우미 꺼짐, 잔액 부족)는 다른 PR(변경)이나 다른 담당 화면(송금과 갚기, 도우미)이 쓸 자리라 지우지 않는다.
+// 읽는 목업이 아직 없는 스위치(만료됨, 잔액 부족)는 다른 PR(변경)이나 다른 담당 화면(송금과 갚기, 도우미)이 쓸 자리라 지우지 않는다.
 // 아래 DevFlags 의 「───」 구분 주석은 코드 정리용이다. 패널에는 묶음 제목 없이 DEV_FLAG_LABELS 순서대로 한 줄씩 나온다.
 
 import { create } from 'zustand';
@@ -28,6 +28,25 @@ export type DevFlags = {
   rejected: boolean;
   /** 변경 3번 다 씀: changeLimits.changesUsed = changesMax */
   changeQuotaUsedUp: boolean;
+  /** 오늘 갚는 날: 2-2회차 기한이 오늘이 되고 빌린 사람은 갚을 수 있음(payable, F5c b1). 「연체」가 켜져 있으면 그쪽이 먼저 */
+  repayDueToday: boolean;
+  /** 갚기 확인 중: 오늘 낸 2-2회차 갚기를 은행이 확인 중(pendingRepayment CONFIRMING, F5a b3, F5c b3). 확인 중에는 갚기 버튼이 꺼진다 */
+  repayConfirming: boolean;
+  /** 볼 수 없는 약속: 기본 이야기 약속(42, 1042)의 상세, 회차, 문서가 NOT_PARTY(403) → F5a, F5c, F6f a2 「이 약속을 볼 수 없어요」 */
+  notParty: boolean;
+
+  // ─── 문서 (src/api/document.ts) ───
+  /** 영수증 PDF 만드는 중: 문서 상세(API-DOC-03)가 GENERATING, url 없음 → 「PDF 만드는 중」 잠김(F5a b4, F6f b2). 끄면 다음 다시 읽기에서 풀린다 */
+  documentGenerating: boolean;
+  /** 영수증 PDF 실패: 문서 상세가 FAILED, url 없음 → 「PDF 저장」을 누르면 a3 「영수증 PDF를 저장하지 못했어요」 */
+  documentFailed: boolean;
+
+  // ─── 도우미 (src/api/assistant.ts) ───
+  /**
+   * 도우미 꺼짐: 도우미 설정(API-AI-01)이 꺼짐으로 오고 기억한 답(API-AI-09)은 빈 목록(src/api/assistant.ts).
+   * F5c 도우미 「열기 ›」가 F5d 대신 s2 켜기 동의로 간다. 켜져 있는 동안에는 켜기(API-AI-02)를 해도 꺼짐으로 읽힌다
+   */
+  helperOff: boolean;
 
   // ─── 아직 읽는 목업 없음 (다른 PR, 다른 담당 화면이 쓸 자리) ───
   /**
@@ -35,8 +54,6 @@ export type DevFlags = {
    * 만료된 요청은 fixtures 의 expiredRequest(API-CTR-33 변경 이력용)이고 변경 PR 에서 연결한다
    */
   expired: boolean;
-  /** 도우미 꺼짐: F5d 상환 일정 도우미를 쓸 수 없음. 도우미 목업을 만들 때 읽는다 */
-  helperOff: boolean;
   /** 잔액 부족: 대여 송금(F4f), 갚기(F6a)에서 INSUFFICIENT_BALANCE. 송금, 갚기 목업을 만들 때 읽는다 */
   insufficientBalance: boolean;
   /**
@@ -145,8 +162,13 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   changePending: '변경 요청 답 기다림',
   rejected: '거절됨(변경 요청, 7c)',
   changeQuotaUsedUp: '변경 3번 다 씀',
+  repayDueToday: '오늘 갚는 날(F5c b1)',
+  repayConfirming: '갚기 확인 중(F5a b3, F5c b3)',
+  notParty: '볼 수 없는 약속(F5a, F5c, F6f a2)',
+  documentGenerating: '영수증 PDF 만드는 중(F5a b4, F6f b2)',
+  documentFailed: '영수증 PDF 실패(F6f a3)',
+  helperOff: '도우미 꺼짐(F5c s2)',
   expired: '만료됨(변경 요청) (목업 없음)',
-  helperOff: '도우미 꺼짐 (목업 없음)',
   insufficientBalance: '잔액 부족 (목업 없음)',
   kakaoNotLinked: '카카오 미연동 로그인(F1a a1)',
   loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
@@ -189,6 +211,11 @@ const initialFlags: DevFlags = {
   changePending: false,
   rejected: false,
   changeQuotaUsedUp: false,
+  repayDueToday: false,
+  repayConfirming: false,
+  notParty: false,
+  documentGenerating: false,
+  documentFailed: false,
   expired: false,
   helperOff: false,
   insufficientBalance: false,

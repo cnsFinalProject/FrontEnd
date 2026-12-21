@@ -29,3 +29,11 @@ export function moneyText(won: number): string {
   const { num, unit } = moneyParts(won);
   return num + unit;
 }
+
+/**
+ * 단위를 붙여 쓴 금액 「13만원」, 「2만 8천원」, 「28,500원」(디자인 규칙 5.2, 12.03 결정).
+ * 12.18 이후 새 판(약속 상세 F5a, F5c, 영수증 F6f)이 이 표기다. 홈, 협상은 아직 moneyText(「9만 원」)를 쓴다
+ */
+export function moneyTight(won: number): string {
+  return moneyText(won).replace(/ 원$/, '원');
+}

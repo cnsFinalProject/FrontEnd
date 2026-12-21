@@ -132,16 +132,25 @@ export function pillOf(card: ContractCard, row: SummaryContract | undefined, tod
   return { tone: 'waiting', front: STATUS_TEXT[card.status] ?? '진행 중', back: null };
 }
 
-export function barsOf(row: SummaryContract): BarView[] {
-  const sorted = [...row.installments].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const currentId = sorted.find((item) => item.status === 'SCHEDULED')?.installmentId;
+/**
+ * 회차 막대 칸(홈 카드, 약속 상세가 같이 쓴다). 칸이 많으면 이번 차례와 기한 지난 칸에만 날짜.
+ * 칸 순서와 상태는 부르는 쪽이 정한다(홈은 상환일 순, 상세는 회차 이름 순이고 연체가 있으면 이번 차례를 두지 않음)
+ */
+export function barViewsOf<T extends { installmentId: number; dueDate: string }>(sorted: readonly T[], stateOf: (item: T) => BarState): BarView[] {
   const many = sorted.length > BAR_DATE_LIMIT;
   return sorted.map((item) => {
-    const state: BarState =
-      item.status === 'PAID' ? 'paid' : item.status === 'OVERDUE' ? 'overdue' : item.installmentId === currentId ? 'current' : 'future';
+    const state = stateOf(item);
     const showDate = !many || state === 'current' || state === 'overdue';
     return { key: String(item.installmentId), state, date: showDate ? shortDate(item.dueDate) : null };
   });
+}
+
+export function barsOf(row: SummaryContract): BarView[] {
+  const sorted = [...row.installments].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const currentId = sorted.find((item) => item.status === 'SCHEDULED')?.installmentId;
+  return barViewsOf(sorted, (item) =>
+    item.status === 'PAID' ? 'paid' : item.status === 'OVERDUE' ? 'overdue' : item.installmentId === currentId ? 'current' : 'future',
+  );
 }
 
 function amountOf(card: ContractCard, row: SummaryContract | undefined): CardAmount {

@@ -427,6 +427,23 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 
 `StepCard` 머리의 `total` 은 이제 없어도 된다. 없으면 「n / N」을 그리지 않는다(F1h s3 「비밀번호」 판).
 
+### 7-7. 8번 묶음(약속 상세, 영수증)에서 더한 토큰과 부품 (12.18~12.20 판, 12.21 탁유진)
+
+근거는 피그마 「1208 프론트」 12.18 판 F5a(섹션 2204:23, 화면 2204:24), 12.19 판 F5c(2243:1557, 화면 2243:1558), 12.20 판 F6f(2327:40, 화면 2327:41)를 플러그인으로 잰 값이다. 나머지는 있는 토큰을 다시 썼다(약속 카드 = `gradients.lend` / `repay` + `shadow.lendCard` / `repayCard`, 이름 알약 = `colors.namePill`, 작은 알약 = `statusPill.*.repaying`, 흰 타일 = `gradients.tile` + `shadow.tileHome`, 파인 줄 안쪽 그림자 = `shadow.inputInset`, 「AI 추천」 = `colors.noticeBg`).
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 배지 | `size.smallBadge`, `shadow.badge`, `colors.badgeQuiet`, `colors.dueBadgeSoft` | 28, 두께 2 rgba(78,87,56,0.1), #F3F4EC, #FCEFC2 | 「영수증 ›」「보기 ›」(올리브 연한 면), 「이번 차례」「확인 중」(노랑), 「예정」, 영수증 번호(회색). 부품 `Badge`(2204:93, 2204:109, 2204:117) |
+| 회차 원장 | `size.ledgerRow`, `ledgerBarWidth`, `ledgerBar`, `typography.ledgerName`, `colors.ledgerLine` | 줄 60, 막대 8x30, Bold 15 / 18, 점선 1.5 #E2E4D4 | 2204:85. 점선은 부품 `DashedLine`(svg) |
+| 다음 회차 | `typography.amountNext`, `size.well`, `colors.well` | Black 24 / 29, 파인 줄 44 #F4F5EC | 「다음 받을 날」 타일(2204:76), 「받는 곳 \| 내 주계좌」(2204:81) |
+| 노란 상태 타일 | `gradients.stateTile`, `shadow.stateTile`, `colors.stateSub`, `colors.stateLine` | #FFF8DC → #FCEFC2, 두께 3 #E8D49A, 셋째 줄 #8A6A1C | 「변경 요청 중」(2204:541), 「확인 중」(2204:585). 「오늘 갚아요」 한 칸 알약 테두리도 `stateLine`(12.19 F5c b1 2243:2659) |
+| 약속 카드 작은 알약 | `size.smallPill` | 30, r15, 테두리 1.5 | 「상환 중 \| D-4」(2204:70) |
+| 차용증, 도우미 타일 | `size.docIcon` | 원 40 #F3F4EC | 문서 그림 16x20 선 2(2204:121), 도우미는 달력 그림 |
+| 영수증 | `size.receiptRow`, `size.wellLg` | 줄 40, 남은 돈 파인 줄 60 | 2327:164, 2327:191. 금액 Black 38(`typography.amount`), 남은 돈 Black 22(`amountMd`) |
+| 흐린 버튼 | `opacity.faded` | 0.4 | 「일정 바꾸자고 하기」 흐림(2204:575), 「PDF 만드는 중」(2204:636). `Button faded` |
+
+- 좁은 흰 버튼(두 버튼 나란히, 「일정 바꾸기 요청」 142, 「PDF 저장」 124)은 글이 Bold 15 라서 `Button compact` 로 `typography.buttonAlert`(Bold 15)를 다시 썼다(2243:1717, 2327:200).
+
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
 ### 옛 theme.ts (프로토타입 colors.js 값)

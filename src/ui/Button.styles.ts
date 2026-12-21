@@ -2,7 +2,7 @@
 
 import { StyleSheet } from 'react-native';
 
-import { colors, gradients, linearGradient, radius, shadow, size, spacing, typography } from './theme';
+import { colors, gradients, linearGradient, opacity, radius, shadow, size, spacing, typography } from './theme';
 
 export const styles = StyleSheet.create({
   // 큰 주 버튼 350x58 r17, 올리브 그라데, 아래 두께 5
@@ -28,6 +28,8 @@ export const styles = StyleSheet.create({
     boxShadow: shadow.disabled,
   },
   offLabel: { color: colors.disabledText },
+  // 흐린 버튼(12.18 F5a b2 2204:575 op0.4)
+  faded: { opacity: opacity.faded },
 
   // 흰 입체 버튼 58 (F4e 「홈에서 기다리기」)
   white: {
@@ -44,6 +46,9 @@ export const styles = StyleSheet.create({
   },
   whitePressed: { boxShadow: shadow.whiteButton, transform: [{ translateY: 2 }] },
   whiteLabel: { ...typography.buttonWhiteLg, color: colors.ink },
+  // 좁은 흰 버튼(12.19 F5c 2243:2251, 12.20 F6f 2327:199): 글 Bold 15, 좌우 12
+  whiteCompact: { paddingHorizontal: spacing.md },
+  whiteCompactLabel: { ...typography.buttonAlert },
 
   // 밑줄 글자 버튼 16 Bold (위험은 빨강)
   text: {
