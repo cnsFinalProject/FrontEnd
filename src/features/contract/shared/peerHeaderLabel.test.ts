@@ -27,3 +27,12 @@ test('들어옴(F6e)은 숨긴 막대 아래 회차 금액을 막대 순서대�
   const shuffled = Object.fromEntries(Object.entries(notes).reverse());
   assert.equal(peerHeaderLabel(card, '이하린', shuffled), [...before, ...ordered, ...after].join(', '));
 });
+
+test('회차가 7칸 이상이면 막대 아래 글을 화면에서 빼므로 읽기 글에도 넣지 않는다(PR #65 진성민)', () => {
+  const many = { ...card, bars: Array.from({ length: 7 }, (_, index) => ({ ...card.bars[0], key: `k${index}` })) };
+  const notes = { k3: '3-1회 5만원' };
+  assert.equal(peerHeaderLabel(many, '이하린', notes), [...before, ...after].join(', '));
+  // 6칸이면 넣는다
+  const six = { ...many, bars: many.bars.slice(0, 6) };
+  assert.equal(peerHeaderLabel(six, '이하린', notes), [...before, '3-1회 5만원', ...after].join(', '));
+});
