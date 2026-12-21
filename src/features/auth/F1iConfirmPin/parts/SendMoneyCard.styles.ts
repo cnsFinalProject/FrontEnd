@@ -21,7 +21,10 @@ export const styles = StyleSheet.create({
   },
   label: { ...typography.chip, marginLeft: spacing.xxs, color: colors.stepMeta },
   amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.s, marginTop: spacing.xxs + 1 },
-  amount: { ...typography.amountSend, flexShrink: 1, color: colors.ink, fontVariant: ['tabular-nums'] },
+  // 금액 칸은 받는 사람 알약 앞 남은 폭을 다 쓰고 금액을 왼쪽에 붙인다. 모자라면 FitText 가 글자만 줄인다(줄 바꿈, 말줄임 없음)
+  amountBox: { flex: 1 },
+  amount: { ...typography.amountSend, color: colors.ink, fontVariant: ['tabular-nums'] },
+  // 알약은 이름 폭만큼 먼저 차지한다(이름이 아주 길 때만 말줄임)
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

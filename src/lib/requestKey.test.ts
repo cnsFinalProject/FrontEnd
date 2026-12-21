@@ -20,10 +20,16 @@ test('randomUUID 가 없으면 getRandomValues 로 UUID v4 모양을 만든다',
   assert.equal(key, 'ffffffff-ffff-4fff-bfff-ffffffffffff');
 });
 
-test('crypto 가 없어도 UUID v4 모양이고 부를 때마다 다르다', () => {
-  const keys = new Set(Array.from({ length: 50 }, () => newRequestKey(undefined)));
-  assert.equal(keys.size, 50);
+test('crypto 에 randomUUID, getRandomValues 가 다 없어도(Math.random) UUID v4 모양이고 부를 때마다 다르다', () => {
+  // undefined 를 넘기면 기본값(이 기기의 crypto)이 쓰여 Math.random 길을 타지 않는다. 두 함수가 없는 빈 객체를 넘긴다(PR #69 코드레빗)
+  const keys = Array.from({ length: 50 }, () => newRequestKey({}));
+  assert.equal(new Set(keys).size, keys.length);
   for (const key of keys) assert.match(key, V4);
+});
+
+test('Math.random 길을 정말 탄다: Math.random 이 늘 같으면 번호도 같다', (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  assert.equal(newRequestKey({}), '80808080-8080-4080-8080-808080808080');
 });
 
 test('이 기기의 crypto 로 만든 번호도 UUID 모양이고 매번 다르다', () => {

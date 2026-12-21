@@ -63,14 +63,35 @@ export function triesCountText(used: number): string {
 }
 
 /**
- * F1i 위 제목. 받는 사람과 금액이 판에 하나도 안 보이는 낮은 화면이면 위 제목으로 올리고, 아니면 「PIN 확인」.
- * 대여 송금(12.10 모양)은 712 아래(small)부터: 그 위에서는 보내기 전 확인 판에 보인다.
- * 갚기 모양(12.20 stepPlate)은 790 아래(tight)부터: 900 아래에서 보내는 돈 카드가, 790 아래에서 큰 제목까지 빠진다.
+ * F1i 높이 기준(안전 영역을 뺀 높이). 웹 목업에서 잰 값.
+ * compact: 이보다 낮으면 머리 말풍선을 빼서 PIN 점이 숫자판 위에 보이게 한다(F1d 와 같은 방법).
+ *   다 펼친 모양의 점 아래 끝 + 여유 2 + 숫자판 높이 366(아래 안전 영역 제외). 갚기 모양은 큰 제목을 두고 보내는 돈 카드를 뺀다(12.20 F6a 844 판 a1~a4).
+ * tight: 이보다도 낮으면 보내기 전 확인 판을 「하린님께」와 금액 한 줄로 줄인다. 갚기 모양은 큰 제목도 뺀다.
+ * small: 이보다도 낮으면(360x640, 320x568 등) 보내기 전 확인 판을 빼고 숫자판 위아래 회색 글도 뺀다.
+ *   점, 틀린 횟수, 「은행에 보내는 중이에요」가 숫자판에 가리지 않게 한다(PR #52 리뷰)
+ */
+export const CONFIRM_PIN_HEIGHT = { compact: 900, tight: 790, small: 712 } as const;
+
+/** F1i 를 높이에 따라 얼마나 줄일지. moneyShown: 받는 사람과 금액이 판(갚기 모양은 보내는 돈 카드, 대여 송금은 보내기 전 확인 판)에 보이는지 */
+export type ConfirmPinLayout = { compact: boolean; tight: boolean; small: boolean; moneyShown: boolean };
+
+/**
+ * 갚기 모양(12.20 stepPlate)은 900 아래에서 보내는 돈 카드가 빠지고, 대여 송금(12.10 모양)은 712 아래에서 보내기 전 확인 판이 빠진다.
+ * 판과 위 제목이 같은 moneyShown 을 보므로, 판에서 빠지면 늘 위 제목에 받는 사람과 금액이 보인다(PR #69 코드레빗)
+ */
+export function confirmPinLayout(usableHeight: number, repay: boolean): ConfirmPinLayout {
+  const compact = usableHeight < CONFIRM_PIN_HEIGHT.compact;
+  const tight = usableHeight < CONFIRM_PIN_HEIGHT.tight;
+  const small = usableHeight < CONFIRM_PIN_HEIGHT.small;
+  return { compact, tight, small, moneyShown: repay ? !compact : !small };
+}
+
+/**
+ * F1i 위 제목. 받는 사람과 금액이 판에 안 보이면(moneyShown 거짓) 위 제목으로 올리고, 보이면 「PIN 확인」.
  * 갚기 모양은 12.20 글처럼 붙여 쓴다(「도윤님께 3만원」), 대여 송금은 「하린님께 10만 원」
  */
-export function confirmPinTitle(view: { repay: boolean; tight: boolean; small: boolean; peerName: string; amount: number }): string {
-  const lifted = view.repay ? view.tight || view.small : view.small;
-  if (!lifted) return 'PIN 확인';
+export function confirmPinTitle(view: { repay: boolean; moneyShown: boolean; peerName: string; amount: number }): string {
+  if (view.moneyShown) return 'PIN 확인';
   return `${callName(view.peerName)}님께 ${view.repay ? moneyTight(view.amount) : moneyText(view.amount)}`;
 }
 
