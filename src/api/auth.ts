@@ -43,6 +43,7 @@ import { requestKakaoAuth } from '@/lib/kakao';
 import { oneAtATime } from '@/lib/oneAtATime';
 import { sendToSecureBase } from '@/lib/secureTransport';
 import { clearTokens, saveTokens, saveTokensIf, sessionGeneration } from '@/lib/session';
+import { clearRepayAttempts } from '@/store/repayAttempts';
 import type {
   CompleteSignupRequest,
   CompleteSignupResponse,
@@ -155,7 +156,9 @@ export async function logoutAndClearTokens(): Promise<void> {
 
 /**
  * 로그아웃 훅. 토큰을 지운 뒤 onLoggedOut(화면이 시작 화면 F1a 로 옮김)을 부르고, 앞 사람의 서버 데이터 캐시를 모두 지운다
- * (docs/frontend.md 「실제 API로 바꿀 때」 4번). onLoggedOut 은 useLogin 과 같은 까닭으로 훅 옵션으로 받는다
+ * (docs/frontend.md 「실제 API로 바꿀 때」 4번). onLoggedOut 은 useLogin 과 같은 까닭으로 훅 옵션으로 받는다.
+ * 사용자가 나가겠다고 한 것이라 갚기 시도 기억(store/repayAttempts)도 지운다. 401 로 세션이 끝난 때는 지우지 않는다
+ * (같은 사람이 다시 로그인해 약속에서 확인하므로, 10번 PR #69)
  */
 export function useLogout(options: { onLoggedOut?: () => void } = {}) {
   const queryClient = useQueryClient();
@@ -165,6 +168,7 @@ export function useLogout(options: { onLoggedOut?: () => void } = {}) {
     onSuccess: () => {
       options.onLoggedOut?.();
       queryClient.clear();
+      clearRepayAttempts();
     },
   });
 }
@@ -469,12 +473,18 @@ export function useChangePassword() {
   });
 }
 
-/** F10f 「동의하고 탈퇴하기」(API-USR-22). 성공하면 이 기기 로그인 정보와 불러온 값을 지운다(위와 같음) */
+/**
+ * F10f 「동의하고 탈퇴하기」(API-USR-22). 성공하면 이 기기 로그인 정보와 불러온 값을 지운다(위와 같음).
+ * 탈퇴라 갚기 시도 기억(store/repayAttempts)도 지운다. 비밀번호 바꾸기는 같은 사람이 다시 로그인하므로 지우지 않는다(10번 PR #69)
+ */
 export function useWithdraw() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: withdraw,
     networkMode: 'always',
-    onSuccess: () => forgetThisSession(queryClient),
+    onSuccess: async () => {
+      await forgetThisSession(queryClient);
+      clearRepayAttempts();
+    },
   });
 }

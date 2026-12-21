@@ -66,7 +66,7 @@ src/
       fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, repayStory.ts(갚기 이야기 약속과 갚기 처리, 10번), notice.ts, pin.ts와 각 *.test.ts)
   domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서), safetyQuestions.ts와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
-  store/                     앱 안 상태 (지금 있는 devState.ts. 토스트 상태는 ui/toast.ts 안)
+  store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 로그아웃과 탈퇴 때 지움, 10번). 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
                              useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진),
@@ -300,7 +300,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 영수증 본문(번호, 금액, 표, 갚은 뒤 남은 돈)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`(12.21 4.5.1). 1차 영수증에는 이자, 지연손해금, 원금 줄과 계좌가 없다(12.20 결정). 「PDF 저장」은 카드 밖 아래 고정 버튼이고 `repay/shared/hooks/useReceiptPdf.ts` 가 맡는다: PDF 를 만드는 중(`GENERATING`)이면 흐린 「PDF 만드는 중」(12.18 F5a b4), 다 되면 받은 주소를 연다(1차, 실제 저장 방식은 팀 확인, `src/api/MISSING.md`).
 - F5b, F6e 들어옴(4.5.2)은 화면 하나다. 주소 `/contract/[id]/received` 의 화면 고르기(빌린 사람, 상환 전 약속은 약속 상세로)까지 `F5bMoneyIn.tsx` 에 있다. 값은 `repay/lender/hooks/useMoneyInData.ts`(이번에 받은 회차, 영수증 찾기, 영수증을 기다리는 3초 다시 읽기), 글과 고르기는 `src/domain/moneyIn.ts`(테스트 있음), 「이번에 받은 돈」 카드는 `repay/lender/parts/MoneyInCard.tsx`. 금액 묶음과 표 줄은 영수증 카드와 같아 `repay/shared/parts/ReceiptBody.tsx`(`ReceiptAmount`, `ReceiptRows`)로 빼서 `ReceiptCard` 와 같이 쓴다. 피그마 F6e 구역 2(영수증)는 따로 그리지 않고 「영수증 보기 ›」로 F6f 화면을 연다.
 - 알림창 추가: F6a, F6g는 a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). a7 「확인하고 있어요」는 12.20 판에서 알림창이 아니라 화면이다(`A7Checking.tsx`). F6b는 a5 「확인하고 있어요」(12.12), a6 같은 계좌, a7 은행 연결(12.15). 알림창은 PIN 직후에 뜬다. F6a, F6g 의 「확인」 뒤에 가는 구역은 12.20 판 화살표대로 s2(a5 만 s1)이고, F6b 는 그 묶음에서 정한다.
-- F6a, F6g 앱으로 갚기(10번 묶음)는 화면 하나다(`repay/borrower/F6aRepay/`): `F6aRepay.tsx`(주소 `/contract/[id]/repay` 의 역할 고르기와 단계별로 그릴 것), `hooks/useRepayFlow.ts`(단계, 보내기 잠금, 결과 확인, 알림창 닫은 뒤 갈 곳), `S2Confirm.tsx`(s2), s3 은 F1i 부품, `A7Checking.tsx`(a7 화면), `S4Done.tsx`(s4), `F6aRepay.dialogs.tsx`(알림창), 조각 `parts/CheckingSteps`(a7 세로 단계), `parts/SentMoneyCard`(s4 「이번에 보낸 돈」, `ReceiptBody` 를 씀), `parts/NextTurnTile`(「다음은 3회차」), 모양은 `F6aRepay.styles.ts` 와 조각별 `.styles.ts`. 보내기와 결과 확인 순서는 `src/domain/repayFlow.ts`, 글은 `src/domain/repay.ts`(둘 다 테스트 있음), 화면을 목업으로 돌려 보는 테스트는 `F6aRepay.test.ts`. 알림창은 5-3절 「A번호 + 뜻」 하나씩이 아니라 `RepayAlertSheet` 하나가 알림 종류(a3, a4, a5, a6, a8, a9, 공통)로 글을 고른다: 모두 「제목, 본문, 확인」 같은 모양이고, 피그마에 없는 막힘을 공통 알림창 하나로 모으기로 해서(12-21 사용자 결정) 글은 `domain/repay.ts` `repayAlertText` 한 곳에 둔다. 목업은 `api/mock/fixtures/repayStory.ts`(이야기 약속 1046~1049, 갚기 처리, 테스트 있음).
+- F6a, F6g 앱으로 갚기(10번 묶음)는 화면 하나다(`repay/borrower/F6aRepay/`): `F6aRepay.tsx`(주소 `/contract/[id]/repay` 의 역할 고르기와 단계별로 그릴 것), `hooks/useRepayFlow.ts`(단계, 보내기 잠금, 결과 확인, 알림창 닫은 뒤 갈 곳), `S2Confirm.tsx`(s2), s3 은 F1i 부품, `A7Checking.tsx`(a7 화면), `S4Done.tsx`(s4), `F6aRepay.dialogs.tsx`(알림창), 조각 `parts/CheckingSteps`(a7 세로 단계), `parts/SentMoneyCard`(s4 「이번에 보낸 돈」, `ReceiptBody` 를 씀), `parts/NextTurnTile`(「다음은 3회차」), 모양은 `F6aRepay.styles.ts` 와 조각별 `.styles.ts`. 보내기와 결과 확인 순서는 `src/domain/repayFlow.ts`, 글은 `src/domain/repay.ts`(둘 다 테스트 있음), 끝나지 않은 갚기 시도(요청번호, 답을 기다리는 보내기 수, 다시 보내기를 썼는지, 송금 번호, 끝났는지, 승인 토큰은 넣지 않음)는 화면을 떠나도 남게 `src/store/repayAttempts.ts` 메모리에 둔다(다시 들어오면 a7 에서 조회로만 따라감, PR #69), 화면을 목업으로 돌려 보는 테스트는 `F6aRepay.test.ts`. 알림창은 5-3절 「A번호 + 뜻」 하나씩이 아니라 `RepayAlertSheet` 하나가 알림 종류(a3, a4, a5, a6, a8, a9, 공통)로 글을 고른다: 모두 「제목, 본문, 확인」 같은 모양이고, 피그마에 없는 막힘을 공통 알림창 하나로 모으기로 해서(12-21 사용자 결정) 글은 `domain/repay.ts` `repayAlertText` 한 곳에 둔다. 목업은 `api/mock/fixtures/repayStory.ts`(이야기 약속 1046~1049, 갚기 처리, 테스트 있음).
 
 ### 4-9. 연체 `overdue/` (주인 탁유진)
 
@@ -510,7 +510,7 @@ export const roleText = {
 | `toast` | 어두운 띠 두 줄 토스트, 되돌리기와 「PDF 보기」 (F7b a6, F7d). 그리는 곳 `ToastHost` | 내 정보 결과, 거절 보냄, PDF 준비 등 |
 | `PinPad` | PIN 숫자판, 숫자 섞기, 5번 틀리면 잠김. 12.10 판은 점(`PinDots`)이 카드 안, 숫자판(`PinPad`)이 화면 맨 아래라 나눴고 입력 상태는 `usePinInput` 하나(12.16). `PinSheet` 는 만들지 않는다: F1i 12.10 은 알림창이 아닌 화면이라 `auth/F1iConfirmPin/` 부품으로 만들었다(12.19) | 송금, 갚기, PIN 바꾸기 |
 | `BubbleHeader` | 머리 말풍선: 수달 + 말풍선(첫 줄 설명 / 사람 / 없음 + 큰 문장, 자동 높이). 옛 12.10 틀과 12.16 새 머리를 속성으로 고름. `accent` 로 큰 문장 안 한 곳을 올리브로(F5b 금액, 4.5.2), `otterCrop` 으로 수달을 칸에 맞춰 잘라 그림(F5b 지갑 수달, 4.5.2) | F2a s1, 새 머리 화면 |
-| `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 포즈 33개, 그림 파일은 `assets/otter` 30장(목록은 `src/ui/README.md`) | 입력 화면, 끝 화면 |
+| `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 포즈 34개, 그림 파일은 `assets/otter` 31장(목록은 `src/ui/README.md`) | 입력 화면, 끝 화면 |
 | `Avatar` | 이름 첫 글자 원 32, 36, 44 | 사람 알약, 맥락 띠, 서명 줄 |
 | `ProfilePill` | 이름 첫 글자 원 + 이름 알약 + 옆 Jua 문장 | 협상, 서명, 변경(입력 화면 맥락) |
 | `ContextBand` | 맥락 띠: 폭 전체 띠 + 이름 원 44 + 이름 + 한 줄 + 태그 (F4a) | 판단 화면(F4a, F4f, F4h) |
@@ -526,7 +526,7 @@ export const roleText = {
 | `StatusPill` | 「연체 \| 12일」「상환 중 \| D-17」「서명 대기」 두 칸 또는 한 칸 알약(12.10 F1f, 12.16) | 홈 카드, 상세 |
 | `MoneyTile` | 받을 돈(파랑) / 갚을 돈(살구) 타일(12.10 F1f, 12.16) | 홈, 캘린더, 상세 |
 | `Money` | 「30만원」 표기, 영수증은 아래 작게 「100,000원」 | 전부 |
-| `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리, 날짜 위). `{bars, notes?}`(값은 `domain/contractDetail` `detailBars`, 막대 아래 글 `notes` 는 `domain/moneyIn` `splitBarNotes`, 나눈 회차가 있을 때만 F6e). 홈 카드 막대는 홈 안(`ContractCard`)에 따로 그렸다(12.16). 12.21 4.5.1, `notes` 는 4.5.2 | 상세, 갚기, 들어옴 |
+| `InstallmentBar` | 회차 막대 (낸 것 초록, 이번 차례 노랑 테두리, 날짜 위). `{bars, notes?}`(값은 `domain/contractDetail` `detailBars`, 막대 아래 글 `notes` 는 들어옴 F5b, F6e 는 나눈 회차가 있을 때만 `domain/moneyIn` `splitBarNotes`, 빌린 사람 약속 상세 F5c 와 갚기 s4 는 늘 `installmentBarNotes`). 홈 카드 막대는 홈 안(`ContractCard`)에 따로 그렸다(12.16). 12.21 4.5.1, `notes` 는 4.5.2 | 상세, 갚기, 들어옴 |
 | `AccountChip` | 「내 주계좌」 칩. 돈이 들어가는 쪽은 짙은 칩(12.10 F1i, 12.16) | 송금, 갚기, 내 정보 |
 | `AccountRegisterCard` | 「계좌 등록」 카드와 버튼, 누르면 계좌 등록 화면을 열고 결과를 받음 (12.15) | F1c s0 (F10b 는 카드 없이 「주계좌 바꾸기」 버튼이 등록부터 부름, 12.18) |
 | `StepProgress` | 위 「1 연결 2 협상 3 서명 4 송금」 | 연결부터 송금까지 |

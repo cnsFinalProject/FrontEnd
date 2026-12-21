@@ -5,6 +5,7 @@ import type { TransferStatus } from '../../../../types/index.ts';
 import {
   CONFIRMING_POLL_MS,
   detailPollMs,
+  paidReceiptWaitId,
   RECEIPT_WAIT_LIMIT,
   RECEIPT_WAIT_POLL_MS,
   receiptMissing,
@@ -64,4 +65,17 @@ test('영수증 번호를 기다리는 회차는 다 낸 회차뿐이다(갚기�
   assert.equal(receiptMissing([{ installmentId: 23, status: 'SCHEDULED', receiptDocumentId: null }], 23), false);
   assert.equal(receiptMissing(undefined, 23), false);
   assert.equal(receiptMissing(paidNoReceipt, null), false);
+});
+
+test('빌린 사람은 들어왔을 때 가장 늦게 낸 회차의 영수증 번호가 비어 있으면 그 회차를 기다린다(한 회차에 한 번, 빌려준 사람은 아님)', () => {
+  const items = [
+    { installmentId: 1, label: '1', status: 'PAID' as const, paidAt: '2027-01-31T09:00:00Z', receiptDocumentId: 11 },
+    { installmentId: 2, label: '2', status: 'PAID' as const, paidAt: '2027-02-28T09:00:00Z', receiptDocumentId: null },
+    { installmentId: 3, label: '3', status: 'SCHEDULED' as const, paidAt: null, receiptDocumentId: null },
+  ];
+  assert.equal(paidReceiptWaitId(items, 'borrower', new Set()), 2);
+  assert.equal(paidReceiptWaitId(items, 'borrower', new Set([2])), null, '이미 기다린 회차');
+  assert.equal(paidReceiptWaitId(items, 'lender', new Set()), null);
+  assert.equal(paidReceiptWaitId(items.map((item) => ({ ...item, receiptDocumentId: item.installmentId })), 'borrower', new Set()), null);
+  assert.equal(paidReceiptWaitId(undefined, 'borrower', new Set()), null);
 });

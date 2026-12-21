@@ -14,7 +14,7 @@ import { contractKeys, listContracts, mockInstallmentList } from '@/api/contract
 import { mockCall } from '@/api/mock';
 import { BORROWER_CONTRACT_ID, contractFixtures, MOCK_TODAY } from '@/api/mock/fixtures/contract';
 import { buildSummary, type SummarySource } from '@/api/mock/fixtures/repay';
-import { mockRepay, mockTransfer, repayStoryToday, setMockRepayScenario } from '@/api/mock/fixtures/repayStory';
+import { mockRepay, mockTransfer, repayStoryToday, setMockRepayScenario, withMockRepays } from '@/api/mock/fixtures/repayStory';
 import { kstDateOf } from '@/domain/dates';
 import { sendToSecureBase } from '@/lib/secureTransport';
 import { useDevState } from '@/store/devState';
@@ -25,11 +25,12 @@ export async function getSummary(includeCompleted = false): Promise<MeSummary> {
   if (USE_MOCK) {
     return mockCall((flags) => {
       if (flags.emptyList) return buildSummary([], includeCompleted);
-      // 홈 목록(listContracts 목업)과 같은 약속: 로그인한 박도윤 쪽만(42 = 이하린 쪽은 뺌)
+      // 홈 목록(listContracts 목업)과 같은 약속: 로그인한 박도윤 쪽만(42 = 이하린 쪽은 뺌).
+      // 회차는 회차 읽기 목업(getInstallments)과 같이 이번 세션의 갚기 결과를 얹는다(withMockRepays, PR #69 코드래빗)
       const sources: SummarySource[] = contractFixtures
         .filter((contract) => contract.contractId !== BORROWER_CONTRACT_ID)
         .flatMap((contract) => {
-          const list = mockInstallmentList(contract.contractId, flags);
+          const list = withMockRepays(contract.contractId, mockInstallmentList(contract.contractId, flags));
           return list ? [{ contractId: contract.contractId, myRole: contract.myRole, status: contract.status, list }] : [];
         });
       return buildSummary(sources, includeCompleted);

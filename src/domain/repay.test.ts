@@ -167,3 +167,31 @@ test('알림창을 닫으면 a5 만 약속 상세, 나머지는 보낼 돈 확�
   assert.equal(alertNext('a5'), 'detail');
   for (const alert of ['a3', 'a4', 'a6', 'a8', 'a9', 'common'] as const) assert.equal(alertNext(alert), 'confirm');
 });
+
+test('s4 영수증이 아직 없으면 「영수증이 나왔어요」 줄을 뺀다(PR #69 진성민, 영수증은 EVT-08 로 늦게 생길 수 있음)', () => {
+  const sent = { amount: 30_000, transferNo: 'T-20270305-0371', requestedAt: '2027-03-05T09:40:00Z' };
+  assert.equal(repayDoneView(sent, '2-2', doyunAsPeer, false).note, '도윤님에게 알림을 보냈어요');
+  assert.equal(repayDoneView(sent, '2-2', doyunAsPeer, true).note, '도윤님에게 알림을 보냈어요\n2-2회차 영수증이 나왔어요');
+  assert.equal(repayDoneView(sent, '', doyunAsPeer, true).note, '도윤님에게 알림을 보냈어요\n영수증이 나왔어요');
+});
+
+test('s4 마지막 회차를 갚아 약속이 완납(COMPLETED)이면 알약은 「완납」, 아직 상환 중이면 그대로(들어옴과 같다)', () => {
+  const allPaid: InstallmentList = {
+    ...f6a,
+    paid: f6a.principal,
+    remaining: 0,
+    installments: f6a.installments.map((item) => ({ ...item, status: 'PAID' as const, paidAt: item.paidAt ?? '2027-03-05T09:40:02Z', payable: false })),
+  };
+  assert.deepEqual(remainCard(allPaid, '2027-03-05', 'COMPLETED').smallPill, { kind: 'status', pill: { tone: 'done', front: '완납', back: null } });
+  assert.equal(remainCard(allPaid, '2027-03-05', 'COMPLETED').remaining, '0원');
+  const repaying = remainCard(allPaid, '2027-03-05', 'REPAYING').smallPill;
+  assert.ok(repaying.kind !== 'status' || repaying.pill.front !== '완납');
+});
+
+test('앞서 떠난 화면의 시도가 끝나지 않았으면 s2 대신 a7 에서 조회로만(목록에 아직 흔적이 없어도), 결과를 모르는 갚기가 목록에 있으면 그 송금을 지켜본다', () => {
+  const open = { installmentId: 4605, settled: false };
+  assert.deepEqual(repayEntry(f6a, '2027-03-05', open), { kind: 'resume', installmentId: 4605 });
+  assert.deepEqual(repayEntry({ ...f6a, pendingRepayment: confirmingRepayment }, '2027-03-05', open), { kind: 'watch', transferId: 7212, installmentId: 4205 });
+  // 끝난 시도는 보지 않는다
+  assert.deepEqual(repayEntry(f6a, '2027-03-05', { installmentId: 4605, settled: true }), { kind: 'confirm', target });
+});

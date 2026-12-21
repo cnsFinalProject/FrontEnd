@@ -1,27 +1,38 @@
 // 앱으로 갚기(F6a, F6g)의 단계와 보내기, 주인 탁유진(10번)
 // 단계: reading(들어올 때 회차를 새로 읽음) → confirm(s2 보낼 돈 확인) → pin(s3 PIN) → sending(s3 보내는 중) → waiting(a7 확인 중) → done(s4 다 갚았어요).
-// 처음 단계는 들어올 때 새로 읽은 회차(API-TR-03)로 한 번만 정한다(repayEntry). 결과를 모르는 갚기가 있으면 보내지 않고 a7 부터 지켜본다.
+// 처음 단계는 들어올 때 새로 읽은 회차(API-TR-03)와 끝나지 않은 시도(store/repayAttempts)로 한 번만 정한다(repayEntry).
+//   결과를 모르는 갚기(pendingRepayment)가 있거나, 앞서 떠난 화면의 시도가 아직 끝나지 않았으면 보내지 않고 a7 부터 조회로 지켜본다.
 // 그 뒤 다시 읽기(다른 화면의 무효화 등)로 단계를 뒤집지 않는다. 알림창을 닫고 s2 로 갈 때만 다시 읽어 정한다(새 번호, 새 PIN 으로 다시).
 // 보내기와 결과 확인 순서는 domain/repayFlow(followRepay). 이 훅은 화면 단계와 이동만 맡는다.
 // 돈 안전
-//   - 승인 토큰과 요청번호는 이 시도의 함수 안에만 둔다(상태, 주소, 저장소, 쿼리 캐시, 로그에 넣지 않음). 토큰은 PIN 화면이 받은 바로 그때 한 번 쓴다.
+//   - 승인 토큰은 이 시도의 보내는 함수 안에만 둔다(상태, 주소, 저장소, 쿼리 캐시, 로그, 시도 기억에 넣지 않음). 토큰은 PIN 화면이 받은 바로 그때 쓴다.
+//   - 요청번호는 시도 기억(store/repayAttempts)에 둔다. 끝나지 않은 시도가 있으면 새 시도(새 번호)를 열지 않는다.
 //   - PIN 이 맞은 뒤 보내기는 한 번만(sendingRef). 결과를 모르면 다시 보내지 않고 조회부터(followRepay). 확실히 실패한 뒤에만 새 번호와 새 PIN.
 //   - 보내는 동안 5초가 지나면 a7 화면으로 넘어간다(응답이 오래 걸려도). a7 은 3초마다 조용히 보고, 화면을 떠나면 멈춘다. 다시 보내기 버튼은 없다.
+//   - 결과를 모르는 채 401 이면 토스트 「갚기 결과를 아직 확인하지 못했어요」를 띄우고 로그인으로.
 //   - 금액은 회차 금액(서버 값) 그대로 보낸다. 끝난 뒤 남은 돈, 회차, 영수증은 서버에서 새로 읽는다(약속, 홈 요약, 문서 목록 무효화).
+// s4 뒤 다시 읽기(화면이 보이는 동안만)
+//   - 영수증: 갚은 회차의 receiptDocumentId 가 아직 없으면 3초마다 10번까지 회차를 다시 읽는다(들어옴 useMoneyInData, 약속 상세 detailPoll 과 같은 한도).
+//     읽기가 실패하면 멈춘다. 영수증이 생기기 전에는 「영수증이 나왔어요」 줄과 「영수증 보기」를 그리지 않는다.
+//   - 완납: 새로 읽은 회차가 모두 PAID 인데 약속이 아직 상환 중(REPAYING)이면 완납이 될 때까지 3초마다 10번까지 약속을 다시 읽는다(들어옴과 같은 completePollOn).
 
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { contractKeys, getInstallments, useInstallments } from '@/api/contract';
+import { contractKeys, getInstallments, useContract, useInstallments } from '@/api/contract';
 import { documentKeys } from '@/api/document';
 import { appToday, getTransfer, repayInstallment } from '@/api/repay';
+import { COMPLETE_POLL_MS, completePollOn } from '@/domain/moneyIn';
 import { alertNext, repayEntry, type RepayTarget } from '@/domain/repay';
 import { followRepay, REPAY_FAST_LIMIT_MS, type RepayAlert, type RepayDeps, type RepayOutcome, type RepayStart } from '@/domain/repayFlow';
+import { RECEIPT_WAIT_LIMIT, RECEIPT_WAIT_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
 import { newRequestKey } from '@/lib/requestKey';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
+import { beginRepayAttempt, openRepayAttempt } from '@/store/repayAttempts';
 import type { Contract, InstallmentList, PinApprovalResponse, RepayRequest, TransferStatus } from '@/types';
+import { toast } from '@/ui/toast';
 
 export type RepayStep = 'reading' | 'confirm' | 'pin' | 'sending' | 'waiting' | 'done';
 
@@ -31,12 +42,18 @@ export type RepayAlertShown = { alert: RepayAlert; message: string | null };
 /** a7 화면에 쓰는 값: 보낸 돈과 보낸 시각(송금 상태를 아직 못 읽었으면 null) */
 export type RepayChecking = { amount: number; sentAt: string | null };
 
-/** s4 에 쓰는 값: 완료된 송금(서버 값)과 완료를 안 때(그 뒤에 새로 읽은 회차로 남은 돈을 그린다) */
-export type RepayDone = { transfer: TransferStatus; at: number };
+/**
+ * s4 에 쓰는 값: 완료된 송금(서버 값)과, 완료를 안 때까지 회차와 약속을 읽은 횟수.
+ * 그 뒤에 새로 읽은 회차로만 남은 돈을 그리고, 영수증과 완납 다시 읽기 한도도 그 뒤로 센다
+ */
+export type RepayDone = { transfer: TransferStatus; readsBefore: number; contractReadsBefore: number };
 
 const detailHref = (contractId: number) => ({ pathname: '/contract/[id]', params: { id: String(contractId) } }) as const;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** 결과를 모르는 채 로그인으로 갈 때(PR #69 진성민) */
+const UNRESOLVED_LOGIN_TOAST = { title: '갚기 결과를 아직 확인하지 못했어요', sub: '다시 로그인한 뒤 약속에서 확인해 주세요' } as const;
 
 /** 그 회차(서버 값)를 이번에 갚을 회차로 */
 function targetOf(list: InstallmentList, installmentId: number | null | undefined): RepayTarget | null {
@@ -47,10 +64,9 @@ function targetOf(list: InstallmentList, installmentId: number | null | undefine
 export function useRepayFlow(contract: Contract) {
   const { contractId } = contract;
   const queryClient = useQueryClient();
+  const focused = useIsFocused();
   const alive = useAliveRef();
   const go = useNavigateOnce();
-  const installments = useInstallments(contractId, { networkMode: 'always' });
-  const { refetch } = installments;
 
   const [step, setStep] = useState<RepayStep>('reading');
   /** 알림창을 닫고 s2 로 돌아와 회차를 다시 읽는 중: 「보내기」를 잠근다 */
@@ -60,9 +76,44 @@ export function useRepayFlow(contract: Contract) {
   const [checking, setChecking] = useState<RepayChecking | null>(null);
   const [done, setDone] = useState<RepayDone | null>(null);
 
+  /** s4 에서 갚은 회차 */
+  const doneId = done ? (done.transfer.installmentId ?? target?.installmentId ?? null) : null;
+  // s4 영수증 기다리기: 완료 뒤 새로 읽은 회차에 영수증 번호가 아직 없으면 3초마다, 10번까지. 실패하면 멈춘다
+  const receiptPoll = (state: { status: string; dataUpdateCount: number; data?: InstallmentList }) => {
+    if (!focused || !done || state.status === 'error') return false;
+    const tries = state.dataUpdateCount - done.readsBefore;
+    if (tries <= 0 || tries >= RECEIPT_WAIT_LIMIT) return false;
+    // 완료 뒤 목록에 아직 PAID 가 늦게 보여도 영수증 번호가 올 때까지 같은 한도로 읽는다
+    const item = state.data?.installments.find((one) => one.installmentId === doneId);
+    return item && item.receiptDocumentId == null ? RECEIPT_WAIT_POLL_MS : false;
+  };
+  const installments = useInstallments(contractId, { networkMode: 'always', refetchInterval: (query) => receiptPoll(query.state) });
+  const { refetch } = installments;
+  const listReads = queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0;
+  /** 완료 뒤 새로 읽은 회차(그 전 값은 이번 회차가 아직 안 갚은 모습이라 쓰지 않는다) */
+  const doneList = done && listReads > done.readsBefore ? (installments.data ?? null) : null;
+  const doneItem = doneList?.installments.find((item) => item.installmentId === doneId) ?? null;
+
+  // s4 완납 기다리기: 새로 읽은 회차가 모두 PAID 인데 약속이 아직 상환 중이면 3초마다, 10번까지. 실패하면 멈춘다
+  const completeOn = (status: Contract['status'] | undefined, failed: boolean, reads: number) =>
+    focused &&
+    done !== null &&
+    completePollOn({ status, installments: doneList?.installments, contractFailed: failed, tries: reads - done.contractReadsBefore });
+  const contractQuery = useContract(contractId, {
+    networkMode: 'always',
+    refetchInterval: (query) => (completeOn(query.state.data?.status, query.state.status === 'error', query.state.dataUpdateCount) ? COMPLETE_POLL_MS : false),
+  });
+  const contractReads = queryClient.getQueryState(contractKeys.detail(contractId))?.dataUpdateCount ?? 0;
+  // 조건이 처음 맞는 순간에는 3초를 기다리지 않고 바로 한 번 읽는다(들어옴 useMoneyInData 와 같다)
+  const completeNow = completeOn(contractQuery.data?.status ?? contract.status, contractQuery.isError, contractReads);
+  const { refetch: refetchContract } = contractQuery;
+  useEffect(() => {
+    if (completeNow) void refetchContract();
+  }, [completeNow, refetchContract]);
+
   /** 들어올 때 읽기, 다시 읽기의 차례. 늦게 온 앞의 읽기는 버린다 */
   const entryRun = useRef(0);
-  /** 보내기와 확인의 차례. 새 차례가 시작되거나 화면을 떠나면 앞의 차례는 멈춘다 */
+  /** 보내기와 확인의 차례. 새 차례가 시작되거나 화면을 떠나면 앞의 차례는 멈춘다(보내기 자체는 끝까지 가서 시도에 적는다) */
   const flowRun = useRef(0);
   /** PIN 이 맞은 뒤 보내기를 한 번만 */
   const sendingRef = useRef(false);
@@ -85,7 +136,7 @@ export function useRepayFlow(contract: Contract) {
 
   /**
    * a7 에서 약속 상세로(「약속 상세로」, 앱바 뒤로, 안드로이드 뒤로). 결과를 모르는 갚기가 상세에서 「확인 중」으로 보이게
-   * 새로 읽게 하고 간다(상세가 보내기 전에 읽은 회차를 그대로 보이지 않게)
+   * 새로 읽게 하고 간다(상세가 보내기 전에 읽은 회차를 그대로 보이지 않게). iOS 밀어서 뒤로는 아래 떠날 때 효과가 같은 일을 한다
    */
   const leaveChecking = useCallback(() => {
     refreshAll();
@@ -98,34 +149,41 @@ export function useRepayFlow(contract: Contract) {
       sendingRef.current = false;
       switch (outcome.kind) {
         case 'done':
-          setDone({ transfer: outcome.transfer, at: Date.now() });
+          setDone({
+            transfer: outcome.transfer,
+            readsBefore: queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0,
+            contractReadsBefore: queryClient.getQueryState(contractKeys.detail(contractId))?.dataUpdateCount ?? 0,
+          });
           setStep('done');
           refreshAll();
           return;
         case 'alert':
-          // 보내는 중이었으면 PIN 화면(숫자판 풀림) 위에, a7 이면 a7 위에 띄운다. 닫으면 s2 나 s1(alertNext)
+        case 'notReceived':
+          // 보내는 중이었으면 PIN 화면(숫자판 풀림) 위에, a7 이면 a7 위에 띄운다. 닫으면 s2 나 s1(alertNext).
+          // 서버가 받지 않음(notReceived)은 공통 알림창 기본 글 「잠시 뒤에 다시 갚아 주세요.」
           setStep((now) => (now === 'sending' ? 'pin' : now));
-          setAlert({ alert: outcome.alert, message: outcome.message });
+          setAlert(outcome.kind === 'alert' ? { alert: outcome.alert, message: outcome.message } : { alert: 'common', message: null });
           return;
         case 'refresh':
         case 'cannotSee':
-          // 상태가 바뀜, 갚을 사람이 아님, 지켜보던 갚기가 사라짐, 볼 수 없음: 새로 읽은 약속 상세가 알맞은 모습(a2 포함)을 보인다
+          // 상태가 바뀜, 갚을 사람이 아님, 지켜보던 갚기가 사라짐, 이미 갚음, 볼 수 없음: 새로 읽은 약속 상세가 알맞은 모습(a2 포함)을 보인다
           refreshAll();
           toDetail();
           return;
         case 'login':
+          if (outcome.unresolved) toast(UNRESOLVED_LOGIN_TOAST.title, { sub: UNRESOLVED_LOGIN_TOAST.sub });
           go(() => router.replace('/(auth)/login'));
           return;
         case 'stopped':
           return;
       }
     },
-    [go, refreshAll, stopSlowTimer, toDetail],
+    [contractId, go, queryClient, refreshAll, stopSlowTimer, toDetail],
   );
 
-  /** 보내기(send) 또는 지켜보기(watch)를 시작한다. send 는 이 시도의 번호를 받아 TR-04 를 보낸다 */
+  /** 보내기(send), 이어 따라가기(resume), 지켜보기(watch)를 시작한다. send 는 이 시도의 번호를 받아 TR-04 를 보낸다(send 로 시작할 때만) */
   const follow = useCallback(
-    (start: RepayStart, send: RepayDeps['send']) => {
+    (start: RepayStart, send?: RepayDeps['send']) => {
       flowRun.current += 1;
       const run = flowRun.current;
       const live = () => alive.current && flowRun.current === run;
@@ -156,11 +214,12 @@ export function useRepayFlow(contract: Contract) {
     [alive, contractId, settle],
   );
 
-  /** 새로 읽은 회차로 처음 단계를 정한다 */
+  /** 새로 읽은 회차와 끝나지 않은 시도로 처음 단계를 정한다 */
   const decide = useCallback(
     (list: InstallmentList) => {
       setRereading(false);
-      const entry = repayEntry(list, appToday(undefined, contractId));
+      const attempt = openRepayAttempt(contractId);
+      const entry = repayEntry(list, appToday(undefined, contractId), attempt);
       if (entry.kind === 'confirm') {
         setTarget(entry.target);
         setStep('confirm');
@@ -171,9 +230,17 @@ export function useRepayFlow(contract: Contract) {
         setTarget(targetOf(list, entry.installmentId));
         setChecking({ amount: pending?.amount ?? 0, sentAt: pending?.requestedAt ?? null });
         setStep('waiting');
-        follow({ kind: 'watch', transferId: entry.transferId, installmentId: entry.installmentId }, () =>
-          Promise.reject(new Error('지켜보기는 보내지 않는다')),
-        );
+        // 그 회차의 끝나지 않은 시도가 있으면 같이 넘겨 결과를 적는다
+        follow({ kind: 'watch', transferId: entry.transferId, installmentId: entry.installmentId, attempt: attempt?.installmentId === entry.installmentId ? attempt : null });
+        return;
+      }
+      if (entry.kind === 'resume' && attempt) {
+        // 앞서 떠난 화면의 시도가 아직 끝나지 않음: s2, 새 PIN, 새 번호 없이 a7 에서 조회로만 따라간다
+        const goal = targetOf(list, attempt.installmentId);
+        setTarget(goal);
+        setChecking({ amount: goal?.amount ?? 0, sentAt: null });
+        setStep('waiting');
+        follow({ kind: 'resume', attempt });
         return;
       }
       toDetail();
@@ -211,10 +278,23 @@ export function useRepayFlow(contract: Contract) {
   // 화면을 떠나면 보내기 확인과 시계를 멈춘다(alive 가 false 라 다음 차례에 멈춘다)
   useEffect(() => () => stopSlowTimer(), [stopSlowTimer]);
 
-  // a7 이 켜지면 한 번 새로 읽게 한다. 스택 아래의 약속 상세가 「확인 중」을 미리 받아 두어, iOS 밀어서 뒤로로 나가도 옛 모습이 아니다
+  // a7 이 켜지면 한 번 새로 읽게 한다. 스택 아래의 약속 상세가 「확인 중」을 미리 받아 두게
   useEffect(() => {
     if (step === 'waiting') refreshAll();
   }, [step, refreshAll]);
+
+  // a7 에서 「약속 상세로」 말고 다른 길(iOS 밀어서 뒤로, 웹 뒤로)로 떠나도 leaveChecking 처럼 약속과 회차를 새로 읽게 한다
+  // (상세가 보내기 전에 읽은 「갚을 수 있음」을 그대로 보이지 않게, PR #69 코드래빗 5002231684)
+  const leaving = useRef({ step, refreshAll });
+  useEffect(() => {
+    leaving.current = { step, refreshAll };
+  });
+  useEffect(
+    () => () => {
+      if (leaving.current.step === 'waiting') leaving.current.refreshAll();
+    },
+    [],
+  );
 
   /** s2 「3만원 보내기」 → s3 PIN */
   const toPin = useCallback(() => {
@@ -228,11 +308,18 @@ export function useRepayFlow(contract: Contract) {
     setStep('confirm');
   }, []);
 
-  /** PIN 이 맞음: 이 시도의 요청번호를 만들고 승인 토큰과 회차 금액으로 한 번 보낸다 */
+  /** PIN 이 맞음: 이 시도(새 요청번호)를 열고 승인 토큰과 회차 금액으로 한 번 보낸다 */
   const onApproved = useCallback(
     (approval: PinApprovalResponse) => {
       const goal = target;
       if (sendingRef.current || !goal || step !== 'pin') return;
+      const attempt = beginRepayAttempt(contractId, goal.installmentId, newRequestKey);
+      if (!attempt) {
+        // 끝나지 않은 앞 시도가 있다: 새 번호로 보내지 않고 회차를 다시 읽어 a7 에서 그 시도를 따라간다
+        setStep('reading');
+        readEntry();
+        return;
+      }
       sendingRef.current = true;
       const body: RepayRequest = { approvalToken: approval.approvalToken, amount: goal.amount };
       setChecking({ amount: goal.amount, sentAt: null });
@@ -242,9 +329,9 @@ export function useRepayFlow(contract: Contract) {
         slowTimer.current = null;
         if (alive.current) setStep((now) => (now === 'sending' ? 'waiting' : now));
       }, REPAY_FAST_LIMIT_MS);
-      follow({ kind: 'send', key: newRequestKey(), installmentId: goal.installmentId }, (key) => repayInstallment(goal.installmentId, body, key));
+      follow({ kind: 'send', attempt }, (key) => repayInstallment(goal.installmentId, body, key));
     },
-    [alive, follow, step, stopSlowTimer, target],
+    [alive, contractId, follow, readEntry, step, stopSlowTimer, target],
   );
 
   /** 알림창 닫기. primary 주 버튼, secondary a6 「나중에 갚기」, close 덮개와 뒤로 키(주 버튼과 같다) */
@@ -279,6 +366,12 @@ export function useRepayFlow(contract: Contract) {
     checking,
     done,
     installments,
+    /** s4: 완료 뒤 새로 읽은 회차. 오기 전에는 null(「남은 돈」 판을 그리지 않는다) */
+    doneList,
+    /** s4: 갚은 회차의 영수증이 생겼는지(새로 읽은 회차의 receiptDocumentId) */
+    receiptReady: doneItem?.receiptDocumentId != null,
+    /** 약속 상태(서버 값). s4 「남은 돈」 알약이 완납인지 */
+    contractStatus: contractQuery.data?.status ?? contract.status,
     /** 들어올 때 읽기가 실패했을 때 「다시 불러오기」 */
     retry: readEntry,
     toPin,

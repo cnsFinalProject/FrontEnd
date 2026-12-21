@@ -207,7 +207,13 @@ export function receiptPollOn(input: ReceiptPollInput): boolean {
   return receiptPending(input.installments, input.documents, input.detail === 'failed');
 }
 
-/** 마지막 회차를 받은 뒤 약속이 완납(COMPLETED)으로 바뀌기를 기다리며 다시 읽는 횟수 한도. 3초마다라 약 30초(useMoneyInData COMPLETE_POLL_MS) */
+/**
+ * 마지막 회차를 받은(갚은) 뒤 약속이 완납(COMPLETED)으로 바뀌기를 기다리며 다시 읽는 간격.
+ * 들어옴(useMoneyInData, 빌려준 사람)과 갚기 s4(useRepayFlow, 빌린 사람)가 같이 쓴다
+ */
+export const COMPLETE_POLL_MS = 3_000;
+
+/** 완납을 기다리며 다시 읽는 횟수 한도. 3초마다(COMPLETE_POLL_MS)라 약 30초 */
 export const COMPLETE_POLL_LIMIT = 10;
 
 export type CompletePollInput = {

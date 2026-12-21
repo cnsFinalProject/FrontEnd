@@ -15,6 +15,8 @@ const repayMock = real<{
   mockTransfer: (flags: DevState.DevFlags, transferId: number) => { status: string };
 }>('api/mock/fixtures/repayStory');
 const { resetPinMock, MOCK_PIN } = real<{ resetPinMock: () => void; MOCK_PIN: string }>('api/mock/fixtures/pin');
+const { clearRepayAttempts } = real<{ clearRepayAttempts: () => void }>('store/repayAttempts');
+const { getSummary } = real<{ getSummary: () => Promise<{ contracts: { contractId: number; remaining: number }[] }> }>('api/repay');
 
 const ROUTE = { path: 'features/repay/borrower/F6aRepay/F6aRepay', name: 'F6aRepay' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
@@ -49,6 +51,7 @@ test.afterEach(async () => {
   useDevState.getState().reset();
   repayMock.resetRepayMock();
   resetPinMock();
+  clearRepayAttempts();
   query.onlineManager.setOnline(true);
 });
 
@@ -213,4 +216,15 @@ test('빌려준 사람이 갚기 주소를 열면 약속 상세로', async () =>
   const screen = await openScreen(ROUTE, { contractId: 1042 }, newClient());
   assert.ok(await screen.until(() => screen.navigations.length > 0));
   assert.deepEqual(screen.navigations[0], { how: 'replace', to: { pathname: '/contract/[id]', params: { id: '1042' } } });
+});
+
+test('목업 홈 요약도 이번 세션의 갚기 결과를 얹는다(42 로 갚으면 박도윤 쪽 1042 의 남은 돈이 준다, PR #69 코드래빗)', async () => {
+  useDevState.setState({ repayDueToday: true });
+  const remainingOf = async () => (await getSummary()).contracts.find((item) => item.contractId === 1042)?.remaining;
+  const before = await remainingOf();
+  assert.equal(typeof before, 'number');
+  const screen = await openScreen(ROUTE, { contractId: 42 }, newClient());
+  await sendWithPin(screen);
+  assert.ok(await screen.until(() => plate(screen, '다 갚았어요'), 8_000), 's4');
+  assert.equal(await remainingOf(), (before as number) - 30_000);
 });

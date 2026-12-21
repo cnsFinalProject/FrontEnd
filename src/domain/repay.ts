@@ -4,12 +4,12 @@
 // 「갚은 뒤 남을 돈」(s2)은 보내기 전 미리 보기라 서버의 회차 금액을 더해 보이고, 서버로 보내지 않는다(MISSING.md).
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { Installment, InstallmentList, Peer, TransferStatus } from '../types/index.ts';
+import type { ContractStatus, Installment, InstallmentList, Peer, TransferStatus } from '../types/index.ts';
 import { detailCard, installmentName, nextDue, visibleInstallments, type DetailCardView, type ReceiptRow } from './contractDetail.ts';
 import { dotDateTimeOf, shortDateWithDay } from './dates.ts';
 import { moneyTight, withComma } from './money.ts';
 import { senderText } from './moneyIn.ts';
-import type { RepayAlert } from './repayFlow.ts';
+import type { RepayAlert, RepayAttempt } from './repayFlow.ts';
 import { callName } from './people.ts';
 
 /** 이번에 갚을 회차(서버 값). s2 에서 「보내기」를 누를 때 정해 두고 그 뒤 단계가 같은 회차를 쓴다 */
@@ -28,12 +28,18 @@ export type RepayEntry =
   | { kind: 'confirm'; target: RepayTarget }
   /** 결과를 모르는 갚기가 있음(TR-03 pendingRepayment): s2 대신 a7 부터 보이고 그 송금을 지켜본다 */
   | { kind: 'watch'; transferId: number; installmentId: number }
+  /**
+   * 앞서 떠난 화면의 시도가 아직 끝나지 않음(store/repayAttempts, 목록에는 아직 흔적이 없을 수 있음):
+   * s2, 새 PIN, 새 요청번호 없이 a7 부터 조회로만 따라간다(PR #69 코드래빗 5002231697)
+   */
+  | { kind: 'resume'; installmentId: number }
   /** 갚을 수 있는 회차가 없음(상환일 전, 이미 갚음): 약속 상세로 */
   | { kind: 'leave' };
 
-export function repayEntry(list: InstallmentList, today: string): RepayEntry {
+export function repayEntry(list: InstallmentList, today: string, attempt?: Pick<RepayAttempt, 'installmentId' | 'settled'> | null): RepayEntry {
   const pending = list.pendingRepayment;
   if (pending) return { kind: 'watch', transferId: pending.transferId, installmentId: pending.installmentId ?? -1 };
+  if (attempt && !attempt.settled) return { kind: 'resume', installmentId: attempt.installmentId };
   const next = nextDue(list.installments, today);
   // 갚기는 서버 payable 이 true 일 때만(날짜로 정하지 않는다)
   if (!next?.payable) return { kind: 'leave' };
@@ -97,13 +103,15 @@ export function sentAtOf(transfer: Pick<TransferStatus, 'requestedAt' | 'withdra
 
 /**
  * s4 다 갚았어요(F6a 2308:376): 말풍선, 「이번에 보낸 돈」 타일.
+ * 영수증은 갚은 뒤 서버가 따로 만들어(EVT-08) 늦을 수 있다. receiptReady 가 false 면(회차에 receiptDocumentId 가 아직 없음)
+ * 「영수증이 나왔어요」 줄을 빼고, 화면은 「영수증 보기」도 그리지 않는다(들어옴 F5b, F6e 와 같은 방식)
  * 말풍선 큰 문장: 나눈 회차는 「3만원 보냈어요!⏎2-2회차 다 갚았어요」(F6a 2308:411), 나누지 않은 회차는 「2회차 10만원⏎다 갚았어요」(F6g 2339:344)
  */
 export type RepayDoneView = {
   bubble: { lead: string; title: string };
   amount: string;
   amountFull: string;
-  /** 「도윤님에게 알림을 보냈어요⏎2-2회차 영수증이 나왔어요」(완료 때 고정 글) */
+  /** 「도윤님에게 알림을 보냈어요⏎2-2회차 영수증이 나왔어요」. 영수증이 아직 없으면 첫 줄만 */
   note: string;
   rows: ReceiptRow[];
 };
@@ -112,6 +120,7 @@ export function repayDoneView(
   transfer: Pick<TransferStatus, 'amount' | 'transferNo' | 'requestedAt' | 'withdrawnAt' | 'depositedAt'>,
   label: string,
   peer: Pick<Peer, 'name' | 'loginId'> | null | undefined,
+  receiptReady = true,
 ): RepayDoneView {
   const name = label ? installmentName(label) : '';
   const sir = peerSir(peer?.name);
@@ -122,7 +131,7 @@ export function repayDoneView(
     bubble: { lead: `${sir}과의 약속`, title },
     amount: money,
     amountFull: `${withComma(transfer.amount)}원`,
-    note: name ? `${sir}에게 알림을 보냈어요\n${name} 영수증이 나왔어요` : `${sir}에게 알림을 보냈어요\n영수증이 나왔어요`,
+    note: receiptReady ? `${sir}에게 알림을 보냈어요\n${name ? `${name} ` : ''}영수증이 나왔어요` : `${sir}에게 알림을 보냈어요`,
     rows: [
       { label: '회차', value: name },
       { label: '받는 사람', value: receiverText(peer) },
@@ -151,9 +160,14 @@ export function doneReceiptGoal(label: string): { kind: 'receipt'; no: string } 
   return no ? { kind: 'receipt', no } : { kind: 'detail' };
 }
 
-/** s4 「남은 돈」 약속 카드: 약속 상세 카드와 같고 아래 줄만 「30만원 중 20만원 갚았어요」(F6a 2308:458) */
-export function remainCard(list: InstallmentList, today: string): DetailCardView {
-  return { ...detailCard(list, 'borrower', today), paidNote: `${moneyTight(list.principal)} 중 ${moneyTight(list.paid)} 갚았어요` };
+/**
+ * s4 「남은 돈」 약속 카드: 약속 상세 카드와 같고 아래 줄만 「30만원 중 20만원 갚았어요」(F6a 2308:458).
+ * 마지막 회차를 갚아 약속이 끝났으면(약속 상태 COMPLETED, 서버 값) 작은 알약은 「완납」 한 칸(들어옴 moneyInCard 와 같다, PR #69 진성민)
+ */
+export function remainCard(list: InstallmentList, today: string, status?: ContractStatus): DetailCardView {
+  const card = { ...detailCard(list, 'borrower', today), paidNote: `${moneyTight(list.principal)} 중 ${moneyTight(list.paid)} 갚았어요` };
+  if (status !== 'COMPLETED') return card;
+  return { ...card, smallPill: { kind: 'status', pill: { tone: 'done', front: '완납', back: null } } };
 }
 
 /** s4 「다음은 3회차」 타일(F6a 2308:484). 남은 회차가 없으면 null */

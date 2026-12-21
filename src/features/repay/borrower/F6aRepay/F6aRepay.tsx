@@ -1,7 +1,7 @@
 // F6a + F6g 앱으로 갚기(회차 하나), 피그마 1208 프론트 12.20 F6a 2308:26(2-2회차 3만원), F6g 2339:43(나누지 않은 2회차 10만원), 빌린 사람 화면, 주인 탁유진
 // 기능: F-TR-04 갚기, F-TR-05 송금 결과. API: API-TR-03 회차, API-USR-09 PIN 승인(F1i), API-TR-04 갚기 요청, API-TR-05 송금 상태.
 // 구역: s1 약속 상세(F5c, 「2-2회차 3만원 갚기」로 이 주소를 연다) → s2 보낼 돈 확인(S2Confirm) → s3 PIN(F1i 갚기 모양, 6자리면 바로 보냄)
-//   → s4 다 갚았어요(S4Done) → s5 영수증(/contract/[id]/receipt/[no], F6f 화면).
+//   → s4 다 갚았어요(S4Done) → s5 영수증(/contract/[id]/receipt/[no], F6f 화면). 영수증이 늦게 생기면 s4 는 생길 때까지 「영수증 보기」 없이 다시 읽는다.
 // 예외: a1, a2 PIN 틀림과 잠김(F1i), a3 잔액 부족, a4 은행 점검, a5 앞의 갚기 처리 중, a6 돈이 돌아옴, a8 같은 계좌, a9 은행 연결 안 됨,
 //   피그마에 없는 막힘(이미 갚은 회차 포함)은 공통 알림창 하나(F6aRepay.dialogs). a7 확인 중은 화면(A7Checking). 상태가 바뀌면 알림창 없이 s1.
 // 단계와 보내기는 hooks/useRepayFlow, 보내기와 결과 확인 순서는 domain/repayFlow, 글은 domain/repay.
@@ -106,23 +106,24 @@ function RepayScreen({ contract }: RoleScreenProps) {
     const amount = flow.checking?.amount ?? target?.amount ?? 0;
     body = <A7Checking title={TITLE} view={checkingView({ amount, peerName, sentAt: flow.checking?.sentAt })} onDetail={flow.leaveChecking} />;
   } else if (step === 'done' && flow.done) {
-    const { transfer, at } = flow.done;
+    const { transfer } = flow.done;
     // 완료된 송금의 회차 이름. 들어올 때 지켜본 갚기라 회차를 몰랐으면 새로 읽은 목록에서 찾는다
     const label = doneLabel(target?.label, list, transfer.installmentId);
     const receipt = doneReceiptGoal(label);
-    // 완료 뒤 새로 읽은 회차로만 남은 돈을 그린다(그 전 값은 이번 회차가 아직 안 갚은 모습)
-    const fresh = list && installments.dataUpdatedAt > at ? list : null;
+    // 완료 뒤 새로 읽은 회차로만 남은 돈을 그린다(그 전 값은 이번 회차가 아직 안 갚은 모습). 마지막 회차면 약속 상태로 「완납」
+    const fresh = flow.doneList;
     const remain: RepayRemain | null = fresh
-      ? { card: remainCard(fresh, today), barNotes: installmentBarNotes(fresh.installments), next: nextTurnView(fresh, today) }
+      ? { card: remainCard(fresh, today, flow.contractStatus), barNotes: installmentBarNotes(fresh.installments), next: nextTurnView(fresh, today) }
       : null;
     body = (
       <S4Done
         title={TITLE}
-        view={repayDoneView(transfer, label, peer)}
+        view={repayDoneView(transfer, label, peer, flow.receiptReady)}
         remain={remain}
         peerName={peerName}
+        // 영수증은 갚은 뒤 따로 만들어져 늦을 수 있다. 생기기 전에는 「영수증 보기」를 그리지 않는다(onReceipt null).
         // 회차 이름을 모르면(목록에서도 못 찾음) 빈 번호 영수증 주소 대신 약속 상세로(상세 회차 원장에서 영수증을 연다)
-        onReceipt={receipt.kind === 'receipt' ? () => links.receipt(receipt.no) : toDetail}
+        onReceipt={!flow.receiptReady ? null : receipt.kind === 'receipt' ? () => links.receipt(receipt.no) : toDetail}
         onDetail={toDetail}
       />
     );

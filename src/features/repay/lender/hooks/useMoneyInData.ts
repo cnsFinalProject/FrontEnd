@@ -25,6 +25,7 @@ import { appToday } from '@/api/repay';
 import { cannotSeeError, firstCannotSee } from '@/domain/cannotSee';
 import { nextDue, peerCall } from '@/domain/contractDetail';
 import {
+  COMPLETE_POLL_MS,
   completePollOn,
   latestPaid,
   moneyInCard,
@@ -39,9 +40,6 @@ import type { Contract, DocumentList, InstallmentList } from '@/types';
 
 /** 영수증을 기다리는 동안 다시 읽기 간격 */
 export const RECEIPT_POLL_MS = 3_000;
-
-/** 마지막 회차를 받은 뒤 약속이 완납으로 바뀌기를 기다리는 동안 다시 읽기 간격 */
-export const COMPLETE_POLL_MS = 3_000;
 
 /** 영수증 문서(API-DOC-03) 읽기가 실패했는지, 볼 수 없음인지 */
 function detailRead(state: { status: string; error: unknown } | undefined): ReceiptDetailRead {
