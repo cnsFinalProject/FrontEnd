@@ -29,6 +29,7 @@ import type {
 } from '../../../types/index.ts';
 import { getConnectContract, harinFirstOffer, OFFER_TTL_MS, resetConnectMock } from './connect.ts';
 import { contractFixtures, doyunAsPeer, harinAsPeer, homeInstallmentLists, isStoryContract } from './contract.ts';
+import { ALL_CHECKED, SIGN_SEED_IDS, signSeed } from './signSeeds.ts';
 
 /** 두 사람 합쳐 역제안 5번 (API-CTR-15, F-CTR-12) */
 export const COUNTER_MAX = 5;
@@ -81,7 +82,7 @@ export const NEGOTIATE_SEED_IDS = {
   recordOnlyWithdrawn: 3207,
 } as const;
 
-const SEED_IDS = new Set<number>(Object.values(NEGOTIATE_SEED_IDS));
+const SEED_IDS = new Set<number>([...Object.values(NEGOTIATE_SEED_IDS), ...Object.values(SIGN_SEED_IDS)]);
 
 type NegotiateRecord = { detail: ContractDetail; offers: Offer[] };
 
@@ -346,13 +347,14 @@ function seed(contractId: number, now: number): NegotiateRecord | null {
     case ids.endedPeerDeniedByMe:
       return endedSeed(contractId, 'BORROWER', 'PEER_DENIED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), o2], now, 4);
     default:
-      return recordSeed(contractId, now);
+      return recordSeed(contractId, now) ?? signSeed(contractId, seedDetail(contractId, 'LENDER', now), [o1, o2, o3], now);
   }
 }
 
 // ─── 상태 읽기 ──────────────────────────────────────────
 
-function ended(detail: ContractDetail, endReason: EndReason, endedByRole: PartyRole | null, at: string): ContractDetail {
+/** 끝난 상세로. 서명 목업(sign.ts)도 안전 멈춤과 상대가 그만둔 때에 쓴다 */
+export function ended(detail: ContractDetail, endReason: EndReason, endedByRole: PartyRole | null, at: string): ContractDetail {
   return {
     ...detail,
     status: 'ENDED',
@@ -632,7 +634,16 @@ function toSigning(record: NegotiateRecord, detail: ContractDetail, offer: Offer
     turnRole: null,
     turnExpiresAt: null,
     firstWithPeer: true,
+    mySafetyCheck: 'NONE',
+    checks: ALL_CHECKED,
+    document: { version: 1, signatures: [] },
   });
+}
+
+/** 서명 목업(sign.ts)이 이 저장소의 계약을 읽고 바꾼다. change 가 던지면 저장하지 않는다 */
+export function changeStoredContract(contractId: number, flags: DevFlags, now: number, change: (detail: ContractDetail) => ContractDetail): ContractDetail {
+  const record = adopt(contractId, flags, now);
+  return save(record, change(view(record, flags, now)));
 }
 
 /** API-CTR-18 POST /contracts/{contractId}/agree. 「합의 못 마침」 스위치면 503 UPSTREAM_UNAVAILABLE(NEGOTIATING 그대로) */

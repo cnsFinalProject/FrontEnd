@@ -7,7 +7,8 @@
 // 「상대 한 단계(연결)」는 가장 최근에 만든 연결 목업에서 상대가 할 일을 한 단계 한다(F2a: 찍음 → 맞아요 → 조건 보냄).
 // 실제 API 에는 없는 개발용이다. 끝나면 계약 쿼리를 다시 읽어 열린 화면이 바로 바뀐다.
 // 「상대 한 단계(협상)」과 그 아래 작은 버튼(합의, 거절, 거둠, 24시간)은 마지막으로 연 협상 화면의 계약에서 상대가 할 일을 한다
-// (src/api/mock/fixtures/negotiate.ts simulateNegotiatePeer). 「협상 목업 처음으로」는 협상 목업과 시작 번호(3001~)를 처음으로 되돌린다.
+// (src/api/mock/fixtures/negotiate.ts simulateNegotiatePeer). 그 아래 줄(그만둠, 다시 협상, 서명)은 서명 단계(F4) 상대가 할 일이다(sign.ts simulateSignPeer).
+// 「협상 목업 처음으로」는 협상 목업과 시작 번호(3001~, 서명 4001~)를 처음으로 되돌린다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -19,6 +20,8 @@ import { clearHandledInvites } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { latestConnectId, simulatePeer } from '@/api/mock/fixtures/connect';
 import { latestNegotiateId, resetConnectAndAdopted, resetNegotiateMock, simulateNegotiatePeer, type PeerNegotiateAction } from '@/api/mock/fixtures/negotiate';
+import { simulateSignPeer, type PeerSignAction } from '@/api/mock/fixtures/sign';
+import { signKeys } from '@/api/sign';
 import { DEV_FLAG_LABELS, getDevFlags, useDevState, type DevFlag } from '@/store/devState';
 import { colors, fonts, radius, typography } from '@/ui/theme';
 import { toast } from '@/ui/toast';
@@ -31,6 +34,13 @@ const NEGOTIATE_ACTIONS: { action: Exclude<PeerNegotiateAction, 'auto'>; label: 
   { action: 'reject', label: '거절' },
   { action: 'withdraw', label: '거둠' },
   { action: 'expire', label: '24시간' },
+];
+
+/** 서명 단계 상대가 하는 일(작은 버튼) */
+const SIGN_ACTIONS: { action: PeerSignAction; label: string }[] = [
+  { action: 'quit', label: '그만둠' },
+  { action: 'reopen', label: '다시 협상' },
+  { action: 'sign', label: '서명' },
 ];
 
 export function DevStatePanel() {
@@ -66,14 +76,14 @@ export function DevStatePanel() {
     }
     void queryClient.invalidateQueries({ queryKey: contractKeys.all });
   };
-  const stepNegotiate = (action: PeerNegotiateAction) => {
+  const runPeer = (simulate: (contractId: number) => unknown) => {
     const contractId = latestNegotiateId();
     if (contractId === null) {
-      toast('지금은 상대가 할 일이 없어요', { sub: '먼저 협상 화면을 열어 주세요' });
+      toast('지금은 상대가 할 일이 없어요', { sub: '먼저 협상이나 서명 화면을 열어 주세요' });
       return;
     }
     try {
-      simulateNegotiatePeer(contractId, action, getDevFlags());
+      simulate(contractId);
     } catch (error) {
       const code = isApiError(error) ? error.code : undefined;
       if (code === 'INVALID_STATE') toast('지금은 상대가 할 일이 없어요');
@@ -82,8 +92,11 @@ export function DevStatePanel() {
     }
     void queryClient.invalidateQueries();
   };
+  const stepNegotiate = (action: PeerNegotiateAction) => runPeer((contractId) => simulateNegotiatePeer(contractId, action, getDevFlags()));
+  const stepSign = (action: PeerSignAction) => runPeer((contractId) => simulateSignPeer(contractId, action, getDevFlags()));
   const resetNegotiate = () => {
     resetNegotiateMock();
+    queryClient.removeQueries({ queryKey: signKeys.all });
     void queryClient.invalidateQueries();
   };
   const resetConnect = () => {
@@ -132,6 +145,13 @@ export function DevStatePanel() {
                 accessibilityRole="button"
                 accessibilityLabel={`협상 상대 ${label}`}
               >
+                <Text style={styles.resetText}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.actions}>
+            {SIGN_ACTIONS.map(({ action, label }) => (
+              <Pressable key={action} onPress={() => stepSign(action)} style={styles.action} accessibilityRole="button" accessibilityLabel={`서명 상대 ${label}`}>
                 <Text style={styles.resetText}>{label}</Text>
               </Pressable>
             ))}
