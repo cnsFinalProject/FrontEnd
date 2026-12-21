@@ -18,6 +18,7 @@ import {
   latestConnectId,
   listConnectContracts,
   MOCK_INVITE_CONTRACT_ID,
+  MOCK_LENDER_INVITE_CONTRACT_ID,
   MOCK_PEER_QR_AGE_MS,
   MOCK_STARTER_LOGIN_ID,
   refreshQr,
@@ -498,6 +499,25 @@ test('F2c 받은 초대: 열기 → 수락하면 바로 협상, 첫 제안은 �
   const detail = getConnectContract(MOCK_INVITE_CONTRACT_ID, off, T0);
   assert.equal(detail?.myAction, 'PROPOSE');
   assert.ok(detail?.joinedAt);
+});
+
+test('F2c 내가 빌려주는 사람인 받은 초대: 주소로 열기 전에는 홈 목록에 없고, 받으면 조건 기다림 → 하린이 조건 보냄', () => {
+  assert.equal(listConnectContracts(off, T0).some(({ detail }) => detail.contractId === MOCK_LENDER_INVITE_CONTRACT_ID), false);
+  const invite = getInvite(MOCK_LENDER_INVITE_CONTRACT_ID, off, T0);
+  assert.deepEqual([invite.creator.name, invite.myRole], ['이하린', 'LENDER']);
+  acceptInvite(MOCK_LENDER_INVITE_CONTRACT_ID, off, T0);
+  assert.equal(getConnectContract(MOCK_LENDER_INVITE_CONTRACT_ID, off, T0)?.myAction, 'WAIT_OFFER');
+  assert.equal(latestConnectId(), MOCK_LENDER_INVITE_CONTRACT_ID);
+  assert.equal(simulatePeer(MOCK_LENDER_INVITE_CONTRACT_ID, off, T0 + 1_000).myAction, 'RESPOND_OFFER');
+});
+
+test('F2c 초대 응답 못 받음: 받기와 거절은 서버에서 되고 응답만 TIMEOUT', () => {
+  const lost = on({ inviteReplyLost: true });
+  rejectsWith(() => acceptInvite(MOCK_INVITE_CONTRACT_ID, lost, T0), 'TIMEOUT', 0);
+  assert.equal(getConnectContract(MOCK_INVITE_CONTRACT_ID, off, T0)?.status, 'NEGOTIATING');
+  resetConnectMock();
+  rejectsWith(() => declineInvite(MOCK_INVITE_CONTRACT_ID, lost, T0), 'TIMEOUT', 0);
+  assert.equal(getConnectContract(MOCK_INVITE_CONTRACT_ID, off, T0)?.endReason, 'INVITE_DECLINED');
 });
 
 test('F2c a1, a2, a3: 만료, 거둠, 다른 계정, 거절', () => {

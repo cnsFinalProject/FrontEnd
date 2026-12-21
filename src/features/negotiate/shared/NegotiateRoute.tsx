@@ -62,15 +62,19 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
   });
   const held = entryHeld({ needsRead, entryUpdatedAt, dataUpdatedAt: contract.dataUpdatedAt, isFetching: contract.isFetching });
   const stage = detail ? negotiateStage(detail) : null;
+  // 방금 연결됐는데 캐시에는 연결 전 상세가 남아 있을 수 있다(F2c 받기는 상세를 기다리지 않음). 새로 읽기 전에는 연결 화면으로 되돌리지 않는다.
+  // 그 밖의 단계는 앞으로만 가서 옛 상세로 넘겨도 된다
+  const waitsRead = stage?.kind === 'connecting' && (held || entryUnread);
 
   // 처음 읽은 상태로 틀을 정한다(그리는 중에 한 번, React 「이전 값으로 상태 고치기」)
   const [mode, setMode] = useState<Mode | null>(null);
-  if (mode === null && stage) setMode(stage.kind === 'ended' ? 'ended' : 'live');
+  if (mode === null && stage && !waitsRead) setMode(stage.kind === 'ended' ? 'ended' : 'live');
   const showEnded = useCallback(() => setMode('ended'), []);
 
   // 협상 화면이 아닌 단계면 맞는 주소로(보일 때만, 한 번)
-  const redirect =
-    stage?.kind === 'connecting'
+  const redirect = waitsRead
+    ? null
+    : stage?.kind === 'connecting'
       ? stage.to
       : stage?.kind === 'elsewhere'
         ? 'contract'
@@ -82,7 +86,7 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
     const id = String(contractId);
     if (redirect === 'qr') router.replace({ pathname: '/connect/qr', params: { contractId: id } });
     else if (redirect === 'scan') router.replace({ pathname: '/connect/scan', params: { contractId: id } });
-    else if (redirect === 'home') router.replace('/(tabs)/home');
+    else if (redirect === 'invite') router.replace({ pathname: '/connect/invite', params: { contractId: id } });
     else if (redirect === 'sign') router.replace({ pathname: '/contract/[id]/sign', params: { id } });
     else router.replace({ pathname: '/contract/[id]', params: { id } });
   }, [focused, redirect, contractId, router]);
@@ -100,11 +104,11 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
       </Page>
     );
   }
-  if (!detail || !stage || mode === null || redirect) {
+  if (!detail || !stage || mode === null || redirect || waitsRead) {
     return (
       <Page title="조건 협상" progress={progress}>
         <View style={styles.message}>
-          {contract.isError && !detail ? (
+          {(contract.isError && !detail) || (waitsRead && !held) ? (
             <>
               <Text style={styles.messageTitle}>불러오지 못했어요</Text>
               <Button label="다시 불러오기" onPress={() => void contract.refetch()} busy={contract.isFetching} />

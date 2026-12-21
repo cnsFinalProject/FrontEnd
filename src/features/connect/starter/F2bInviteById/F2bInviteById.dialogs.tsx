@@ -4,20 +4,14 @@
 // 흐름마다 창은 하나(FindDialog, WaitDialog)이고 글과 버튼만 바꾼다. a2 → 「보냈는지 모름」, a3 → a4 처럼 이어질 때 두 창이 겹치지 않고,
 // 닫히는 동안에는 마지막 글을 그대로 둔다(제목에서 아이디가 먼저 빠지지 않게).
 
-import { type ComponentProps, useState } from 'react';
+import type { ComponentProps } from 'react';
 
 import { Sheet } from '@/ui/Sheet';
 
 import { noMainAccountSheet } from '../../shared/A0NoMainAccount';
+import { useLastShown } from '../../shared/useLastShown';
 
 type SheetContent = Omit<ComponentProps<typeof Sheet>, 'visible'>;
-
-/** 닫힌 뒤(null)에는 마지막으로 보이던 값 */
-function useLastShown<T>(value: T | null): T | null {
-  const [last, setLast] = useState(value);
-  if (value !== null && value !== last) setLast(value);
-  return value ?? last;
-}
 
 /** s1 의 창. a0 주계좌 없음, a1 없는 아이디, a1b 내 아이디, a2 보내기 확인, unknown 보냈는지 모름 */
 export type FindDialogKind = 'a0' | 'a1' | 'a1b' | 'a2' | 'unknown';

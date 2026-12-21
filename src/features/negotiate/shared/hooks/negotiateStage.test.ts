@@ -95,7 +95,7 @@ test('협상 밖 상태: 합의(SIGNING), 끝남(내 안전 멈춤 구분), 연�
   assert.deepEqual(stageOf({ status: 'ENDED', endReason: 'SAFETY_STOP', endedByRole: 'BORROWER' }), { kind: 'ended', mySafetyStop: true });
   assert.deepEqual(stageOf({ status: 'PEER_JOINED' }), { kind: 'connecting', to: 'scan' });
   assert.deepEqual(stageOf({ status: 'PEER_CONFIRMED', myRole: 'LENDER' }), { kind: 'connecting', to: 'qr' });
-  assert.deepEqual(stageOf({ status: 'WAITING_PEER', method: 'INVITE' }), { kind: 'connecting', to: 'home' });
+  assert.deepEqual(stageOf({ status: 'WAITING_PEER', method: 'INVITE' }), { kind: 'connecting', to: 'invite' });
   assert.deepEqual(stageOf({ status: 'REPAYING' }), { kind: 'elsewhere' });
 });
 
