@@ -43,6 +43,8 @@ export function SafetyQuestionPlate({ index, question, answer, onAnswer, disable
                 accessibilityRole="radio"
                 accessibilityLabel={label}
                 accessibilityState={{ checked: on, disabled }}
+                // accessibilityState 는 웹에서 aria 로 그려지지 않는다
+                aria-checked={on}
                 style={({ pressed }) => [styles.answer, pressed && styles.pressed]}
               >
                 <View style={[styles.ring, on ? styles.ringOn : styles.ringOff]}>{on ? <CheckMark size={size.checkIcon} color={colors.surface} /> : null}</View>

@@ -4,14 +4,12 @@
 // 질문은 그 상대와 처음 맺는 약속일 때만(firstWithPeer). 아니면 s4, s5 뒤에 바로 「서명하기」이고 답 없이 보낸다(F-CTR-15, 피그마에 그림 없음).
 // 요청과 실패 안내는 shared/hooks/useSafetyFlow.ts, 어느 화면인지는 shared/SignRoute.tsx 가 상세로 고른다.
 
-import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef } from 'react';
 import { type LayoutChangeEvent, Pressable, type ScrollView, Text, View } from 'react-native';
 
 import { moneyText } from '@/domain/money';
 import { callName } from '@/domain/people';
 import { LENDER_QUESTIONS } from '@/domain/safetyQuestions';
-import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import type { Contract } from '@/types';
 import { Button } from '@/ui/Button';
 import { ContextBand } from '@/ui/ContextBand';
@@ -25,7 +23,7 @@ import { UnreadNotice } from '../../../negotiate/shared/parts/UnreadNotice';
 import { useSafetyFlow } from '../../shared/hooks/useSafetyFlow';
 import { AppChecksPlate, ThingsToKnowPlate } from '../../shared/parts/SafetyFacts';
 import { SafetyQuestionPlate } from '../../shared/parts/SafetyQuestionPlate';
-import { A1StopSigning, A2CancelContract, PeerEnded } from './F4aSafetyCheck.dialogs';
+import { A1StopSigning, A2CancelContract } from './F4aSafetyCheck.dialogs';
 import { styles } from './F4aSafetyCheck.styles';
 
 type Props = {
@@ -35,7 +33,7 @@ type Props = {
   sending: boolean;
   /** 요청 뒤 상세를 다시 읽지 못함 */
   unread: boolean;
-  /** 보는 도중 상대가 끝냄 */
+  /** 보는 도중 상대가 끝냄. 알림창은 SignRoute 가 이 화면 위에 띄우고, 여기서는 버튼을 잠그고 다른 알림창을 거둔다 */
   ended: boolean;
   reloading: boolean;
   onReload: () => void;
@@ -48,8 +46,6 @@ type Section = 0 | 1 | 2 | 'checks' | 'know';
 const SCROLL_GAP = 12;
 
 export function F4aSafetyCheck({ contractId, detail, sending, unread, ended, reloading, onReload, onHome }: Props) {
-  const router = useRouter();
-  const go = useNavigateOnce();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const tops = useRef<Partial<Record<Section, number>>>({});
   const scrollTo = (section: Section) => {
@@ -139,11 +135,6 @@ export function F4aSafetyCheck({ contractId, detail, sending, unread, ended, rel
       <A1StopSigning visible={flow.dialog === 'stop' && !noticeOpen} busy={flow.checking} onStop={flow.stop} onClose={flow.rechoose} />
       <A2CancelContract visible={flow.dialog === 'cancel' && !noticeOpen} busy={flow.quitting} peerCall={peerCall} onCancel={flow.quit} onClose={flow.closeDialog} />
       <UnreadNotice visible={unread && !ended} busy={reloading} onReload={onReload} onHome={onHome} />
-      <PeerEnded
-        visible={ended}
-        onShow={() => go(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } }))}
-        onHome={onHome}
-      />
     </Page>
   );
 }

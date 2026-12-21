@@ -2,7 +2,7 @@
 // 요청은 한 번에 하나(useSingleFlight + 화면을 나갔다 와도 남는 useSignSending). 성공, 실패 모두 상세를 다시 읽고, 다음 화면은 SignRoute 가 상세로 고른다.
 // 결과를 모르면(시간 초과, 연결 끊김) 저절로 다시 보내지 않는다. 다시 읽은 상세가 그대로면 토스트로 알리고 사용자가 다시 누르게 한다.
 // 그때 서버가 이미 받았으면 SAFETY_ALREADY_ANSWERED 라 두 번 저장되지 않는다.
-// 답은 이 훅 안에만 있다. 화면을 나가면 지워지고 처음부터 다시 묻는다.
+// 답은 이 훅 안에만 있다. 화면을 나가면 지워지고 처음부터 다시 묻는다. 보낼 때는 sealOnce 로 감싸 요청 기록에도 남지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { contractKeys } from '@/api/contract';
 import { signKeys, useQuitSigning, useSafetyCheck } from '@/api/sign';
 import { allAnswered, answerList, hasStopAnswer, nextQuestionIndex, type SafetyAnswers, type SafetyQuestion } from '@/domain/safetyQuestions';
+import { sealOnce } from '@/lib/sealOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { Contract } from '@/types';
 import { toast } from '@/ui/toast';
@@ -31,8 +32,6 @@ type Options = {
 export function useSafetyFlow({ contractId, questions, locked, onNext }: Options) {
   const queryClient = useQueryClient();
   const single = useSingleFlight();
-  const check = useSafetyCheck(contractId);
-  const quitting = useQuitSigning(contractId);
   const [answers, setAnswers] = useState<SafetyAnswers>({});
   const [dialog, setDialog] = useState<'stop' | 'cancel' | null>(null);
 
@@ -51,12 +50,14 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
     else if (failure === 'changed') toast('그사이 내용이 바뀌었어요', { sub: '지금 상태를 다시 불러왔어요' });
     else toastConnectError(error);
   };
+  // 안내는 요청 훅에 건다. mutate 의 콜백은 다시 읽은 상세로 화면이 먼저 바뀌면 불리지 않아, 멈추려던 사람이 말없이 넘어간다
+  const check = useSafetyCheck(contractId, (error, { stopping }) => explain(error, stopping));
+  const quitting = useQuitSigning(contractId, (error) => explain(error, false));
 
   const send = (stopping: boolean) => {
     if (locked) return;
     single((done) =>
-      check.mutate(questions.length > 0 ? answerList(questions, answers) : null, {
-        onError: (error) => explain(error, stopping),
+      check.mutate({ answers: sealOnce(questions.length > 0 ? answerList(questions, answers) : null), stopping }, {
         onSettled: () => {
           setDialog(null);
           done();
@@ -96,7 +97,6 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
       if (locked) return;
       single((done) =>
         quitting.mutate(undefined, {
-          onError: (error) => explain(error, false),
           onSettled: () => {
             setDialog(null);
             done();

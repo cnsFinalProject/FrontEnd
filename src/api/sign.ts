@@ -6,14 +6,15 @@
 // 못 읽었으면 표시(signKeys.unread)를 남긴다. 요청 중인지와 이 표시는 화면이 아니라 쿼리 저장소에 있어, 화면을 나갔다 와도 버튼이 잠겨 있다.
 // 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답을 버린다. 안전 확인에서 멈춘 것이 다음 사람에게 보이면 안 된다(F-CTR-15).
 
-import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, type QueryClient, skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
-import { refreshAfterConnectChange, unreadSince } from '@/api/connectRefresh';
+import { unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/sign';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
+import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
 import type { SafetyAnswer, SafetyCheckRequest, SafetyCheckResult } from '@/types';
 
@@ -33,7 +34,18 @@ export const signKeys = {
   stopped: (contractId: number) => ['sign', 'stopped', contractId] as const,
 };
 
-function useSignMutation<TVariables, TResult>(contractId: number, mutationFn: (variables: TVariables) => Promise<TResult>, onResult?: (result: TResult) => void) {
+type SignMutationOptions<TVariables, TResult> = {
+  /** 성공 응답을 받은 바로 그때 */
+  onResult?: (result: TResult) => void;
+  /** 실패하고 상세를 다시 읽은(또는 읽지 못한) 뒤. mutate 의 콜백과 달리 그사이 화면이 바뀌어 사라져도 불린다 */
+  onFailed?: (error: unknown, variables: TVariables) => void;
+};
+
+function useSignMutation<TVariables, TResult>(
+  contractId: number,
+  mutationFn: (variables: TVariables) => Promise<TResult>,
+  { onResult, onFailed }: SignMutationOptions<TVariables, TResult>,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: signKeys.request(contractId),
@@ -43,31 +55,59 @@ function useSignMutation<TVariables, TResult>(contractId: number, mutationFn: (v
     onSuccess: (result, _variables, sent) => {
       if (sent.generation === sessionGeneration()) onResult?.(result);
     },
-    onSettled: async (_data, _error, _variables, sent) => {
+    onSettled: async (_data, error, variables, sent) => {
       if (sent?.generation !== sessionGeneration()) return;
       const settledAt = Date.now();
-      const detailKey = contractKeys.detail(contractId);
-      await refreshAfterConnectChange(queryClient, [contractKeys.all, negotiateKeys.all]);
+      await refreshDetailAfterSign(queryClient, contractId);
       if (sent.generation !== sessionGeneration()) return;
-      queryClient.setQueryData<number | null>(signKeys.unread(contractId), unreadSince(queryClient, detailKey, settledAt));
+      queryClient.setQueryData<number | null>(signKeys.unread(contractId), unreadSince(queryClient, contractKeys.detail(contractId), settledAt));
+      if (error) onFailed?.(error, variables);
     },
   });
 }
 
-/** F4a 「서명하기」(answers 는 처음 맺는 약속만), a1 「멈추기」 */
-export function useSafetyCheck(contractId: number) {
+/**
+ * 상세, 목록, 협상 기록을 다시 읽되 이 약속의 상세만 기다린다. 화면 아래에 떠 있는 홈 목록이 늦어도 잠금과 안내가 늦지 않게.
+ * 목록을 무효화할 때 상세는 뺀다. 겹쳐 무효화하면 먼저 시작한 상세 읽기를 취소하고 다시 불러 요청이 한 번 더 나간다
+ */
+async function refreshDetailAfterSign(queryClient: QueryClient, contractId: number): Promise<void> {
+  const detailKey = contractKeys.detail(contractId);
+  const detailHash = hashKey(detailKey);
+  // 받아 둔 값이 없는 조회는 하던 요청을 그대로 기다리므로 먼저 멈춘다(connectRefresh.ts refreshAfterConnectChange 와 같음)
+  await Promise.all([contractKeys.all, negotiateKeys.all].map((queryKey) => queryClient.cancelQueries({ queryKey })));
+  void queryClient.invalidateQueries({ queryKey: contractKeys.all, predicate: (query) => query.queryHash !== detailHash });
+  void queryClient.invalidateQueries({ queryKey: negotiateKeys.all });
+  await queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
+}
+
+/** answers 는 sealOnce(답)으로 감싸 요청 기록(variables)에 남지 않게 한다. 처음 맺는 약속이 아니면 null */
+export type SafetyCheckInput = {
+  answers: Sealed<SafetyAnswer[] | null>;
+  /** a1 「멈추기」로 보냄. 실패했을 때 안내를 고른다 */
+  stopping: boolean;
+};
+
+/** F4a 「서명하기」, a1 「멈추기」 */
+export function useSafetyCheck(contractId: number, onFailed: (error: unknown, input: SafetyCheckInput) => void) {
   const queryClient = useQueryClient();
   return useSignMutation(
     contractId,
-    (answers: SafetyAnswer[] | null) => submitSafetyCheck(contractId, answers ? { answers } : {}),
-    (result) => {
-      if (result.result === 'STOPPED') queryClient.setQueryData<SafetyCheckResult>(signKeys.stopped(contractId), result);
+    (input: SafetyCheckInput) => {
+      const answers = input.answers();
+      return submitSafetyCheck(contractId, answers ? { answers } : {});
+    },
+    {
+      onResult: (result) => {
+        if (result.result === 'STOPPED') queryClient.setQueryData<SafetyCheckResult>(signKeys.stopped(contractId), result);
+      },
+      onFailed,
     },
   );
 }
 
 /** F4a a2 「약속 취소」: 서명 전 그만두기. version 은 REJECTED 에만 싣는다 */
-export const useQuitSigning = (contractId: number) => useSignMutation(contractId, () => endNegotiation(contractId, { reason: 'QUIT' }));
+export const useQuitSigning = (contractId: number, onFailed: (error: unknown) => void) =>
+  useSignMutation(contractId, (_input: void) => endNegotiation(contractId, { reason: 'QUIT' }), { onFailed });
 
 /** 이 약속의 서명 단계 요청이 도는 중인지(끝나고 상세를 다시 읽을 때까지). 보낸 화면을 나갔다 다시 열어도 참 */
 export function useSignSending(contractId: number): boolean {

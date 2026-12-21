@@ -5,13 +5,14 @@
 // 캐시에 남은 상세가 무효화된 값이면 새로 읽기 전에는 그리거나 넘기지 않는다(useEntryGate. 요청 전 상세로 두 주소를 오가지 않게).
 
 import { useIsFocused, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useContract } from '@/api/contract';
 import { useSignSending, useSignUnread, useStoppedResult } from '@/api/sign';
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 import { callName } from '@/domain/people';
+import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
@@ -22,7 +23,8 @@ import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { useEntryGate } from '../../connect/shared/useEntryGate';
 import { F4aSafetyCheck } from '../lender/F4aSafetyCheck/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
-import { signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
+import { isLiveSignStage, type LiveSignStage, signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
+import { PeerEnded } from './parts/PeerEnded';
 import { styles } from './SignRoute.styles';
 
 const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
@@ -31,6 +33,7 @@ const SIGN_TITLE = '서명 전 안전 확인';
 
 export function SignRoute({ contractId }: { contractId: number | undefined }) {
   const router = useRouter();
+  const go = useNavigateOnce();
   const focused = useIsFocused();
   const id = contractId ?? 0;
   const contract = useContract(contractId, {
@@ -52,9 +55,10 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   // STOPPED 응답을 받았으면 상세를 다시 읽지 못해도 멈춤 화면을 보인다. 멈춘 협상은 되돌아오지 않는다
   const stage = stoppedResult ? 'stopped' : detail && gate === 'open' ? signStage(detail) : null;
 
-  // F4a 를 보고 있었는지. 보는 도중 상대가 끝내면 알림창부터 띄운다(그리는 중에 한 번)
-  const [watching, setWatching] = useState(false);
-  if (!watching && stage === 'safety' && !missing && detail?.myRole === 'LENDER') setWatching(true);
+  // 마지막으로 보던 서명 단계 화면. 보는 도중 상대가 끝내면 그 화면을 그대로 둔 채 알림창부터 띄운다(통과한 뒤에 질문을 다시 그리지 않게)
+  const [seen, setSeen] = useState<LiveSignStage | null>(null);
+  if (stage && isLiveSignStage(stage) && stage !== seen && !missing) setSeen(stage);
+  const watching = seen !== null;
 
   const endedByMe = detail?.endedByRole != null && detail.endedByRole === detail.myRole;
   const redirect = stage && !missing ? signRedirect(stage, { watching, endedByMe }) : null;
@@ -98,21 +102,35 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
       </Page>
     );
   }
-  if (detail.myRole === 'BORROWER') return <ScreenPlaceholder title="F4h 안전 확인부터 서명까지" owner="진성민" />;
-  if (stage === 'sign') return <ScreenPlaceholder title="F4c 원문 읽고 서명" owner="진성민" />;
-  if (stage === 'waitPeer') return <ScreenPlaceholder title="F4e 서명 진행" owner="진성민" />;
+  const ended = stage === 'ended';
+  const shown = ended ? seen : stage;
+  let screen: ReactNode;
+  if (detail.myRole === 'BORROWER') screen = <ScreenPlaceholder title="F4h 안전 확인부터 서명까지" owner="진성민" />;
+  else if (shown === 'sign') screen = <ScreenPlaceholder title="F4c 원문 읽고 서명" owner="진성민" />;
+  else if (shown === 'waitPeer') screen = <ScreenPlaceholder title="F4e 서명 진행" owner="진성민" />;
+  else
+    screen = (
+      <F4aSafetyCheck
+        // 다시 합의해 원문이 바뀌면 답을 처음부터 다시 묻는다
+        key={detail.latestOffer?.offerId ?? 0}
+        contractId={id}
+        detail={detail}
+        sending={sending}
+        unread={unread}
+        ended={ended}
+        reloading={contract.isFetching}
+        onReload={() => void contract.refetch()}
+        onHome={goHome}
+      />
+    );
   return (
-    <F4aSafetyCheck
-      // 다시 합의해 원문이 바뀌면 답을 처음부터 다시 묻는다
-      key={detail.latestOffer?.offerId ?? 0}
-      contractId={id}
-      detail={detail}
-      sending={sending}
-      unread={unread}
-      ended={stage === 'ended'}
-      reloading={contract.isFetching}
-      onReload={() => void contract.refetch()}
-      onHome={goHome}
-    />
+    <>
+      {screen}
+      <PeerEnded
+        visible={ended}
+        onShow={() => go(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(id) } }))}
+        onHome={goHome}
+      />
+    </>
   );
 }

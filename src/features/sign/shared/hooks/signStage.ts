@@ -21,6 +21,13 @@ export type SignStage =
   /** 두 사람 서명 뒤 → 약속 상세 /contract/[id] */
   | 'after';
 
+/** 상대가 언제든 끝낼 수 있는 동안의 화면 */
+export type LiveSignStage = Extract<SignStage, 'safety' | 'sign' | 'waitPeer'>;
+
+export function isLiveSignStage(stage: SignStage): stage is LiveSignStage {
+  return stage === 'safety' || stage === 'sign' || stage === 'waitPeer';
+}
+
 type StageInput = Parameters<typeof negotiateStage>[0] & Pick<ContractDetail, 'mySafetyCheck'>;
 
 export function signStage(detail: StageInput): SignStage {
@@ -46,7 +53,7 @@ export function signRefetchInterval(detail: Pick<ContractDetail, 'status'> | und
 }
 
 /**
- * 이 주소에서 그릴 화면이 아니면 넘길 곳. 안전 확인을 보는 도중(watching) 내가 아닌 쪽이 끝냈으면 바로 넘기지 않고 알림창부터 띄운다(null)
+ * 이 주소에서 그릴 화면이 아니면 넘길 곳. 서명 단계 화면을 보는 도중(watching) 내가 아닌 쪽이 끝냈으면 바로 넘기지 않고 알림창부터 띄운다(null)
  */
 export function signRedirect(stage: SignStage, input: { watching: boolean; endedByMe: boolean }): 'negotiate' | 'contract' | null {
   if (stage === 'negotiating') return 'negotiate';

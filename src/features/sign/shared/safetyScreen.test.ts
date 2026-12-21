@@ -14,7 +14,7 @@ import type * as DevState from '../../../store/devState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
 
-const { getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
+const { agree, getNegotiateContract, NEGOTIATE_SEED_IDS, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
@@ -79,7 +79,7 @@ test('처음에는 고른 답이 없고, 셋 다 「아니요」여야 「서명
     onPress();
     onPress();
   });
-  assert.equal(screen.canPress('서명하기'), false);
+  assert.ok(await screen.until(() => !screen.canPress('서명하기'), 200));
   assert.ok(await screen.until(() => passed(screen)));
   assert.equal(sent(client), 1);
   assert.equal(stored().mySafetyCheck, 'PASS');
@@ -190,6 +190,87 @@ test('다른 기기에서 이미 통과한 뒤 「멈추기」를 누르면 말�
   await answer(screen, 0, 'YES');
   await screen.run(primary(screen).onPress);
   assert.ok(await screen.until(() => toastTexts().includes('이미 안전 확인을 마쳤어요') && passed(screen)));
+});
+
+/** 홈 화면이 아래에 남아 있을 때처럼, 함께 다시 읽히는 느린 목록을 하나 둔다 */
+function slowList(client: InstanceType<typeof query.QueryClient>, ms: number) {
+  const queryFn = () => new Promise((resolve) => setTimeout(() => resolve([]), ms));
+  return new query.QueryObserver(client, { queryKey: [...contractKeys.all, 'slow'], queryFn, initialData: [] }).subscribe(() => undefined);
+}
+
+test('홈 목록이 상세보다 늦게 와서 화면이 먼저 바뀌어도, 이미 통과한 뒤 멈추기를 알린다', async () => {
+  useDevState.setState({ safetyAnswered: true });
+  const client = newClient();
+  const off = slowList(client, 1_500);
+  const { screen } = await open(client);
+  await answer(screen, 0, 'YES');
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => passed(screen)));
+  assert.ok(await screen.until(() => toastTexts().includes('이미 안전 확인을 마쳤어요'), 500));
+  off();
+});
+
+test('느린 홈 목록을 기다리지 않고, 상세를 새로 읽을 때까지는 다시 보낼 수 없다', async () => {
+  const client = newClient();
+  const off = slowList(client, 3_000);
+  const { screen } = await open(client);
+  await answerAllNo(screen);
+  const before = client.getQueryState(contractKeys.detail(id))!.dataUpdatedAt;
+  useDevState.setState({ networkError: true });
+  await screen.press('서명하기');
+  assert.ok(await screen.until(() => client.getMutationCache().getAll().length === 1));
+  // 요청은 실패하고 다시 읽기는 되게: 요청 응답(300ms)과 다시 읽기 응답(600ms) 사이에 연결을 돌려 놓는다
+  await screen.wait(420);
+  useDevState.setState({ networkError: false });
+  const started = Date.now();
+  while (!screen.canPress('서명하기')) {
+    assert.ok(Date.now() - started < 1_500, '느린 목록까지 기다림');
+    await screen.wait(20);
+  }
+  assert.ok(client.getQueryState(contractKeys.detail(id))!.dataUpdatedAt > before, '새로 읽기 전에 풀림');
+  assert.equal(client.getQueryState(contractKeys.detail(id))!.isInvalidated, false);
+  assert.ok(toastTexts().includes('응답을 받지 못했어요'));
+  assert.equal(sent(client), 1);
+  off();
+});
+
+test('통과한 뒤 상대가 끝내면 보던 화면 위에 알리고, 마친 질문을 다시 그리지 않는다', async () => {
+  const { screen, client } = await open();
+  await answerAllNo(screen);
+  await screen.press('서명하기');
+  assert.ok(await screen.until(() => passed(screen)));
+  simulateSignPeer(id, 'quit', getDevFlags());
+  await screen.run(() => client.invalidateQueries({ queryKey: contractKeys.all }));
+  assert.ok(await screen.until(() => screen.sheet()?.title === '협상이 끝났어요'));
+  assert.equal(screen.button('서명하기'), undefined);
+  assert.ok(passed(screen));
+  await screen.run(primary(screen).onPress);
+  assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/negotiate', params: { id: String(id) } } }]);
+});
+
+test('빌리는 사람으로 열면 빌려주는 사람 질문이 나오지 않는다', async () => {
+  const contractId = NEGOTIATE_SEED_IDS.borrowerCountered;
+  const { version, latestOffer } = stored(contractId);
+  agree(contractId, { version, offerId: latestOffer!.offerId }, getDevFlags());
+  const screen = await openScreen(ROUTE, { contractId }, newClient());
+  assert.ok(await screen.until(() => passed(screen)));
+  assert.equal(screen.has(LENDER_QUESTIONS[0].title), false);
+});
+
+test('고른 답은 읽기 도구에 전해지고, 보낸 뒤 요청 기록에 남지 않는다', async () => {
+  const { screen, client } = await open();
+  await answer(screen, 0, 'NO');
+  const radio = (label: string) => screen.parts('Pressable').find((part) => part.accessibilityLabel === label);
+  assert.equal(radio(LENDER_QUESTIONS[0].no)?.['aria-checked'], true);
+  assert.equal(radio(LENDER_QUESTIONS[0].yes)?.['aria-checked'], false);
+  await answer(screen, 1, 'NO');
+  await answer(screen, 2, 'NO');
+  await screen.press('서명하기');
+  await screen.wait(50);
+  const record = client.getMutationCache().findAll({ mutationKey: signKeys.request(id) })[0].state.variables as Record<string, unknown>;
+  assert.equal(JSON.stringify(record).includes(LENDER_QUESTIONS[0].code), false);
+  assert.throws(() => (record.answers as () => unknown)());
+  assert.ok(await screen.until(() => passed(screen)));
 });
 
 test('답하는 도중 상대가 그만두면 이유 없이 알리고, 요청은 막고, 협상 종료로 간다', async () => {
