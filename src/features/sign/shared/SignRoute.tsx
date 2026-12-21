@@ -23,6 +23,7 @@ import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { useEntryGate } from '../../connect/shared/useEntryGate';
 import { F4aSafetyCheck } from '../lender/F4aSafetyCheck/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
+import { F4cPlaceholder } from '../lender/F4cPlaceholder';
 import { isLiveSignStage, type LiveSignStage, signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
 import { PeerEnded } from './parts/PeerEnded';
 import { styles } from './SignRoute.styles';
@@ -106,7 +107,19 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   const shown = ended ? seen : stage;
   let screen: ReactNode;
   if (detail.myRole === 'BORROWER') screen = <ScreenPlaceholder title="F4h 안전 확인부터 서명까지" owner="진성민" />;
-  else if (shown === 'sign') screen = <ScreenPlaceholder title="F4c 원문 읽고 서명" owner="진성민" />;
+  else if (shown === 'sign')
+    screen = (
+      <F4cPlaceholder
+        contractId={id}
+        peerCall={peerCall}
+        sending={sending}
+        unread={unread}
+        ended={ended}
+        reloading={contract.isFetching}
+        onReload={() => void contract.refetch()}
+        onHome={goHome}
+      />
+    );
   else if (shown === 'waitPeer') screen = <ScreenPlaceholder title="F4e 서명 진행" owner="진성민" />;
   else
     screen = (

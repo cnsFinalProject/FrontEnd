@@ -17,7 +17,7 @@ import { toast } from '@/ui/toast';
 
 import { toastConnectError } from '../../../connect/shared/connectErrors';
 import { signFailure } from './signErrors';
-import { signStage } from './signStage';
+import { isLiveSignStage, signStage } from './signStage';
 
 type Options = {
   contractId: number;
@@ -35,24 +35,28 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
   const [answers, setAnswers] = useState<SafetyAnswers>({});
   const [dialog, setDialog] = useState<'stop' | 'cancel' | null>(null);
 
-  /** 다시 읽은 뒤에도 안전 확인 화면이면 왜 넘어가지 못했는지 알린다. 화면이 바뀌었으면 그 화면이 답이고, 못 읽었으면 「불러오지 못했어요」가 뜬다 */
-  const explain = (error: unknown, stopping: boolean) => {
+  /**
+   * 다시 읽은 뒤에도 보낸 단계 그대로면 왜 넘어가지 못했는지 알린다. 안전 확인은 아직 안전 확인 단계일 때, 취소는 아직 서명 단계일 때.
+   * 화면이 바뀌었으면 그 화면이 답이고, 못 읽었으면 「불러오지 못했어요」가 뜬다
+   */
+  const explain = (error: unknown, request: 'check' | 'stop' | 'quit') => {
     const failure = signFailure(error);
     const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
     const stage = fresh ? signStage(fresh) : null;
     if (failure === 'answered' && stage === 'sign') {
       // 다른 기기에서 먼저 통과함. 멈추려던 사람을 말없이 서명 화면으로 보내지 않는다
-      if (stopping) toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });
+      if (request === 'stop') toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });
       return;
     }
-    if (stage !== 'safety' || queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return;
+    const stuck = stage !== null && (request === 'quit' ? isLiveSignStage(stage) : stage === 'safety');
+    if (!stuck || queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return;
     if (failure === 'unknown') toast('응답을 받지 못했어요', { sub: '지금 상태를 다시 불러왔어요' });
     else if (failure === 'changed') toast('그사이 내용이 바뀌었어요', { sub: '지금 상태를 다시 불러왔어요' });
     else toastConnectError(error);
   };
   // 안내는 요청 훅에 건다. mutate 의 콜백은 다시 읽은 상세로 화면이 먼저 바뀌면 불리지 않아, 멈추려던 사람이 말없이 넘어간다
-  const check = useSafetyCheck(contractId, (error, { stopping }) => explain(error, stopping));
-  const quitting = useQuitSigning(contractId, (error) => explain(error, false));
+  const check = useSafetyCheck(contractId, (error, { stopping }) => explain(error, stopping ? 'stop' : 'check'));
+  const quitting = useQuitSigning(contractId, (error) => explain(error, 'quit'));
 
   const send = (stopping: boolean) => {
     if (locked) return;

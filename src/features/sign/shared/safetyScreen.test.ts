@@ -234,6 +234,49 @@ test('느린 홈 목록을 기다리지 않고, 상세를 새로 읽을 때까�
   off();
 });
 
+test('통과한 뒤에도(원문 화면 자리) 안내한 대로 약속을 취소할 수 있다', async () => {
+  useDevState.setState({ safetyAnswered: true });
+  const { screen, client } = await open();
+  await answer(screen, 0, 'YES');
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => passed(screen) && toastTexts().includes('멈추려면 약속을 취소해 주세요')));
+  assert.ok(await screen.until(() => screen.canPress('약속 취소')));
+  await screen.press('약속 취소');
+  assert.equal(screen.sheet()?.title, '약속을 취소할까요?');
+  // 못 보냈으면 잠그고 알린 뒤, 다시 읽으면 다시 누를 수 있다
+  useDevState.setState({ networkError: true });
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => screen.sheet()?.title === '불러오지 못했어요'));
+  assert.equal(screen.canPress('약속 취소'), false);
+  useDevState.setState({ networkError: false });
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => screen.canPress('약속 취소')));
+  await screen.press('약속 취소');
+  const before = sent(client);
+  const { onPress } = primary(screen);
+  await screen.run(() => {
+    onPress();
+    onPress();
+  });
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.equal(sent(client), before + 1);
+  assert.deepEqual([stored().endReason, stored().endedByRole], ['QUIT', 'LENDER']);
+});
+
+test('통과한 뒤 취소 응답을 못 받고 상태가 그대로면 알린다', async () => {
+  const { screen } = await open();
+  await answerAllNo(screen);
+  await screen.press('서명하기');
+  assert.ok(await screen.until(() => passed(screen) && screen.canPress('약속 취소')));
+  await screen.press('약속 취소');
+  useDevState.setState({ networkError: true });
+  await screen.run(primary(screen).onPress);
+  await screen.wait(420);
+  useDevState.setState({ networkError: false });
+  assert.ok(await screen.until(() => toastTexts().includes('응답을 받지 못했어요')));
+  assert.equal(stored().status, 'SIGNING');
+});
+
 test('통과한 뒤 상대가 끝내면 보던 화면 위에 알리고, 마친 질문을 다시 그리지 않는다', async () => {
   const { screen, client } = await open();
   await answerAllNo(screen);
