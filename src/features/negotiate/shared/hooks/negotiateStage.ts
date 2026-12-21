@@ -23,8 +23,8 @@ export type NegotiateStage =
   | { kind: 'signing' }
   /** 협상 종료(ENDED). mySafetyStop 이면 서명 쪽 멈춤 화면(F4b, F4m)으로 */
   | { kind: 'ended'; mySafetyStop: boolean }
-  /** 아직 연결 단계 → qr(F2a), scan(F2d), home(초대 연결) */
-  | { kind: 'connecting'; to: 'qr' | 'scan' | 'home' }
+  /** 아직 연결 단계 → qr(F2a), scan(F2d), invite(초대. 보낸 쪽 F2b, 받은 쪽이면 F2b 가 F2c 로 넘김) */
+  | { kind: 'connecting'; to: 'qr' | 'scan' | 'invite' }
   /** 서명 뒤 단계(송금 대기, 상환 중, 취소 등) → 약속 상세 /contract/[id] */
   | { kind: 'elsewhere' };
 
@@ -42,7 +42,7 @@ export function negotiateStage(detail: StageInput): NegotiateStage {
     case 'WAITING_PEER':
     case 'PEER_JOINED':
     case 'PEER_CONFIRMED':
-      if (detail.method !== 'QR') return { kind: 'connecting', to: 'home' };
+      if (detail.method !== 'QR') return { kind: 'connecting', to: 'invite' };
       return { kind: 'connecting', to: detail.myRole === 'LENDER' ? 'qr' : 'scan' };
     default:
       return { kind: 'elsewhere' };

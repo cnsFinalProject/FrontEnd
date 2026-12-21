@@ -19,16 +19,19 @@
 // 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 받은 초대를 다시 읽는다.
 // 단 초대 수락, 거절이 성공하면 그 초대를 「받거나 거절함」으로 표시하고(src/api/connectRefresh.ts), 그 초대 조회는 그 뒤로 다시 읽지 않는다.
 // 다시 부르면 INVALID_STATE(409)라 F2c s3 이 오류로 바뀌기 때문이다. useInvite 가 표시된 초대를 꺼 두어(enabled false, 비활성)
-// 다시 마운트, 창 포커스, 나중의 connectKeys 무효화에서도 부르지 않고, 받아 둔 초대 값은 화면을 떠나도 캐시에 남긴다. 화면은 따로 챙길 것이 없다.
+// 다시 마운트, 창 포커스, 나중의 connectKeys 무효화에서도 부르지 않고, 받아 둔 초대 값은 화면을 떠나도 캐시에 남긴다.
+// 남은 값은 받거나 거절하기 전의 것이라, 화면(F2c)은 useInviteHandled 로 표시를 보고 그 뒤는 계약 상세(API-CTR-02)로 그린다.
 // 다시 읽기 전에 하던 조회를 먼저 멈춘다. 요청 전 상태를 받던 첫 조회가 요청 뒤 상태를 덮지 않게 하려는 것이다.
 // 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
 
-import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type QueryKey, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 
 import { request, USE_MOCK } from '@/api/client';
 import { contractKeys } from '@/api/contract';
 import {
   inviteQueryEnabled,
+  isInviteHandled,
   qrRefreshDelay,
   qrStaleTime,
   qrRetryDelay,
@@ -36,10 +39,12 @@ import {
   type QrView,
   refreshAfterConnectChange,
   settledHandledInvite,
+  subscribeInviteHandled,
   withSkew,
 } from '@/api/connectRefresh';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/connect';
+import { sessionGeneration } from '@/lib/session';
 import type {
   CancelConnectResult,
   ConnectedResult,
@@ -111,7 +116,7 @@ export async function findInvitee(loginId: string): Promise<Invitee> {
   return request<Invitee>('/join/invitee', { query: { loginId } });
 }
 
-/** API-CTR-12 초대 조회. NOT_INVITEE(403) → F2c a2, INVITE_EXPIRED(410) → F2c a1, INVITE_WITHDRAWN(410) → F2c 알림창 미정(a1 을 같이 쓸지 화면 PR 에서) */
+/** API-CTR-12 초대 조회. NOT_INVITEE(403) → F2c a2, INVITE_EXPIRED(410) → F2c a1, INVITE_WITHDRAWN(410) → F2c a4 */
 export async function getInvite(contractId: number): Promise<Invite> {
   if (USE_MOCK) return mockCall((flags) => store.getInvite(contractId, flags));
   return request<Invite>(contractPath(contractId, 'invite'));
@@ -187,14 +192,20 @@ export function useFindInvitee() {
   return useMutation({ mutationFn: findInvitee, networkMode: 'always', gcTime: 0 });
 }
 
+export type UseInviteOptions = {
+  enabled?: boolean;
+  /** 다시 읽기 간격. F2c s2 는 보이는 동안 3초마다 읽어 만료와 거둠을 알아챈다 */
+  refetchInterval?: number | false | ((query: { state: { error: unknown } }) => number | false);
+};
+
 /**
  * 받은 초대(F2c). 초대받은 아이디로 로그인한 뒤에만 부른다(F-CTR-08). options.enabled 로 화면이 더 끌 수 있다.
  * 이 기기에서 이 초대를 받거나 거절한 뒤(useAcceptInvite, useDeclineInvite 성공)에는 enabled 가 false 가 되어 다시 부르지 않고,
- * 받아 둔 값은 그대로 보인다. 그 값은 화면을 떠나 오래 지나도(기본 gcTime 5분) 지우지 않아(gcTime Infinity) 다시 열어도 그대로다.
- * 받아 둔 값이 없으면(첫 조회가 끝나기 전에 수락 성공) 화면은 수락 응답으로 그린다. 다른 초대 번호는 따로 부른다.
+ * 받아 둔 값은 화면을 떠나 오래 지나도(기본 gcTime 5분) 지우지 않는다(gcTime Infinity). 다만 처리하기 전의 값이라 그대로 s2 를 그리면 안 되고,
+ * 화면은 useInviteHandled 로 보고 계약 상세(API-CTR-02)로 구역을 고른다. 다른 초대 번호는 따로 부른다.
  * 표시는 DEV 패널 「연결 목업 처음으로」나 removeQueries, clear 로 쿼리를 직접 지울 때 풀린다
  */
-export function useInvite(contractId: number | undefined, options?: { enabled?: boolean }) {
+export function useInvite(contractId: number | undefined, options?: UseInviteOptions) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: connectKeys.invite(contractId ?? 0),
@@ -202,14 +213,37 @@ export function useInvite(contractId: number | undefined, options?: { enabled?: 
     enabled: inviteQueryEnabled(queryClient, (options?.enabled ?? true) && contractId !== undefined),
     // 만료와 거둔 초대(410), 다른 계정(403)은 다시 불러도 같은 답이라 재시도하지 않는다
     retry: false,
+    refetchInterval: options?.refetchInterval,
+    // 인터넷이 끊겨도 읽기를 시작해 실패로 끝낸다(멈춘 채 「다시 불러오기」가 끝나지 않게)
+    networkMode: 'always',
   });
+}
+
+/** 이 기기에서 이 초대를 받거나 거절했는지(connectRefresh.ts). 표시는 요청이 끝날 때 붙고 그때 화면도 바로 다시 그려진다 */
+export function useInviteHandled(contractId: number): boolean {
+  const queryClient = useQueryClient();
+  const handled = () => isInviteHandled(queryClient, connectKeys.invite(contractId));
+  return useSyncExternalStore(subscribeInviteHandled, handled, handled);
+}
+
+const INVITE_REPLY_KEY = ['connect', 'inviteReply'] as const;
+
+/**
+ * 이 초대의 받기나 거절이 도는 중인지(끝나고 받은 초대를 다시 읽을 때까지). 보낸 화면을 나갔다 다시 열어도 참이라 또 보내지 않게 잠근다(F2c).
+ * 로그아웃, 로그인은 queryClient.clear 로 요청 기록도 지우므로 앞 계정의 요청이 다음 계정을 잠그지 않는다
+ */
+export function useInviteReplying(contractId: number): boolean {
+  return useIsMutating({ mutationKey: INVITE_REPLY_KEY, predicate: (mutation) => mutation.state.variables === contractId }) > 0;
 }
 
 /**
  * 연결 상태를 바꾸는 요청의 공통 훅. 성공하면 계약 상세와 목록(contractKeys.all), 받은 초대(connectKeys.all)를 다시 읽는다.
  * 실패해도 다시 읽는다: INVALID_STATE, VERSION_CONFLICT 는 「GET 다시 하고 화면을 고름」이 명세 규칙이다.
  * networkMode always: 인터넷이 끊겨도 바로 보내 NETWORK_ERROR 로 끝낸다. 기본값(online)이면 멈춰 있다가 연결될 때 저절로 확인이나 끊기가 나간다.
- * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts)
+ * handledInvite 를 주면 성공했을 때 그 초대를 받거나 거절했다고 표시하고, 그 초대 조회만 빼고 다시 읽는다(src/api/connectRefresh.ts).
+ * 이때(F2c)는 받은 초대만 다시 읽기를 기다리고, 홈 목록과 금액 요약은 기다리지 않는다(답이 늦으면 뒤로와 실패 안내가 멈춰서).
+ * 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답으로 표시하거나 다시 읽지 않는다(user.ts 와 같게).
+ * 토큰 재발급(API-USR-12)을 만들 때 이 번호를 올리면 받기에 성공해도 표시가 붙지 않는다. 올리지 않는다(src/lib/session.ts sessionGeneration)
  */
 function useConnectMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
@@ -217,14 +251,19 @@ function useConnectMutation<TVariables, TResult>(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: handledInvite ? INVITE_REPLY_KEY : undefined,
     mutationFn,
     networkMode: 'always',
-    onSettled: (_data, error, variables) =>
-      refreshAfterConnectChange(
+    onMutate: () => ({ generation: sessionGeneration() }),
+    onSettled: (_data, error, variables, sent) => {
+      if (sent?.generation !== sessionGeneration()) return;
+      return refreshAfterConnectChange(
         queryClient,
         [contractKeys.all, connectKeys.all],
         settledHandledInvite(error, variables, handledInvite),
-      ),
+        handledInvite ? [connectKeys.all] : undefined,
+      );
+    },
   });
 }
 
@@ -234,8 +273,10 @@ export function useCreateJoin() {
   // QR 첫 값은 응답을 받은 그 순간의 시각으로 캐시에 넣는다(서버 시계 어림, connectRefresh.ts qrClockSkew).
   // 화면의 onSuccess 는 훅의 다시 읽기(onSettled)를 기다린 뒤에 불려 그 시각이 늦어지므로 여기서 넣는다
   return useConnectMutation(async (body: JoinRequest) => {
+    const sentIn = sessionGeneration();
     const join = await createJoin(body);
-    seedQrToken(queryClient, join, Date.now());
+    // 그사이 계정이 바뀌었으면 앞 계정의 QR 을 남기지 않는다
+    if (sentIn === sessionGeneration()) seedQrToken(queryClient, join, Date.now());
     return join;
   });
 }
@@ -249,8 +290,12 @@ export type ScanView = ScanResult & { receivedAt: number };
 export function useScanQr() {
   const queryClient = useQueryClient();
   return useConnectMutation(async (token: string) => {
+    const sentIn = sessionGeneration();
     const result = await scanQr(token);
-    queryClient.setQueryData<ScanView>(connectKeys.scan(result.contractId), { ...result, receivedAt: Date.now() });
+    // 그사이 계정이 바뀌었으면 앞 계정이 본 상대 이름, 주계좌를 남기지 않는다
+    if (sentIn === sessionGeneration()) {
+      queryClient.setQueryData<ScanView>(connectKeys.scan(result.contractId), { ...result, receivedAt: Date.now() });
+    }
     return result;
   });
 }
