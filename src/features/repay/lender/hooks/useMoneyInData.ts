@@ -1,0 +1,102 @@
+// 갚은 돈 들어옴(F5b, F6e)이 읽는 값: 회차(API-TR-03), 문서 목록(API-DOC-02), 영수증 문서(API-DOC-03), 그리고 그릴 값(domain/moneyIn). 주인 탁유진
+// 이번에 받은 회차는 PAID 중 받은 시각이 가장 늦은 것(latestPaid). 그 회차의 영수증은 receiptDocumentId 로 DOC-03 을 먼저 읽고, 없으면 목록에서 찾는다.
+// 영수증이 아직 없으면(입금 확인 뒤 서버가 늦게 만들 때) 화면이 보이는 동안만 3초마다 회차, 문서 목록, 영수증 문서를 다시 읽는다(실시간 알림 4.1.5 전).
+// 다시 읽기는 이 화면을 연 뒤 10번(약 30초)까지이고, 읽기가 하나라도 실패하면(403, 404 포함) 바로 멈춘다(domain receiptPollOn).
+// 회차나 문서 목록 읽기가 볼 수 없음(403, 404)으로 실패하면 예전 data 가 남아 있어도 blocked 로 돌려준다(화면은 a2 를 먼저 그린다).
+// 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always).
+
+import { useQueryClient } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
+import { useMemo, useState } from 'react';
+
+import { isApiError } from '@/api/client';
+import { contractKeys, useInstallments } from '@/api/contract';
+import { documentKeys, useContractDocuments, useDocument } from '@/api/document';
+import { appToday } from '@/api/repay';
+import { nextDue, peerCall } from '@/domain/contractDetail';
+import {
+  cannotSeeCode,
+  latestPaid,
+  moneyInCard,
+  moneyInReceipt,
+  moneyInView,
+  receiptPollOn,
+  splitBarNotes,
+  splitNote,
+  type ReceiptDetailRead,
+} from '@/domain/moneyIn';
+import type { Contract, DocumentList, InstallmentList } from '@/types';
+
+/** 영수증을 기다리는 동안 다시 읽기 간격 */
+export const RECEIPT_POLL_MS = 3_000;
+
+/** 서버가 「볼 수 없음」(403, 404)으로 답한 오류인지 */
+const cannotSee = (error: unknown) => isApiError(error) && cannotSeeCode(error.code);
+
+/** 영수증 문서(API-DOC-03) 읽기가 실패했는지, 볼 수 없음인지 */
+function detailRead(state: { status: string; error: unknown } | undefined): ReceiptDetailRead {
+  if (state?.status !== 'error') return 'ok';
+  return cannotSee(state.error) ? 'cannotSee' : 'failed';
+}
+
+export function useMoneyInData(contract: Contract) {
+  const queryClient = useQueryClient();
+  const focused = useIsFocused();
+  const { contractId } = contract;
+  // 이 화면을 열 때까지 회차를 읽은 횟수. 다시 읽기 한도는 이 뒤로 센다
+  const [readsBefore] = useState(() => queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0);
+
+  // 세 읽기가 같은 판정을 쓰도록 캐시에서 함께 본다(다시 읽기 간격은 읽기가 끝날 때마다 다시 정해진다).
+  // 읽기가 실패해도 예전 data 는 남으므로 상태(status)를 먼저 본다
+  const poll = () => {
+    if (!focused) return false;
+    const listState = queryClient.getQueryState<InstallmentList>(contractKeys.installments(contractId));
+    const documentState = queryClient.getQueryState<DocumentList>(documentKeys.list(contractId));
+    const paid = listState?.data ? latestPaid(listState.data.installments) : null;
+    const detailState = paid?.receiptDocumentId != null ? queryClient.getQueryState(documentKeys.detail(paid.receiptDocumentId)) : undefined;
+    const on = receiptPollOn({
+      installments: listState?.data?.installments,
+      documents: documentState?.data?.items,
+      listFailed: listState?.status === 'error' || documentState?.status === 'error',
+      detail: detailRead(detailState),
+      tries: (listState?.dataUpdateCount ?? 0) - readsBefore,
+    });
+    return on ? RECEIPT_POLL_MS : false;
+  };
+  const installments = useInstallments(contractId, { refetchInterval: poll, networkMode: 'always' });
+  const documents = useContractDocuments(contractId, { refetchInterval: poll });
+  const list = installments.data;
+  const item = list ? latestPaid(list.installments) : null;
+  const receiptDetail = useDocument(item?.receiptDocumentId ?? undefined, { refetchInterval: poll });
+  const today = appToday();
+  const peerName = contract.peer?.name ?? null;
+
+  const view = useMemo(() => {
+    if (!list || !item) return null;
+    const next = nextDue(list.installments, today);
+    return {
+      money: moneyInView(item, contract.peer),
+      card: moneyInCard(list, contract.status, today),
+      barNotes: splitBarNotes(list.installments),
+      next,
+      splitNote: splitNote(list.installments, next),
+    };
+  }, [list, item, today, contract.peer, contract.status]);
+
+  const receipt = item ? moneyInReceipt(item, receiptDetail.data?.document, documents.data?.items) : null;
+  // 회차나 문서 목록 다시 읽기가 볼 수 없음으로 실패하면(예전 data 가 있어도) 그 오류. 영수증 문서 하나의 404 는 여기 넣지 않는다
+  const blocked = [installments.error, documents.error].find(cannotSee) ?? null;
+
+  return {
+    installments,
+    documents,
+    /** 볼 수 없음(403, 404) 오류. 있으면 화면은 캐시로 그리지 않고 a2 를 먼저 보인다 */
+    blocked,
+    view,
+    receipt,
+    peerName,
+    peer: peerCall(peerName),
+    /** 회차는 읽었는데 다 받은 회차가 없음(주소로 잘못 들어옴) → 약속 상세로 */
+    nothingPaid: list !== undefined && item === null,
+  };
+}

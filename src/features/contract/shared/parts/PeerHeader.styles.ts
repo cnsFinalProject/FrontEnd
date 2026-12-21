@@ -36,8 +36,11 @@ export const styles = StyleSheet.create({
   },
   name: { ...typography.value, color: colors.ink, flexShrink: 1 },
   amount: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'flex-end', gap: 3 },
-  big: { ...typography.amount, color: colors.ink, flexShrink: 1, fontVariant: ['tabular-nums'] },
-  unit: { ...typography.unit, color: colors.unit },
+  // 금액 칸은 「남음」 앞 남은 폭을 다 쓰고 금액을 오른쪽에 붙인다. 모자라면 FitText 가 글자를 줄인다(자르지 않음)
+  bigBox: { flex: 1, justifyContent: 'flex-end' },
+  big: { ...typography.amount, color: colors.ink, fontVariant: ['tabular-nums'] },
+  // 「남음」은 줄지도 꺾이지도 않는다
+  unit: { ...typography.unit, color: colors.unit, flexShrink: 0 },
   bars: { marginTop: 17 },
   foot: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, marginTop: spacing.base },
   pill: {
@@ -50,14 +53,18 @@ export const styles = StyleSheet.create({
   pillLend: { borderColor: statusPill.lender.repaying.line },
   pillRepay: { borderColor: statusPill.borrower.repaying.line },
   pillToday: { borderColor: colors.stateLine, backgroundColor: colors.dueBadgeSoft },
+  // 끝난 약속(들어옴에서 마지막 회차를 받은 뒤). 색은 홈 상태 알약 완납과 같다(두 역할 같은 색)
+  pillDone: { borderColor: statusPill.lender.done.line },
   cell: { justifyContent: 'center', paddingHorizontal: spacing.m },
   frontLend: { backgroundColor: statusPill.lender.repaying.front },
   frontRepay: { backgroundColor: statusPill.borrower.repaying.front },
   backLend: { backgroundColor: statusPill.lender.repaying.back },
   backRepay: { backgroundColor: statusPill.borrower.repaying.back },
+  frontDone: { backgroundColor: statusPill.lender.done.front },
   pillText: { ...typography.rowPill },
   textLend: { color: statusPill.lender.repaying.frontText },
   textRepay: { color: statusPill.borrower.repaying.frontText },
+  textDone: { color: statusPill.lender.done.frontText },
   pillTextToday: { color: colors.dueBadgeText },
   paid: { ...typography.note, color: colors.muted, flexShrink: 1 },
 });

@@ -1,5 +1,6 @@
 // InstallmentBar 모양, 12.18 F5a 2204:60~69: 날짜 Noto Bold 12(#000, 이번 차례 #B7791F, 기한 지남 #B8382A), 날짜와 막대 사이 6,
 // 막대 높이 8 r4 바닥 #ECEBE3 + 안쪽 그림자, 낸 회차 초록 그라데, 이번 차례 노란 고리 2. 칸 사이 4. 주인 진성민
+// 막대 아래 글 12.20 F6e 2321:334: 막대 아래 4, Medium 10 / 12 #5B6150, 이번 차례 #B7791F.
 
 import { StyleSheet } from 'react-native';
 
@@ -12,6 +13,7 @@ export const styles = StyleSheet.create({
   dateDefault: { color: colors.roundDate },
   dateOverdue: { color: colors.danger },
   dateCurrent: { color: colors.dueText },
+  under: { gap: spacing.xs },
   bar: {
     height: size.homeBar,
     borderRadius: radius.xs,
@@ -26,4 +28,6 @@ export const styles = StyleSheet.create({
     backgroundImage: linearGradient(gradients.paid),
     boxShadow: shadow.barPaid,
   },
+  note: { ...typography.barNote, color: colors.muted, fontVariant: ['tabular-nums'] },
+  noteCurrent: { color: colors.dueText },
 });
