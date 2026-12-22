@@ -118,6 +118,16 @@ const router = {
   setParams: () => undefined,
 };
 
+/**
+ * 손서명칸(src/ui/sign/SignaturePad.tsx)이 그림을 PNG 로 만들 때 받는 값(1x1 PNG). 시험이 바꿔 끼울 수 있다(빈 값이면 만들기 실패).
+ * 가짜 Svg 는 react-native-svg 의 toDataURL(콜백으로 base64) 모양만 흉내 낸다(서명 화면 4.4.3 뒤 PR 더함)
+ */
+export const fakeSvg = { pngBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' };
+const FakeSvg = React.forwardRef(function FakeSvg(props: Props, ref: React.Ref<unknown>) {
+  React.useImperativeHandle(ref, () => ({ toDataURL: (callback: (base64: string) => void) => callback(fakeSvg.pngBase64) }));
+  return fakeComponent('Svg')(props);
+});
+
 /** 모양 값(theme, styles)은 무엇을 꺼내도 빈 값 */
 const anyValue: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : anyValue) });
 const stylesModule = new Proxy({}, { get: (_target, key) => (key === '__esModule' ? true : anyValue) });
@@ -137,7 +147,10 @@ const FAKES: Record<string, unknown> = {
     // PIN 확인(F1i)을 그리는 화면(갚기 F6a)용. 뒤로 키는 듣기만 하고, 화면 크기는 390x844(탁유진 10번 더함)
     BackHandler: { addEventListener: () => ({ remove: () => undefined }) },
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 1, fontScale: 1 }),
+    // 손서명칸. 받은 설정(onPanResponderGrant 등)을 panHandlers 에 그대로 실어, 시험이 그 View 를 찾아 손가락 움직임을 흉내 낸다(4.4.3 뒤 PR 더함)
+    PanResponder: { create: (config: unknown) => ({ panHandlers: { panConfig: config } }) },
   }),
+  'react-native-svg': fakeModule({ default: FakeSvg }),
   'expo-router': fakeModule({
     // <Stack.Screen options> 는 받은 값만 기록한다(F1i, 갚기 F6a 가 밀어서 뒤로를 켜고 끈다. 탁유진 10번 더함)
     Stack: Object.assign(fakeComponent('Stack'), { Screen: fakeComponent('StackScreen') }),

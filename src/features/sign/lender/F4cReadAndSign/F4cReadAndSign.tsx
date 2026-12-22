@@ -1,34 +1,46 @@
-// F4c 원문 읽고 서명, 피그마 「1208 프론트」 F4c 1258:4226(앞쪽 1860:2122, 12.15 A3), 빌려주는 사람(박도윤), 주인 진성민
-// 4.4.3 앞 PR: s1 차용증 요약 → 「원문 보고 서명하기」로 s2 원문을 펼침, 「고칠 곳이 있어요, 다시 협상」 → a3 → API-CTR-21 → 협상 화면.
-// 원문(API-DOC-01)은 앱이 받은 PDF 로 SHA-256 을 계산해 서버 지문과 같을 때만 종이를 보인다(shared/hooks/useOriginalDocument.ts).
-// 뒤 PR(손서명, 필수 체크 2개, 포트원 인증, 서명 저장 API-CTR-22, 상대 기다림 s3, 체결 s4)이 오기 전까지 「인증하고 서명하기」는 꺼진 채 둔다.
+// F4c 원문 읽고 서명, 피그마 「1208 프론트」 F4c 1258:4226(앞쪽 1860:2122 A3, 뒤쪽 A2), 빌려주는 사람(박도윤), 주인 진성민
+// 4.4.3 앞 PR(#75): s1 차용증 요약 → 「원문 보고 서명하기」로 s2 원문을 펼침, 「고칠 곳이 있어요, 다시 협상」 → a3 → API-CTR-21 → 협상 화면.
+// 4.4.3 뒤 PR: s2 아래 손서명칸과 필수 확인 2개(shared/parts/SignPlate.tsx), 원문을 끝까지 내리고 서명하고 두 곳을 체크하면 「인증하고 서명하기」가 켜짐
+// → s5 「서명 저장 전에 본인 확인해요」(같은 화면에서 바꿔 그림) → 「본인 확인하기」 = 포트원 인증 → 서명 저장(API-CTR-22) → 다시 읽은 상세로
+// SignRoute 가 s3(상대 서명 기다림, F4cSigned.tsx)이나 s4(체결)를 그린다. 인증이 안 되면 a1, 서버가 저장하지 못하면 「지금 서명을 마치지 못했어요」.
+// 원문(API-DOC-01)은 앱이 받은 PDF 로 SHA-256 을 계산해 서버 지문과 같을 때만 종이를 보이고, 그 지문을 서명에 싣는다(shared/hooks/useOriginalDocument.ts).
 // 「약속 취소」(a2, API-CTR-19 QUIT)는 서명 전에도 둔다. 피그마는 내 서명 뒤(s3)에만 있지만, 다른 기기에서 안전 확인을 마친 사람에게
 // 「멈추려면 약속을 취소해 주세요」라고 안내하므로 이 화면에도 있어야 한다(#67 ce32911 에서 자리 표시에 둔 것을 옮김).
 // 역제안을 5번 다 쓴 합의(상세 counterRemaining 0)는 「다시 협상」을 막고 이유를 보인다. 풀면 협상 화면에서 고친 조건을 보낼 수 없어
 // (F3 쓰기 구역이 막음) 합의로 돌아갈 길도 없이 멈추기 때문이다. 풀 때 남은 수를 어떻게 할지는 명세에 없다(src/api/MISSING.md 「다시 협상 요청과 결과」).
+// 모바일 웹에서 인증 앱을 다녀오면 이 화면이 새로 열려 손서명이 사라진다. 그때는 「서명을 처음부터 다시 해 주세요」라고 알린다(앱은 웹뷰라 해당 없음).
 
 import { type ComponentRef, useRef, useState } from 'react';
-import { type LayoutChangeEvent, type ScrollView, Text, View } from 'react-native';
+import { type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, Text, View } from 'react-native';
 
 import { useMe } from '@/api/user';
-import { signerLines } from '@/domain/originalPaper';
+import { ROLE_TITLE, signerLines } from '@/domain/originalPaper';
 import { callName } from '@/domain/people';
+import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import type { Contract } from '@/types';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
+import type { SignaturePadHandle } from '@/ui/sign/SignaturePad';
+import { isSigned, type SignStroke } from '@/ui/sign/signatureStrokes';
 import { SignDocument } from '@/ui/sign/SignDocument';
 import { StepProgress } from '@/ui/StepProgress';
 import { keepAll } from '@/ui/textWrap';
+import { toast } from '@/ui/toast';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
 import { counterUsedUp } from '../../../negotiate/shared/hooks/negotiateStage';
 import { UnreadNotice } from '../../../negotiate/shared/parts/UnreadNotice';
 import type { OriginalState } from '../../shared/hooks/originalState';
+import { canSign, reachedEnd, signGateHint } from '../../shared/hooks/signSubmit';
 import { useOriginalDocument } from '../../shared/hooks/useOriginalDocument';
 import { useSafetyFlow } from '../../shared/hooks/useSafetyFlow';
+import { useSignSubmit } from '../../shared/hooks/useSignSubmit';
+import { SignPlate } from '../../shared/parts/SignPlate';
+import { SignSaveFailed } from '../../shared/parts/SignSaveFailed';
+import { VerifyPlate } from '../../shared/parts/SignSteps';
 import { SummaryCard } from '../../shared/parts/SummaryCard';
 import { A2CancelContract } from '../F4aSafetyCheck/F4aSafetyCheck.dialogs';
-import { A3Renegotiate } from './F4cReadAndSign.dialogs';
+import { A1IdentityFailed, A3Renegotiate } from './F4cReadAndSign.dialogs';
 import { styles } from './F4cReadAndSign.styles';
 
 type Props = {
@@ -52,17 +64,54 @@ const noNext = () => undefined;
 
 const REOPEN_BLOCKED = '역제안을 5번 다 써서 다시 협상할 수 없어요';
 
+/** 꺼진 「인증하고 서명하기」 아래 글(피그마 1860:2236) */
+const SIGN_OFF_CAPTION = '끝까지 읽고 서명한 뒤 두 곳을 체크하면 켜져요';
+
 export function F4cReadAndSign({ contractId, detail, sending, unread, ended, reloading, onReload, onHome }: Props) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const padRef = useRef<SignaturePadHandle>(null);
   const originalTop = useRef<number | null>(null);
+  /** 원문 종이 끝(스크롤 내용 기준 y). 종이가 그려진 뒤에만 */
+  const paperEnd = useRef<number | null>(null);
   const [opened, setOpened] = useState(false);
+  const [readToEnd, setReadToEnd] = useState(false);
+  const [strokes, setStrokes] = useState<SignStroke[]>([]);
+  const [drawing, setDrawing] = useState(false);
+  const [readAll, setReadAll] = useState(false);
+  const [eSignAgree, setESignAgree] = useState(false);
+  const [making, setMaking] = useState(false);
   const me = useMe();
   const doc = useOriginalDocument(contractId, detail.latestOffer?.offerId ?? 0);
-  const locked = sending || unread || ended;
-  const flow = useSafetyFlow({ contractId, questions: [], locked, onNext: noNext });
+  const outside = sending || unread || ended;
+  const flow = useSafetyFlow({ contractId, questions: [], locked: outside, onNext: noNext });
+
+  const resetSigning = () => {
+    setReadToEnd(false);
+    setStrokes([]);
+    setReadAll(false);
+    setESignAgree(false);
+  };
+  const submit = useSignSubmit({
+    contractId,
+    locked: unread || ended,
+    onDocumentChanged: () => {
+      resetSigning();
+      void doc.reload();
+    },
+    onConsentsLost: () => {
+      setReadAll(false);
+      setESignAgree(false);
+    },
+  });
+  const locked = outside || submit.busy || making;
   const noticeOpen = unread || ended;
   // 역제안을 다 써서 풀면 고친 조건을 보낼 수 없다(null 은 모름이라 막지 않음, 협상 화면과 같은 기준)
   const reopenBlocked = counterUsedUp(detail.counterRemaining);
+
+  // 모바일 웹: 인증 앱을 다녀와 이 화면이 새로 열림. 손서명과 체크가 메모리에만 있어 사라졌으므로 처음부터
+  useIdentityReturn(() => {
+    toast('서명을 처음부터 다시 해 주세요', { sub: '휴대폰 웹은 인증 앱을 다녀오면 서명이 지워져요' });
+  });
 
   // 요약의 이름도 원문(당사자 칸)에서 먼저 읽는다(F-CTR-16). 원문 글이 없을 때만 상세와 내 정보
   const parties = doc.original?.content?.parties ?? [];
@@ -71,6 +120,9 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
   const myName = parties.find((party) => party.role === detail.myRole)?.name ?? me.data?.name ?? '나';
   // 받은 PDF 가 서버 원문과 다르면 위 요약도 믿을 수 없어 흐리게 둔다
   const doubtful = doc.state.kind === 'mismatch';
+  const verifiedHash = doc.state.kind === 'verified' ? doc.state.docHash : null;
+  const gate = { verified: verifiedHash !== null && Boolean(doc.original?.content), readToEnd, drawn: isSigned(strokes), readAll, eSignAgree };
+  const signReady = canSign(gate);
 
   const openOriginal = () => {
     setOpened(true);
@@ -82,10 +134,64 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
     originalTop.current = event.nativeEvent.layout.y;
     if (first) scrollRef.current?.scrollTo({ y: Math.max(0, originalTop.current - SCROLL_GAP), animated: true });
   };
+  /** 종이 바로 아래 표시의 자리(원문 묶음 안 y) → 종이 끝 */
+  const placePaperEnd = (event: LayoutChangeEvent) => {
+    paperEnd.current = (originalTop.current ?? 0) + event.nativeEvent.layout.y;
+  };
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (readToEnd || submit.step !== 'read') return;
+    const { contentOffset, layoutMeasurement } = event.nativeEvent;
+    if (reachedEnd({ offsetY: contentOffset.y, viewportHeight: layoutMeasurement.height }, paperEnd.current)) setReadToEnd(true);
+  };
+
+  /** 「인증하고 서명하기」: 서명 그림을 PNG 로 만들어 s5 로 */
+  const toVerify = () => {
+    if (!signReady || locked || !verifiedHash) return;
+    setMaking(true);
+    void (padRef.current?.toPngBase64() ?? Promise.resolve(null)).then((pngBase64) => {
+      setMaking(false);
+      if (pngBase64 === null) {
+        toast('서명 그림을 만들지 못했어요', { sub: '다시 쓰기를 누르고 한 번 더 써 주세요' });
+        return;
+      }
+      submit.toVerify({ pngBase64, docHash: verifiedHash, version: detail.document?.version ?? 1, consents: { readAll, eSignAgree } });
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    });
+  };
 
   const original = doc.original;
+  const dialogs = (
+    <>
+      <A3Renegotiate
+        visible={flow.dialog === 'reopen' && !noticeOpen && !reopenBlocked}
+        busy={flow.reopening}
+        round={detail.latestOffer?.round}
+        peerCall={peerCall}
+        onReopen={() => flow.reopen(detail.latestOffer?.offerId ?? 0)}
+        onClose={flow.closeDialog}
+      />
+      <A2CancelContract visible={flow.dialog === 'cancel' && !noticeOpen} busy={flow.quitting} peerCall={peerCall} onCancel={flow.quit} onClose={flow.closeDialog} />
+      <A1IdentityFailed visible={submit.dialog === 'identity' && !noticeOpen} busy={submit.busy} onRetry={submit.verify} onClose={submit.closeDialog} />
+      <SignSaveFailed visible={submit.dialog === 'retry' && !noticeOpen} busy={submit.busy} onRetry={submit.retry} onClose={submit.closeDialog} />
+      <UnreadNotice visible={unread && !ended} busy={reloading} onReload={onReload} onHome={onHome} />
+    </>
+  );
+  const progress = <StepProgress steps={CONNECT_STEPS} current={2} />;
+
+  if (submit.step === 'verify')
+    return (
+      <Page title="원문 읽고 서명" progress={progress} scrollRef={scrollRef} onBack={submit.backToRead}>
+        <VerifyPlate />
+        <View style={[styles.actions, styles.last]}>
+          <Button label="본인 확인하기" onPress={submit.verify} disabled={outside} busy={submit.busy} />
+          <Button label="원문으로 돌아가기" kind="text" onPress={submit.backToRead} disabled={submit.busy} />
+        </View>
+        {dialogs}
+      </Page>
+    );
+
   return (
-    <Page title="원문 읽고 서명" progress={<StepProgress steps={CONNECT_STEPS} current={2} />} scrollRef={scrollRef}>
+    <Page title="원문 읽고 서명" progress={progress} scrollRef={scrollRef} onScroll={onScroll} scrollEnabled={!drawing}>
       <View style={[styles.summary, doubtful && styles.doubtful]} accessibilityHint={doubtful ? '받은 원문이 서버 원문과 달라 확인되지 않은 요약이에요' : undefined}>
         {original ? (
           <SummaryCard terms={original.terms} myRole={detail.myRole} myName={myName} peerName={peerName} />
@@ -112,20 +218,44 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
             원문을 끝까지 읽고 서명해요
           </Text>
           {doc.state.kind === 'verified' && original.content ? (
-            <View style={styles.paper}>
-              <SignDocument
-                contractNo={original.contractNo}
-                terms={original.terms}
-                content={original.content}
-                signers={signerLines(original.content.parties, detail.myRole, detail.document?.signatures ?? [])}
-              />
-            </View>
+            <>
+              <View style={styles.paper}>
+                <SignDocument
+                  contractNo={original.contractNo}
+                  terms={original.terms}
+                  content={original.content}
+                  signers={signerLines(original.content.parties, detail.myRole, detail.document?.signatures ?? [])}
+                />
+              </View>
+              {/* 종이 끝 표시. 이 자리가 화면 안에 들어오면 끝까지 읽은 것으로 본다(F-CTR-18) */}
+              <View onLayout={placePaperEnd} />
+              <View style={styles.signPlate}>
+                <SignPlate
+                  ref={padRef}
+                  signerLabel={`${ROLE_TITLE[detail.myRole]} ${myName}`}
+                  strokes={strokes}
+                  onStrokes={setStrokes}
+                  onDrawingChange={setDrawing}
+                  readAll={readAll}
+                  eSignAgree={eSignAgree}
+                  onReadAll={setReadAll}
+                  onESignAgree={setESignAgree}
+                  disabled={locked}
+                />
+              </View>
+            </>
           ) : (
             <OriginalMessage state={doc.state} noContent={doc.state.kind === 'verified'} busy={doc.busy} onReload={() => void doc.reload()} />
           )}
           <View style={styles.actions}>
-            <Button label="인증하고 서명하기" onPress={noNext} disabled accessibilityHint="손서명과 본인 확인은 아직 열리지 않았어요" />
-            <Text style={[styles.caption, keepAll]}>손서명과 본인 확인은 준비 중이에요</Text>
+            <Button
+              label="인증하고 서명하기"
+              onPress={toVerify}
+              disabled={!signReady || locked}
+              busy={making}
+              accessibilityHint={signReady ? undefined : signGateHint(gate)}
+            />
+            {signReady ? null : <Text style={[styles.caption, keepAll]}>{SIGN_OFF_CAPTION}</Text>}
           </View>
         </View>
       ) : null}
@@ -133,17 +263,7 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
       <View style={[styles.actions, styles.last]}>
         <Button label="약속 취소" kind="text" danger onPress={flow.askCancel} disabled={locked} />
       </View>
-
-      <A3Renegotiate
-        visible={flow.dialog === 'reopen' && !noticeOpen && !reopenBlocked}
-        busy={flow.reopening}
-        round={detail.latestOffer?.round}
-        peerCall={peerCall}
-        onReopen={() => flow.reopen(detail.latestOffer?.offerId ?? 0)}
-        onClose={flow.closeDialog}
-      />
-      <A2CancelContract visible={flow.dialog === 'cancel' && !noticeOpen} busy={flow.quitting} peerCall={peerCall} onCancel={flow.quit} onClose={flow.closeDialog} />
-      <UnreadNotice visible={unread && !ended} busy={reloading} onReload={onReload} onHome={onHome} />
+      {dialogs}
     </Page>
   );
 }
