@@ -16,6 +16,8 @@ npm run web
 
 브라우저에서 홈 탭이 뜨면 된다. 개발 모드에서는 오른쪽 아래 `DEV` 버튼으로 예외 상태 스위치를 연다.
 
+포트원 본인인증 창은 웹과 휴대폰 앱 모두 열린다. 휴대폰은 Expo Go 로도 된다: `.env` 에 `EXPO_PUBLIC_PORTONE_STORE_ID`, `EXPO_PUBLIC_PORTONE_CHANNEL_KEY`(테스트 채널, 공개 값)를 넣고 `npx expo start --go` 로 켠 뒤 Expo Go 로 QR 을 찍는다(이 저장소에는 `expo-dev-client` 가 있어 그냥 `npx expo start` 는 개발 빌드용 QR 이다). 이미 만든 개발 빌드(카카오 확인용)는 새 네이티브 부품(`react-native-webview`, `expo-crypto`)이 들어가 다시 만들어야 한다. 자세한 것은 [docs/frontend.md](docs/frontend.md) 「휴대폰 앱에서 포트원 창 확인」.
+
 카카오 로그인은 네이티브 SDK라서 웹과 Expo Go에서 돌지 않는다. 개발 빌드(`expo-dev-client`)에서 확인한다. 가입은 아이디·비밀번호로만 하고, 가입한 뒤 카카오를 연동하면 그다음부터 카카오로 로그인할 수 있다(12.09 팀 확정).
 
 ```powershell

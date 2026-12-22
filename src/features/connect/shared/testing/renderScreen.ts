@@ -92,6 +92,21 @@ function fakeModule(known: Record<string, unknown> = {}) {
   });
 }
 
+/** 시험 속 주소(usePathname). setPathname 으로 바꾸면 그 훅을 쓰는 부품이 다시 그려진다. closeScreens 가 되돌린다(탁유진 포트원 앱 창 더함) */
+const route = { pathname: '/test', listeners: new Set<() => void>() };
+function subscribePathname(listener: () => void): () => void {
+  route.listeners.add(listener);
+  return () => {
+    route.listeners.delete(listener);
+  };
+}
+
+/** 주소가 바뀐 것처럼 한다(다른 화면으로 감). 화면의 run 안에서 부른다 */
+export function setPathname(pathname: string): void {
+  route.pathname = pathname;
+  for (const listener of route.listeners) listener();
+}
+
 const router = {
   push: (to: unknown) => navigations.push({ how: 'push', to }),
   replace: (to: unknown) => navigations.push({ how: 'replace', to }),
@@ -129,9 +144,12 @@ const FAKES: Record<string, unknown> = {
     // 훅 밖에서 쓰는 router(약속 상세 링크, 갚기 F6a)도 useRouter 와 같은 기록(탁유진 10번 더함)
     router,
     useRouter: () => router,
-    // 주소 값이 없는 화면(약속 상세 F5c 의 section 등. 탁유진 11번 더함)
-    useLocalSearchParams: () => ({}),
     useIsFocused: () => true,
+    // 본인인증 창 자리(TestIdentityWindow, PortOneIdentityWindow)가 주소가 바뀌면 창을 닫는다. setPathname 으로 바꾼다(탁유진 포트원 앱 창 더함)
+    usePathname: () => React.useSyncExternalStore(subscribePathname, () => route.pathname),
+    // 주소 값을 읽는 화면. 시험에서는 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
+    // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
+    useLocalSearchParams: () => ({}),
     useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
     usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {
       React.useLayoutEffect(() => {
@@ -213,6 +231,7 @@ export async function closeScreens(): Promise<void> {
   }
   opened.clear();
   setCanGoBack(true);
+  route.pathname = '/test';
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -221,7 +240,7 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 export type ScreenFile = { path: string; name: string };
 
 /** 화면을 그린다. 같은 client 로 다시 부르면 나갔다 돌아온 것과 같다 */
-export async function openScreen({ path, name }: ScreenFile, props: Props, client: Query.QueryClient, platform: 'ios' | 'web' = 'ios') {
+export async function openScreen({ path, name }: ScreenFile, props: Props, client: Query.QueryClient, platform: 'ios' | 'web' | 'android' = 'ios') {
   screen.platform = platform;
   live.clear();
   navigations.length = 0;
