@@ -35,16 +35,21 @@ export const REPAY_NOT_RECEIVED_GRACE_MS = 60_000;
 
 /**
  * 갚기가 막혔을 때 띄우는 알림창(피그마 12.20 F6a a3~a9). common 은 피그마에 없는 막힘을 모은 공통 알림창(사용자 12-21 결정):
- * 하루 이체 한도, 계좌 정지나 해지, PIN 확인 시간 지남, 이미 갚은 회차, 금액이 다름, 상환일 전, 앱이 보내지 못함, 서버가 받지 않음, 모르는 오류
+ * 하루 이체 한도, 계좌 정지나 해지, PIN 확인 시간 지남, 이미 갚은 회차, 금액이 다름, 상환일 전, 앱이 보내지 못함, 서버가 받지 않음, 모르는 오류.
+ * a10 「이미 다 갚은 약속이에요」는 F6b 에만 있다(2316:1317): 한 번에 갚는 약속에서 INSTALLMENT_NOT_PAYABLE 을 받고
+ * 다시 읽은 약속이 완납(COMPLETED)일 때 화면 훅이 고른다(이 파일은 notPayable 표시만 붙인다)
  */
-export type RepayAlert = 'a3' | 'a4' | 'a5' | 'a6' | 'a8' | 'a9' | 'common';
+export type RepayAlert = 'a3' | 'a4' | 'a5' | 'a6' | 'a8' | 'a9' | 'a10' | 'common';
 
 /** 보내기와 확인이 끝났을 때 화면이 할 일 */
 export type RepayOutcome =
   /** s4 다 갚았어요 */
   | { kind: 'done'; transfer: TransferStatus }
-  /** 알림창. message 는 서버가 준 문장(공통 알림창 본문에 씀) */
-  | { kind: 'alert'; alert: RepayAlert; message: string | null }
+  /**
+   * 알림창. message 는 서버가 준 문장(공통 알림창 본문에 씀).
+   * notPayable: 서버가 INSTALLMENT_NOT_PAYABLE(이미 갚은 회차)로 막음. 한 번에 갚는 약속이면 화면이 약속을 다시 읽어 a10 을 고른다(F6a 는 공통 알림창 그대로)
+   */
+  | { kind: 'alert'; alert: RepayAlert; message: string | null; notPayable?: true }
   /**
    * 약속 상태가 바뀌었거나(INVALID_STATE) 갚을 사람이 아님(ROLE_NOT_ALLOWED), 지켜보던 갚기가 목록에서 사라짐, 그 회차가 이미 PAID:
    * 알림창 없이 새로 읽고 약속 상세(s1)로.
@@ -110,6 +115,9 @@ const ERROR_ALERT: Readonly<Record<string, RepayAlert>> = {
   UPSTREAM_UNAVAILABLE: 'a9',
 };
 
+/** 이미 갚은 회차. 공통 알림창(사용자 12-21 결정), 한 번에 갚는 약속이 완납이면 a10(11번 결정) */
+const NOT_PAYABLE_CODE = 'INSTALLMENT_NOT_PAYABLE';
+
 /** 알림창 없이 새로 읽고 약속 상세로 가는 코드. INSTALLMENT_NOT_PAYABLE(이미 갚은 회차)은 공통 알림창(사용자 12-21 결정) */
 const REFRESH_CODES: ReadonlySet<string> = new Set(['INVALID_STATE', 'ROLE_NOT_ALLOWED']);
 
@@ -148,6 +156,7 @@ export function repayErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkno
   const alert = ERROR_ALERT[code];
   if (alert) return { kind: 'alert', alert, message: api.message || null };
   if (REFRESH_CODES.has(code)) return { kind: 'refresh' };
+  if (code === NOT_PAYABLE_CODE) return { kind: 'alert', alert: 'common', message: api.message || null, notPayable: true };
   if (status === 401) return { kind: 'login', unresolved: false };
   if (cannotSeeCode(code)) return { kind: 'cannotSee' };
   if (status >= 500 || code === 'REQUEST_IN_PROGRESS') return { kind: 'unknown' };

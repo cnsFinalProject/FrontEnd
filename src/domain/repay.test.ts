@@ -2,8 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { confirmingRepayment, doyunAsPeer } from '../api/mock/fixtures/contract.ts';
-import { F6A_CONTRACT_ID, F6G_BEFORE_CONTRACT_ID, F6G_CONTRACT_ID, F6G_LATE_CONTRACT_ID, repayStoryList } from '../api/mock/fixtures/repayStory.ts';
+import { receiptDocuments } from '../api/mock/fixtures/document.ts';
+import {
+  F6A_CONTRACT_ID,
+  F6B_CONTRACT_ID,
+  F6G_BEFORE_CONTRACT_ID,
+  F6G_CONTRACT_ID,
+  F6G_LATE_CONTRACT_ID,
+  repayStoryList,
+} from '../api/mock/fixtures/repayStory.ts';
 import type { InstallmentList } from '../types/index.ts';
+import { receiptView } from './contractDetail.ts';
 import {
   alertNext,
   checkingView,
@@ -57,13 +66,14 @@ test('s2 말풍선, 버튼, 보낼 돈 타일 글(F6a 2308:256, 2308:265)', () =
   assert.deepEqual(sendSummaryView(f6a, target, doyunAsPeer), {
     amount: '3만원',
     amountFull: '30,000원',
+    note: '회차 금액은 한 번에 보내요',
     rows: [
       { label: '받는 사람', value: '박도윤 (doyun99)' },
       { label: '보내는 곳', value: '내 주계좌' },
       { label: '회차', value: '2-2회차, 3/5(금)' },
       { label: '갚은 뒤 2-2회차', value: '다 갚음' },
     ],
-    after: { amount: '10만원', count: '1번 남음' },
+    after: { amount: '10만원', count: '1번 남음', sub: null },
   });
 });
 
@@ -72,7 +82,7 @@ test('F6g 는 나누지 않은 2회차 글(2339:204)', () => {
   assert.deepEqual(confirmBubble(whole, doyunAsPeer.name), { lead: '2회차 갚기', title: '도윤님께 10만원\n보낼게요' });
   const view = sendSummaryView(f6g, whole, doyunAsPeer);
   assert.equal(view.rows[2].value, '2회차, 2/28(일)');
-  assert.deepEqual(view.after, { amount: '10만원', count: '1번 남음' });
+  assert.deepEqual(view.after, { amount: '10만원', count: '1번 남음', sub: null });
 });
 
 test('s4 다 갚았어요: 서버 송금 값으로 금액, 보낸 시각, 거래번호(F6a 2308:378)', () => {
@@ -194,4 +204,92 @@ test('앞서 떠난 화면의 시도가 끝나지 않았으면 s2 대신 a7 에�
   assert.deepEqual(repayEntry({ ...f6a, pendingRepayment: confirmingRepayment }, '2027-03-05', open), { kind: 'watch', transferId: 7212, installmentId: 4205 });
   // 끝난 시도는 보지 않는다
   assert.deepEqual(repayEntry(f6a, '2027-03-05', { installmentId: 4605, settled: true }), { kind: 'confirm', target });
+});
+
+// ─── F6b 한 번에 갚기(11번, 피그마 12.20 F6b 2316:31) ─────────────────
+
+const f6b = repayStoryList(F6B_CONTRACT_ID) as InstallmentList;
+const yuna = { name: '정유나', loginId: 'yuna_jung' };
+const once = { installmentId: 5501, label: '1', amount: 50_000, dueDate: '2026-12-17' };
+
+test('F6b s2: 말풍선 「한 번에 갚기」, 보낼 돈 타일은 「약속한 돈을 한 번에 보내요」, 「갚은 뒤 | 약속 끝」, 파인 줄 「0원」과 안내(2316:170)', () => {
+  assert.deepEqual(repayEntry(f6b, '2026-12-17'), { kind: 'confirm', target: once });
+  assert.deepEqual(confirmBubble(once, yuna.name, true), { lead: '한 번에 갚기', title: '유나님께 5만원\n보낼게요' });
+  assert.equal(sendButtonText(once), '5만원 보내기');
+  assert.equal(sendCardLabel(once, true), '한 번에 갚기');
+  assert.deepEqual(sendSummaryView(f6b, once, yuna), {
+    amount: '5만원',
+    amountFull: '50,000원',
+    note: '약속한 돈을 한 번에 보내요',
+    rows: [
+      { label: '받는 사람', value: '정유나 (yuna_jung)' },
+      { label: '보내는 곳', value: '내 주계좌' },
+      { label: '회차', value: '한 번에 갚기, 12/17(목)' },
+      { label: '갚은 뒤', value: '약속 끝' },
+    ],
+    after: { amount: '0원', count: null, sub: '다 갚으면 유나님과 약속이 끝나요' },
+  });
+});
+
+test('F6b s4: 약속이 완납(COMPLETED)이면 「5만원 다 갚았어요! / 유나님과의 약속이⏎끝났어요」, 그 전에는 끝났다고 말하지 않는다(2316:333)', () => {
+  const sent = { amount: 50_000, transferNo: 'T-20261217-0214', requestedAt: '2026-12-17T10:20:00Z', depositedAt: '2026-12-17T10:20:02Z' };
+  const ended = repayDoneView(sent, '1', yuna, true, { ended: true });
+  assert.deepEqual(ended.bubble, { lead: '5만원 다 갚았어요!', title: '유나님과의 약속이\n끝났어요' });
+  assert.equal(ended.note, '유나님에게 알림을 보냈어요\n완납 영수증이 나왔어요');
+  assert.deepEqual(ended.rows, [
+    { label: '회차', value: '한 번에 갚기' },
+    { label: '받는 사람', value: '정유나 (yuna_jung)' },
+    { label: '보낸 시각', value: '2026.12.17 19:20' },
+    { label: '거래번호', value: 'T-20261217-0214' },
+  ]);
+  assert.deepEqual(repayDoneView(sent, '1', yuna, true, { ended: false }).bubble, { lead: '유나님과의 약속', title: '5만원\n다 갚았어요' });
+  assert.equal(repayDoneView(sent, '1', yuna, false, { ended: true }).note, '유나님에게 알림을 보냈어요');
+});
+
+test('F6b s4 영수증 줄: 영수증이 있어도 약속이 완납이 되기 전에는 「완납 영수증」이라 하지 않는다(영수증 화면 판 제목과 같게, PR #71)', () => {
+  const sent = { amount: 50_000, transferNo: 'T-20261217-0214', requestedAt: '2026-12-17T10:20:00Z', depositedAt: '2026-12-17T10:20:02Z' };
+  const content = { ...receiptDocuments[9001].content, installmentLabel: '1', amount: 50_000, remainingAfter: 0, remainingInstallments: 0 };
+  // 완납 전(상환 중인데 영수증 번호는 나옴): s4 줄과 s5 판 제목이 모두 「한 번에 갚기 영수증」
+  assert.equal(repayDoneView(sent, '1', yuna, true, { ended: false }).note, '유나님에게 알림을 보냈어요\n한 번에 갚기 영수증이 나왔어요');
+  assert.equal(receiptView(content, 'R-1', 'borrower', null, { ended: false }).title, '한 번에 갚기 영수증');
+  // 완납 뒤: 둘 다 「완납 영수증」
+  assert.equal(repayDoneView(sent, '1', yuna, true, { ended: true }).note, '유나님에게 알림을 보냈어요\n완납 영수증이 나왔어요');
+  assert.equal(receiptView(content, 'R-1', 'borrower', null, { ended: true }).title, '완납 영수증');
+});
+
+test('F6b s4 「약속 끝」 카드: 0원 남음, 완납 알약, 「5만원 다 갚았어요」(2316:297)', () => {
+  const paid: InstallmentList = {
+    ...f6b,
+    paid: 50_000,
+    remaining: 0,
+    installments: f6b.installments.map((item) => ({ ...item, status: 'PAID' as const, paidAt: '2026-12-17T10:20:02Z', payable: false })),
+  };
+  const card = remainCard(paid, '2026-12-17', 'COMPLETED');
+  assert.equal(card.remaining, '0원');
+  assert.equal(card.paidNote, '5만원 다 갚았어요');
+  assert.deepEqual(card.smallPill, { kind: 'status', pill: { tone: 'done', front: '완납', back: null } });
+  assert.equal(nextTurnView(paid, '2026-12-17'), null);
+});
+
+test('F6b 알림창: a6 마지막 줄은 「약속은 끝나지 않고 그대로예요.」, a10 「이미 다 갚은 약속이에요」(2316:889, 2316:1376)', () => {
+  const input = { amount: 50_000, peerName: yuna.name, label: '1', oneShot: true };
+  assert.deepEqual(repayAlertText('a6', input), {
+    title: '5만원을 돌려드렸어요',
+    body: '유나님 주계좌에 들어가지 않아\n내 주계좌로 돌려드렸어요.\n약속은 끝나지 않고 그대로예요.',
+    primary: '다시 갚기',
+    secondary: '나중에 갚기',
+  });
+  assert.deepEqual(repayAlertText('a10', input), {
+    title: '이미 다 갚은 약속이에요',
+    body: '이 약속은 이미 다 갚아서 끝났어요.\n빠져나간 돈은 없어요.',
+    primary: '끝난 약속 보기',
+    secondary: '홈으로',
+  });
+  assert.equal(repayAlertText('a3', input).title, '주계좌에 돈이 부족해요');
+  // a10: 「끝난 약속 보기」 → F9e, 「홈으로」와 덮개, 뒤로 키 → 홈. 나머지 알림창의 보조 버튼은 약속 상세
+  assert.equal(alertNext('a10', 'primary'), 'done');
+  assert.equal(alertNext('a10', 'secondary'), 'home');
+  assert.equal(alertNext('a10', 'close'), 'home');
+  assert.equal(alertNext('a6', 'secondary'), 'detail');
+  assert.equal(alertNext('a6', 'close'), 'confirm');
 });

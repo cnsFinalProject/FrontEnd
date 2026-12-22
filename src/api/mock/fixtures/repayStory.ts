@@ -1,4 +1,4 @@
-// 앱으로 갚기(F6a, F6g) 목업: 갚기 이야기 약속과 갚기 처리(API-TR-04 갚기 요청, API-TR-05 송금 상태), 주인 탁유진(10번)
+// 앱으로 갚기(F6a, F6g, F6b) 목업: 갚기 이야기 약속과 갚기 처리(API-TR-04 갚기 요청, API-TR-05 송금 상태), 주인 탁유진(10번, 11번)
 // 백엔드에는 아직 TR-04, TR-05 가 없어 목업을 먼저 만들었다(src/api/MISSING.md).
 //
 // 갚기 이야기 약속(이하린이 빌린 쪽, 상대 박도윤). 홈 목록에는 넣지 않고 주소로만 연다. 날짜와 금액은 피그마 12.20 그대로다.
@@ -6,6 +6,11 @@
 //   1047 F6g  나누지 않은 약속, 오늘 2027-02-28: 2회차 10만원 갚는 날(2339:43)
 //   1048 F6g b1 같은 약속, 오늘 2027-02-26: 2회차 상환일 전(2339:1051)
 //   1049 F6g b2 같은 약속, 오늘 2027-03-01: 2회차 연체 1일(2339:1236)
+// 한 번에 갚는 약속(F6b, 박도윤이 빌린 쪽, 상대 정유나 yuna_jung, 차용증 L-20261203-0021, 12/17 한 번에 5만원. 피그마 12.20 F6b 2316:31):
+//   1050 F6b  오늘 2026-12-17: 한 번에 갚는 날(2316:34). 갚으면 회차가 PAID 가 되고 1.5초 뒤 약속이 완납(COMPLETED, EVT-09 가 늦는 모습)
+//   1051 F6b b1 오늘 2026-12-14: 상환일 전 D-3(2316:1050)
+//   1052 F6b b2 오늘 2026-12-18: 연체 1일(2316:1236)
+//   보낸 시각은 한국 19:20, 거래번호 T-20261217-0214, 영수증 R-20261217-0005(피그마 가안 값)
 // 기본 이야기 약속 42(devState 「오늘 갚는 날」, 「연체」를 켜면 갚을 수 있음)도 같은 갚기 처리를 쓴다. 갚기를 마치기 전에는 42 모습이 그대로다.
 //
 // 갚기 처리(API 명세 TR-04 처리 순서): 요청번호 확인 → 금액, 상환일, 진행 중 갚기 → 잔액, 한도, 점검 → 승인 토큰 사용 → REQUESTED 저장 → 202.
@@ -14,7 +19,7 @@
 // 송금은 실제 시계로 나아간다: REQUESTED → 1.2초 뒤 CONFIRMING → 2.4초 뒤 COMPLETED(목업 상황마다 다름, 아래 PLANS).
 //   COMPLETED 가 되면 그 회차를 PAID 로 바꾸고 영수증 문서를 만든다(확실히 끝난 뒤에만, 명세 TR-04).
 // 목업 상황(개발 모드 갚기 주소의 ?devState=, src/api/repay.ts setRepayDevState): 다음 갚기 요청이 어떻게 끝날지 고른다. 목록은 REPAY_SCENARIOS.
-// 시각은 이야기 날짜 한국 18:40(피그마 「2027.03.05 18:40」)에서 시작한다. 페이지를 새로 열면 처음으로 돌아간다.
+// 시각은 이야기 날짜 한국 18:40(피그마 「2027.03.05 18:40」, F6b 는 19:20)에서 시작한다. 페이지를 새로 열면 처음으로 돌아간다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError, isApiError } from '../../client.ts';
@@ -27,11 +32,22 @@ import type {
   Installment,
   InstallmentList,
   ReceiptContent,
+  ReceiptParty,
   RepayAccepted,
   RepayRequest,
   TransferStatus,
 } from '../../../types/index.ts';
-import { baseContract, BORROWER_CONTRACT_ID, confirmingRepayment, currentInstallments, doyunAsPeer, harinAsPeer, LENDER_CONTRACT_ID, MOCK_TODAY } from './contract.ts';
+import {
+  baseContract,
+  BORROWER_CONTRACT_ID,
+  confirmingRepayment,
+  currentInstallments,
+  doyunAsPeer,
+  harinAsPeer,
+  LENDER_CONTRACT_ID,
+  MOCK_TODAY,
+  yunaContract,
+} from './contract.ts';
 import { documentLists } from './document.ts';
 import { spendMockApproval } from './pin.ts';
 
@@ -43,6 +59,12 @@ export const F6G_CONTRACT_ID = 1047;
 export const F6G_BEFORE_CONTRACT_ID = 1048;
 /** F6g b2 연체 1일(3/1) */
 export const F6G_LATE_CONTRACT_ID = 1049;
+/** F6b 한 번에 갚는 약속(정유나에게 5만원, 갚는 날 12/17) */
+export const F6B_CONTRACT_ID = 1050;
+/** F6b b1 상환일 전(12/14, D-3) */
+export const F6B_BEFORE_CONTRACT_ID = 1051;
+/** F6b b2 연체 1일(12/18) */
+export const F6B_LATE_CONTRACT_ID = 1052;
 
 // ─── 이야기 약속 ───────────────────────────────────────
 
@@ -55,6 +77,12 @@ type Story = {
   /** 거래번호, 영수증 번호 뒤 순번의 시작(피그마 T-20270305-0371, R-20270305-0003) */
   transferNoFrom: number;
   receiptNoFrom: number;
+  /** 첫 송금 시각(UTC 시:분). 없으면 09:40(한국 18:40) */
+  sendClock?: string;
+  /** 영수증에 적는 두 사람. 없으면 박도윤(빌려줌), 이하린(빌림) */
+  parties?: { lender: ReceiptParty; borrower: ReceiptParty };
+  /** 대여금을 보낸 시각. 없으면 기본 이야기 값 */
+  disbursedAt?: string;
 };
 
 /** 42 의 회차를 F6a 번호로(4201 → 4601). 2-2회차는 오늘(3/5) 갚을 수 있다 */
@@ -105,6 +133,75 @@ const wholeDocuments: DocumentList = {
   },
 };
 
+// ─── 한 번에 갚는 약속(F6b) ─────────────────────────────
+
+/** 차용증 L-20261203-0021(12월 3일에 두 사람이 서명) */
+const ONE_SHOT_SIGNED_AT = '2026-12-03T05:00:00Z';
+const yunaPeer = yunaContract.peer as NonNullable<ContractDetail['peer']>;
+
+const oneShotContract = (contractId: number): ContractDetail => ({
+  ...yunaContract,
+  contractId,
+  contractNo: 'L-20261203-0021',
+  version: 4,
+  myAction: 'WAIT_REPAYMENT',
+  document: {
+    version: 1,
+    signatures: [
+      { role: 'LENDER', signedAt: ONE_SHOT_SIGNED_AT },
+      { role: 'BORROWER', signedAt: ONE_SHOT_SIGNED_AT },
+    ],
+    signOrder: ['LENDER', 'BORROWER'],
+  },
+  concludedAt: ONE_SHOT_SIGNED_AT,
+  disburseDueAt: '2026-12-04T05:00:00Z',
+  joinedAt: '2026-12-03T04:30:00Z',
+  connectedAt: '2026-12-03T04:30:00Z',
+});
+
+/** 회차 하나(한 번에 5만원, 12/17) */
+const oneShotInstallments = (installmentId: number, item: Partial<Installment>): Installment[] => [
+  { installmentId, label: '1', dueDate: '2026-12-17', amount: 50_000, status: 'SCHEDULED', overdueDays: 0, paidAt: null, payable: true, receiptDocumentId: null, ...item },
+];
+
+const oneShotSigned: DocumentItem = {
+  documentId: 8501,
+  docNo: 'L-20261203-0021',
+  verifyCode: 'BR-2026-MOCK-0021',
+  signedAt: ONE_SHOT_SIGNED_AT,
+  kind: 'SIGNED',
+  version: 1,
+  changeId: null,
+  changeType: null,
+  superseded: false,
+  installmentLabel: null,
+  status: 'READY',
+  createdAt: '2026-12-03T05:00:05Z',
+};
+
+const oneShotDocuments: DocumentList = {
+  items: [oneShotSigned],
+  signatureRecord: {
+    contractNo: oneShotSigned.docNo,
+    signatures: [
+      { role: 'LENDER', name: yunaPeer.name, signedAt: ONE_SHOT_SIGNED_AT },
+      { role: 'BORROWER', name: doyunAsPeer.name, signedAt: ONE_SHOT_SIGNED_AT },
+    ],
+  },
+};
+
+const oneShotStory = (contractId: number, today: string, installments: Installment[]): Story => ({
+  contract: oneShotContract(contractId),
+  today,
+  installments,
+  documents: oneShotDocuments,
+  transferNoFrom: 214,
+  receiptNoFrom: 5,
+  sendClock: '10:20',
+  parties: { lender: { name: yunaPeer.name, loginId: yunaPeer.loginId ?? '' }, borrower: { name: doyunAsPeer.name, loginId: doyunAsPeer.loginId ?? '' } },
+  disbursedAt: '2026-12-03T06:00:00Z',
+});
+
 const STORIES: Readonly<Record<number, Story>> = {
   [F6A_CONTRACT_ID]: {
     contract: { ...baseContract, contractId: F6A_CONTRACT_ID },
@@ -138,9 +235,12 @@ const STORIES: Readonly<Record<number, Story>> = {
     transferNoFrom: 142,
     receiptNoFrom: 2,
   },
+  [F6B_CONTRACT_ID]: oneShotStory(F6B_CONTRACT_ID, '2026-12-17', oneShotInstallments(5501, {})),
+  [F6B_BEFORE_CONTRACT_ID]: oneShotStory(F6B_BEFORE_CONTRACT_ID, '2026-12-14', oneShotInstallments(5511, { payable: false })),
+  [F6B_LATE_CONTRACT_ID]: oneShotStory(F6B_LATE_CONTRACT_ID, '2026-12-18', oneShotInstallments(5521, { status: 'OVERDUE', overdueDays: 1 })),
 };
 
-/** 갚기 이야기 약속 번호(1046~1049) */
+/** 갚기 이야기 약속 번호(1046~1052) */
 export const REPAY_STORY_IDS: readonly number[] = Object.keys(STORIES).map(Number);
 
 export function isRepayStory(contractId: number): boolean {
@@ -157,10 +257,11 @@ export function repayStoryToday(contractId: number): string | null {
 /**
  * done 정상(2.4초 뒤 완료), a3 잔액 부족, a4 은행 점검, a5 앞의 갚기 처리 중(먼저 누른 갚기가 10초 뒤 끝남), a6 돈이 돌아옴,
  * a7 5초 넘게 확인 중이다가 11초 뒤 완료, a7-returned 11초 뒤 돌려보냄, held 반환 보류(확인 중 계속), a8 같은 계좌, a9 은행 연결 안 됨,
- * common 하루 이체 한도(공통 알림창), suspended 계좌 정지(202 뒤 실패, 공통 알림창), paid 이미 갚은 회차,
+ * common 하루 이체 한도(공통 알림창), suspended 계좌 정지(202 뒤 실패, 공통 알림창), paid 이미 갚은 회차(약속은 그대로),
+ * a10 다른 기기에서 먼저 다 갚음(그 갚기를 끝난 송금으로 만들어 회차는 PAID, 약속은 완납. 이번 요청은 INSTALLMENT_NOT_PAYABLE, F6b a10),
  * lost 서버는 받았는데 응답을 잃음(조회로 이어 감), unsent 서버에 닿지 않음(조회 뒤 같은 번호로 다시 보냄)
  */
-export const REPAY_SCENARIOS = ['done', 'a3', 'a4', 'a5', 'a6', 'a7', 'a7-returned', 'held', 'a8', 'a9', 'common', 'suspended', 'paid', 'lost', 'unsent'] as const;
+export const REPAY_SCENARIOS = ['done', 'a3', 'a4', 'a5', 'a6', 'a7', 'a7-returned', 'held', 'a8', 'a9', 'a10', 'common', 'suspended', 'paid', 'lost', 'unsent'] as const;
 export type RepayScenario = (typeof REPAY_SCENARIOS)[number];
 
 export function isRepayScenario(value: unknown): value is RepayScenario {
@@ -215,8 +316,8 @@ const repayMock = {
   keys: new Map<string, { fingerprint: string; result: RepayAccepted | ApiError }>(),
   /** 응답을 한 번 잃은 요청번호(lost, unsent) */
   dropped: new Set<string>(),
-  /** 다 갚은 회차 → 갚은 시각과 영수증 */
-  paid: new Map<number, { paidAt: string; receiptDocumentId: number }>(),
+  /** 다 갚은 회차 → 갚은 시각, 영수증, 목업 시계로 끝난 때(완납을 늦게 바꾸는 데 씀) */
+  paid: new Map<number, { paidAt: string; receiptDocumentId: number; doneAtMs: number }>(),
   receipts: new Map<number, MockReceipt>(),
 };
 
@@ -323,8 +424,10 @@ function makeReceipt(transfer: MockTransfer, paidAt: string): number {
       withdrawTranId: `MOCK-WD-${tranNo}`,
       depositTranId: `MOCK-DP-${tranNo}`,
       contractNo: contract.contractNo ?? '',
-      lender: { name: doyunAsPeer.name, loginId: doyunAsPeer.loginId ?? '' },
-      borrower: { name: harinAsPeer.name, loginId: harinAsPeer.loginId ?? '' },
+      ...(story?.parties ?? {
+        lender: { name: doyunAsPeer.name, loginId: doyunAsPeer.loginId ?? '' },
+        borrower: { name: harinAsPeer.name, loginId: harinAsPeer.loginId ?? '' },
+      }),
     },
   });
   return documentId;
@@ -339,7 +442,8 @@ function settle(now: number): void {
     transfer.settled = true;
     if (status.status === 'COMPLETED' && status.depositedAt) {
       const receiptDocumentId = makeReceipt(transfer, status.depositedAt);
-      repayMock.paid.set(transfer.base.installmentId as number, { paidAt: status.depositedAt, receiptDocumentId });
+      const doneAtMs = transfer.createdAt + (transfer.plan.endMs ?? 0);
+      repayMock.paid.set(transfer.base.installmentId as number, { paidAt: status.depositedAt, receiptDocumentId, doneAtMs });
     }
   }
 }
@@ -377,7 +481,14 @@ export function repayStoryList(contractId: number, now = Date.now()): Installmen
   if (!story) return null;
   const principal = story.installments.reduce((sum, item) => sum + item.amount, 0);
   const paid = story.installments.filter((item) => item.status === 'PAID').reduce((sum, item) => sum + item.amount, 0);
-  const base: InstallmentList = { principal, paid, remaining: principal - paid, installments: story.installments, pendingRepayment: null, disbursedAt: '2026-11-19T10:05:00Z' };
+  const base: InstallmentList = {
+    principal,
+    paid,
+    remaining: principal - paid,
+    installments: story.installments,
+    pendingRepayment: null,
+    disbursedAt: story.disbursedAt ?? '2026-11-19T10:05:00Z',
+  };
   return withRepays(contractId, base, now);
 }
 
@@ -387,11 +498,25 @@ export function withMockRepays(contractId: number, list: InstallmentList | null,
   return withRepays(contractId, list, now);
 }
 
-/** 갚기 이야기 약속의 상세(API-CTR-02). 갚을 수 있는 회차가 있으면 할 일 REPAY. 이야기 약속이 아니면 null */
+/** 마지막 회차를 갚은 뒤 약속이 완납(COMPLETED)으로 바뀌기까지(EVT-09 가 회차 PAID 보다 늦게 오는 모습) */
+export const COMPLETE_DELAY_MS = 1_500;
+
+/**
+ * 갚기 이야기 약속의 상세(API-CTR-02). 갚을 수 있는 회차가 있으면 할 일 REPAY. 이야기 약속이 아니면 null.
+ * 이번 세션의 갚기로 남은 회차가 모두 PAID 가 되면 COMPLETE_DELAY_MS 뒤 완납(COMPLETED, 할 일 NONE, 끝난 날은 마지막으로 갚은 시각)
+ */
 export function repayStoryContract(contractId: number, now = Date.now()): ContractDetail | null {
   const story = STORIES[contractId];
   if (!story) return null;
   const list = repayStoryList(contractId, now);
+  const live = list?.installments.filter((item) => item.status !== 'SUPERSEDED') ?? [];
+  const done = live.map((item) => repayMock.paid.get(item.installmentId));
+  const endedAt = live.length > 0 && live.every((item) => item.status === 'PAID') && done.some(Boolean)
+    ? done.reduce<{ paidAt: string; doneAtMs: number } | null>((last, one) => (one && (!last || one.doneAtMs > last.doneAtMs) ? one : last), null)
+    : null;
+  if (endedAt && now - endedAt.doneAtMs >= COMPLETE_DELAY_MS) {
+    return { ...story.contract, status: 'COMPLETED', myAction: 'NONE', closedAt: endedAt.paidAt };
+  }
   const due = list?.installments.some((item) => item.payable) ?? false;
   return { ...story.contract, myAction: due ? 'REPAY' : 'WAIT_REPAYMENT' };
 }
@@ -439,8 +564,8 @@ function makeTransfer(contractId: number, list: InstallmentList, item: Installme
   repayMock.transferSeq += 1;
   const transferId = 7300 + repayMock.transferSeq;
   const today = todayOf(contractId);
-  // 이야기 날짜 한국 18:40 에서 시작(송금마다 1분씩 뒤로)
-  const requestedAt = at(`${today}T09:40:00.000Z`, count * 60_000);
+  // 이야기 날짜 한국 18:40(F6b 19:20)에서 시작(송금마다 1분씩 뒤로)
+  const requestedAt = at(`${today}T${STORIES[group]?.sendClock ?? '09:40'}:00.000Z`, count * 60_000);
   const transfer: MockTransfer = {
     base: {
       transferId,
@@ -485,6 +610,12 @@ function processRepay(
   const found = findInstallment(installmentId, baseList, now);
   if (!found) throw apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
   const { contractId, list, item } = found;
+  if (scenario === 'a10' && item.status !== 'PAID' && item.status !== 'SUPERSEDED' && !list.pendingRepayment) {
+    // 다른 기기에서 먼저 갚아 이미 끝난 모습: 그 갚기를 완납까지 지난 송금으로 만들고 이번 요청은 받지 않는다(돈은 빠지지 않음)
+    makeTransfer(contractId, list, item, PLANS.done, now - PLANS.done.endMs - COMPLETE_DELAY_MS);
+    settle(now);
+    throw apiError('INSTALLMENT_NOT_PAYABLE', '이미 갚은 회차예요.', 409);
+  }
   // 금액, 상환일, 진행 중 갚기
   if (scenario === 'paid' || item.status === 'PAID' || item.status === 'SUPERSEDED') throw apiError('INSTALLMENT_NOT_PAYABLE', '이미 갚은 회차예요.', 409);
   if (body.amount !== item.amount) throw apiError('AMOUNT_MISMATCH', '보낸 금액이 회차 금액과 달라요.', 422);
