@@ -128,7 +128,7 @@ export type DevFlags = {
   originalFetchFail: boolean;
   /** 다시 협상 응답 못 받음: 다시 협상(API-CTR-21)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 협상 화면 */
   reopenReplyLost: boolean;
-  /** 서명 저장 못 함: 서명(API-CTR-22)이 UPSTREAM_UNAVAILABLE(503), 저장하지 않음 → F4c s5 「지금 서명을 저장하지 못했어요」, 같은 인증으로 「다시 보내기」 */
+  /** 서명 저장 못 함: 서명(API-CTR-22)이 UPSTREAM_UNAVAILABLE(503), 저장하지 않음 → F4c s5 「지금 서명을 마치지 못했어요」, 같은 인증으로 「다시 시도」 */
   signUnavailable: boolean;
   /** 서명 지문 다름: 서명이 HASH_MISMATCH(409, 서버 원문이 그사이 바뀜) → 원문을 다시 받고 원문 읽기부터 */
   signHashMismatch: boolean;

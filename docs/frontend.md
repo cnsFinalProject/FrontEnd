@@ -335,7 +335,7 @@ type ChangeRequest = {
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「홈에서 기다리기」 | `/(tabs)/home` | 없음 |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「약속 취소」 | 알림창 a2 | - |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 상대가 서명하면 자동(「도윤님이 서명했어요」 띠 + 버튼 「바로 보기」) | `/contract/[id]/fund` (F4i s1 송금 기다림) | `id` |
-| F4c s4 체결 · F4e s2 서명 끝, 빌려준 사람 | 「30만원 보내러 가기」 | `/contract/[id]/fund` (F4f) | `id` |
+| F4c s4 체결 · F4e s2 서명 끝, 빌려준 사람 | 「30만 원 보내러 가기」(피그마 1859:2119, 1864:115 띄어 씀. 12.18 새 판의 `moneyTight` 가 아님) | `/contract/[id]/fund` (F4f) | `id` |
 | F4f s2 PIN | 「PIN을 잊었어요」 | F1j s1 (`(auth)`) | 없음 |
 | F4o · F4f s4 도착 | 「약속 보기」 | `/contract/[id]` (F5a s1) | `id` |
 | F4j 돈 받았어요 | 「약속 보기」 | `/contract/[id]` (F5c s1) | `id` |
