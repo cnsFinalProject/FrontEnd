@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { OriginalDocument } from '../../../../types/index.ts';
-import { isOriginalGenerating, originalState } from './originalState.ts';
+import { generatingAsNull, isOriginalGenerating, originalState } from './originalState.ts';
 
 const HASH = 'a'.repeat(64);
 const ready: OriginalDocument = {
@@ -15,7 +15,7 @@ const ready: OriginalDocument = {
   downloadable: false,
   terms: { amount: 300_000, installments: [] },
 };
-const base = { original: ready, originalError: null, computed: undefined, hashFailed: false };
+const base = { original: ready, originalFailed: false, computed: undefined, hashFailed: false };
 
 test('지문이 서버 값과 같을 때만 확인됨이고 그 값을 서명에 싣는다', () => {
   assert.deepEqual(originalState({ ...base, computed: HASH }), { kind: 'verified', docHash: HASH });
@@ -30,25 +30,31 @@ test('서버 지문이 없거나 64자 16진수가 아니면 계산하기 전에
   assert.deepEqual(originalState({ ...base, original: { ...ready, docHash: HASH.toUpperCase() }, computed: HASH }), { kind: 'verified', docHash: HASH });
 });
 
-test('만드는 중: GENERATING, url 없음, DOCUMENT_GENERATING(409) 모두 같게', () => {
+test('만드는 중: GENERATING, url 없음, DOCUMENT_GENERATING(409, null 로 받음) 모두 같게', () => {
   assert.equal(originalState({ ...base, original: { ...ready, status: 'GENERATING', url: null, docHash: null } }).kind, 'generating');
   assert.equal(originalState({ ...base, original: { ...ready, url: null } }).kind, 'generating');
-  assert.equal(originalState({ ...base, original: undefined, originalError: { code: 'DOCUMENT_GENERATING' } }).kind, 'generating');
+  assert.equal(originalState({ ...base, original: null }).kind, 'generating');
+});
+
+test('409 DOCUMENT_GENERATING 만 「만드는 중」 값(null)이 되고 다른 오류는 그대로 실패', () => {
+  assert.equal(generatingAsNull({ code: 'DOCUMENT_GENERATING', message: '', status: 409 }), null);
+  const other = { code: 'NETWORK_ERROR', message: '', status: 0 };
+  assert.throws(() => generatingAsNull(other), (error) => error === other);
+  assert.throws(() => generatingAsNull(new Error('x')), /x/);
 });
 
 test('만드는 중으로 보이는 응답은 모두 다시 읽는다(READY 인데 주소가 없을 때도 안내만 뜨고 멈추지 않게)', () => {
-  assert.equal(isOriginalGenerating({ ...ready, status: 'GENERATING', url: null }, undefined), true);
-  assert.equal(isOriginalGenerating({ ...ready, url: null }, undefined), true);
-  assert.equal(isOriginalGenerating(undefined, 'DOCUMENT_GENERATING'), true);
-  assert.equal(isOriginalGenerating(ready, undefined), false);
-  assert.equal(isOriginalGenerating(undefined, 'NETWORK_ERROR'), false);
-  assert.equal(isOriginalGenerating(undefined, undefined), false);
+  assert.equal(isOriginalGenerating({ ...ready, status: 'GENERATING', url: null }), true);
+  assert.equal(isOriginalGenerating({ ...ready, url: null }), true);
+  assert.equal(isOriginalGenerating(null), true);
+  assert.equal(isOriginalGenerating(ready), false);
+  assert.equal(isOriginalGenerating(undefined), false);
 });
 
 test('읽는 중, 원문이나 PDF 를 받지 못함', () => {
   assert.equal(originalState({ ...base, original: undefined }).kind, 'loading');
-  assert.equal(originalState({ ...base, original: undefined, originalError: { code: 'NETWORK_ERROR' } }).kind, 'failed');
+  assert.equal(originalState({ ...base, original: undefined, originalFailed: true }).kind, 'failed');
   assert.equal(originalState({ ...base, hashFailed: true }).kind, 'failed');
   // 다시 읽기가 실패해도 받아 둔 원문과 지문은 그대로 쓴다
-  assert.equal(originalState({ ...base, originalError: { code: 'NETWORK_ERROR' }, computed: HASH }).kind, 'verified');
+  assert.equal(originalState({ ...base, originalFailed: true, computed: HASH }).kind, 'verified');
 });

@@ -7,6 +7,18 @@
 import { normalizeSha256 } from '../../../../lib/sha256.ts';
 import type { OriginalDocument } from '../../../../types/index.ts';
 
+/**
+ * 원문 읽기(API-DOC-01) 결과. null = 만드는 중이라 409 DOCUMENT_GENERATING 으로 옴(generatingAsNull).
+ * 오류로 두면 3초마다 다시 읽을 때마다 TanStack 이 오류를 비워(받은 값이 없을 때) 「불러오는 중」과 「만들고 있어요」가 번갈아 보인다
+ */
+export type OriginalRead = OriginalDocument | null;
+
+/** 원문 읽기의 409 DOCUMENT_GENERATING 은 null(만드는 중)로, 다른 오류는 그대로 던진다 */
+export function generatingAsNull(error: unknown): null {
+  if (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'DOCUMENT_GENERATING') return null;
+  throw error;
+}
+
 export type OriginalState =
   /** 원문을 읽는 중 */
   | { kind: 'loading' }
@@ -22,9 +34,10 @@ export type OriginalState =
   | { kind: 'verified'; docHash: string };
 
 type Input = {
-  original: OriginalDocument | undefined;
-  /** 원문 읽기가 실패했는지와 그 코드 */
-  originalError: { code?: string } | null;
+  /** 아직 못 받았으면 undefined, 만드는 중(409)이면 null */
+  original: OriginalRead | undefined;
+  /** 원문 읽기가 실패했는지(만드는 중 409 는 실패가 아님) */
+  originalFailed: boolean;
   /** 앱이 계산한 지문. 아직이면 undefined */
   computed: string | undefined;
   /** PDF 받기나 계산이 실패했는지 */
@@ -32,17 +45,17 @@ type Input = {
 };
 
 /**
- * 「원문을 만들고 있어요」로 둘 때. GENERATING, DOCUMENT_GENERATING(409), 그리고 READY 인데 주소가 아직 없을 때(명세상 url 은 늘 있지만 비어 오면).
+ * 「원문을 만들고 있어요」로 둘 때. GENERATING, DOCUMENT_GENERATING(409, null 로 받음), 그리고 READY 인데 주소가 아직 없을 때(명세상 url 은 늘 있지만 비어 오면).
  * 화면 안내와 다시 읽기(useOriginalDocument 의 3초 간격)가 이 하나를 같이 써, 안내만 뜨고 다시 읽지 않는 일이 없게 한다
  */
-export function isOriginalGenerating(original: OriginalDocument | undefined, errorCode: string | undefined): boolean {
-  if (errorCode === 'DOCUMENT_GENERATING') return true;
+export function isOriginalGenerating(original: OriginalRead | undefined): boolean {
+  if (original === null) return true;
   return original !== undefined && (original.status === 'GENERATING' || !original.url);
 }
 
-export function originalState({ original, originalError, computed, hashFailed }: Input): OriginalState {
-  if (isOriginalGenerating(original, originalError?.code)) return { kind: 'generating' };
-  if (!original) return originalError ? { kind: 'failed' } : { kind: 'loading' };
+export function originalState({ original, originalFailed, computed, hashFailed }: Input): OriginalState {
+  if (isOriginalGenerating(original)) return { kind: 'generating' };
+  if (!original) return originalFailed ? { kind: 'failed' } : { kind: 'loading' };
   const serverHash = normalizeSha256(original.docHash);
   if (serverHash === null) return { kind: 'mismatch' };
   if (hashFailed) return { kind: 'failed' };

@@ -10,6 +10,7 @@ import type * as SignMock from '../../../api/mock/fixtures/sign.ts';
 import type * as SignSeeds from '../../../api/mock/fixtures/signSeeds.ts';
 import type * as SignApi from '../../../api/sign.ts';
 import type * as DevState from '../../../store/devState.ts';
+import type * as OriginalStateModule from './hooks/originalState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
 
@@ -20,6 +21,7 @@ const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
 const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof ToastStore>('ui/toast');
+const { generatingAsNull, originalState } = real<typeof OriginalStateModule>('features/sign/shared/hooks/originalState');
 
 const ROUTE = { path: 'features/sign/shared/SignRoute', name: 'SignRoute' };
 const id: number = SIGN_SEED_IDS.signReady;
@@ -94,6 +96,31 @@ test('원문을 만드는 중이면 안내하고, 다 만들면 다시 읽어 �
   assert.ok(await screen.until(() => screen.has('원문을 만들고 있어요')));
   useDevState.setState({ originalGenerating: false });
   assert.ok(await screen.until(() => paperShown(screen), 6_000));
+});
+
+test('409 DOCUMENT_GENERATING 으로 와도 다시 읽는 사이 「불러오는 중」으로 돌아가지 않는다(TanStack 이 받은 값 없는 다시 읽기에서 오류를 비움)', async () => {
+  const client = newClient();
+  const generating409 = () => Promise.reject({ code: 'DOCUMENT_GENERATING', message: '원문을 만들고 있어요.', status: 409 });
+  /** 같은 질의를 세 번 읽으며 그때마다의 원문 자리 상태 */
+  const kinds = async (queryFn: () => Promise<unknown>) => {
+    const queryKey = ['test-original', Math.random()];
+    const observer = new query.QueryObserver(client, { queryKey, queryFn, retry: false });
+    const seen: string[] = [];
+    const unsubscribe = observer.subscribe((result) => {
+      const kind = originalState({ original: result.data as never, originalFailed: result.isError, computed: undefined, hashFailed: false }).kind;
+      if (seen.at(-1) !== kind) seen.push(kind);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    for (let i = 0; i < 2; i += 1) await observer.refetch();
+    unsubscribe();
+    observer.destroy();
+    return seen;
+  };
+  // 오류로 두면(고치기 전) 다시 읽을 때마다 불러오는 중 → 실패로 번갈아 바뀐다
+  assert.deepEqual(await kinds(generating409), ['loading', 'failed', 'loading', 'failed', 'loading', 'failed']);
+  // 「만드는 중」 값으로 받으면 처음 한 번 뒤로는 그대로
+  assert.deepEqual(await kinds(() => generating409().catch(generatingAsNull)), ['loading', 'generating']);
+  client.clear();
 });
 
 test('원문 PDF 를 받지 못하면 종이 대신 「다시 받기」, 받으면 종이. 요약은 그대로', async () => {

@@ -62,7 +62,8 @@ export async function getDocument(documentId: number): Promise<DocumentDetail> {
 
 /**
  * API-DOC-01 서명 전 원문(type=ORIGINAL, 지금 버전). 응답의 content(원문 글)는 앱 가안(src/api/MISSING.md).
- * PDF 를 만드는 중이면 status GENERATING 으로 보고, 명세 오류 코드 DOCUMENT_GENERATING(409)으로 와도 같게 다룬다(useOriginalDocument)
+ * PDF 를 만드는 중이면 status GENERATING 으로 보고, 명세 오류 코드 DOCUMENT_GENERATING(409)으로 와도 같게 다룬다.
+ * 409 는 useOriginalDocument 가 오류가 아니라 「만드는 중」 값으로 받는다(originalState.ts generatingAsNull)
  */
 export async function getContractOriginal(contractId: number): Promise<OriginalDocument> {
   if (USE_MOCK) return mockCall((flags) => getOriginal(contractId, flags));
