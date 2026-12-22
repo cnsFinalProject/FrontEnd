@@ -41,6 +41,11 @@ const GROUPS: Readonly<Record<number, number>> = {
   [LENDER_CONTRACT_ID]: BORROWER_CONTRACT_ID,
 };
 
+/** 그 약속의 알림을 두는 묶음 번호. 묶음에 없는 약속(1052 등)은 자기 번호. 보내기, 내역, 답하기가 모두 이 함수로 고른다 */
+function groupOf(contractId: number): number {
+  return GROUPS[contractId] ?? contractId;
+}
+
 /** 빌려준 사람 쪽 번호 */
 const LENDER_SIDE = new Set([F8D_CONTRACT_ID, LENDER_CONTRACT_ID]);
 
@@ -61,6 +66,7 @@ export function hasOverdueNotes(contractId: number): boolean {
  *   pending 답 기다리는 변경 요청(F8b b1), quota 변경 3번 다 씀(F8b b4), confirming 갚기 확인 중(F8b b3),
  *   paid 2회차를 3/1 에 갚아 연체가 풀림(F8b b2, F8d b3), loadFail 약속을 못 불러옴(a3),
  *   sendFail 알림 보내기가 한 번 끊김(F8b a2), answerFail 답 보내기가 한 번 끊김(F8d a2),
+ *   sendLost, answerLost 서버는 저장했는데 응답과 이어지는 확인 읽기를 한 번씩 잃음(F8b, F8d a2-lost),
  *   resent 다시 알린 알림(F8d b1), acked, declined 이미 답함(F8d b2), empty 받은 알림 없음
  */
 export type OverdueScenario =
@@ -72,6 +78,7 @@ export type OverdueScenario =
   | 'sendFail'
   | 'sendLost'
   | 'answerFail'
+  | 'answerLost'
   | 'resent'
   | 'acked'
   | 'declined'
@@ -80,7 +87,7 @@ export type OverdueScenario =
 /** 주소 ?devState= 로 여는 값(docs/frontend.md). s2, s3 은 F8b 처음 구역이라 화면이 쓴다 */
 export const OVERDUE_DEV_STATES = {
   borrower: ['s2', 's3', 'a2', 'a2-lost', 'a3', 'b1', 'b2', 'b3', 'b4'],
-  lender: ['a2', 'a3', 'b1', 'b2', 'b2-declined', 'b3', 'empty'],
+  lender: ['a2', 'a2-lost', 'a3', 'b1', 'b2', 'b2-declined', 'b3', 'empty'],
 } as const;
 
 const BORROWER_SCENARIO: Readonly<Record<string, OverdueScenario>> = {
@@ -95,6 +102,7 @@ const BORROWER_SCENARIO: Readonly<Record<string, OverdueScenario>> = {
 
 const LENDER_SCENARIO: Readonly<Record<string, OverdueScenario>> = {
   a2: 'answerFail',
+  'a2-lost': 'answerLost',
   a3: 'loadFail',
   b1: 'resent',
   b2: 'acked',
@@ -117,7 +125,7 @@ type NoteMock = {
   /** 한 번 끊긴 요청(sendFail, answerFail 은 처음 한 번만 끊긴다) */
   dropped: Set<string>;
   seq: number;
-  /** 앞으로 끊길 내역 읽기(API-TR-10) 수. sendLost 는 응답을 잃은 뒤 확인 읽기 한 번을 끊는다 */
+  /** 앞으로 끊길 내역 읽기(API-TR-10) 수. sendLost, answerLost 는 응답을 잃은 뒤 확인 읽기 한 번을 끊는다 */
   listFails: number;
 };
 
@@ -301,10 +309,17 @@ function dropOnce(kind: OverdueScenario, key: string): void {
   throw lostConnection();
 }
 
-/** API-TR-10 그 약속의 날짜 알림(보낸 순서). 알림을 쓰지 않는 약속이면 빈 목록 */
+/** sendLost, answerLost: 서버는 저장했는데 응답을 잃음(처음 한 번). 이어지는 확인 읽기도 한 번 끊겨 앱은 결과를 모른 채 a2 를 보인다 */
+function loseReplyOnce(kind: OverdueScenario, key: string): void {
+  if (noteMock.scenario !== kind || noteMock.dropped.has(key)) return;
+  noteMock.dropped.add(key);
+  noteMock.listFails += 1;
+  throw lostConnection();
+}
+
+/** API-TR-10 그 약속의 날짜 알림(보낸 순서). 보낸 알림이 없는 약속이면 빈 목록 */
 export function mockOverdueNotes(contractId: number): OverdueNote[] {
-  const group = GROUPS[contractId];
-  return group === undefined ? [] : notesOf(group);
+  return notesOf(groupOf(contractId));
 }
 
 /** API-TR-10 목업 응답. 끊기기로 한 읽기면 연결 끊김(failNextOverdueList, sendLost) */
@@ -331,11 +346,12 @@ export function mockCreateOverdueNote(
   if (myRole !== 'BORROWER') throw apiError('ROLE_NOT_ALLOWED', '빌린 사람만 날짜를 알릴 수 있어요.', 403);
   const late = list.installments.filter((item) => item.status === 'OVERDUE');
   if (late.length === 0) throw apiError('NOT_OVERDUE', '밀린 회차가 없어요.', 409);
-  const group = GROUPS[contractId] ?? contractId;
-  const notes = notesOf(group);
+  const notes = notesOf(groupOf(contractId));
   noteMock.seq += 1;
-  // 목업 시각: 이야기 날짜의 한국 12:00 부터 1분씩(실제 시계를 쓰면 피그마의 3/1 과 어긋남)
-  const createdAt = new Date(Date.parse(`${MOCK_TODAY}T03:00:00Z`) + noteMock.seq * 60_000).toISOString();
+  // 목업 시각: 이야기 날짜의 한국 12:00 부터 1분씩(실제 시계를 쓰면 피그마의 3/1 과 어긋남).
+  // 이미 있는 알림(resent 의 오후 8:30 등)보다는 늘 뒤라 새 알림이 최신이 된다
+  const noon = Date.parse(`${MOCK_TODAY}T03:00:00Z`) + noteMock.seq * 60_000;
+  const createdAt = new Date(Math.max(noon, ...notes.map((one) => Date.parse(one.createdAt) + 60_000))).toISOString();
   const note: OverdueNote = {
     noteId: 8200 + noteMock.seq,
     payDate: body.payDate,
@@ -347,12 +363,7 @@ export function mockCreateOverdueNote(
     answeredAt: null,
   };
   notes.push(note);
-  // sendLost: 서버는 저장했는데 응답을 잃음(처음 한 번). 이어지는 확인 읽기도 한 번 끊겨 앱은 결과를 모른 채 a2 를 보인다
-  if (noteMock.scenario === 'sendLost' && !noteMock.dropped.has(`lost|${contractId}`)) {
-    noteMock.dropped.add(`lost|${contractId}`);
-    noteMock.listFails += 1;
-    throw lostConnection();
-  }
+  loseReplyOnce('sendLost', `lost|${contractId}`);
   return note;
 }
 
@@ -362,12 +373,14 @@ export function mockCreateOverdueNote(
  */
 export function mockAnswerOverdueNote(noteId: number, answer: OverdueAnswer): OverdueNote {
   dropOnce('answerFail', `answer|${noteId}`);
-  for (const group of new Set(Object.values(GROUPS))) {
+  // 처음 알림이 있는 묶음과, 알림을 보낸 적 있는 모든 약속에서 찾는다
+  for (const group of new Set([...Object.values(GROUPS), ...noteMock.notes.keys()])) {
     const note = notesOf(group).find((item) => item.noteId === noteId);
     if (!note) continue;
     if (note.answer) throw apiError('ALREADY_ANSWERED', '이미 답한 알림이에요.', 409);
     note.answer = answer;
     note.answeredAt = `${MOCK_TODAY}T02:00:00Z`;
+    loseReplyOnce('answerLost', `lostAnswer|${noteId}`);
     return note;
   }
   // 명세 TR-09 에 없는 번호의 오류가 따로 없어 공통 「없는 대상」 404 모양을 쓴다(src/api/MISSING.md)

@@ -38,8 +38,10 @@ import {
   sendOutcome,
   sentView,
   settledBand,
+  sameNoteBody,
   withRo,
 } from './overdue.ts';
+import { repayEntry } from './repay.ts';
 
 const item = (over: Partial<Installment>): Installment => ({
   installmentId: 1,
@@ -85,10 +87,35 @@ test('밀린 돈: 2회차 10만원, 2/28(일), 연체 1일, 갚을 수 있음(�
   assert.equal(view.amount, '10만원');
   assert.equal(view.date, '2/28(일)');
   assert.equal(view.days, 1);
-  assert.equal(view.payable?.installmentId, 4902);
+  assert.deepEqual(view.pay, { installmentId: 4902, name: '2회차', amount: '10만원', payable: true });
   assert.equal(chooseLead(view), '2회차 10만원, 연체 1일째');
   assert.equal(payLabel(view), '2회차 10만원 갚기');
   assert.deepEqual(noticeBubble(view, greeting('이하린', '박도윤')), { lead: '하린님, 2회차 갚는 날이 지났어요', title: '같이 방법을\n찾아봐요' });
+});
+
+test('밀린 회차가 둘이고 금액이 다르면: 요약은 둘 다, 갚기 버튼과 「지금 갚기」는 갚기 화면이 보낼 한 회차만(repayEntry 와 같은 회차)', () => {
+  const two = (firstPayable: boolean): InstallmentList => ({
+    ...late,
+    installments: [
+      item({ installmentId: 4901 }),
+      item({ installmentId: 4902, label: '2', dueDate: '2027-02-28', amount: 70_000, status: 'OVERDUE', overdueDays: 32, paidAt: null, payable: firstPayable }),
+      item({ installmentId: 4903, label: '3', dueDate: '2027-03-31', amount: 130_000, status: 'OVERDUE', overdueDays: 1, paidAt: null, payable: true }),
+    ],
+  });
+  const view = overdueView(two(true));
+  assert.ok(view);
+  assert.equal(chooseLead(view), '2회차, 3회차 20만원, 연체 32일째');
+  assert.equal(payLabel(view), '2회차 7만원 갚기');
+  assert.equal(optionViews(view, '박도윤').find((one) => one.key === 'pay')?.desc, '2회차 7만원을 바로 보내요');
+  const entry = repayEntry(two(true), '2027-04-01');
+  assert.equal(entry.kind, 'confirm');
+  assert.ok(entry.kind === 'confirm');
+  assert.equal(entry.target.installmentId, view.pay.installmentId);
+  assert.equal(entry.target.amount, 70_000);
+  assert.equal(view.pay.payable, true);
+  // 앞 회차를 갚을 수 없으면 뒤 회차가 갚을 수 있어도 갚기 화면이 열리지 않으므로 버튼도 끈다
+  assert.equal(overdueView(two(false))?.pay.payable, false);
+  assert.equal(repayEntry(two(false), '2027-04-01').kind, 'leave');
 });
 
 test('연체가 없으면 밀린 돈 없음(b2), 「○회차를 갚아서」는 그 회차를 실제로 갚았을 때만', () => {
@@ -250,6 +277,15 @@ test('보내기 오류 갈래: 연결 끊김과 5xx 는 결과 모름, 이미 �
   assert.deepEqual(sendOutcome({ code: 'NOT_OVERDUE', message: 'x', status: 409 }), { kind: 'reload' });
   assert.deepEqual(sendOutcome({ code: 'ALREADY_ANSWERED', message: 'x', status: 409 }), { kind: 'reload' });
   assert.deepEqual(sendOutcome({ code: 'ROLE_NOT_ALLOWED', message: '빌린 사람만', status: 403 }), { kind: 'blocked', message: '빌린 사람만' });
+});
+
+test('같은 알림인지는 날짜, 사정, 보낼 말을 모두 본다', () => {
+  const body = { payDate: '2027-03-05', reason: '월급', message: '말' };
+  assert.equal(sameNoteBody(body, { ...body }), true);
+  assert.equal(sameNoteBody({ ...body, reason: null }, { payDate: body.payDate, message: '말' }), true, '빈 칸과 null 은 같다');
+  assert.equal(sameNoteBody(body, { ...body, payDate: '2027-03-06' }), false);
+  assert.equal(sameNoteBody(body, { ...body, reason: '월급.' }), false);
+  assert.equal(sameNoteBody(body, { ...body, message: '다른 말' }), false);
 });
 
 test('결과를 모를 때 찾기: 보내기 전에 없던 번호 + 같은 날짜와 말만, 전 번호를 모르면 찾지 않음', () => {

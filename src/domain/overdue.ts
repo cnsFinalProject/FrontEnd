@@ -4,8 +4,8 @@
 // 이 파일은 고르고 글로 바꾸기만 한다. 「도윤님께 가는 말」 미리보기 글(message)만 앱이 만들어 서버로 보낸다(금액은 넣지 않음, 피그마 메모).
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { ChangeRequest, Installment, InstallmentList, OverdueAnswer, OverdueNote, OverdueNoteInstallment } from '../types/index.ts';
-import { changeBlockReason, installmentName, nextDue, overdueDaysOf, peerCall, visibleInstallments, type StateTileView } from './contractDetail.ts';
+import type { ChangeRequest, CreateOverdueNoteRequest, Installment, InstallmentList, OverdueAnswer, OverdueNote, OverdueNoteInstallment } from '../types/index.ts';
+import { changeBlockReason, installmentName, nextDue, overdueDaysOf, peerCall, visibleInstallments, type NextDueView, type StateTileView } from './contractDetail.ts';
 import { kstDateOf, shortDate, shortDateWithDay } from './dates.ts';
 import { moneyTight } from './money.ts';
 import { callName } from './people.ts';
@@ -88,21 +88,27 @@ export type OverdueView = {
   dueDate: string;
   /** 연체 일수(서버 값) */
   days: number;
-  /** 갚을 수 있는 밀린 회차(서버 payable). 없으면 null */
-  payable: Installment | null;
+  /**
+   * 갚기 버튼을 누르면 갚기 화면(F6a, domain/repay repayEntry)이 보낼 회차. 같은 nextDue 로 골라 이름과 금액, 갚을 수 있는지(서버 payable)가
+   * 갚기 화면과 어긋나지 않는다. 밀린 회차가 여럿이어도 갚기는 한 회차씩이라 names, amount(밀린 회차 전부)와 다를 수 있다
+   */
+  pay: Pick<NextDueView, 'installmentId' | 'name' | 'amount' | 'payable'>;
 };
 
 export function overdueView(list: Pick<InstallmentList, 'installments'>): OverdueView | null {
   const late = lateInstallments(list);
-  if (late.length === 0) return null;
   const first = late[0];
+  if (!first) return null;
+  // 밀린 회차가 있으면 nextDue 는 늘 밀린 회차를 고른다. 오늘 날짜는 「오늘」 꼬리 글에만 쓰여 여기서는 상환일을 넣어도 같다
+  const pay = nextDue(list.installments, first.dueDate);
+  if (!pay) return null;
   return {
     names: namesOf(late),
     amount: moneyTight(late.reduce((sum, item) => sum + item.amount, 0)),
     date: shortDateWithDay(first.dueDate),
     dueDate: first.dueDate,
     days: overdueDaysOf(late),
-    payable: late.find((item) => item.payable) ?? null,
+    pay: { installmentId: pay.installmentId, name: pay.name, amount: pay.amount, payable: pay.payable },
   };
 }
 
@@ -130,9 +136,9 @@ export function chooseLead(view: OverdueView): string {
   return `${view.names} ${view.amount}, 연체 ${view.days}일째`;
 }
 
-/** 갚기 버튼 글 「2회차 10만원 갚기」 */
+/** 갚기 버튼 글 「2회차 10만원 갚기」. 밀린 회차가 여럿이면 갚기 화면이 보낼 한 회차만 */
 export function payLabel(view: OverdueView): string {
-  return `${view.names} ${view.amount} 갚기`;
+  return `${view.pay.name} ${view.pay.amount} 갚기`;
 }
 
 /** s2 방법 다섯 개 */
@@ -142,7 +148,7 @@ export type OptionView = { key: OptionKey; title: string; desc: string; mark?: s
 export function optionViews(view: OverdueView, peerName: string | null | undefined): OptionView[] {
   const peer = peerCall(peerName);
   return [
-    { key: 'pay', title: '지금 갚기', desc: `${view.names} ${view.amount}을 바로 보내요` },
+    { key: 'pay', title: '지금 갚기', desc: `${view.pay.name} ${view.pay.amount}을 바로 보내요` },
     { key: 'split', title: '회차 나누기 요청', desc: `${view.names}를 둘로 나눠요.\n${peer}이 수락하고 서명하면 바뀌어요` },
     { key: 'postpone', title: '날짜 미루기 요청', desc: `${view.names} 날짜를 미뤄요.\n${peer}이 수락하고 서명하면 바뀌어요` },
     // 배지는 피그마대로 「AI 추천」. 도우미 코드를 만들 때 「AI 도우미」로 같이 바꾼다(12-22 총괄 결정 7)
@@ -429,6 +435,11 @@ export function sendOutcome(error: unknown): SendOutcome {
   if (!code || status === 0 || status === 429 || status >= 500 || code === 'NETWORK_ERROR' || code === 'TIMEOUT') return { kind: 'unknown' };
   if (code === 'NOT_OVERDUE' || code === 'ALREADY_ANSWERED') return { kind: 'reload' };
   return { kind: 'blocked', message: typeof value?.message === 'string' ? value.message : '' };
+}
+
+/** 두 알림 보내기의 값(날짜, 사정, 보낼 말)이 같은지. 빈 칸과 null 은 같게 본다 */
+export function sameNoteBody(a: CreateOverdueNoteRequest, b: CreateOverdueNoteRequest): boolean {
+  return a.payDate === b.payDate && (a.reason || null) === (b.reason || null) && (a.message || null) === (b.message || null);
 }
 
 /**

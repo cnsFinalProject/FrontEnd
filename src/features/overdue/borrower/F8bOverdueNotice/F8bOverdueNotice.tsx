@@ -165,7 +165,7 @@ export function F8bOverdueNotice({ contract }: RoleScreenProps) {
       const confirming = isConfirming(list);
       const changeReason = changeBlock({ peerName, confirming, change: contract.pendingChange, limits: contract.changeLimits });
       const payReason = payBlock(confirming);
-      const payable = view.payable !== null;
+      const payable = view.pay.payable;
       const onOption = (key: OptionKey) => {
         if (key === 'pay') {
           if (payable && !payReason) links.repay();

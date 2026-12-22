@@ -7,10 +7,12 @@ import { answerFailBody, declineBody } from '@/domain/overdue';
 import type { OverdueNote } from '@/types';
 import { Sheet } from '@/ui/Sheet';
 
-export type AnswerAlert = { kind: 'decline' } | { kind: 'failed' } | { kind: 'blocked'; message: string } | null;
+/** 떠 있는 알림창. 거절 확인(a1)은 창을 열 때 본 알림 번호를 기억한다 */
+export type AnswerAlert = { kind: 'decline'; noteId: number } | { kind: 'failed' } | { kind: 'blocked'; message: string } | null;
 
 type Props = {
   alert: AnswerAlert;
+  /** a1 을 열 때 본 알림(본문 글). 창이 닫힌 뒤에도 그대로 둔다 */
   note: OverdueNote | null;
   peerName: string | null;
   sending: boolean;

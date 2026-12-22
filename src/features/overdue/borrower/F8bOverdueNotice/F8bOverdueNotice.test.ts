@@ -15,6 +15,12 @@ const overdueMock = real<{
   mockOverdueNotes: (contractId: number) => { noteId: number; payDate: string; reason: string | null; message: string | null }[];
 }>('api/mock/fixtures/overdue');
 
+const { clearNoteAttempts, openNoteAttempt } = real<{
+  clearNoteAttempts: () => void;
+  openNoteAttempt: (userId: number, contractId: number) => { body: { payDate: string } } | null;
+}>('store/overdueNoteAttempts');
+const { getMe, userKeys } = real<{ getMe: () => Promise<{ userId: number }>; userKeys: { me: readonly unknown[] } }>('api/user');
+
 const ROUTE = { path: 'features/overdue/OverdueScreen', name: 'OverdueScreen' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
 
@@ -51,6 +57,7 @@ test.afterEach(async () => {
   await closeScreens();
   useDevState.getState().reset();
   overdueMock.resetOverdueMock();
+  clearNoteAttempts();
   query.onlineManager.setOnline(true);
 });
 
@@ -252,4 +259,106 @@ test('범위 밖 날짜(오늘부터 30일 뒤)는 고르지 않음', async () =
   await fill(screen, '2027-04-01');
   assert.equal(screen.canPress('4/1에 갚겠다고 알리기'), false);
   assert.ok(screen.button('갚겠다고 알리기'), '날짜가 비어 있음');
+});
+
+/** s3 에서 「○/○에 갚겠다고 알리기」 → a1 「알리기」 */
+async function sendNote(screen: Screen, day = '3/5') {
+  await screen.press(`${day}에 갚겠다고 알리기`);
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+}
+const failedSheet = (screen: Screen) => screen.until(() => sheetTitle(screen) === '알리지 못했어요');
+const sentPlate = (screen: Screen) => screen.until(() => plate(screen, '알린 내용'));
+const payDates = (contractId = 1049) => overdueMock.mockOverdueNotes(contractId).map((note) => note.payDate);
+
+test('결과 모름 뒤 날짜를 고치면: 앞 알림(3/5)을 내역에서 찾아도 고친 값(3/6)을 새로 보내 s4 에 3/6, 한 줄씩', async () => {
+  overdueMock.setMockOverdueScenario('sendLost');
+  const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
+  await toNotify(screen);
+  await fill(screen);
+  await sendNote(screen);
+  assert.ok(await failedSheet(screen), 'a2');
+  await screen.run(() => (screen.sheet() as SheetProps).secondary?.onPress());
+  assert.equal(sheetTitle(screen), undefined, '닫기 → s3');
+  await fill(screen, '2027-03-06');
+  await sendNote(screen, '3/6');
+  assert.ok(await sentPlate(screen), 's4');
+  assert.ok(screen.has('3/6(토)'));
+  assert.equal(screen.has('3/5(금)'), false);
+  // 앞의 3/5 하나는 처음 알림(8101)
+  assert.deepEqual(payDates(), ['2027-03-05', '2027-03-05', '2027-03-06']);
+  assert.deepEqual(overdueMock.mockOverdueNotes(1049).map((note) => note.noteId), [8101, 8201, 8202]);
+});
+
+test('결과 모름 뒤 화면을 나갔다 들어와 같은 내용을 보내도 한 줄. 성공을 확인한 뒤 일부러 다시 알리면 새 줄', async () => {
+  overdueMock.setMockOverdueScenario('sendLost');
+  const first = await openScreen(ROUTE, { contractId: 1049 }, newClient());
+  await toNotify(first);
+  await fill(first);
+  await sendNote(first);
+  assert.ok(await failedSheet(first), 'a2');
+  await closeScreens();
+
+  const again = await openScreen(ROUTE, { contractId: 1049 }, newClient());
+  await toNotify(again);
+  await again.wait(400);
+  await fill(again);
+  await sendNote(again);
+  assert.ok(await sentPlate(again), '내역에서 앞 시도를 찾아 s4');
+  assert.equal(payDates().length, 2, '처음 알림 + 앞 시도 한 줄');
+
+  await again.run(() => tile(again, '고쳐서 다시 알리기')?.onPress());
+  await sendNote(again);
+  assert.ok(await sentPlate(again));
+  assert.equal(payDates().length, 3, '일부러 다시 알리면 그대로 새 줄');
+});
+
+test('확인하지 못한 시도는 다른 계정에는 보이지 않고, 보낸 계정에는 남는다', async () => {
+  overdueMock.setMockOverdueScenario('sendLost');
+  const me = await getMe();
+  const first = await openScreen(ROUTE, { contractId: 1049 }, newClient());
+  await toNotify(first);
+  await fill(first);
+  await sendNote(first);
+  assert.ok(await failedSheet(first), 'a2');
+  await closeScreens();
+  assert.equal(openNoteAttempt(me.userId, 1049)?.body.payDate, '2027-03-05');
+  assert.equal(openNoteAttempt(me.userId + 1_000, 1049), null);
+
+  const client = newClient();
+  client.setQueryData(userKeys.me, { ...me, userId: me.userId + 1_000 });
+  const other = await openScreen(ROUTE, { contractId: 1049 }, client);
+  await toNotify(other);
+  await fill(other);
+  await sendNote(other);
+  assert.ok(await sentPlate(other));
+  assert.equal(payDates().length, 3, '앞 계정의 기억을 쓰지 않고 자기 알림을 보냄');
+  assert.ok(openNoteAttempt(me.userId, 1049), '앞 계정의 기억은 그대로');
+});
+
+test('내 정보를 못 읽어도 알리기는 막히지 않고, 화면 안에서는 앞 시도를 기억한다', async () => {
+  overdueMock.setMockOverdueScenario('sendLost');
+  const client = newClient();
+  client.setQueryDefaults(userKeys.me, { enabled: false });
+  const screen = await openScreen(ROUTE, { contractId: 1049 }, client);
+  await toNotify(screen);
+  await fill(screen);
+  await sendNote(screen);
+  assert.ok(await failedSheet(screen), 'a2');
+  assert.equal(client.getQueryData(userKeys.me), undefined);
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.ok(await sentPlate(screen));
+  assert.equal(payDates().length, 2);
+});
+
+test('묶음에 없는 목업 약속 1052 에서도 결과 모름 뒤 다시 보내면 한 줄', async () => {
+  overdueMock.setMockOverdueScenario('sendLost');
+  const screen = await openScreen(ROUTE, { contractId: 1052 }, newClient());
+  await toNotify(screen);
+  await fill(screen, '2026-12-20');
+  await sendNote(screen, '12/20');
+  assert.ok(await failedSheet(screen), 'a2');
+  assert.equal(payDates(1052).length, 1, '서버에는 저장됨');
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.ok(await sentPlate(screen), 's4');
+  assert.deepEqual(payDates(1052), ['2026-12-20']);
 });

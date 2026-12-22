@@ -11,10 +11,22 @@ const { useDevState } = real<typeof DevState>('store/devState');
 const overdueMock = real<{
   resetOverdueMock: () => void;
   setMockOverdueScenario: (value: string | null) => void;
+  failNextOverdueList: () => void;
   mockOverdueNotes: (contractId: number) => { noteId: number; answer: string | null }[];
+  mockAnswerOverdueNote: (noteId: number, answer: string) => unknown;
   mockCreateOverdueNote: (contractId: number, myRole: string, list: unknown, body: { payDate: string; message: string }) => { noteId: number };
   overdueStoryList: (contractId: number, flags: Record<string, boolean>) => unknown;
 }>('api/mock/fixtures/overdue');
+
+/** 답하기 요청(API-TR-09)이 불린 횟수를 센다. 실제 함수(목업)를 그대로 부르고 세기만 한다 */
+const repayApi = real<{ answerOverdueNote: (noteId: number, answer: string) => Promise<unknown>; overdueKeys: { notes: (contractId: number) => readonly unknown[] } }>('api/repay');
+const { contractKeys } = real<{ contractKeys: { installments: (contractId: number) => readonly unknown[] } }>('api/contract');
+const realAnswer = repayApi.answerOverdueNote;
+const posts: { noteId: number; answer: string }[] = [];
+repayApi.answerOverdueNote = (noteId, answer) => {
+  posts.push({ noteId, answer });
+  return realAnswer(noteId, answer);
+};
 
 const ROUTE = { path: 'features/overdue/OverdueScreen', name: 'OverdueScreen' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
@@ -32,11 +44,12 @@ test.afterEach(async () => {
   await closeScreens();
   useDevState.getState().reset();
   overdueMock.resetOverdueMock();
+  posts.length = 0;
 });
 
-async function open(scenario: string | null = null) {
+async function open(scenario: string | null = null, client = newClient()) {
   overdueMock.setMockOverdueScenario(scenario);
-  const screen = await openScreen(ROUTE, { contractId: 1061 }, newClient());
+  const screen = await openScreen(ROUTE, { contractId: 1061 }, client);
   return screen;
 }
 
@@ -62,6 +75,7 @@ test('정상 「알겠어요」 → s2, 두 번 눌러도 한 번, 약속 보기
     ack.onPress();
   });
   assert.ok(await screen.until(() => plate(screen, '알겠다고 했어요')), 's2');
+  assert.deepEqual(posts, [{ noteId: 8101, answer: 'ACK' }], '답하기 요청은 한 번만');
   assert.ok(screen.has('하린님이 날짜를 고치면 옛 알림도 남아요'));
   assert.equal(overdueMock.mockOverdueNotes(1061)[0].answer, 'ACK');
   await screen.press('약속 보기');
@@ -139,7 +153,8 @@ test('a2 「다시 보내기」는 그 사이 새 알림이 와도 처음 고른
   assert.ok(await screen.until(() => sheetTitle(screen) === '답을 보내지 못했어요'));
   await screen.wait(400);
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
-  await screen.wait(700);
+  // 다시 보내기는 내역을 먼저 읽고(답 없음) 보낸다
+  assert.ok(await screen.until(() => overdueMock.mockOverdueNotes(1061).some((one) => one.answer !== null)));
   const notes = overdueMock.mockOverdueNotes(1061);
   assert.equal(notes.find((one) => one.noteId === 8101)?.answer, 'ACK');
   assert.equal(notes.find((one) => one.noteId === fresh.noteId)?.answer, null, '새 알림에는 답하지 않음');
@@ -149,4 +164,139 @@ test('약속 카드 작은 알약은 「상환 중」 한 칸(D-day 없음)', as
   const screen = await open('paid');
   assert.ok(await screen.until(() => screen.has('상환 중')));
   assert.equal(screen.has('D-'), false);
+});
+
+/** 하린님이 날짜를 고쳐 다시 알림(3/8) */
+function resend(): number {
+  const list = overdueMock.overdueStoryList(1049, { changePending: false, changeQuotaUsedUp: false, repayConfirming: false });
+  return overdueMock.mockCreateOverdueNote(1049, 'BORROWER', list, { payDate: '2027-03-08', message: '3/8(월)에 2회차를 갚을게요.' }).noteId;
+}
+
+test('답을 보내는 동안에는 앱바 뒤로를 눌러도 떠나지 않고, 끝난 뒤에는 돌아간다', async () => {
+  const screen = await open();
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  // 답은 목업 지연(300ms) 뒤에 온다
+  await screen.press('알겠어요');
+  assert.equal((screen.button('알겠어요') as { busy?: boolean }).busy, true, '보내는 중');
+  await screen.back();
+  await screen.back();
+  assert.deepEqual(screen.navigations, [], '이동 0번');
+  assert.ok(await screen.until(() => plate(screen, '알겠다고 했어요')), 's2');
+  await screen.back();
+  assert.deepEqual(screen.navigations, [{ how: 'back' }]);
+});
+
+test('a2-lost 답은 저장됐는데 결과 모름 + 내역이 계속 안 읽힘: 「다시 보내기」는 내역부터 읽고, 읽기 전에는 다시 보내지 않는다', async () => {
+  const screen = await open('answerLost');
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  await screen.press('알겠어요');
+  // 확인 읽기(answerLost 가 끊음)에 이어 a2 뒤 저절로 새로 읽기도 끊긴다
+  overdueMock.failNextOverdueList();
+  assert.ok(await screen.until(() => sheetTitle(screen) === '답을 보내지 못했어요'), 'a2');
+  assert.equal(posts.length, 1);
+  await screen.wait(700);
+  assert.equal(sheetTitle(screen), '답을 보내지 못했어요', '내역을 못 읽었으므로 a2 그대로');
+  // 다시 눌렀는데 내역을 또 못 읽음(먼저 읽기, 끝난 뒤 새로 읽기): 보내지 않고 a2 그대로
+  overdueMock.failNextOverdueList();
+  overdueMock.failNextOverdueList();
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  await screen.wait(700);
+  assert.equal(sheetTitle(screen), '답을 보내지 못했어요');
+  assert.equal(posts.length, 1, '내역을 못 읽으면 보내지 않음');
+  // 내역을 읽으면 같은 답이 있어 완료
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.ok(await screen.until(() => plate(screen, '알겠다고 했어요')), 's2');
+  assert.equal(posts.length, 1);
+  assert.equal(sheetTitle(screen), undefined);
+});
+
+test('결과 모름 뒤 다시 보낼 때 다른 답이 이미 있으면 보내지 않고 「그 사이 답함」(b2)', async () => {
+  const screen = await open('answerFail');
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  await screen.press('알겠어요');
+  assert.ok(await screen.until(() => sheetTitle(screen) === '답을 보내지 못했어요'), 'a2');
+  overdueMock.mockAnswerOverdueNote(8101, 'DECLINE');
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.ok(await screen.until(() => sheetTitle(screen) === undefined), '알림창이 닫힘');
+  assert.ok(await screen.until(() => screen.has('3/1에 「거절하기」로 답했어요')), 'b2');
+  assert.equal(plate(screen, '알겠다고 했어요'), false);
+  assert.equal(posts.length, 1);
+});
+
+for (const [label, saved, title] of [
+  ['알겠어요', 'ACK', '알겠다고 했어요'],
+  ['거절하기', 'DECLINE', '거절했어요'],
+] as const) {
+  test(`a2-lost 「${label}」: a2 가 뜬 뒤 새로 읽은 내역에 고른 답이 보이면 저절로 닫히고 완료`, async () => {
+    const screen = await open('answerLost');
+    assert.ok(await screen.until(() => screen.canPress(label)));
+    await screen.press(label);
+    if (saved === 'DECLINE') await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+    assert.ok(await screen.until(() => sheetTitle(screen) === '답을 보내지 못했어요'), 'a2');
+    assert.ok(await screen.until(() => plate(screen, title)), '완료');
+    assert.equal(sheetTitle(screen), undefined);
+    assert.deepEqual(posts, [{ noteId: 8101, answer: saved }]);
+  });
+}
+
+test('a2 가 떠 있는 동안 새로 읽은 내역에 다른 답이 보이면 창을 닫고 b2. 답이 없으면 a2 그대로', async () => {
+  const client = newClient();
+  const screen = await open('answerFail', client);
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  await screen.press('알겠어요');
+  assert.ok(await screen.until(() => sheetTitle(screen) === '답을 보내지 못했어요'), 'a2');
+  await screen.wait(700);
+  assert.equal(sheetTitle(screen), '답을 보내지 못했어요', '답이 아직 없으면 그대로');
+  overdueMock.mockAnswerOverdueNote(8101, 'DECLINE');
+  await screen.run(() => void client.invalidateQueries({ queryKey: repayApi.overdueKeys.notes(1061) }));
+  assert.ok(await screen.until(() => sheetTitle(screen) === undefined), '창이 닫힘');
+  assert.ok(screen.has('3/1에 「거절하기」로 답했어요'), 'b2');
+  assert.equal(posts.length, 1);
+});
+
+/** 거절 확인창(a1)의 본문. 닫힌 뒤에도 읽는다 */
+const declineSheetBody = (screen: Screen) => String((screen.sheets().find((part) => (part as SheetProps).title === '거절할까요?') as { body?: unknown } | undefined)?.body);
+
+test('a1 이 떠 있는 동안 그 알림에 이미 답했거나 회차를 받으면 보내지 않고 창을 닫는다(본문 글은 남음)', async () => {
+  const client = newClient();
+  const answered = await open(null, client);
+  assert.ok(await answered.until(() => answered.canPress('거절하기')));
+  await answered.press('거절하기');
+  assert.equal(sheetTitle(answered), '거절할까요?');
+  overdueMock.mockAnswerOverdueNote(8101, 'ACK');
+  await answered.run(() => void client.invalidateQueries({ queryKey: repayApi.overdueKeys.notes(1061) }));
+  assert.ok(await answered.until(() => sheetTitle(answered) === undefined), '다른 기기에서 답함');
+  assert.ok(answered.has('3/1에 「알겠어요」로 답했어요'), 'b2');
+  assert.match(declineSheetBody(answered), /3\/5는 어려워요/);
+  await closeScreens();
+  overdueMock.resetOverdueMock();
+
+  const next = newClient();
+  const settled = await open(null, next);
+  assert.ok(await settled.until(() => settled.canPress('거절하기')));
+  await settled.press('거절하기');
+  assert.equal(sheetTitle(settled), '거절할까요?');
+  overdueMock.setMockOverdueScenario('paid');
+  await settled.run(() => void next.invalidateQueries({ queryKey: contractKeys.installments(1061) }));
+  assert.ok(await settled.until(() => sheetTitle(settled) === undefined), '그 사이 회차를 받음');
+  assert.ok(settled.has('이미 받은 회차라 답하지 않아도 돼요'), 'b3');
+  assert.deepEqual(posts, []);
+});
+
+test('a1 이 떠 있는 동안 새 알림이 오면 창이 닫히고 보내지 않음. 새 알림을 보고 다시 고르면 새 알림에 답함', async () => {
+  const client = newClient();
+  const screen = await open(null, client);
+  assert.ok(await screen.until(() => screen.canPress('거절하기')));
+  await screen.press('거절하기');
+  assert.equal(sheetTitle(screen), '거절할까요?');
+  const fresh = resend();
+  await screen.run(() => void client.invalidateQueries({ queryKey: repayApi.overdueKeys.notes(1061) }));
+  assert.ok(await screen.until(() => bubbleTitle(screen) === '3/8(월)에\n갚을 수 있대요'), '새 알림이 보임');
+  assert.equal(sheetTitle(screen), undefined, '창이 닫힘');
+  assert.match(declineSheetBody(screen), /3\/5는 어려워요/, '닫히는 동안 본문은 열 때 본 알림 그대로');
+  assert.deepEqual(posts, []);
+  await screen.press('거절하기');
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.ok(await screen.until(() => plate(screen, '거절했어요')), 's3');
+  assert.deepEqual(posts, [{ noteId: fresh, answer: 'DECLINE' }]);
 });

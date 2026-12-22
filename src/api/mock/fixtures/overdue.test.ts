@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
+import { latestNote } from '../../../domain/overdue.ts';
 import {
   F8B_CONTRACT_ID,
   F8D_CONTRACT_ID,
@@ -18,6 +19,7 @@ import {
   resetOverdueMock,
   setMockOverdueScenario,
 } from './overdue.ts';
+import { F6B_LATE_CONTRACT_ID, repayStoryList } from './repayStory.ts';
 
 const flags = { changePending: false, changeQuotaUsedUp: false, repayConfirming: false } as DevFlags;
 const body = { payDate: '2027-03-06', reason: '월급', message: '3/6(토)에 2회차를 갚을게요.\n월급.' };
@@ -111,4 +113,35 @@ test('sendLost: 서버는 저장했는데 응답을 잃고, 이어지는 내역 
   assert.equal(mockListOverdueNotes(F8B_CONTRACT_ID).length, 2, '다음 읽기는 됨');
   failNextOverdueList();
   assert.throws(() => mockListOverdueNotes(F8D_CONTRACT_ID), { code: 'NETWORK_ERROR' });
+});
+
+test('answerLost: 답은 저장됐는데 응답을 잃고, 이어지는 내역 읽기 한 번도 끊김', () => {
+  setMockOverdueScenario('answerLost');
+  assert.equal(overdueScenarioOf('a2-lost', F8D_CONTRACT_ID), 'answerLost');
+  assert.throws(() => mockAnswerOverdueNote(8101, 'ACK'), { code: 'NETWORK_ERROR' });
+  assert.throws(() => mockListOverdueNotes(F8D_CONTRACT_ID), { code: 'NETWORK_ERROR' });
+  assert.equal(mockListOverdueNotes(F8D_CONTRACT_ID)[0].answer, 'ACK');
+  assert.throws(() => mockAnswerOverdueNote(8101, 'ACK'), { code: 'ALREADY_ANSWERED' });
+});
+
+test('묶음에 없는 약속(1052)도 보낸 알림을 내역에서 찾고 답할 수 있다. 다른 약속은 빈 목록 그대로', () => {
+  const list = repayStoryList(F6B_LATE_CONTRACT_ID);
+  assert.ok(list);
+  const note = mockCreateOverdueNote(F6B_LATE_CONTRACT_ID, 'BORROWER', list, body);
+  assert.deepEqual(mockListOverdueNotes(F6B_LATE_CONTRACT_ID).map((item) => item.noteId), [note.noteId]);
+  assert.equal(mockAnswerOverdueNote(note.noteId, 'ACK').noteId, note.noteId);
+  assert.equal(mockOverdueNotes(F6B_LATE_CONTRACT_ID)[0].answer, 'ACK');
+  assert.deepEqual(mockOverdueNotes(5001), []);
+  assert.deepEqual(mockOverdueNotes(42), []);
+});
+
+test('resent(8102 가 오후 8:30)에서 새로 보낸 알림이 최신이고 앞 두 알림도 남는다', () => {
+  setMockOverdueScenario('resent');
+  const list = overdueStoryList(F8B_CONTRACT_ID, flags);
+  assert.ok(list);
+  const first = mockCreateOverdueNote(F8B_CONTRACT_ID, 'BORROWER', list, body);
+  assert.equal(latestNote(mockOverdueNotes(F8D_CONTRACT_ID))?.noteId, first.noteId);
+  const second = mockCreateOverdueNote(F8B_CONTRACT_ID, 'BORROWER', list, body);
+  assert.equal(latestNote(mockOverdueNotes(F8D_CONTRACT_ID))?.noteId, second.noteId);
+  assert.deepEqual(mockOverdueNotes(F8D_CONTRACT_ID).map((item) => item.noteId), [8101, 8102, first.noteId, second.noteId]);
 });
