@@ -1,4 +1,4 @@
-// 원문 읽고 서명 뒤쪽(F4c 4.4.3 뒤 PR: 손서명, 필수 확인 2개, 포트원 인증, 서명 저장 API-CTR-22, 상대 기다림 s3, 체결 s4)을
+// 원문 읽고 서명 뒤쪽(F4c 4.4.3(2/2): 손서명, 필수 확인 2개, 포트원 인증, 서명 저장 API-CTR-22, 상대 기다림 s3, 체결 s4)을
 // 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 진성민
 // 서명은 되돌릴 수 없어 몇 번 보내는지, 결과를 모를 때 다시 보내지 않는지, 실패마다 어디로 가는지를 본다.
 // 포트원 창 대신 목업 테스트 인증 창(src/lib/testIdentity.ts)을 시험이 자리로 받아 「인증 완료」로 닫는다.
@@ -102,7 +102,7 @@ test.afterEach(async () => {
   await closeScreens();
   hostStop?.();
   hostStop = null;
-  useDevState.setState({ identityFailed: false, signUnavailable: false, signHashMismatch: false, signIdentityMismatch: false, signReplyLost: false, networkError: false });
+  useDevState.setState({ identityFailed: false, signUnavailable: false, signHashMismatch: false, signIdentityMismatch: false, signReplyLost: false, signRequestLost: false, networkError: false });
 });
 
 test('「인증하고 서명하기」는 끝까지 읽기, 손서명, 두 곳 체크를 모두 해야 켜진다', async () => {
@@ -171,7 +171,12 @@ test('포트원 인증이 안 되면 a1, 서명은 보내지 않는다. 「다�
   assert.ok(await screen.until(() => screen.sheet()?.title === '본인 확인이 안 됐어요'));
   assert.equal(signRequests(client), 0);
   identity.host.answer = true;
+  // 「다시 인증하기」는 알림창만 닫고 s5 로(닫히는 알림창 위에 인증 창을 바로 열지 않음, iOS)
   await screen.run((screen.sheet()?.primary as { onPress: () => void }).onPress);
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(identity.host.opened, 1);
+  assert.ok(screen.has('서명 저장 전에 본인 확인해요'));
+  await screen.press(VERIFY);
   assert.ok(await screen.until(() => bubbleTitle(screen).includes('서명을 기다려요')));
   assert.equal(identity.host.opened, 2);
   assert.equal(signRequests(client), 1);
@@ -282,4 +287,47 @@ test('체결 뒤에 서명 주소를 새로 열면 약속 상세로', async () =
   const again = await openScreen(ROUTE, { contractId: id }, client);
   assert.ok(await again.until(() => again.navigations.length > 0));
   assert.deepEqual(again.navigations.at(-1), { how: 'replace', to: { pathname: '/contract/[id]', params: { id: String(id) } } });
+});
+
+test('요청이 서버에 닿지 않았으면(결과 모름) 다시 보내지 않고 2초 뒤 다시 읽어 내 서명이 없을 때 알림창, 「다시 시도」는 같은 인증으로', async () => {
+  useDevState.setState({ signRequestLost: true });
+  const identity = identityHost();
+  hostStop = identity.stop;
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  // 바로는 알림창이 아니다(2초 뒤 다시 읽기)
+  await screen.wait(800);
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(screen.canPress(VERIFY), false);
+  assert.ok(await screen.until(() => screen.sheet()?.title === '지금 서명을 마치지 못했어요', 6_000));
+  assert.equal(signRequests(client), 1);
+  useDevState.setState({ signRequestLost: false });
+  await screen.run((screen.sheet()?.primary as { onPress: () => void }).onPress);
+  assert.ok(await screen.until(() => bubbleTitle(screen).includes('서명을 기다려요')));
+  assert.equal(identity.host.opened, 1);
+  assert.equal(signRequests(client), 2);
+});
+
+test('그리기 사이에 다시 그리기가 없어도 선이 빠지거나 앞 선에 붙지 않는다', async () => {
+  fakeSvg.pngBase64 = PNG;
+  const { screen } = await openSigning();
+  await layout(screen);
+  await scrollTo(screen, 2_000);
+  const pan = screen.parts('View').find((part) => part.panConfig)?.panConfig as Record<string, (e: unknown) => void>;
+  const at = (x: number) => ({ nativeEvent: { locationX: x, locationY: 50 } });
+  // 한 번의 act 안에서 두 획(첫 획 짧음, 둘째 획 김)을 모두 긋는다
+  await screen.run(() => {
+    pan.onPanResponderGrant(at(1));
+    pan.onPanResponderMove(at(5));
+    pan.onPanResponderRelease(at(5));
+    pan.onPanResponderGrant(at(100));
+    for (const x of [110, 120, 130, 140]) pan.onPanResponderMove(at(x));
+    pan.onPanResponderRelease(at(140));
+  });
+  await checkBoth(screen);
+  // 둘째 획 길이 40 이 다 들어가야 서명으로 본다(점이 빠지면 24 를 못 넘음)
+  assert.equal(screen.canPress(SIGN), true);
+  const paths = screen.parts('Path').map((part) => part.d as string);
+  assert.deepEqual(paths, ['M1 50 L5 50', 'M100 50 L110 50 L120 50 L130 50 L140 50']);
 });
