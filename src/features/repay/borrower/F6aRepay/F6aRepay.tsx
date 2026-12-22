@@ -10,7 +10,7 @@
 // 상태: 불러오는 중은 빈 틀, a1 불러오지 못함, a2 볼 수 없음(DetailFallback). 빌려준 사람이 이 주소를 열면 약속 상세로.
 // 개발 모드 목업에서는 주소 값 devState 로 다음 갚기 요청이 어떻게 끝날지 고른다(api/repay setRepayDevState, docs/frontend.md 목록).
 // F6b 한 번에 갚기(11번): 같은 주소, 같은 단계, 같은 돈 안전 규칙. 살아 있는 회차가 하나인 약속이면(domain/contractDetail isOneShot, 서버 회차 목록)
-//   글만 「한 번에 갚기」 갈래(domain/repay oneShot)이고, s4 는 「남은 돈」 대신 「약속 끝」 판과 「홈으로」(뒤로도 홈),
+//   글만 「한 번에 갚기」 갈래(domain/repay oneShot)이고, s4 는 「남은 돈」 대신 「약속 끝」 판과 「홈으로」(뒤로도 홈, iOS 밀어서 뒤로는 끔),
 //   이미 다 갚아 막히면(INSTALLMENT_NOT_PAYABLE + 다시 읽은 약속이 완납) s2 위에 a10 「이미 다 갚은 약속이에요」(→ F9e 또는 홈).
 //   s5 는 같은 영수증 화면(F6f)이 「완납 영수증」으로 그린다.
 
@@ -85,8 +85,10 @@ function RepayScreen({ contract }: RoleScreenProps) {
   const pinStep = step === 'pin' || step === 'sending';
   /** 한 번에 갚는 약속(F6b). 지금 회차 목록(완료 뒤에는 새로 읽은 목록)의 살아 있는 회차가 하나 */
   const oneShot = flow.oneShot;
+  /** F6b s4: 뒤로(앱바, 안드로이드 뒤로 키)는 홈으로. iOS 밀어서 뒤로는 아래 약속 상세를 꺼내므로 이 단계에서만 끈다 */
+  const homeOnBack = step === 'done' && oneShot;
   /** s1 약속 상세로. a7 에서는 새로 읽게 하고 간다(상세가 「확인 중」을 보이게). F6b s4 는 홈으로 */
-  const leave = step === 'waiting' ? flow.leaveChecking : step === 'done' && oneShot ? flow.toHome : toDetail;
+  const leave = step === 'waiting' ? flow.leaveChecking : homeOnBack ? flow.toHome : toDetail;
 
   // 안드로이드 뒤로 키: s3 은 F1i 가 맡고(보내는 중이면 막음), 나머지 단계는 약속 상세로
   useFocusEffect(
@@ -163,8 +165,9 @@ function RepayScreen({ contract }: RoleScreenProps) {
 
   return (
     <View style={styles.root}>
-      {/* iOS 밀어서 뒤로: s3 은 F1i 가 끈다(같은 주소 안의 s2 를 건너뛰지 않게). 나머지 단계는 켠다 */}
-      {pinStep ? null : <Stack.Screen options={{ gestureEnabled: true }} />}
+      {/* iOS 밀어서 뒤로: s3 은 F1i 가 끈다(같은 주소 안의 s2 를 건너뛰지 않게). F6b s4 도 끈다(밀면 홈이 아니라 약속 상세가 나와서,
+          완료 화면 F1d 와 같은 방식. 홈은 「홈으로」와 앱바 뒤로). 나머지 단계는 켠다 */}
+      {pinStep ? null : <Stack.Screen options={{ gestureEnabled: !homeOnBack }} />}
       {body}
       <RepayAlertSheet
         shown={flow.alert}

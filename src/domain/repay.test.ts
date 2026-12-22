@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { confirmingRepayment, doyunAsPeer } from '../api/mock/fixtures/contract.ts';
+import { receiptDocuments } from '../api/mock/fixtures/document.ts';
 import {
   F6A_CONTRACT_ID,
   F6B_CONTRACT_ID,
@@ -11,6 +12,7 @@ import {
   repayStoryList,
 } from '../api/mock/fixtures/repayStory.ts';
 import type { InstallmentList } from '../types/index.ts';
+import { receiptView } from './contractDetail.ts';
 import {
   alertNext,
   checkingView,
@@ -242,6 +244,17 @@ test('F6b s4: 약속이 완납(COMPLETED)이면 「5만원 다 갚았어요! / �
   ]);
   assert.deepEqual(repayDoneView(sent, '1', yuna, true, { ended: false }).bubble, { lead: '유나님과의 약속', title: '5만원\n다 갚았어요' });
   assert.equal(repayDoneView(sent, '1', yuna, false, { ended: true }).note, '유나님에게 알림을 보냈어요');
+});
+
+test('F6b s4 영수증 줄: 영수증이 있어도 약속이 완납이 되기 전에는 「완납 영수증」이라 하지 않는다(영수증 화면 판 제목과 같게, PR #71)', () => {
+  const sent = { amount: 50_000, transferNo: 'T-20261217-0214', requestedAt: '2026-12-17T10:20:00Z', depositedAt: '2026-12-17T10:20:02Z' };
+  const content = { ...receiptDocuments[9001].content, installmentLabel: '1', amount: 50_000, remainingAfter: 0, remainingInstallments: 0 };
+  // 완납 전(상환 중인데 영수증 번호는 나옴): s4 줄과 s5 판 제목이 모두 「한 번에 갚기 영수증」
+  assert.equal(repayDoneView(sent, '1', yuna, true, { ended: false }).note, '유나님에게 알림을 보냈어요\n한 번에 갚기 영수증이 나왔어요');
+  assert.equal(receiptView(content, 'R-1', 'borrower', null, { ended: false }).title, '한 번에 갚기 영수증');
+  // 완납 뒤: 둘 다 「완납 영수증」
+  assert.equal(repayDoneView(sent, '1', yuna, true, { ended: true }).note, '유나님에게 알림을 보냈어요\n완납 영수증이 나왔어요');
+  assert.equal(receiptView(content, 'R-1', 'borrower', null, { ended: true }).title, '완납 영수증');
 });
 
 test('F6b s4 「약속 끝」 카드: 0원 남음, 완납 알약, 「5만원 다 갚았어요」(2316:297)', () => {

@@ -132,7 +132,8 @@ export function sentAtOf(transfer: Pick<TransferStatus, 'requestedAt' | 'withdra
  * 말풍선 큰 문장: 나눈 회차는 「3만원 보냈어요!⏎2-2회차 다 갚았어요」(F6a 2308:411), 나누지 않은 회차는 「2회차 10만원⏎다 갚았어요」(F6g 2339:344)
  * 한 번에 갚는 약속(oneShot)은 F6b s4(2316:333): 약속이 끝났으면(ended, 약속 상태 COMPLETED 서버 값) 「5만원 다 갚았어요! / 유나님과의 약속이⏎끝났어요」.
  * 완납이 늦게 바뀌는 동안(EVT-09)은 끝났다고 말하지 않고 「유나님과의 약속 / 5만원⏎다 갚았어요」(피그마에 없는 모양, 11번 가안).
- * 카드 줄 「유나님에게 알림을 보냈어요⏎완납 영수증이 나왔어요」(2316:275), 회차 「한 번에 갚기」
+ * 카드 줄 「유나님에게 알림을 보냈어요⏎완납 영수증이 나왔어요」(2316:275), 회차 「한 번에 갚기」.
+ * 완납 전에 영수증이 먼저 나오면 둘째 줄은 「한 번에 갚기 영수증이 나왔어요」(영수증 화면 판 제목과 같게)
  */
 export type RepayDoneView = {
   bubble: { lead: string; title: string };
@@ -160,7 +161,13 @@ export function repayDoneView(
     : oneShot.ended
       ? { lead: `${money} 다 갚았어요!`, title: `${sir}과의 약속이\n끝났어요` }
       : { lead: `${sir}과의 약속`, title: `${money}\n다 갚았어요` };
-  const receiptLine = oneShot ? '완납 영수증이 나왔어요' : `${name ? `${name} ` : ''}영수증이 나왔어요`;
+  // 한 번에 갚는 약속의 영수증 줄은 영수증 화면(s5) 판 제목과 같은 때 바뀐다(contractDetail receiptView):
+  // 약속이 완납이 된 뒤에만 「완납 영수증」, 그 전(완납이 늦게 오는 동안)은 「한 번에 갚기 영수증」(PR #71 진성민, 코드래빗)
+  const receiptLine = oneShot
+    ? oneShot.ended
+      ? '완납 영수증이 나왔어요'
+      : `${ONE_SHOT_TURN} 영수증이 나왔어요`
+    : `${name ? `${name} ` : ''}영수증이 나왔어요`;
   return {
     bubble,
     amount: money,

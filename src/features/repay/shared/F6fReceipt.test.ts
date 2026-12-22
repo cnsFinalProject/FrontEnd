@@ -248,3 +248,39 @@ test('F6b 완납이 늦게 오면 판 제목 「한 번에 갚기 영수증」�
     pinMock.resetPinMock();
   }
 });
+
+test('F6b 다른 기기에서 갚은 뒤 30초 안에 열어 「상환 중」 약속 캐시가 새것이어도 들어올 때 약속을 다시 읽어 「완납 영수증」(PR #71 코드래빗)', async () => {
+  const repayMock = real<{
+    resetRepayMock: () => void;
+    mockRepay: (flags: unknown, installmentId: number, body: unknown, key: string, baseList: () => null, now: number) => unknown;
+  }>('api/mock/fixtures/repayStory');
+  const pinMock = real<{
+    MOCK_PIN: string;
+    resetPinMock: () => void;
+    mockApprovePin: (flags: unknown, body: unknown, now: number) => { approvalToken: string };
+  }>('api/mock/fixtures/pin');
+  repayMock.resetRepayMock();
+  pinMock.resetPinMock();
+  // 10초 전에 다른 기기에서 갚아 서버는 이미 완납(COMPLETED)
+  const flags = useDevState.getState();
+  const past = Date.now() - 10_000;
+  const { approvalToken } = pinMock.mockApprovePin(flags, { pin: pinMock.MOCK_PIN, purpose: 'REPAY', targetId: 5501 }, past);
+  repayMock.mockRepay(flags, 5501, { approvalToken, amount: 50_000 }, 'a2e6b7c5-6666-4777-a888-999900001111', () => null, past);
+  try {
+    const client = newClient();
+    // 이 기기는 갚기 전에 읽은 약속(상환 중)을 새것으로 들고 있다(staleTime 30초 안). 회차와 문서 목록은 서버 값
+    const fresh = (await getContract(1050)) as { status: string };
+    assert.equal(fresh.status, 'COMPLETED');
+    client.setQueryData(contractKeys.detail(1050), { ...fresh, status: 'REPAYING' });
+    client.setQueryData(contractKeys.installments(1050), await getInstallments(1050));
+    client.setQueryData(documentKeys.list(1050), await getContractDocuments(1050));
+    const screen = await openScreen(ROUTE, { contractId: 1050, label: '1' }, client);
+    const header = () => (screen.parts('StepCard')[0] as StepCardProps | undefined)?.header?.title;
+    // 완납 기다리기(3초마다)보다 먼저, 들어올 때 다시 읽은 약속으로 바뀐다
+    assert.ok(await screen.until(() => header() === '완납 영수증', 2_000), '들어올 때 약속을 다시 읽는다');
+    assert.ok(screen.button('끝난 약속 보기'));
+  } finally {
+    repayMock.resetRepayMock();
+    pinMock.resetPinMock();
+  }
+});
