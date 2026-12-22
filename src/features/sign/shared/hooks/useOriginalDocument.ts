@@ -1,5 +1,5 @@
 // 서명 전 원문 읽기와 지문 확인(F4c s1 요약, s2 원문), 주인 진성민
-// 1) API-DOC-01 로 원문(조건, 원문 글, 서버 지문, PDF 주소)을 읽는다. 만드는 중이면 화면이 보일 때만 3초마다 다시 읽는다.
+// 1) API-DOC-01 로 원문(조건, 원문 글, 서버 지문, PDF 주소)을 읽는다. 만드는 중이면(READY 인데 주소가 없을 때도) 화면이 보일 때만 3초마다 다시 읽는다.
 //    합의한 제안마다 키를 두고 화면이 없으면 바로 지워(gcTime 0) 다시 합의한 뒤 옛 원문을 그리지 않는다.
 // 2) READY 가 되면 PDF 바이트를 받아 앱이 SHA-256 을 계산하고 서버 지문과 비교한다(originalState.ts). 서버 지문마다 한 번만 계산한다.
 //    받을 때는 그때 저장소에 있는 가장 새 주소를 쓴다. 실패하면(주소가 5분 지나 끝남 등) 원문을 한 번 새로 읽어 새 주소로 한 번 더 받는다.
@@ -10,12 +10,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 
-import { documentKeys, fetchOriginalBytes, getContractOriginal } from '@/api/document';
+import { documentKeys, fetchOriginalBytes, getContractOriginal, throwIfAborted } from '@/api/document';
 import { normalizeSha256, sha256HexAsync } from '@/lib/sha256';
 import type { OriginalDocument } from '@/types';
 
 import { errorCode } from '../../../connect/shared/connectErrors';
-import { ORIGINAL_GENERATING_POLL_MS, originalState } from './originalState';
+import { isOriginalGenerating, ORIGINAL_GENERATING_POLL_MS, originalState } from './originalState';
 
 /** offerId = 상세의 합의한 제안(latestOffer.offerId). 다시 합의하면 새 원문을 읽는다 */
 export function useOriginalDocument(contractId: number, offerId: number) {
@@ -30,8 +30,7 @@ export function useOriginalDocument(contractId: number, offerId: number) {
     gcTime: 0,
     refetchInterval: (query) => {
       if (!focused) return false;
-      const generating = query.state.data?.status === 'GENERATING' || errorCode(query.state.error) === 'DOCUMENT_GENERATING';
-      return generating ? ORIGINAL_GENERATING_POLL_MS : false;
+      return isOriginalGenerating(query.state.data, errorCode(query.state.error)) ? ORIGINAL_GENERATING_POLL_MS : false;
     },
   });
   const data = original.data;
@@ -54,6 +53,8 @@ export function useOriginalDocument(contractId: number, offerId: number) {
         if (signal.aborted) throw error;
         // 주소가 끝났을 수 있다. 원문을 새로 읽어 같은 원문의 새 주소로 한 번만 더 받는다
         await queryClient.refetchQueries({ queryKey: originalKey, exact: true });
+        // 다시 읽는 사이 화면을 떠났으면 새 주소로 받지 않는다
+        throwIfAborted(signal);
         const next = currentUrl();
         if (!next || next === first) throw error;
         return sha256HexAsync(await fetchOriginalBytes(contractId, next, signal));

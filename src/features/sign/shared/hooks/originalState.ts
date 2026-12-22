@@ -31,10 +31,18 @@ type Input = {
   hashFailed: boolean;
 };
 
+/**
+ * 「원문을 만들고 있어요」로 둘 때. GENERATING, DOCUMENT_GENERATING(409), 그리고 READY 인데 주소가 아직 없을 때(명세상 url 은 늘 있지만 비어 오면).
+ * 화면 안내와 다시 읽기(useOriginalDocument 의 3초 간격)가 이 하나를 같이 써, 안내만 뜨고 다시 읽지 않는 일이 없게 한다
+ */
+export function isOriginalGenerating(original: OriginalDocument | undefined, errorCode: string | undefined): boolean {
+  if (errorCode === 'DOCUMENT_GENERATING') return true;
+  return original !== undefined && (original.status === 'GENERATING' || !original.url);
+}
+
 export function originalState({ original, originalError, computed, hashFailed }: Input): OriginalState {
-  if (originalError?.code === 'DOCUMENT_GENERATING') return { kind: 'generating' };
+  if (isOriginalGenerating(original, originalError?.code)) return { kind: 'generating' };
   if (!original) return originalError ? { kind: 'failed' } : { kind: 'loading' };
-  if (original.status === 'GENERATING' || !original.url) return { kind: 'generating' };
   const serverHash = normalizeSha256(original.docHash);
   if (serverHash === null) return { kind: 'mismatch' };
   if (hashFailed) return { kind: 'failed' };

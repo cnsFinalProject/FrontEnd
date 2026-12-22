@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { OriginalDocument } from '../../../../types/index.ts';
-import { originalState } from './originalState.ts';
+import { isOriginalGenerating, originalState } from './originalState.ts';
 
 const HASH = 'a'.repeat(64);
 const ready: OriginalDocument = {
@@ -34,6 +34,15 @@ test('만드는 중: GENERATING, url 없음, DOCUMENT_GENERATING(409) 모두 같
   assert.equal(originalState({ ...base, original: { ...ready, status: 'GENERATING', url: null, docHash: null } }).kind, 'generating');
   assert.equal(originalState({ ...base, original: { ...ready, url: null } }).kind, 'generating');
   assert.equal(originalState({ ...base, original: undefined, originalError: { code: 'DOCUMENT_GENERATING' } }).kind, 'generating');
+});
+
+test('만드는 중으로 보이는 응답은 모두 다시 읽는다(READY 인데 주소가 없을 때도 안내만 뜨고 멈추지 않게)', () => {
+  assert.equal(isOriginalGenerating({ ...ready, status: 'GENERATING', url: null }, undefined), true);
+  assert.equal(isOriginalGenerating({ ...ready, url: null }, undefined), true);
+  assert.equal(isOriginalGenerating(undefined, 'DOCUMENT_GENERATING'), true);
+  assert.equal(isOriginalGenerating(ready, undefined), false);
+  assert.equal(isOriginalGenerating(undefined, 'NETWORK_ERROR'), false);
+  assert.equal(isOriginalGenerating(undefined, undefined), false);
 });
 
 test('읽는 중, 원문이나 PDF 를 받지 못함', () => {

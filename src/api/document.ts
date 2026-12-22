@@ -69,16 +69,23 @@ export async function getContractOriginal(contractId: number): Promise<OriginalD
   return request<OriginalDocument>(`/contracts/${encodeURIComponent(String(contractId))}/document?type=ORIGINAL`);
 }
 
+/** 끊긴 signal 이면 그 이유로 끝낸다. 앱 JS 엔진의 AbortSignal 에는 throwIfAborted 가 없을 수 있어 직접 본다 */
+export function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw signal.reason ?? new Error('ABORTED');
+}
+
 /** 원문 PDF 받기 시간 제한. 넘으면 끊고 실패로 본다(「확인하고 있어요」에 갇히지 않게) */
 export const ORIGINAL_FETCH_TIMEOUT_MS = 30_000;
 
 /**
  * 원문 PDF 바이트를 받는다(지문 계산용). presigned 주소라 로그인 토큰을 싣지 않는다(request 를 쓰지 않음).
  * 앱은 expo/fetch(expo 패키지에 들어 있음)로 arrayBuffer 를 받는다. 웹에서는 브라우저 fetch 와 같다(S3 CORS 는 MISSING.md).
- * signal(화면을 떠나면 TanStack 이 끊음)과 30초 시간 제한 가운데 먼저 오는 것으로 끊는다.
+ * signal(화면을 떠나면 TanStack 이 끊음)과 30초 시간 제한 가운데 먼저 오는 것으로 끊는다. 이미 끊긴 signal 이면 받지 않는다.
  * 목업은 주소를 열지 않고 목업 바이트를 준다(src/api/mock/fixtures/original.ts, 스위치 「원문 받기 실패」). 주소와 바이트는 로그에 남기지 않는다
  */
 export async function fetchOriginalBytes(contractId: number, url: string, signal?: AbortSignal): Promise<Uint8Array> {
+  // 이미 끊긴 signal 은 abort 이벤트가 다시 오지 않는다. 받기를 시작하지 않고 바로 끝낸다(원문을 다시 읽는 사이 화면을 떠난 때)
+  throwIfAborted(signal);
   if (USE_MOCK) {
     return mockCall((flags) => {
       if (flags.originalFetchFail) return mockFail('NETWORK_ERROR', '원문을 받지 못했어요.', 0);

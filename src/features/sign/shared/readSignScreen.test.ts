@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as DocumentApi from '../../../api/document.ts';
 import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
 import type * as SignMock from '../../../api/mock/fixtures/sign.ts';
 import type * as SignSeeds from '../../../api/mock/fixtures/signSeeds.ts';
@@ -12,6 +13,7 @@ import type * as DevState from '../../../store/devState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
 
+const { fetchOriginalBytes, throwIfAborted } = real<typeof DocumentApi>('api/document');
 const { getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
@@ -157,6 +159,15 @@ test('보는 도중 상대가 합의를 풀면 토스트와 함께 협상 화면
   assert.ok(await screen.until(() => screen.navigations.length > 0, 7_000));
   assert.ok(toastTexts().includes('하린님이 합의를 풀었어요'));
   assert.deepEqual(screen.navigations, toNegotiate);
+});
+
+test('이미 끊긴 signal 이면 원문 PDF 를 받지 않고 바로 끝낸다(원문을 다시 읽는 사이 화면을 떠난 때)', async () => {
+  const controller = new AbortController();
+  controller.abort(new Error('LEFT'));
+  await assert.rejects(fetchOriginalBytes(id, 'https://example.invalid/original.pdf', controller.signal), /LEFT/);
+  assert.throws(() => throwIfAborted(controller.signal), /LEFT/);
+  assert.doesNotThrow(() => throwIfAborted(new AbortController().signal));
+  assert.doesNotThrow(() => throwIfAborted(undefined));
 });
 
 test('다시 협상을 보내는 중에는 약속 취소와 다시 협상이 잠긴다', async () => {
