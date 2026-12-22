@@ -1,8 +1,9 @@
 // 서명 저장(API-CTR-22) 앞뒤 판단(순수 함수), 주인 진성민. F4c(빌려주는 사람)가 쓰고 F4h(빌리는 사람, 4.4.6)도 그대로 쓴다.
 // 1) 「인증하고 서명하기」가 켜지는 조건(F-CTR-18): 원문 지문 확인됨 + 원문을 끝까지 내림 + 손서명 + 필수 확인 2개.
 // 2) 실패 뒤 할 일. 근거: API-CTR-22(v0.6.51 이후) 오류 코드와 team-hub 업무 「[앱] F4c, F4h 서명 저장 실패 알림창 추가」(이우진 12.22):
-//    - 503 UPSTREAM_UNAVAILABLE: 저장하지 않았다. 알림창 「지금 서명을 마치지 못했어요」, 「다시 시도」는 같은 값(그림, 지문, 확인, 인증 ID)을 다시 보낸다
-//    - 응답 없음(시간 초과, 연결 끊김) 또는 409 REQUEST_IN_PROGRESS: 잠시 뒤 상세(API-CTR-02)를 읽어
+//    - 503(UPSTREAM_UNAVAILABLE, 또는 게이트웨이가 본문 없이 준 503): 저장하지 않았다. 알림창 「지금 서명을 마치지 못했어요」, 「다시 시도」는 같은 값(그림, 지문, 확인, 인증 ID)을 다시 보낸다
+//    - 응답 없음(시간 초과, 연결 끊김, 504, 본문 코드 없는 다른 5xx) 또는 409 REQUEST_IN_PROGRESS: 잠시 뒤 상세(API-CTR-02)를 읽어
+//      (결과 모름은 2초 뒤 한 번, 처리 중은 둘째 서명의 PDF 를 만드는 동안일 수 있어 2초씩 세 번까지)
 //      CONCLUDED → 체결 화면, SIGNING + 내 서명 있음 → 상대 서명 기다림(둘 다 SignRoute 가 상세로 고름), SIGNING + 내 서명 없음 → 위 알림창
 //    - IDENTITY_MISMATCH(403): 포트원 인증한 사람이 이 회원이 아님 → a1 「본인 확인이 안 됐어요」(새로 인증)
 //    - HASH_MISMATCH(409): 그사이 서버 원문이 바뀜 → 원문을 다시 받고 읽기부터(체크와 끝까지 내림을 비움)
@@ -67,22 +68,29 @@ export type SignFailureNext =
 
 type FreshDetail = Pick<ContractDetail, 'status' | 'myRole' | 'document'>;
 
+/** 결과 모름 뒤 다시 읽는 횟수. 처리 중(REQUEST_IN_PROGRESS)은 더 기다린다 */
+export const SIGN_RECHECKS = { unknown: 1, inProgress: 3 } as const;
+
 /** 다시 읽은 상세에 내 서명이 있는지 */
 export function hasMySignature(detail: FreshDetail | undefined): boolean {
   return Boolean(detail?.document?.signatures.some((item) => item.role === detail.myRole));
 }
 
 /**
- * 서명 저장 실패 뒤 할 일. rechecked = 결과 모름 뒤 잠시 기다려 상세를 한 번 더 읽었는지.
+ * 서명 저장 실패 뒤 할 일. rechecks = 결과 모름 뒤 잠시 기다려 상세를 다시 읽은 횟수.
  * 상세가 이미 서명 단계를 벗어났거나 내 서명이 있으면 어떤 오류여도 moved(서버 상태가 답)
  */
-export function signFailureNext(error: unknown, fresh: FreshDetail | undefined, opts: { unread: boolean; rechecked: boolean }): SignFailureNext {
-  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
-  const unknown = isUnknownResultError(error) || code === 'REQUEST_IN_PROGRESS';
+export function signFailureNext(error: unknown, fresh: FreshDetail | undefined, opts: { unread: boolean; rechecks: number }): SignFailureNext {
+  const { code, status } = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; status?: unknown };
+  const unavailable = code === 'UPSTREAM_UNAVAILABLE' || (status === 503 && code === 'HTTP_503');
+  // 본문 코드가 없는 5xx(게이트웨이가 만든 HTTP_5xx)는 서버가 처리했는지 모른다(갚기 repayFlow 와 같은 기준)
+  const bareServerError = typeof status === 'number' && status >= 500 && typeof code === 'string' && code.startsWith('HTTP_');
+  const inProgress = code === 'REQUEST_IN_PROGRESS';
+  const unknown = !unavailable && (isUnknownResultError(error) || bareServerError || inProgress);
   if (opts.unread) return 'unread';
   if (fresh && (fresh.status !== 'SIGNING' || hasMySignature(fresh))) return 'moved';
-  if (unknown) return opts.rechecked ? 'retry' : 'recheck';
-  if (code === 'UPSTREAM_UNAVAILABLE') return 'retry';
+  if (unknown) return opts.rechecks < (inProgress ? SIGN_RECHECKS.inProgress : SIGN_RECHECKS.unknown) ? 'recheck' : 'retry';
+  if (unavailable) return 'retry';
   if (code === 'IDENTITY_MISMATCH') return 'identity';
   if (code === 'HASH_MISMATCH') return 'document';
   if (code === 'CONSENT_REQUIRED') return 'consent';

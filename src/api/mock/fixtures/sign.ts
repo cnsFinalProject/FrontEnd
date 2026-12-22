@@ -132,9 +132,10 @@ export type MockSignBody = {
  * API-CTR-22 POST /contracts/{contractId}/sign(처음 차용증 version 1). 서버 규칙 순서대로 거른다.
  * 스위치: 「서명 저장 못 함」 → 503 UPSTREAM_UNAVAILABLE(저장 안 함, 같은 인증으로 다시 보낼 수 있음),
  * 「서명 지문 다름」 → 409 HASH_MISMATCH, 「서명 본인 아님」 → 403 IDENTITY_MISMATCH,
- * 「서명 응답 못 받음」 → 저장하고 응답만 TIMEOUT
+ * 「서명 응답 못 받음」 → 저장하고 응답만 TIMEOUT, 「서명 요청 사라짐」 → 서버에 닿지 않고 TIMEOUT(저장 안 함)
  */
 export function sign(contractId: number, body: MockSignBody, flags: DevFlags, now = Date.now()): SignResult {
+  if (flags.signRequestLost) throw apiError('TIMEOUT', '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.', 0);
   if (flags.signUnavailable) throw apiError('UPSTREAM_UNAVAILABLE', '지금 서명을 저장하지 못했어요. 잠시 뒤 다시 보내 주세요.', 503);
   const next = changeStoredContract(contractId, flags, now, (detail) => {
     if (detail.status !== 'SIGNING') return invalidState(detail);

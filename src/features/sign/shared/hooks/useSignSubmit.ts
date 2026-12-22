@@ -3,7 +3,7 @@
 // - 포트원 인증은 이미 있는 startIdentityVerification(src/lib/identity.ts, 탁유진)을 그대로 쓴다. 인증 ID 는 앱이 만든 UUID(계정 찾기와 같음).
 //   목업에서 포트원 키가 없으면 앱 안 테스트 인증 창, 있으면 포트원 테스트 창(앱은 PortOneIdentityWindow 웹뷰). 창 자리는 app/_layout.tsx.
 // - 실패는 요청 훅(src/api/sign.ts)이 상세를 다시 읽은 뒤 signFailureNext 로 나눈다(근거는 signSubmit.ts 머리).
-//   503 이거나, 결과를 몰라 2초 뒤 한 번 더 읽었는데도 내 서명이 없으면 「지금 서명을 마치지 못했어요」 → 「다시 시도」는 같은 값을 다시 보낸다
+//   503 이거나, 결과를 몰라 2초 뒤 다시 읽었는데도 내 서명이 없으면 「지금 서명을 마치지 못했어요」 → 「다시 시도」는 같은 값을 다시 보낸다
 //   (team-hub 업무 「[앱] F4c, F4h 서명 저장 실패 알림창 추가」. 서버는 저장하지 않은 서명의 인증을 쓰지 않은 것으로 본다, API-CTR-22).
 //   이미 저장됐는데 다시 보내도 ALREADY_SIGNED 로 두 번 저장되지 않는다.
 // - 요청은 한 번에 하나(useSingleFlight + 화면을 나갔다 와도 남는 useSignSending). 인증 창이 열린 동안과 다시 읽기를 기다리는 동안도 잠근다.
@@ -61,20 +61,28 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
     [],
   );
 
-  const decide = (error: unknown, rechecked: boolean) => {
+  const decide = (error: unknown, rechecks: number) => {
     if (!alive.current) return;
-    const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
+    const detailKey = contractKeys.detail(contractId);
+    const fresh = queryClient.getQueryData<Contract>(detailKey);
     const unread = queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null;
-    const next = signFailureNext(error, fresh, { unread, rechecked });
+    const next = signFailureNext(error, fresh, { unread, rechecks });
     if (next === 'recheck') {
       setRechecking(true);
       timer.current = setTimeout(() => {
         void queryClient
-          .refetchQueries({ queryKey: contractKeys.detail(contractId), exact: true })
+          .refetchQueries({ queryKey: detailKey, exact: true })
           .finally(() => {
             if (!alive.current) return;
             setRechecking(false);
-            decide(error, true);
+            // 다시 읽기가 실패했으면 옛 상세로 고르지 않고 「불러오지 못했어요」(UnreadNotice)에 맡긴다
+            const state = queryClient.getQueryState(detailKey);
+            if (state && state.errorUpdatedAt > state.dataUpdatedAt) {
+              queryClient.setQueryData<number | null>(signKeys.unread(contractId), state.dataUpdatedAt);
+              lastSent.current = null;
+              return;
+            }
+            decide(error, rechecks + 1);
           });
       }, SIGN_RECHECK_MS);
       return;
@@ -96,7 +104,7 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
     if (next === 'other') toastConnectError(error);
   };
 
-  const submitting = useSubmitSignature(contractId, (error) => decide(error, false));
+  const submitting = useSubmitSignature(contractId, (error) => decide(error, 0));
 
   const send = (request: SignRequest, done: () => void) => {
     lastSent.current = request;
@@ -128,7 +136,7 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
       draft.current = null;
       setStep('read');
     },
-    /** s5 「본인 확인하기」, a1 「다시 인증하기」: 새 포트원 인증 → 서명 저장 */
+    /** s5 「본인 확인하기」: 새 포트원 인증 → 서명 저장 */
     verify: () => {
       const ready = draft.current;
       if (blocked || !ready) return;

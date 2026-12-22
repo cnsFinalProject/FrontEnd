@@ -136,6 +136,8 @@ export type DevFlags = {
   signIdentityMismatch: boolean;
   /** 서명 응답 못 받음: 서명이 서버에서는 저장되고 응답만 TIMEOUT → 다시 보내지 않고 다시 읽은 상세로 s3(상대 서명 기다림) */
   signReplyLost: boolean;
+  /** 서명 요청 사라짐: 서명이 서버에 닿지 않고 TIMEOUT(저장 안 됨) → 다시 읽어도 내 서명이 없어 「지금 서명을 마치지 못했어요」, 「다시 시도」 */
+  signRequestLost: boolean;
 
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
@@ -224,6 +226,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   signHashMismatch: '서명 지문 다름(F4c s5)',
   signIdentityMismatch: '서명 본인 아님(F4c a1)',
   signReplyLost: '서명 응답 못 받음(F4c s5)',
+  signRequestLost: '서명 요청 사라짐(F4c s5)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
@@ -283,6 +286,7 @@ const initialFlags: DevFlags = {
   signHashMismatch: false,
   signIdentityMismatch: false,
   signReplyLost: false,
+  signRequestLost: false,
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,

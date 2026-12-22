@@ -79,6 +79,7 @@ const off: DevFlags = {
   signHashMismatch: false,
   signIdentityMismatch: false,
   signReplyLost: false,
+  signRequestLost: false,
   loginIdTaken: false,
   signupUnderage: false,
   signupDuplicate: false,

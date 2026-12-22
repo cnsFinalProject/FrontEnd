@@ -11,7 +11,7 @@ export function SignSaveFailed({ visible, busy, onRetry, onClose }: { visible: b
       visible={visible}
       tag={null}
       title="지금 서명을 마치지 못했어요"
-      body="서명은 저장되지 않았어요. 잠시 후 다시 눌러 주세요."
+      body="서명이 아직 저장되지 않았어요. 잠시 후 다시 눌러 주세요."
       primary={{ label: '다시 시도', onPress: onRetry, busy }}
       secondary={{ label: '닫기', onPress: onClose }}
       onClose={onClose}

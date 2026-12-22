@@ -40,13 +40,17 @@ export async function reopenSigning(contractId: number): Promise<ReopenResult> {
  */
 export const SIGN_TIMEOUT_MS = 20_000;
 
-/** API-CTR-22 multipart 칸. 글 칸은 문자열, consents 는 JSON 글 */
+/**
+ * API-CTR-22 multipart 칸. 글 칸은 문자열, consents 는 JSON 글.
+ * 처음 차용증(version 1)만 손서명 그림과 필수 확인을 싣는다. 변경 새 차용증(version 2 이상, 7번)은 version, docHash, identityVerificationId 만(API 상세)
+ */
 export function signRequestBody(input: SignRequest): { data: Uint8Array; contentType: string } {
+  const first = input.version === 1;
   return buildMultipart([
     { name: 'version', value: String(input.version) },
-    { name: 'signImage', fileName: 'sign.png', contentType: 'image/png', data: input.signImage },
+    ...(first ? [{ name: 'signImage', fileName: 'sign.png', contentType: 'image/png', data: input.signImage }] : []),
     { name: 'docHash', value: input.docHash },
-    { name: 'consents', value: JSON.stringify({ readAll: input.consents.readAll, eSignAgree: input.consents.eSignAgree }) },
+    ...(first ? [{ name: 'consents', value: JSON.stringify({ readAll: input.consents.readAll, eSignAgree: input.consents.eSignAgree }) }] : []),
     { name: 'identityVerificationId', value: input.identityVerificationId },
   ]);
 }

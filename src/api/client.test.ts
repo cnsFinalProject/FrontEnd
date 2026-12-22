@@ -95,3 +95,32 @@ test('기기 번호 공급자가 실패하면 fetch 전에 ApiError(DEVICE_ID_FA
     setDeviceIdProvider(() => null);
   }
 });
+
+test('바이트 본문(rawBody)은 그대로, Content-Type 은 넘긴 값, 넘긴 fetcher 로 보낸다(서명 multipart)', async () => {
+  const originalFetch = globalThis.fetch;
+  let globalUsed = false;
+  globalThis.fetch = (async () => {
+    globalUsed = true;
+    return new Response('{}');
+  }) as typeof fetch;
+  const seen: { url: string; init: RequestInit }[] = [];
+  const fetcher = async (url: string, init: RequestInit) => {
+    seen.push({ url, init });
+    return new Response(JSON.stringify({ status: 'SIGNING' }), { status: 200 });
+  };
+  const data = new Uint8Array([1, 2, 3]);
+  try {
+    const result = await request<{ status: string }>('/contracts/1/sign', {
+      method: 'POST',
+      rawBody: { data, contentType: 'multipart/form-data; boundary=B' },
+      fetcher,
+    });
+    assert.equal(result.status, 'SIGNING');
+    assert.equal(globalUsed, false);
+    assert.equal(seen[0].url, 'http://localhost:0/api/v1/contracts/1/sign');
+    assert.equal(seen[0].init.body, data);
+    assert.equal((seen[0].init.headers as Record<string, string>)['Content-Type'], 'multipart/form-data; boundary=B');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

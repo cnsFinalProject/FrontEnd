@@ -30,15 +30,19 @@ export function A3Renegotiate({ visible, busy, round, peerCall, onReopen, onClos
   );
 }
 
-/** a1 본인 확인이 안 됐어요(포트원 인증 실패, 취소, 서버 IDENTITY_MISMATCH) → 새로 인증 */
-export function A1IdentityFailed({ visible, busy, onRetry, onClose }: { visible: boolean; busy: boolean; onRetry: () => void; onClose: () => void }) {
+/**
+ * a1 본인 확인이 안 됐어요(포트원 인증 실패, 취소, 서버 IDENTITY_MISMATCH). 「다시 인증하기」는 알림창만 닫고 s5 로 돌아간다.
+ * 닫히는 알림창(Modal) 위에 곧바로 인증 창(Modal)을 열면 iOS 가 새 창을 보이지 않아 화면이 잠길 수 있어서다(F1b a2 와 같은 방식, 독립 점검).
+ * 사용자는 s5 「본인 확인하기」로 새 인증을 연다
+ */
+export function A1IdentityFailed({ visible, onRetry, onClose }: { visible: boolean; onRetry: () => void; onClose: () => void }) {
   return (
     <Sheet
       visible={visible}
       tag={null}
       title="본인 확인이 안 됐어요"
       body="서명은 저장되지 않았어요. 포트원 인증을 다시 해 주세요."
-      primary={{ label: '다시 인증하기', onPress: onRetry, busy }}
+      primary={{ label: '다시 인증하기', onPress: onRetry }}
       onClose={onClose}
     />
   );
@@ -51,7 +55,7 @@ export function A2QuitAfterSign({ visible, busy, peerCall, onQuit, onClose }: { 
       visible={visible}
       title="약속을 그만둘까요?"
       body={`${peerCall}님이 아직 서명 전이라 그만둘 수 있어요. 내 서명도 효력이 없어져요.`}
-      primary={{ label: '약속 그만두기', onPress: onQuit, busy, danger: true }}
+      primary={{ label: '약속 그만두기', onPress: onQuit, busy }}
       secondary={{ label: '계속 기다리기', onPress: onClose }}
       onClose={onClose}
     />
