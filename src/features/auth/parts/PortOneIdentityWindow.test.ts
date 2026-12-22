@@ -104,8 +104,8 @@ test('닫혀 있으면 아무것도 그리지 않고, 열면 SDK 웹뷰에 요�
   });
   const props = sdk(screen);
   assert.ok(props);
-  // forceRedirect: PC 로 보인 기기(안드로이드 태블릿 등)에서 팝업으로 떠도 결과가 portone://blank 로 돌아오게(PR #73 리뷰)
-  assert.deepEqual(props.request, { storeId: 'store-test', channelKey: 'channel-key-test', identityVerificationId: 'iv-test-1', forceRedirect: true });
+  // forceRedirect 는 넣지 않는다. 브라우저 SDK 는 forceRedirect 와 portone://blank(RN SDK 가 넣는 돌아올 주소)를 함께 받으면 오류를 던진다(12.22 아이폰)
+  assert.deepEqual(props.request, { storeId: 'store-test', channelKey: 'channel-key-test', identityVerificationId: 'iv-test-1' });
   // 돌아올 주소는 SDK 가 portone://blank 로 정한다(우리가 넣지 않음). 밀어서 뒤로는 끈다. 아이패드가 아니면 User-Agent 는 기본값
   assert.equal((props.request as { redirectUrl?: string }).redirectUrl, undefined);
   assert.equal(props.allowsBackForwardNavigationGestures, false);
@@ -129,7 +129,7 @@ test('닫혀 있으면 아무것도 그리지 않고, 열면 SDK 웹뷰에 요�
   assert.equal(getPortOneWindow(), null);
 });
 
-test('테스트 채널을 쓰는 동안에는 개발 모드가 아니어도(출시 빌드) 테스트 채널 글을 보이고, 다시 열어도 요청에 forceRedirect 가 있다', async () => {
+test('테스트 채널을 쓰는 동안에는 개발 모드가 아니어도(출시 빌드) 테스트 채널 글을 보이고, 다시 열어도 요청에 forceRedirect 가 없다', async () => {
   // 시험 도우미는 __DEV__ 를 false 로 둔다(출시 빌드와 같음)
   assert.equal((globalThis as { __DEV__?: boolean }).__DEV__, false);
   assert.equal(PORTONE_TEST_CHANNEL, true);
@@ -138,7 +138,7 @@ test('테스트 채널을 쓰는 동안에는 개발 모드가 아니어도(출�
   await screen.run(() => {
     void settle(openPortOneIdentity('iv-test-2'));
   });
-  assert.equal(sdk(screen)?.request.forceRedirect, true);
+  assert.equal('forceRedirect' in (sdk(screen)?.request ?? {}), false);
   assert.equal(sdk(screen)?.request.identityVerificationId, 'iv-test-2');
 });
 
@@ -513,4 +513,201 @@ test('F1h 계정 찾기(iOS): 앱 창을 마치면 창이 다 닫힌 뒤 아이�
   await screen.run(() => modal(screen)?.onDismiss());
   assert.ok(await screen.until(() => screen.button('이 아이디로 로그인') !== undefined));
   assert.equal(modal(screen), undefined);
+});
+
+/** 개발 모드로 바꾸고 모든 console 출력을 글로 모은다. restore 로 되돌린다 */
+function captureDevLogs() {
+  const g = globalThis as { __DEV__?: unknown };
+  const levels = ['log', 'info', 'warn', 'error', 'debug'] as const;
+  const saved = { dev: g.__DEV__, ...Object.fromEntries(levels.map((level) => [level, console[level]])) } as Record<string, unknown>;
+  const lines: string[] = [];
+  const show = (value: unknown) => {
+    if (typeof value === 'string') return value;
+    try {
+      return `${String(value)} ${JSON.stringify(value)}`;
+    } catch {
+      return String(value);
+    }
+  };
+  for (const level of levels) {
+    console[level] = (...args: unknown[]) => {
+      lines.push(args.map(show).join(' '));
+    };
+  }
+  g.__DEV__ = true;
+  return {
+    lines,
+    restore: () => {
+      g.__DEV__ = saved.dev;
+      for (const level of levels) console[level] = saved[level] as (...args: unknown[]) => void;
+    },
+  };
+}
+
+test('12.22 아이폰: 브라우저 SDK 가 준비 뒤 오류를 던지면(onError) 창이 잠깐 떴다 닫히고, 개발 모드 로그에는 까닭 코드만 남는다', async () => {
+  const logs = captureDevLogs();
+  try {
+    const { screen, waiting } = await openWindow();
+    assert.equal(modal(screen)?.visible, true);
+    // SDK 페이지가 postMessage 로 보내는 오류 모양: { ...e, message } (code 와 포트원 글)
+    const thrown = Object.assign(new Error('본인인증 창 호출에 실패하였습니다. redirectUrl은 http:// 또는 https://로 시작해야 합니다.'), {
+      code: 'UnknownError',
+    });
+    await screen.run(() => sdk(screen)?.onError(thrown));
+    assert.deepEqual(await waiting, { error: 'IDENTITY_WINDOW_FAILED' });
+    assert.equal(modal(screen), undefined);
+    assert.deepEqual(logs.lines, ['[바로바로 포트원 창] 끝: sdk-error UnknownError']);
+  } finally {
+    logs.restore();
+  }
+});
+
+test('개발 모드 로그는 창이 끝난 까닭마다 한 줄이고 본인인증 ID, 주소, 포트원 글, 상점 ID, 채널 키를 담지 않는다', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const logs = captureDevLogs();
+  const ID_URL = `${PG_PAGE}?identityVerificationId=iv-test-1`;
+  try {
+    let run = await openWindow();
+    await run.screen.run(() => sdk(run.screen)?.onError(Object.assign(new Error('fake 포트원 글 iv-test-1'), { code: 'iv-test-1' })));
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    await run.screen.run(() => sdk(run.screen)?.onLoadEnd({ nativeEvent: { url: ID_URL, code: -1009, description: `fake ${ID_URL}` } }));
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    await run.screen.run(() => sdk(run.screen)?.onHttpError({ nativeEvent: { url: ID_URL, statusCode: 503, description: 'fake' } }));
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    await run.screen.run(() => sdk(run.screen)?.onRenderProcessGone());
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    await run.screen.run(() => mock.timers.tick(windowModule.SDK_SCRIPT_LIMIT_MS));
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    const cancelled = { ...done('iv-test-1'), code: 'FAILURE_TYPE_PG', message: 'fake 취소 iv-test-1', pgCode: 'fake', pgMessage: 'cancel' };
+    await run.screen.run(() => sdk(run.screen)?.onComplete(cancelled));
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    await run.screen.run(() => sdk(run.screen)?.onComplete(done('iv-test-1')));
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    await run.screen.back();
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    await run.screen.run(() => setPathname('/(auth)/login'));
+    await run.waiting;
+    await closeScreens();
+
+    run = await openWindow();
+    await run.screen.run(() => {
+      void settle(openPortOneIdentity('iv-test-2'));
+    });
+    await run.waiting;
+    // 새 창이 열린 채 창 자리가 사라짐
+    await closeScreens();
+
+    assert.deepEqual(await settle(openPortOneIdentity('iv-test-3')), { error: 'IDENTITY_NOT_READY' });
+
+    assert.deepEqual(logs.lines, [
+      '[바로바로 포트원 창] 끝: sdk-error ?',
+      '[바로바로 포트원 창] 끝: load-error -1009',
+      '[바로바로 포트원 창] 끝: http 503',
+      '[바로바로 포트원 창] 끝: process-gone',
+      '[바로바로 포트원 창] 끝: no-webview-timeout',
+      '[바로바로 포트원 창] 끝: result failed FAILURE_TYPE_PG',
+      '[바로바로 포트원 창] 끝: result ok',
+      '[바로바로 포트원 창] 끝: cancel back',
+      '[바로바로 포트원 창] 끝: cancel path',
+      '[바로바로 포트원 창] 끝: cancel replaced',
+      '[바로바로 포트원 창] 끝: cancel host-gone',
+      '[바로바로 포트원 창] 끝: no-host',
+    ]);
+    const all = logs.lines.join('\n');
+    for (const secret of ['iv-test', 'store-test', 'channel-key-test', '://', 'pg.example', '포트원 글', '취소']) {
+      assert.equal(all.includes(secret), false, secret);
+    }
+  } finally {
+    logs.restore();
+  }
+});
+
+test('출시 빌드(__DEV__ 가 false)에서는 창이 끝나도 까닭 로그를 남기지 않는다', async () => {
+  const logs = captureDevLogs();
+  (globalThis as { __DEV__?: unknown }).__DEV__ = false;
+  try {
+    const { screen, waiting } = await openWindow();
+    await screen.run(() => sdk(screen)?.onError(Object.assign(new Error('fake'), { code: 'UnknownError' })));
+    await waiting;
+    assert.deepEqual(logs.lines, []);
+  } finally {
+    logs.restore();
+  }
+});
+
+test('iOS: 인증을 마친 뒤 창이 닫히길 기다리는 사이 새 창, 창 자리 사라짐, 화면 떠남으로 취소되면 끝 로그는 돌려준 취소 한 줄뿐이다(PR #77 코드래빗)', async () => {
+  const cases = [
+    {
+      by: 'replaced',
+      act: async (screen: Screen) => {
+        await screen.run(() => {
+          void settle(openPortOneIdentity('iv-test-2'));
+        });
+      },
+    },
+    { by: 'host-gone', act: (screen: Screen) => screen.close() },
+    { by: 'path', act: (screen: Screen) => screen.run(() => setPathname('/(auth)/login')) },
+  ] as const;
+  for (const { by, act } of cases) {
+    const logs = captureDevLogs();
+    try {
+      const { screen, waiting } = await openWindow('iv-test-1', 'ios');
+      await screen.run(() => sdk(screen)?.onComplete(done('iv-test-1')));
+      // 창은 숨겼지만 아직 닫히는 중(onDismiss 전): 결과도 로그도 넘기지 않았다
+      assert.equal(modal(screen)?.visible, false, by);
+      assert.equal(await peek(waiting), 'pending', by);
+      assert.deepEqual(logs.lines, [], by);
+
+      await act(screen);
+      // 기다리던 쪽은 취소를 받았고, 로그도 그 취소 한 줄이다
+      assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: true }, by);
+      assert.deepEqual(logs.lines, [`[바로바로 포트원 창] 끝: cancel ${by}`], by);
+
+      // 늦게 온 닫힘 알림(onDismiss)으로 앞 결과가 다시 로그에 남지 않는다
+      await screen.run(() => modal(screen)?.onDismiss());
+      assert.deepEqual(logs.lines, [`[바로바로 포트원 창] 끝: cancel ${by}`], by);
+    } finally {
+      logs.restore();
+      mock.timers.reset();
+      await closeScreens();
+    }
+  }
+});
+
+test('iOS: 닫힘 알림(onDismiss)을 받아 결과를 넘길 때 끝 로그를 한 줄 쓴다(그 전에는 쓰지 않음)', async () => {
+  const logs = captureDevLogs();
+  try {
+    const { screen, waiting } = await openWindow('iv-test-1', 'ios');
+    await screen.run(() => sdk(screen)?.onComplete(done('iv-test-1')));
+    assert.deepEqual(logs.lines, []);
+    await screen.run(() => modal(screen)?.onDismiss());
+    assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: false });
+    assert.deepEqual(logs.lines, ['[바로바로 포트원 창] 끝: result ok']);
+  } finally {
+    logs.restore();
+  }
 });
