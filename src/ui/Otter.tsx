@@ -1,7 +1,7 @@
 // 수달 자리: 큰 문장 오른쪽(side) 또는 끝 화면 가운데(center), 말풍선 없음, 주인 진성민
 // 결 규칙 1절: ① 끝, 결과 화면 = 가운데 큰 수달 + 아래 큰 제목, ② 입력 화면 = 큰 문장 오른쪽 수달(판 앞, 앞발이 판 윗선에 걸침),
-// ③ 판단 화면 = 수달 없음. 그림은 assets/otter 30장(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판, 목록은 src/ui/README.md).
-// 포즈는 33개: peekHome, sad, pinky 는 옛 이름을 남긴 것으로 각각 peek, comfort, pinkyFull 과 같은 파일을 쓴다
+// ③ 판단 화면 = 수달 없음. 그림은 assets/otter 31장(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판 + 12.20 돈 건네는 수달,
+// 목록은 src/ui/README.md). 포즈는 34개: peekHome, sad, pinky 는 옛 이름을 남긴 것으로 각각 peek, comfort, pinkyFull 과 같은 파일을 쓴다
 // (옛 sad, pinky 판은 아래가 잘리고 떨어진 조각이 있어 12.15 판으로 바꿈).
 // side 로 판 윗선에 걸치려면 수달을 담은 줄(큰 문장 줄)에 zIndex 를 줘 다음 판보다 앞에 그린다(갤러리 headlineRow).
 
@@ -60,6 +60,8 @@ const SOURCES = {
   scratchSweat: { source: require('../../assets/otter/otter-scratch-sweat.png'), ratio: 266 / 320 },
   /** 금색 동전 */
   coin: { source: require('../../assets/otter/otter-coin.png'), ratio: 317 / 320 },
+  /** 서류와 돈다발을 건네는 수달(12.20 F6a 「수달 돈 건네는 (3D 변형)」 2308:135, 2308:255, 140x140). 원본 300x300(@3x 그대로, @2x 200) */
+  handMoney: { source: require('../../assets/otter/otter-hand-money.png'), ratio: 200 / 200 },
   /** 종 울리는 수달, 전신 */
   bell: { source: require('../../assets/otter/otter-bell.png'), ratio: 284 / 320 },
   /** 종과 수달 상반신(알림함). F9a, F9b */

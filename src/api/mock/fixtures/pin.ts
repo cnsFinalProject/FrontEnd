@@ -138,6 +138,28 @@ export function mockApprovePin(flags: DevFlags, body: PinApprovalRequest, now = 
 }
 
 /**
+ * 갚기(API-TR-04) 목업이 승인 토큰을 쓴다(10번 F6a). 보낸 계정, 용도, 대상(targetId)에 묶인 끝나지 않은 토큰이면 버리고 true(한 번만 쓴다).
+ * 아니면 false(부른 쪽이 PIN_APPROVAL_INVALID 403). 그 계정, 용도, 대상의 끝난 토큰만 버리고, 다른 계정이나 다른 용도, 대상의 토큰은 거절만 하고 남긴다
+ */
+export function spendMockApproval(
+  approvalToken: string,
+  purpose: PinApprovalRequest['purpose'],
+  targetId: number,
+  now = Date.now(),
+  loginId = mockCurrentLoginId(),
+): boolean {
+  const owner = keyOf(loginId);
+  const approval = pinMock.approvals.get(approvalToken);
+  const mine = approval !== undefined && approval.owner === owner && approval.purpose === purpose && approval.targetId === targetId;
+  if (!mine || approval.expiresAt <= now) {
+    if (mine) pinMock.approvals.delete(approvalToken);
+    return false;
+  }
+  pinMock.approvals.delete(approvalToken);
+  return true;
+}
+
+/**
  * API-USR-10 PIN 다시 정하기(F1j). RESET_PIN 확인 토큰(로그인한 계정 것)으로.
  * 규칙에 맞을 때만 토큰을 쓰고, PIN 을 바꾸며 틀린 횟수를 0 으로, 남은 승인 토큰을 버린다.
  * 가입 대기 계정은 다시 정할 PIN 이 없어 저장하기 전에 PIN_NOT_SET(403)으로 거절한다(토큰도 쓰지 않음, PR #52 코드레빗).

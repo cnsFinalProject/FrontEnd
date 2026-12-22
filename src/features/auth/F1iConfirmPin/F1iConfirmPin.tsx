@@ -13,18 +13,24 @@
 //   확인하는 동안에는 「PIN을 잊었어요」도 누를 수 없다.
 // 서버가 잠김(PIN_LOCKED)을 알리면 그 뒤 내 정보를 새로 읽어 잠김이 풀렸다고 확인할 때까지 숫자판을 잠가 둔다(내 정보 읽기가 실패해도).
 // 잠김 창(a2)은 이 화면이 앞에 있을 때만 띄운다. 가려진 동안(F1j) 잠김으로 바뀌면 돌아왔을 때 다시 읽은 내 정보로 띄운다(PR #52 코드레빗).
+// 갚기(12.20 F6a s3 2308:311, F6g s3)는 stepPlate 를 넘긴다: 수달 말풍선 대신 큰 제목(「보내기 전 마지막 확인 / PIN을 입력해 주세요」),
+//   판 하나 「PIN 입력」(n / N) 안에 보내는 돈 카드(parts/SendMoneyCard)와 PIN 점, 흰 알약 「PIN을 잊었어요」.
+//   높이별(안전 영역 뺀 높이, domain/pinCheck.ts confirmPinLayout): 900 이상은 큰 제목 + 보내는 돈 카드,
+//   790~900(844 피그마 a1~a4 2308:779)은 큰 제목만(카드 없음), 790 아래는 큰 제목도 뺀다.
+//   카드가 빠지는 900 아래부터는 받는 사람과 금액을 위 제목에 올린다(「도윤님께 3만원」, confirmPinTitle, PR #69 코드레빗).
+//   알림창 a1, a2 위에는 걱정 수달(2308:865, 2308:966),
+//   a1 은 제목 아래 틀린 횟수 막대 5칸과 빨간 「틀린 횟수 2/5」(2308:872~878).
+//   넘기지 않으면 12.10 모양 그대로다(송금 F4f, 탁유진 10번 더함).
 
 import { router, Stack, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@/api/client';
 import { useApprovePin } from '@/api/pin';
 import { useMe } from '@/api/user';
-import { moneyText } from '@/domain/money';
-import { callName } from '@/domain/people';
-import { approvalFailure, PIN_LOCKED_PAD_TEXT, PIN_NOT_SET_TEXT, PIN_RETRY_TEXT, remainingFrom, triesUsed } from '@/domain/pinCheck';
+import { approvalFailure, confirmPinLayout, confirmPinTitle, PIN_LOCKED_PAD_TEXT, PIN_NOT_SET_TEXT, PIN_RETRY_TEXT, remainingFrom, triesUsed } from '@/domain/pinCheck';
 import { sealOnce } from '@/lib/sealOnce';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useSingleFlight } from '@/lib/useSingleFlight';
@@ -37,7 +43,8 @@ import { usePinInput } from '@/ui/usePinInput';
 
 import { PinCheckPlate } from '../parts/PinCheckPlate';
 import { A1WrongPin, A2PinLocked } from './F1iConfirmPin.dialogs';
-import { COMPACT_HEIGHT, SMALL_HEIGHT, styles, TIGHT_HEIGHT } from './F1iConfirmPin.styles';
+import { styles } from './F1iConfirmPin.styles';
+import { SendMoneyCard } from './parts/SendMoneyCard';
 import { SendSummaryPlate } from './parts/SendSummaryPlate';
 
 /** 무엇을 승인하는지. 대여 송금은 계약, 갚기는 회차 */
@@ -61,6 +68,11 @@ type Props = {
    * 부르는 화면이 따로 꺼도 덮어써지기 때문에 여기로 받는다(PR #52 리뷰)
    */
   swipeBack?: boolean;
+  /**
+   * 갚기 모양(12.20 F6a s3): 판 번호와 전체 단계 수(「3 / 5」), 보내는 돈 카드 머리(「2-2회차 갚기」).
+   * 주면 수달 말풍선 대신 큰 제목과 판 하나로 그린다. 없으면 12.10 모양(판 둘)
+   */
+  stepPlate?: { index: number; total: number; cardLabel: string };
 };
 
 const errorText = (error: unknown) => (isApiError(error) ? error.message : PIN_RETRY_TEXT);
@@ -74,7 +86,7 @@ function goHome() {
   router.dismissTo('/(tabs)/home');
 }
 
-export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = false, onBack, swipeBack = true }: Props) {
+export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = false, onBack, swipeBack = true, stepPlate }: Props) {
   const insets = useSafeAreaInsets();
   const windowHeight = useWindowDimensions().height;
   const me = useMe();
@@ -205,26 +217,51 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
   };
 
   const usableHeight = windowHeight - insets.top - insets.bottom;
-  const compact = usableHeight < COMPACT_HEIGHT;
-  const tight = usableHeight < TIGHT_HEIGHT;
-  const small = usableHeight < SMALL_HEIGHT;
+  const repay = stepPlate !== undefined;
+  const { compact, tight, small, moneyShown } = confirmPinLayout(usableHeight, repay);
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ gestureEnabled: swipeBack && !busy }} />
-      <Page title={small ? `${callName(peerName)}님께 ${moneyText(amount)}` : 'PIN 확인'} onBack={back}>
-        <View style={styles.body}>
-          {compact ? null : <BubbleHeader otter="laptopPassword" lead={{ kind: 'note', text: '보내기 전 마지막 확인' }} title="PIN을 입력해 주세요" />}
-          {small ? null : <SendSummaryPlate amount={amount} peerName={peerName} tight={tight} />}
-          <PinCheckPlate
-            index={small ? 1 : 2}
-            title="PIN 6자리"
-            filled={input.filled}
-            used={used}
-            onForgot={forgot}
-            sending={sending}
-            forgotOff={pending}
-          />
-        </View>
+      {/* 받는 사람과 금액이 판에서 빠지면 위 제목으로(대여 송금 712 아래, 갚기 모양 900 아래). 판과 제목이 같은 moneyShown 을 본다. 갚기 모양은 「3만원」 붙여 씀 */}
+      <Page title={confirmPinTitle({ repay, moneyShown, peerName, amount })} onBack={back}>
+        {stepPlate ? (
+          <View style={styles.body}>
+            {tight ? null : (
+              <View style={styles.heading}>
+                <Text style={styles.headingLead}>보내기 전 마지막 확인</Text>
+                <Text style={styles.headingTitle} accessibilityRole="header">
+                  PIN을 입력해 주세요
+                </Text>
+              </View>
+            )}
+            <PinCheckPlate
+              index={stepPlate.index}
+              total={stepPlate.total}
+              title="PIN 입력"
+              top={moneyShown ? <SendMoneyCard label={stepPlate.cardLabel} amount={amount} peerName={peerName} /> : null}
+              look="pill"
+              filled={input.filled}
+              used={used}
+              onForgot={forgot}
+              sending={sending}
+              forgotOff={pending}
+            />
+          </View>
+        ) : (
+          <View style={styles.body}>
+            {compact ? null : <BubbleHeader otter="laptopPassword" lead={{ kind: 'note', text: '보내기 전 마지막 확인' }} title="PIN을 입력해 주세요" />}
+            {moneyShown ? <SendSummaryPlate amount={amount} peerName={peerName} tight={tight} /> : null}
+            <PinCheckPlate
+              index={small ? 1 : 2}
+              title="PIN 6자리"
+              filled={input.filled}
+              used={used}
+              onForgot={forgot}
+              sending={sending}
+              forgotOff={pending}
+            />
+          </View>
+        )}
       </Page>
       <PinPad
         input={input}
@@ -234,8 +271,8 @@ export function F1iConfirmPin({ target, amount, peerName, onApproved, sending = 
         bottomHint={small ? undefined : '6자리를 다 누르면 바로 보내요'}
       />
 
-      <A1WrongPin visible={wrongOpen} used={used} onRetry={() => setWrongOpen(false)} onForgot={forgot} />
-      <A2PinLocked visible={lockOpen} onReset={forgot} onHome={goHome} onClose={() => setLockOpen(false)} />
+      <A1WrongPin visible={wrongOpen} used={used} onRetry={() => setWrongOpen(false)} onForgot={forgot} repay={repay} />
+      <A2PinLocked visible={lockOpen} onReset={forgot} onHome={goHome} onClose={() => setLockOpen(false)} repay={repay} />
     </View>
   );
 }

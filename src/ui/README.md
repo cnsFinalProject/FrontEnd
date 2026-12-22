@@ -13,13 +13,14 @@
 - 홈과 하단 탭(12.16 1번 묶음, 12.10 피그마 F1f): `StatusPill`(상태 알약), `MoneyTile`(받을 돈, 갚을 돈 타일, 금액 글은 `src/domain/money.ts`), `TabBar`(떠 있는 하단 탭, 탭 화면 아래 여백 `useTabBarSpace`), `TabIcons.tsx`(탭 아이콘 4개), `roleColors.ts`(역할 색), `Toggle` 의 `size="sm"`
 - 회차: `InstallmentList`(회차 목록 칸, 묶기는 `src/domain/installmentGroups.ts`), `SumRow`(합계 줄, `src/domain/schedule.ts` 의 `balanceGap`). `InstallmentBar` 날짜 줄은 날짜가 없는 칸도 한 줄 높이이고, 칸보다 긴 날짜(12회차 「11/30」)는 자르지 않고 넘쳐 보인다(홈 카드 막대도 같음, 12.21 4.5.1 리뷰). 넘친 날짜가 뒤 칸 날짜와 실제로 겹칠 때만 앞 날짜를 비운다(`BarDateRow`, 겹침 셈 `src/domain/barDates.ts`). 이번 차례와 가장 최근 연체 날짜가 남고, 막대 색은 그대로이며 회차 원장에는 모든 날짜가 있다. 7회차 이상은 칸 폭을 재기 전 첫 그림에서 날짜를 투명하게 둔다(깜빡임 없게). 날짜 폭은 휴대폰 글자 크기 배율(`useWindowDimensions` 의 `fontScale`)을 곱해 어림한다
 - 약속 상세와 영수증(12.21 4.5.1, 12.18~12.20 피그마 F5a, F5c, F6f): `RoleRoute`(역할 고르기, 불러오는 중과 실패는 `fallback`), `roleText.ts`(역할 낱말), `InstallmentBar`(회차 막대), `Badge`(작은 배지), `DashedLine`(점선), `Button` 의 `faded`(흐린 잠김), `compact`(좁은 흰 버튼)
+- 앱으로 갚기(12.21 10번 묶음, 12.20 피그마 F6a, F6g, 탁유진이 더하고 주인 검토): `Sheet` 의 `otter`(카드 위로 고개 내민 수달 124x120, 카드 윗선에 18 걸침, 제목은 카드 위끝에서 42, 토큰 `size.otterDialog`, `otterDialogOverlap`), `Otter` 포즈 `handMoney`(돈 건네는 수달, 토큰 `size.otterHand` 140). 넘기지 않으면 모두 예전 모양 그대로다. 보내는 돈 카드의 받는 사람 알약은 그 카드만의 모양이라 `ProfilePill` 을 고치지 않고 `features/auth/F1iConfirmPin/parts/SendMoneyCard` 안에서 그린다
 - 갚은 돈 들어옴(12.21 4.5.2, 12.19~12.20 피그마 F5b, F6e, 탁유진이 더하고 주인 검토): `InstallmentBar` 의 `notes`(막대 아래 「2-1회 7만원」, 나눈 회차가 있을 때만, 토큰 `typography.barNote`), `StepCard` 의 `header.index` 없음(배지 없이 이름만 「받은 돈」), `BubbleHeader` 의 `accent`(큰 문장 안 금액만 올리브)와 `otterCrop`(수달을 칸 122×120 에 잘라 그림, 칸 위끝은 말풍선보다 8 위, 아래 판까지 띄우지 않음, 토큰 `size.otterCropWidth`, `otterCropHeight`, `otterCropImage`). 판 안 두 줄 안내 토큰 `typography.noteLoose`. 넘기지 않으면 모두 예전 모양 그대로다
 - 협상 조건 쓰기(12.17 F3a 4.3.5): `InstallmentEditor`(회차 고치기 타일, 7o 도 씀, 숫자 칸 규칙 `installmentDraft.ts`), `CountStepper`(수 고르기 줄), `DateSheet`(날짜 고르기 알림창, 달 계산 `calendarMonth.ts`)
 - 글과 그림: `Highlight`(형광 밑줄), `Otter`(수달 자리), `BubbleHeader`(머리 말풍선, 4.3.1 #21), 작은 표시 `Marks.tsx`(체크, 엑스, 시계, 자물쇠), 한국어 줄바꿈 `textWrap.ts`(낱말 중간에서 끊지 않기)
 
 개발 모드에서 `/dev/ui`로 모두 본다.
 
-`Otter` 그림은 `assets/otter` 30장이다(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판). 포즈는 33개로, 옛 이름 `peekHome`, `sad`, `pinky` 는 파일이 따로 없고 `peek`, `comfort`, `pinkyFull` 의 파일을 함께 쓴다. 포즈 이름은 파일 이름(`otter-` 뒤)을 낱말마다 대문자로 이은 것이다. 예외는 `handshake`(`otter-handshake-duo`), `handshakeFlat`(`otter-handshake-duo-flat`)과 옛 이름 셋. 원본이 잘린 포즈(`bankbook`, `pin`, `findId`, `pinkyFull`, `pinky`)는 `CROPPED_POSES`로, 판 뒤에 걸치는 자리(side)에만 쓴다. 개발 모드 `/dev/ui` 「Otter」 구역에서 모두 본다.
+`Otter` 그림은 `assets/otter` 31장이다(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판 + 12.20 F6a 돈 건네는 수달). 포즈는 34개로, 옛 이름 `peekHome`, `sad`, `pinky` 는 파일이 따로 없고 `peek`, `comfort`, `pinkyFull` 의 파일을 함께 쓴다. 포즈 이름은 파일 이름(`otter-` 뒤)을 낱말마다 대문자로 이은 것이다. 예외는 `handshake`(`otter-handshake-duo`), `handshakeFlat`(`otter-handshake-duo-flat`)과 옛 이름 셋. 원본이 잘린 포즈(`bankbook`, `pin`, `findId`, `pinkyFull`, `pinky`)는 `CROPPED_POSES`로, 판 뒤에 걸치는 자리(side)에만 쓴다. 개발 모드 `/dev/ui` 「Otter」 구역에서 모두 본다.
 
 | 포즈 | 파일 | 그림 | 쓰인 흐름 | 메모 |
 | --- | --- | --- | --- | --- |
@@ -45,6 +46,7 @@
 | `chin` | `otter-chin` | 턱 괴고 생각 | F3a, F3b, F5d | @2x, @3x 업스케일 |
 | `scratchSweat` | `otter-scratch-sweat` | 머리 긁적이며 땀(곤란), 전신 | F3f, F5d | @2x, @3x 업스케일 |
 | `coin` | `otter-coin` | 금색 동전 | 바로바로 ⑥ |  |
+| `handMoney` | `otter-hand-money` | 서류와 돈다발을 건네는 수달 | F6a s2, 갚는 날 F5c | 12.20 피그마 「수달 돈 건네는 (3D 변형)」. 원본 300x300 이라 @3x 는 그대로, @2x 는 200. 아래와 왼쪽이 캔버스 끝(피그마 140x140 도 같음), 탁유진 12.21 더함 |
 | `bell` | `otter-bell` | 종 울리는 수달, 전신 | (시안 참고) | @3x 업스케일 |
 | `bellHalf` | `otter-bell-half` | 종과 수달 상반신(알림함) | F9a, F9b | @2x, @3x 업스케일 |
 | `calendar` | `otter-calendar` | 달력 28일 → 9일 | 7j |  |

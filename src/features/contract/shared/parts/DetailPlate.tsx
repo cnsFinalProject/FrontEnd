@@ -34,7 +34,7 @@ export function DetailPlate({ role, peerName, view, links, extra }: Props) {
           onLink={tile.link ? (tile.link.to === 'sentChange' ? links.change : links.review) : undefined}
         />
       ))}
-      <PeerHeader role={role} peerName={peerName} card={view.card} />
+      <PeerHeader role={role} peerName={peerName} card={view.card} barNotes={view.barNotes} />
       {view.next ? <NextDueTile role={role} next={view.next} quota={view.quota} /> : null}
       <InstallmentLedger rows={view.rows} onReceipt={(row) => links.receipt(row.label)} />
       {extra}

@@ -291,7 +291,7 @@
 | 판 (`StepCard`) | 366 폭 r28, 안쪽 위아래 16 좌우 12, 타일 사이 12. 머리줄 없음 | `gradients.plate`, `shadow.plate` | 판 머리 글 `bodyStrong` `labelStrong`, 판 제목 `display` `ink` + 왼쪽 체크 원 26 | F4a 1848:1650, F4b |
 | 행 타일 (`Card` + `Row`) | 줄 안쪽 13/14, 사이 13. 아이콘 칩 44 r14, 오른쪽 원 26 | 칩 `gradients.iconChip` + `shadow.iconChip`(노랑 `iconChipWarn`), 체크 원 `action` + `shadow.check`, 기다림 원 `shadow.ringEmpty` + 점 3.5 `waitDot` | 제목 `rowTitle` `ink`, 부연 `rowSub` `muted`, 「›」 `chevron` `mutedSoft`. 오른쪽 알약(`RowPill`) = 흰 면 + 1.5 `line` 테두리, `rowPill` `ink` | F4a s4 1848:1707, F4e s1, F7a s4 |
 | 도착 띠 (`NoticeBar`) | r16, 안쪽 11/14, 사이 10. 아래 남은 시간 줄 3 | `dark`, 줄 `accentYellow` | `notice` 흰색, 「바로 보기 ›」 `accentYellow` | F2d s1 (12.10) |
-| 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26. 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음. 덮개 위아래 여백 24, 카드는 그 안 최대 높이, 넘치면 카드 안이 스크롤 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
+| 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26. 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음(갚기 F6a, F6g 알림창만 `otter`, 7-9절). 덮개 위아래 여백 24, 카드는 그 안 최대 높이, 넘치면 카드 안이 스크롤 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
 | 입력칸 | 342x51(50.67), r14 | 흰, 테두리 1.33: 기본 `line` / 입력 중 `action` / 오류 `error`, `shadow.inputInset` | 값 `value` `ink`, 라벨 `label` `muted`, 안내문 `placeholder`, 도움말 `caption`(확인 `okText`, 오류 `error`) | 1258:20167, 1258:19972 |
 | PIN 숫자판 | 흰 타일 342x248 r20. 키 101x46 r12, 가로·세로 간격 6 | 판 `gradients.tile` + `shadow.tile`. 키 흰 + `shadow.key` | 숫자 `pin` `inkStrong`. 아래줄 「재배열」·0·「지우기」 `buttonText` `muted`, 안내 `caption` `muted` | 1258:20948, 1258:20950 |
 | PIN 점 | 18x18 r9, 가운데 기준 간격 30 | 빈 칸 `dotEmpty` + `shadow.dotInset`, 채운 칸 `action` + inset 0 2 0 흰 30% | — | 1258:20931 |
@@ -455,6 +455,20 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | 막대 아래 글 | `typography.barNote` | Medium 10 / 12 | 「1회 10만원」「2-1회 7만원」(2321:334~337). 색 `muted`, 이번 차례 `dueText`. 부품 `InstallmentBar notes` |
 | 판 안 두 줄 안내 | `typography.noteLoose` | Medium 13 / 20 | 「2회차를 2-1회차, 2-2회차로 나눴어요」(2321:338). 색 `muted`. 다음 받을 날 타일 아래(`NextDueTile note`) |
 | 잘라 그린 머리 수달 | `size.otterCropWidth`, `otterCropHeight`, `otterCropImage` | 칸 122×120, 그림 폭 150 | 지갑 수달(원본 298×360)을 CROP [[0.8133,0,0],[0,0.6622,0]] 으로(2235:1274, 2321:63), 왼쪽 위(머리, 지갑, 배지)만 보인다. 칸 위끝은 말풍선 위끝보다 8 위(106 대 114), 아래끝 = 판 위끝 226. 피그마 그림자 DROP_SHADOW(0,6 b6 #4E5738@0.28)는 `Otter` 와 같이 그리지 않는다. 부품 `BubbleHeader otterCrop` |
+
+### 7-9. 10번 묶음(앱으로 갚기)에서 더한 토큰 (12.20 판, 12.21 탁유진)
+
+근거는 피그마 「1208 프론트」 12.20 판 F6a(화면 2308:26, 알림창 2308:779~2308:1473), F6g(2339:43, b2 2339:1236)를 플러그인으로 잰 값이다. 흰 알약 그림자는 숫자판 키와 같아 `shadow.pinKey` 를 다시 썼다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 알림창 수달 | `size.otterDialog`, `size.otterDialogOverlap` | 124(키 120), 걸침 18 | 「수달 상반신 아쉬움」이 카드 위로 고개를 내민다(a3 2308:1060, 카드 위끝 357, 수달 255~375). 제목은 카드 위끝에서 42. 부품 `Sheet otter` |
+| 돈 건네는 수달 | `size.otterHand` | 140×140 | s1 2308:135, s2 2308:255. 포즈 `handMoney`(`otter-hand-money`, 원본 300×300) |
+| 받는 사람 알약 | `colors.sendPillLine`, `size.avatarSend`, `typography.avatarSend` | 테두리 1.5 #D9D2B0, 원 28 #E3E7D2(`chipOlive`), Jua 15 #3F4730(`labelStrong`) | s3 보내는 돈 카드 2308:337~340. 이름은 Bold 15(`ledgerName` 값) |
+| 보내는 돈 카드 나눔 줄 | `colors.sendDivider` | #EADFB8 | 2308:341 |
+| 보내는 돈 카드 금액 | `typography.amountSend` | Black 38, 줄 46, 자간 -1 | 2308:336(92x46). `amount` 는 줄 높이가 없어 웹에서 55 로 커져서 카드 간격(라벨 아래 3, 나눔 줄 위 12)이 어긋나 따로 둠 |
+| PIN 잊었어요 흰 알약 | `size.forgotPill` | 133x40, r 999, 흰→#F4F4EE, Bold 14 #101B38 | 2308:331, 그림자 `shadow.pinKey`. 부품 `PinCheckPlate look="pill"` |
+| a1 틀린 횟수 막대 | `shadow.triesCellDialog` | 안쪽 아래로 1.5 흐림 2, #4E5738 18% | a1 2308:872~878. 칸 26x8 r4 사이 4(`size.triesCellWidth` / `triesCellHeight`), 틀린 칸 `danger`, 빈 칸 `disabled`. 「틀린 횟수 2/5」 Bold 14(`chip` 값) `danger`. 제목 아래 12, 글까지 8, 설명까지 8. 부품 `F1iConfirmPin/parts/WrongTries` |
 
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 

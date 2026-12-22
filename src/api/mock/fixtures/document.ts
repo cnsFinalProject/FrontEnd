@@ -12,7 +12,7 @@ import { BORROWER_CONTRACT_ID, doyunAsPeer, harinAsPeer, LENDER_CONTRACT_ID, MIN
 export const mockDocumentUrl = (documentId: number) => `https://example.invalid/mock-documents/${documentId}.pdf`;
 
 /** 영수증에 적는 사람(이름 + 아이디). contract.ts doyunAsPeer, harinAsPeer 와 같은 사람(Peer 의 아이디는 선택 값이라 따로 적음) */
-const doyun: ReceiptParty = { name: doyunAsPeer.name, loginId: 'doyun_park' };
+const doyun: ReceiptParty = { name: doyunAsPeer.name, loginId: 'doyun99' };
 const harin: ReceiptParty = { name: harinAsPeer.name, loginId: 'harin_lee' };
 
 const signedV1: DocumentItem = {

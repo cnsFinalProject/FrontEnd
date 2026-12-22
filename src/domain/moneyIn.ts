@@ -111,7 +111,14 @@ export function hasSplit(items: readonly Pick<Installment, 'label' | 'status'>[]
  * 칸 key 는 막대(detailBars)와 같고, 막대에 날짜가 없는 칸(회차가 많을 때)은 글도 비운다
  */
 export function splitBarNotes(items: readonly Pick<Installment, 'installmentId' | 'label' | 'dueDate' | 'status' | 'amount'>[]): Record<string, string> | null {
-  if (!hasSplit(items)) return null;
+  return hasSplit(items) ? installmentBarNotes(items) : null;
+}
+
+/**
+ * 막대 아래 글을 나누지 않은 약속에도(12.20 F6a s4 2308:472~475, F6g s4 2339:325~328 「1회 10만원」, 「2회 10만원」).
+ * 칸 key 는 막대(detailBars)와 같고, 막대에 날짜가 없는 칸은 글도 비운다
+ */
+export function installmentBarNotes(items: readonly Pick<Installment, 'installmentId' | 'label' | 'dueDate' | 'status' | 'amount'>[]): Record<string, string> {
   const bars = detailBars(items);
   const notes: Record<string, string> = {};
   for (const item of visibleInstallments(items)) {
@@ -200,7 +207,13 @@ export function receiptPollOn(input: ReceiptPollInput): boolean {
   return receiptPending(input.installments, input.documents, input.detail === 'failed');
 }
 
-/** 마지막 회차를 받은 뒤 약속이 완납(COMPLETED)으로 바뀌기를 기다리며 다시 읽는 횟수 한도. 3초마다라 약 30초(useMoneyInData COMPLETE_POLL_MS) */
+/**
+ * 마지막 회차를 받은(갚은) 뒤 약속이 완납(COMPLETED)으로 바뀌기를 기다리며 다시 읽는 간격.
+ * 들어옴(useMoneyInData, 빌려준 사람)과 갚기 s4(useRepayFlow, 빌린 사람)가 같이 쓴다
+ */
+export const COMPLETE_POLL_MS = 3_000;
+
+/** 완납을 기다리며 다시 읽는 횟수 한도. 3초마다(COMPLETE_POLL_MS)라 약 30초 */
 export const COMPLETE_POLL_LIMIT = 10;
 
 export type CompletePollInput = {

@@ -24,9 +24,13 @@ export const BORROWER_CONTRACT_ID = 42;
 /** 같은 약속을 박도윤 쪽에서 본 번호 */
 export const LENDER_CONTRACT_ID = 1042;
 
+/**
+ * 상대로 보이는 박도윤. 화면에 보이는 아이디는 피그마대로 doyun99(12.20 F6a s2 「박도윤 (doyun99)」).
+ * 목업 로그인 키(people.ts DOYUN.loginId 'doyun_park')와는 따로다: 로그인, PIN, 내 정보 목업은 그 키를 쓴다
+ */
 export const doyunAsPeer: Peer = {
   name: '박도윤',
-  loginId: 'doyun_park',
+  loginId: 'doyun99',
   birthDateMasked: '1990.05.**',
   birthDate: null,
   phoneMasked: '010-****-1234',

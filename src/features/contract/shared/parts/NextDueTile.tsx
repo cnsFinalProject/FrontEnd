@@ -23,7 +23,7 @@ type Props = {
 
 export function NextDueTile({ role, next, quota, note }: Props) {
   const words = roleText[role];
-  // 연체 날짜 빨강은 빌려준 사람만(빌린 사람 F5c b2 는 막대 날짜만 빨강)
+  // 연체 날짜만 빨강, 「지남」은 회색(빌려준 사람 F5a b1, 빌린 사람 12.20 F6g b2 2339:1270)
   const red = next.late && LATE_DATE_RED_IN_TILES[role];
   return (
     <View style={styles.root}>

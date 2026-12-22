@@ -4,11 +4,14 @@ import { test } from 'node:test';
 import {
   approvalAlive,
   approvalFailure,
+  confirmPinLayout,
+  confirmPinTitle,
   PIN_RETRY_TEXT,
   pinSaveFailure,
   pinSaveOutcome,
   pinSaveUnknownText,
   remainingFrom,
+  triesCountText,
   triesUsed,
   wrongPinText,
 } from './pinCheck.ts';
@@ -175,4 +178,53 @@ test('경계 값: 이상한 남은 횟수, 소수, 범위 밖', () => {
   assert.equal(approvalFailure('PIN_MISMATCH', -1), 'locked');
   assert.equal(wrongPinText(0), '5번 더 틀리면 송금과 갚기가 잠겨요.');
   assert.equal(wrongPinText(5), '1번 더 틀리면 송금과 갚기가 잠겨요.');
+});
+
+test('갚기 모양 a1 은 피그마처럼 「틀리면」 뒤에서 줄을 바꾸고, 틀린 횟수 글은 n/5', () => {
+  assert.equal(wrongPinText(2, true), '3번 더 틀리면\n송금과 갚기가 잠겨요.');
+  assert.equal(wrongPinText(2), '3번 더 틀리면 송금과 갚기가 잠겨요.');
+  assert.equal(triesCountText(2), '틀린 횟수 2/5');
+  assert.equal(triesCountText(0), '틀린 횟수 0/5');
+});
+
+test('F1i 위 제목: 갚기 모양은 보내는 돈 카드가 빠지는 900 아래부터 받는 사람과 금액을 올린다', () => {
+  const send = { peerName: '박도윤', amount: 30_000 };
+  const titleAt = (height: number, repay: boolean) => {
+    const layout = confirmPinLayout(height, repay);
+    return { layout, title: confirmPinTitle({ ...send, repay, moneyShown: layout.moneyShown }) };
+  };
+  // 900 이상은 카드에 보여서 「PIN 확인」
+  assert.deepEqual(titleAt(900, true), { layout: { compact: false, tight: false, small: false, moneyShown: true }, title: 'PIN 확인' });
+  // 790~900(844 피그마 판)은 큰 제목은 남고 카드가 빠지므로 위 제목에 올린다(붙여 쓴 금액)
+  for (const height of [899, 844, 790]) {
+    const { layout, title } = titleAt(height, true);
+    assert.equal(layout.moneyShown, false, `${height}`);
+    assert.equal(layout.tight, false, `${height}`);
+    assert.equal(title, '도윤님께 3만원', `${height}`);
+  }
+  // 790 아래는 큰 제목까지 빠지고 위 제목은 그대로
+  assert.equal(titleAt(789, true).title, '도윤님께 3만원');
+  assert.equal(titleAt(711, true).title, '도윤님께 3만원');
+});
+
+test('F1i 갚기 모양: 어느 높이든 카드나 위 제목 하나에는 받는 사람과 금액이 보인다', () => {
+  const send = { peerName: '박도윤', amount: 30_000 };
+  for (const height of [1000, 900, 899, 844, 790, 789, 712, 711, 568]) {
+    const layout = confirmPinLayout(height, true);
+    const title = confirmPinTitle({ ...send, repay: true, moneyShown: layout.moneyShown });
+    assert.ok(layout.moneyShown || title === '도윤님께 3만원', `${height}`);
+    // 카드와 위 제목에 둘 다 보이지는 않는다
+    assert.ok(!(layout.moneyShown && title !== 'PIN 확인'), `${height}`);
+  }
+});
+
+test('F1i 대여 송금: 712~900 은 보내기 전 확인 판에 보여서 그대로, 712 아래만 올린다(띄어 쓴 금액)', () => {
+  const send = { peerName: '박도윤', amount: 30_000 };
+  const title = (height: number) => confirmPinTitle({ ...send, repay: false, moneyShown: confirmPinLayout(height, false).moneyShown });
+  assert.equal(title(900), 'PIN 확인');
+  assert.equal(title(844), 'PIN 확인');
+  assert.equal(title(789), 'PIN 확인');
+  assert.equal(title(712), 'PIN 확인');
+  assert.equal(title(711), '도윤님께 3만 원');
+  assert.deepEqual(confirmPinLayout(789, false), { compact: true, tight: true, small: false, moneyShown: true });
 });

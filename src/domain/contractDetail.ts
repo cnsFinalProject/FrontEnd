@@ -64,10 +64,11 @@ export function detailBars(items: readonly Pick<Installment, 'installmentId' | '
 }
 
 /**
- * 연체 날짜를 타일 안(「다음 받을 날」 칸, 회차 원장)에서도 빨갛게 칠하는지. 약속 카드 막대 날짜는 둘 다 빨강.
- * 피그마 F5a b1(2204:474)은 세 곳 다 빨강, F5c b2(2243:1996)는 막대 날짜만 빨강이고 나머지는 #5B6150(12-21 사용자 결정)
+ * 연체 날짜를 타일 안(「다음 받을/갚을 날」 칸, 회차 원장)에서도 빨갛게 칠하는지. 약속 카드 막대 날짜는 둘 다 빨강.
+ * 피그마 F5a b1(2204:474)은 세 곳 다 빨강. 빌린 사람도 12.20 F6g b2(2339:1236)대로 세 곳 다 빨강이고 「지남」은 #5B6150
+ * (12.19 F5c b2 2243:1996 은 막대 날짜만 빨강이었다. 12-21 결정을 F6g b2 피그마로 바꿈, 사용자 「피그마대로」)
  */
-export const LATE_DATE_RED_IN_TILES: Record<Role, boolean> = { lender: true, borrower: false };
+export const LATE_DATE_RED_IN_TILES: Record<Role, boolean> = { lender: true, borrower: true };
 
 /** 결과를 기다리는 갚기의 회차 번호. 끝난 것(완료, 실패)은 없음으로 본다 */
 export function confirmingInstallmentId(pending: TransferStatus | null | undefined): number | null {
@@ -99,7 +100,7 @@ export type LedgerRow = {
   date: string;
   /** 둘째 줄 뒤 글 「 다 받음」, 「에 다 갚음」, 「 지남」 */
   tail: string;
-  /** 날짜를 빨강으로(연체 회차, 빌려준 사람만. LATE_DATE_RED_IN_TILES) */
+  /** 날짜를 빨강으로(연체 회차, LATE_DATE_RED_IN_TILES) */
   late: boolean;
   badge: LedgerBadge | null;
   receiptDocumentId: number | null;
@@ -205,13 +206,23 @@ export type DetailCardView = {
   total: string;
   /** 큰 금액 「13만원」 */
   remaining: string;
-  /** 「17만원 받았어요」 */
+  /** 알약 옆 글. 빌려준 사람 「17만원 받았어요」, 빌린 사람 「4번 중 2번 냈어요」(paidCountText) */
   paidNote: string;
   /** 연체면 이름 알약 자리에 「연체 | 1일」 큰 알약 */
   overduePill: StatusPillView | null;
   smallPill: SmallPill;
   bars: BarView[];
 };
+
+/**
+ * 빌린 사람 약속 카드 알약 옆 「4번 중 2번 냈어요」(12.20 F6a s1 2308:73, F6g b2 2339:1252 「3번 중 1번 냈어요」).
+ * 대체된 회차는 세지 않고, 다 낸 회차(PAID, 서버 값)만 센다(확인 중인 회차는 아직 안 냄)
+ */
+export function paidCountText(items: readonly Pick<Installment, 'label' | 'status'>[]): string {
+  const visible = visibleInstallments(items);
+  const paid = visible.filter((item) => item.status === 'PAID').length;
+  return `${visible.length}번 중 ${paid}번 냈어요`;
+}
 
 export function detailCard(list: InstallmentList, role: Role, today: string): DetailCardView {
   const words = roleText[role];
@@ -227,11 +238,20 @@ export function detailCard(list: InstallmentList, role: Role, today: string): De
   return {
     total: `${words.total} ${moneyTight(list.principal)}`,
     remaining: moneyTight(list.remaining),
-    paidNote: `${moneyTight(list.paid)} ${words.paidSoFar}`,
+    paidNote: role === 'borrower' ? paidCountText(list.installments) : `${moneyTight(list.paid)} ${words.paidSoFar}`,
     overduePill: days > 0 ? { tone: 'overdue', front: '연체', back: `${days}일` } : null,
     smallPill,
     bars: detailBars(list.installments),
   };
+}
+
+/**
+ * 빌린 사람의 갚는 날 당일(연체 없음, 결과를 기다리는 갚기 없음). 머리 말풍선이 「오늘은 2-2회차⏎3만원 갚는 날이에요」이고
+ * 수달이 서류와 돈다발을 건넨다(12.20 F6a s1 2308:135, F6g s1 2339:167)
+ */
+export function isPayDayToday(list: InstallmentList, role: Role, today: string): boolean {
+  const next = nextDue(list.installments, today);
+  return role === 'borrower' && next !== null && !next.late && next.tail === ' 오늘' && !list.pendingRepayment;
 }
 
 /**
@@ -245,6 +265,8 @@ export function detailHeadline(list: InstallmentList, role: Role, today: string)
     const late = role === 'lender' ? `${days <= 1 ? '하루' : `${days}일`} 늦어지고 있어요` : `${days}일 늦었어요`;
     return `${next.name} ${next.amount}이\n${late}`;
   }
+  // 빌린 사람의 갚는 날 당일(12.20 F6a s1 「오늘은 2-2회차⏎3만원 갚는 날이에요」, F6g s1). 결과를 기다리는 갚기가 있으면 평소 글
+  if (next && isPayDayToday(list, role, today)) return `오늘은 ${next.name}\n${next.amount} 갚는 날이에요`;
   return `${roleText[role].money}이\n${moneyTight(list.remaining)} 남았어요`;
 }
 

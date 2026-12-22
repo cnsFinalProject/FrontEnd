@@ -9,6 +9,7 @@ import {
   COMPLETE_POLL_LIMIT,
   completePollOn,
   hasSplit,
+  installmentBarNotes,
   latestPaid,
   moneyInCard,
   moneyInReceipt,
@@ -139,6 +140,11 @@ test('막대 아래 글(F6e 2321:334~337): 나눈 회차가 있을 때만 「2-1
   });
   assert.equal(hasSplit(minjaeList.installments), false);
   assert.equal(splitBarNotes(minjaeList.installments), null);
+});
+
+test('막대 아래 글은 나누지 않은 약속에도 만들 수 있다(F6g s4 2339:585 「남은 돈」 카드)', () => {
+  assert.deepEqual(installmentBarNotes(minjaeList.installments), Object.fromEntries(minjaeList.installments.map((item) => [String(item.installmentId), `${item.label}회 ${item.amount / 10_000}만원`])));
+  assert.deepEqual(installmentBarNotes(baseInstallmentList.installments), splitBarNotes(baseInstallmentList.installments));
 });
 
 test('막대 아래 글: 대체된 옛 회차는 보지 않고, 회차가 많아 막대 날짜가 없는 칸은 글도 비운다', () => {

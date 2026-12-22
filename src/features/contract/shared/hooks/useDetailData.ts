@@ -2,6 +2,7 @@
 // 갚기 결과를 기다리는 동안(pendingRepayment)만 회차를 5초마다 다시 읽는다(실시간 알림 4.1.5 전, src/api/MISSING.md).
 // 결과가 나오면(확인 중이 사라지면) 약속 상세, 홈 목록과 요약, 문서 목록을 다시 읽는다(남은 횟수, 할 일, 새 영수증이 바뀐다).
 // 방금 낸 회차의 영수증 번호가 아직 비어 있으면 3초마다 10번까지 회차를 더 읽고, 번호가 오면 문서 목록을 다시 읽는다(detailPoll).
+// 빌린 사람(F5c)은 들어왔을 때 가장 늦게 낸 회차의 영수증 번호가 비어 있어도 같은 한도로 기다린다(갚기 s4 에서 상세로 온 때, PR #69 진성민).
 // 화면이 보이지 않거나 볼 수 없음(404, 403)이면 다시 읽기를 멈춘다. 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always).
 // 회차 다시 읽기가 볼 수 없음으로 끝나면 예전 data 가 남아 있어도 blocked 로 돌려준다(화면은 a2 를 먼저 그린다).
 
@@ -22,14 +23,16 @@ import {
   currentContractDocument,
   detailCard,
   detailHeadline,
+  isPayDayToday,
   ledgerRows,
   nextDue,
   peerCall,
   type StateTileView,
 } from '@/domain/contractDetail';
-import type { Contract } from '@/types';
+import { installmentBarNotes } from '@/domain/moneyIn';
+import type { Contract, InstallmentList } from '@/types';
 
-import { detailPollMs, receiptMissing, type DetailRead } from './detailPoll';
+import { detailPollMs, paidReceiptWaitId, receiptArrived, receiptMissing, receiptWaitOver, type DetailRead } from './detailPoll';
 
 /** 회차 읽기의 마지막 결과. 읽기가 실패해도 예전 data 는 남으므로 상태(status)를 먼저 본다 */
 function readOf(state: { status: string; error: unknown }): DetailRead {
@@ -40,11 +43,29 @@ function readOf(state: { status: string; error: unknown }): DetailRead {
 /** 확인 중이 끝나 영수증 번호를 기다리는 회차와, 그때까지 회차를 읽은 횟수(다시 읽기 한도는 이 뒤로 센다) */
 type ReceiptWait = { installmentId: number; readsBefore: number };
 
+/** 연 기다리기가 아직 이어지는지. 끝났으면 null(회차 읽기의 지금 상태로 본다) */
+function activeWait(
+  opened: ReceiptWait | null,
+  state: { status: string; error: unknown; data?: InstallmentList; dataUpdateCount: number } | undefined,
+): ReceiptWait | null {
+  if (!opened || !state) return opened;
+  const over = receiptWaitOver({
+    installments: state.data?.installments,
+    waitingId: opened.installmentId,
+    tries: state.dataUpdateCount - opened.readsBefore,
+    read: readOf(state),
+  });
+  return over ? null : opened;
+}
+
 export function useDetailData(contract: Contract) {
   const queryClient = useQueryClient();
   const focused = useIsFocused();
   const { contractId } = contract;
-  const [wait, setWait] = useState<ReceiptWait | null>(null);
+  // 마지막으로 연 영수증 기다리기. 끝났는지는 그릴 때마다 본다(아래 wait)
+  const [opened, setOpened] = useState<ReceiptWait | null>(null);
+  // 지금 기다리는 회차: 번호가 왔거나 한도에 닿았거나 읽기가 실패하면 놓는다(같은 화면에서 이어 낸 다음 회차를 기다릴 수 있게, PR #69 코드래빗)
+  const wait = activeWait(opened, queryClient.getQueryState<InstallmentList>(contractKeys.installments(contractId)));
   const installments = useInstallments(contractId, {
     refetchInterval: (query) =>
       detailPollMs({
@@ -57,14 +78,26 @@ export function useDetailData(contract: Contract) {
       }),
     networkMode: 'always',
   });
+  // 끝난 기다리기는 상태에서도 지운다. 읽기 실패로 끝난 뒤 다시 읽기가 성공해도 같은 회차를 또 기다리지 않게(PR #69 코드래빗).
+  // 그리는 중에 고치는 방법(앞 그리기에서 온 값 맞추기)이고, 지금 값이 그 끝난 기다리기일 때만 지운다(같은 때 확인 중이 끝나 새로 연 기다리기는 남김)
+  if (opened !== null && wait === null) {
+    const over = opened;
+    setOpened((now) => (now === over ? null : now));
+  }
+  // 회차를 읽을 때마다(같은 값이어도) 다시 그려 한도를 바로 본다
+  void installments.dataUpdatedAt;
   const documents = useContractDocuments(contractId);
   const list = installments.data;
   const role = contract.me;
   const peerName = contract.peer?.name ?? null;
-  const today = appToday();
+  const today = appToday(undefined, contractId);
   const confirmingId = confirmingInstallmentId(list?.pendingRepayment);
   const confirming = confirmingId !== null;
-  const receiptWaiting = wait !== null && receiptMissing(list?.installments, wait.installmentId);
+
+  /** 이미 기다린 회차(한도에 닿은 뒤 같은 회차로 또 읽지 않게) */
+  const waited = useRef(new Set<number>());
+  /** 기다리기를 열었는데 영수증 번호가 아직 오지 않은 회차. 기다리기가 끝나도(한도) 남겨, 번호가 늦게 오면 문서 목록을 한 번 다시 읽는다 */
+  const receiptDue = useRef(new Set<number>());
 
   // 확인 중이 끝나면 함께 바뀌는 값들을 다시 읽고, 방금 낸 회차의 영수증 번호를 기다린다
   const lastConfirming = useRef(confirmingId);
@@ -76,15 +109,33 @@ export function useDetailData(contract: Contract) {
     void queryClient.invalidateQueries({ queryKey: contractKeys.lists });
     void queryClient.invalidateQueries({ queryKey: [...contractKeys.all, 'summary'] });
     void queryClient.invalidateQueries({ queryKey: documentKeys.list(contractId) });
-    setWait({ installmentId: was, readsBefore: queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0 });
+    waited.current.add(was);
+    if (receiptMissing(queryClient.getQueryData<InstallmentList>(contractKeys.installments(contractId))?.installments, was)) receiptDue.current.add(was);
+    setOpened({ installmentId: was, readsBefore: queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0 });
   }, [confirmingId, contractId, queryClient]);
 
-  // 기다리던 영수증 번호가 오면 문서 목록을 다시 읽는다(영수증 화면이 목록에서 그 회차 영수증을 찾는다)
-  const wasWaiting = useRef(receiptWaiting);
+  // 빌린 사람: 가장 늦게 낸 회차의 영수증 번호가 아직 없으면 같은 한도로 기다린다(한 회차에 한 번)
   useEffect(() => {
-    if (wasWaiting.current && !receiptWaiting) void queryClient.invalidateQueries({ queryKey: documentKeys.list(contractId) });
-    wasWaiting.current = receiptWaiting;
-  }, [receiptWaiting, contractId, queryClient]);
+    if (wait !== null || confirmingId !== null) return;
+    const id = paidReceiptWaitId(list?.installments, role, waited.current);
+    if (id === null) return;
+    waited.current.add(id);
+    receiptDue.current.add(id);
+    setOpened({ installmentId: id, readsBefore: queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0 });
+  }, [list, wait, confirmingId, role, contractId, queryClient]);
+
+  // 기다리던 영수증 번호가 오면 문서 목록을 한 번 다시 읽는다(영수증 화면이 목록에서 그 회차 영수증을 찾는다).
+  // 한도에 닿아 기다리기가 끝난 뒤 늦게 온 번호도 같다(PR #69 코드래빗)
+  useEffect(() => {
+    if (!list) return;
+    let arrived = false;
+    for (const id of receiptDue.current) {
+      if (!receiptArrived(list.installments, id)) continue;
+      receiptDue.current.delete(id);
+      arrived = true;
+    }
+    if (arrived) void queryClient.invalidateQueries({ queryKey: documentKeys.list(contractId) });
+  }, [list, contractId, queryClient]);
 
   const view = useMemo(() => {
     if (!list) return null;
@@ -95,7 +146,10 @@ export function useDetailData(contract: Contract) {
     return {
       tiles,
       card: detailCard(list, role, today),
+      // 빌린 사람 카드는 막대 아래 회차 이름과 금액(12.20 F6a s1 2308:209~212, F6g 2339:1260~1262). 빌려준 사람(F5a)은 막대만
+      barNotes: role === 'borrower' ? installmentBarNotes(list.installments) : null,
       headline: detailHeadline(list, role, today),
+      payDay: isPayDayToday(list, role, today),
       next: nextDue(list.installments, today),
       rows: ledgerRows(list, role),
       quota: role === 'borrower' ? changeQuotaText(contract.changeLimits) : null,

@@ -1,4 +1,6 @@
 // 알림창: 머리 「확인」/「예외」 + 제목 + 본문 + 주 버튼 + 보조 글자 버튼. 캐릭터 없음(12.10 결정), 주인 진성민
+// otter 를 넘기면 카드 위로 수달이 고개를 내민다(12.20 F6a a3~a9 「수달 상반신 아쉬움」 124x120, 카드 윗선에 18 걸침, 카드 앞에 그림.
+// 제목은 카드 위끝에서 42 아래). 넘기지 않으면 지금 그대로다(탁유진 12.21 더함).
 // 화면마다 .dialogs.tsx 에 문구와 버튼만 쓰고 모양은 이 부품 하나로(structure.md 5-3).
 // 덮개를 누르거나 안드로이드 뒤로 버튼, 웹 Esc 를 누르면 onClose. 버튼 하나라도 처리 중(busy)이면 닫히지 않고 모든 버튼이 잠긴다.
 // 처리 중 표시(돌기)는 요청을 보낸 버튼에 붙는다(주 버튼 primary.busy, 보조 버튼 secondary.busy, 예: 거절 확인창 「거절하고 끝내기」).
@@ -6,9 +8,10 @@
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { Otter, type OtterPose } from './Otter';
 import { styles } from './Sheet.styles';
 import { hangulWord, keepAll } from './textWrap';
-import { colors } from './theme';
+import { colors, size } from './theme';
 import { useToastStore } from './toast';
 import { ToastHost } from './ToastHost';
 
@@ -28,11 +31,13 @@ type Props = {
   secondary?: SheetAction & { busy?: boolean };
   tertiary?: SheetAction & { busy?: boolean };
   onClose: () => void;
+  /** 카드 위로 고개 내민 수달(피그마 F6a 알림창은 peekSweat). 없으면 수달 없음(기본) */
+  otter?: OtterPose;
 };
 
 const TAG: Record<SheetTone, string | undefined> = { confirm: '확인', warn: '예외', done: undefined };
 
-export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, primary, secondary, tertiary, onClose }: Props) {
+export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, primary, secondary, tertiary, onClose, otter }: Props) {
   const tag = tagProp === undefined ? TAG[tone] : tagProp;
   const busy = Boolean(primary.busy || secondary?.busy || tertiary?.busy);
   const pushOverlay = useToastStore((state) => state.pushOverlay);
@@ -61,9 +66,20 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
           accessibilityLabel="알림창 닫기"
           accessibilityState={{ disabled: busy }}
         />
-        <View style={styles.card} accessibilityRole="alert">
+        {/* 수달은 카드 앞(zIndex)에 그리고 누름은 덮개로 흘려보낸다. 카드와 한 줄로 가운데 놓여 함께 위아래 가운데에 선다 */}
+        {otter ? (
+          <View style={styles.otter} pointerEvents="none" aria-hidden>
+            <Otter pose={otter} place="center" width={size.otterDialog} />
+          </View>
+        ) : null}
+        <View style={[styles.card, otter && styles.cardOtter]} accessibilityRole="alert">
           {/* 큰 글자나 작은 화면에서도 마지막 버튼까지 닿게, 내용과 버튼을 함께 스크롤(frontend.md 「시안과 접근성」) */}
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={[styles.content, otter && styles.contentOtter]}
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+          >
             {tag ? <Text style={styles.tag}>{tag}</Text> : null}
             <Text style={styles.title} accessibilityRole="header">
               {title}

@@ -784,6 +784,22 @@ export type TransferStatus = {
   depositedAt?: string | null;
 };
 
+/**
+ * API-TR-04 POST /installments/{installmentId}/repay 요청 본문(10번 F6a, 탁유진이 더함, PR 제목에 [types]).
+ * 헤더 Idempotency-Key(UUID) 가 함께 가야 한다. 금액은 그 회차 금액(API-TR-03 installment.amount)을 그대로 보낸다. 계좌는 보내지 않는다
+ */
+export type RepayRequest = {
+  /** API-USR-09 승인 토큰(purpose REPAY, targetId installmentId). 화면 메모리에만 둔다 */
+  approvalToken: string;
+  amount: number;
+};
+
+/** API-TR-04 응답 202. 결과는 API-TR-05 로 확인한다 */
+export type RepayAccepted = {
+  transferId: number;
+  status: 'REQUESTED';
+};
+
 /** API-TR-03 GET /contracts/{contractId}/installments */
 export type InstallmentList = {
   principal: number;
