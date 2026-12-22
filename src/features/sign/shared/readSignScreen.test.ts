@@ -48,7 +48,7 @@ test.beforeEach(() => {
 });
 test.afterEach(async () => {
   await closeScreens();
-  useDevState.setState({ networkError: false, originalGenerating: false, originalHashMismatch: false, originalFetchFail: false, reopenReplyLost: false });
+  useDevState.setState({ networkError: false, originalGenerating: false, originalHashMismatch: false, originalFetchFail: false, reopenReplyLost: false, counterUsedUp: false });
 });
 
 test('안전 확인을 마쳤으면 요약부터: 금액, 회차, 두 버튼. 원문은 누르기 전에 펼치지 않는다', async () => {
@@ -132,6 +132,23 @@ test('「고칠 곳이 있어요, 다시 협상」 → a3 → 두 번 눌러도 
   assert.deepEqual(screen.navigations, toNegotiate);
   assert.deepEqual([stored().status, stored().myAction, stored().turnRole, stored().mySafetyCheck], ['NEGOTIATING', 'PROPOSE', 'LENDER', 'NONE']);
   assert.equal(toastTexts().includes('합의를 풀었어요'), false);
+});
+
+test('역제안을 5번 다 쓴 합의는 「다시 협상」을 막고 이유를 보인다. 서명 단계는 그대로', async () => {
+  useDevState.setState({ counterUsedUp: true });
+  const { screen, client } = await open();
+  assert.equal(screen.canPress('고칠 곳이 있어요, 다시 협상'), false);
+  assert.ok(screen.has('역제안을 5번 다 써서 다시 협상할 수 없어요'));
+  assert.equal(screen.canPress('약속 취소'), true);
+  assert.equal(screen.canPress('원문 보고 서명하기'), true);
+  assert.equal(sent(client), 0);
+  assert.equal(stored().status, 'SIGNING');
+  // 남은 수가 있으면 안내 없이 누를 수 있다
+  useDevState.setState({ counterUsedUp: false });
+  await closeScreens();
+  const again = await open();
+  assert.equal(again.screen.canPress('고칠 곳이 있어요, 다시 협상'), true);
+  assert.equal(again.screen.has('역제안을 5번 다 써서 다시 협상할 수 없어요'), false);
 });
 
 test('「그대로 두기」는 보내지 않는다', async () => {

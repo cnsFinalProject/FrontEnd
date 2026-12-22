@@ -109,7 +109,10 @@ export type DevFlags = {
   agreeUnavailable: boolean;
   /** 거둘 수 없음: 제안 거두기(API-CTR-16)가 OFFER_NOT_WITHDRAWABLE(409, 상대가 이미 답함) → F3a a6, F3b a9 */
   offerNotWithdrawable: boolean;
-  /** 역제안 5번 다 씀: 협상 중 상세의 counterRemaining 이 0 → 「역제안」 막힘, F3b a1. 그래도 역제안을 보내면 COUNTER_LIMIT_EXCEEDED(계약 파기) */
+  /**
+   * 역제안 5번 다 씀: 협상 중 상세의 counterRemaining 이 0 → 「역제안」 막힘, F3b a1. 그래도 역제안을 보내면 COUNTER_LIMIT_EXCEEDED(계약 파기).
+   * 서명 단계 상세에도 0 → F4c 「고칠 곳이 있어요, 다시 협상」 막힘
+   */
   counterUsedUp: boolean;
 
   // ─── 서명 F4 (src/api/mock/fixtures/sign.ts) ───
@@ -202,7 +205,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   negotiateConflict: '내용 바뀜(F3a a6, F3b a9)',
   agreeUnavailable: '합의 못 마침(F3a a7, F3b a10)',
   offerNotWithdrawable: '거둘 수 없음(F3a a6, F3b a9)',
-  counterUsedUp: '역제안 5번 다 씀(F3b a1)',
+  counterUsedUp: '역제안 5번 다 씀(F3b a1, F4c 다시 협상 막힘)',
   safetyReplyLost: '안전 확인 응답 못 받음(F4a)',
   safetyAnswered: '이미 안전 확인에 답함(F4a)',
   originalGenerating: '원문 만드는 중(F4c)',

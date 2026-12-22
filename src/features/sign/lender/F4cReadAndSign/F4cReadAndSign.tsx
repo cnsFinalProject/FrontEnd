@@ -4,6 +4,8 @@
 // 뒤 PR(손서명, 필수 체크 2개, 포트원 인증, 서명 저장 API-CTR-22, 상대 기다림 s3, 체결 s4)이 오기 전까지 「인증하고 서명하기」는 꺼진 채 둔다.
 // 「약속 취소」(a2, API-CTR-19 QUIT)는 서명 전에도 둔다. 피그마는 내 서명 뒤(s3)에만 있지만, 다른 기기에서 안전 확인을 마친 사람에게
 // 「멈추려면 약속을 취소해 주세요」라고 안내하므로 이 화면에도 있어야 한다(#67 ce32911 에서 자리 표시에 둔 것을 옮김).
+// 역제안을 5번 다 쓴 합의(상세 counterRemaining 0)는 「다시 협상」을 막고 이유를 보인다. 풀면 협상 화면에서 고친 조건을 보낼 수 없어
+// (F3 쓰기 구역이 막음) 합의로 돌아갈 길도 없이 멈추기 때문이다. 풀 때 남은 수를 어떻게 할지는 명세에 없다(src/api/MISSING.md 「다시 협상 요청과 결과」).
 
 import { type ComponentRef, useRef, useState } from 'react';
 import { type LayoutChangeEvent, type ScrollView, Text, View } from 'react-native';
@@ -19,6 +21,7 @@ import { StepProgress } from '@/ui/StepProgress';
 import { keepAll } from '@/ui/textWrap';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
+import { counterUsedUp } from '../../../negotiate/shared/hooks/negotiateStage';
 import { UnreadNotice } from '../../../negotiate/shared/parts/UnreadNotice';
 import type { OriginalState } from '../../shared/hooks/originalState';
 import { useOriginalDocument } from '../../shared/hooks/useOriginalDocument';
@@ -47,6 +50,8 @@ const SCROLL_GAP = 12;
 
 const noNext = () => undefined;
 
+const REOPEN_BLOCKED = '역제안을 5번 다 써서 다시 협상할 수 없어요';
+
 export function F4cReadAndSign({ contractId, detail, sending, unread, ended, reloading, onReload, onHome }: Props) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const originalTop = useRef<number | null>(null);
@@ -56,6 +61,8 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
   const locked = sending || unread || ended;
   const flow = useSafetyFlow({ contractId, questions: [], locked, onNext: noNext });
   const noticeOpen = unread || ended;
+  // 역제안을 다 써서 풀면 고친 조건을 보낼 수 없다(null 은 모름이라 막지 않음, 협상 화면과 같은 기준)
+  const reopenBlocked = counterUsedUp(detail.counterRemaining);
 
   // 요약의 이름도 원문(당사자 칸)에서 먼저 읽는다(F-CTR-16). 원문 글이 없을 때만 상세와 내 정보
   const parties = doc.original?.content?.parties ?? [];
@@ -88,7 +95,14 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
       </View>
       <View style={styles.actions}>
         <Button label="원문 보고 서명하기" onPress={openOriginal} disabled={!original || noticeOpen} />
-        <Button label="고칠 곳이 있어요, 다시 협상" kind="text" onPress={flow.askReopen} disabled={locked} />
+        <Button
+          label="고칠 곳이 있어요, 다시 협상"
+          kind="text"
+          onPress={flow.askReopen}
+          disabled={locked || reopenBlocked}
+          accessibilityHint={reopenBlocked ? REOPEN_BLOCKED : undefined}
+        />
+        {reopenBlocked ? <Text style={[styles.caption, keepAll]}>{REOPEN_BLOCKED}</Text> : null}
       </View>
 
       {opened && original ? (
@@ -121,7 +135,7 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
       </View>
 
       <A3Renegotiate
-        visible={flow.dialog === 'reopen' && !noticeOpen}
+        visible={flow.dialog === 'reopen' && !noticeOpen && !reopenBlocked}
         busy={flow.reopening}
         round={detail.latestOffer?.round}
         peerCall={peerCall}
