@@ -16,7 +16,8 @@ import { closeScreens, openScreen, query, real } from '../../connect/shared/test
 
 const { fetchOriginalBytes, throwIfAborted } = real<typeof DocumentApi>('api/document');
 const { getNegotiateContract, resetNegotiateMock, simulateNegotiatePeer } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
-const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
+const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
+const { simulateSignPeer } = signMock;
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
 const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
@@ -223,6 +224,31 @@ test('상대가 먼저 풀어 내 다시 협상이 INVALID_STATE 로 막히면 �
   assert.ok(await screen.until(() => screen.navigations.length > 0));
   assert.equal(sent(client), 1);
   assert.equal(client.getQueryData(signKeys.reopenSent(id)), undefined);
+  assert.ok(toastTexts().includes('하린님이 합의를 풀었어요'));
+  assert.deepEqual(screen.navigations, toNegotiate);
+});
+
+test('다시 협상이 서버에 닿지 않고 실패하면(연결 끊김) 내가 푼 표시를 지워, 그 뒤 상대가 풀면 토스트와 함께 협상 화면으로', async () => {
+  const { screen, client } = await open();
+  const reopen = signMock.reopen;
+  // 요청만 끊기고(서버는 그대로 SIGNING) 상세 다시 읽기는 되는 경우
+  (signMock as { reopen: unknown }).reopen = () => {
+    throw { code: 'NETWORK_ERROR', message: '인터넷 연결을 확인해 주세요.', status: 0 };
+  };
+  try {
+    await screen.press('고칠 곳이 있어요, 다시 협상');
+    await screen.run(primary(screen).onPress);
+    // 요청이 실패하고 상세를 다시 읽은 뒤(요청 중 표시가 풀릴 때)까지
+    assert.ok(await screen.until(() => sent(client) === 1 && client.isMutating() === 0));
+  } finally {
+    (signMock as { reopen: unknown }).reopen = reopen;
+  }
+  assert.equal(sent(client), 1);
+  assert.equal(stored().status, 'SIGNING');
+  assert.equal(client.getQueryData(signKeys.reopenSent(id)), undefined);
+  assert.deepEqual(screen.navigations, []);
+  simulateSignPeer(id, 'reopen', getDevFlags());
+  assert.ok(await screen.until(() => screen.navigations.length > 0, 7_000));
   assert.ok(toastTexts().includes('하린님이 합의를 풀었어요'));
   assert.deepEqual(screen.navigations, toNegotiate);
 });

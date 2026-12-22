@@ -17,7 +17,7 @@ import * as store from '@/api/mock/fixtures/sign';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
 import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
-import type { ReopenResult, SafetyAnswer, SafetyCheckRequest, SafetyCheckResult } from '@/types';
+import type { Contract, ReopenResult, SafetyAnswer, SafetyCheckRequest, SafetyCheckResult } from '@/types';
 
 /** API-CTR-20 안전 확인. SAFETY_ALREADY_ANSWERED(409), INVALID_STATE(409) */
 export async function submitSafetyCheck(contractId: number, body: SafetyCheckRequest): Promise<SafetyCheckResult> {
@@ -121,7 +121,9 @@ export const useQuitSigning = (contractId: number, onFailed: (error: unknown) =>
 /**
  * F4c a3 「고쳐서 다시 보내기」: 합의를 풀고 다시 협상(API-CTR-21). 다음 화면(협상)은 다시 읽은 상세로 SignRoute 가 넘긴다.
  * offerId = 푸는 합의안(상세의 latestOffer). 보내기 전에 signKeys.reopenSent 에 남겨, 응답을 못 받아도 내가 푼 것으로 본다.
- * INVALID_STATE(이미 서명 단계가 아님)면 상대가 먼저 풀었거나 끝낸 것이라 지운다
+ * INVALID_STATE(이미 서명 단계가 아님)면 상대가 먼저 풀었거나 끝낸 것이라 지운다.
+ * 다른 실패(연결 끊김, 시간 초과)라도 다시 읽은 상세가 아직 그 합의안의 서명 단계면 요청이 닿지 않은 것이라 지운다.
+ * 남겨 두면 그 뒤 상대가 같은 합의를 풀었을 때 「합의를 풀었어요」 없이 넘어간다. 상세를 다시 읽지 못했으면 모르니 남긴다
  */
 export function useReopenSigning(contractId: number, onFailed: (error: unknown) => void) {
   const queryClient = useQueryClient();
@@ -136,8 +138,20 @@ export function useReopenSigning(contractId: number, onFailed: (error: unknown) 
         throw error;
       }
     },
-    { onFailed },
+    {
+      onFailed: (error, offerId) => {
+        if (reopenDidNotLand(queryClient, contractId, offerId)) queryClient.removeQueries({ queryKey: signKeys.reopenSent(contractId), exact: true });
+        onFailed(error);
+      },
+    },
   );
+}
+
+/** 실패한 다시 협상이 서버에 닿지 않았는지: 요청 뒤 새로 읽은 상세가 아직 그 합의안의 서명 단계 */
+function reopenDidNotLand(queryClient: QueryClient, contractId: number, offerId: number): boolean {
+  if (queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return false;
+  const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
+  return fresh?.status === 'SIGNING' && fresh.latestOffer?.offerId === offerId;
 }
 
 /** 이 기기에서 다시 협상을 보낸 합의안의 제안 번호. 없으면 undefined */
