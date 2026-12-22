@@ -285,7 +285,7 @@ test('인증 창이 열린 동안 상세가 NOT_PARTY 로 바뀌면 이 화면�
   await screen.press(VERIFY);
   assert.notEqual(getTestIdentityOpenId(), 0);
   const detail = client.getQueryCache().find({ queryKey: ['contracts', 'detail', id], exact: true })!;
-  await screen.run(() => detail.setState({ status: 'error', error: { code: 'NOT_PARTY', message: 'x', status: 403 }, errorUpdatedAt: Date.now(), fetchStatus: 'idle' }));
+  await screen.run(() => detail.setState({ status: 'error', error: { code: 'NOT_PARTY', message: 'x', status: 403 } as unknown as Error, errorUpdatedAt: Date.now(), fetchStatus: 'idle' }));
   assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요')));
   assert.equal(getTestIdentityOpenId(), 0);
   assert.equal(signRequests(client), 0);
@@ -355,8 +355,40 @@ test('그리기 사이에 다시 그리기가 없어도 선이 빠지거나 앞 
     pan.onPanResponderRelease(at(140));
   });
   await checkBoth(screen);
-  // 둘째 획 길이 40 이 다 들어가야 서명으로 본다(점이 빠지면 24 를 못 넘음)
+  // 둘째 획 길이 40(선 좌표로 32.8)이 다 들어가야 서명으로 본다(점이 빠지면 24 를 못 넘음)
   assert.equal(screen.canPress(SIGN), true);
+  // 서명칸 폭 390 을 선 좌표 폭 320 으로(x 에 320/390)
   const paths = screen.parts('Path').map((part) => part.d as string);
-  assert.deepEqual(paths, ['M1 50 L5 50', 'M100 50 L110 50 L120 50 L130 50 L140 50']);
+  assert.deepEqual(paths, ['M0.8 50 L4.1 50', 'M82.1 50 L90.3 50 L98.5 50 L106.7 50 L114.9 50']);
+});
+
+test('서명한 뒤 서명칸 폭이 줄어도 선 좌표는 그대로라 서명 전체가 칸 안에 보이고, 새 획은 줄어든 폭 기준', async () => {
+  const { screen } = await openSigning();
+  await layout(screen);
+  await scrollTo(screen, 2_000);
+  const pan = () => screen.parts('View').find((part) => part.panConfig)?.panConfig as Record<string, (e: unknown) => void>;
+  const at = (x: number) => ({ nativeEvent: { locationX: x, locationY: 50 } });
+  // 폭 390 의 오른쪽 끝(300~380)에 긋는다
+  await screen.run(() => {
+    pan().onPanResponderGrant(at(300));
+    pan().onPanResponderMove(at(380));
+    pan().onPanResponderRelease(at(380));
+  });
+  const before = screen.parts('Path').map((part) => part.d as string);
+  assert.deepEqual(before, ['M246.2 50 L311.8 50']);
+  // 창이 줄어 서명칸 폭이 260 이 됨
+  const pad = screen.parts('View').find((part) => part.panConfig)!;
+  await screen.run(() => (pad.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: 260, height: 112 } } }));
+  const svg = screen.parts('Svg')[0];
+  assert.equal(svg.viewBox, '0 0 320 112');
+  assert.equal(svg.preserveAspectRatio, 'none');
+  // 선 좌표는 그대로(그릴 때 칸 폭에 맞춰 줄어듦, viewBox 320 안이라 잘리지 않음)
+  assert.deepEqual(screen.parts('Path').map((part) => part.d as string), before);
+  // 줄어든 칸의 가운데(130)는 선 좌표 160
+  await screen.run(() => {
+    pan().onPanResponderGrant(at(130));
+    pan().onPanResponderMove(at(260));
+    pan().onPanResponderRelease(at(260));
+  });
+  assert.deepEqual(screen.parts('Path').map((part) => part.d as string), [...before, 'M160 50 L320 50']);
 });

@@ -6,6 +6,7 @@
 // 그리는 동안은 바깥 스크롤을 멈춰야 한다(onDrawingChange). 손가락을 대고 있는 채로 이 부품이 사라지면 false 를 한 번 알린다.
 // 서명 그림은 PNG 로 만들어(react-native-svg 의 toDataURL. 앱은 네이티브 모듈 RNSVGSvgViewModule, 웹은 canvas) 서명 요청(API-CTR-22)에 싣는다.
 // 바탕은 칠하지 않는다(투명 PNG, 선만). 그림은 메모리에만 두고 저장소, 로그에 남기지 않는다.
+// 선 좌표는 서명칸 폭이 아니라 PAD_VIEW_WIDTH 기준이다(viewBox). 서명한 뒤 칸 폭이 바뀌어도 서명 전체가 칸에 맞춰 보인다(signatureStrokes.ts).
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { type GestureResponderEvent, PanResponder, Platform, Pressable, Text, View } from 'react-native';
@@ -14,7 +15,7 @@ import Svg, { Path } from 'react-native-svg';
 import { colors } from '../theme';
 import { keepAll } from '../textWrap';
 import { styles, webPadStyle } from './SignaturePad.styles';
-import { type SignPoint, type SignStroke, strokePath } from './signatureStrokes';
+import { PAD_VIEW_WIDTH, type SignPoint, type SignStroke, strokePath, toViewPoint } from './signatureStrokes';
 
 export type SignaturePadHandle = {
   /** 지금 그림을 PNG base64(앞의 data: 없이)로. 못 만들면 null(시간 제한 3초) */
@@ -57,7 +58,7 @@ export const SignaturePad = forwardRef<SignaturePadHandle, Props>(function Signa
 
   const pointOf = (event: GestureResponderEvent): SignPoint => {
     const { locationX, locationY } = event.nativeEvent;
-    return { x: Math.max(0, Math.min(width.current || locationX, locationX)), y: Math.max(0, Math.min(PAD_HEIGHT, locationY)) };
+    return toViewPoint({ x: locationX, y: locationY }, width.current, PAD_HEIGHT);
   };
   const draw = (next: SignStroke[]) => {
     live.current = next;
@@ -149,9 +150,26 @@ export const SignaturePad = forwardRef<SignaturePadHandle, Props>(function Signa
         accessibilityLabel={drawn ? `${label} 서명칸, 서명했어요` : `${label} 서명칸, 손가락으로 이름을 써 주세요`}
         {...responder.panHandlers}
       >
-        <Svg ref={svgRef as never} width="100%" height={PAD_HEIGHT} pointerEvents="none">
+        <Svg
+          ref={svgRef as never}
+          width="100%"
+          height={PAD_HEIGHT}
+          viewBox={`0 0 ${PAD_VIEW_WIDTH} ${PAD_HEIGHT}`}
+          preserveAspectRatio="none"
+          pointerEvents="none"
+        >
           {strokes.map((stroke, index) => (
-            <Path key={index} d={strokePath(stroke)} fill="none" stroke={colors.ink} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+            // 가로만 늘이거나 줄이므로 선 굵기는 늘이지 않는다(non-scaling-stroke)
+            <Path
+              key={index}
+              d={strokePath(stroke)}
+              fill="none"
+              stroke={colors.ink}
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
           ))}
         </Svg>
         {drawn ? null : (
