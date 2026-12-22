@@ -1,8 +1,9 @@
 // 포트원 V2 본인인증(F1b s4, F1h s1), 주인 탁유진
-// 「본인인증 하기」를 누르면 포트원 본인인증 창을 연다(portone.web.ts). PC 는 화면 위 창, 모바일 웹은 인증 앱으로 갔다가
-// 이 화면 주소로 돌아온다(useIdentityReturn). 휴대폰 앱은 아직 준비 중(portone.ts).
+// 「본인인증 하기」를 누르면 포트원 본인인증 창을 연다. 웹(portone.web.ts): PC 는 화면 위 창, 모바일 웹은 인증 앱으로 갔다가
+// 이 화면 주소로 돌아온다(useIdentityReturn). 휴대폰 앱(portone.ts): 포트원 React Native SDK 웹뷰를 화면 전체 창으로 열고 결과를 바로 받는다.
 // 결과는 서버가 포트원에 다시 물어 확정한다(API-USR-05, 16). 앱은 본인인증 ID 만 넘긴다.
-// - 가입(F1b): 서버가 약관 동의(API-USR-04) 때 준 ID 로 연다. 계정 찾기(F1h): 앱이 crypto.randomUUID() 로 만든다(src/api/MISSING.md).
+// - 가입(F1b): 서버가 약관 동의(API-USR-04) 때 준 ID 로 연다. 계정 찾기(F1h), 새 PIN(F1j): 앱이 UUID 를 만든다(src/api/MISSING.md).
+//   휴대폰 앱 JS 엔진(Hermes)에는 crypto.randomUUID 가 없어 expo-crypto 의 기기 난수로 만든다(Math.random 은 쓰지 않음).
 // - 목업 모드: 포트원 상점 ID 와 채널 키(.env)가 있으면 진짜 포트원 테스트 창을 열고, 없으면 앱 안 테스트 인증 창을 연다
 //   (testIdentity.ts, TestIdentityWindow, 12.19 사용자 결정). 어느 창이든 마치면 서버 확인 대신 목업이 받는다
 //   (가입은 받은 ID, 찾기는 포트원 창 ID 나 mock-iv-번호). 포트원 창 ID 는 목업 API-USR-16 이 받도록 목업에 적어 둔다
@@ -12,6 +13,8 @@
 //   목업은 인증 앱을 다녀오면 새 문서라 가입 요청 기억이 없어 「처음부터」 안내로 끝난다(F1b). 가입 요청 복구는 백엔드와 정한 뒤 잇는다.
 // - 개발 모드 + 실제 API: 「테스트 본인인증 통과」는 창 없이 시험 ID 를 서버에 바로 보낸다(testIdentityId).
 // 본인인증 ID 와 포트원 오류 글은 로그와 화면에 남기지 않는다(AGENTS.md).
+
+import { randomUUID as deviceRandomUUID } from 'expo-crypto';
 
 import { apiError, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
@@ -32,8 +35,17 @@ export const CAN_SKIP_IDENTITY = __DEV__ && !USE_MOCK;
 
 let mockSeq = 0;
 
+/** 본인인증 ID(UUID). 브라우저와 node 는 crypto.randomUUID, 휴대폰 앱은 expo-crypto(기기 난수). 둘 다 안 되면 시작하지 않는다 */
 function randomId(): string {
-  const uuid = globalThis.crypto?.randomUUID?.();
+  let uuid: string | undefined = globalThis.crypto?.randomUUID?.();
+  if (!uuid) {
+    try {
+      const made: unknown = deviceRandomUUID();
+      uuid = typeof made === 'string' ? made : undefined;
+    } catch {
+      uuid = undefined;
+    }
+  }
   if (!uuid) throw apiError('IDENTITY_NOT_READY', '이 기기에서는 본인인증을 시작하지 못했어요.', 0);
   return uuid;
 }
@@ -43,7 +55,7 @@ const OPENS_TEST_WINDOW = USE_MOCK && !PORTONE_READY;
 
 /**
  * 포트원 본인인증 창을 연다. presetId 는 가입(서버가 준 ID). 없으면 새 ID 를 만든다(계정 찾기).
- * 실패나 취소는 IDENTITY_FAILED, 앱에서는 IDENTITY_NOT_READY(ApiError)
+ * 실패나 취소는 IDENTITY_FAILED, 설정이나 창 자리가 없으면 IDENTITY_NOT_READY, 창을 열지 못하면 IDENTITY_WINDOW_FAILED(ApiError)
  */
 export async function startIdentityVerification(presetId?: string): Promise<IdentityOutcome> {
   // 목업 모드 앱 안 테스트 인증 창(키 없음). 「취소」는 포트원 창 취소와 같게 IDENTITY_FAILED
