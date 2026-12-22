@@ -6,6 +6,9 @@
 // (s3 로 들어오는 화살표가 피그마에 아직 없어 들어오는 길은 팀 확인). 「고치기」 → F5d, 「지우기」 → 토스트 + 되돌리기, 「도우미 끄기」 → a4.
 // 도우미는 빌려준 사람에게 보이지 않고 저절로 보내지 않는다. 상태: b1 오늘 갚는 날, b2 연체, b3 갚기 확인 중, b4 보낸 변경 요청 답 기다림.
 // 머리 수달: 평소 동전, 연체 긁적이며 땀, 갚는 날 당일은 서류와 돈다발을 건네는 수달 140(12.20 F6a s1 2308:135, F6g s1 2339:167).
+// 한 번에 갚는 약속(살아 있는 회차가 하나, 12.20 F6b 2316:34 s1, b1 2316:1050, b2 2316:1236)은 글만 다르다(domain/contractDetail isOneShot):
+// 말풍선 「오늘은 5만원⏎한 번에 갚는 날이에요」, 막대 아래 「한 번에 5만원」, 알약 옆 「한 번에 갚는 약속이에요」, 다음에 갚을 날 「한 번에」,
+// 회차 원장 「한 번에 갚기」, 버튼 「5만원 갚기」, 연체면 버튼 위 「지금 갚으면 연체가 풀려요. 연체 수수료는 없어요.」.
 // 기억한 답(API-AI-09)은 빌려준 사람별 목록이라 이 약속 상대의 답만 보인다(peerMemories). 끄면 서버가 모든 답을 지우므로 a4 글은 전체 목록으로 정한다.
 
 import { useLocalSearchParams } from 'expo-router';
@@ -13,7 +16,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { ASSISTANT_CONSENT_VERSION, useAssistantMemories, useAssistantSettings, useUpdateAssistantSettings } from '@/api/assistant';
-import { borrowerFooterReasons, changeBlockReason, peerMemories, repayBlockReason } from '@/domain/contractDetail';
+import { borrowerFooterReasons, changeBlockReason, peerMemories, repayBlockReason, repayLateNote } from '@/domain/contractDetail';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -133,7 +136,7 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
   const footer =
     section === 'detail' ? (
       <BorrowerFooter
-        reasons={borrowerFooterReasons({ confirming: data.confirming, repay: repayReason, change: changeReason })}
+        reasons={borrowerFooterReasons({ confirming: data.confirming, repay: repayReason, change: changeReason, note: repayLateNote(next) })}
         next={next}
         changeFaded={changeReason !== null}
         repayFaded={!next?.payable || data.confirming}

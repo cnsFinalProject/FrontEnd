@@ -1,4 +1,4 @@
-// 앱으로 갚기(F6a, F6g)의 단계와 보내기, 주인 탁유진(10번)
+// 앱으로 갚기(F6a, F6g, F6b)의 단계와 보내기, 주인 탁유진(10번, 11번)
 // 단계: reading(들어올 때 회차를 새로 읽음) → confirm(s2 보낼 돈 확인) → pin(s3 PIN) → sending(s3 보내는 중) → waiting(a7 확인 중) → done(s4 다 갚았어요).
 // 처음 단계는 들어올 때 새로 읽은 회차(API-TR-03)와 끝나지 않은 시도(store/repayAttempts)로 한 번만 정한다(repayEntry).
 //   결과를 모르는 갚기(pendingRepayment)가 있거나, 앞서 떠난 화면의 시도가 아직 끝나지 않았으면 보내지 않고 a7 부터 조회로 지켜본다.
@@ -16,6 +16,10 @@
 //   - 영수증: 갚은 회차의 receiptDocumentId 가 아직 없으면 3초마다 10번까지 회차를 다시 읽는다(들어옴 useMoneyInData, 약속 상세 detailPoll 과 같은 한도).
 //     읽기가 실패하면 멈춘다. 영수증이 생기기 전에는 「영수증이 나왔어요」 줄과 「영수증 보기」를 그리지 않는다.
 //   - 완납: 새로 읽은 회차가 모두 PAID 인데 약속이 아직 상환 중(REPAYING)이면 완납이 될 때까지 3초마다 10번까지 약속을 다시 읽는다(들어옴과 같은 completePollOn).
+// 한 번에 갚는 약속(F6b, 살아 있는 회차가 하나, domain/contractDetail isOneShot)도 같은 단계와 같은 돈 안전 규칙을 쓴다. 다른 곳은
+//   - 서버가 INSTALLMENT_NOT_PAYABLE 로 막으면(이미 갚음) 약속을 다시 읽는다. 완납(COMPLETED)이면 s2 위에 a10 「이미 다 갚은 약속이에요」,
+//     아니면 F6a 와 같은 공통 알림창(F6a 는 다시 읽지 않고 공통 알림창 그대로). 다시 읽는 동안은 보내는 중 모습(숫자판 잠금) 그대로다.
+//   - a10 「끝난 약속 보기」 → F9e(/contract/[id]/done), 「홈으로」와 덮개, 뒤로 키 → 홈.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useIsFocused } from 'expo-router';
@@ -26,9 +30,11 @@ import { documentKeys } from '@/api/document';
 import { appToday, getTransfer, repayInstallment } from '@/api/repay';
 import { getMe, userKeys } from '@/api/user';
 import { COMPLETE_POLL_MS, completePollOn } from '@/domain/moneyIn';
+import { isOneShot } from '@/domain/contractDetail';
 import { alertNext, repayEntry, type RepayTarget } from '@/domain/repay';
 import { followRepay, REPAY_FAST_LIMIT_MS, type RepayAlert, type RepayDeps, type RepayOutcome, type RepayStart } from '@/domain/repayFlow';
 import { RECEIPT_WAIT_LIMIT, RECEIPT_WAIT_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
+import { goDone, goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { newRequestKey } from '@/lib/requestKey';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
@@ -133,6 +139,10 @@ export function useRepayFlow(contract: Contract) {
 
   /** 약속 상세(s1)로. 스택에 있으면 그리로 돌아가고 없으면 상세를 연다 */
   const toDetail = useCallback(() => go(() => router.dismissTo(detailHref(contractId))), [contractId, go]);
+  /** 홈으로(F6b s4 「홈으로」와 뒤로, a10 「홈으로」) */
+  const toHome = useCallback(() => go(goHome), [go]);
+  /** 끝난 약속 F9e 로(F6b s4 링크, a10 「끝난 약속 보기」) */
+  const toDone = useCallback(() => go(() => goDone(contractId)), [contractId, go]);
 
   /** 갚기 결과로 바뀌는 값(약속, 회차, 홈 목록과 요약, 문서 목록)을 다시 읽게 한다 */
   const refreshAll = useCallback(() => {
@@ -148,6 +158,28 @@ export function useRepayFlow(contract: Contract) {
     refreshAll();
     toDetail();
   }, [refreshAll, toDetail]);
+
+  /**
+   * 한 번에 갚는 약속에서 INSTALLMENT_NOT_PAYABLE: 약속을 다시 읽어 완납이면 s2 위에 a10, 아니면(읽기 실패 포함) 공통 알림창.
+   * 읽는 동안은 보내는 중(또는 a7) 모습 그대로라 PIN 을 다시 누를 수 없다. 화면을 떠났거나 새 차례가 시작됐으면 버린다
+   */
+  const showNotPayable = useCallback(
+    (message: string | null) => {
+      const run = flowRun.current;
+      void refetchContract().then((result) => {
+        if (!alive.current || flowRun.current !== run) return;
+        if (result.status === 'success' && result.data?.status === 'COMPLETED') {
+          refreshAll();
+          setStep('confirm');
+          setAlert({ alert: 'a10', message: null });
+          return;
+        }
+        setStep((now) => (now === 'sending' ? 'pin' : now));
+        setAlert({ alert: 'common', message });
+      });
+    },
+    [alive, refetchContract, refreshAll],
+  );
 
   const settle = useCallback(
     (outcome: RepayOutcome) => {
@@ -167,6 +199,11 @@ export function useRepayFlow(contract: Contract) {
         case 'notReceived':
           // 보내는 중이었으면 PIN 화면(숫자판 풀림) 위에, a7 이면 a7 위에 띄운다. 닫으면 s2 나 s1(alertNext).
           // 서버가 받지 않음(notReceived)은 공통 알림창 기본 글 「잠시 뒤에 다시 갚아 주세요.」
+          // 한 번에 갚는 약속이 이미 갚음으로 막히면 약속을 다시 읽고 고른다(a10 또는 공통 알림창)
+          if (outcome.kind === 'alert' && outcome.notPayable && isOneShot(queryClient.getQueryData<InstallmentList>(contractKeys.installments(contractId))?.installments ?? [])) {
+            showNotPayable(outcome.message);
+            return;
+          }
           setStep((now) => (now === 'sending' ? 'pin' : now));
           setAlert(outcome.kind === 'alert' ? { alert: outcome.alert, message: outcome.message } : { alert: 'common', message: null });
           return;
@@ -184,7 +221,7 @@ export function useRepayFlow(contract: Contract) {
           return;
       }
     },
-    [contractId, go, queryClient, refreshAll, stopSlowTimer, toDetail],
+    [contractId, go, queryClient, refreshAll, showNotPayable, stopSlowTimer, toDetail],
   );
 
   /** 보내기(send), 이어 따라가기(resume), 지켜보기(watch)를 시작한다. send 는 이 시도의 번호를 받아 TR-04 를 보낸다(send 로 시작할 때만) */
@@ -349,13 +386,18 @@ export function useRepayFlow(contract: Contract) {
     [alive, contractId, follow, readEntry, step, stopSlowTimer, target],
   );
 
-  /** 알림창 닫기. primary 주 버튼, secondary a6 「나중에 갚기」, close 덮개와 뒤로 키(주 버튼과 같다) */
+  /**
+   * 알림창 닫기. primary 주 버튼, secondary a6 「나중에 갚기」와 a10 「홈으로」, close 덮개와 뒤로 키(주 버튼과 같다. a10 만 홈)
+   */
   const closeAlert = useCallback(
     (choice: 'primary' | 'secondary' | 'close') => {
       const shown = alert;
       setAlert(null);
       if (!shown) return;
-      if (choice === 'secondary' || alertNext(shown.alert) === 'detail') {
+      const next = alertNext(shown.alert, choice);
+      if (next === 'done') return toDone();
+      if (next === 'home') return toHome();
+      if (next === 'detail') {
         refreshAll();
         toDetail();
         return;
@@ -370,7 +412,7 @@ export function useRepayFlow(contract: Contract) {
       }
       readEntry();
     },
-    [alert, readEntry, refreshAll, target, toDetail],
+    [alert, readEntry, refreshAll, target, toDetail, toDone, toHome],
   );
 
   return {
@@ -387,8 +429,10 @@ export function useRepayFlow(contract: Contract) {
     doneList,
     /** s4: 갚은 회차의 영수증이 생겼는지(새로 읽은 회차의 receiptDocumentId) */
     receiptReady: doneItem?.receiptDocumentId != null,
-    /** 약속 상태(서버 값). s4 「남은 돈」 알약이 완납인지 */
+    /** 약속 상태(서버 값). s4 「남은 돈」 알약이 완납인지, F6b s4 「약속 끝」 판을 그릴지 */
     contractStatus: contractQuery.data?.status ?? contract.status,
+    /** 한 번에 갚는 약속(F6b, 새로 읽은 회차 목록의 살아 있는 회차가 하나) */
+    oneShot: isOneShot(installments.data?.installments ?? []),
     /** 들어올 때 읽기가 실패했을 때 「다시 불러오기」 */
     retry: readEntry,
     toPin,
@@ -396,6 +440,8 @@ export function useRepayFlow(contract: Contract) {
     onApproved,
     closeAlert,
     toDetail,
+    toHome,
+    toDone,
     leaveChecking,
   };
 }

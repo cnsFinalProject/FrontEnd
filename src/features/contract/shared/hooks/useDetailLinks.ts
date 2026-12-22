@@ -6,6 +6,20 @@ import { useMemo } from 'react';
 
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 
+/** 홈으로. 스택의 홈까지 돌아가고(사이 화면은 닫힘), 없으면 홈을 연다(F1i goHome 과 같다) */
+export function goHome(): void {
+  router.dismissTo('/(tabs)/home');
+}
+
+/**
+ * 끝난 약속(F9e, /contract/[id]/done)으로. 홈까지 돌아간 뒤 연다(뒤로 → 홈).
+ * 약속 상세 위에 열면 뒤로 간 상세가 완납 약속을 다시 끝난 약속으로 보내 맴돌아서다(ContractDetailRoute). 11번 F6b s4, s5, a10
+ */
+export function goDone(contractId: number): void {
+  router.dismissTo('/(tabs)/home');
+  router.push({ pathname: '/contract/[id]/done', params: { id: String(contractId) } });
+}
+
 export function useDetailLinks(contractId: number) {
   const go = useNavigateOnce();
   return useMemo(() => {
@@ -33,6 +47,10 @@ export function useDetailLinks(contractId: number) {
       helper: () => go(() => router.push({ pathname: '/(tabs)/helper', params: { contractId: id } })),
       /** 상환 알림 설정(F10h) */
       notifications: () => go(() => router.push('/(tabs)/me/notifications')),
+      /** 홈으로(F6b s4 「홈으로」, s4 와 s5 뒤로) */
+      home: () => go(goHome),
+      /** 끝난 약속 F9e(F6b s4 링크, s5 「끝난 약속 보기」) */
+      done: () => go(() => goDone(contractId)),
     };
   }, [contractId, go]);
 }

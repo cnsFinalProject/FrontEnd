@@ -170,3 +170,81 @@ for (const [name, make] of [
     }
   });
 }
+
+// ─── F6b s5 완납 영수증(11번, 목업 약속 1050 한 번에 5만원) ─────────────
+
+type ButtonProps = { label: string; onPress: () => void };
+
+test('F6b 한 번에 갚는 약속을 다 갚으면 판 「완납 영수증」, 큰 글 「5만원 다 갚았어요」, 「끝난 약속 보기」 → F9e, 뒤로 → 홈', async () => {
+  const repayMock = real<{
+    resetRepayMock: () => void;
+    mockRepay: (flags: unknown, installmentId: number, body: unknown, key: string, baseList: () => null, now: number) => unknown;
+  }>('api/mock/fixtures/repayStory');
+  const pinMock = real<{
+    MOCK_PIN: string;
+    resetPinMock: () => void;
+    mockApprovePin: (flags: unknown, body: unknown, now: number) => { approvalToken: string };
+  }>('api/mock/fixtures/pin');
+  repayMock.resetRepayMock();
+  pinMock.resetPinMock();
+  // 10초 전에 갚아 이미 완료되고 약속도 완납이 된 모습
+  const flags = useDevState.getState();
+  const past = Date.now() - 10_000;
+  const { approvalToken } = pinMock.mockApprovePin(flags, { pin: pinMock.MOCK_PIN, purpose: 'REPAY', targetId: 5501 }, past);
+  repayMock.mockRepay(flags, 5501, { approvalToken, amount: 50_000 }, 'e9c4f5a3-4444-4555-a666-777788889999', () => null, past);
+  try {
+    const screen = await openScreen(ROUTE, { contractId: 1050, label: '1' }, newClient());
+    assert.ok(await screen.until(() => screen.parts('StepCard').length === 1));
+    const card = screen.parts('StepCard')[0] as StepCardProps & { title?: string };
+    assert.equal(card.header?.title, '완납 영수증');
+    assert.equal(card.title, '5만원 다 갚았어요');
+    assert.ok(screen.button('PDF 저장') || screen.button('PDF 만드는 중'));
+    assert.equal(screen.button('회차 원장 보기'), undefined);
+    await screen.run(() => (screen.button('끝난 약속 보기') as ButtonProps).onPress());
+    assert.deepEqual(screen.navigations.slice(-2), [
+      { how: 'dismissTo', to: '/(tabs)/home' },
+      { how: 'push', to: { pathname: '/contract/[id]/done', params: { id: '1050' } } },
+    ]);
+    await closeScreens();
+    const back = await openScreen(ROUTE, { contractId: 1050, label: '1' }, newClient());
+    assert.ok(await back.until(() => back.parts('StepCard').length === 1));
+    await back.back();
+    assert.deepEqual(back.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/home' });
+  } finally {
+    repayMock.resetRepayMock();
+    pinMock.resetPinMock();
+  }
+});
+
+test('F6b 완납이 늦게 오면 판 제목 「한 번에 갚기 영수증」과 「회차 원장 보기」, 약속을 다시 읽어 완납이 되면 「완납 영수증」과 「끝난 약속 보기」로 같이 바뀐다', async () => {
+  const repayMock = real<{
+    resetRepayMock: () => void;
+    mockRepay: (flags: unknown, installmentId: number, body: unknown, key: string, baseList: () => null, now: number) => unknown;
+  }>('api/mock/fixtures/repayStory');
+  const pinMock = real<{
+    MOCK_PIN: string;
+    resetPinMock: () => void;
+    mockApprovePin: (flags: unknown, body: unknown, now: number) => { approvalToken: string };
+  }>('api/mock/fixtures/pin');
+  repayMock.resetRepayMock();
+  pinMock.resetPinMock();
+  // 2.5초 전에 갚기를 보내 막 완료된 모습(목업 송금 2.4초 뒤 완료, 약속 완납은 그 1.5초 뒤)
+  const flags = useDevState.getState();
+  const sent = Date.now() - 2_500;
+  const { approvalToken } = pinMock.mockApprovePin(flags, { pin: pinMock.MOCK_PIN, purpose: 'REPAY', targetId: 5501 }, sent);
+  repayMock.mockRepay(flags, 5501, { approvalToken, amount: 50_000 }, 'f1d5a6b4-5555-4666-a777-888899990000', () => null, sent);
+  try {
+    const screen = await openScreen(ROUTE, { contractId: 1050, label: '1' }, newClient());
+    const header = () => (screen.parts('StepCard')[0] as StepCardProps | undefined)?.header?.title;
+    assert.ok(await screen.until(() => header() !== undefined));
+    assert.equal(header(), '한 번에 갚기 영수증');
+    assert.ok(screen.button('회차 원장 보기'));
+    assert.equal(screen.button('끝난 약속 보기'), undefined);
+    assert.ok(await screen.until(() => header() === '완납 영수증', 8_000), '3초 뒤 다시 읽으면 완납');
+    assert.ok(screen.button('끝난 약속 보기'));
+    assert.equal(screen.button('회차 원장 보기'), undefined);
+  } finally {
+    repayMock.resetRepayMock();
+    pinMock.resetPinMock();
+  }
+});

@@ -1,4 +1,5 @@
-// F6a + F6g 앱으로 갚기(회차 하나), 피그마 1208 프론트 12.20 F6a 2308:26(2-2회차 3만원), F6g 2339:43(나누지 않은 2회차 10만원), 빌린 사람 화면, 주인 탁유진
+// F6a + F6g + F6b 앱으로 갚기(회차 하나), 피그마 1208 프론트 12.20 F6a 2308:26(2-2회차 3만원), F6g 2339:43(나누지 않은 2회차 10만원),
+// F6b 2316:31(한 번에 갚는 약속 5만원), 빌린 사람 화면, 주인 탁유진
 // 기능: F-TR-04 갚기, F-TR-05 송금 결과. API: API-TR-03 회차, API-USR-09 PIN 승인(F1i), API-TR-04 갚기 요청, API-TR-05 송금 상태.
 // 구역: s1 약속 상세(F5c, 「2-2회차 3만원 갚기」로 이 주소를 연다) → s2 보낼 돈 확인(S2Confirm) → s3 PIN(F1i 갚기 모양, 6자리면 바로 보냄)
 //   → s4 다 갚았어요(S4Done) → s5 영수증(/contract/[id]/receipt/[no], F6f 화면). 영수증이 늦게 생기면 s4 는 생길 때까지 「영수증 보기」 없이 다시 읽는다.
@@ -8,7 +9,10 @@
 // 뒤로: s2, a7, s4 는 s1 약속 상세로. s3 은 s2 로(보내는 중에는 막힘, F1i). 보내는 중과 a7 에서 PIN 이나 s2 로 돌아가 다시 보내는 길은 없다.
 // 상태: 불러오는 중은 빈 틀, a1 불러오지 못함, a2 볼 수 없음(DetailFallback). 빌려준 사람이 이 주소를 열면 약속 상세로.
 // 개발 모드 목업에서는 주소 값 devState 로 다음 갚기 요청이 어떻게 끝날지 고른다(api/repay setRepayDevState, docs/frontend.md 목록).
-// TODO(11번 F6b): 한 번에 갚기(F6b)도 이 주소를 쓴다. 고르는 법(주소 값 또는 회차 선택)은 그 묶음에서 정한다.
+// F6b 한 번에 갚기(11번): 같은 주소, 같은 단계, 같은 돈 안전 규칙. 살아 있는 회차가 하나인 약속이면(domain/contractDetail isOneShot, 서버 회차 목록)
+//   글만 「한 번에 갚기」 갈래(domain/repay oneShot)이고, s4 는 「남은 돈」 대신 「약속 끝」 판과 「홈으로」(뒤로도 홈),
+//   이미 다 갚아 막히면(INSTALLMENT_NOT_PAYABLE + 다시 읽은 약속이 완납) s2 위에 a10 「이미 다 갚은 약속이에요」(→ F9e 또는 홈).
+//   s5 는 같은 영수증 화면(F6f)이 「완납 영수증」으로 그린다.
 
 import { router, Stack, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, type ReactNode } from 'react';
@@ -16,6 +20,7 @@ import { BackHandler, View } from 'react-native';
 
 import { useContract } from '@/api/contract';
 import { appToday, setRepayDevState } from '@/api/repay';
+import { isOneShot } from '@/domain/contractDetail';
 import { installmentBarNotes } from '@/domain/moneyIn';
 import {
   checkingView,
@@ -31,6 +36,7 @@ import {
 } from '@/domain/repay';
 import { F1iConfirmPin } from '@/features/auth/F1iConfirmPin/F1iConfirmPin';
 import { RoleRoute, type RoleFallbackProps, type RoleScreenProps } from '@/ui/RoleRoute';
+import { roleText } from '@/ui/roleText';
 
 import { DetailFallback } from '../../../contract/shared/DetailFallback';
 import { useDetailLinks } from '../../../contract/shared/hooks/useDetailLinks';
@@ -41,8 +47,12 @@ import { useRepayFlow } from './hooks/useRepayFlow';
 import { S2Confirm } from './S2Confirm';
 import { S4Done, type RepayRemain } from './S4Done';
 
-/** 앱바 제목(12.20 F6a 2308:1734) */
-const TITLE = '갚기';
+/**
+ * 앱바 제목. s2, s4, 불러오는 중과 실패는 약속 상세와 같은 「갚을 약속 상세」(12.20 F6a 2308:42, 2308:1272, F6g 2339:59, 2339:836,
+ * F6b 2316:50, 2316:835, 2316:1334), a7 화면만 「갚기」(F6a 2308:1734, F6g 2339:1181, F6b 2316:1180). s3 PIN 은 F1i 제목 규칙(PR #69)
+ */
+const TITLE = roleText.borrower.detailTitle;
+const CHECKING_TITLE = '갚기';
 
 /** 갚기 판 수(s1~s5, 「n / 5」) */
 const STEP_COUNT = 5;
@@ -73,8 +83,10 @@ function RepayScreen({ contract }: RoleScreenProps) {
   const list = installments.data;
   const today = appToday(undefined, contract.contractId);
   const pinStep = step === 'pin' || step === 'sending';
-  /** s1 약속 상세로. a7 에서는 새로 읽게 하고 간다(상세가 「확인 중」을 보이게) */
-  const leave = step === 'waiting' ? flow.leaveChecking : toDetail;
+  /** 한 번에 갚는 약속(F6b). 지금 회차 목록(완료 뒤에는 새로 읽은 목록)의 살아 있는 회차가 하나 */
+  const oneShot = flow.oneShot;
+  /** s1 약속 상세로. a7 에서는 새로 읽게 하고 간다(상세가 「확인 중」을 보이게). F6b s4 는 홈으로 */
+  const leave = step === 'waiting' ? flow.leaveChecking : step === 'done' && oneShot ? flow.toHome : toDetail;
 
   // 안드로이드 뒤로 키: s3 은 F1i 가 맡고(보내는 중이면 막음), 나머지 단계는 약속 상세로
   useFocusEffect(
@@ -99,12 +111,12 @@ function RepayScreen({ contract }: RoleScreenProps) {
         sending={step === 'sending'}
         onBack={flow.backToConfirm}
         swipeBack={false}
-        stepPlate={{ index: 3, total: STEP_COUNT, cardLabel: sendCardLabel(target) }}
+        stepPlate={{ index: 3, total: STEP_COUNT, cardLabel: sendCardLabel(target, oneShot) }}
       />
     );
   } else if (step === 'waiting') {
     const amount = flow.checking?.amount ?? target?.amount ?? 0;
-    body = <A7Checking title={TITLE} view={checkingView({ amount, peerName, sentAt: flow.checking?.sentAt })} onDetail={flow.leaveChecking} />;
+    body = <A7Checking title={CHECKING_TITLE} view={checkingView({ amount, peerName, sentAt: flow.checking?.sentAt })} onDetail={flow.leaveChecking} />;
   } else if (step === 'done' && flow.done) {
     const { transfer } = flow.done;
     // 완료된 송금의 회차 이름. 들어올 때 지켜본 갚기라 회차를 몰랐으면 새로 읽은 목록에서 찾는다
@@ -115,12 +127,16 @@ function RepayScreen({ contract }: RoleScreenProps) {
     const remain: RepayRemain | null = fresh
       ? { card: remainCard(fresh, today, flow.contractStatus), barNotes: installmentBarNotes(fresh.installments), next: nextTurnView(fresh, today) }
       : null;
+    // F6b: 약속이 완납(COMPLETED, 서버 값)이 된 뒤에만 「약속 끝」 판과 「약속이 끝났어요」 글(그 전에는 completePollOn 으로 다시 읽는다)
+    const freshOneShot = fresh ? isOneShot(fresh.installments) : oneShot;
+    const ended = flow.contractStatus === 'COMPLETED';
     body = (
       <S4Done
         title={TITLE}
-        view={repayDoneView(transfer, label, peer, flow.receiptReady)}
+        view={repayDoneView(transfer, label, peer, flow.receiptReady, freshOneShot ? { ended } : null)}
         remain={remain}
         peerName={peerName}
+        oneShot={freshOneShot ? { ended, onDone: flow.toDone, onHome: flow.toHome } : null}
         // 영수증은 갚은 뒤 따로 만들어져 늦을 수 있다. 생기기 전에는 「영수증 보기」를 그리지 않는다(onReceipt null).
         // 회차 이름을 모르면(목록에서도 못 찾음) 빈 번호 영수증 주소 대신 약속 상세로(상세 회차 원장에서 영수증을 연다)
         onReceipt={!flow.receiptReady ? null : receipt.kind === 'receipt' ? () => links.receipt(receipt.no) : toDetail}
@@ -131,7 +147,7 @@ function RepayScreen({ contract }: RoleScreenProps) {
     body = (
       <S2Confirm
         title={TITLE}
-        bubble={confirmBubble(target, peerName)}
+        bubble={confirmBubble(target, peerName, isOneShot(list.installments))}
         summary={sendSummaryView(list, target, peer)}
         sendLabel={sendButtonText(target)}
         waiting={flow.rereading}
@@ -155,6 +171,7 @@ function RepayScreen({ contract }: RoleScreenProps) {
         amount={target?.amount ?? flow.checking?.amount ?? 0}
         peerName={peerName}
         label={target?.label ?? ''}
+        oneShot={oneShot}
         onClose={flow.closeAlert}
       />
     </View>

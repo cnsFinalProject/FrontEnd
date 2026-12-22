@@ -109,8 +109,16 @@ test('오류 코드마다 갈 화면이 정해져 있다(피그마 a3, a4, a5, a
   for (const code of ['DAILY_LIMIT_EXCEEDED', 'ACCOUNT_SUSPENDED', 'ACCOUNT_CLOSED', 'PIN_APPROVAL_INVALID', 'AMOUNT_MISMATCH', 'INSTALLMENT_NOT_DUE', 'SOMETHING_NEW']) {
     assert.equal(alertOf(code, 422), 'common', code);
   }
-  // 이미 갚은 회차도 공통 알림창(「확인」 뒤 새로 읽어 약속 상세로)
+  // 이미 갚은 회차도 공통 알림창(「확인」 뒤 새로 읽어 약속 상세로).
+  // 표시(notPayable)를 붙여 한 번에 갚는 약속(F6b)이면 화면이 약속을 다시 읽어 완납일 때 a10 을 고른다
   assert.equal(alertOf('INSTALLMENT_NOT_PAYABLE', 409), 'common');
+  assert.deepEqual(repayErrorOutcome(apiError('INSTALLMENT_NOT_PAYABLE', '이미 갚은 회차예요.', 409)), {
+    kind: 'alert',
+    alert: 'common',
+    message: '이미 갚은 회차예요.',
+    notPayable: true,
+  });
+  assert.equal('notPayable' in repayErrorOutcome(apiError('DAILY_LIMIT_EXCEEDED', '서버 문장', 422)), false);
   // 상태가 바뀜, 갚을 사람이 아님: 알림창 없이 새로 읽고 약속 상세
   assert.equal(alertOf('INVALID_STATE', 409), 'refresh');
   assert.equal(alertOf('ROLE_NOT_ALLOWED', 403), 'refresh');

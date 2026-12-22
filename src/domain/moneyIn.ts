@@ -10,6 +10,8 @@ import {
   detailBars,
   detailCard,
   installmentName,
+  isOneShot,
+  ONE_SHOT_NAME,
   receiptOf,
   visibleInstallments,
   type DetailCardView,
@@ -116,14 +118,16 @@ export function splitBarNotes(items: readonly Pick<Installment, 'installmentId' 
 
 /**
  * 막대 아래 글을 나누지 않은 약속에도(12.20 F6a s4 2308:472~475, F6g s4 2339:325~328 「1회 10만원」, 「2회 10만원」).
+ * 한 번에 갚는 약속은 한 칸 「한 번에 5만원」(F6b s1 2316:85, s4 2316:316. 나눈 회차가 있는 약속만 받는 들어옴 splitBarNotes 에는 오지 않음).
  * 칸 key 는 막대(detailBars)와 같고, 막대에 날짜가 없는 칸은 글도 비운다
  */
 export function installmentBarNotes(items: readonly Pick<Installment, 'installmentId' | 'label' | 'dueDate' | 'status' | 'amount'>[]): Record<string, string> {
   const bars = detailBars(items);
   const notes: Record<string, string> = {};
+  const name = isOneShot(items) ? () => ONE_SHOT_NAME : (label: string) => `${label}회`;
   for (const item of visibleInstallments(items)) {
     const key = String(item.installmentId);
-    if (bars.find((bar) => bar.key === key)?.date) notes[key] = `${item.label}회 ${moneyTight(item.amount)}`;
+    if (bars.find((bar) => bar.key === key)?.date) notes[key] = `${name(item.label)} ${moneyTight(item.amount)}`;
   }
   return notes;
 }

@@ -8,7 +8,11 @@ import { baseInstallmentList, BORROWER_CONTRACT_ID, confirmingRepayment, LENDER_
 import { documentLists } from './document.ts';
 import { MOCK_PIN, mockApprovePin, resetPinMock } from './pin.ts';
 import {
+  COMPLETE_DELAY_MS,
   F6A_CONTRACT_ID,
+  F6B_BEFORE_CONTRACT_ID,
+  F6B_CONTRACT_ID,
+  F6B_LATE_CONTRACT_ID,
   F6G_CONTRACT_ID,
   mockDocumentsWithRepays,
   mockRepay,
@@ -215,4 +219,67 @@ test('확인 중 스위치의 송금(7212)은 스위치가 켜져 있을 때만 
   fresh();
   assert.equal(mockTransfer({ ...flags, repayConfirming: true }, confirmingRepayment.transferId, T0).status, 'CONFIRMING');
   rejectsWith(() => mockTransfer(flags, confirmingRepayment.transferId, T0), 'TRANSFER_NOT_FOUND', 404);
+});
+
+// ─── F6b 한 번에 갚는 약속(1050~1052) ───────────────────────
+
+const B0 = Date.parse('2026-12-17T10:20:00Z');
+
+test('F6b 이야기 약속: 박도윤이 정유나에게 한 번에 5만원(12/17), b1 상환일 전 12/14, b2 연체 1일 12/18', () => {
+  fresh();
+  assert.equal(repayStoryToday(F6B_CONTRACT_ID), '2026-12-17');
+  assert.equal(repayStoryToday(F6B_BEFORE_CONTRACT_ID), '2026-12-14');
+  assert.equal(repayStoryToday(F6B_LATE_CONTRACT_ID), '2026-12-18');
+  const contract = repayStoryContract(F6B_CONTRACT_ID, B0);
+  assert.deepEqual([contract?.myRole, contract?.peer?.name, contract?.peer?.loginId, contract?.contractNo, contract?.status, contract?.myAction], [
+    'BORROWER',
+    '정유나',
+    'yuna_jung',
+    'L-20261203-0021',
+    'REPAYING',
+    'REPAY',
+  ]);
+  const list = repayStoryList(F6B_CONTRACT_ID, B0) as InstallmentList;
+  assert.deepEqual(
+    list.installments.map((item) => [item.label, item.dueDate, item.amount, item.status, item.payable]),
+    [['1', '2026-12-17', 50_000, 'SCHEDULED', true]],
+  );
+  assert.equal(repayStoryContract(F6B_BEFORE_CONTRACT_ID, B0)?.myAction, 'WAIT_REPAYMENT');
+  const late = repayStoryList(F6B_LATE_CONTRACT_ID, B0) as InstallmentList;
+  assert.deepEqual([late.installments[0].status, late.installments[0].overdueDays, late.installments[0].payable], ['OVERDUE', 1, true]);
+  assert.deepEqual(
+    mockDocumentsWithRepays(F6B_CONTRACT_ID, undefined, B0)?.items.map((item) => [item.kind, item.docNo]),
+    [['SIGNED', 'L-20261203-0021']],
+  );
+});
+
+test('F6b 갚으면 회차 PAID, 영수증 R-20261217-0005(보낸 사람 박도윤, 받은 사람 정유나), 1.5초 뒤 약속 완납(COMPLETED)', () => {
+  fresh();
+  const accepted = mockRepay(flags, 5501, { approvalToken: approve(5501, B0), amount: 50_000 }, KEY, base42, B0);
+  const done = mockTransfer(flags, accepted.transferId, B0 + 2_400);
+  assert.deepEqual([done.status, done.transferNo, done.requestedAt], ['COMPLETED', 'T-20261217-0214', '2026-12-17T10:20:00.000Z']);
+  const list = repayStoryList(F6B_CONTRACT_ID, B0 + 2_400) as InstallmentList;
+  assert.deepEqual([list.installments[0].status, list.paid, list.remaining], ['PAID', 50_000, 0]);
+  // 회차가 PAID 가 된 바로 뒤에는 아직 상환 중(EVT-09 가 늦음), 조금 뒤 완납
+  assert.equal(repayStoryContract(F6B_CONTRACT_ID, B0 + 2_400)?.status, 'REPAYING');
+  const ended = repayStoryContract(F6B_CONTRACT_ID, B0 + 2_400 + COMPLETE_DELAY_MS);
+  assert.deepEqual([ended?.status, ended?.myAction, ended?.closedAt], ['COMPLETED', 'NONE', done.depositedAt]);
+  const receipt = mockRepayReceipt(list.installments[0].receiptDocumentId as number);
+  assert.equal(receipt?.document.docNo, 'R-20261217-0005');
+  assert.deepEqual([receipt?.content.borrower, receipt?.content.lender], [
+    { name: '박도윤', loginId: 'doyun99' },
+    { name: '정유나', loginId: 'yuna_jung' },
+  ]);
+  assert.deepEqual([receipt?.content.remainingAfter, receipt?.content.remainingInstallments, receipt?.content.contractNo], [0, 0, 'L-20261203-0021']);
+});
+
+test('목업 상황 a10: 다른 기기에서 먼저 다 갚은 모습(회차 PAID, 약속 완납), 이번 요청은 INSTALLMENT_NOT_PAYABLE', () => {
+  fresh('a10');
+  rejectsWith(() => mockRepay(flags, 5501, { approvalToken: approve(5501, B0), amount: 50_000 }, KEY, base42, B0), 'INSTALLMENT_NOT_PAYABLE', 409);
+  assert.equal((repayStoryList(F6B_CONTRACT_ID, B0) as InstallmentList).installments[0].status, 'PAID');
+  assert.equal(repayStoryContract(F6B_CONTRACT_ID, B0)?.status, 'COMPLETED');
+  // paid 상황은 약속을 그대로 둔다(화면은 공통 알림창)
+  fresh('paid');
+  rejectsWith(() => mockRepay(flags, 5501, { approvalToken: approve(5501, B0), amount: 50_000 }, KEY, base42, B0), 'INSTALLMENT_NOT_PAYABLE', 409);
+  assert.equal(repayStoryContract(F6B_CONTRACT_ID, B0)?.status, 'REPAYING');
 });

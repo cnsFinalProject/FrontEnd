@@ -129,6 +129,8 @@ const FAKES: Record<string, unknown> = {
     // 훅 밖에서 쓰는 router(약속 상세 링크, 갚기 F6a)도 useRouter 와 같은 기록(탁유진 10번 더함)
     router,
     useRouter: () => router,
+    // 주소 값이 없는 화면(약속 상세 F5c 의 section 등. 탁유진 11번 더함)
+    useLocalSearchParams: () => ({}),
     useIsFocused: () => true,
     useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
     usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {

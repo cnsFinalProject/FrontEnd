@@ -37,9 +37,12 @@ const sheetTitle = (screen: Screen) => (screen.sheet() as SheetProps | undefined
 const plate = (screen: Screen, title: string) => screen.parts('StepCard').some((part) => (part as StepCardProps).header?.title === title);
 const pinPad = (screen: Screen) => screen.parts('PinPad')[0] as PinPadProps | undefined;
 
+const pageTitle = (screen: Screen) => (screen.parts('Page')[0] as { title?: string } | undefined)?.title;
+
 /** s2 에서 「3만원 보내기」를 누르고 PIN 을 누른다 */
 async function sendWithPin(screen: Screen, pin = MOCK_PIN) {
   assert.ok(await screen.until(() => screen.canPress('3만원 보내기')), 's2 보낼 돈 확인');
+  assert.equal(pageTitle(screen), '갚을 약속 상세', 's2 앱바 제목(피그마 2308:42, 2308:1272)');
   await screen.press('3만원 보내기');
   assert.ok(await screen.until(() => pinPad(screen) !== undefined), 's3 PIN');
   assert.ok(plate(screen, 'PIN 입력'), '갚기 모양 판 「PIN 입력」');
@@ -60,6 +63,7 @@ test('정상: s2 → PIN → 보내는 중 → s4 다 갚았어요, 송금은 �
   await sendWithPin(screen);
   assert.ok(await screen.until(() => pinPad(screen)?.lockedText === '보내는 동안 숫자판은 잠겨요'), '보내는 동안 숫자판이 잠긴다');
   assert.ok(await screen.until(() => plate(screen, '다 갚았어요'), 8_000), 's4');
+  assert.equal(pageTitle(screen), '갚을 약속 상세', 's4 앱바 제목(피그마 「갚을 약속 상세」)');
   assert.ok(screen.has('T-20270305-0371'), '거래번호는 서버 송금 값');
   assert.ok(screen.has('2027.03.05 18:40'), '보낸 시각');
   assert.ok(await screen.until(() => plate(screen, '남은 돈')), '갚은 뒤 새로 읽은 회차로 남은 돈');
@@ -177,6 +181,7 @@ test('5초가 지나도 결과가 없으면 a7 화면(다시 보내기 버튼 �
   const screen = await openScreen(ROUTE, { contractId: 1046 }, client);
   await sendWithPin(screen);
   assert.ok(await screen.until(() => plate(screen, '진행 상황'), 8_000), 'a7');
+  assert.equal(pageTitle(screen), '갚기', 'a7 화면만 앱바 제목 「갚기」(2308:1734)');
   assert.ok(screen.has('은행이 확인하고 있어요'));
   assert.ok(screen.button('약속 상세로'));
   assert.equal(screen.button('3만원 보내기'), undefined);
@@ -340,4 +345,89 @@ test('첫 갚기 요청이 늦는 동안 실제로 로그아웃하고 같은 계
     await session.clearTokens();
     resetAuthMock();
   }
+});
+
+// ─── F6b 한 번에 갚기(11번, 목업 약속 1050 박도윤이 정유나에게 12/17 한 번에 5만원) ─────
+
+type BubbleProps = { lead?: { text: string }; title: string };
+type LinkProps = { accessibilityRole?: string; onPress: () => void };
+const bubble = (screen: Screen) => screen.parts('BubbleHeader')[0] as BubbleProps | undefined;
+const HOME = { how: 'dismissTo', to: '/(tabs)/home' };
+const DONE_1050 = { how: 'push', to: { pathname: '/contract/[id]/done', params: { id: '1050' } } };
+
+/** F6b s2 에서 「5만원 보내기」를 누르고 PIN 을 누른다 */
+async function sendOnceWithPin(screen: Screen, pin = MOCK_PIN) {
+  assert.ok(await screen.until(() => screen.canPress('5만원 보내기')), 'F6b s2 보낼 돈 확인');
+  await screen.press('5만원 보내기');
+  assert.ok(await screen.until(() => pinPad(screen) !== undefined), 's3 PIN');
+  for (const digit of pin) await screen.run(() => pinPad(screen)?.input.press(digit));
+}
+
+test('F6b 정상: s2 「한 번에 갚기」 → PIN → s4, 약속이 완납이 되면 「약속 끝」 판과 「유나님과의 약속이⏎끝났어요」, 「홈으로」와 뒤로는 홈', async () => {
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  assert.ok(await screen.until(() => screen.canPress('5만원 보내기')));
+  assert.deepEqual([bubble(screen)?.lead?.text, bubble(screen)?.title], ['한 번에 갚기', '유나님께 5만원\n보낼게요']);
+  await sendOnceWithPin(screen);
+  assert.ok(await screen.until(() => plate(screen, '다 갚았어요'), 8_000), 's4');
+  assert.ok(screen.has('T-20261217-0214'), '거래번호');
+  assert.ok(screen.has('2026.12.17 19:20'), '보낸 시각');
+  assert.equal(plate(screen, '남은 돈'), false, '한 번에 갚는 약속은 「남은 돈」 판이 없다');
+  // 완납(COMPLETED)이 오면 「약속 끝」 판(목업은 회차 PAID 1.5초 뒤, 화면은 3초마다 다시 읽음)
+  assert.ok(await screen.until(() => plate(screen, '약속 끝'), 10_000), 's4 약속 끝');
+  assert.deepEqual([bubble(screen)?.lead?.text, bubble(screen)?.title], ['5만원 다 갚았어요!', '유나님과의 약속이\n끝났어요']);
+  assert.ok(screen.has('완납 확인서는 끝난 약속에서 받을 수 있어요 ›'));
+  assert.ok(await screen.until(() => screen.canPress('영수증 보기'), 8_000), '영수증이 생기면 「영수증 보기」');
+  assert.equal(screen.button('약속 상세로'), undefined);
+  await screen.press('홈으로');
+  assert.deepEqual(screen.navigations.at(-1), HOME);
+});
+
+test('F6b s4 링크 「완납 확인서는 끝난 약속에서 받을 수 있어요 ›」는 홈을 거쳐 끝난 약속(F9e), 「영수증 보기」는 1회차 영수증 주소', async () => {
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  await sendOnceWithPin(screen);
+  assert.ok(await screen.until(() => plate(screen, '약속 끝') && screen.canPress('영수증 보기'), 12_000));
+  const link = screen.parts('Pressable').find((part) => (part as LinkProps).accessibilityRole === 'link') as LinkProps;
+  await screen.run(() => link.onPress());
+  assert.deepEqual(screen.navigations.slice(-2), [HOME, DONE_1050]);
+  await closeScreens();
+  const again = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  assert.ok(await again.until(() => again.navigations.length > 0), '다 갚은 약속의 갚기 주소는 약속 상세로(상세가 끝난 약속으로 보낸다)');
+});
+
+test('F6b a10: 이미 다 갚은 약속이면 s2 위에 「이미 다 갚은 약속이에요」, 「끝난 약속 보기」 → F9e, 「홈으로」 → 홈', async () => {
+  repayMock.setMockRepayScenario('a10');
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  await sendOnceWithPin(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '이미 다 갚은 약속이에요'));
+  const sheet = screen.sheet() as SheetProps;
+  assert.equal(sheet.otter, 'peekSweat');
+  assert.deepEqual([sheet.primary.label, sheet.secondary?.label], ['끝난 약속 보기', '홈으로']);
+  assert.equal(pinPad(screen), undefined, '뒤 화면은 s2');
+  assert.ok(screen.button('5만원 보내기'));
+  await screen.run(() => sheet.primary.onPress());
+  assert.deepEqual(screen.navigations.slice(-2), [HOME, DONE_1050]);
+  await closeScreens();
+
+  repayMock.resetRepayMock();
+  repayMock.setMockRepayScenario('a10');
+  const home = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  await sendOnceWithPin(home);
+  assert.ok(await home.until(() => sheetTitle(home) === '이미 다 갚은 약속이에요'));
+  await home.run(() => (home.sheet() as SheetProps).secondary?.onPress());
+  assert.deepEqual(home.navigations.at(-1), HOME);
+});
+
+test('F6b 이미 갚은 회차인데 약속이 아직 끝나지 않았으면 a10 이 아니라 공통 알림창(F6a 와 같다)', async () => {
+  repayMock.setMockRepayScenario('paid');
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  await sendOnceWithPin(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '지금은 갚을 수 없어요'));
+});
+
+test('F6b a6 돈이 돌아옴: 마지막 줄 「약속은 끝나지 않고 그대로예요.」', async () => {
+  repayMock.setMockRepayScenario('a6');
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  await sendOnceWithPin(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '5만원을 돌려드렸어요', 8_000));
+  assert.match(String((screen.sheet() as SheetProps).body), /약속은 끝나지 않고 그대로예요/);
 });

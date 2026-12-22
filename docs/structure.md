@@ -291,7 +291,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
 | F6a + F6g | 앱으로 갚기 (회차 하나) | borrower | `repay/borrower/F6aRepay/` (큰 화면) | a1~a9 |
-| F6b | 한 번에 갚기 | borrower | `repay/borrower/F6bRepayOnce.tsx` | a1~a7 |
+| F6b | 한 번에 갚기 | borrower | `repay/borrower/F6aRepay/` (F6a 와 같은 화면, 글만 다른 갈래) | a1~a10 |
 | F5b + F6e | 갚은 돈 들어옴, 회차 다 받음 | lender | `repay/lender/F5bMoneyIn.tsx` | a1, a2(`DetailFallback`) |
 | F6f | 영수증 | shared | `repay/shared/F6fReceipt.tsx` | a1, a2(`DetailFallback`), a3 |
 
@@ -299,8 +299,9 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F6a와 F6b의 「보낼 돈 확인」 카드는 `repay/shared/parts/SendSummary.tsx`.
 - 영수증 본문(번호, 금액, 표, 갚은 뒤 남은 돈)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`(12.21 4.5.1). 1차 영수증에는 이자, 지연손해금, 원금 줄과 계좌가 없다(12.20 결정). 「PDF 저장」은 카드 밖 아래 고정 버튼이고 `repay/shared/hooks/useReceiptPdf.ts` 가 맡는다: PDF 를 만드는 중(`GENERATING`)이면 흐린 「PDF 만드는 중」(12.18 F5a b4), 다 되면 받은 주소를 연다(1차, 실제 저장 방식은 팀 확인, `src/api/MISSING.md`).
 - F5b, F6e 들어옴(4.5.2)은 화면 하나다. 주소 `/contract/[id]/received` 의 화면 고르기(빌린 사람, 상환 전 약속은 약속 상세로)까지 `F5bMoneyIn.tsx` 에 있다. 값은 `repay/lender/hooks/useMoneyInData.ts`(이번에 받은 회차, 영수증 찾기, 영수증을 기다리는 3초 다시 읽기), 글과 고르기는 `src/domain/moneyIn.ts`(테스트 있음), 「이번에 받은 돈」 카드는 `repay/lender/parts/MoneyInCard.tsx`. 금액 묶음과 표 줄은 영수증 카드와 같아 `repay/shared/parts/ReceiptBody.tsx`(`ReceiptAmount`, `ReceiptRows`)로 빼서 `ReceiptCard` 와 같이 쓴다. 피그마 F6e 구역 2(영수증)는 따로 그리지 않고 「영수증 보기 ›」로 F6f 화면을 연다.
-- 알림창 추가: F6a, F6g는 a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). a7 「확인하고 있어요」는 12.20 판에서 알림창이 아니라 화면이다(`A7Checking.tsx`). F6b는 a5 「확인하고 있어요」(12.12), a6 같은 계좌, a7 은행 연결(12.15). 알림창은 PIN 직후에 뜬다. F6a, F6g 의 「확인」 뒤에 가는 구역은 12.20 판 화살표대로 s2(a5 만 s1)이고, F6b 는 그 묶음에서 정한다.
-- F6a, F6g 앱으로 갚기(10번 묶음)는 화면 하나다(`repay/borrower/F6aRepay/`): `F6aRepay.tsx`(주소 `/contract/[id]/repay` 의 역할 고르기와 단계별로 그릴 것), `hooks/useRepayFlow.ts`(단계, 보내기 잠금, 결과 확인, 알림창 닫은 뒤 갈 곳), `S2Confirm.tsx`(s2), s3 은 F1i 부품, `A7Checking.tsx`(a7 화면), `S4Done.tsx`(s4), `F6aRepay.dialogs.tsx`(알림창), 조각 `parts/CheckingSteps`(a7 세로 단계), `parts/SentMoneyCard`(s4 「이번에 보낸 돈」, `ReceiptBody` 를 씀), `parts/NextTurnTile`(「다음은 3회차」), 모양은 `F6aRepay.styles.ts` 와 조각별 `.styles.ts`. 보내기와 결과 확인 순서는 `src/domain/repayFlow.ts`, 글은 `src/domain/repay.ts`(둘 다 테스트 있음), 끝나지 않은 갚기 시도(요청번호, 답을 기다리는 보내기 수, 다시 보내기를 썼는지, 송금 번호, 끝났는지, 승인 토큰은 넣지 않음)는 화면을 떠나도 남게 `src/store/repayAttempts.ts` 메모리에 둔다(다시 들어오면 a7 에서 조회로만 따라감, PR #69), 화면을 목업으로 돌려 보는 테스트는 `F6aRepay.test.ts`. 알림창은 5-3절 「A번호 + 뜻」 하나씩이 아니라 `RepayAlertSheet` 하나가 알림 종류(a3, a4, a5, a6, a8, a9, 공통)로 글을 고른다: 모두 「제목, 본문, 확인」 같은 모양이고, 피그마에 없는 막힘을 공통 알림창 하나로 모으기로 해서(12-21 사용자 결정) 글은 `domain/repay.ts` `repayAlertText` 한 곳에 둔다. 목업은 `api/mock/fixtures/repayStory.ts`(이야기 약속 1046~1049, 갚기 처리, 테스트 있음).
+- 알림창 추가: F6a, F6g는 a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). a7 「확인하고 있어요」는 12.20 판에서 알림창이 아니라 화면이다(`A7Checking.tsx`). F6b(12.20 판)는 F6a 와 같은 a1~a9 에 a10 「이미 다 갚은 약속이에요」가 더 있다. 알림창은 PIN 직후에 뜬다. 「확인」 뒤에 가는 구역은 12.20 판 화살표대로 s2(a5 만 s1)이고 F6b 도 같다. a10 은 「끝난 약속 보기」 → F9e, 「홈으로」 → 홈.
+- F6b 한 번에 갚기(11번 묶음)는 따로 파일을 만들지 않고 F6a 화면(`repay/borrower/F6aRepay/`, 같은 주소 `/contract/[id]/repay`)이 그린다. 살아 있는(대체되지 않은) 회차가 하나인 약속이면 한 번에 갚는 약속이다(`domain/contractDetail.ts` `isOneShot`, 서버 회차 목록으로 판단). 단계, 요청번호, 결과 모름 처리, 시도 기억은 F6a 와 같고 다른 곳은 글(`domain/repay.ts`, `domain/contractDetail.ts` 의 oneShot 갈래), s4 의 「약속 끝」 판과 「홈으로」(뒤로도 홈), a10(INSTALLMENT_NOT_PAYABLE 이 오면 약속을 다시 읽어 완납이면 a10, 아니면 공통 알림창), s5 는 F6f 영수증 화면이 「완납 영수증」과 「끝난 약속 보기」로 그린다. 약속 상세 F5c(s1, b1, b2)도 같은 갈래 글을 쓴다. F9e 로 가는 길(`/contract/[id]/done`)은 홈을 거쳐 연다(`useDetailLinks.ts` `goDone`).
+- F6a, F6g 앱으로 갚기(10번 묶음)는 화면 하나다(`repay/borrower/F6aRepay/`): `F6aRepay.tsx`(주소 `/contract/[id]/repay` 의 역할 고르기와 단계별로 그릴 것), `hooks/useRepayFlow.ts`(단계, 보내기 잠금, 결과 확인, 알림창 닫은 뒤 갈 곳), `S2Confirm.tsx`(s2), s3 은 F1i 부품, `A7Checking.tsx`(a7 화면), `S4Done.tsx`(s4), `F6aRepay.dialogs.tsx`(알림창), 조각 `parts/CheckingSteps`(a7 세로 단계), `parts/SentMoneyCard`(s4 「이번에 보낸 돈」, `ReceiptBody` 를 씀), `parts/NextTurnTile`(「다음은 3회차」), 모양은 `F6aRepay.styles.ts` 와 조각별 `.styles.ts`. 보내기와 결과 확인 순서는 `src/domain/repayFlow.ts`, 글은 `src/domain/repay.ts`(둘 다 테스트 있음), 끝나지 않은 갚기 시도(요청번호, 답을 기다리는 보내기 수, 다시 보내기를 썼는지, 송금 번호, 끝났는지, 승인 토큰은 넣지 않음)는 화면을 떠나도 남게 `src/store/repayAttempts.ts` 메모리에 둔다(다시 들어오면 a7 에서 조회로만 따라감, PR #69), 화면을 목업으로 돌려 보는 테스트는 `F6aRepay.test.ts`. 알림창은 5-3절 「A번호 + 뜻」 하나씩이 아니라 `RepayAlertSheet` 하나가 알림 종류(a3, a4, a5, a6, a8, a9, a10, 공통. a10 은 F6b 만)로 글을 고른다: 모두 「제목, 본문, 확인」 같은 모양이고, 피그마에 없는 막힘을 공통 알림창 하나로 모으기로 해서(12-21 사용자 결정) 글은 `domain/repay.ts` `repayAlertText` 한 곳에 둔다. 목업은 `api/mock/fixtures/repayStory.ts`(이야기 약속 1046~1052, 갚기 처리, 테스트 있음).
 
 ### 4-9. 연체 `overdue/` (주인 탁유진)
 
@@ -662,7 +663,7 @@ src/features/
     shared/parts/   PeerHeader  InstallmentLedger  NextDueTile  StateTile  LinkTile  DetailPlate
   repay/
     lender/         F5bMoneyIn (F5b F6e)  hooks/useMoneyInData  parts/MoneyInCard
-    borrower/       F6aRepay/ (F6a F6g, hooks/useRepayFlow  parts/CheckingSteps  parts/SentMoneyCard  parts/NextTurnTile)  F6bRepayOnce
+    borrower/       F6aRepay/ (F6a F6g F6b, hooks/useRepayFlow  parts/CheckingSteps  parts/SentMoneyCard  parts/NextTurnTile)
     shared/         F6fReceipt  hooks/useReceiptPdf  parts/SendSummary  parts/ReceiptCard  parts/ReceiptBody
   overdue/
     lender/         F8dReasonReceived

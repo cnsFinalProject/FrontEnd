@@ -1,11 +1,21 @@
-// 앱으로 갚기(F6a, F6g) 화면에 그릴 값과 글, 주인 탁유진(10번)
-// 근거: 피그마 1208 프론트 12.20 F6a 2308:26(s1~s5, a1~a9, a7 화면 2308:1718), F6g 2339:43(나누지 않은 2회차).
+// 앱으로 갚기(F6a, F6g, F6b) 화면에 그릴 값과 글, 주인 탁유진(10번, 11번)
+// 근거: 피그마 1208 프론트 12.20 F6a 2308:26(s1~s5, a1~a9, a7 화면 2308:1718), F6g 2339:43(나누지 않은 2회차),
+// F6b 2316:31(한 번에 갚는 약속, 살아 있는 회차가 하나. 고르기는 contractDetail isOneShot). F6b 는 같은 화면에서 글만 다르다(oneShot 갈래).
 // 금액, 회차, 남은 돈, 보낸 시각, 거래번호는 서버 값이다(API-TR-03, API-TR-05). 이 파일은 고르고 글로 바꾸기만 한다.
 // 「갚은 뒤 남을 돈」(s2)은 보내기 전 미리 보기라 서버의 회차 금액을 더해 보이고, 서버로 보내지 않는다(MISSING.md).
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { ContractStatus, Installment, InstallmentList, Peer, TransferStatus } from '../types/index.ts';
-import { detailCard, installmentName, nextDue, visibleInstallments, type DetailCardView, type ReceiptRow } from './contractDetail.ts';
+import {
+  detailCard,
+  installmentName,
+  isOneShot,
+  nextDue,
+  ONE_SHOT_TURN,
+  visibleInstallments,
+  type DetailCardView,
+  type ReceiptRow,
+} from './contractDetail.ts';
 import { dotDateTimeOf, shortDateWithDay } from './dates.ts';
 import { moneyTight, withComma } from './money.ts';
 import { senderText } from './moneyIn.ts';
@@ -54,22 +64,29 @@ export function receiverText(peer: Pick<Peer, 'name' | 'loginId'> | null | undef
   return peer ? senderText(peer) : '';
 }
 
-/** s2 머리 말풍선 「2-2회차 갚기 / 도윤님께 3만원⏎보낼게요」(F6a 2308:256, F6g 2339:204) */
-export function confirmBubble(target: RepayTarget, peerName: string | null | undefined): { lead: string; title: string } {
-  return { lead: `${installmentName(target.label)} 갚기`, title: `${peerSir(peerName)}께 ${moneyTight(target.amount)}\n보낼게요` };
+/** 갚기 이름 「2-2회차 갚기」. 한 번에 갚는 약속은 「한 번에 갚기」(F6b 2316:196, 2316:229) */
+const turnName = (target: RepayTarget, oneShot: boolean) => (oneShot ? ONE_SHOT_TURN : `${installmentName(target.label)} 갚기`);
+
+/** s2 머리 말풍선 「2-2회차 갚기 / 도윤님께 3만원⏎보낼게요」(F6a 2308:256, F6g 2339:204, F6b 「한 번에 갚기」 2316:195) */
+export function confirmBubble(target: RepayTarget, peerName: string | null | undefined, oneShot = false): { lead: string; title: string } {
+  return { lead: turnName(target, oneShot), title: `${peerSir(peerName)}께 ${moneyTight(target.amount)}\n보낼게요` };
 }
 
-/** s2 「3만원 보내기」, s3 보내는 돈 카드 머리 「2-2회차 갚기」 */
+/** s2 「3만원 보내기」, s3 보내는 돈 카드 머리 「2-2회차 갚기」(한 번에 갚는 약속은 「한 번에 갚기」) */
 export const sendButtonText = (target: RepayTarget) => `${moneyTight(target.amount)} 보내기`;
-export const sendCardLabel = (target: RepayTarget) => `${installmentName(target.label)} 갚기`;
+export const sendCardLabel = (target: RepayTarget, oneShot = false) => turnName(target, oneShot);
 
-/** s2 보낼 돈 타일(F6a 2308:265): 금액 묶음, 표 4줄, 파인 줄 「갚은 뒤 남을 돈」 */
+/** s2 보낼 돈 타일(F6a 2308:265, F6b 2316:170): 금액 묶음, 표 4줄, 파인 줄 「갚은 뒤 남을 돈」 */
 export type SendSummaryView = {
   amount: string;
   amountFull: string;
+  /** 금액 아래 올리브 한 줄 「회차 금액은 한 번에 보내요」(F6b 「약속한 돈을 한 번에 보내요」 2316:174) */
+  note: string;
   rows: ReceiptRow[];
-  /** 「10만원」, 「1번 남음」 */
-  after: { amount: string; count: string };
+  /**
+   * 「10만원」, 「1번 남음」. 한 번에 갚는 약속은 「0원」만(count null)이고 이름 아래 sub 「다 갚으면 유나님과 약속이 끝나요」(2316:192)
+   */
+  after: { amount: string; count: string | null; sub: string | null };
 };
 
 /** 이 회차를 빼고 아직 안 낸 회차(대체된 회차 제외) */
@@ -77,21 +94,28 @@ function othersLeft(items: readonly Installment[], installmentId: number): Insta
   return visibleInstallments(items).filter((item) => item.installmentId !== installmentId && item.status !== 'PAID');
 }
 
+/**
+ * 한 번에 갚는 약속(isOneShot)은 F6b s2(2316:170) 글: 「약속한 돈을 한 번에 보내요」, 회차 「한 번에 갚기, 12/17(목)」,
+ * 「갚은 뒤 | 약속 끝」, 파인 줄 「갚은 뒤 남을 돈 / 다 갚으면 유나님과 약속이 끝나요 | 0원」(「N번 남음」 없음)
+ */
 export function sendSummaryView(list: InstallmentList, target: RepayTarget, peer: Pick<Peer, 'name' | 'loginId'> | null | undefined): SendSummaryView {
-  const name = installmentName(target.label);
+  const oneShot = isOneShot(list.installments);
+  const name = oneShot ? ONE_SHOT_TURN : installmentName(target.label);
   const left = othersLeft(list.installments, target.installmentId);
   return {
     amount: moneyTight(target.amount),
     amountFull: `${withComma(target.amount)}원`,
+    note: oneShot ? '약속한 돈을 한 번에 보내요' : '회차 금액은 한 번에 보내요',
     rows: [
       { label: '받는 사람', value: receiverText(peer) },
       { label: '보내는 곳', value: '내 주계좌' },
       { label: '회차', value: `${name}, ${shortDateWithDay(target.dueDate)}` },
-      { label: `갚은 뒤 ${name}`, value: '다 갚음' },
+      oneShot ? { label: '갚은 뒤', value: '약속 끝' } : { label: `갚은 뒤 ${name}`, value: '다 갚음' },
     ],
     after: {
       amount: moneyTight(left.reduce((sum, item) => sum + item.amount, 0)),
-      count: `${left.length}번 남음`,
+      count: oneShot ? null : `${left.length}번 남음`,
+      sub: oneShot ? `다 갚으면 ${peerSir(peer?.name)}과 약속이 끝나요` : null,
     },
   };
 }
@@ -106,6 +130,9 @@ export function sentAtOf(transfer: Pick<TransferStatus, 'requestedAt' | 'withdra
  * 영수증은 갚은 뒤 서버가 따로 만들어(EVT-08) 늦을 수 있다. receiptReady 가 false 면(회차에 receiptDocumentId 가 아직 없음)
  * 「영수증이 나왔어요」 줄을 빼고, 화면은 「영수증 보기」도 그리지 않는다(들어옴 F5b, F6e 와 같은 방식)
  * 말풍선 큰 문장: 나눈 회차는 「3만원 보냈어요!⏎2-2회차 다 갚았어요」(F6a 2308:411), 나누지 않은 회차는 「2회차 10만원⏎다 갚았어요」(F6g 2339:344)
+ * 한 번에 갚는 약속(oneShot)은 F6b s4(2316:333): 약속이 끝났으면(ended, 약속 상태 COMPLETED 서버 값) 「5만원 다 갚았어요! / 유나님과의 약속이⏎끝났어요」.
+ * 완납이 늦게 바뀌는 동안(EVT-09)은 끝났다고 말하지 않고 「유나님과의 약속 / 5만원⏎다 갚았어요」(피그마에 없는 모양, 11번 가안).
+ * 카드 줄 「유나님에게 알림을 보냈어요⏎완납 영수증이 나왔어요」(2316:275), 회차 「한 번에 갚기」
  */
 export type RepayDoneView = {
   bubble: { lead: string; title: string };
@@ -121,17 +148,24 @@ export function repayDoneView(
   label: string,
   peer: Pick<Peer, 'name' | 'loginId'> | null | undefined,
   receiptReady = true,
+  oneShot: { ended: boolean } | null = null,
 ): RepayDoneView {
-  const name = label ? installmentName(label) : '';
+  const name = oneShot ? ONE_SHOT_TURN : label ? installmentName(label) : '';
   const sir = peerSir(peer?.name);
   const money = moneyTight(transfer.amount);
   // 회차 이름을 모르면(목록에서도 못 찾음) 이름 없이 「3만원 보냈어요!⏎다 갚았어요」
   const title = !label ? `${money} 보냈어요!\n다 갚았어요` : label.includes('-') ? `${money} 보냈어요!\n${name} 다 갚았어요` : `${name} ${money}\n다 갚았어요`;
+  const bubble = !oneShot
+    ? { lead: `${sir}과의 약속`, title }
+    : oneShot.ended
+      ? { lead: `${money} 다 갚았어요!`, title: `${sir}과의 약속이\n끝났어요` }
+      : { lead: `${sir}과의 약속`, title: `${money}\n다 갚았어요` };
+  const receiptLine = oneShot ? '완납 영수증이 나왔어요' : `${name ? `${name} ` : ''}영수증이 나왔어요`;
   return {
-    bubble: { lead: `${sir}과의 약속`, title },
+    bubble,
     amount: money,
     amountFull: `${withComma(transfer.amount)}원`,
-    note: receiptReady ? `${sir}에게 알림을 보냈어요\n${name ? `${name} ` : ''}영수증이 나왔어요` : `${sir}에게 알림을 보냈어요`,
+    note: receiptReady ? `${sir}에게 알림을 보냈어요\n${receiptLine}` : `${sir}에게 알림을 보냈어요`,
     rows: [
       { label: '회차', value: name },
       { label: '받는 사람', value: receiverText(peer) },
@@ -162,10 +196,14 @@ export function doneReceiptGoal(label: string): { kind: 'receipt'; no: string } 
 
 /**
  * s4 「남은 돈」 약속 카드: 약속 상세 카드와 같고 아래 줄만 「30만원 중 20만원 갚았어요」(F6a 2308:458).
+ * 한 번에 갚는 약속의 「약속 끝」 판(F6b 2316:297)은 아래 줄이 「5만원 다 갚았어요」(2316:307).
  * 마지막 회차를 갚아 약속이 끝났으면(약속 상태 COMPLETED, 서버 값) 작은 알약은 「완납」 한 칸(들어옴 moneyInCard 와 같다, PR #69 진성민)
  */
 export function remainCard(list: InstallmentList, today: string, status?: ContractStatus): DetailCardView {
-  const card = { ...detailCard(list, 'borrower', today), paidNote: `${moneyTight(list.principal)} 중 ${moneyTight(list.paid)} 갚았어요` };
+  const paidNote = isOneShot(list.installments)
+    ? `${moneyTight(list.principal)} 다 갚았어요`
+    : `${moneyTight(list.principal)} 중 ${moneyTight(list.paid)} 갚았어요`;
+  const card = { ...detailCard(list, 'borrower', today), paidNote };
   if (status !== 'COMPLETED') return card;
   return { ...card, smallPill: { kind: 'status', pill: { tone: 'done', front: '완납', back: null } } };
 }
@@ -212,12 +250,13 @@ export type RepayAlertText = { title: string; body: string; primary: string; sec
 export const COMMON_ALERT_BODY = '잠시 뒤에 다시 갚아 주세요.';
 
 /**
- * 알림창 글(피그마 12.20 F6a a3~a9 2308:974~2308:1473, 공통 알림창은 12-21 결정 가안).
- * 금액은 이번 회차 금액, 이름은 받는 사람 부르는 이름, message 는 서버가 준 문장(공통 알림창만 씀)
+ * 알림창 글(피그마 12.20 F6a a3~a9 2308:974~2308:1473, F6b a3~a10 2316:584~2316:1317, 공통 알림창은 12-21 결정 가안).
+ * 금액은 이번 회차 금액, 이름은 받는 사람 부르는 이름, message 는 서버가 준 문장(공통 알림창만 씀).
+ * oneShot: 한 번에 갚는 약속. a6 마지막 줄이 「약속은 끝나지 않고 그대로예요.」(F6b 2316:889). a10 은 F6b 에만 있다(2316:1375)
  */
 export function repayAlertText(
   alert: RepayAlert,
-  input: { amount: number; peerName: string | null | undefined; label: string; message?: string | null },
+  input: { amount: number; peerName: string | null | undefined; label: string; message?: string | null; oneShot?: boolean },
 ): RepayAlertText {
   const money = moneyTight(input.amount);
   const sir = peerSir(input.peerName);
@@ -235,7 +274,9 @@ export function repayAlertText(
     case 'a6':
       return {
         title: `${money}을 돌려드렸어요`,
-        body: `${sir} 주계좌에 들어가지 않아서\n내 주계좌로 돌려드렸어요.\n${installmentName(input.label)}는 아직 안 갚은 그대로예요.`,
+        body: input.oneShot
+          ? `${sir} 주계좌에 들어가지 않아\n내 주계좌로 돌려드렸어요.\n약속은 끝나지 않고 그대로예요.`
+          : `${sir} 주계좌에 들어가지 않아서\n내 주계좌로 돌려드렸어요.\n${installmentName(input.label)}는 아직 안 갚은 그대로예요.`,
         primary: '다시 갚기',
         secondary: '나중에 갚기',
       };
@@ -243,12 +284,19 @@ export function repayAlertText(
       return { title: '보내는 계좌와 받는 계좌가 같아요', body: `내 주계좌와 ${sir} 주계좌가 같아요.\n빠져나간 돈은 없어요.\n내 정보에서 주계좌를 확인해 주세요.`, primary: '확인' };
     case 'a9':
       return { title: '은행 연결이 잠시 안 돼요', body: '은행과 연결이 잠시 끊겨서 보내지 못했어요.\n빠져나간 돈은 없어요.\n잠시 뒤에 다시 갚아 주세요.', primary: '확인' };
+    case 'a10':
+      return { title: '이미 다 갚은 약속이에요', body: '이 약속은 이미 다 갚아서 끝났어요.\n빠져나간 돈은 없어요.', primary: '끝난 약속 보기', secondary: '홈으로' };
     case 'common':
       return { title: '지금은 갚을 수 없어요', body: input.message?.trim() || COMMON_ALERT_BODY, primary: '확인' };
   }
 }
 
-/** 알림창을 닫은 뒤 갈 곳: s2 보낼 돈 확인(새 번호, 새 PIN 으로 다시), 또는 s1 약속 상세 */
-export function alertNext(alert: RepayAlert): 'confirm' | 'detail' {
+/**
+ * 알림창을 닫은 뒤 갈 곳: s2 보낼 돈 확인(새 번호, 새 PIN 으로 다시), s1 약속 상세,
+ * a10 은 「끝난 약속 보기」 F9e(/contract/[id]/done), 「홈으로」와 덮개, 뒤로 키는 홈(F6b 흐름 메모 2316:1419)
+ */
+export function alertNext(alert: RepayAlert, choice: 'primary' | 'secondary' | 'close' = 'primary'): 'confirm' | 'detail' | 'done' | 'home' {
+  if (alert === 'a10') return choice === 'primary' ? 'done' : 'home';
+  if (choice === 'secondary') return 'detail';
   return alert === 'a5' ? 'detail' : 'confirm';
 }

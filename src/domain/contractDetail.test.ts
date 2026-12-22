@@ -37,8 +37,12 @@ import {
   receiptOf,
   receiptView,
   readyPdfUrl,
+  isOneShot,
   repayBlockReason,
+  repayButtonText,
+  repayLateNote,
 } from './contractDetail.ts';
+import { installmentBarNotes } from './moneyIn.ts';
 
 const withSecondPart = (patch: Partial<Installment>, extra: Partial<InstallmentList> = {}): InstallmentList => ({
   ...baseInstallmentList,
@@ -205,6 +209,7 @@ test('버튼 막는 이유: 확인 중 > 열린 요청 > 횟수 다 씀. 갚기�
     kind: 'each',
     repay: '3/5(금)부터 갚을 수 있어요',
     change: null,
+    note: null,
   });
 
   const next = nextDue(baseInstallmentList.installments, MOCK_TODAY);
@@ -343,4 +348,115 @@ test('readyPdfUrl: 갓 다시 읽은 주소는 시간을 따지지 않고, 다 �
   assert.equal(readyPdfUrl({ ...ready, url: null }), null);
   assert.equal(readyPdfUrl({ ...ready, document: { ...receipt.document, status: 'FAILED' } }), null);
   assert.equal(readyPdfUrl(undefined), null);
+});
+
+// ─── F6b 한 번에 갚는 약속(11번, 피그마 12.20 F6b 2316:34 s1, 2316:1050 b1, 2316:1236 b2, 2333:148 s5) ─────
+
+const oneShotItem: Installment = {
+  installmentId: 5501,
+  label: '1',
+  dueDate: '2026-12-17',
+  amount: 50_000,
+  status: 'SCHEDULED',
+  overdueDays: 0,
+  paidAt: null,
+  payable: true,
+  receiptDocumentId: null,
+};
+const oneShotList = (patch: Partial<Installment> = {}, extra: Partial<InstallmentList> = {}): InstallmentList => ({
+  principal: 50_000,
+  paid: 0,
+  remaining: 50_000,
+  installments: [{ ...oneShotItem, ...patch }],
+  pendingRepayment: null,
+  disbursedAt: '2026-12-03T06:00:00Z',
+  ...extra,
+});
+
+test('한 번에 갚는 약속은 살아 있는 회차가 하나뿐인 약속(1회차를 나눈 약속은 아님)', () => {
+  assert.equal(isOneShot(oneShotList().installments), true);
+  assert.equal(isOneShot(baseInstallmentList.installments), false);
+  assert.equal(isOneShot([{ label: '1', status: 'SUPERSEDED' }, { label: '1-1', status: 'SCHEDULED' }, { label: '1-2', status: 'SCHEDULED' }]), false);
+  assert.equal(isOneShot([{ label: '1', status: 'SUPERSEDED' }, { label: '1', status: 'SCHEDULED' }]), true);
+  assert.equal(isOneShot([]), false);
+});
+
+test('F6b s1 갚는 날(12/17): 말풍선, 알약 옆 글, 막대 아래 글, 다음에 갚을 날 「한 번에」, 원장 「한 번에 갚기 / 12/17(목) 오늘」, 버튼 「5만원 갚기」', () => {
+  const list = oneShotList();
+  const today = '2026-12-17';
+  assert.equal(detailHeadline(list, 'borrower', today), '오늘은 5만원\n한 번에 갚는 날이에요');
+  assert.equal(detailCard(list, 'borrower', today).paidNote, '한 번에 갚는 약속이에요');
+  assert.deepEqual(installmentBarNotes(list.installments), { 5501: '한 번에 5만원' });
+  const next = nextDue(list.installments, today, 'borrower');
+  assert.deepEqual([next?.name, next?.amount, next?.date, next?.tail, next?.oneShot], ['한 번에', '5만원', '12/17(목)', ' 오늘', true]);
+  assert.equal(next && repayButtonText(next), '5만원 갚기');
+  const [row] = ledgerRows(list, 'borrower', today);
+  assert.deepEqual([row.name, row.date, row.tail, row.amount, row.badge], ['한 번에 갚기', '12/17(목)', ' 오늘', '5만원', 'current']);
+  // 빌려준 사람 쪽 글은 그대로(피그마에 없음)
+  assert.equal(nextDue(list.installments, today, 'lender')?.name, '1회차');
+  assert.equal(ledgerRows(list, 'lender', today)[0].name, '1회차');
+  // 결과를 모르는 갚기가 있으면 회차 이름 없이 「5만원 갚기를⏎확인하고 있어요」
+  const pending = oneShotList({ payable: false }, { pendingRepayment: { ...confirmingRepayment, installmentId: 5501, amount: 50_000 } });
+  assert.equal(confirmingTile(pending, 'borrower', '정유나')?.title, '5만원 갚기를\n확인하고 있어요');
+});
+
+test('나눈 약속의 원장과 갚기 버튼 글은 그대로, 이번 차례가 오늘이면 원장에 「오늘」(12.20 F6a s1 2308:235)', () => {
+  const next = nextDue(baseInstallmentList.installments, MOCK_TODAY, 'borrower');
+  assert.equal(next?.oneShot, false);
+  assert.equal(next && repayButtonText(next), `${next?.name} ${next?.amount} 갚기`);
+  const dueToday = withSecondPart({ dueDate: MOCK_TODAY, payable: true });
+  const current = ledgerRows(dueToday, 'borrower', MOCK_TODAY).find((row) => row.badge === 'current');
+  assert.equal(current?.tail, ' 오늘');
+  assert.equal(ledgerRows(dueToday, 'borrower').find((row) => row.badge === 'current')?.tail, '');
+  assert.equal(ledgerRows(dueToday, 'lender', MOCK_TODAY).find((row) => row.badge === 'current')?.tail, '');
+});
+
+test('F6b b1 상환일 전(12/14)은 이유 「12/17(목)부터 갚을 수 있어요」, b2 연체 중(12/18)이면 버튼 위 안내 한 줄', () => {
+  const before = oneShotList({ payable: false });
+  const next = nextDue(before.installments, '2026-12-14', 'borrower');
+  assert.equal(repayBlockReason(next, '2026-12-14'), '12/17(목)부터 갚을 수 있어요');
+  assert.equal(repayLateNote(next), null);
+  assert.equal(ledgerRows(before, 'borrower', '2026-12-14')[0].tail, '');
+
+  const late = oneShotList({ status: 'OVERDUE', overdueDays: 1 });
+  const lateNext = nextDue(late.installments, '2026-12-18', 'borrower');
+  assert.deepEqual([lateNext?.date, lateNext?.tail, lateNext?.late], ['12/17(목)', ' 지남', true]);
+  assert.equal(repayLateNote(lateNext), '지금 갚으면 연체가 풀려요. 연체 수수료는 없어요.');
+  assert.deepEqual(borrowerFooterReasons({ confirming: false, repay: null, change: null, note: repayLateNote(lateNext) }), {
+    kind: 'each',
+    repay: null,
+    change: null,
+    note: '지금 갚으면 연체가 풀려요. 연체 수수료는 없어요.',
+  });
+  // 서버가 막으면(payable false) 안내하지 않는다. 나눈 약속의 연체도 안내 없음(F6g b2 처럼)
+  assert.equal(repayLateNote(lateNext && { ...lateNext, payable: false }), null);
+  assert.equal(repayLateNote(lateNext && { ...lateNext, oneShot: false }), null);
+  assert.deepEqual(ledgerRows(late, 'borrower', '2026-12-18').map((row) => [row.name, row.date, row.tail]), [['한 번에 갚기', '12/17(목)', ' 지남']]);
+  assert.equal(detailHeadline(late, 'borrower', '2026-12-18'), '5만원이\n1일 늦었어요');
+});
+
+test('F6b s5 완납 영수증: 「완납 영수증」, 「5만원 다 갚았어요」, 회차 「한 번에 갚기」, 「갚은 뒤 남은 돈 0원 완납」(2333:148)', () => {
+  const { content } = receiptDocuments[9001];
+  const paidOff = {
+    ...content,
+    installmentLabel: '1',
+    dueDate: '2026-12-17',
+    amount: 50_000,
+    principal: 50_000,
+    remainingAfter: 0,
+    remainingInstallments: 0,
+    contractNo: 'L-20261203-0021',
+  };
+  const view = receiptView(paidOff, 'R-20261217-0005', 'borrower', null, { ended: true });
+  assert.equal(view.title, '완납 영수증');
+  assert.equal(view.headline, '5만원 다 갚았어요');
+  assert.deepEqual(view.rows[0], { label: '회차', value: '한 번에 갚기' });
+  assert.deepEqual([view.afterLabel, view.after, view.afterCount], ['갚은 뒤 남은 돈', '0원', '완납']);
+  // 약속이 아직 완납이 아니면(완납이 늦게 옴) 판 제목은 「한 번에 갚기 영수증」, 나머지는 같다
+  const waiting = receiptView(paidOff, 'R-20261217-0005', 'borrower', null, { ended: false });
+  assert.equal(waiting.title, '한 번에 갚기 영수증');
+  assert.deepEqual([waiting.headline, waiting.afterCount], ['5만원 다 갚았어요', '완납']);
+  // 받은 사람 영수증과 나눈 약속 영수증은 그대로
+  assert.equal(receiptView(paidOff, 'R', 'lender', null, { ended: true }).title, '1회차 영수증');
+  assert.equal(receiptView(paidOff, 'R', 'borrower', null, false).afterCount, '');
 });
