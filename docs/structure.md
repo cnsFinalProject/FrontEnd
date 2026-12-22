@@ -141,7 +141,8 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | 범위 | 주인 | 근거 |
 |---|---|---|
 | `auth/`, `home/`, `calendar/`, `inbox/`, `contract/`, `repay/`, `overdue/`, `done/`, `me/` | 탁유진 | 저장소 README 표 그대로 |
-| `connect/`, `negotiate/`, `sign/`, `fund/`, `change/`, `helper/` | 진성민 | 저장소 README 표 그대로 |
+| `helper/` (AI 화면 F5d, 7j~7m) | 탁유진 | 12.22 조정. AI 화면은 탁유진이 디자인과 구현을 모두 맡기로 함 |
+| `connect/`, `negotiate/`, `sign/`, `fund/`, `change/` | 진성민 | 저장소 README 표 그대로 |
 | `src/ui/` 전부 (`theme.ts`, `roleColors.ts`, `roleText.ts`, `RoleRoute`, `useStepScroll`, 8절 부품, `sign/`) | 진성민 | 12.15 조정. README와 `src/ui/README.md`도 같이 고침 |
 | 문서 (이 문서, `docs/` 전부(`docs/design-tokens.md` 포함), README 폴더 표, AGENTS.md) | 진성민 | 12.15 조정 |
 | `src/api/<영역>.ts` | 7-1절 | 저장소 README 표 |
@@ -341,7 +342,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 바뀌기 전 / 후 회차 비교 카드는 `change/shared/parts/BeforeAfter.tsx`(7a, 7b, 7d, 7e, 7h, 7n).
 - 7a와 7b는 12.12에 새 차용증 서명 구역이 늘었다(7a s4b 원문 읽기, s4c 본인인증과 서명 / 7b s3b 원문 읽기, s3c 본인인증과 서명). 7b는 구역 5개라 큰 화면이다.
 
-### 4-12. 도우미 `helper/` (주인 진성민)
+### 4-12. 도우미 `helper/` (주인 탁유진)
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
@@ -354,7 +355,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 빈 화면 `helper/shared/HelperEmpty.tsx`. **피그마에 없는 화면**이라 `ui/Empty`로 한 줄만 보여 주고, 디자인이 나오면 바꾼다.
 - F5d 도우미는 만든다. 근거: 기능명세 v0.25 F-AI-01~05 포함(필수), WBS 4.5.4. 정해지지 않은 것은 미정 사항 F-AI-01~04.
 - 7j~7m 묶음 조정은 만든다. 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
-- `helper/` 주인은 진성민이다(7j~7m 포함, 12.15 조정). WBS 4.5.4(F5d)와 4.6.8~4.6.11(7j~7m) 담당 칸은 아직 탁유진으로 적혀 있어 시트를 따로 맞춘다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
+- `helper/` 주인은 탁유진이다(7j~7m 포함). 12.22 조정: AI 화면은 탁유진이 디자인과 구현을 모두 맡기로 했다(12.15 조정에서는 진성민). WBS 4.5.4(F5d)와 4.6.8~4.6.11(7j~7m) 담당 칸도 12.22 에 탁유진으로 맞췄다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
 
 ### 4-13. 내 정보 `me/` (주인 탁유진)
 
@@ -457,7 +458,8 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `pin.ts` | 탁유진 | 있음(12.19). PIN 확인 API-USR-09, 다시 정하기 10, 바꾸기 23 과 훅 |
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 있음(4.5.1 탁유진이 DOC-02, 03 먼저, 4.4.3 에서 DOC-01 서명 전 원문) |
 | `negotiate.ts` | 진성민 | 있음(4.3.5). 협상 API-CTR-15~19 와 훅 |
-| 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
+| `assistant.ts`(도우미 API-AI) | 탁유진 | 있음(4.5.3 약속 상세 F5c s2, s3 에서 탁유진이 먼저 만듦). 12.22 조정으로 주인도 탁유진 |
+| 서명, 송금(`fund`), 변경 | 진성민 | 아직 없음 |
 
 - 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일은 `document.ts` 하나, 주인은 진성민(12.15 조정).
 - 기능 폴더 안에서 `fetch`, `request`를 부르지 않는다. 늘 `src/api`의 훅을 쓴다.
