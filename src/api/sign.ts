@@ -9,7 +9,7 @@
 
 import { hashKey, type QueryClient, skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { request, USE_MOCK } from '@/api/client';
+import { isApiError, request, USE_MOCK } from '@/api/client';
 import { unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
@@ -39,6 +39,8 @@ export const signKeys = {
   unread: (contractId: number) => ['sign', 'unread', contractId] as const,
   /** STOPPED 응답. 상세에는 도움받을 곳이 없어 F4b 가 이 값을 쓴다 */
   stopped: (contractId: number) => ['sign', 'stopped', contractId] as const,
+  /** 이 기기에서 다시 협상(API-CTR-21)을 보낸 합의안의 제안 번호. 합의를 누가 풀었는지 SignRoute 가 이것으로 가린다 */
+  reopenSent: (contractId: number) => ['sign', 'reopenSent', contractId] as const,
 };
 
 type SignMutationOptions<TVariables, TResult> = {
@@ -116,9 +118,32 @@ export function useSafetyCheck(contractId: number, onFailed: (error: unknown, in
 export const useQuitSigning = (contractId: number, onFailed: (error: unknown) => void) =>
   useSignMutation(contractId, (_input: void) => endNegotiation(contractId, { reason: 'QUIT' }), { onFailed });
 
-/** F4c a3 「고쳐서 다시 보내기」: 합의를 풀고 다시 협상(API-CTR-21). 다음 화면(협상)은 다시 읽은 상세로 SignRoute 가 넘긴다 */
-export const useReopenSigning = (contractId: number, onFailed: (error: unknown) => void) =>
-  useSignMutation(contractId, (_input: void) => reopenSigning(contractId), { onFailed });
+/**
+ * F4c a3 「고쳐서 다시 보내기」: 합의를 풀고 다시 협상(API-CTR-21). 다음 화면(협상)은 다시 읽은 상세로 SignRoute 가 넘긴다.
+ * offerId = 푸는 합의안(상세의 latestOffer). 보내기 전에 signKeys.reopenSent 에 남겨, 응답을 못 받아도 내가 푼 것으로 본다.
+ * INVALID_STATE(이미 서명 단계가 아님)면 상대가 먼저 풀었거나 끝낸 것이라 지운다
+ */
+export function useReopenSigning(contractId: number, onFailed: (error: unknown) => void) {
+  const queryClient = useQueryClient();
+  return useSignMutation(
+    contractId,
+    async (offerId: number) => {
+      queryClient.setQueryData<number>(signKeys.reopenSent(contractId), offerId);
+      try {
+        return await reopenSigning(contractId);
+      } catch (error) {
+        if (isApiError(error) && error.code === 'INVALID_STATE') queryClient.removeQueries({ queryKey: signKeys.reopenSent(contractId), exact: true });
+        throw error;
+      }
+    },
+    { onFailed },
+  );
+}
+
+/** 이 기기에서 다시 협상을 보낸 합의안의 제안 번호. 없으면 undefined */
+export function useReopenSent(contractId: number): number | undefined {
+  return useQuery<number>({ queryKey: signKeys.reopenSent(contractId), queryFn: skipToken, staleTime: Infinity }).data;
+}
 
 /** 이 약속의 서명 단계 요청이 도는 중인지(끝나고 상세를 다시 읽을 때까지). 보낸 화면을 나갔다 다시 열어도 참 */
 export function useSignSending(contractId: number): boolean {

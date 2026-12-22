@@ -26,7 +26,8 @@ const TURN_TTL_MS = 24 * 60 * 60_000;
 
 /**
  * 합의를 풀고 다시 협상 중으로. 차례는 푼 사람(by). 먼저 한 안전 확인과 서명은 무효이고 원문은 다시 합의할 때 새로 생긴다(API-CTR-21).
- * 마지막 제안(합의한 안)은 그대로 둬 고쳐 쓸 때 처음 값이 된다
+ * 마지막 제안(합의한 안, ACCEPTED)과 남은 역제안 수는 그대로 둔다. 지금 협상 쓰기 화면(F3b)은 이 안을 처음 값으로 채우지 않고 빈 칸으로 연다
+ * (채울지는 F3 쪽에서 정함. 남은 수가 0 이면 쓰기 화면이 보내기를 막는다, src/api/MISSING.md 「다시 협상 요청과 결과」)
  */
 function reopened(detail: ContractDetail, by: PartyRole, now: number): ContractDetail {
   return {

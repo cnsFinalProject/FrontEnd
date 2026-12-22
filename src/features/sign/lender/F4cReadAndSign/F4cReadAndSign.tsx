@@ -125,7 +125,7 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
         busy={flow.reopening}
         round={detail.latestOffer?.round}
         peerCall={peerCall}
-        onReopen={flow.reopen}
+        onReopen={() => flow.reopen(detail.latestOffer?.offerId ?? 0)}
         onClose={flow.closeDialog}
       />
       <A2CancelContract visible={flow.dialog === 'cancel' && !noticeOpen} busy={flow.quitting} peerCall={peerCall} onCancel={flow.quit} onClose={flow.closeDialog} />

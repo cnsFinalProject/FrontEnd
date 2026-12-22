@@ -14,7 +14,7 @@ import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
 
 const { fetchOriginalBytes, throwIfAborted } = real<typeof DocumentApi>('api/document');
-const { getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
+const { getNegotiateContract, resetNegotiateMock, simulateNegotiatePeer } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
@@ -157,6 +157,28 @@ test('보는 도중 상대가 합의를 풀면 토스트와 함께 협상 화면
   const { screen } = await open();
   simulateSignPeer(id, 'reopen', getDevFlags());
   assert.ok(await screen.until(() => screen.navigations.length > 0, 7_000));
+  assert.ok(toastTexts().includes('하린님이 합의를 풀었어요'));
+  assert.deepEqual(screen.navigations, toNegotiate);
+});
+
+test('상대가 합의를 풀고 다음 읽기 전에 새 제안까지 보내 차례가 나에게 와도, 상대가 풀었다는 토스트와 함께 협상 화면으로', async () => {
+  const { screen } = await open();
+  simulateSignPeer(id, 'reopen', getDevFlags());
+  simulateNegotiatePeer(id, 'auto', getDevFlags());
+  assert.equal(stored().turnRole, 'LENDER');
+  assert.ok(await screen.until(() => screen.navigations.length > 0, 7_000));
+  assert.ok(toastTexts().includes('하린님이 합의를 풀었어요'));
+  assert.deepEqual(screen.navigations, toNegotiate);
+});
+
+test('상대가 먼저 풀어 내 다시 협상이 INVALID_STATE 로 막히면 상대가 푼 것으로 알린다', async () => {
+  const { screen, client } = await open();
+  simulateSignPeer(id, 'reopen', getDevFlags());
+  await screen.press('고칠 곳이 있어요, 다시 협상');
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.equal(sent(client), 1);
+  assert.equal(client.getQueryData(signKeys.reopenSent(id)), undefined);
   assert.ok(toastTexts().includes('하린님이 합의를 풀었어요'));
   assert.deepEqual(screen.navigations, toNegotiate);
 });

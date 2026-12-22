@@ -115,8 +115,8 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
     quit: () => runDialogRequest((options) => quitting.mutate(undefined, options)),
     /** F4c 「고칠 곳이 있어요, 다시 협상」 → a3 */
     askReopen: () => setDialog('reopen'),
-    /** F4c a3 「고쳐서 다시 보내기」 */
-    reopen: () => runDialogRequest((options) => reopening.mutate(undefined, options)),
+    /** F4c a3 「고쳐서 다시 보내기」. offerId = 푸는 합의안(상세의 latestOffer) */
+    reopen: (offerId: number) => runDialogRequest((options) => reopening.mutate(offerId, options)),
     checking: check.isPending,
     quitting: quitting.isPending,
     reopening: reopening.isPending,
