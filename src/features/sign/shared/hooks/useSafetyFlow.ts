@@ -1,4 +1,5 @@
-// 안전 확인 흐름: 고른 답, 알림창 a1(멈춤 확인), a2(약속 취소), 요청과 실패 안내, 주인 진성민
+// 서명 단계 흐름: 고른 답, 알림창 a1(멈춤 확인), a2(약속 취소), F4c a3(다시 협상), 요청과 실패 안내, 주인 진성민
+// F4a 와 F4c 가 같이 쓴다. F4c 는 질문 없이(questions 빈 목록) 취소와 다시 협상만 쓴다.
 // 요청은 한 번에 하나(useSingleFlight + 화면을 나갔다 와도 남는 useSignSending). 성공, 실패 모두 상세를 다시 읽고, 다음 화면은 SignRoute 가 상세로 고른다.
 // 결과를 모르면(시간 초과, 연결 끊김) 저절로 다시 보내지 않는다. 다시 읽은 상세가 그대로면 토스트로 알리고 사용자가 다시 누르게 한다.
 // 그때 서버가 이미 받았으면 SAFETY_ALREADY_ANSWERED 라 두 번 저장되지 않는다.
@@ -8,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { contractKeys } from '@/api/contract';
-import { signKeys, useQuitSigning, useSafetyCheck } from '@/api/sign';
+import { signKeys, useQuitSigning, useReopenSigning, useSafetyCheck } from '@/api/sign';
 import { allAnswered, answerList, hasStopAnswer, nextQuestionIndex, type SafetyAnswers, type SafetyQuestion } from '@/domain/safetyQuestions';
 import { sealOnce } from '@/lib/sealOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
@@ -33,13 +34,13 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
   const queryClient = useQueryClient();
   const single = useSingleFlight();
   const [answers, setAnswers] = useState<SafetyAnswers>({});
-  const [dialog, setDialog] = useState<'stop' | 'cancel' | null>(null);
+  const [dialog, setDialog] = useState<'stop' | 'cancel' | 'reopen' | null>(null);
 
   /**
    * 다시 읽은 뒤에도 보낸 단계 그대로면 왜 넘어가지 못했는지 알린다. 안전 확인은 아직 안전 확인 단계일 때, 취소는 아직 서명 단계일 때.
    * 화면이 바뀌었으면 그 화면이 답이고, 못 읽었으면 「불러오지 못했어요」가 뜬다
    */
-  const explain = (error: unknown, request: 'check' | 'stop' | 'quit') => {
+  const explain = (error: unknown, request: 'check' | 'stop' | 'quit' | 'reopen') => {
     const failure = signFailure(error);
     const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
     const stage = fresh ? signStage(fresh) : null;
@@ -48,7 +49,7 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
       if (request === 'stop') toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });
       return;
     }
-    const stuck = stage !== null && (request === 'quit' ? isLiveSignStage(stage) : stage === 'safety');
+    const stuck = stage !== null && (request === 'quit' || request === 'reopen' ? isLiveSignStage(stage) : stage === 'safety');
     if (!stuck || queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return;
     if (failure === 'unknown') toast('응답을 받지 못했어요', { sub: '지금 상태를 다시 불러왔어요' });
     else if (failure === 'changed') toast('그사이 내용이 바뀌었어요', { sub: '지금 상태를 다시 불러왔어요' });
@@ -57,6 +58,20 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
   // 안내는 요청 훅에 건다. mutate 의 콜백은 다시 읽은 상세로 화면이 먼저 바뀌면 불리지 않아, 멈추려던 사람이 말없이 넘어간다
   const check = useSafetyCheck(contractId, (error, { stopping }) => explain(error, stopping ? 'stop' : 'check'));
   const quitting = useQuitSigning(contractId, (error) => explain(error, 'quit'));
+  const reopening = useReopenSigning(contractId, (error) => explain(error, 'reopen'));
+
+  /** 알림창의 되돌릴 수 없는 요청(약속 취소, 다시 협상). 한 번에 하나, 끝나면 알림창을 닫는다 */
+  const runDialogRequest = (mutate: (options: { onSettled: () => void }) => void) => {
+    if (locked) return;
+    single((done) =>
+      mutate({
+        onSettled: () => {
+          setDialog(null);
+          done();
+        },
+      }),
+    );
+  };
 
   const send = (stopping: boolean) => {
     if (locked) return;
@@ -97,18 +112,13 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
     askCancel: () => setDialog('cancel'),
     closeDialog: () => setDialog(null),
     /** a2 「약속 취소」 */
-    quit: () => {
-      if (locked) return;
-      single((done) =>
-        quitting.mutate(undefined, {
-          onSettled: () => {
-            setDialog(null);
-            done();
-          },
-        }),
-      );
-    },
+    quit: () => runDialogRequest((options) => quitting.mutate(undefined, options)),
+    /** F4c 「고칠 곳이 있어요, 다시 협상」 → a3 */
+    askReopen: () => setDialog('reopen'),
+    /** F4c a3 「고쳐서 다시 보내기」 */
+    reopen: () => runDialogRequest((options) => reopening.mutate(undefined, options)),
     checking: check.isPending,
     quitting: quitting.isPending,
+    reopening: reopening.isPending,
   };
 }

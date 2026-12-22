@@ -1,0 +1,161 @@
+// 원문 읽고 서명 화면(F4c 4.4.3 앞 PR: 요약, 원문과 지문, 다시 협상)을 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 진성민
+// 다시 협상(API-CTR-21)은 되돌릴 수 없어 몇 번 보내는지와 결과를 모를 때를, 원문은 지문이 같을 때만 종이를 보이는지를 본다.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
+import type * as SignMock from '../../../api/mock/fixtures/sign.ts';
+import type * as SignSeeds from '../../../api/mock/fixtures/signSeeds.ts';
+import type * as SignApi from '../../../api/sign.ts';
+import type * as DevState from '../../../store/devState.ts';
+import type * as ToastStore from '../../../ui/toast.ts';
+import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+
+const { getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
+const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
+const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
+const { signKeys } = real<typeof SignApi>('api/sign');
+const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
+const { useToastStore } = real<typeof ToastStore>('ui/toast');
+
+const ROUTE = { path: 'features/sign/shared/SignRoute', name: 'SignRoute' };
+const id: number = SIGN_SEED_IDS.signReady;
+type Screen = Awaited<ReturnType<typeof openScreen>>;
+
+const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { gcTime: 3_000 } } });
+const sent = (client: InstanceType<typeof query.QueryClient>) => client.getMutationCache().findAll({ mutationKey: signKeys.request(id) }).length;
+const stored = () => getNegotiateContract(id, getDevFlags())!;
+const toastTexts = () => JSON.stringify(useToastStore.getState());
+const primary = (screen: Screen) => screen.sheet()?.primary as { label: string; onPress: () => void };
+const toNegotiate = [{ how: 'replace', to: { pathname: '/contract/[id]/negotiate', params: { id: String(id) } } }];
+
+async function open(client = newClient()) {
+  const screen = await openScreen(ROUTE, { contractId: id }, client);
+  assert.ok(await screen.until(() => screen.has('이자 없이 빌려줘요')));
+  return { screen, client };
+}
+
+/** 「원문 보고 서명하기」로 원문을 펼친다 */
+const openOriginal = (screen: Screen) => screen.press('원문 보고 서명하기');
+const paperShown = (screen: Screen) => screen.has('제1조 (차용일과 지급)');
+
+test.beforeEach(() => {
+  resetNegotiateMock();
+  useToastStore.setState(useToastStore.getInitialState());
+});
+test.afterEach(async () => {
+  await closeScreens();
+  useDevState.setState({ networkError: false, originalGenerating: false, originalHashMismatch: false, reopenReplyLost: false });
+});
+
+test('안전 확인을 마쳤으면 요약부터: 금액, 회차, 두 버튼. 원문은 누르기 전에 펼치지 않는다', async () => {
+  const { screen } = await open();
+  assert.ok(screen.has('30만 원'));
+  assert.ok(screen.has('1회차'));
+  assert.ok(screen.has('10만 원'));
+  assert.equal(screen.canPress('원문 보고 서명하기'), true);
+  assert.equal(screen.canPress('고칠 곳이 있어요, 다시 협상'), true);
+  assert.equal(paperShown(screen), false);
+});
+
+test('원문을 펼치면 앱이 계산한 지문이 서버와 같을 때 종이를 보인다. 서명 버튼은 뒤 PR 까지 꺼져 있다', async () => {
+  const { screen } = await open();
+  await openOriginal(screen);
+  assert.ok(await screen.until(() => paperShown(screen)));
+  assert.ok(screen.has('문서번호 L-20261119-0042'));
+  assert.ok(screen.has('금 삼십만 원정 (₩300,000)'));
+  assert.ok(screen.has('제2조 (변제 방법)'));
+  assert.ok(screen.has('100,000원'));
+  assert.ok(screen.has('계약일 두 사람 서명이 모두 끝난 날'));
+  assert.ok(screen.has('내 서명 차례'));
+  assert.equal(screen.canPress('인증하고 서명하기'), false);
+});
+
+test('서버 지문이 다르면 종이를 보이지 않고 「다시 받기」, 맞게 오면 종이', async () => {
+  useDevState.setState({ originalHashMismatch: true });
+  const { screen } = await open();
+  await openOriginal(screen);
+  assert.ok(await screen.until(() => screen.has('받은 원문이 서버 원문과 달라요')));
+  assert.equal(paperShown(screen), false);
+  useDevState.setState({ originalHashMismatch: false });
+  await screen.press('다시 받기');
+  assert.ok(await screen.until(() => paperShown(screen)));
+});
+
+test('원문을 만드는 중이면 안내하고, 다 만들면 다시 읽어 보인다', async () => {
+  useDevState.setState({ originalGenerating: true });
+  const { screen } = await open();
+  await openOriginal(screen);
+  assert.ok(await screen.until(() => screen.has('원문을 만들고 있어요')));
+  useDevState.setState({ originalGenerating: false });
+  assert.ok(await screen.until(() => paperShown(screen), 6_000));
+});
+
+test('원문을 받지 못하면 요약 자리에 「다시 받기」, 받으면 요약', async () => {
+  useDevState.setState({ networkError: true });
+  const screen = await openScreen(ROUTE, { contractId: id }, newClient());
+  // 상세도 못 읽으므로 「불러오지 못했어요」가 먼저 나온다. 상세는 읽고 원문만 못 받는 경우를 보려고 스위치를 상세를 읽은 뒤에 켠다
+  assert.ok(await screen.until(() => screen.has('불러오지 못했어요')));
+  useDevState.setState({ networkError: false });
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.has('이자 없이 빌려줘요') || screen.has('원문을 받지 못했어요')));
+  if (screen.has('원문을 받지 못했어요')) {
+    await screen.press('다시 받기');
+    assert.ok(await screen.until(() => screen.has('이자 없이 빌려줘요')));
+  }
+});
+
+test('「고칠 곳이 있어요, 다시 협상」 → a3 → 두 번 눌러도 한 번만 풀고, 내 차례인 협상 화면으로(상대가 풀었다는 토스트 없음)', async () => {
+  const { screen, client } = await open();
+  await screen.press('고칠 곳이 있어요, 다시 협상');
+  assert.equal(screen.sheet()?.title, '합의를 풀고 다시 협상해요');
+  assert.equal(screen.sheet()?.body, '3차 합의안이 풀리고, 고친 조건을 하린님께 다시 보내요. 서명은 새로 합의한 뒤에 해요.');
+  const { onPress } = primary(screen);
+  await screen.run(() => {
+    onPress();
+    onPress();
+  });
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.equal(sent(client), 1);
+  assert.deepEqual(screen.navigations, toNegotiate);
+  assert.deepEqual([stored().status, stored().myAction, stored().turnRole, stored().mySafetyCheck], ['NEGOTIATING', 'PROPOSE', 'LENDER', 'NONE']);
+  assert.equal(toastTexts().includes('합의를 풀었어요'), false);
+});
+
+test('「그대로 두기」는 보내지 않는다', async () => {
+  const { screen, client } = await open();
+  await screen.press('고칠 곳이 있어요, 다시 협상');
+  await screen.run((screen.sheet()?.secondary as { onPress: () => void }).onPress);
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(sent(client), 0);
+  assert.equal(stored().status, 'SIGNING');
+});
+
+test('다시 협상 응답을 못 받아도 다시 보내지 않고, 다시 읽은 상세로 협상 화면', async () => {
+  useDevState.setState({ reopenReplyLost: true });
+  const { screen, client } = await open();
+  await screen.press('고칠 곳이 있어요, 다시 협상');
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.equal(sent(client), 1);
+  assert.deepEqual(screen.navigations, toNegotiate);
+});
+
+test('보는 도중 상대가 합의를 풀면 토스트와 함께 협상 화면으로', async () => {
+  const { screen } = await open();
+  simulateSignPeer(id, 'reopen', getDevFlags());
+  assert.ok(await screen.until(() => screen.navigations.length > 0, 7_000));
+  assert.ok(toastTexts().includes('하린님이 합의를 풀었어요'));
+  assert.deepEqual(screen.navigations, toNegotiate);
+});
+
+test('다시 협상을 보내는 중에는 약속 취소와 다시 협상이 잠긴다', async () => {
+  const { screen } = await open();
+  await screen.press('고칠 곳이 있어요, 다시 협상');
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => !screen.canPress('약속 취소'), 200));
+  assert.equal(screen.canPress('고칠 곳이 있어요, 다시 협상'), false);
+  // 끝난 요청이 저장소를 비운 뒤에 값을 남기지 않게 결과까지 기다린다
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+});

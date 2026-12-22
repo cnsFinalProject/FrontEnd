@@ -1,6 +1,8 @@
 // 서명 주소 /contract/[id]/sign 의 화면 고르기, 주인 진성민
-// 계약 상세(API-CTR-02)를 읽어: 안전 확인 전이면 F4a(빌려주는 사람), 내가 안전 확인에서 멈췄으면 F4b, 그 밖(F4c, F4e, F4h, F4m)은 아직 자리 표시.
+// 계약 상세(API-CTR-02)를 읽어: 안전 확인 전이면 F4a(빌려주는 사람), 통과했으면 F4c 원문 읽고 서명, 내가 안전 확인에서 멈췄으면 F4b,
+// 그 밖(F4e, F4h, F4m)은 아직 자리 표시.
 // 끝났거나 합의가 풀렸으면 협상 주소로, 두 사람 서명 뒤면 약속 상세로 보낸다(hooks/signStage.ts).
+// 합의가 풀린 것이 상대 때문일 때만 「하린님이 합의를 풀었어요」 토스트를 띄운다. 내가 F4c a3 으로 풀었으면(차례가 나) 말없이 협상 화면으로.
 // 서명 단계 동안 5초마다 다시 읽는다. 두 사람이 각자 진행해서 내가 답하는 중에도 상대가 그만둘 수 있다.
 // 캐시에 남은 상세가 무효화된 값이면 새로 읽기 전에는 그리거나 넘기지 않는다(useEntryGate. 요청 전 상세로 두 주소를 오가지 않게).
 
@@ -23,7 +25,7 @@ import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { useEntryGate } from '../../connect/shared/useEntryGate';
 import { F4aSafetyCheck } from '../lender/F4aSafetyCheck/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
-import { F4cPlaceholder } from '../lender/F4cPlaceholder';
+import { F4cReadAndSign } from '../lender/F4cReadAndSign/F4cReadAndSign';
 import { isLiveSignStage, type LiveSignStage, signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
 import { PeerEnded } from './parts/PeerEnded';
 import { styles } from './SignRoute.styles';
@@ -65,7 +67,8 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   const redirect = stage && !missing ? signRedirect(stage, { watching, endedByMe }) : null;
   const peerName = detail?.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  const reopened = watching && stage === 'negotiating';
+  // 다시 협상(API-CTR-21)은 차례가 누른 사람에게 간다. 차례가 상대면 상대가 푼 것
+  const reopened = watching && stage === 'negotiating' && detail?.turnRole !== detail?.myRole;
   useEffect(() => {
     if (!focused || !redirect || contractId === undefined) return;
     if (reopened) toast(`${peerCall}님이 합의를 풀었어요`, { sub: '조건을 다시 정한 뒤 서명해요' });
@@ -109,9 +112,11 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   if (detail.myRole === 'BORROWER') screen = <ScreenPlaceholder title="F4h 안전 확인부터 서명까지" owner="진성민" />;
   else if (shown === 'sign')
     screen = (
-      <F4cPlaceholder
+      <F4cReadAndSign
+        // 다시 합의해 원문이 바뀌면 펼친 원문과 알림창을 처음부터
+        key={detail.latestOffer?.offerId ?? 0}
         contractId={id}
-        peerCall={peerCall}
+        detail={detail}
         sending={sending}
         unread={unread}
         ended={ended}

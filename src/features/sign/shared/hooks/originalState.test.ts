@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { OriginalDocument } from '../../../../types/index.ts';
+import { originalState } from './originalState.ts';
+
+const HASH = 'a'.repeat(64);
+const ready: OriginalDocument = {
+  documentId: 1,
+  contractNo: 'L-1',
+  docHash: HASH,
+  url: 'https://example.invalid/1.pdf',
+  urlExpiresAt: '2026-12-22T00:05:00Z',
+  status: 'READY',
+  downloadable: false,
+  terms: { amount: 300_000, installments: [] },
+};
+const base = { original: ready, originalError: null, computed: undefined, hashFailed: false };
+
+test('지문이 서버 값과 같을 때만 확인됨이고 그 값을 서명에 싣는다', () => {
+  assert.deepEqual(originalState({ ...base, computed: HASH }), { kind: 'verified', docHash: HASH });
+  assert.equal(originalState({ ...base, computed: 'b'.repeat(64) }).kind, 'mismatch');
+  assert.equal(originalState(base).kind, 'checking');
+});
+
+test('서버 지문이 없거나 모양이 틀리면 계산하기 전에 다름으로 본다', () => {
+  assert.equal(originalState({ ...base, original: { ...ready, docHash: null }, computed: HASH }).kind, 'mismatch');
+  assert.equal(originalState({ ...base, original: { ...ready, docHash: HASH.toUpperCase() }, computed: HASH }).kind, 'mismatch');
+});
+
+test('만드는 중: GENERATING, url 없음, DOCUMENT_GENERATING(409) 모두 같게', () => {
+  assert.equal(originalState({ ...base, original: { ...ready, status: 'GENERATING', url: null, docHash: null } }).kind, 'generating');
+  assert.equal(originalState({ ...base, original: { ...ready, url: null } }).kind, 'generating');
+  assert.equal(originalState({ ...base, original: undefined, originalError: { code: 'DOCUMENT_GENERATING' } }).kind, 'generating');
+});
+
+test('읽는 중, 원문이나 PDF 를 받지 못함', () => {
+  assert.equal(originalState({ ...base, original: undefined }).kind, 'loading');
+  assert.equal(originalState({ ...base, original: undefined, originalError: { code: 'NETWORK_ERROR' } }).kind, 'failed');
+  assert.equal(originalState({ ...base, hashFailed: true }).kind, 'failed');
+  // 다시 읽기가 실패해도 받아 둔 원문과 지문은 그대로 쓴다
+  assert.equal(originalState({ ...base, originalError: { code: 'NETWORK_ERROR' }, computed: HASH }).kind, 'verified');
+});
