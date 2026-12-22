@@ -15,7 +15,7 @@ import type * as DevState from '../../../store/devState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, fakeSvg, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
 
-const { getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
+const { changeStoredContract, getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
@@ -274,6 +274,20 @@ test('s3 에서 「약속 취소」 → 「약속을 그만둘까요?」 → 그
   assert.ok(await screen.until(() => screen.navigations.length > 0));
   assert.equal(stored().status, 'ENDED');
   assert.deepEqual(screen.navigations.at(-1), { how: 'replace', to: { pathname: '/contract/[id]/negotiate', params: { id: String(id) } } });
+});
+
+test('비대면 계약(초대)은 보는 도중 체결돼도 체결 화면이 아직 없어(F4e 4.4.4) 약속 상세로', async () => {
+  hostStop = identityHost().stop;
+  changeStoredContract(id, getDevFlags(), Date.now(), (detail) => ({ ...detail, method: 'INVITE' }) as typeof detail);
+  const { screen } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => screen.has('F4e 서명 진행')));
+  assert.equal(screen.navigations.length, 0);
+  simulateSignPeer(id, 'sign', getDevFlags());
+  assert.ok(await screen.until(() => screen.navigations.length > 0, 8_000));
+  assert.equal(stored().status, 'CONCLUDED');
+  assert.deepEqual(screen.navigations.at(-1), { how: 'replace', to: { pathname: '/contract/[id]', params: { id: String(id) } } });
 });
 
 test('체결 뒤에 서명 주소를 새로 열면 약속 상세로', async () => {
