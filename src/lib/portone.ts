@@ -10,7 +10,7 @@
 import { apiError } from '@/api/client';
 
 import type { PortOneResult } from './identityReturn';
-import { openPortOneWindow } from './portoneWindow';
+import { logPortOneEnd, openPortOneWindow } from './portoneWindow';
 
 const STORE_ID = process.env.EXPO_PUBLIC_PORTONE_STORE_ID ?? '';
 const CHANNEL_KEY = process.env.EXPO_PUBLIC_PORTONE_CHANNEL_KEY ?? '';
@@ -23,10 +23,16 @@ export const PORTONE_READY = Boolean(STORE_ID && CHANNEL_KEY);
  * 키가 없거나 창 자리가 없으면 IDENTITY_NOT_READY, 창을 열지 못하면(SDK 스크립트, 연결) IDENTITY_WINDOW_FAILED
  */
 export async function openPortOneIdentity(identityVerificationId: string): Promise<PortOneResult | null> {
-  if (!PORTONE_READY) throw apiError('IDENTITY_NOT_READY', '본인인증 설정이 아직 없어요.', 0);
+  if (!PORTONE_READY) {
+    logPortOneEnd({ kind: 'no-keys' });
+    throw apiError('IDENTITY_NOT_READY', '본인인증 설정이 아직 없어요.', 0);
+  }
   const waiting = openPortOneWindow({ storeId: STORE_ID, channelKey: CHANNEL_KEY, identityVerificationId });
   // 창 자리(app/(auth)/_layout.tsx)가 없는 화면에서 불렀다. 버튼이 잠긴 채 남지 않게 바로 끝낸다
-  if (!waiting) throw apiError('IDENTITY_NOT_READY', '본인인증 창을 열지 못했어요. 다시 해 주세요.', 0);
+  if (!waiting) {
+    logPortOneEnd({ kind: 'no-host' });
+    throw apiError('IDENTITY_NOT_READY', '본인인증 창을 열지 못했어요. 다시 해 주세요.', 0);
+  }
   const outcome = await waiting;
   if (outcome.kind === 'error') throw apiError('IDENTITY_WINDOW_FAILED', '본인인증 창을 열지 못했어요. 다시 해 주세요.', 0);
   // 닫기, 뒤로, 창 자리가 사라짐은 포트원 창 취소와 같다(identity.ts 가 IDENTITY_FAILED 로 바꿈)
