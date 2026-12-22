@@ -1,6 +1,9 @@
 // 서명 주소 /contract/[id]/sign 의 화면 고르기, 주인 진성민
-// 계약 상세(API-CTR-02)를 읽어: 안전 확인 전이면 F4a(빌려주는 사람), 내가 안전 확인에서 멈췄으면 F4b, 그 밖(F4c, F4e, F4h, F4m)은 아직 자리 표시.
+// 계약 상세(API-CTR-02)를 읽어: 안전 확인 전이면 F4a(빌려주는 사람), 통과했으면 F4c 원문 읽고 서명, 내가 안전 확인에서 멈췄으면 F4b,
+// 그 밖(F4e, F4h, F4m)은 아직 자리 표시.
 // 끝났거나 합의가 풀렸으면 협상 주소로, 두 사람 서명 뒤면 약속 상세로 보낸다(hooks/signStage.ts).
+// 합의가 풀린 것이 상대 때문일 때만 「하린님이 합의를 풀었어요」 토스트를 띄운다. 이 기기에서 보던 합의안에 F4c a3 을 보냈으면 말없이 협상 화면으로.
+// 누가 풀었는지는 차례로 가리지 않는다. 상대가 풀고 곧바로 제안까지 보내면 차례가 다시 나에게 오기 때문이다.
 // 서명 단계 동안 5초마다 다시 읽는다. 두 사람이 각자 진행해서 내가 답하는 중에도 상대가 그만둘 수 있다.
 // 캐시에 남은 상세가 무효화된 값이면 새로 읽기 전에는 그리거나 넘기지 않는다(useEntryGate. 요청 전 상세로 두 주소를 오가지 않게).
 
@@ -9,7 +12,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useContract } from '@/api/contract';
-import { useSignSending, useSignUnread, useStoppedResult } from '@/api/sign';
+import { useReopenSent, useSignSending, useSignUnread, useStoppedResult } from '@/api/sign';
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 import { callName } from '@/domain/people';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
@@ -23,7 +26,7 @@ import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { useEntryGate } from '../../connect/shared/useEntryGate';
 import { F4aSafetyCheck } from '../lender/F4aSafetyCheck/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
-import { F4cPlaceholder } from '../lender/F4cPlaceholder';
+import { F4cReadAndSign } from '../lender/F4cReadAndSign/F4cReadAndSign';
 import { isLiveSignStage, type LiveSignStage, signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
 import { PeerEnded } from './parts/PeerEnded';
 import { styles } from './SignRoute.styles';
@@ -50,6 +53,7 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   const sending = useSignSending(id);
   const unread = useSignUnread(id, contract.dataUpdatedAt);
   const stoppedResult = useStoppedResult(id);
+  const reopenSent = useReopenSent(id);
   const detail = contract.data;
   const loadCode = errorCode(contract.error);
   const missing = contractId === undefined || (loadCode !== undefined && NOT_FOUND.has(loadCode));
@@ -60,12 +64,18 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   const [seen, setSeen] = useState<LiveSignStage | null>(null);
   if (stage && isLiveSignStage(stage) && stage !== seen && !missing) setSeen(stage);
   const watching = seen !== null;
+  // 마지막으로 보던 서명 단계의 합의안. 풀린 뒤의 상세는 새 제안을 가리킬 수 있어, 보던 동안의 번호를 따로 둔다
+  const [seenOffer, setSeenOffer] = useState<number | null>(null);
+  const liveOffer = stage && isLiveSignStage(stage) && !missing ? (detail?.latestOffer?.offerId ?? 0) : null;
+  if (liveOffer !== null && liveOffer !== seenOffer) setSeenOffer(liveOffer);
 
   const endedByMe = detail?.endedByRole != null && detail.endedByRole === detail.myRole;
   const redirect = stage && !missing ? signRedirect(stage, { watching, endedByMe }) : null;
   const peerName = detail?.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  const reopened = watching && stage === 'negotiating';
+  // 보던 합의안에 이 기기가 다시 협상(API-CTR-21)을 보냈으면 내가 푼 것, 아니면 상대가 푼 것
+  const reopenedByMe = seenOffer !== null && reopenSent === seenOffer;
+  const reopened = watching && stage === 'negotiating' && !reopenedByMe;
   useEffect(() => {
     if (!focused || !redirect || contractId === undefined) return;
     if (reopened) toast(`${peerCall}님이 합의를 풀었어요`, { sub: '조건을 다시 정한 뒤 서명해요' });
@@ -109,9 +119,11 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   if (detail.myRole === 'BORROWER') screen = <ScreenPlaceholder title="F4h 안전 확인부터 서명까지" owner="진성민" />;
   else if (shown === 'sign')
     screen = (
-      <F4cPlaceholder
+      <F4cReadAndSign
+        // 다시 합의해 원문이 바뀌면 펼친 원문과 알림창을 처음부터
+        key={detail.latestOffer?.offerId ?? 0}
         contractId={id}
-        peerCall={peerCall}
+        detail={detail}
         sending={sending}
         unread={unread}
         ended={ended}

@@ -1,14 +1,15 @@
 // 서명(F4) API, 주인 진성민. 화면은 이 함수(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 초안 v0.6.49 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
 //   API-CTR-20  POST /contracts/{contractId}/safety-check   서명 전 안전 확인(F4a)
-//   API-CTR-19  POST /contracts/{contractId}/end            서명 전 그만두기 QUIT(F4a a2). 함수는 negotiate.ts endNegotiation
-// 둘 다 되돌릴 수 없다. 결과를 모르면 다시 보내지 않고 상세(API-CTR-02)부터 다시 읽는다. 그래서 요청이 끝나면(성공, 실패 모두) 상세를 다시 읽고,
+//   API-CTR-19  POST /contracts/{contractId}/end            서명 전 그만두기 QUIT(F4a a2, F4c). 함수는 negotiate.ts endNegotiation
+//   API-CTR-21  POST /contracts/{contractId}/reopen         합의를 풀고 다시 협상(F4c a3). 차례는 누른 사람
+// 셋 다 되돌릴 수 없다. 결과를 모르면 다시 보내지 않고 상세(API-CTR-02)부터 다시 읽는다. 그래서 요청이 끝나면(성공, 실패 모두) 상세를 다시 읽고,
 // 못 읽었으면 표시(signKeys.unread)를 남긴다. 요청 중인지와 이 표시는 화면이 아니라 쿼리 저장소에 있어, 화면을 나갔다 와도 버튼이 잠겨 있다.
 // 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답을 버린다. 안전 확인에서 멈춘 것이 다음 사람에게 보이면 안 된다(F-CTR-15).
 
 import { hashKey, type QueryClient, skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { request, USE_MOCK } from '@/api/client';
+import { isApiError, request, USE_MOCK } from '@/api/client';
 import { unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
@@ -16,7 +17,7 @@ import * as store from '@/api/mock/fixtures/sign';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
 import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
-import type { SafetyAnswer, SafetyCheckRequest, SafetyCheckResult } from '@/types';
+import type { Contract, ReopenResult, SafetyAnswer, SafetyCheckRequest, SafetyCheckResult } from '@/types';
 
 /** API-CTR-20 안전 확인. SAFETY_ALREADY_ANSWERED(409), INVALID_STATE(409) */
 export async function submitSafetyCheck(contractId: number, body: SafetyCheckRequest): Promise<SafetyCheckResult> {
@@ -24,14 +25,22 @@ export async function submitSafetyCheck(contractId: number, body: SafetyCheckReq
   return request<SafetyCheckResult>(`/contracts/${encodeURIComponent(String(contractId))}/safety-check`, { method: 'POST', body });
 }
 
+/** API-CTR-21 다시 협상. 본문 없음. INVALID_STATE(409, 서명 단계가 아님) */
+export async function reopenSigning(contractId: number): Promise<ReopenResult> {
+  if (USE_MOCK) return mockCall((flags) => store.reopen(contractId, flags));
+  return request<ReopenResult>(`/contracts/${encodeURIComponent(String(contractId))}/reopen`, { method: 'POST' });
+}
+
 export const signKeys = {
   all: ['sign'] as const,
-  /** 서명 단계에서 보내는 요청(안전 확인, 그만두기)의 mutationKey */
+  /** 서명 단계에서 보내는 요청(안전 확인, 그만두기, 다시 협상)의 mutationKey */
   request: (contractId: number) => ['sign', 'request', contractId] as const,
   /** 요청 뒤 상세를 다시 읽지 못했으면 그때 남은 상세를 받은 시각, 읽었으면 null */
   unread: (contractId: number) => ['sign', 'unread', contractId] as const,
   /** STOPPED 응답. 상세에는 도움받을 곳이 없어 F4b 가 이 값을 쓴다 */
   stopped: (contractId: number) => ['sign', 'stopped', contractId] as const,
+  /** 이 기기에서 다시 협상(API-CTR-21)을 보낸 합의안의 제안 번호. 합의를 누가 풀었는지 SignRoute 가 이것으로 가린다 */
+  reopenSent: (contractId: number) => ['sign', 'reopenSent', contractId] as const,
 };
 
 type SignMutationOptions<TVariables, TResult> = {
@@ -108,6 +117,47 @@ export function useSafetyCheck(contractId: number, onFailed: (error: unknown, in
 /** F4a a2 「약속 취소」: 서명 전 그만두기. version 은 REJECTED 에만 싣는다 */
 export const useQuitSigning = (contractId: number, onFailed: (error: unknown) => void) =>
   useSignMutation(contractId, (_input: void) => endNegotiation(contractId, { reason: 'QUIT' }), { onFailed });
+
+/**
+ * F4c a3 「고쳐서 다시 보내기」: 합의를 풀고 다시 협상(API-CTR-21). 다음 화면(협상)은 다시 읽은 상세로 SignRoute 가 넘긴다.
+ * offerId = 푸는 합의안(상세의 latestOffer). 보내기 전에 signKeys.reopenSent 에 남겨, 응답을 못 받아도 내가 푼 것으로 본다.
+ * INVALID_STATE(이미 서명 단계가 아님)면 상대가 먼저 풀었거나 끝낸 것이라 지운다.
+ * 다른 실패(연결 끊김, 시간 초과)라도 다시 읽은 상세가 아직 그 합의안의 서명 단계면 요청이 닿지 않은 것이라 지운다.
+ * 남겨 두면 그 뒤 상대가 같은 합의를 풀었을 때 「합의를 풀었어요」 없이 넘어간다. 상세를 다시 읽지 못했으면 모르니 남긴다
+ */
+export function useReopenSigning(contractId: number, onFailed: (error: unknown) => void) {
+  const queryClient = useQueryClient();
+  return useSignMutation(
+    contractId,
+    async (offerId: number) => {
+      queryClient.setQueryData<number>(signKeys.reopenSent(contractId), offerId);
+      try {
+        return await reopenSigning(contractId);
+      } catch (error) {
+        if (isApiError(error) && error.code === 'INVALID_STATE') queryClient.removeQueries({ queryKey: signKeys.reopenSent(contractId), exact: true });
+        throw error;
+      }
+    },
+    {
+      onFailed: (error, offerId) => {
+        if (reopenDidNotLand(queryClient, contractId, offerId)) queryClient.removeQueries({ queryKey: signKeys.reopenSent(contractId), exact: true });
+        onFailed(error);
+      },
+    },
+  );
+}
+
+/** 실패한 다시 협상이 서버에 닿지 않았는지: 요청 뒤 새로 읽은 상세가 아직 그 합의안의 서명 단계 */
+function reopenDidNotLand(queryClient: QueryClient, contractId: number, offerId: number): boolean {
+  if (queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return false;
+  const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
+  return fresh?.status === 'SIGNING' && fresh.latestOffer?.offerId === offerId;
+}
+
+/** 이 기기에서 다시 협상을 보낸 합의안의 제안 번호. 없으면 undefined */
+export function useReopenSent(contractId: number): number | undefined {
+  return useQuery<number>({ queryKey: signKeys.reopenSent(contractId), queryFn: skipToken, staleTime: Infinity }).data;
+}
 
 /** 이 약속의 서명 단계 요청이 도는 중인지(끝나고 상세를 다시 읽을 때까지). 보낸 화면을 나갔다 다시 열어도 참 */
 export function useSignSending(contractId: number): boolean {

@@ -410,8 +410,12 @@ export function ended(detail: ContractDetail, endReason: EndReason, endedByRole:
   };
 }
 
-/** 스위치와 시계를 반영한 지금 상태. 답 기한(turnExpiresAt)이 지나면 EXPIRED 로 끝난다. 저장된 값은 바꾸지 않는다 */
+/**
+ * 스위치와 시계를 반영한 지금 상태. 답 기한(turnExpiresAt)이 지나면 EXPIRED 로 끝난다. 저장된 값은 바꾸지 않는다.
+ * 「역제안 5번 다 씀」은 서명 단계에도 건다(마지막 역제안에 합의해 남은 수가 0 인 서명 단계, F4c 「다시 협상」 막힘)
+ */
 function view({ detail }: Pick<NegotiateRecord, 'detail'>, flags: DevFlags, now: number): ContractDetail {
+  if (detail.status === 'SIGNING') return flags.counterUsedUp ? { ...detail, counterRemaining: 0 } : detail;
   if (detail.status !== 'NEGOTIATING') return detail;
   const end = detail.turnExpiresAt ? Date.parse(detail.turnExpiresAt) : NaN;
   if (!Number.isNaN(end) && now >= end) return ended(detail, 'EXPIRED', null, detail.turnExpiresAt as string);

@@ -1,19 +1,22 @@
 // 문서(document) API, 주인 진성민(docs/structure.md 7-1), 4.5.1 약속 상세와 영수증에서 탁유진이 먼저 만듦
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 v0.6.41 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다.
+//   API-DOC-01 GET /contracts/{contractId}/document?type=ORIGINAL  서명 전 원문(조건, 지문, PDF 주소). F4c(4.4.3, 진성민)
 //   API-DOC-02 GET /contracts/{contractId}/documents   약속의 문서 목록(차용증 판들, 영수증) + 서명 기록
 //   API-DOC-03 GET /documents/{documentId}             문서 하나(내용 + PDF 주소). PDF 를 만드는 중이어도 200
 // PDF 주소는 5분짜리라 저장하지 않고, 누를 때 지난 주소면 다시 읽는다(src/features/repay/shared/hooks/useReceiptPdf.ts).
 
 import { type UseQueryOptions, useQuery } from '@tanstack/react-query';
+import { fetch as expoFetch } from 'expo/fetch';
 
-import { request, USE_MOCK } from '@/api/client';
+import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { isStoryContract } from '@/api/mock/fixtures/contract';
 import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } from '@/api/mock/fixtures/document';
+import { getOriginal, mockOriginalBytes } from '@/api/mock/fixtures/original';
 import { mockDocumentsWithRepays, mockRepayReceipt, mockRepayReceiptContracts } from '@/api/mock/fixtures/repayStory';
 import type { DevFlags } from '@/store/devState';
-import type { DocumentDetail, DocumentList } from '@/types';
+import type { DocumentDetail, DocumentList, OriginalDocument } from '@/types';
 
 /** 목업 PDF 주소 유효 시간(명세 presigned 5분) */
 const MOCK_URL_TTL_MS = 5 * 60_000;
@@ -57,8 +60,71 @@ export async function getDocument(documentId: number): Promise<DocumentDetail> {
   return request<DocumentDetail>(`/documents/${encodeURIComponent(String(documentId))}`);
 }
 
+/**
+ * API-DOC-01 서명 전 원문(type=ORIGINAL, 지금 버전). 응답의 content(원문 글)는 앱 가안(src/api/MISSING.md).
+ * PDF 를 만드는 중이면 status GENERATING 으로 보고, 명세 오류 코드 DOCUMENT_GENERATING(409)으로 와도 같게 다룬다.
+ * 409 는 useOriginalDocument 가 오류가 아니라 「만드는 중」 값으로 받는다(originalState.ts generatingAsNull)
+ */
+export async function getContractOriginal(contractId: number): Promise<OriginalDocument> {
+  if (USE_MOCK) return mockCall((flags) => getOriginal(contractId, flags));
+  return request<OriginalDocument>(`/contracts/${encodeURIComponent(String(contractId))}/document?type=ORIGINAL`);
+}
+
+/** 끊긴 signal 이면 그 이유로 끝낸다. 앱 JS 엔진의 AbortSignal 에는 throwIfAborted 가 없을 수 있어 직접 본다 */
+export function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw signal.reason ?? new Error('ABORTED');
+}
+
+/** 원문 PDF 받기 시간 제한. 넘으면 끊고 실패로 본다(「확인하고 있어요」에 갇히지 않게) */
+export const ORIGINAL_FETCH_TIMEOUT_MS = 30_000;
+
+/**
+ * 원문 PDF 바이트를 받는다(지문 계산용). presigned 주소라 로그인 토큰을 싣지 않는다(request 를 쓰지 않음).
+ * 앱은 expo/fetch(expo 패키지에 들어 있음)로 arrayBuffer 를 받는다. 웹에서는 브라우저 fetch 와 같다(S3 CORS 는 MISSING.md).
+ * signal(화면을 떠나면 TanStack 이 끊음)과 30초 시간 제한 가운데 먼저 오는 것으로 끊는다. 이미 끊긴 signal 이면 받지 않는다.
+ * 목업은 주소를 열지 않고 목업 바이트를 준다(src/api/mock/fixtures/original.ts, 스위치 「원문 받기 실패」). 주소와 바이트는 로그에 남기지 않는다
+ */
+export async function fetchOriginalBytes(contractId: number, url: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  // 이미 끊긴 signal 은 abort 이벤트가 다시 오지 않는다. 받기를 시작하지 않고 바로 끝낸다(원문을 다시 읽는 사이 화면을 떠난 때)
+  throwIfAborted(signal);
+  if (USE_MOCK) {
+    return mockCall((flags) => {
+      if (flags.originalFetchFail) return mockFail('NETWORK_ERROR', '원문을 받지 못했어요.', 0);
+      return Array.from(mockOriginalBytes(contractId, flags));
+    }).then((list) => Uint8Array.from(list));
+  }
+  return downloadBytes(expoFetch, url, signal);
+}
+
+/** 받기에 쓰는 fetch 모양(expo/fetch, 시험의 가짜) */
+export type BytesFetch = (url: string, init: { signal: AbortSignal }) => Promise<{ ok: boolean; status: number; arrayBuffer: () => Promise<ArrayBuffer> }>;
+
+/**
+ * 실제 받기: signal 과 시간 제한(timeoutMs) 가운데 먼저 오는 것으로 끊고, 2xx 가 아니면 DOCUMENT_FETCH_FAILED(응답 코드).
+ * 끝나면(성공, 실패 모두) 타이머와 abort 듣기를 지운다. fetchOriginalBytes 에서 떼어 시험이 가짜 fetch 로 돌린다
+ */
+export async function downloadBytes(fetcher: BytesFetch, url: string, signal?: AbortSignal, timeoutMs = ORIGINAL_FETCH_TIMEOUT_MS): Promise<Uint8Array<ArrayBuffer>> {
+  throwIfAborted(signal);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const stop = () => controller.abort();
+  signal?.addEventListener('abort', stop);
+  try {
+    const response = await fetcher(url, { signal: controller.signal });
+    if (!response.ok) throw apiError('DOCUMENT_FETCH_FAILED', '원문을 받지 못했어요.', response.status);
+    return new Uint8Array(await response.arrayBuffer());
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
+}
+
 export const documentKeys = {
   all: ['documents'] as const,
+  /** API-DOC-01 서명 전 원문. 합의한 제안(offerId)마다 따로 두고, 화면이 없으면 바로 지운다(gcTime 0). 다시 합의한 뒤 옛 원문을 잠깐이라도 그리지 않게 */
+  original: (contractId: number, offerId: number) => ['documents', 'original', contractId, offerId] as const,
+  /** 원문 PDF 로 앱이 계산한 지문. 서버 지문(docHash)마다 한 번 계산한다 */
+  originalHash: (contractId: number, docHash: string) => ['documents', 'originalHash', contractId, docHash] as const,
   list: (contractId: number) => ['documents', 'contract', contractId] as const,
   detail: (documentId: number) => ['documents', 'detail', documentId] as const,
 };
