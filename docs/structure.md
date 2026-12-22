@@ -72,7 +72,7 @@ src/
                              useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
                              앱 포트원 창 열고 닫기 portoneWindow.ts, 포트원 SDK 로그 끄기 quietPortOneLogs.ts(12.22),
-                             PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21), 원문 지문 SHA-256 sha256.ts(12.22, 새 패키지 없이) 있음)
+                             PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21), 원문 지문 SHA-256 sha256.ts(12.22, 웹 crypto.subtle, 앱 expo-crypto) 있음)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx, MockQrInput.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.

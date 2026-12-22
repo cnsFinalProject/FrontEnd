@@ -3,18 +3,23 @@
 //    409 DOCUMENT_GENERATING 은 오류가 아니라 「만드는 중」 값(null)으로 받아, 다시 읽는 사이 「불러오는 중」으로 돌아가지 않게 한다.
 //    합의한 제안마다 키를 두고 화면이 없으면 바로 지워(gcTime 0) 다시 합의한 뒤 옛 원문을 그리지 않는다.
 // 2) READY 가 되면 PDF 바이트를 받아 앱이 SHA-256 을 계산하고 서버 지문과 비교한다(originalState.ts). 서버 지문마다 한 번만 계산한다.
+//    계산은 웹 crypto.subtle, 앱 expo-crypto(기기 계산, src/lib/sha256.ts).
 //    받을 때는 그때 저장소에 있는 가장 새 주소를 쓴다. 실패하면(주소가 5분 지나 끝남 등) 원문을 한 번 새로 읽어 새 주소로 한 번 더 받는다.
 //    그래도 실패하거나 30초를 넘으면 「원문을 받지 못했어요」와 「다시 받기」.
 // 「확인됨」은 받은 PDF 가 서버 원문과 같다는 뜻까지다. 화면 글(content, terms)과 PDF 가 같은지는 서버가 보장해야 한다(MISSING.md 「원문 글」).
 // 바이트는 지문을 계산한 뒤 버린다(저장하지 않음). 주소와 지문은 로그에 남기지 않는다.
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
 import { useIsFocused } from 'expo-router';
 
 import { documentKeys, fetchOriginalBytes, getContractOriginal, throwIfAborted } from '@/api/document';
-import { normalizeSha256, sha256HexAsync } from '@/lib/sha256';
+import { normalizeSha256, type Sha256Digest, sha256HexAsync } from '@/lib/sha256';
 
 import { generatingAsNull, isOriginalGenerating, ORIGINAL_GENERATING_POLL_MS, type OriginalRead, originalState } from './originalState';
+
+/** 앱(crypto.subtle 이 없음)의 지문 계산: expo-crypto 기기 계산 */
+const deviceSha256: Sha256Digest = (data) => digest(CryptoDigestAlgorithm.SHA256, data);
 
 /** offerId = 상세의 합의한 제안(latestOffer.offerId). 다시 합의하면 새 원문을 읽는다 */
 export function useOriginalDocument(contractId: number, offerId: number) {
@@ -47,7 +52,7 @@ export function useOriginalDocument(contractId: number, offerId: number) {
       const first = currentUrl();
       if (!first) throw new Error('NO_URL');
       try {
-        return await sha256HexAsync(await fetchOriginalBytes(contractId, first, signal));
+        return await sha256HexAsync(await fetchOriginalBytes(contractId, first, signal), deviceSha256);
       } catch (error) {
         if (signal.aborted) throw error;
         // 주소가 끝났을 수 있다. 원문을 새로 읽어 같은 원문의 새 주소로 한 번만 더 받는다
@@ -56,7 +61,7 @@ export function useOriginalDocument(contractId: number, offerId: number) {
         throwIfAborted(signal);
         const next = currentUrl();
         if (!next || next === first) throw error;
-        return sha256HexAsync(await fetchOriginalBytes(contractId, next, signal));
+        return sha256HexAsync(await fetchOriginalBytes(contractId, next, signal), deviceSha256);
       }
     },
     enabled: ready && serverHash !== '',

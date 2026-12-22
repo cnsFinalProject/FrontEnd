@@ -84,7 +84,7 @@ export const ORIGINAL_FETCH_TIMEOUT_MS = 30_000;
  * signal(화면을 떠나면 TanStack 이 끊음)과 30초 시간 제한 가운데 먼저 오는 것으로 끊는다. 이미 끊긴 signal 이면 받지 않는다.
  * 목업은 주소를 열지 않고 목업 바이트를 준다(src/api/mock/fixtures/original.ts, 스위치 「원문 받기 실패」). 주소와 바이트는 로그에 남기지 않는다
  */
-export async function fetchOriginalBytes(contractId: number, url: string, signal?: AbortSignal): Promise<Uint8Array> {
+export async function fetchOriginalBytes(contractId: number, url: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   // 이미 끊긴 signal 은 abort 이벤트가 다시 오지 않는다. 받기를 시작하지 않고 바로 끝낸다(원문을 다시 읽는 사이 화면을 떠난 때)
   throwIfAborted(signal);
   if (USE_MOCK) {

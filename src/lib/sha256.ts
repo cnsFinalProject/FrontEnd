@@ -1,9 +1,9 @@
 // SHA-256 지문(소문자 16진수 64자), 주인 진성민
-// 서명 전 원문(API-DOC-01 type=ORIGINAL)의 PDF 를 앱이 직접 계산해 서명(API-CTR-22 docHash)에 싣는다(F-CTR-18).
-// Expo Go 에 기본으로 든 모듈만 쓰려고 새 패키지(expo-crypto 등) 없이 FIPS 180-4 그대로 계산한다.
-// 웹은 브라우저의 crypto.subtle 을 쓰고(빠름), 앱(Hermes 에는 crypto.subtle 이 없음)은 이 계산을 쓴다.
-// 큰 PDF 에서 화면이 멈추지 않게 앱은 64KB 마다 한 번 쉬어 간다(sha256HexAsync). 원본을 통째로 복사하지 않는다.
-// 비밀을 다루지 않는 지문 계산이라 시간 차이 공격은 걱정하지 않는다. 결과는 sha256.test.ts 가 node:crypto 와 대조한다.
+// 서명 전 원문(API-DOC-01 type=ORIGINAL)의 PDF 를 앱이 계산해 서명(API-CTR-22 docHash)에 싣는다(F-CTR-18).
+// 화면 계산(sha256HexAsync): 웹은 브라우저 crypto.subtle, 앱(Hermes 에는 crypto.subtle 이 없음)은 기기 계산(expo-crypto digest)을 넘겨받아 쓴다.
+// expo-crypto 는 #73 으로 들어온 패키지(Expo Go 에 들어 있음)이고, 이 파일은 node --test 로도 읽어서 직접 가져오지 않는다(useOriginalDocument 가 넘김).
+// 12.22 처음에는 새 패키지 없이 JS 로 64KB 마다 쉬며 계산했으나, JIT 없는 엔진에서 1MB 에 약 3초, 한 조각에 약 180ms 라 기기 계산으로 바꿈(PR #75 리뷰).
+// 아래 JS 계산(sha256Hex)은 목업 원문 지문(src/api/mock/fixtures/original.ts)과 대조용으로만 쓴다. 결과는 sha256.test.ts 가 node:crypto 와 대조한다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 const K = new Uint32Array([
@@ -48,9 +48,6 @@ function compress(h: Uint32Array, w: Uint32Array, block: DataView, offset: numbe
   h[7] += hh;
 }
 
-/** 쉬어 갈 단위(블록 1024개 = 64KB) */
-const BLOCKS_PER_SLICE = 1024;
-
 const INITIAL = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
 
 /** 계산 중 상태. 온전한 블록은 원본에서 바로 읽는다(원본을 통째로 복사하지 않음) */
@@ -75,38 +72,29 @@ function finish(state: State, bytes: Uint8Array): string {
   return Array.from(h, (word) => word.toString(16).padStart(8, '0')).join('');
 }
 
-/** bytes 의 SHA-256 을 소문자 16진수 64자로(한 번에, 쉬지 않음) */
+/** bytes 의 SHA-256 을 소문자 16진수 64자로(JS 로 한 번에. 목업 지문과 대조용) */
 export function sha256Hex(bytes: Uint8Array): string {
   const state = start(bytes);
   for (let i = 0; i < state.full; i += 1) compress(state.h, state.w, state.view, i * 64);
   return finish(state, bytes);
 }
 
-const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const toHex = (digest: ArrayBuffer) => Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
-/** 앱용: 64KB 마다 한 번 쉬며 계산한다 */
-export async function sha256HexSliced(bytes: Uint8Array, pause: () => Promise<void> = yieldToUi): Promise<string> {
-  const state = start(bytes);
-  for (let i = 0; i < state.full; i += 1) {
-    compress(state.h, state.w, state.view, i * 64);
-    if ((i + 1) % BLOCKS_PER_SLICE === 0) await pause();
-  }
-  return finish(state, bytes);
-}
+/** SHA-256 바이트 계산. 웹은 crypto.subtle.digest, 앱은 expo-crypto digest(CryptoDigestAlgorithm.SHA256 = 'SHA-256') */
+export type Sha256Digest = (data: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer>;
 
 type Subtle = { digest: (algorithm: string, data: Uint8Array) => Promise<ArrayBuffer> };
 
 /**
- * 화면을 멈추지 않는 계산. 웹처럼 crypto.subtle 이 있으면 그것을, 없으면(앱) 64KB 마다 쉬며 직접 계산한다.
- * subtle 은 바이트를 고쳐 쓰지 않으므로 같은 값을 넘긴다
+ * 화면을 멈추지 않는 계산. crypto.subtle 이 있으면(웹) 그것을, 없으면(앱) deviceDigest(기기 계산)를 쓴다.
+ * 둘 다 없으면 계산하지 않고 던진다(지문을 모르면 원문 확인 실패로 「다시 받기」, 서명은 열지 않음). 바이트는 고쳐 쓰지 않는다
  */
-export async function sha256HexAsync(bytes: Uint8Array): Promise<string> {
+export async function sha256HexAsync(bytes: Uint8Array<ArrayBuffer>, deviceDigest?: Sha256Digest): Promise<string> {
   const subtle = (globalThis as { crypto?: { subtle?: Subtle } }).crypto?.subtle;
-  if (subtle && typeof subtle.digest === 'function') {
-    const result = new Uint8Array(await subtle.digest('SHA-256', bytes));
-    return Array.from(result, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  }
-  return sha256HexSliced(bytes);
+  if (subtle && typeof subtle.digest === 'function') return toHex(await subtle.digest('SHA-256', bytes));
+  if (deviceDigest) return toHex(await deviceDigest(bytes));
+  throw new Error('SHA256_UNAVAILABLE');
 }
 
 /** 서버 지문을 비교할 모양으로: 앞뒤 빈칸을 빼고 소문자로. 16진수 64자가 아니면 null(대문자로 와도 받는다) */
