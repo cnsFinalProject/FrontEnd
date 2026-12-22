@@ -276,6 +276,21 @@ test('s3 에서 「약속 취소」 → 「약속을 그만둘까요?」 → 그
   assert.deepEqual(screen.navigations.at(-1), { how: 'replace', to: { pathname: '/contract/[id]/negotiate', params: { id: String(id) } } });
 });
 
+test('인증 창이 열린 동안 상세가 NOT_PARTY 로 바뀌면 이 화면이 연 창을 닫고 「약속을 찾을 수 없어요」', async () => {
+  // 열려도 닫지 않는 창 자리(사람이 아직 인증 중)
+  const unregister = registerTestIdentityHost();
+  hostStop = unregister;
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.notEqual(getTestIdentityOpenId(), 0);
+  const detail = client.getQueryCache().find({ queryKey: ['contracts', 'detail', id], exact: true })!;
+  await screen.run(() => detail.setState({ status: 'error', error: { code: 'NOT_PARTY', message: 'x', status: 403 }, errorUpdatedAt: Date.now(), fetchStatus: 'idle' }));
+  assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요')));
+  assert.equal(getTestIdentityOpenId(), 0);
+  assert.equal(signRequests(client), 0);
+});
+
 test('비대면 계약(초대)은 보는 도중 체결돼도 체결 화면이 아직 없어(F4e 4.4.4) 약속 상세로', async () => {
   hostStop = identityHost().stop;
   changeStoredContract(id, getDevFlags(), Date.now(), (detail) => ({ ...detail, method: 'INVITE' }) as typeof detail);

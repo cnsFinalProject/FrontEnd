@@ -7,6 +7,7 @@
 //   (team-hub 업무 「[앱] F4c, F4h 서명 저장 실패 알림창 추가」. 서버는 저장하지 않은 서명의 인증을 쓰지 않은 것으로 본다, API-CTR-22).
 //   이미 저장됐는데 다시 보내도 ALREADY_SIGNED 로 두 번 저장되지 않는다.
 // - 요청은 한 번에 하나(useSingleFlight + 화면을 나갔다 와도 남는 useSignSending). 인증 창이 열린 동안과 다시 읽기를 기다리는 동안도 잠근다.
+// - 인증 창이 열린 채 이 화면이 사라지면(같은 주소에서 「약속을 찾을 수 없어요」로 바뀜 등) 이 화면이 연 창만 닫는다(identityWindowHold.ts).
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -22,6 +23,7 @@ import type { Contract, SignConsents, SignRequest } from '@/types';
 import { toast } from '@/ui/toast';
 
 import { toastConnectError } from '../../../connect/shared/connectErrors';
+import { holdIdentityWindow } from './identityWindowHold';
 import { SIGN_RECHECK_MS, signFailureNext } from './signSubmit';
 
 export type SignStep = 'read' | 'verify';
@@ -53,10 +55,15 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
   const lastSent = useRef<SignRequest | null>(null);
   const alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 이 화면이 연 인증 창을 닫는 함수. 창이 끝나면 비운다 */
+  const releaseWindow = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
       alive.current = false;
       if (timer.current) clearTimeout(timer.current);
+      const release = releaseWindow.current;
+      releaseWindow.current = null;
+      release?.();
     },
     [],
   );
@@ -143,7 +150,12 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
       setDialog(null);
       single((done) => {
         setIdentityOpen(true);
-        startIdentityVerification()
+        const opening = startIdentityVerification();
+        releaseWindow.current = holdIdentityWindow();
+        opening
+          .finally(() => {
+            releaseWindow.current = null;
+          })
           .then((outcome) => {
             if (!alive.current) return done();
             setIdentityOpen(false);
