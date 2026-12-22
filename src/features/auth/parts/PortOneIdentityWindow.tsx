@@ -21,8 +21,12 @@
 //   본인인증 요청에는 앱으로 돌아올 주소(appScheme)가 없어(브라우저 SDK 0.2.3 타입), 인증 앱이 baroborrow:// 로 앱을 여는 일은 없다.
 //   안드로이드 웹뷰는 이동을 JS 에 묻고 0.25초 안에 답이 없으면 스스로 읽는데(react-native-webview 14.0.1 네이티브 상수, 바꿀 수 없음),
 //   intent: 주소를 스스로 읽으면 「주소를 못 읽음」이 되어 창 오류로 끝난다. JS 가 바쁠 때만 생기며 실기기에서 확인한다(docs/frontend.md).
-// - 아이패드는 웹뷰가 데스크톱으로 보여 포트원이 리디렉션을 쓰지 않으므로 아이폰 사파리 User-Agent 를 준다(webViewUserAgent).
-// - 포트원 테스트 채널 창에는 KG이니시스가 「테스트용입니다」 띠를 보인다. 우리 창도 목업 모드나 개발 모드면 「테스트 채널」 글을 보인다(AGENTS.md).
+// - 요청에 forceRedirect: true 를 넣는다. 포트원이 PC 로 보는 기기(안드로이드 태블릿 등)에서 창이 팝업이나 페이지 안 창으로 떠도
+//   결과는 늘 redirectUrl(portone://blank)로 돌아온다. SDK 페이지는 requestIdentityVerification 의 프로미스 결과를 버리기 때문(PR #73 리뷰).
+// - 아이패드는 웹뷰가 데스크톱으로 보여 포트원이 리디렉션 대신 팝업으로 열려 하므로 아이폰 사파리 User-Agent 도 그대로 준다(webViewUserAgent).
+//   forceRedirect 는 결과가 돌아오는 길만 바꾸고, 창을 여는 방식(웹뷰가 막을 수 있는 팝업)은 바꾸지 않기 때문.
+// - 포트원 테스트 채널 창에는 KG이니시스가 「테스트용입니다」 띠를 보인다. 우리 창도 테스트 채널을 쓰는 동안(PORTONE_TEST_CHANNEL)
+//   출시 빌드까지 늘 「테스트 채널」 글을 보인다(기능명세 F-USR-05, AGENTS.md, PR #73 리뷰).
 // - 로그: SDK 로그(본인인증 ID, 상점 ID, 결과 주소)는 창 자리가 있는 동안, 웹뷰가 주소를 담아 남기는 경고는 창이 열린 동안 버린다
 //   (src/lib/quietPortOneLogs.ts). 포트원 오류 글은 화면과 로그에 쓰지 않는다.
 
@@ -31,7 +35,6 @@ import { usePathname } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Modal, Platform, Text, View } from 'react-native';
 
-import { USE_MOCK } from '@/api/client';
 import {
   finishPortOneWindow,
   getPortOneWindow,
@@ -40,6 +43,7 @@ import {
   registerPortOneWindowHost,
   subscribePortOneWindow,
   toPortOneResult,
+  PORTONE_TEST_CHANNEL,
   webViewUserAgent,
 } from '@/lib/portoneWindow';
 import { quietPortOneLogs, quietWebViewUrlLogs } from '@/lib/quietPortOneLogs';
@@ -47,9 +51,6 @@ import { Page } from '@/ui/Page';
 import { colors } from '@/ui/theme';
 
 import { styles } from './PortOneIdentityWindow.styles';
-
-/** 목업 모드나 개발 모드면 테스트 채널로 연다고 보인다(실제 서비스 인증이 아님) */
-const SHOWS_TEST_CHANNEL = USE_MOCK || __DEV__;
 
 /** SDK 가 웹뷰에 읽히는 페이지 주소(SDK 0.8.2 의 baseUrl). 여기서 브라우저 SDK 를 불러 인증 페이지로 넘어간다 */
 const SDK_PAGE = 'https://react-native-sdk-content.portone.io/';
@@ -108,8 +109,12 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
   const [hidden, setHidden] = useState(false);
   /** 첫 인증 페이지가 뜰 때까지만 가림판을 둔다. 그 뒤 페이지 사이 이동은 인증 페이지가 스스로 보인다 */
   const [loading, setLoading] = useState(true);
-  // SDK 에 넘길 요청. 같은 창에서는 같은 값이라 웹뷰를 다시 읽지 않는다. 돌아올 주소는 SDK 가 portone://blank 로 정한다
-  const sdkRequest = useMemo(() => ({ storeId, channelKey, identityVerificationId }), [storeId, channelKey, identityVerificationId]);
+  // SDK 에 넘길 요청. 같은 창에서는 같은 값이라 웹뷰를 다시 읽지 않는다. 돌아올 주소는 SDK 가 portone://blank 로 정한다.
+  // forceRedirect: PC 로 보인 기기에서 팝업으로 떠도 결과를 그 주소로 돌려받는다(SDK 는 요청을 그대로 넘김, SdkDelegate requestObject)
+  const sdkRequest = useMemo(
+    () => ({ storeId, channelKey, identityVerificationId, forceRedirect: true }),
+    [storeId, channelKey, identityVerificationId],
+  );
   const userAgent = webViewUserAgent(Platform as { OS: string; isPad?: boolean });
 
   const stopScriptTimer = () => {
@@ -186,7 +191,7 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
       <View style={styles.root} accessibilityViewIsModal>
         <Page title="본인인증" onBack={cancel} scroll={false}>
           <View style={styles.body}>
-            {SHOWS_TEST_CHANNEL ? <Text style={styles.testNote}>테스트 채널, 실제 서비스 본인인증이 아니에요</Text> : null}
+            {PORTONE_TEST_CHANNEL ? <Text style={styles.testNote}>테스트 채널, 실제 서비스 본인인증이 아니에요</Text> : null}
             <View style={styles.frame}>
               <IdentityVerification
                 ref={controller}

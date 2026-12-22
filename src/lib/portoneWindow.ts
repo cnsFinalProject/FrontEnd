@@ -11,6 +11,13 @@ import type { PortOneResult } from './identityReturn';
 
 type Listener = () => void;
 
+/**
+ * 지금 포트원 테스트 채널(KG이니시스 테스트)로 본인인증을 하는지. 참이면 앱 포트원 창에 「테스트 채널, 실제 서비스 본인인증이 아니에요」를
+ * 늘 보인다(목업, 개발, 출시 빌드 모두. 기능명세 F-USR-05 「테스트 본인인증임을 화면에 표시한다」, AGENTS.md).
+ * 실제 채널(운영 채널 키)로 바꿀 때 false 로 바꾼다. 이 한 곳만 바꾸면 된다
+ */
+export const PORTONE_TEST_CHANNEL = true;
+
 /** 창 하나에 넘길 값. 상점 ID 와 채널 키는 공개 값(EXPO_PUBLIC_), API Secret 은 앱에 없다 */
 export type PortOneWindowRequest = {
   /** 창 번호. 열 때마다 새 번호라 웹뷰가 새로 시작한다 */

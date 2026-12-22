@@ -11,6 +11,7 @@ import {
   registerPortOneWindowHost,
   subscribePortOneWindow,
   MOBILE_SAFARI_USER_AGENT,
+  PORTONE_TEST_CHANNEL,
   toPortOneResult,
   webViewUserAgent,
 } from './portoneWindow.ts';
@@ -152,4 +153,8 @@ test('아이패드만 아이폰 사파리 User-Agent 를 준다(포트원이 리
   assert.equal(webViewUserAgent({ OS: 'android' }), undefined);
   assert.match(MOBILE_SAFARI_USER_AGENT, /iPhone; CPU iPhone OS .* Mobile\/\S+ Safari\//);
   assert.equal(MOBILE_SAFARI_USER_AGENT.includes('Macintosh'), false);
+});
+
+test('지금은 포트원 테스트 채널이라 테스트 표시 스위치가 켜져 있다(실제 채널로 바꿀 때 false)', () => {
+  assert.equal(PORTONE_TEST_CHANNEL, true);
 });

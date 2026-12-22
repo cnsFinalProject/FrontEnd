@@ -23,7 +23,7 @@ const { startIdentityVerification } = real<{
   startIdentityVerification: (presetId?: string) => Promise<{ kind: 'done'; identityVerificationId: string } | { kind: 'away' }>;
 }>('lib/identity');
 const { getTestIdentityOpenId } = real<{ getTestIdentityOpenId: () => number }>('lib/testIdentity');
-const { getPortOneWindow } = real<{ getPortOneWindow: () => unknown }>('lib/portoneWindow');
+const { getPortOneWindow, PORTONE_TEST_CHANNEL } = real<{ getPortOneWindow: () => unknown; PORTONE_TEST_CHANNEL: boolean }>('lib/portoneWindow');
 const { PORTONE_LOG_PREFIX } = real<{ PORTONE_LOG_PREFIX: string }>('lib/quietPortOneLogs');
 const { useToastStore } = real<{ useToastStore: { getState: () => { current: { message: string } | null; show: (item: unknown) => void } } }>('ui/toast');
 const windowModule = real<{ CHECK_SDK: string; COVER_MS: number; SDK_SCRIPT_LIMIT_MS: number; DISMISS_WAIT_MS: number }>(
@@ -40,7 +40,7 @@ const newClient = () => new query.QueryClient({ defaultOptions: { queries: { ret
 type Screen = Awaited<ReturnType<typeof openScreen>>;
 type LoadEvent = { nativeEvent: { url?: string; code?: number; description?: string }; preventDefault?: () => void };
 type SdkProps = {
-  request: { storeId: string; channelKey: string; identityVerificationId: string; redirectUrl?: string };
+  request: { storeId: string; channelKey: string; identityVerificationId: string; redirectUrl?: string; forceRedirect?: boolean };
   onComplete: (response: unknown) => void;
   onError: (error: unknown) => void;
   onLoadStart: (event: LoadEvent) => void;
@@ -103,9 +103,10 @@ test('닫혀 있으면 아무것도 그리지 않고, 열면 SDK 웹뷰에 요�
   });
   const props = sdk(screen);
   assert.ok(props);
-  assert.deepEqual(props.request, { storeId: 'store-test', channelKey: 'channel-key-test', identityVerificationId: 'iv-test-1' });
+  // forceRedirect: PC 로 보인 기기(안드로이드 태블릿 등)에서 팝업으로 떠도 결과가 portone://blank 로 돌아오게(PR #73 리뷰)
+  assert.deepEqual(props.request, { storeId: 'store-test', channelKey: 'channel-key-test', identityVerificationId: 'iv-test-1', forceRedirect: true });
   // 돌아올 주소는 SDK 가 portone://blank 로 정한다(우리가 넣지 않음). 밀어서 뒤로는 끈다. 아이패드가 아니면 User-Agent 는 기본값
-  assert.equal(props.request.redirectUrl, undefined);
+  assert.equal((props.request as { redirectUrl?: string }).redirectUrl, undefined);
   assert.equal(props.allowsBackForwardNavigationGestures, false);
   assert.equal(props.userAgent, undefined);
   assert.equal(modal(screen)?.visible, true);
@@ -125,6 +126,19 @@ test('닫혀 있으면 아무것도 그리지 않고, 열면 SDK 웹뷰에 요�
   assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: false });
   assert.equal(modal(screen), undefined);
   assert.equal(getPortOneWindow(), null);
+});
+
+test('테스트 채널을 쓰는 동안에는 개발 모드가 아니어도(출시 빌드) 테스트 채널 글을 보이고, 다시 열어도 요청에 forceRedirect 가 있다', async () => {
+  // 시험 도우미는 __DEV__ 를 false 로 둔다(출시 빌드와 같음)
+  assert.equal((globalThis as { __DEV__?: boolean }).__DEV__, false);
+  assert.equal(PORTONE_TEST_CHANNEL, true);
+  const { screen } = await openWindow('iv-test-1', 'ios');
+  assert.ok(screen.has('테스트 채널, 실제 서비스 본인인증이 아니에요'));
+  await screen.run(() => {
+    void settle(openPortOneIdentity('iv-test-2'));
+  });
+  assert.equal(sdk(screen)?.request.forceRedirect, true);
+  assert.equal(sdk(screen)?.request.identityVerificationId, 'iv-test-2');
 });
 
 test('포트원이 code 를 주면(취소, 실패) failed 로 끝난다', async () => {
