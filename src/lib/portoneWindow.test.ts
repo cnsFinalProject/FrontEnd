@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  describePortOneEnd,
   finishPortOneWindow,
   getPortOneWindow,
+  logPortOneEnd,
   openPortOneWindow,
   registerPortOneWindowHost,
   subscribePortOneWindow,
@@ -157,4 +159,102 @@ test('아이패드만 아이폰 사파리 User-Agent 를 준다(포트원이 리
 
 test('지금은 포트원 테스트 채널이라 테스트 표시 스위치가 켜져 있다(실제 채널로 바꿀 때 false)', () => {
   assert.equal(PORTONE_TEST_CHANNEL, true);
+});
+
+test('창이 끝난 까닭 한 줄: 종류, 코드, HTTP 상태 번호만 담는다', () => {
+  const lines = [
+    describePortOneEnd({ kind: 'no-keys' }),
+    describePortOneEnd({ kind: 'no-host' }),
+    describePortOneEnd({ kind: 'sdk-error', code: 'UnknownError' }),
+    describePortOneEnd({ kind: 'sdk-error', code: 'SDK_NOT_LOADED' }),
+    describePortOneEnd({ kind: 'sdk-error' }),
+    describePortOneEnd({ kind: 'load-error', code: -1009 }),
+    describePortOneEnd({ kind: 'http', status: 503 }),
+    describePortOneEnd({ kind: 'process-gone' }),
+    describePortOneEnd({ kind: 'no-webview-timeout' }),
+    describePortOneEnd({ kind: 'cancel', by: 'back' }),
+    describePortOneEnd({ kind: 'result', failed: false, code: 'IGNORED' }),
+    describePortOneEnd({ kind: 'result', failed: true, code: 'FAILURE_TYPE_PG' }),
+  ];
+  assert.deepEqual(lines, [
+    '[바로바로 포트원 창] 끝: no-keys',
+    '[바로바로 포트원 창] 끝: no-host',
+    '[바로바로 포트원 창] 끝: sdk-error UnknownError',
+    '[바로바로 포트원 창] 끝: sdk-error SDK_NOT_LOADED',
+    '[바로바로 포트원 창] 끝: sdk-error',
+    '[바로바로 포트원 창] 끝: load-error -1009',
+    '[바로바로 포트원 창] 끝: http 503',
+    '[바로바로 포트원 창] 끝: process-gone',
+    '[바로바로 포트원 창] 끝: no-webview-timeout',
+    '[바로바로 포트원 창] 끝: cancel back',
+    '[바로바로 포트원 창] 끝: result ok',
+    '[바로바로 포트원 창] 끝: result failed FAILURE_TYPE_PG',
+  ]);
+});
+
+test('코드 자리에 본인인증 ID, 주소, 포트원 글, 키 같은 값이 오면 ? 로 바꾼다', () => {
+  const risky = [
+    'iv-test-1',
+    '0b8f5c2e-1d2a-4c3b-9e8f-123456789abc',
+    'mock-iv-signup-1-1734850000000',
+    'portone://blank?identityVerificationId=iv-test-1',
+    'https://pg.example.test/identity',
+    '본인인증 창 호출에 실패하였습니다.',
+    'store-test',
+    'channel-key-test',
+    'A'.repeat(41),
+    1.5,
+    { code: 'x' },
+  ];
+  for (const code of risky) {
+    assert.equal(describePortOneEnd({ kind: 'sdk-error', code }), '[바로바로 포트원 창] 끝: sdk-error ?');
+    assert.equal(describePortOneEnd({ kind: 'http', status: code }), '[바로바로 포트원 창] 끝: http ?');
+  }
+});
+
+test('까닭 로그는 개발 모드(__DEV__)에서만 console.info 로 남긴다', () => {
+  const g = globalThis as { __DEV__?: unknown };
+  const saved = { dev: g.__DEV__, info: console.info };
+  const seen: unknown[][] = [];
+  console.info = (...args: unknown[]) => {
+    seen.push(args);
+  };
+  try {
+    g.__DEV__ = false;
+    logPortOneEnd({ kind: 'no-host' });
+    delete g.__DEV__;
+    logPortOneEnd({ kind: 'no-host' });
+    assert.equal(seen.length, 0);
+    g.__DEV__ = true;
+    logPortOneEnd({ kind: 'http', status: 503 });
+    assert.deepEqual(seen, [['[바로바로 포트원 창] 끝: http 503']]);
+  } finally {
+    g.__DEV__ = saved.dev;
+    console.info = saved.info;
+  }
+});
+
+test('창이 열린 채 새 창이 열리거나 마지막 창 자리가 사라지면 개발 모드 로그에 cancel 까닭을 남긴다', async () => {
+  const g = globalThis as { __DEV__?: unknown };
+  const saved = { dev: g.__DEV__, info: console.info };
+  const seen: string[] = [];
+  console.info = (...args: unknown[]) => {
+    seen.push(args.map(String).join(' '));
+  };
+  g.__DEV__ = true;
+  try {
+    const unregister = registerPortOneWindowHost();
+    const first = openPortOneWindow(REQUEST);
+    const second = openPortOneWindow({ ...REQUEST, identityVerificationId: 'iv-test-2' });
+    assert.deepEqual(await first, { kind: 'cancel' });
+    unregister();
+    assert.deepEqual(await second, { kind: 'cancel' });
+    // 창이 없을 때 자리가 사라지면 남기지 않는다
+    registerPortOneWindowHost()();
+    assert.deepEqual(seen, ['[바로바로 포트원 창] 끝: cancel replaced', '[바로바로 포트원 창] 끝: cancel host-gone']);
+    assert.equal(seen.join('\n').includes('iv-test'), false);
+  } finally {
+    g.__DEV__ = saved.dev;
+    console.info = saved.info;
+  }
 });
