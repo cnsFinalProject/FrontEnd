@@ -2,7 +2,7 @@
 // 서버 상태(TanStack Query), 안전 영역, 글꼴, 토스트 자리(ToastHost), 개발 모드 예외 상태 스위치.
 // 앱(iOS, 안드로이드)이 백그라운드로 가면 TanStack Query 에 「포커스 없음」을 알려 다시 읽기 간격(refetchInterval)을 멈춘다(웹은 브라우저 탭 숨김을 스스로 앎).
 // 글꼴 키 이름은 src/ui/theme.ts 의 fonts 값과 같아야 한다(Noto Sans KR 400·500·700·900, Jua, Do Hyeon).
-// 본인인증 창의 자리를 여기 하나씩 둔다(4.4.3 뒤 PR 에서 app/(auth)/_layout.tsx 에서 옮김). 본인인증을 부르는 화면이 로그인 묶음(F1b, F1h, F1j)과
+// 본인인증 창의 자리를 여기 하나씩 둔다(4.4.3(2/2) 에서 app/(auth)/_layout.tsx 에서 옮김). 본인인증을 부르는 화면이 로그인 묶음(F1b, F1h, F1j)과
 // 서명(F4c s5) 두 곳이라 뿌리에 하나만 둔다(자리가 둘이면 열린 창 하나를 두 자리가 같이 그린다).
 // - 목업 모드 테스트 인증 창(TestIdentityWindow, 탁유진): 포트원 키가 없을 때.
 // - 휴대폰 앱 포트원 창(PortOneIdentityWindow, 탁유진): 포트원 React Native SDK 웹뷰. 웹은 빈 자리(.web.tsx)라 웹 번들에 웹뷰가 들어가지 않는다.

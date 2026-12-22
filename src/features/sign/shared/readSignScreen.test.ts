@@ -1,4 +1,4 @@
-// 원문 읽고 서명 화면(F4c 4.4.3 앞 PR: 요약, 원문과 지문, 다시 협상. 뒤 PR 의 서명은 signSubmitScreen.test.ts)을 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 진성민
+// 원문 읽고 서명 화면(F4c 4.4.3(1/2, PR #75): 요약, 원문과 지문, 다시 협상. 4.4.3(2/2) 서명은 signSubmitScreen.test.ts)을 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 진성민
 // 다시 협상(API-CTR-21)은 되돌릴 수 없어 몇 번 보내는지와 결과를 모를 때를, 원문은 지문이 같을 때만 종이를 보이는지를 본다.
 
 import assert from 'node:assert/strict';
