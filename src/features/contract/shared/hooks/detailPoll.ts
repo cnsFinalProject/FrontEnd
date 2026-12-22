@@ -43,6 +43,11 @@ export function receiptMissing(installments: readonly WaitSource[] | undefined, 
   return item?.status === 'PAID' && item.receiptDocumentId == null;
 }
 
+/** 그 회차의 영수증 번호가 생겼다(기다리기가 한도로 끝난 뒤 늦게 와도 문서 목록을 다시 읽는 데 씀) */
+export function receiptArrived(installments: readonly WaitSource[] | undefined, installmentId: number): boolean {
+  return installments?.find((each) => each.installmentId === installmentId)?.receiptDocumentId != null;
+}
+
 /**
  * 영수증 기다리기를 끝내도 되는지: 영수증 번호가 왔거나(그 회차가 더는 「다 냈는데 번호 없음」이 아님), 한도에 닿았거나, 읽기가 실패했다.
  * 끝나면 기다리던 회차를 놓아 같은 화면에서 다음 회차를 기다릴 수 있게 한다(PR #69 코드래빗). 같은 회차는 다시 기다리지 않는다(waited)

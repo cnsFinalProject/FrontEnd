@@ -8,6 +8,7 @@ import {
   paidReceiptWaitId,
   RECEIPT_WAIT_LIMIT,
   RECEIPT_WAIT_POLL_MS,
+  receiptArrived,
   receiptMissing,
   receiptWaitOver,
   type DetailPollInput,
@@ -87,4 +88,11 @@ test('영수증 기다리기는 번호가 오거나, 한도에 닿거나, 읽기
   assert.equal(receiptWaitOver({ installments: paid(9701), waitingId: 7, tries: 3, read: 'ok' }), true, '번호가 옴');
   assert.equal(receiptWaitOver({ installments: paid(null), waitingId: 7, tries: RECEIPT_WAIT_LIMIT, read: 'ok' }), true, '한도');
   assert.equal(receiptWaitOver({ installments: paid(null), waitingId: 7, tries: 3, read: 'failed' }), true, '읽기 실패');
+});
+
+test('영수증 번호가 생겼는지: 번호가 있으면 true, 없거나 그 회차가 없으면 false', () => {
+  assert.equal(receiptArrived([{ installmentId: 7, status: 'PAID', receiptDocumentId: 9701 }], 7), true);
+  assert.equal(receiptArrived([{ installmentId: 7, status: 'PAID', receiptDocumentId: null }], 7), false);
+  assert.equal(receiptArrived([], 7), false);
+  assert.equal(receiptArrived(undefined, 7), false);
 });

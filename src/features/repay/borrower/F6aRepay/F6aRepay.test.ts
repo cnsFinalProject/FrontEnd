@@ -228,3 +228,116 @@ test('목업 홈 요약도 이번 세션의 갚기 결과를 얹는다(42 로 �
   assert.ok(await screen.until(() => plate(screen, '다 갚았어요'), 8_000), 's4');
   assert.equal(await remainingOf(), (before as number) - 30_000);
 });
+
+// ─── 실제 로그아웃과 다시 로그인(PR #69 코드래빗 auth.ts) ───
+
+type Mutation<V> = { mutateAsync: (variables: V) => Promise<unknown> };
+type AuthHooks = { login: Mutation<unknown>; logout: Mutation<undefined> };
+
+test('첫 갚기 요청이 늦는 동안 실제로 로그아웃하고 같은 계정으로 다시 로그인해도 새 요청 없이 조회로 이어 보고, 다른 계정에는 그 시도가 보이지 않는다', async () => {
+  const auth = real<Record<string, unknown> & { useLogin: () => AuthHooks['login']; useLogout: () => AuthHooks['logout'] }>('api/auth');
+  const { MOCK_LOGIN, resetAuthMock } = real<{ MOCK_LOGIN: unknown; resetAuthMock: () => void }>('api/mock/fixtures/auth');
+  const session = real<{
+    configureSessionStorage: (storage: unknown) => void;
+    createMemoryStorage: () => unknown;
+    hasSession: () => Promise<boolean>;
+    clearTokens: () => Promise<void>;
+  }>('lib/session');
+  const { getMe, userKeys } = real<{ getMe: () => Promise<{ userId: number }>; userKeys: { me: readonly unknown[] } }>('api/user');
+  const { getInstallments } = real<{ getInstallments: (id: number) => Promise<{ installments: { installmentId: number; label: string; amount: number }[] }> }>(
+    'api/contract',
+  );
+  const repayApi = real<{
+    repayInstallment: (installmentId: number, body: { approvalToken: string; amount: number }, key: string) => Promise<{ transferId: number }>;
+    getTransfer: (transferId: number) => Promise<unknown>;
+  }>('api/repay');
+  const { followRepay } = real<{ followRepay: (deps: unknown, start: unknown) => Promise<{ kind: string }> }>('domain/repayFlow');
+  const { beginRepayAttempt, openRepayAttempt } = real<{
+    beginRepayAttempt: (userId: number, contractId: number, installmentId: number, makeKey: () => string) => unknown;
+    openRepayAttempt: (userId: number, contractId: number) => unknown;
+  }>('store/repayAttempts');
+  const { newRequestKey } = real<{ newRequestKey: () => string }>('lib/requestKey');
+  const { approvePin } = real<{ approvePin: (body: { pin: string; purpose: 'REPAY'; targetId: number }) => Promise<{ approvalToken: string }> }>('api/pin');
+
+  session.configureSessionStorage(session.createMemoryStorage());
+  const client = newClient();
+  // 실제 로그인, 로그아웃 훅을 그리는 부품(앱 화면처럼 같은 쿼리 캐시를 쓴다)
+  let hooks: AuthHooks | undefined;
+  auth.RepayAuthProbe = function RepayAuthProbe() {
+    hooks = { login: auth.useLogin(), logout: auth.useLogout() };
+    return null;
+  };
+  const authScreen = await openScreen({ path: 'api/auth', name: 'RepayAuthProbe' }, {}, client);
+  const call = async (run: (now: AuthHooks) => Promise<unknown>) => {
+    let done: Promise<unknown> = Promise.resolve();
+    await authScreen.run(() => {
+      done = run(hooks as AuthHooks);
+    });
+    await done;
+  };
+  try {
+    await call((now) => now.login.mutateAsync(MOCK_LOGIN));
+    const me = await getMe();
+
+    // 1046 의 2-2회차 갚기를 PIN 뒤 보냈는데 첫 요청(TR-04)의 답이 늦다(문이 열릴 때까지 서버에 닿지 않음)
+    const goal = (await getInstallments(1046)).installments.find((one) => one.label === '2-2');
+    assert.ok(goal);
+    const approval = await approvePin({ pin: MOCK_PIN, purpose: 'REPAY', targetId: goal.installmentId });
+    const attempt = beginRepayAttempt(me.userId, 1046, goal.installmentId, newRequestKey);
+    assert.ok(attempt);
+    let posts = 0;
+    let openGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    let leftAlive = true;
+    const left = followRepay(
+      {
+        send: async (key: string) => {
+          posts += 1;
+          await gate;
+          return repayApi.repayInstallment(goal.installmentId, { approvalToken: approval.approvalToken, amount: goal.amount }, key);
+        },
+        transfer: repayApi.getTransfer,
+        installments: () => getInstallments(1046),
+        sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+        now: Date.now,
+        alive: () => leftAlive,
+      },
+      { kind: 'send', attempt },
+    );
+    // a7 → 약속 상세 → 내 정보에서 로그아웃(실제 useLogout: 토큰과 캐시를 지운다)
+    leftAlive = false;
+    await call((now) => now.logout.mutateAsync(undefined));
+    assert.equal(await session.hasSession(), false, '로그아웃했다');
+    assert.equal(client.getQueryData(userKeys.me), undefined, '불러온 값도 지웠다');
+    assert.ok(openRepayAttempt(me.userId, 1046), '로그아웃해도 시도 기억은 남는다');
+
+    // 다른 계정으로 로그인: 실제 useLogin 이 캐시를 지운 뒤, 내 정보가 다른 계정 번호를 준다
+    await call((now) => now.login.mutateAsync(MOCK_LOGIN));
+    client.setQueryData(userKeys.me, { ...me, userId: me.userId + 1_000 });
+    const other = await openScreen(ROUTE, { contractId: 1046 }, client);
+    assert.ok(await other.until(() => other.canPress('3만원 보내기')), '다른 계정에는 그 시도가 보이지 않아 s2');
+    assert.equal(openRepayAttempt(me.userId + 1_000, 1046), null);
+    await other.close();
+
+    // 로그아웃하고 같은 계정으로 다시 로그인해 갚기에 들어옴
+    await call((now) => now.logout.mutateAsync(undefined));
+    await call((now) => now.login.mutateAsync(MOCK_LOGIN));
+    const screen = await openScreen(ROUTE, { contractId: 1046 }, client);
+    assert.ok(await screen.until(() => plate(screen, '진행 상황')), 's2 대신 a7 에서 조회로만 따라간다');
+    assert.equal(screen.button('3만원 보내기'), undefined);
+    assert.equal(pinPad(screen), undefined, 'PIN 을 다시 묻지 않는다(새 요청을 보낼 수 없다)');
+    // 늦던 첫 요청이 이제 서버에 닿는다: 같은 화면이 그 결과를 조회로 받아 s4
+    openGate();
+    assert.ok(await screen.until(() => plate(screen, '다 갚았어요'), 8_000), 's4');
+    assert.equal(posts, 1, '보낸 요청은 첫 하나뿐');
+    assert.equal(repayMock.mockTransfer(useDevState.getState(), 7301).status, 'COMPLETED');
+    assert.throws(() => repayMock.mockTransfer(useDevState.getState(), 7302), '송금도 하나');
+    assert.deepEqual(await left, { kind: 'stopped' });
+  } finally {
+    delete auth.RepayAuthProbe;
+    await session.clearTokens();
+    resetAuthMock();
+  }
+});
