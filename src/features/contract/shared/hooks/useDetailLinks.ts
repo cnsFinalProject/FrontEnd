@@ -20,6 +20,15 @@ export function goDone(contractId: number): void {
   router.push({ pathname: '/contract/[id]/done', params: { id: String(contractId) } });
 }
 
+/**
+ * 완납 F9c(/contract/[id]/done?view=paid). 홈까지 돌아간 뒤 연다(goDone 과 같은 까닭, 뒤로 → 홈).
+ * 들어옴(F5b, F6e)과 갚기 완료(F6a, F6g s4)에서 나눈 약속이 완납되면 연다(13번 결정 2)
+ */
+export function goPaidOff(contractId: number): void {
+  router.dismissTo('/(tabs)/home');
+  router.push({ pathname: '/contract/[id]/done', params: { id: String(contractId), view: 'paid' } });
+}
+
 export function useDetailLinks(contractId: number) {
   const go = useNavigateOnce();
   return useMemo(() => {
@@ -51,6 +60,8 @@ export function useDetailLinks(contractId: number) {
       home: () => go(goHome),
       /** 끝난 약속 F9e(F6b s4 링크, s5 「끝난 약속 보기」) */
       done: () => go(() => goDone(contractId)),
+      /** 완납 F9c(F5b, F6e, F6a s4 「완납 확인서 보기」) */
+      paidOff: () => go(() => goPaidOff(contractId)),
     };
   }, [contractId, go]);
 }

@@ -6,7 +6,7 @@
 //   API-TR-03  GET /contracts/{contractId}/installments     상환 회차 (약속 상세 F5a, F5c 가 같이 부른다)
 // 받을 돈, 갚을 돈 합계는 API-TR-01 GET /me/summary 를 contractId 로 합친다(홈, 탁유진).
 
-import { type UseQueryOptions, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, type UseQueryOptions, useQuery } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
@@ -24,12 +24,21 @@ import {
   postponeRequestFor,
   storyDueDate,
 } from '@/api/mock/fixtures/contract';
+import {
+  CLOSED_TODAY,
+  closedStoryCards,
+  closedStoryContract,
+  closedStoryInstallments,
+  setClosedScenario,
+  type ClosedScenario,
+} from '@/api/mock/fixtures/closedStory';
 import type { DevFlags } from '@/store/devState';
 import {
   toRole,
   type Contract,
   type ContractCard,
   type ContractDetail,
+  type ClosedType,
   type ContractListResponse,
   type InstallmentList,
   type MyAction,
@@ -89,6 +98,9 @@ function findMockContract(contractId: number, flags: DevFlags): ContractDetail |
   // 갚기 이야기 약속(F6a 1046, F6g 1047~1049, 탁유진 10번). 홈 목록에는 없고 주소로만 연다
   const repayStory = repayStoryContract(contractId);
   if (repayStory) return repayStory;
+  // 끝난 약속 목업(F9c, F9d, F9e 1301~1307, 탁유진 13번). 홈 목록에는 없고 끝난 약속 목록과 주소로 연다
+  const closed = closedStoryContract(contractId);
+  if (closed) return closed;
   // 협상(F3) 목업: 시작 번호(3001~), 협상 목업으로 옮겨 온 계약, 연결 목업의 협상 중 계약. 실제 시계를 쓴다
   const negotiating = getNegotiateContract(contractId, flags);
   if (negotiating) return negotiating;
@@ -142,10 +154,17 @@ function toMockCard(detail: ContractDetail, updatedAt: string): ContractCard {
   };
 }
 
-/** API-CTR-01 의 나머지 조건. CLOSED 검색 조건(closedType, peerLoginId, from, to)은 F9d 를 만들 때 더한다 */
+/** API-CTR-01 의 나머지 조건. CLOSED 검색 조건(closedType, peerLoginId, from, to)은 13번 F9d 에서 더함(탁유진) */
 export type ContractListQuery = {
   /** ACTIVE 에서 완납한 계약도 함께 보기. 기본 false */
   includeCompleted?: boolean;
+  /** CLOSED 에서 PAID_OFF(완납), CANCELLED_OR_ENDED(취소와 협상 종료). 없으면 전체 */
+  closedType?: ClosedType;
+  /** CLOSED 에서 상대 아이디로 찾기(@ 없이) */
+  peerLoginId?: string;
+  /** CLOSED 에서 끝난 날(closedAt) 기준 기간 'YYYY-MM-DD'. 둘 다 포함 */
+  from?: string;
+  to?: string;
   /** 앞 응답의 nextCursor */
   cursor?: string;
   size?: number;
@@ -155,11 +174,12 @@ export type ContractListQuery = {
 export async function listContracts(scope: ContractScope = 'ACTIVE', query: ContractListQuery = {}): Promise<ContractListResponse> {
   if (USE_MOCK) {
     // 목업은 한 쪽뿐이라 cursor, size 를 보지 않고 nextCursor 는 null. 완납 목업이 없어 includeCompleted 도 결과가 같다
-    // TODO(진성민): CLOSED 목업(끝난 약속)은 F9d 를 만들 때 fixture 를 더한다
+    // CLOSED 는 끝난 약속 목업(src/api/mock/fixtures/closedStory.ts, 13번 F9d)을 조건으로 거른다
     return mockCall((flags) => {
-      const items =
-        flags.emptyList || scope === 'CLOSED'
-          ? []
+      const items = flags.emptyList
+        ? []
+        : scope === 'CLOSED'
+          ? closedStoryCards({ closedType: query.closedType, peerLoginId: query.peerLoginId, from: query.from, to: query.to })
           : [
               // 홈은 로그인한 박도윤 쪽 약속만. 42(이하린 쪽)는 상세 주소로만 연다
               ...contractFixtures
@@ -173,8 +193,8 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
       return { items, nextCursor: null, totalCount: items.length };
     });
   }
-  const { includeCompleted, cursor, size } = query;
-  return request<ContractListResponse>('/me/contracts', { query: { scope, includeCompleted, cursor, size } });
+  const { includeCompleted, closedType, peerLoginId, from, to, cursor, size } = query;
+  return request<ContractListResponse>('/me/contracts', { query: { scope, includeCompleted, closedType, peerLoginId, from, to, cursor, size } });
 }
 
 const EMPTY_INSTALLMENTS: InstallmentList = { principal: 0, paid: 0, remaining: 0, installments: [], pendingRepayment: null, disbursedAt: null };
@@ -188,6 +208,9 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
   if (repayStory) return repayStory;
   const home = homeInstallmentLists[contractId];
   if (home) return home;
+  // 끝난 약속 목업(F9c, F9e, 13번)
+  const closed = closedStoryInstallments(contractId);
+  if (closed) return closed;
   if (!isStoryContract(contractId)) {
     // 연결, 협상 단계 계약은 아직 회차가 없다. 명세에 이때의 응답이 없어 빈 회차로 둔다(src/api/MISSING.md)
     const known =
@@ -285,5 +308,52 @@ export function useInstallments(contractId: number | undefined, options: UseInst
     refetchInterval: options.refetchInterval,
     networkMode: options.networkMode,
     refetchOnMount: options.refetchOnMount,
+  });
+}
+
+// ─── 끝난 약속 (F9c, F9d, F9e, 탁유진 13번) ──────────────
+
+/** 끝난 약속 목록(F9d)의 오늘 'YYYY-MM-DD'. 기간 칩(「3개월」)이 이날을 끝 날짜로 채운다. 목업은 이야기 오늘(2027-03-31), 실제는 한국 날짜 */
+export function closedListToday(now: number = Date.now()): string {
+  return USE_MOCK ? CLOSED_TODAY : new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** 개발 모드 주소 ?devState= 값을 끝난 약속 목업 상황으로(화면마다 피그마 상태 이름) */
+const CLOSED_DEV_STATES: Readonly<Record<'F9c' | 'F9d' | 'F9e', Readonly<Record<string, ClosedScenario>>>> = {
+  F9c: { b1: 'pdfGenerating', b2: 'docsMaking', a1: 'pdfFailed', a2: 'loadFail', docFail: 'docFail', half: 'certMaking', late: 'docsLate', receipt: 'receiptLate' },
+  F9d: { a1: 'loadFail', b3: 'empty' },
+  F9e: {
+    b4: 'pdfGenerating',
+    b5: 'pdfFailed',
+    a1: 'loadFail',
+    a2: 'notParty',
+    recent: 'endedRecent',
+    making: 'docsMaking',
+    docFail: 'docFail',
+    half: 'certMaking',
+    late: 'docsLate',
+    receipt: 'receiptLate',
+  },
+};
+
+/**
+ * 끝난 약속 화면이 열릴 때 목업 상황을 고른다(개발 모드 목업에서만). 값이 없거나 모르는 값이면 정본(normal).
+ * 개발 모드가 아니면(실제 빌드, 테스트) 아무것도 바꾸지 않는다(테스트는 setClosedScenario 로 직접 고른다)
+ */
+export function setClosedDevState(screen: 'F9c' | 'F9d' | 'F9e', devState: string | undefined): void {
+  if (!USE_MOCK || !__DEV__) return;
+  setClosedScenario((devState && CLOSED_DEV_STATES[screen][devState]) || 'normal');
+}
+
+/**
+ * 끝난 약속 목록(F9d, API-CTR-01 scope=CLOSED). 찾기, 기간, 상태를 바꾼 뒤 새 결과가 오기 전에는 앞 결과를 그대로 둔다(목록이 깜빡이지 않게).
+ * 인터넷이 끊겨도 읽기를 시작해 실패 안내(a1)까지 간다(networkMode always)
+ */
+export function useClosedContracts(query: ContractListQuery = {}) {
+  return useQuery({
+    queryKey: contractKeys.list('CLOSED', query),
+    queryFn: () => listContracts('CLOSED', query),
+    placeholderData: keepPreviousData,
+    networkMode: 'always',
   });
 }

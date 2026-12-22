@@ -20,6 +20,7 @@ import { BackHandler, View } from 'react-native';
 
 import { useContract } from '@/api/contract';
 import { appToday, setRepayDevState } from '@/api/repay';
+import { awaitsPaidOff, showsPaidOff } from '@/domain/closed';
 import { isOneShot } from '@/domain/contractDetail';
 import { installmentBarNotes } from '@/domain/moneyIn';
 import {
@@ -143,6 +144,10 @@ function RepayScreen({ contract }: RoleScreenProps) {
         // 회차 이름을 모르면(목록에서도 못 찾음) 빈 번호 영수증 주소 대신 약속 상세로(상세 회차 원장에서 영수증을 연다)
         onReceipt={!flow.receiptReady ? null : receipt.kind === 'receipt' ? () => links.receipt(receipt.no) : toDetail}
         onDetail={toDetail}
+        // 나눈 약속이 완납(COMPLETED, 서버 값)되면 「완납 확인서 보기」 → F9c(13번 결정 2)
+        onPaidOff={!freshOneShot && fresh && showsPaidOff(flow.contractStatus, fresh.installments) ? links.paidOff : null}
+        // 마지막 회차를 갚아 완납을 기다리는 동안은 주 버튼을 「처리 중」으로(글이 손가락 밑에서 바뀌지 않게). 다시 읽기가 끝나면 지금 버튼으로
+        paidOffWaiting={!freshOneShot && fresh !== null && awaitsPaidOff(flow.completeWaiting, fresh.installments)}
       />
     );
   } else if (step === 'confirm' && target && list) {

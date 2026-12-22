@@ -102,6 +102,9 @@ export function useMoneyInData(contract: Contract) {
       contractFailed: contractQuery.isError,
       tries: (queryClient.getQueryState(contractKeys.detail(contractId))?.dataUpdateCount ?? 0) - contractReadsBefore,
     });
+  // 다시 읽은 약속이 앞과 같으면(서버가 아직 상환 중) 쿼리는 화면을 다시 그리지 않는다(같은 값은 알리지 않음).
+  // 읽은 시각(dataUpdatedAt)을 읽어 두면 읽을 때마다 다시 그려, 한도(10번)에 닿은 순간 완납 기다리기(completeWaiting)를 풀고 지금 버튼으로 돌아간다
+  void contractQuery.dataUpdatedAt;
   const { refetch: refetchContract } = contractQuery;
   useEffect(() => {
     if (completeNow) void refetchContract();
@@ -138,5 +141,7 @@ export function useMoneyInData(contract: Contract) {
     peer: peerCall(peerName),
     /** 이 화면을 연 뒤 새로 읽은 회차에 다 받은 회차가 없음(주소로 잘못 들어옴) → 약속 상세로 */
     nothingPaid: list !== undefined && item === null,
+    /** 새로 읽은 회차가 모두 PAID 인데 완납(COMPLETED)을 기다리며 약속을 다시 읽는 중(한도에 닿거나 실패하면 false) */
+    completeWaiting: completeNow,
   };
 }

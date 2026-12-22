@@ -25,7 +25,7 @@ export const GENERATING_POLL_MS = 3_000;
  * 누른 때 바로 열 곳을 준비한다. 웹은 빈 새 창(막히면 null), 앱은 Linking.
  * 웹 새 창은 이 앱 창을 건드리지 못하게 opener 를 끊는다(noopener 로 열면 창을 돌려받지 못해 막힘을 알 수 없다)
  */
-function prepareTarget(): PdfTarget | null {
+export function prepareTarget(): PdfTarget | null {
   if (Platform.OS !== 'web') return { go: (url) => Linking.openURL(url), cancel: () => undefined };
   if (typeof window === 'undefined') return null;
   const opened = window.open('', '_blank');

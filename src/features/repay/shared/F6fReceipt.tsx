@@ -17,6 +17,10 @@
 // /contract/[id]/done)이고 앱바 뒤로는 홈(11번 결정). PDF 토스트와 「PDF 만드는 중」은 다른 영수증과 같다.
 // 회차는 모두 PAID 인데 약속이 아직 상환 중이면(완납 EVT-09 가 늦음) 갚기 s4 와 같이(completePollOn) 3초마다 10번까지 약속을 다시 읽고,
 // 그동안은 판 제목 「한 번에 갚기 영수증」과 「회차 원장 보기」, 완납이 되면 「완납 영수증」과 「끝난 약속 보기」로 같이 바꾼다.
+// 끝난 약속(13번 F9c 완납, F9e 끝난 약속 상세)의 「영수증 ›」으로 열면 주소에 from(paid, closed)이 붙는다. 그때는 앱바 뒤로, 안드로이드 뒤로,
+// 오른쪽 버튼이 모두 연 화면으로 돌아간다(완납 영수증도 홈으로 가지 않음, 결정 8). 오른쪽 버튼 글은 가는 곳에 맞춰 F9c 면 「완납 확인서 보기」,
+// F9e 면 「끝난 약속 보기」(가안).
+// 돌아갈 화면이 없으면(주소로 바로 들어옴) 그 끝난 약속 화면을 연다.
 
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
@@ -48,9 +52,17 @@ const TITLE = '영수증';
 /** 주소가 잘못됨(약속 번호, 회차 이름이 없거나 그 약속에 없는 회차): 없는 영수증과 같이 a2 */
 const NO_RECEIPT = apiError('DOCUMENT_NOT_FOUND', '영수증을 찾을 수 없어요.', 404);
 
-type Props = { contractId: number | undefined; label: string | undefined };
+/** 영수증을 연 끝난 약속 화면(13번): paid = F9c 완납, closed = F9e 끝난 약속 상세 */
+export type ReceiptFrom = 'paid' | 'closed';
 
-export function F6fReceipt({ contractId, label }: Props) {
+type Props = {
+  contractId: number | undefined;
+  label: string | undefined;
+  /** 끝난 약속 화면에서 열었으면 그 화면. 없으면 지금 그대로 */
+  from?: ReceiptFrom;
+};
+
+export function F6fReceipt({ contractId, label, from }: Props) {
   const go = useNavigateOnce();
   // 들어올 때는 캐시가 새것이어도 회차와 약속을 한 번 더 읽는다(다른 기기에서 갚은 뒤 30초 안에 열면 옛 「상환 중」 약속이나
   // 옛 SCHEDULED 회차 캐시가 다시 읽기와 아래 완납 기다리기를 막아 「한 번에 갚기 영수증」이 남던 것, PR #71 코드래빗)
@@ -94,20 +106,27 @@ export function F6fReceipt({ contractId, label }: Props) {
   const detailHref = { pathname: '/contract/[id]', params: { id: String(contractId) } } as const;
   // 「회차 원장 보기」, 「약속 보기」: 스택에 그 약속 상세가 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 상세를 연다
   const toLedger = () => go(() => router.dismissTo(detailHref));
+  // 끝난 약속 화면에서 열었으면 그 화면으로 돌아간다. 돌아갈 곳이 없으면 그 화면을 연다(결정 8)
+  const toOpener = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace({ pathname: '/contract/[id]/done', params: from === 'paid' ? { id: String(contractId), view: 'paid' } : { id: String(contractId) } });
+  };
 
   // F6b s5: 한 번에 갚는 약속을 다 갚아 끝났으면(약속 COMPLETED, 서버 값) 「끝난 약속 보기」와 뒤로 홈. 빌려준 사람 영수증은 그대로
   const oneShot = isOneShot(installments.data?.installments ?? []);
   const ended = gate.kind === 'receipt' && contract.data?.me === 'borrower' && oneShot && contract.data.status === 'COMPLETED';
+  // 끝난 약속 화면에서 연 영수증은 뒤로가 홈이 아니다
+  const homeOnBack = ended && !from;
   // 안드로이드 뒤로 키도 홈으로(앱바 뒤로와 같다)
   useFocusEffect(
     useCallback(() => {
-      if (!ended) return undefined;
+      if (!homeOnBack) return undefined;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         go(goHome);
         return true;
       });
       return () => sub.remove();
-    }, [ended, go]),
+    }, [homeOnBack, go]),
   );
 
   if (gate.kind !== 'receipt' || !contract.data || !detail || !found) {
@@ -141,7 +160,8 @@ export function F6fReceipt({ contractId, label }: Props) {
   const id = contract.data.contractId;
   // 앱바 뒤로: 연 화면(약속 상세, 들어옴, 완납 등)으로 돌아가고, 알림이나 주소로 바로 들어왔으면 그 약속 상세로
   const goBack = () => {
-    if (ended) go(goHome);
+    if (from) toOpener();
+    else if (ended) go(goHome);
     else if (router.canGoBack()) router.back();
     else router.replace(detailHref);
   };
@@ -160,7 +180,15 @@ export function F6fReceipt({ contractId, label }: Props) {
         />
       </View>
       <View style={styles.ledgerButton}>
-        {ended ? <Button label="끝난 약속 보기" onPress={() => go(() => goDone(id))} /> : <Button label="회차 원장 보기" onPress={toLedger} />}
+        {from ? (
+          // 끝난 약속에서 열었으면 그 화면으로 돌아가는 버튼. 글은 가는 곳 이름(가안, MISSING.md): F9c 는 들어오는 버튼과 같은 「완납 확인서 보기」,
+          // F9e 는 한 번에 갚은 영수증이 F9e 로 갈 때 쓰는 「끝난 약속 보기」
+          <Button label={from === 'paid' ? '완납 확인서 보기' : '끝난 약속 보기'} onPress={toOpener} />
+        ) : ended ? (
+          <Button label="끝난 약속 보기" onPress={() => go(() => goDone(id))} />
+        ) : (
+          <Button label="회차 원장 보기" onPress={toLedger} />
+        )}
       </View>
     </View>
   );

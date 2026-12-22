@@ -319,12 +319,14 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 |---|---|---|---|
 | F9c 구역 1 | 완납 (모두 받았어요) | lender | `done/lender/F9cPaidOffLender.tsx` |
 | F9c 구역 2 | 완납 (다 갚았어요) | borrower | `done/borrower/F9cPaidOffBorrower.tsx` |
-| F9d | 끝난 약속 목록 | shared | `done/shared/F9dClosedList.tsx` |
+| F9d | 끝난 약속 목록 | shared | `done/shared/F9dClosedList.tsx` (+ `.styles.ts`, `parts/DateBox`) |
 | F9e | 끝난 약속 상세 | shared | `done/shared/F9eClosedDetail.tsx` |
 
-- 같이 쓰는 조각: `done/shared/parts/PaidOffCertificate.tsx`(완납 확인서 카드).
-- F9e는 s1 완납한 옛 약속, s2 취소된 약속 두 상태다(기능명세 F-CTR-01). s1 아래 버튼은 12.12에 4개(원문 PDF, 영수증 PDF, 완납 확인서 PDF, 거래 내역 증명서 PDF)로 늘고 흰 버튼 모양으로 통일했다. s2(취소된 약속)의 「약정서 PDF」는 뺐다. 버튼은 문서 목록 조회(API-DOC-02)에 있는 문서 종류만 그린다.
-- 완납 뒤 영수증, 완납 확인서, 거래 내역 증명서는 끝난 약속 상세에서 받는다(기능명세 F-TR-11, F-TR-24).
+- 같이 쓰는 조각: `done/shared/parts/PaidOffCertificate.tsx`(완납 확인서와 거래 내역 증명서 미리보기), `parts/PaidOffPlates.tsx`(F9c 요약 판, 확인서 판, 증명서 판), `parts/ClosedCard.tsx`(끝난 약속 카드), `parts/DocumentRows.tsx`(문서 줄과 「보기 ›」), `parts/EndedRecord.tsx`(취소, 협상 종료 띠와 기록 타일), `parts/ClosedParts.tsx`(아래 고정 버튼, 글자 버튼, 흰 PDF 버튼 52 와 묶음, 기다림 타일, 문서 읽는 중과 읽지 못함 타일, 글 + 「다시 불러오기」 타일 `RetryTile`, 아래 안내 글), `parts/DateBox.tsx`(F9d 흰 51 날짜 칸과 아이디 찾기 칸, 공통 Field 와 모양이 달라 따로 둠). 알림창은 `done/shared/F9Closed.dialogs.tsx`(PDF 저장, 받기 실패), 불러오는 중과 불러오지 못함, 볼 수 없음은 `done/shared/ClosedFallback.tsx`.
+- 주소 `/contract/[id]/done` 의 화면 고르기는 `done/shared/DoneRoute.tsx`(13번). 주소 값 `view=paid` 이고 약속이 완납(`COMPLETED`)이고 살아 있는 회차가 2개 이상이면 F9c(역할로 lender, borrower), 아니면 F9e. 진행 중인 약속은 약속 상세로, 연결 단계에서 끊긴 약속(`CONNECT_*`, `INVITE_*`)은 홈으로 보낸다(`domain/closed.ts` `doneScreen`). F9d 주소는 `/(tabs)/me/closed`.
+- 화면 동작: `done/shared/hooks/useClosedData`(약속, 회차, 문서 목록과 두 사람 이름, 아이디), `usePaidOffDocs`(완납 확인서, 증명서 읽기와 미리보기 값), `useClosedPdf`(확인서, 증명서 PDF 열기와 만드는 중, 실패), `useSignedPdf`(차용증 판 PDF 열기, API-DOC-01), `useClosedLinks`(가는 곳). 글과 계산은 `src/domain/closed.ts`.
+- F9e는 s1 완납한 약속, s2 취소된 약속, b1 한 번에 갚은 약속, b2 협상 종료(원문을 지움)다(12.20 판 2370:52). 문서 줄은 문서 목록 조회(API-DOC-02)에 있는 것만 그린다(차용증 원문, 예전 차용증, 완납 확인서, 거래 내역 증명서). 완납 확인서와 증명서 「보기 ›」는 그 자리에서 미리보기를 펼치고(피그마 메모 「F9c s2, s3 문서 모양」), 차용증 「보기 ›」는 그 판 PDF 를 연다(b3 뷰어는 아직 없음, `src/api/MISSING.md` 「끝난 약속」).
+- 완납 뒤 영수증, 완납 확인서, 거래 내역 증명서는 F9c 와 끝난 약속 상세에서 받는다(기능명세 F-TR-11, F-TR-24). 끝난 약속에서 연 영수증(`receipt/[no]?from=paid|closed`)은 뒤로와 오른쪽 버튼이 연 화면으로 돌아간다.
 
 ### 4-11. 갚는 중 변경 `change/` (주인 진성민)
 
@@ -675,7 +677,7 @@ src/features/
   done/
     lender/         F9cPaidOffLender
     borrower/       F9cPaidOffBorrower
-    shared/         F9dClosedList  F9eClosedDetail  parts/PaidOffCertificate
+    shared/         DoneRoute  F9dClosedList  F9eClosedDetail  ClosedFallback  hooks/useClosedData  hooks/usePaidOffDocs  hooks/useClosedPdf  hooks/useSignedPdf  hooks/useClosedLinks  parts/PaidOffCertificate  parts/PaidOffPlates  parts/ClosedCard  parts/DocumentRows  parts/EndedRecord  parts/ClosedParts  parts/DateBox
   change/
     lender/         R7bRespond/  R7eResent/  R7fOffer  R7pLenderChange/
     borrower/       R7aSendRequest/  R7cRejected  R7hOfferReceived/  R7oEditInstallments

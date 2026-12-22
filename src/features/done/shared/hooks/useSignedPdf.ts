@@ -1,0 +1,56 @@
+// F9e 차용증 원문, 예전 차용증 「보기 ›」(결정 6), 주인 탁유진(13번)
+// 서명한 차용증 한 판(API-DOC-01 type=SIGNED, version)의 PDF 주소를 영수증 PDF 와 같은 순서로 연다(누를 때마다 새로 읽음, 주소는 5분짜리).
+// 피그마 b3 차용증 보기 화면은 뒤로 미뤘다(결정 6). 송금 전에 취소된 약속(downloadable false)도 주소가 있으면 열어 보기만 한다.
+// 토스트는 피그마에 없어 띄우지 않는다. 못 열면(만드는 중, 주소 없음, 읽기 실패, 창 막힘) F9e b5 알림창. 주소는 로그나 저장소에 남기지 않는다.
+// 인터넷이 끊겨도 읽기를 시작해 실패까지 간다(networkMode always, 영수증 PDF 와 같음). 실패하면 웹에서 먼저 연 빈 창을 닫는다(openReceiptPdf).
+// 여는 동안은 그 판(opening 의 version)의 「보기 ›」 자리에 도는 표시(DocumentRows busyKey).
+
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import { closedDocumentKeys, getSignedDocument } from '@/api/document';
+import { useSingleFlight } from '@/lib/useSingleFlight';
+
+import { openReceiptPdf } from '../../../repay/shared/hooks/receiptPdfOpen';
+import { prepareTarget } from '../../../repay/shared/hooks/useReceiptPdf';
+
+export function useSignedPdf(contractId: number) {
+  const client = useQueryClient();
+  const once = useSingleFlight();
+  /** 지금 여는 판(version). 없으면 null */
+  const [openingVersion, setOpeningVersion] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const open = (version: number) =>
+    once((done) => {
+      setOpeningVersion(version);
+      setFailed(false);
+      openReceiptPdf({
+        prepare: prepareTarget,
+        current: () => null,
+        refetch: async () => {
+          try {
+            const doc = await client.fetchQuery({
+              queryKey: closedDocumentKeys.signed(contractId, version),
+              queryFn: () => getSignedDocument(contractId, version),
+              staleTime: 0,
+              gcTime: 0,
+              networkMode: 'always',
+            });
+            return doc.status === 'READY' ? doc.url : null;
+          } catch {
+            return null;
+          }
+        },
+      })
+        .then((result) => {
+          if (result !== 'opened') setFailed(true);
+        })
+        .finally(() => {
+          setOpeningVersion(null);
+          done();
+        });
+    });
+
+  return { open, opening: openingVersion !== null, openingVersion, failed, closeFailed: () => setFailed(false) };
+}

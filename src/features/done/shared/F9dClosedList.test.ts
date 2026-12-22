@@ -1,0 +1,232 @@
+// F9d 끝난 약속 보기를 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진(13번)
+// 목업 끝난 약속은 closedStory.ts 다섯 건(1301, 1303~1306). 오늘은 2027-03-31(CLOSED_TODAY).
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type * as ClosedStory from '../../../api/mock/fixtures/closedStory.ts';
+import { closeScreens, openScreen, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
+
+const closedStory = real<typeof ClosedStory>('api/mock/fixtures/closedStory');
+const { setClosedScenario } = closedStory;
+const originalCards = closedStory.closedStoryCards;
+/** 목록 목업(API-CTR-01 CLOSED)을 바꿔 끼운다(테스트가 끝나면 되돌림) */
+const patchCards = (make: (original: typeof originalCards) => typeof originalCards) => {
+  (closedStory as { closedStoryCards: typeof originalCards }).closedStoryCards = make(originalCards);
+};
+const failWith = () => {
+  throw Object.assign(new Error('fail'), { code: 'NETWORK_ERROR', status: 0 });
+};
+
+const ROUTE = { path: 'features/done/shared/F9dClosedList', name: 'F9dClosedList' };
+const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+type Screen = Awaited<ReturnType<typeof openScreen>>;
+type Header = { index?: number; total?: number; title: string };
+type PressableProps = { accessibilityLabel?: string; onPress: () => void };
+const headers = (screen: Screen) => screen.parts('StepCard').map((part) => part.header as Header);
+const pressables = (screen: Screen) => screen.parts('Pressable') as PressableProps[];
+const rows = (screen: Screen) => pressables(screen).filter((part) => part.accessibilityLabel?.includes(' 끝남'));
+const tap = (screen: Screen, label: string) =>
+  screen.run(() => {
+    const found = pressables(screen).find((part) => part.accessibilityLabel === label);
+    assert.ok(found, label);
+    found.onPress();
+  });
+const tapStarts = (screen: Screen, start: string) => screen.run(() => pressables(screen).find((part) => part.accessibilityLabel?.startsWith(start))!.onPress());
+const searchInput = (screen: Screen) => screen.parts('TextInput').find((part) => part.accessibilityLabel === '상대 아이디로 찾기') as { value: string; onChangeText: (value: string) => void } | undefined;
+const typeSearch = (screen: Screen, text: string) => screen.run(() => searchInput(screen)!.onChangeText(text));
+const typeDate = (screen: Screen, label: string, text: string) =>
+  screen.run(() => (screen.parts('TextInput').find((part) => part.accessibilityLabel === label) as { onChangeText: (value: string) => void }).onChangeText(text));
+const applyButton = (screen: Screen) => screen.button('이 기간으로 보기') as { faded?: boolean; onPress: () => void } | undefined;
+
+test.afterEach(async () => {
+  await closeScreens();
+  setClosedScenario('normal');
+  (closedStory as { closedStoryCards: typeof originalCards }).closedStoryCards = originalCards;
+});
+
+const loadingMark = (screen: Screen) => screen.parts('View').some((part) => part.accessibilityLabel === '끝난 약속을 불러오는 중');
+const retryTile = (screen: Screen) => screen.has('끝난 약속을 불러오지 못했어요');
+
+test('s1 목록: 말풍선 건수, 해마다 묶은 줄 최신부터, 줄을 누르면 끝난 약속 상세', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  const bubble = screen.parts('BubbleHeader')[0] as { lead: { text: string }; title: string; otter: string };
+  assert.equal(bubble.lead.text, '도윤님, 끝난 약속 5건');
+  assert.equal(bubble.title, '약속한 두 사람만\n볼 수 있어요');
+  assert.equal(bubble.otter, 'glassesRead');
+  assert.deepEqual(headers(screen), [{ index: 1, total: 2, title: '끝난 약속 목록' }]);
+  assert.ok(screen.has('2027년') && screen.has('2026년'));
+  assert.ok(screen.has('누르면 그 약속의 기록을 볼 수 있어요'));
+  assert.ok(rows(screen)[0].accessibilityLabel?.startsWith('이하린, harin_lee, 완납, 2027.03.31 끝남'));
+  await screen.run(() => rows(screen)[1].onPress());
+  assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]/done', params: { id: '1303' } } });
+});
+
+test('상태 칩: 완납만, 취소와 협상 종료만', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await tap(screen, '완납');
+  assert.ok(await screen.until(() => rows(screen).length === 3));
+  await tap(screen, '취소와 협상 종료');
+  assert.ok(await screen.until(() => rows(screen).length === 2));
+  // 말풍선 건수는 거르기 전 전체
+  assert.equal((screen.parts('BubbleHeader')[0] as { lead: { text: string } }).lead.text, '도윤님, 끝난 약속 5건');
+});
+
+test('아이디로 찾기, b2 없으면 「다시 찾기」가 칸을 비우고 전체로', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await typeSearch(screen, 'harin_lee');
+  await tap(screen, '찾기');
+  assert.ok(await screen.until(() => rows(screen).length === 2));
+  await typeSearch(screen, 'jiwoo_han');
+  await tap(screen, '찾기');
+  assert.ok(await screen.until(() => screen.has('이 아이디와 끝난 약속이 없어요')));
+  assert.ok(screen.has('아이디를 다시 확인해 주세요'));
+  await tap(screen, '다시 찾기');
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  assert.equal(searchInput(screen)?.value, '');
+});
+
+test('s2 기간 고르기: 칩 「3개월」은 2027.01.01 ~ 오늘, 「이 기간으로 보기」로 거른다(b1)', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  assert.equal(applyButton(screen), undefined);
+  await tapStarts(screen, '기간 전체');
+  assert.deepEqual(headers(screen)[1], { index: 2, total: 2, title: '기간 고르기' });
+  assert.ok(screen.has('끝난 날 기준으로 걸러요'));
+  await tap(screen, '3개월');
+  const from = screen.parts('TextInput').find((part) => part.accessibilityLabel === '시작 날짜') as { value: string };
+  assert.equal(from.value, '2027.01.01');
+  await screen.run(() => applyButton(screen)!.onPress());
+  assert.ok(await screen.until(() => rows(screen).length === 1));
+  assert.equal(headers(screen).length, 1);
+  assert.ok(pressables(screen).some((part) => part.accessibilityLabel === '기간 2027.01.01 ~ 2027.03.31, 기간 고르기'));
+});
+
+test('b4 시작이 끝보다 늦으면 빨간 글, 버튼 흐림, 「날짜를 고치면 볼 수 있어요」', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await tapStarts(screen, '기간 전체');
+  await typeDate(screen, '시작 날짜', '20270315');
+  await typeDate(screen, '끝 날짜', '20270201');
+  assert.ok(screen.has('시작 날짜가 끝 날짜보다 늦어요'));
+  assert.ok(screen.has('날짜를 고치면 볼 수 있어요'));
+  assert.equal(applyButton(screen)?.faded, true);
+  // 흐린 버튼을 눌러도 거르지 않는다
+  await screen.run(() => applyButton(screen)!.onPress());
+  assert.ok(applyButton(screen));
+  await typeDate(screen, '끝 날짜', '20270331');
+  assert.equal(screen.has('시작 날짜가 끝 날짜보다 늦어요'), false);
+  assert.equal(applyButton(screen)?.faded, false);
+});
+
+test('b6 그 기간에 없으면 「기간 다시 고르기」가 판 2를 연다', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await tapStarts(screen, '기간 전체');
+  await typeDate(screen, '시작 날짜', '20270201');
+  await typeDate(screen, '끝 날짜', '20270228');
+  await screen.run(() => applyButton(screen)!.onPress());
+  assert.ok(await screen.until(() => screen.has('이 기간에 끝난 약속이 없어요')));
+  assert.ok(screen.has('기간을 넓혀 보세요'));
+  await tap(screen, '기간 다시 고르기');
+  assert.equal(headers(screen)[1]?.title, '기간 고르기');
+  assert.equal((screen.parts('TextInput').find((part) => part.accessibilityLabel === '시작 날짜') as { value: string }).value, '2027.02.01');
+});
+
+test('b3 끝난 약속이 하나도 없으면 찾기, 기간, 칩을 숨기고 n / N 없음', async () => {
+  setClosedScenario('empty');
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => screen.has('아직 끝난 약속이 없어요')));
+  assert.ok(screen.has('약속이 끝나면 여기에 모여요'));
+  // 번호 원 「1」만 있고 「1 / 2」는 없다(2366:362)
+  assert.deepEqual(headers(screen), [{ index: 1, title: '끝난 약속 목록' }]);
+  assert.equal(searchInput(screen), undefined);
+  assert.equal((screen.parts('BubbleHeader')[0] as { lead: { text: string }; otter: string }).lead.text, '도윤님, 끝난 약속 0건');
+  assert.equal(screen.has('누르면 그 약속의 기록을 볼 수 있어요'), false);
+});
+
+test('a1 불러오지 못함: 「끝난 약속을 불러오지 못했어요」, 다시 불러오면 목록', async () => {
+  setClosedScenario('loadFail');
+  const screen = await openScreen(ROUTE, {}, newClient());
+  type SheetProps = { title: string; primary: { label: string; onPress: () => void }; secondary?: { label: string } };
+  assert.ok(await screen.until(() => (screen.sheet() as SheetProps | undefined)?.title === '끝난 약속을\n불러오지 못했어요'));
+  // 아래 빈 틀에도 판 머리 「1 끝난 약속 목록 1 / 2」
+  assert.deepEqual(headers(screen), [{ index: 1, total: 2, title: '끝난 약속 목록' }]);
+  assert.equal((screen.sheet() as SheetProps).secondary?.label, '홈으로');
+  setClosedScenario('normal');
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+});
+
+test('앱바 뒤로: 돌아갈 화면이 없으면 내 정보로', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await screen.back();
+  assert.deepEqual(screen.navigations.at(-1), { how: 'back' });
+  setCanGoBack(false);
+  await screen.back();
+  assert.deepEqual(screen.navigations.at(-1), { how: 'replace', to: '/(tabs)/me' });
+});
+
+test('거른 목록을 읽지 못하면 찾기, 기간, 칩은 그대로 두고 목록 자리에 「다시 불러오기」(화면 전체 a1 아님)', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  patchCards((original) => (query) => (query?.peerLoginId ? failWith() : original(query)));
+  await typeSearch(screen, 'harin_lee');
+  await tap(screen, '찾기');
+  assert.ok(await screen.until(() => retryTile(screen)));
+  assert.equal(screen.sheet(), undefined);
+  assert.ok(searchInput(screen));
+  assert.ok(pressables(screen).some((part) => part.accessibilityLabel === '완납'));
+  assert.ok(pressables(screen).some((part) => part.accessibilityLabel?.startsWith('기간 ')));
+  assert.equal(rows(screen).length, 0);
+  patchCards((original) => original);
+  await tap(screen, '다시 불러오기');
+  assert.ok(await screen.until(() => rows(screen).length === 2 && !retryTile(screen)));
+});
+
+test('이미 보이는 목록의 다시 읽기가 실패해도 목록을 그대로 둔다', async () => {
+  const client = newClient();
+  const screen = await openScreen(ROUTE, {}, client);
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  patchCards(() => () => failWith());
+  await screen.run(() => client.refetchQueries());
+  await screen.wait(500);
+  assert.equal(rows(screen).length, 5);
+  assert.equal(retryTile(screen), false);
+  assert.equal(screen.sheet(), undefined);
+});
+
+test('조건을 바꾸면 새 결과가 올 때까지 앞 목록을 흐리게 두고 도는 표시', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  assert.equal(loadingMark(screen), false);
+  await tap(screen, '완납');
+  assert.ok(await screen.until(() => loadingMark(screen)));
+  assert.equal(rows(screen).length, 5);
+  assert.ok(await screen.until(() => rows(screen).length === 3 && !loadingMark(screen)));
+});
+
+test('줄: 긴 이름은 한 줄 「…」, 긴 금액은 자르지 않고(FitText) 서버 금액이 없으면 타일이 없다', async () => {
+  patchCards((original) => (query) => {
+    const cards = original(query);
+    return cards.map((card, index) =>
+      index === 0 ? { ...card, peerName: '아주아주긴이름을가진사람', paidTotal: 1_234_567 } : index === 2 ? { ...card, amount: null } : card,
+    );
+  });
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  const name = screen.parts('Text').find((part) => part.children === '아주아주긴이름을가진사람') as { numberOfLines?: number } | undefined;
+  assert.equal(name?.numberOfLines, 1);
+  const amount = screen.parts('Text').find((part) => part.children === '1,234,567원') as { numberOfLines?: number; adjustsFontSizeToFit?: boolean } | undefined;
+  assert.ok(amount);
+  assert.equal(amount.numberOfLines, undefined);
+  assert.equal(amount.adjustsFontSizeToFit, undefined);
+  // 금액이 없는 줄(김서준 협상 종료)은 「안 맺음」 타일이 없다
+  assert.equal(screen.has('안 맺음'), false);
+  assert.equal(rows(screen)[2].accessibilityLabel?.includes('안 맺음'), false);
+});

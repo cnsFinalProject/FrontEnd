@@ -1,0 +1,34 @@
+// 끝난 약속 화면에서 가는 곳, 주인 탁유진(13번). 두 번 눌러 두 번 열리지 않게 useNavigateOnce 로 감싼다.
+// 주소에는 약속 번호, 회차 이름, 연 화면(from)만 넣는다(이름, 금액, 문서 번호는 넣지 않음).
+
+import { router } from 'expo-router';
+import { useMemo } from 'react';
+
+import { useNavigateOnce } from '@/lib/useNavigateOnce';
+
+import { goHome } from '../../../contract/shared/hooks/useDetailLinks';
+import type { ReceiptFrom } from '../../../repay/shared/F6fReceipt';
+
+/** 끝난 약속 목록 F9d. 스택에 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 연다 */
+export function goClosedList(): void {
+  router.dismissTo('/(tabs)/me/closed');
+}
+
+export function useClosedLinks(contractId: number) {
+  const go = useNavigateOnce();
+  return useMemo(() => {
+    const id = String(contractId);
+    return {
+      /** 앱바 뒤로. 돌아갈 화면이 없으면(알림이나 주소로 바로 들어옴) 홈으로 */
+      back: () => {
+        if (router.canGoBack()) router.back();
+        else router.replace('/(tabs)/home');
+      },
+      /** 회차 영수증(F5a s2~s4, F6f). from 으로 뒤로가 이 화면으로 온다(결정 8) */
+      receipt: (label: string, from: ReceiptFrom) => go(() => router.push({ pathname: '/contract/[id]/receipt/[no]', params: { id, no: label, from } })),
+      /** 끝난 약속 목록 F9d(F9c 「끝난 약속 보기」, F9e 「끝난 약속 목록」) */
+      closedList: () => go(goClosedList),
+      home: () => go(goHome),
+    };
+  }, [contractId, go]);
+}
