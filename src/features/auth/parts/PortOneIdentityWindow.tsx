@@ -3,7 +3,9 @@
 // IdentityVerification 웹뷰를 화면 전체 창(Modal)에 그린다. 열고 닫기는 src/lib/portoneWindow.ts, 창 자리는 app/(auth)/_layout.tsx 에 하나.
 // 웹은 PortOneIdentityWindow.web.tsx(빈 자리)가 쓰여 웹뷰 패키지가 웹 번들에 들어가지 않는다(웹은 portone.web.ts 가 브라우저 창을 엶).
 // - 마침: SDK 가 portone://blank?결과 로 가는 것을 가로채 onComplete 로 준다. code 가 있으면 실패나 취소, 연 ID 와 다른 ID 도 실패(toPortOneResult).
-// - 오류: SDK 스크립트가 던진 오류(onError), 웹뷰가 페이지를 못 읽음(인터넷 끊김 등), 웹뷰 프로세스가 죽음 → 「본인인증 창을 열지 못했어요」.
+// - 오류: SDK 스크립트가 던진 오류(onError), 웹뷰가 페이지를 못 읽음(인터넷 끊김 등), 인증 페이지가 HTTP 오류 문서(503 등)를 줌(onHttpError),
+//   웹뷰 프로세스가 죽음 → 「본인인증 창을 열지 못했어요」. onHttpError 는 react-native-webview 14.0.1 에서 본문서에만 온다
+//   (안드로이드 request.isForMainFrame(), iOS navigationResponse.forMainFrame 이고 400 이상). 그림, 스크립트 같은 하위 자원 오류로는 끝내지 않는다(PR #73 코드래빗).
 //   SDK 스크립트(cdn.portone.io)를 못 읽으면 SDK 는 아무것도 알려 주지 않아 흰 화면에 머문다. 그래서 SDK 페이지(안드로이드는 about:blank 로
 //   알려 올 수 있음)를 다 읽을 때마다 window.PortOne 이 없으면 오류로 알린다(CHECK_SDK, 주소는 스크립트가 스스로 본다).
 //   스크립트 읽기가 끝없이 늦으면(읽기 끝 알림이 안 옴) 창을 연 뒤 15초에 CHECK_SDK 를 한 번 더 넣어, 그때도 window.PortOne 이
@@ -80,6 +82,8 @@ true;`;
 /** 웹뷰 읽기 끝 알림. 읽기에 실패하면 code(숫자)와 description 이 붙는다 */
 type LoadEndEvent = { nativeEvent: { url?: string; code?: unknown }; preventDefault?: () => void };
 type LoadStartEvent = { nativeEvent: { url?: string } };
+/** 본문서 HTTP 오류 알림(주소, 상태 번호). 주소는 로그에 남기지 않는다 */
+type HttpErrorEvent = { nativeEvent: { statusCode?: unknown } };
 
 /** SDK 페이지(또는 그 전 빈 페이지)인지. 아니면 인증 페이지로 넘어간 것 */
 const isSdkStage = (url: string | undefined) => !url || url.startsWith('about:') || url.startsWith(SDK_PAGE);
@@ -168,6 +172,12 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
     if (!isSdkStage(event.nativeEvent.url)) stopScriptTimer();
   };
 
+  // 인증 페이지가 HTTP 오류 문서(400 이상)를 주면 읽기 끝이 정상으로 와도 결과가 오지 않으므로 창 오류로 끝낸다
+  const onHttpError = (event: HttpErrorEvent) => {
+    const { statusCode } = event.nativeEvent;
+    if (typeof statusCode === 'number' && statusCode >= 400) fail();
+  };
+
   const onLoadEnd = (event: LoadEndEvent) => {
     const { url, code } = event.nativeEvent;
     // 페이지를 못 읽음(인터넷 끊김, 주소 못 찾음). 흰 화면이나 웹뷰 오류 화면에 머물지 않게 창 오류로 끝낸다
@@ -201,6 +211,7 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
                 onError={fail}
                 onLoadStart={onLoadStart}
                 onLoadEnd={onLoadEnd}
+                onHttpError={onHttpError}
                 onContentProcessDidTerminate={fail}
                 onRenderProcessGone={fail}
                 allowsBackForwardNavigationGestures={false}

@@ -45,6 +45,7 @@ type SdkProps = {
   onError: (error: unknown) => void;
   onLoadStart: (event: LoadEvent) => void;
   onLoadEnd: (event: LoadEvent) => void;
+  onHttpError: (event: { nativeEvent: { url?: string; statusCode?: number; description?: string } }) => void;
   onContentProcessDidTerminate: () => void;
   onRenderProcessGone: () => void;
   allowsBackForwardNavigationGestures?: boolean;
@@ -185,6 +186,37 @@ test('웹뷰가 페이지를 못 읽으면(인터넷 끊김) IDENTITY_WINDOW_FAI
   assert.deepEqual(await waiting, { error: 'IDENTITY_WINDOW_FAILED' });
   assert.equal(prevented, true);
   assert.equal(modal(screen), undefined);
+});
+
+test('인증 페이지가 HTTP 오류 문서(503)를 주면 읽기 끝이 정상으로 와도 IDENTITY_WINDOW_FAILED, 주소는 로그에 남지 않는다', async () => {
+  const logged: unknown[][] = [];
+  const saved = { log: console.log, warn: console.warn, error: console.error, debug: console.debug };
+  for (const level of ['log', 'warn', 'error', 'debug'] as const) {
+    console[level] = (...args: unknown[]) => {
+      logged.push(args);
+    };
+  }
+  try {
+    const { screen, waiting } = await openWindow();
+    // 인증 페이지로 넘어감(SDK 단계 제한은 꺼짐) → 본문서 503 → 읽기 끝은 정상으로 옴
+    await screen.run(() => sdk(screen)?.onLoadStart({ nativeEvent: { url: PG_PAGE } }));
+    await screen.run(() => sdk(screen)?.onHttpError({ nativeEvent: { url: `${PG_PAGE}?identityVerificationId=iv-test-1`, statusCode: 503, description: 'fake' } }));
+    await screen.run(() => sdk(screen)?.onLoadEnd({ nativeEvent: { url: PG_PAGE } }));
+    assert.deepEqual(await waiting, { error: 'IDENTITY_WINDOW_FAILED' });
+    assert.equal(modal(screen), undefined);
+    assert.equal(JSON.stringify(logged.map((args) => args.map(String))).includes('iv-test-1'), false);
+  } finally {
+    Object.assign(console, saved);
+  }
+});
+
+test('400 아래 상태나 상태 없는 HTTP 알림으로는 끝내지 않고, 인증을 마치면 결과가 그대로 온다', async () => {
+  const { screen, waiting } = await openWindow();
+  await screen.run(() => sdk(screen)?.onHttpError({ nativeEvent: { url: PG_PAGE, statusCode: 304 } }));
+  await screen.run(() => sdk(screen)?.onHttpError({ nativeEvent: { url: PG_PAGE } }));
+  assert.equal(await peek(waiting), 'pending');
+  await screen.run(() => sdk(screen)?.onComplete(done('iv-test-1')));
+  assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: false });
 });
 
 test('웹뷰 프로세스가 죽으면(iOS, 안드로이드) IDENTITY_WINDOW_FAILED', async () => {
