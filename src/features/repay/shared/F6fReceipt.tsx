@@ -52,10 +52,10 @@ type Props = { contractId: number | undefined; label: string | undefined };
 
 export function F6fReceipt({ contractId, label }: Props) {
   const go = useNavigateOnce();
-  const installments = useInstallments(contractId, { networkMode: 'always' });
+  // 들어올 때는 캐시가 새것이어도 회차와 약속을 한 번 더 읽는다(다른 기기에서 갚은 뒤 30초 안에 열면 옛 「상환 중」 약속이나
+  // 옛 SCHEDULED 회차 캐시가 다시 읽기와 아래 완납 기다리기를 막아 「한 번에 갚기 영수증」이 남던 것, PR #71 코드래빗)
+  const installments = useInstallments(contractId, { networkMode: 'always', refetchOnMount: 'always' });
   // 한 번에 갚는 약속을 다 갚았는데 약속이 아직 상환 중이면 완납이 될 때까지 다시 읽는다(갚은 사람만, 이 화면을 연 뒤 10번까지)
-  // 들어올 때는 캐시가 새것이어도 약속을 한 번 더 읽는다(다른 기기에서 갚은 뒤 30초 안에 열면 옛 「상환 중」 캐시가
-  // 다시 읽기를 막아 「한 번에 갚기 영수증」이 남던 것, PR #71 코드래빗)
   const contractReadsAtOpen = useRef<number | null>(null);
   const contract = useContract(contractId, {
     networkMode: 'always',

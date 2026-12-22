@@ -284,3 +284,46 @@ test('F6b 다른 기기에서 갚은 뒤 30초 안에 열어 「상환 중」 �
     pinMock.resetPinMock();
   }
 });
+
+test('F6b 다른 기기에서 갚은 뒤 옛 SCHEDULED 회차 캐시가 새것이어도 들어올 때 회차를 다시 읽어 완납을 기다리고, 완납이 늦게 오면 「완납 영수증」과 「끝난 약속 보기」로 바뀐다(PR #71 코드래빗)', async () => {
+  const repayMock = real<{
+    resetRepayMock: () => void;
+    mockRepay: (flags: unknown, installmentId: number, body: unknown, key: string, baseList: () => null, now: number) => unknown;
+  }>('api/mock/fixtures/repayStory');
+  const pinMock = real<{
+    MOCK_PIN: string;
+    resetPinMock: () => void;
+    mockApprovePin: (flags: unknown, body: unknown, now: number) => { approvalToken: string };
+  }>('api/mock/fixtures/pin');
+  repayMock.resetRepayMock();
+  pinMock.resetPinMock();
+  try {
+    const client = newClient();
+    // 이 기기는 갚기 전에 읽은 회차(SCHEDULED)와 약속(상환 중)을 새것으로 들고 있다(staleTime 30초 안)
+    const before = (await getInstallments(1050)) as { installments: { status: string }[] };
+    assert.deepEqual(
+      before.installments.map((item) => item.status),
+      ['SCHEDULED'],
+    );
+    client.setQueryData(contractKeys.installments(1050), before);
+    client.setQueryData(contractKeys.detail(1050), await getContract(1050));
+    // 2.5초 전에 다른 기기에서 갚아 송금은 막 끝났고, 약속 완납은 조금 뒤에 온다(목업 송금 2.4초 뒤 완료, 완납은 그 1.5초 뒤)
+    const flags = useDevState.getState();
+    const sent = Date.now() - 2_500;
+    const { approvalToken } = pinMock.mockApprovePin(flags, { pin: pinMock.MOCK_PIN, purpose: 'REPAY', targetId: 5501 }, sent);
+    repayMock.mockRepay(flags, 5501, { approvalToken, amount: 50_000 }, 'b3f7c8d6-7777-4888-a999-000011112222', () => null, sent);
+    // 문서 목록에는 영수증이 있다(목록에서 찾으면 receiptRecheck 는 회차를 따로 읽지 않는다)
+    client.setQueryData(documentKeys.list(1050), await getContractDocuments(1050));
+    const screen = await openScreen(ROUTE, { contractId: 1050, label: '1' }, client);
+    const header = () => (screen.parts('StepCard')[0] as StepCardProps | undefined)?.header?.title;
+    assert.ok(await screen.until(() => header() !== undefined));
+    assert.equal(header(), '한 번에 갚기 영수증', '들어올 때 다시 읽은 약속은 아직 상환 중');
+    assert.ok(screen.button('회차 원장 보기'));
+    assert.ok(await screen.until(() => header() === '완납 영수증', 8_000), '다시 읽은 회차(PAID)로 완납을 기다려 바뀐다');
+    assert.ok(screen.button('끝난 약속 보기'));
+    assert.equal(screen.button('회차 원장 보기'), undefined);
+  } finally {
+    repayMock.resetRepayMock();
+    pinMock.resetPinMock();
+  }
+});
