@@ -1,5 +1,5 @@
 // multipart/form-data 본문 바이트 만들기와 base64 풀기(순수 함수), 주인 진성민
-// 서명(API-CTR-22)은 손서명 그림(PNG)과 글 칸을 multipart 로 보낸다(API 명세 「개요·공통 규칙」 형식 「서명 그림은 multipart」).
+// 서명(API-CTR-22)은 손서명 그림(PNG)과 글 칸을 multipart 로 보낸다(API 명세 개요 탭의 형식 줄 「서명 그림은 multipart」).
 // RN 의 FormData 파일 칸은 { uri } 만 받고, 서명 그림은 메모리의 base64(react-native-svg toDataURL)라 기기마다 data: 주소를 받는지가 다르다.
 // 그래서 본문 바이트를 직접 만들고 expo/fetch(앱에서 Uint8Array 본문을 그대로 보냄, expo 패키지 안)로 보낸다. 웹은 브라우저 fetch 와 같다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
