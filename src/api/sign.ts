@@ -11,13 +11,14 @@
 import { hashKey, type QueryClient, skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetch as expoFetch } from 'expo/fetch';
 
-import { isApiError, request, USE_MOCK } from '@/api/client';
+import { API_BASE_URL, apiError, isApiError, request, USE_MOCK } from '@/api/client';
 import { unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/sign';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
 import { buildMultipart } from '@/lib/multipart';
+import { INSECURE_API_BASE, isSecureApiBase } from '@/lib/secureTransport';
 import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
 import type { Contract, ReopenResult, SafetyAnswer, SafetyCheckRequest, SafetyCheckResult, SignRequest, SignResult } from '@/types';
@@ -76,6 +77,9 @@ export async function submitSignature(contractId: number, input: SignRequest): P
       ),
     );
   }
+  // 손서명 그림, 포트원 인증 ID, 로그인 토큰이 실리므로 PIN 과 같은 https 문을 지난다(PR #79 코드래빗, lib/secureTransport.ts).
+  // 주소가 http 면 요청을 만들기 전에 멈춘다(보내지 않았으니 서명은 저장되지 않음). 개발 판(__DEV__)만 내 컴퓨터, 같은 공유기 주소의 http 를 허용한다
+  if (!isSecureApiBase(API_BASE_URL, __DEV__)) throw apiError(INSECURE_API_BASE, '서명은 https 주소로만 보낼 수 있어요. EXPO_PUBLIC_API_BASE_URL 을 확인해 주세요.');
   return request<SignResult>(`/contracts/${encodeURIComponent(String(contractId))}/sign`, {
     method: 'POST',
     rawBody: signRequestBody(input),
