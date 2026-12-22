@@ -23,14 +23,18 @@
 //   본인인증 요청에는 앱으로 돌아올 주소(appScheme)가 없어(브라우저 SDK 0.2.3 타입), 인증 앱이 baroborrow:// 로 앱을 여는 일은 없다.
 //   안드로이드 웹뷰는 이동을 JS 에 묻고 0.25초 안에 답이 없으면 스스로 읽는데(react-native-webview 14.0.1 네이티브 상수, 바꿀 수 없음),
 //   intent: 주소를 스스로 읽으면 「주소를 못 읽음」이 되어 창 오류로 끝난다. JS 가 바쁠 때만 생기며 실기기에서 확인한다(docs/frontend.md).
-// - 요청에 forceRedirect: true 를 넣는다. 포트원이 PC 로 보는 기기(안드로이드 태블릿 등)에서 창이 팝업이나 페이지 안 창으로 떠도
-//   결과는 늘 redirectUrl(portone://blank)로 돌아온다. SDK 페이지는 requestIdentityVerification 의 프로미스 결과를 버리기 때문(PR #73 리뷰).
-// - 아이패드는 웹뷰가 데스크톱으로 보여 포트원이 리디렉션 대신 팝업으로 열려 하므로 아이폰 사파리 User-Agent 도 그대로 준다(webViewUserAgent).
-//   forceRedirect 는 결과가 돌아오는 길만 바꾸고, 창을 여는 방식(웹뷰가 막을 수 있는 팝업)은 바꾸지 않기 때문.
+// - 요청에 forceRedirect 를 넣지 않는다(12.22 아이폰 Expo Go 에서 창이 잠깐 떴다 닫힘). 브라우저 SDK(cdn browser-sdk.js)는
+//   forceRedirect 가 true 이면 redirectUrl 이 http:// 나 https:// 로 시작하는지 보고 아니면 오류를 던지는데, RN SDK 는
+//   redirectUrl 을 늘 portone://blank 로 넣어 창이 준비 요청 뒤 바로 오류(onError)로 끝났다.
+//   휴대폰과 태블릿은 포트원이 휴대폰으로 보아(UAParser 기기 종류 mobile, tablet) 리디렉션 방식이라 forceRedirect 없이도 portone://blank 로 돌아온다.
+// - 아이패드는 웹뷰가 데스크톱(맥)으로 보여 포트원이 PC 처럼 팝업으로 열고 결과를 프로미스로 주는데, SDK 페이지는 그 결과를 버린다.
+//   그래서 아이패드만 아이폰 사파리 User-Agent 를 주어 리디렉션 방식으로 열게 한다(webViewUserAgent).
 // - 포트원 테스트 채널 창에는 KG이니시스가 「테스트용입니다」 띠를 보인다. 우리 창도 테스트 채널을 쓰는 동안(PORTONE_TEST_CHANNEL)
 //   출시 빌드까지 늘 「테스트 채널」 글을 보인다(기능명세 F-USR-05, AGENTS.md, PR #73 리뷰).
 // - 로그: SDK 로그(본인인증 ID, 상점 ID, 결과 주소)는 창 자리가 있는 동안, 웹뷰가 주소를 담아 남기는 경고는 창이 열린 동안 버린다
 //   (src/lib/quietPortOneLogs.ts). 포트원 오류 글은 화면과 로그에 쓰지 않는다.
+//   개발 모드(__DEV__)에서만 창이 끝난 까닭을 console.info 한 줄로 남긴다(logPortOneEnd, 예: 「[바로바로 포트원 창] 끝: sdk-error UnknownError」).
+//   코드, HTTP 상태 번호, 일의 종류만 담고 본인인증 ID, 주소, 포트원 글, 상점 ID, 채널 키는 담지 않는다.
 
 import { IdentityVerification, type PortOneController } from '@portone/react-native-sdk';
 import { usePathname } from 'expo-router';
@@ -40,6 +44,8 @@ import { ActivityIndicator, Modal, Platform, Text, View } from 'react-native';
 import {
   finishPortOneWindow,
   getPortOneWindow,
+  logPortOneEnd,
+  type PortOneEndReason,
   type PortOneWindowOutcome,
   type PortOneWindowRequest,
   registerPortOneWindowHost,
@@ -96,7 +102,13 @@ export function PortOneIdentityWindow() {
   // SDK 로그 끄기. 이 한 줄을 지우면 SDK 로그가 다시 나온다(quietPortOneLogs.ts)
   useEffect(() => quietPortOneLogs(), []);
   // 주소가 바뀌면(창을 연 화면을 떠남) 열린 창을 취소로 닫는다. 창을 여는 것만으로는 주소가 바뀌지 않는다
-  useEffect(() => () => finishPortOneWindow({ kind: 'cancel' }), [pathname]);
+  useEffect(
+    () => () => {
+      if (getPortOneWindow()) logPortOneEnd({ kind: 'cancel', by: 'path' });
+      finishPortOneWindow({ kind: 'cancel' });
+    },
+    [pathname],
+  );
   if (!request) return null;
   return <PortOneSheet key={request.key} request={request} />;
 }
@@ -114,11 +126,8 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
   /** 첫 인증 페이지가 뜰 때까지만 가림판을 둔다. 그 뒤 페이지 사이 이동은 인증 페이지가 스스로 보인다 */
   const [loading, setLoading] = useState(true);
   // SDK 에 넘길 요청. 같은 창에서는 같은 값이라 웹뷰를 다시 읽지 않는다. 돌아올 주소는 SDK 가 portone://blank 로 정한다.
-  // forceRedirect: PC 로 보인 기기에서 팝업으로 떠도 결과를 그 주소로 돌려받는다(SDK 는 요청을 그대로 넘김, SdkDelegate requestObject)
-  const sdkRequest = useMemo(
-    () => ({ storeId, channelKey, identityVerificationId, forceRedirect: true }),
-    [storeId, channelKey, identityVerificationId],
-  );
+  // forceRedirect 는 넣지 않는다(브라우저 SDK 가 portone:// 주소와 함께면 오류를 던짐, 파일 머리 설명)
+  const sdkRequest = useMemo(() => ({ storeId, channelKey, identityVerificationId }), [storeId, channelKey, identityVerificationId]);
   const userAgent = webViewUserAgent(Platform as { OS: string; isPad?: boolean });
 
   const stopScriptTimer = () => {
@@ -133,17 +142,29 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
     if (ending.current) finishPortOneWindow(ending.current, key);
   };
 
-  const finish = (outcome: PortOneWindowOutcome) => {
+  const finish = (outcome: PortOneWindowOutcome, reason: PortOneEndReason) => {
     if (ending.current) return;
     ending.current = outcome;
+    logPortOneEnd(reason);
     stopScriptTimer();
     if (Platform.OS !== 'ios') return settle();
     // iOS: 다 닫힌 뒤 넘긴다(바로 알림창을 열어도 보이게). onDismiss 가 안 와도 잠시 뒤 넘긴다
     setHidden(true);
     dismissTimer.current = setTimeout(settle, DISMISS_WAIT_MS);
   };
-  const cancel = () => finish({ kind: 'cancel' });
-  const fail = () => finish({ kind: 'error' });
+  const cancel = () => finish({ kind: 'cancel' }, { kind: 'cancel', by: 'back' });
+  const fail = (reason: PortOneEndReason) => finish({ kind: 'error' }, reason);
+  /** SDK 가 알린 오류. 포트원 오류 글(message)은 읽지 않고 code 만 로그 까닭에 쓴다 */
+  const onSdkError = (error: unknown) => {
+    const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+    fail({ kind: 'sdk-error', code });
+  };
+  const onComplete = (response: unknown) => {
+    const result = toPortOneResult(identityVerificationId, response);
+    const code = typeof response === 'object' && response !== null ? (response as { code?: unknown }).code : undefined;
+    finish({ kind: 'result', result }, { kind: 'result', failed: result.failed, code });
+  };
+  const processGone = () => fail({ kind: 'process-gone' });
 
   // 창을 열 때: 가림판 시간과 SDK 스크립트 읽기 제한 시간을 건다. 웹뷰가 주소를 담아 남기는 경고는 창이 열린 동안 버린다
   useEffect(() => {
@@ -152,7 +173,7 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
       scriptTimer.current = null;
       // 스크립트가 정말 없을 때만 끝낸다(CHECK_SDK 가 SDK 오류 길로 알림 → onError). 확인조차 못 하면 바로 오류로
       const webview = controller.current?.webview;
-      if (!webview) return fail();
+      if (!webview) return fail({ kind: 'no-webview-timeout' });
       webview.injectJavaScript(CHECK_SDK);
     }, SDK_SCRIPT_LIMIT_MS);
     const loud = quietWebViewUrlLogs();
@@ -175,7 +196,7 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
   // 인증 페이지가 HTTP 오류 문서(400 이상)를 주면 읽기 끝이 정상으로 와도 결과가 오지 않으므로 창 오류로 끝낸다
   const onHttpError = (event: HttpErrorEvent) => {
     const { statusCode } = event.nativeEvent;
-    if (typeof statusCode === 'number' && statusCode >= 400) fail();
+    if (typeof statusCode === 'number' && statusCode >= 400) fail({ kind: 'http', status: statusCode });
   };
 
   const onLoadEnd = (event: LoadEndEvent) => {
@@ -183,7 +204,7 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
     // 페이지를 못 읽음(인터넷 끊김, 주소 못 찾음). 흰 화면이나 웹뷰 오류 화면에 머물지 않게 창 오류로 끝낸다
     if (typeof code === 'number') {
       event.preventDefault?.();
-      return fail();
+      return fail({ kind: 'load-error', code });
     }
     if (isSdkStage(url)) {
       // SDK 페이지(안드로이드는 about:blank 로 알려 올 수 있음): 스크립트를 읽었는지 스크립트가 스스로 보고 알린다.
@@ -207,13 +228,13 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
                 ref={controller}
                 style={styles.web}
                 request={sdkRequest}
-                onComplete={(response) => finish({ kind: 'result', result: toPortOneResult(identityVerificationId, response) })}
-                onError={fail}
+                onComplete={onComplete}
+                onError={onSdkError}
                 onLoadStart={onLoadStart}
                 onLoadEnd={onLoadEnd}
                 onHttpError={onHttpError}
-                onContentProcessDidTerminate={fail}
-                onRenderProcessGone={fail}
+                onContentProcessDidTerminate={processGone}
+                onRenderProcessGone={processGone}
                 allowsBackForwardNavigationGestures={false}
                 userAgent={userAgent}
               />
