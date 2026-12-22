@@ -108,6 +108,8 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
   const resetSigning = () => {
     setReadToEnd(false);
     markerY.current = null;
+    // s5 로 갈 때 맨 위로 옮겼고 s5 에서는 스크롤을 재지 않으므로, 그 전 자리로 새 원문의 끝까지 읽음을 판단하지 않게(PR #79 코드래빗)
+    lastScroll.current = null;
     setStrokes([]);
     setPadKey((key) => key + 1);
     setReadAll(false);
@@ -201,6 +203,8 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
       }
       submit.toVerify({ pngBase64, docHash: verifiedHash, version: detail.document?.version ?? 1, consents: { readAll, eSignAgree } });
       scrollRef.current?.scrollTo({ y: 0, animated: false });
+      // 맨 위로 옮긴 스크롤 알림은 s5(onScroll 없음)에서 와 버려질 수 있어 직접 맨 위로 적는다
+      lastScroll.current = null;
     });
   };
 

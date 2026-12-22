@@ -242,6 +242,14 @@ test('서버 원문이 바뀌었으면(HASH_MISMATCH) 원문 읽기부터 다시
   assert.ok(await screen.until(() => screen.has('제1조 (차용일과 지급)')));
   assert.equal(screen.canPress(SIGN), false);
   assert.equal(consents(screen).every((part) => (part.accessibilityState as { checked: boolean }).checked === false), true);
+  // 새 원문을 다시 내리기 전에는 끝까지 읽음이 아니다(s5 로 가기 전 스크롤 자리 2000 을 쓰지 않음, PR #79 코드래빗)
+  useDevState.setState({ signHashMismatch: false });
+  await layout(screen);
+  await draw(screen);
+  await checkBoth(screen);
+  assert.equal(screen.canPress(SIGN), false);
+  await scrollTo(screen, 2_000);
+  assert.equal(screen.canPress(SIGN), true);
 });
 
 test('서명 그림을 만들지 못하면 s5 로 가지 않는다', async () => {
