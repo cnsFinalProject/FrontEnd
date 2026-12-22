@@ -93,12 +93,24 @@ export async function fetchOriginalBytes(contractId: number, url: string, signal
       return Array.from(mockOriginalBytes(contractId, flags));
     }).then((list) => Uint8Array.from(list));
   }
+  return downloadBytes(expoFetch, url, signal);
+}
+
+/** 받기에 쓰는 fetch 모양(expo/fetch, 시험의 가짜) */
+export type BytesFetch = (url: string, init: { signal: AbortSignal }) => Promise<{ ok: boolean; status: number; arrayBuffer: () => Promise<ArrayBuffer> }>;
+
+/**
+ * 실제 받기: signal 과 시간 제한(timeoutMs) 가운데 먼저 오는 것으로 끊고, 2xx 가 아니면 DOCUMENT_FETCH_FAILED(응답 코드).
+ * 끝나면(성공, 실패 모두) 타이머와 abort 듣기를 지운다. fetchOriginalBytes 에서 떼어 시험이 가짜 fetch 로 돌린다
+ */
+export async function downloadBytes(fetcher: BytesFetch, url: string, signal?: AbortSignal, timeoutMs = ORIGINAL_FETCH_TIMEOUT_MS): Promise<Uint8Array<ArrayBuffer>> {
+  throwIfAborted(signal);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ORIGINAL_FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const stop = () => controller.abort();
   signal?.addEventListener('abort', stop);
   try {
-    const response = await expoFetch(url, { signal: controller.signal });
+    const response = await fetcher(url, { signal: controller.signal });
     if (!response.ok) throw apiError('DOCUMENT_FETCH_FAILED', '원문을 받지 못했어요.', response.status);
     return new Uint8Array(await response.arrayBuffer());
   } finally {

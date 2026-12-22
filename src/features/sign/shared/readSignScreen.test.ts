@@ -14,7 +14,7 @@ import type * as OriginalStateModule from './hooks/originalState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
 
-const { fetchOriginalBytes, throwIfAborted } = real<typeof DocumentApi>('api/document');
+const { downloadBytes, fetchOriginalBytes, throwIfAborted } = real<typeof DocumentApi>('api/document');
 const { getNegotiateContract, resetNegotiateMock, simulateNegotiatePeer } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
 const { simulateSignPeer } = signMock;
@@ -260,6 +260,34 @@ test('이미 끊긴 signal 이면 원문 PDF 를 받지 않고 바로 끝낸다(
   assert.throws(() => throwIfAborted(controller.signal), /LEFT/);
   assert.doesNotThrow(() => throwIfAborted(new AbortController().signal));
   assert.doesNotThrow(() => throwIfAborted(undefined));
+});
+
+test('실제 PDF 받기: 2xx 면 바이트, 아니면 DOCUMENT_FETCH_FAILED, 시간 제한과 화면 이탈은 받기를 끊는다', async () => {
+  const ok = Uint8Array.from([1, 2, 3]).buffer;
+  /** 끊기면 AbortError 로 끝나는 가짜 fetch. 받은 signal 을 남긴다 */
+  const signals: AbortSignal[] = [];
+  const hang: DocumentApi.BytesFetch = (_url, { signal }) =>
+    new Promise((_resolve, reject) => {
+      signals.push(signal);
+      signal.addEventListener('abort', () => reject(new Error('ABORTED')));
+    });
+  assert.deepEqual(Array.from(await downloadBytes(async () => ({ ok: true, status: 200, arrayBuffer: async () => ok }), 'u')), [1, 2, 3]);
+  await assert.rejects(downloadBytes(async () => ({ ok: false, status: 403, arrayBuffer: async () => ok }), 'u'), (error) => {
+    assert.deepEqual([(error as { code: string }).code, (error as { status: number }).status], ['DOCUMENT_FETCH_FAILED', 403]);
+    return true;
+  });
+  // 시간 제한(30초 대신 짧게)을 넘으면 끊는다
+  await assert.rejects(downloadBytes(hang, 'u', undefined, 30), /ABORTED/);
+  // 화면을 떠나면(TanStack 이 signal 을 끊음) 바로 끊고, 끝난 뒤에는 듣기를 지운다
+  const leave = new AbortController();
+  const pending = downloadBytes(hang, 'u', leave.signal, 60_000);
+  leave.abort();
+  await assert.rejects(pending, /ABORTED/);
+  assert.equal(signals.at(-1)?.aborted, true);
+  // 이미 끊긴 signal 이면 fetch 를 부르지 않는다
+  const before = signals.length;
+  await assert.rejects(downloadBytes(hang, 'u', leave.signal), /abort/i);
+  assert.equal(signals.length, before);
 });
 
 test('다시 협상을 보내는 중에는 약속 취소와 다시 협상이 잠긴다', async () => {
