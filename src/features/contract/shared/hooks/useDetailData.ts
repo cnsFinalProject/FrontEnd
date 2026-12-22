@@ -30,9 +30,9 @@ import {
   type StateTileView,
 } from '@/domain/contractDetail';
 import { installmentBarNotes } from '@/domain/moneyIn';
-import type { Contract } from '@/types';
+import type { Contract, InstallmentList } from '@/types';
 
-import { detailPollMs, paidReceiptWaitId, receiptMissing, type DetailRead } from './detailPoll';
+import { detailPollMs, paidReceiptWaitId, receiptMissing, receiptWaitOver, type DetailRead } from './detailPoll';
 
 /** 회차 읽기의 마지막 결과. 읽기가 실패해도 예전 data 는 남으므로 상태(status)를 먼저 본다 */
 function readOf(state: { status: string; error: unknown }): DetailRead {
@@ -43,11 +43,29 @@ function readOf(state: { status: string; error: unknown }): DetailRead {
 /** 확인 중이 끝나 영수증 번호를 기다리는 회차와, 그때까지 회차를 읽은 횟수(다시 읽기 한도는 이 뒤로 센다) */
 type ReceiptWait = { installmentId: number; readsBefore: number };
 
+/** 연 기다리기가 아직 이어지는지. 끝났으면 null(회차 읽기의 지금 상태로 본다) */
+function activeWait(
+  opened: ReceiptWait | null,
+  state: { status: string; error: unknown; data?: InstallmentList; dataUpdateCount: number } | undefined,
+): ReceiptWait | null {
+  if (!opened || !state) return opened;
+  const over = receiptWaitOver({
+    installments: state.data?.installments,
+    waitingId: opened.installmentId,
+    tries: state.dataUpdateCount - opened.readsBefore,
+    read: readOf(state),
+  });
+  return over ? null : opened;
+}
+
 export function useDetailData(contract: Contract) {
   const queryClient = useQueryClient();
   const focused = useIsFocused();
   const { contractId } = contract;
-  const [wait, setWait] = useState<ReceiptWait | null>(null);
+  // 마지막으로 연 영수증 기다리기. 끝났는지는 그릴 때마다 본다(아래 wait)
+  const [opened, setOpened] = useState<ReceiptWait | null>(null);
+  // 지금 기다리는 회차: 번호가 왔거나 한도에 닿았거나 읽기가 실패하면 놓는다(같은 화면에서 이어 낸 다음 회차를 기다릴 수 있게, PR #69 코드래빗)
+  const wait = activeWait(opened, queryClient.getQueryState<InstallmentList>(contractKeys.installments(contractId)));
   const installments = useInstallments(contractId, {
     refetchInterval: (query) =>
       detailPollMs({
@@ -67,7 +85,9 @@ export function useDetailData(contract: Contract) {
   const today = appToday(undefined, contractId);
   const confirmingId = confirmingInstallmentId(list?.pendingRepayment);
   const confirming = confirmingId !== null;
-  const receiptWaiting = wait !== null && receiptMissing(list?.installments, wait.installmentId);
+
+  /** 이미 기다린 회차(한도에 닿은 뒤 같은 회차로 또 읽지 않게) */
+  const waited = useRef(new Set<number>());
 
   // 확인 중이 끝나면 함께 바뀌는 값들을 다시 읽고, 방금 낸 회차의 영수증 번호를 기다린다
   const lastConfirming = useRef(confirmingId);
@@ -79,25 +99,29 @@ export function useDetailData(contract: Contract) {
     void queryClient.invalidateQueries({ queryKey: contractKeys.lists });
     void queryClient.invalidateQueries({ queryKey: [...contractKeys.all, 'summary'] });
     void queryClient.invalidateQueries({ queryKey: documentKeys.list(contractId) });
-    setWait({ installmentId: was, readsBefore: queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0 });
+    waited.current.add(was);
+    setOpened({ installmentId: was, readsBefore: queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0 });
   }, [confirmingId, contractId, queryClient]);
 
   // 빌린 사람: 가장 늦게 낸 회차의 영수증 번호가 아직 없으면 같은 한도로 기다린다(한 회차에 한 번)
-  const waited = useRef(new Set<number>());
   useEffect(() => {
     if (wait !== null || confirmingId !== null) return;
     const id = paidReceiptWaitId(list?.installments, role, waited.current);
     if (id === null) return;
     waited.current.add(id);
-    setWait({ installmentId: id, readsBefore: queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0 });
+    setOpened({ installmentId: id, readsBefore: queryClient.getQueryState(contractKeys.installments(contractId))?.dataUpdateCount ?? 0 });
   }, [list, wait, confirmingId, role, contractId, queryClient]);
 
-  // 기다리던 영수증 번호가 오면 문서 목록을 다시 읽는다(영수증 화면이 목록에서 그 회차 영수증을 찾는다)
-  const wasWaiting = useRef(receiptWaiting);
+  // 기다리던 영수증 번호가 오면 문서 목록을 다시 읽는다(영수증 화면이 목록에서 그 회차 영수증을 찾는다). 한도에 닿아 놓은 때는 읽지 않는다
+  const waitingId = wait?.installmentId ?? null;
+  const lastWaitingId = useRef(waitingId);
   useEffect(() => {
-    if (wasWaiting.current && !receiptWaiting) void queryClient.invalidateQueries({ queryKey: documentKeys.list(contractId) });
-    wasWaiting.current = receiptWaiting;
-  }, [receiptWaiting, contractId, queryClient]);
+    const was = lastWaitingId.current;
+    lastWaitingId.current = waitingId;
+    if (was !== null && was !== waitingId && !receiptMissing(list?.installments, was)) {
+      void queryClient.invalidateQueries({ queryKey: documentKeys.list(contractId) });
+    }
+  }, [waitingId, list, contractId, queryClient]);
 
   const view = useMemo(() => {
     if (!list) return null;

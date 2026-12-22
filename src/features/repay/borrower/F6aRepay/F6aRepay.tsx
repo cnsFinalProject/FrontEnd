@@ -141,7 +141,8 @@ function RepayScreen({ contract }: RoleScreenProps) {
     );
   } else {
     // 들어올 때 읽는 중, 실패(a1), 볼 수 없음(a2)
-    body = <Fallback error={installments.isError ? installments.error : null} onRetry={flow.retry} retrying={installments.isFetching} />;
+    // 내 정보(계정 번호)를 못 읽어도 끝나지 않은 갚기 시도를 확인할 수 없어 같은 실패 안내
+    body = <Fallback error={installments.isError ? installments.error : (flow.entryError ?? null)} onRetry={flow.retry} retrying={installments.isFetching} />;
   }
 
   return (

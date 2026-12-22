@@ -22,6 +22,9 @@ import {
 } from './repayFlow.ts';
 
 const KEY = 'b6f1c2d0-1111-4222-8333-444455556666';
+/** 시험용 계정 번호(내 정보 userId): 갚는 사람, 다른 계정 */
+const HARIN = 2;
+const OTHER_USER = 3;
 const INSTALLMENT = 4205;
 
 const status = (state: TransferStatus['status'], change: Partial<TransferStatus> = {}): TransferStatus => ({
@@ -323,7 +326,7 @@ test('다시 보내기는 시도에 한 번: 보내기가 계속 실패하고 �
 test('첫 보내기가 늦는 동안 떠났다 다시 들어와 PIN 을 맞춰도 새 번호로 보내지 않고, 첫 보내기의 결과로 이어 간다', async () => {
   clearRepayAttempts();
   const CONTRACT = 1046;
-  const attempt = beginRepayAttempt(CONTRACT, INSTALLMENT, () => KEY) as RepayAttempt;
+  const attempt = beginRepayAttempt(HARIN, CONTRACT, INSTALLMENT, () => KEY) as RepayAttempt;
   assert.ok(attempt);
   const keys: string[] = [];
   let answerFirst: (value: { transferId: number }) => void = () => undefined;
@@ -347,12 +350,12 @@ test('첫 보내기가 늦는 동안 떠났다 다시 들어와 PIN 을 맞춰�
   firstAlive = false;
 
   // 다시 들어옴: 회차 목록에는 아직 흔적이 없지만 끝나지 않은 시도가 있어 s2 대신 a7 에서 조회로만
-  assert.equal(openRepayAttempt(CONTRACT), attempt);
+  assert.equal(openRepayAttempt(HARIN, CONTRACT), attempt);
   assert.deepEqual(repayEntry(baseInstallmentList, '2027-03-05', attempt), { kind: 'resume', installmentId: INSTALLMENT });
   // PIN 을 다시 맞춰도 새 시도(새 번호)는 열리지 않는다
   let made = 0;
   assert.equal(
-    beginRepayAttempt(CONTRACT, INSTALLMENT, () => {
+    beginRepayAttempt(HARIN, CONTRACT, INSTALLMENT, () => {
       made += 1;
       return 'c7a2d3e1-2222-4333-9444-555566667777';
     }),
@@ -385,8 +388,8 @@ test('첫 보내기가 늦는 동안 떠났다 다시 들어와 PIN 을 맞춰�
   assert.deepEqual(await leftRun, { kind: 'stopped' });
   assert.equal(attempt.settled, true);
   // 결과가 나온 뒤에야 새 시도를 열 수 있다
-  assert.equal(openRepayAttempt(CONTRACT), null);
-  assert.ok(beginRepayAttempt(CONTRACT, INSTALLMENT, () => 'c7a2d3e1-2222-4333-9444-555566667777'));
+  assert.equal(openRepayAttempt(HARIN, CONTRACT), null);
+  assert.ok(beginRepayAttempt(HARIN, CONTRACT, INSTALLMENT, () => 'c7a2d3e1-2222-4333-9444-555566667777'));
   clearRepayAttempts();
 });
 
@@ -485,4 +488,72 @@ test('60초 안에 같은 번호로 다시 보낸 답이 늦게 202 로 오면 �
   assert.equal((await followRepay(deps, sendStart())).kind, 'done');
   assert.deepEqual(calls.send, [KEY, KEY]);
   assert.deepEqual(calls.transfer, [7303]);
+});
+
+// ─── 시도 기억은 계정별, 로그아웃해도 남김(PR #69 코드래빗) ───
+
+test('첫 보내기가 늦는 동안 로그아웃했다 같은 계정으로 다시 로그인해도 새 요청은 없고 조회로 결과를 이어 본다, 다른 계정에는 보이지 않는다', async () => {
+  clearRepayAttempts();
+  const CONTRACT = 42;
+  const attempt = beginRepayAttempt(HARIN, CONTRACT, INSTALLMENT, () => KEY) as RepayAttempt;
+  const keys: string[] = [];
+  let answerFirst: (value: { transferId: number }) => void = () => undefined;
+  const firstPost = new Promise<{ transferId: number }>((resolve) => {
+    answerFirst = resolve;
+  });
+  let firstAlive = true;
+  const leftRun = followRepay(
+    {
+      send: (key) => {
+        keys.push(key);
+        return firstPost;
+      },
+      transfer: async () => status('COMPLETED'),
+      installments: async () => baseInstallmentList,
+      sleep: async () => undefined,
+      now: () => 0,
+      alive: () => firstAlive,
+    },
+    sendStart(attempt),
+  );
+  // a7 → 약속 상세 → 로그아웃(시도 기억은 지우지 않는다)
+  firstAlive = false;
+
+  // 다른 계정으로 로그인하면 그 시도가 보이지 않고, 그 계정의 시도와 섞이지 않는다
+  assert.equal(openRepayAttempt(OTHER_USER, CONTRACT), null);
+  const other = beginRepayAttempt(OTHER_USER, CONTRACT, INSTALLMENT, () => 'c7a2d3e1-2222-4333-9444-555566667777');
+  assert.ok(other && other !== attempt);
+  assert.equal(openRepayAttempt(HARIN, CONTRACT), attempt, '다른 계정의 시도가 같은 계정의 시도를 덮지 않는다');
+
+  // 같은 계정으로 다시 로그인해 들어옴: s2 대신 a7 에서 조회로만, 새 요청번호를 만들지 않는다
+  assert.equal(openRepayAttempt(HARIN, CONTRACT), attempt);
+  assert.deepEqual(repayEntry(baseInstallmentList, '2027-03-05', attempt), { kind: 'resume', installmentId: INSTALLMENT });
+  let made = 0;
+  assert.equal(
+    beginRepayAttempt(HARIN, CONTRACT, INSTALLMENT, () => {
+      made += 1;
+      return 'd8b3e4f2-3333-4444-a555-666677778888';
+    }),
+    null,
+  );
+  assert.equal(made, 0);
+  let reads = 0;
+  const outcome = await followRepay(
+    {
+      transfer: async (transferId) => status('COMPLETED', { transferId }),
+      installments: async () => {
+        reads += 1;
+        if (reads === 2) answerFirst({ transferId: 7301 });
+        return baseInstallmentList;
+      },
+      sleep: async () => undefined,
+      now: () => 0,
+      alive: () => true,
+    },
+    { kind: 'resume', attempt },
+  );
+  assert.equal(outcome.kind, 'done');
+  assert.deepEqual(keys, [KEY], '보낸 요청은 첫 하나뿐');
+  assert.deepEqual(await leftRun, { kind: 'stopped' });
+  clearRepayAttempts();
 });

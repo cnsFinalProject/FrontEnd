@@ -6,7 +6,8 @@
 // 보내기와 결과 확인 순서는 domain/repayFlow(followRepay). 이 훅은 화면 단계와 이동만 맡는다.
 // 돈 안전
 //   - 승인 토큰은 이 시도의 보내는 함수 안에만 둔다(상태, 주소, 저장소, 쿼리 캐시, 로그, 시도 기억에 넣지 않음). 토큰은 PIN 화면이 받은 바로 그때 쓴다.
-//   - 요청번호는 시도 기억(store/repayAttempts)에 둔다. 끝나지 않은 시도가 있으면 새 시도(새 번호)를 열지 않는다.
+//   - 요청번호는 시도 기억(store/repayAttempts)에 계정별로 둔다(내 정보 API-USR-19 userId). 끝나지 않은 시도가 있으면 새 시도(새 번호)를 열지 않는다.
+//     로그아웃해도 남아, 같은 계정으로 다시 들어오면 a7 에서 조회로만 따라간다. 내 정보를 못 읽으면 시도를 확인할 수 없어 들어올 때 읽기 실패로 둔다.
 //   - PIN 이 맞은 뒤 보내기는 한 번만(sendingRef). 결과를 모르면 다시 보내지 않고 조회부터(followRepay). 확실히 실패한 뒤에만 새 번호와 새 PIN.
 //   - 보내는 동안 5초가 지나면 a7 화면으로 넘어간다(응답이 오래 걸려도). a7 은 3초마다 조용히 보고, 화면을 떠나면 멈춘다. 다시 보내기 버튼은 없다.
 //   - 결과를 모르는 채 401 이면 토스트 「갚기 결과를 아직 확인하지 못했어요」를 띄우고 로그인으로.
@@ -23,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { contractKeys, getInstallments, useContract, useInstallments } from '@/api/contract';
 import { documentKeys } from '@/api/document';
 import { appToday, getTransfer, repayInstallment } from '@/api/repay';
+import { getMe, userKeys } from '@/api/user';
 import { COMPLETE_POLL_MS, completePollOn } from '@/domain/moneyIn';
 import { alertNext, repayEntry, type RepayTarget } from '@/domain/repay';
 import { followRepay, REPAY_FAST_LIMIT_MS, type RepayAlert, type RepayDeps, type RepayOutcome, type RepayStart } from '@/domain/repayFlow';
@@ -75,6 +77,10 @@ export function useRepayFlow(contract: Contract) {
   const [alert, setAlert] = useState<RepayAlertShown | null>(null);
   const [checking, setChecking] = useState<RepayChecking | null>(null);
   const [done, setDone] = useState<RepayDone | null>(null);
+  /** 들어올 때 내 정보(계정 번호)를 읽지 못함: 끝나지 않은 시도를 확인할 수 없어 화면은 실패 안내(a1)를 그린다 */
+  const [entryError, setEntryError] = useState<unknown>(null);
+  /** 들어올 때 읽은 내 계정 번호. 시도 기억을 계정별로 찾고 연다 */
+  const owner = useRef<number | null>(null);
 
   /** s4 에서 갚은 회차 */
   const doneId = done ? (done.transfer.installmentId ?? target?.installmentId ?? null) : null;
@@ -214,11 +220,12 @@ export function useRepayFlow(contract: Contract) {
     [alive, contractId, settle],
   );
 
-  /** 새로 읽은 회차와 끝나지 않은 시도로 처음 단계를 정한다 */
+  /** 새로 읽은 회차와 이 계정의 끝나지 않은 시도로 처음 단계를 정한다 */
   const decide = useCallback(
-    (list: InstallmentList) => {
+    (list: InstallmentList, userId: number) => {
       setRereading(false);
-      const attempt = openRepayAttempt(contractId);
+      owner.current = userId;
+      const attempt = openRepayAttempt(userId, contractId);
       const entry = repayEntry(list, appToday(undefined, contractId), attempt);
       if (entry.kind === 'confirm') {
         setTarget(entry.target);
@@ -255,16 +262,23 @@ export function useRepayFlow(contract: Contract) {
   const readEntry = useCallback(() => {
     entryRun.current += 1;
     const run = entryRun.current;
-    void refetch().then((result) => {
+    setEntryError(null);
+    // 내 계정 번호는 이미 읽은 내 정보(캐시)를 쓰고, 없으면 읽는다. 로그인하면 캐시를 모두 지우므로 지금 계정의 값이다
+    const me = queryClient.ensureQueryData({ queryKey: userKeys.me, queryFn: getMe }).then(
+      (value) => ({ userId: value.userId, error: null as unknown }),
+      (error: unknown) => ({ userId: null, error }),
+    );
+    void Promise.all([refetch(), me]).then(([result, mine]) => {
       if (!alive.current || run !== entryRun.current) return;
-      if (result.status === 'success' && result.data) {
-        decide(result.data);
+      if (result.status === 'success' && result.data && mine.userId !== null) {
+        decide(result.data, mine.userId);
         return;
       }
+      if (mine.userId === null) setEntryError(mine.error);
       setRereading(false);
       setStep('reading');
     });
-  }, [alive, decide, refetch]);
+  }, [alive, decide, queryClient, refetch]);
 
   // 들어올 때 한 번
   const readEntryRef = useRef(readEntry);
@@ -313,9 +327,10 @@ export function useRepayFlow(contract: Contract) {
     (approval: PinApprovalResponse) => {
       const goal = target;
       if (sendingRef.current || !goal || step !== 'pin') return;
-      const attempt = beginRepayAttempt(contractId, goal.installmentId, newRequestKey);
+      const userId = owner.current;
+      const attempt = userId === null ? null : beginRepayAttempt(userId, contractId, goal.installmentId, newRequestKey);
       if (!attempt) {
-        // 끝나지 않은 앞 시도가 있다: 새 번호로 보내지 않고 회차를 다시 읽어 a7 에서 그 시도를 따라간다
+        // 끝나지 않은 앞 시도가 있다(또는 계정을 모름): 새 번호로 보내지 않고 다시 읽어 a7 에서 그 시도를 따라간다
         setStep('reading');
         readEntry();
         return;
@@ -366,6 +381,8 @@ export function useRepayFlow(contract: Contract) {
     checking,
     done,
     installments,
+    /** 들어올 때 내 정보를 읽지 못한 오류(없으면 null). 화면은 회차 읽기 오류와 같이 실패 안내를 그린다 */
+    entryError,
     /** s4: 완료 뒤 새로 읽은 회차. 오기 전에는 null(「남은 돈」 판을 그리지 않는다) */
     doneList,
     /** s4: 갚은 회차의 영수증이 생겼는지(새로 읽은 회차의 receiptDocumentId) */

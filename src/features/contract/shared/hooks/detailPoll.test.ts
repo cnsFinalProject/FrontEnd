@@ -9,6 +9,7 @@ import {
   RECEIPT_WAIT_LIMIT,
   RECEIPT_WAIT_POLL_MS,
   receiptMissing,
+  receiptWaitOver,
   type DetailPollInput,
 } from './detailPoll.ts';
 
@@ -78,4 +79,12 @@ test('빌린 사람은 들어왔을 때 가장 늦게 낸 회차의 영수증 �
   assert.equal(paidReceiptWaitId(items, 'lender', new Set()), null);
   assert.equal(paidReceiptWaitId(items.map((item) => ({ ...item, receiptDocumentId: item.installmentId })), 'borrower', new Set()), null);
   assert.equal(paidReceiptWaitId(undefined, 'borrower', new Set()), null);
+});
+
+test('영수증 기다리기는 번호가 오거나, 한도에 닿거나, 읽기가 실패하면 끝난다(다음 회차를 기다릴 수 있게 놓음)', () => {
+  const paid = (receiptDocumentId: number | null) => [{ installmentId: 7, status: 'PAID' as const, receiptDocumentId }];
+  assert.equal(receiptWaitOver({ installments: paid(null), waitingId: 7, tries: 3, read: 'ok' }), false, '아직 기다림');
+  assert.equal(receiptWaitOver({ installments: paid(9701), waitingId: 7, tries: 3, read: 'ok' }), true, '번호가 옴');
+  assert.equal(receiptWaitOver({ installments: paid(null), waitingId: 7, tries: RECEIPT_WAIT_LIMIT, read: 'ok' }), true, '한도');
+  assert.equal(receiptWaitOver({ installments: paid(null), waitingId: 7, tries: 3, read: 'failed' }), true, '읽기 실패');
 });
