@@ -128,6 +128,14 @@ export type DevFlags = {
   originalFetchFail: boolean;
   /** 다시 협상 응답 못 받음: 다시 협상(API-CTR-21)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 협상 화면 */
   reopenReplyLost: boolean;
+  /** 서명 저장 못 함: 서명(API-CTR-22)이 UPSTREAM_UNAVAILABLE(503), 저장하지 않음 → F4c s5 「지금 서명을 저장하지 못했어요」, 같은 인증으로 「다시 보내기」 */
+  signUnavailable: boolean;
+  /** 서명 지문 다름: 서명이 HASH_MISMATCH(409, 서버 원문이 그사이 바뀜) → 원문을 다시 받고 원문 읽기부터 */
+  signHashMismatch: boolean;
+  /** 서명 본인 아님: 서명이 IDENTITY_MISMATCH(403, 포트원 인증한 사람이 이 회원이 아님) → F4c a1 「본인 확인이 안 됐어요」 */
+  signIdentityMismatch: boolean;
+  /** 서명 응답 못 받음: 서명이 서버에서는 저장되고 응답만 TIMEOUT → 다시 보내지 않고 다시 읽은 상세로 s3(상대 서명 기다림) */
+  signReplyLost: boolean;
 
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
@@ -212,6 +220,10 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   originalHashMismatch: '원문 지문 다름(F4c)',
   originalFetchFail: '원문 받기 실패(F4c)',
   reopenReplyLost: '다시 협상 응답 못 받음(F4c)',
+  signUnavailable: '서명 저장 못 함(F4c s5)',
+  signHashMismatch: '서명 지문 다름(F4c s5)',
+  signIdentityMismatch: '서명 본인 아님(F4c a1)',
+  signReplyLost: '서명 응답 못 받음(F4c s5)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
@@ -267,6 +279,10 @@ const initialFlags: DevFlags = {
   originalHashMismatch: false,
   originalFetchFail: false,
   reopenReplyLost: false,
+  signUnavailable: false,
+  signHashMismatch: false,
+  signIdentityMismatch: false,
+  signReplyLost: false,
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,
