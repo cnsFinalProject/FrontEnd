@@ -310,8 +310,10 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
-| F8b | 연체 안내, 사정 알리기 | borrower | `overdue/borrower/F8bOverdueNotice/` (큰 화면) | a1 |
-| F8d | 사정 알림 받기 | lender | `overdue/lender/F8dReasonReceived.tsx` | a1 |
+| F8b | 연체 안내, 사정 알리기 | borrower | `overdue/borrower/F8bOverdueNotice/` (큰 화면: 구역 `S1Notice` ~ `S4Sent`, `B2Cleared`, `hooks/useNotifySend.ts`) | a1 확인, a2 보내기 실패, a3 불러오지 못함(`DetailFallback`) |
+| F8d | 사정 알림 받기 | lender | `overdue/lender/F8dReasonReceived.tsx` (+ `.dialogs.tsx`, `parts/`) | a1 거절 확인, a2 답 보내기 실패, a3 불러오지 못함(`DetailFallback`) |
+
+- 주소 `/contract/[id]/overdue` 의 역할 고르기는 `overdue/OverdueScreen.tsx`. 두 화면이 같이 쓰는 부품(알림 조각, 작은 연체 알약, 큰 날짜 타일, 정보 줄, 보낸 말 상자)과 가는 곳은 `overdue/shared/`. 상태 b1~b4(F8b), b1~b3(F8d)는 docs/frontend.md 「연체 화면(F8b, F8d) 기준」.
 
 ### 4-10. 완납, 끝난 약속 `done/` (주인 탁유진)
 
@@ -669,9 +671,10 @@ src/features/
     lender/         F5bMoneyIn (F5b F6e)  hooks/useMoneyInData  parts/MoneyInCard
     borrower/       F6aRepay/ (F6a F6g F6b, hooks/useRepayFlow  parts/CheckingSteps  parts/SentMoneyCard  parts/NextTurnTile)
     shared/         F6fReceipt  hooks/useReceiptPdf  parts/SendSummary  parts/ReceiptCard  parts/ReceiptBody
-  overdue/
-    lender/         F8dReasonReceived
-    borrower/       F8bOverdueNotice/
+  overdue/          OverdueScreen
+    lender/         F8dReasonReceived  parts/CompareTile  parts/OlderNoteRow  parts/SettledBand
+    borrower/       F8bOverdueNotice/ (hooks/useNotifySend  parts/OptionTile  parts/OweTile  parts/NotifyForm)
+    shared/         useOverdueLinks  parts/NoticeChip  parts/SmallOverduePill  parts/BigDateTile  parts/InfoRow  parts/MessageBox
   done/
     lender/         F9cPaidOffLender
     borrower/       F9cPaidOffBorrower

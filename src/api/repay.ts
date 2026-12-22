@@ -4,21 +4,43 @@
 //   API-TR-01 GET  /me/summary                        홈 금액 요약 (받을 돈, 갚을 돈 합계, 계약마다 남은 돈, 다음 상환, 연체, 회차)
 //   API-TR-04 POST /installments/{installmentId}/repay 갚기 요청 (헤더 Idempotency-Key, 본문 approvalToken + 회차 금액, 202 transferId)
 //   API-TR-05 GET  /transfers/{transferId}             송금 상태 (대여 송금과 갚기 한 건. 처리 중, 확인 중, 완료, 실패와 이유)
+//   API-TR-08 POST /contracts/{contractId}/overdue-notes 날짜 알림 보내기 (연체된 빌린 사람, 갚을 날, 사정, 보낼 말. 12번 F8b)
+//   API-TR-09 POST /overdue-notes/{noteId}/answer       날짜 알림 답하기 (빌려준 사람, ACK 알겠어요, DECLINE 거절하기. 12번 F8d)
+//   API-TR-10 GET  /contracts/{contractId}/overdue-notes 날짜 알림 내역 (보낸 순서, 고치기 전 알림도 남음)
 // 갚기 요청과 송금 상태는 쿼리 캐시에 넣지 않고 화면이 바로 부른다(승인 토큰과 요청번호가 요청 기록에 남지 않게, 10번 F6a).
-// 백엔드에는 아직 TR-04, TR-05 가 없다(src/api/MISSING.md). 연체(F8) API 는 그 화면 작업 때 이 파일에 더한다.
+// 백엔드에는 아직 TR-04, TR-05, TR-08~10 이 없다(src/api/MISSING.md). 연체 목업은 fixtures/overdue.ts.
+// 날짜 알림 보내기와 답하기는 쿼리 캐시에 넣지 않고 화면이 바로 부른다. 보낸 뒤에는 overdueKeys 를 새로 읽는다.
 
-import { keepPreviousData, useQueries } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 
 import { API_BASE_URL, request, USE_MOCK } from '@/api/client';
-import { contractKeys, listContracts, mockInstallmentList } from '@/api/contract';
+import { contractKeys, getContract, getInstallments, listContracts, mockInstallmentList } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import { BORROWER_CONTRACT_ID, contractFixtures, MOCK_TODAY } from '@/api/mock/fixtures/contract';
+import {
+  mockAnswerOverdueNote,
+  mockCreateOverdueNote,
+  mockListOverdueNotes,
+  overdueScenarioOf,
+  setMockOverdueScenario,
+} from '@/api/mock/fixtures/overdue';
 import { buildSummary, type SummarySource } from '@/api/mock/fixtures/repay';
 import { mockRepay, mockTransfer, repayStoryToday, setMockRepayScenario, withMockRepays } from '@/api/mock/fixtures/repayStory';
 import { kstDateOf } from '@/domain/dates';
 import { sendToSecureBase } from '@/lib/secureTransport';
 import { useDevState } from '@/store/devState';
-import type { MeSummary, RepayAccepted, RepayRequest, TransferStatus } from '@/types';
+import type {
+  CreateOverdueNoteRequest,
+  MeSummary,
+  OverdueAnswer,
+  OverdueNote,
+  OverdueNoteList,
+  OverdueNoteResponse,
+  RealtimeSignal,
+  RepayAccepted,
+  RepayRequest,
+  TransferStatus,
+} from '@/types';
 
 /** API-TR-01 홈 금액 요약. includeCompleted 면 완납한 계약도 남은 돈 0 으로 준다 */
 export async function getSummary(includeCompleted = false): Promise<MeSummary> {
@@ -118,4 +140,85 @@ export function useHomeData(includeCompleted: boolean, enabled = true) {
     ],
   });
   return { list, summary };
+}
+
+// ─── 연체 날짜 알림 (API-TR-08, 09, 10) ─────────────────
+
+/** 날짜 알림 내역. contracts 아래라 약속 무효화(contractKeys.all)로 같이 새로 읽는다 */
+export const overdueKeys = {
+  notes: (contractId: number) => [...contractKeys.all, 'overdueNotes', contractId] as const,
+};
+
+/**
+ * API-TR-08 날짜 알림 보내기(빌린 사람). 조건과 연체 상태는 바뀌지 않고, 고쳐서 다시 보내면 새 줄이 생긴다(옛 알림은 남음).
+ * 보낼 때 밀려 있던 회차는 서버가 같이 저장한다(앱은 보내지 않음). 오류: ROLE_NOT_ALLOWED(403), NOT_OVERDUE(409).
+ * 요청번호(Idempotency-Key)가 명세에 없어 응답을 잃은 뒤 다시 보내면 같은 알림이 두 줄 생길 수 있다(src/api/MISSING.md)
+ */
+export async function createOverdueNote(contractId: number, body: CreateOverdueNoteRequest): Promise<OverdueNote> {
+  if (USE_MOCK) {
+    // 목업 서버의 역할과 밀린 회차 검사는 상세와 회차 목업에서 읽는다(실제 서버는 스스로 확인)
+    const [contract, list] = await Promise.all([getContract(contractId), getInstallments(contractId)]);
+    return mockCall(() => mockCreateOverdueNote(contractId, contract.myRole, list, body));
+  }
+  const res = await request<OverdueNoteResponse>(`/contracts/${encodeURIComponent(String(contractId))}/overdue-notes`, { method: 'POST', body });
+  return res.note;
+}
+
+/** API-TR-09 날짜 알림 답하기(빌려준 사람). 조건과 연체 상태는 바뀌지 않는다. 오류: ROLE_NOT_ALLOWED(403), ALREADY_ANSWERED(409) */
+export async function answerOverdueNote(noteId: number, answer: OverdueAnswer): Promise<OverdueNote> {
+  if (USE_MOCK) return mockCall(() => mockAnswerOverdueNote(noteId, answer));
+  const res = await request<OverdueNoteResponse>(`/overdue-notes/${encodeURIComponent(String(noteId))}/answer`, { method: 'POST', body: { answer } });
+  return res.note;
+}
+
+/** API-TR-10 날짜 알림 내역(보낸 순서). 오류: NOT_PARTY(403) */
+export async function listOverdueNotes(contractId: number): Promise<OverdueNoteList> {
+  if (USE_MOCK) return mockCall(() => ({ items: mockListOverdueNotes(contractId) }));
+  return request<OverdueNoteList>(`/contracts/${encodeURIComponent(String(contractId))}/overdue-notes`);
+}
+
+/** 날짜 알림 내역 읽기. 인터넷이 끊겨도 요청을 시작해 실패 안내까지 간다(networkMode always) */
+export function useOverdueNotes(contractId: number | undefined, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: overdueKeys.notes(contractId ?? 0),
+    queryFn: () => listOverdueNotes(contractId as number),
+    enabled: contractId !== undefined && (options.enabled ?? true),
+    networkMode: 'always',
+  });
+}
+
+/** 연체 화면이 다시 읽을 신호(RT-14 연체, 날짜 알림, 답, RT-12 갚기 결과, RT-15 변경). 받은 앱은 그 화면의 GET 을 다시 부른다 */
+const OVERDUE_SIGNAL_TYPES: ReadonlySet<string> = new Set([
+  'OVERDUE',
+  'OVERDUE_NOTE',
+  'OVERDUE_NOTE_ANSWERED',
+  'REPAY_STARTED',
+  'REPAID',
+  'REPAY_FAILED',
+  'REPAY_RETURNED',
+  'CHANGE_PROPOSED',
+  'CHANGE_WITHDRAWN',
+  'CHANGE_REJECTED',
+  'CHANGE_EXPIRED',
+  'CHANGE_ACCEPTED',
+  'CHANGE_APPLIED',
+]);
+
+/**
+ * 실시간 신호를 받으면 새로 읽을 쿼리 열쇠(연체 화면 F8b, F8d 가 보는 상세, 회차, 날짜 알림).
+ * 앱에 아직 실시간 연결이 없어(15번 알림 묶음) 지금은 화면이 다시 보일 때 새로 읽고, 연결이 생기면 이 함수로 무효화한다
+ */
+export function overdueSignalKeys(signal: RealtimeSignal): readonly (readonly unknown[])[] {
+  if (!('contractId' in signal) || !OVERDUE_SIGNAL_TYPES.has(signal.type)) return [];
+  const { contractId } = signal;
+  return [contractKeys.detail(contractId), contractKeys.installments(contractId), overdueKeys.notes(contractId)];
+}
+
+/**
+ * 개발 모드 목업에서만: 연체 주소의 ?devState= 값으로 목업 상황을 고른다(fixtures/overdue.ts overdueScenarioOf, docs/frontend.md 목록).
+ * 같은 값이 쪽마다 다른 모습이라 약속 번호를 같이 받는다. 값이 없거나 모르는 값이면 정상. 실제 서버나 실제 빌드면 아무것도 하지 않는다
+ */
+export function setOverdueDevState(value: string | undefined, contractId: number | undefined): void {
+  if (!USE_MOCK || !__DEV__ || contractId === undefined) return;
+  setMockOverdueScenario(overdueScenarioOf(value, contractId));
 }
