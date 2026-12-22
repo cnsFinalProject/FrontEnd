@@ -43,8 +43,8 @@ test('503 은 같은 값으로 다시 시도 알림창. 본문 코드 없는 503
   assert.equal(signFailureNext(err('HTTP_503', 503), signing, fresh), 'retry');
 });
 
-test('응답 없음, 본문 코드 없는 5xx: 2초 뒤 한 번 더 읽고, 그래도 내 서명이 없으면 알림창', () => {
-  for (const error of [err('TIMEOUT', 0), err('NETWORK_ERROR', 0), err('HTTP_504', 504), err('HTTP_502', 502), err('HTTP_500', 500)]) {
+test('응답 없음, 504(본문 코드와 상관없이), 본문 코드 없는 5xx: 2초 뒤 한 번 더 읽고, 그래도 내 서명이 없으면 알림창', () => {
+  for (const error of [err('TIMEOUT', 0), err('NETWORK_ERROR', 0), err('HTTP_504', 504), err('UPSTREAM_UNAVAILABLE', 504), err('HTTP_502', 502), err('HTTP_500', 500)]) {
     assert.equal(signFailureNext(error, signing, fresh), 'recheck', error.code);
     assert.equal(signFailureNext(error, signing, { unread: false, rechecks: 1 }), 'retry', error.code);
     assert.equal(signFailureNext(error, signedByMe, fresh), 'moved');

@@ -2,7 +2,7 @@
 // 1) 「인증하고 서명하기」가 켜지는 조건(F-CTR-18): 원문 지문 확인됨 + 원문을 끝까지 내림 + 손서명 + 필수 확인 2개.
 // 2) 실패 뒤 할 일. 근거: API-CTR-22(v0.6.51 이후) 오류 코드와 team-hub 업무 「[앱] F4c, F4h 서명 저장 실패 알림창 추가」(이우진 12.22):
 //    - 503(UPSTREAM_UNAVAILABLE, 또는 게이트웨이가 본문 없이 준 503): 저장하지 않았다. 알림창 「지금 서명을 마치지 못했어요」, 「다시 시도」는 같은 값(그림, 지문, 확인, 인증 ID)을 다시 보낸다
-//    - 응답 없음(시간 초과, 연결 끊김, 504, 본문 코드 없는 다른 5xx) 또는 409 REQUEST_IN_PROGRESS: 잠시 뒤 상세(API-CTR-02)를 읽어
+//    - 응답 없음(시간 초과, 연결 끊김, 504(본문 코드가 UPSTREAM_UNAVAILABLE 이어도), 본문 코드 없는 다른 5xx) 또는 409 REQUEST_IN_PROGRESS: 잠시 뒤 상세(API-CTR-02)를 읽어
 //      (결과 모름은 2초 뒤 한 번, 처리 중은 둘째 서명의 PDF 를 만드는 동안일 수 있어 2초씩 세 번까지)
 //      CONCLUDED → 체결 화면, SIGNING + 내 서명 있음 → 상대 서명 기다림(둘 다 SignRoute 가 상세로 고름), SIGNING + 내 서명 없음 → 위 알림창
 //    - IDENTITY_MISMATCH(403): 포트원 인증한 사람이 이 회원이 아님 → a1 「본인 확인이 안 됐어요」(새로 인증)
@@ -82,7 +82,8 @@ export function hasMySignature(detail: FreshDetail | undefined): boolean {
  */
 export function signFailureNext(error: unknown, fresh: FreshDetail | undefined, opts: { unread: boolean; rechecks: number }): SignFailureNext {
   const { code, status } = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; status?: unknown };
-  const unavailable = code === 'UPSTREAM_UNAVAILABLE' || (status === 503 && code === 'HTTP_503');
+  // 504 는 본문 코드와 상관없이 결과 모름(서버가 처리했을 수 있음, isUnknownResultError 와 같은 기준). 저장 안 함으로 보는 것은 503 만
+  const unavailable = status !== 504 && (code === 'UPSTREAM_UNAVAILABLE' || (status === 503 && code === 'HTTP_503'));
   // 본문 코드가 없는 5xx(게이트웨이가 만든 HTTP_5xx)는 서버가 처리했는지 모른다(갚기 repayFlow 와 같은 기준)
   const bareServerError = typeof status === 'number' && status >= 500 && typeof code === 'string' && code.startsWith('HTTP_');
   const inProgress = code === 'REQUEST_IN_PROGRESS';
