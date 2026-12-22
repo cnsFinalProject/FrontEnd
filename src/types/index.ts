@@ -1053,6 +1053,64 @@ export type DocumentDetail = {
   urlExpiresAt: string | null;
 };
 
+// ─── 서명 전 원문 (API-DOC-01) ──────────────────────────
+
+/** API-DOC-01 terms: 그 판 차용증에 적힌 조건. 처음 차용증은 합의한 조건. 차용증 요약(F4c s1)은 이 값으로 그린다 */
+export type OriginalTerms = {
+  amount: number;
+  installments: { label: string; dueDate: string; amount: number }[];
+};
+
+/** 원문 종이의 당사자 한 칸. 주소는 적지 않는다(F-CTR-17) */
+export type OriginalParty = {
+  role: PartyRole;
+  name: string;
+  /** 'YYYY-MM-DD' */
+  birthDate: string;
+  /** 예: 010-****-2280 */
+  phoneMasked: string;
+  identityVerified: boolean;
+};
+
+/**
+ * 원문 종이에 적힌 글(앱 가안, src/api/MISSING.md 「원문 글」). 명세 API-DOC-01 에는 없다.
+ * 앱이 조항 글을 지어 그리지 않으려고 서버가 PDF 와 같은 글을 주기를 바라고, 목업이 먼저 준다
+ */
+export type OriginalContent = {
+  parties: OriginalParty[];
+  /** 「채무자는 채권자로부터 아래와 같이…」 */
+  preamble: string;
+  /** 제1~5조. 제2조 아래에는 terms 의 회차 표를 그린다 */
+  articles: { no: number; title: string; body: string }[];
+  /** 조항 아래 안내 세 줄 */
+  notes: string[];
+  /** 「계약일 두 사람 서명이 모두 끝난 날」. 원문에는 날짜를 미리 적지 않는다(F-CTR-17) */
+  contractDateLine: string;
+};
+
+/** API-DOC-01 GET /contracts/{contractId}/document?type=ORIGINAL. PDF 를 만드는 중이면 status GENERATING 이고 url 은 null */
+export type OriginalDocument = {
+  documentId: number;
+  contractNo: string;
+  /** 서버 대조용 지문(소문자 16진수 64자). 앱은 받은 PDF 로 다시 계산해 서명에 싣는다 */
+  docHash: string | null;
+  /** presigned 5분 */
+  url: string | null;
+  urlExpiresAt: string | null;
+  status: 'READY' | 'GENERATING';
+  /** ORIGINAL 은 늘 false 로 본다(SIGNED 에서만 뜻이 있음) */
+  downloadable: boolean;
+  terms: OriginalTerms;
+  /** 앱 가안. 없으면 원문 종이 대신 안내를 그린다 */
+  content?: OriginalContent | null;
+};
+
+/** API-CTR-21 POST /contracts/{contractId}/reopen 응답 */
+export type ReopenResult = {
+  status: 'NEGOTIATING';
+  turnRole: PartyRole;
+};
+
 // ─── 도우미 (API-AI-01, 02, 09~11) ──────────────────────
 
 /** API-AI-01 GET /assistant/settings. 처음에는 꺼져 있다 */

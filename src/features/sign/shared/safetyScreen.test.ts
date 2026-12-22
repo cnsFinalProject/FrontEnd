@@ -51,8 +51,8 @@ const answerAllNo = async (screen: Screen) => {
 };
 const primary = (screen: Screen) => screen.sheet()?.primary as { label: string; onPress: () => void; busy?: boolean };
 const secondary = (screen: Screen) => screen.sheet()?.secondary as { label: string; onPress: () => void };
-/** 안전 확인을 통과해 다음 화면(아직 자리 표시 F4c)이 떴는지 */
-const passed = (screen: Screen) => screen.parts('SafeAreaView').length > 0;
+/** 안전 확인을 통과해 다음 화면(F4c 원문 읽고 서명)이 떴는지 */
+const passed = (screen: Screen) => screen.button('원문 보고 서명하기') !== undefined;
 const toastTexts = () => JSON.stringify(useToastStore.getState());
 const stored = (contractId = id) => getNegotiateContract(contractId, getDevFlags())!;
 
@@ -296,7 +296,8 @@ test('빌리는 사람으로 열면 빌려주는 사람 질문이 나오지 않�
   const { version, latestOffer } = stored(contractId);
   agree(contractId, { version, offerId: latestOffer!.offerId }, getDevFlags());
   const screen = await openScreen(ROUTE, { contractId }, newClient());
-  assert.ok(await screen.until(() => passed(screen)));
+  // 빌리는 사람 F4h 는 아직 자리 표시
+  assert.ok(await screen.until(() => screen.parts('SafeAreaView').length > 0));
   assert.equal(screen.has(LENDER_QUESTIONS[0].title), false);
 });
 

@@ -64,7 +64,7 @@ app/                          expo-router 화면 (파일 = 화면)
   (auth)/                     탁유진  F1a~F1m 로그인, 가입, PIN, 계정 찾기
   (tabs)/_layout.tsx          탁유진  하단 탭: 홈, 도우미, 캘린더, 내 정보
   (tabs)/home.tsx             탁유진  F1e, F1f
-  (tabs)/helper.tsx           진성민  F5d 상환 일정 도우미, 7j~7m 묶음 조정
+  (tabs)/helper.tsx           탁유진  F5d 상환 일정 도우미, 7j~7m 묶음 조정 (12.22 조정)
   (tabs)/calendar.tsx         탁유진  F5f
   (tabs)/me/                  탁유진  F10a~F10h, closed = F9d 끝난 약속 보기(임시 위치)
   connect/                    진성민  F2a~F2e 상대 연결 (F2f 신고는 넣지 않는 쪽(가안))
@@ -83,13 +83,13 @@ src/
   types/                      진성민  도메인 타입 (Role, Installment, Contract, ChangeRequest)
   api/client.ts, api/mock/    진성민  fetch 래퍼, 목업 틀
   api/connectRefresh.ts       진성민  연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
-  api/<도메인>.ts             각자    contract, connect, change, helper, sign, fund, user, document 진성민 / account, repay, notice, auth 탁유진
+  api/<도메인>.ts             각자    contract, connect, change, sign, fund, user, document 진성민 / account, repay, notice, auth, assistant(도우미) 탁유진
   api/mock/fixtures/          각자    자기 api 파일의 목업 데이터와 상태(연결 목업 connect.ts 는 실제 시계로 3분 만료)
   domain/                     진성민  회차 계산, 남은 시간 표시
   store/devState.ts           진성민  예외 상태 스위치
   dev/                        진성민  DEV 패널, 화면 자리 표시, 부품 갤러리(/dev/ui)
   ui/                         진성민  디자인 토큰, 공통 부품
-  ui/sign/                    진성민  서명 원문, 회차 편집표, 남은 횟수 (아직 없음)
+  ui/sign/                    진성민  서명 원문 SignDocument(4.4.3 앞 PR 은 원문 종이만), 남은 횟수 ChangeQuota(아직 없음)
   lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts)
 assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
   brand/                              앱 아이콘, 파비콘, 로고(svg·png)
