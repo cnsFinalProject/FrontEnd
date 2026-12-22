@@ -71,6 +71,7 @@ src/
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
                              useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
+                             앱 포트원 창 열고 닫기 portoneWindow.ts, 포트원 SDK 로그 끄기 quietPortOneLogs.ts(12.22),
                              PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21) 있음)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx, MockQrInput.tsx)
 ```
@@ -176,6 +177,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F1k(12.04판 비밀번호 재설정)는 12.10 새 판 「F1h 이어서」와 같은 일이다(본인인증 → 아이디 확인 → 새 비밀번호, 같은 알림창 문구). **F1h 새 판 하나로 만든다.** 로그인 화면(F1g)의 「아이디 찾기」, 「비밀번호 재설정」도 F1h로 간다.
 - F1k가 없어져 피그마에서 F1k로 그은 화살표(F10d 「지금 비밀번호가 기억 안 나요」, a1 「비밀번호 다시 설정」, F1b a4)는 모두 F1h s1(계정 찾기 처음)으로 간다. F1h 이어서 a2 의 「아이디 입력하기」(옛 F1k s1)는 빼고 「아이디가 기억 안 나요」 하나만 둔다(12.17 탁유진 결정).
 - F1h 에서 이어서로 넘기는 재설정 토큰은 주소에 싣지 않고 메모리 표(`F1hFindAccount/hooks/resetTicket.ts`, 5분)로 넘긴다. 새로고침하면 없어져 이어서 a2 가 뜬다.
+- 휴대폰 앱 포트원 본인인증 창(12.22): `auth/parts/PortOneIdentityWindow.tsx`(포트원 React Native SDK 웹뷰를 화면 전체 창으로, 모양 `.styles`, 시험 `.test.ts`)와 `PortOneIdentityWindow.web.tsx`(웹은 빈 자리, 웹 번들에 웹뷰를 넣지 않으려고 `portone.ts`, `portone.web.ts` 처럼 플랫폼으로 나눔). 열고 닫기와 결과 읽기, 아이패드 User-Agent, 테스트 채널 스위치 `PORTONE_TEST_CHANNEL`(웹과 앱이 같이 봄)은 `src/lib/portoneWindow.ts`, SDK 와 웹뷰 로그 끄기는 `src/lib/quietPortOneLogs.ts`(둘 다 테스트 있음). 창 자리는 테스트 인증 창 옆, `app/(auth)/_layout.tsx` 에 하나. F1h 화면과 창 자리를 같이 그리는 시험용 부품은 `auth/parts/testing/F1hWithPortOneProbe.tsx`(테스트 전용).
 - F1h 부분: `parts/IdentityPlate`(s1 본인인증 판, 포트원 창 안내와 「본인인증 완료」), `FoundPlates`(s2, s3), `PassChip`, `PasswordRules`(규칙 알약 4개).
 - F1m은 구역 4개지만 약관 종류마다 같은 모양이라 작은 화면이다(5-2절).
 - F1b, F1j는 구역 4개 이상이라 큰 화면(폴더)이다.
