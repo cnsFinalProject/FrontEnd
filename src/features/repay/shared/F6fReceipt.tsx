@@ -12,15 +12,21 @@
 // 「약속 보기」 → 그 약속 상세). 회차 이름이 없거나 그 약속에 없는 회차(대체된 회차 포함)인 잘못된 주소는 a2 다.
 // 목록에 아직 없어도 그 회차에 영수증 번호(receiptDocumentId)가 있으면 그 문서(API-DOC-03)를 바로 읽어 그린다
 // (들어옴 F5b 가 그 번호로 「영수증 보기」를 보인 뒤 목록이 늦을 때, PR #65 코드래빗). 대체된 회차의 번호는 쓰지 않는다.
+// 한 번에 갚는 약속(살아 있는 회차가 하나, 서버 회차 목록)을 갚은 사람이 보면 피그마 12.20 F6b s5(2333:148): 판 「완납 영수증」, 큰 글 「5만원 다 갚았어요」,
+// 회차 「한 번에 갚기」, 「갚은 뒤 남은 돈 0원 완납」(글은 domain receiptView). 약속이 완납(COMPLETED)이면 오른쪽 버튼은 「끝난 약속 보기」(→ F9e
+// /contract/[id]/done)이고 앱바 뒤로는 홈(11번 결정). PDF 토스트와 「PDF 만드는 중」은 다른 영수증과 같다.
+// 회차는 모두 PAID 인데 약속이 아직 상환 중이면(완납 EVT-09 가 늦음) 갚기 s4 와 같이(completePollOn) 3초마다 10번까지 약속을 다시 읽고,
+// 그동안은 판 제목 「한 번에 갚기 영수증」과 「회차 원장 보기」, 완납이 되면 「완납 영수증」과 「끝난 약속 보기」로 같이 바꾼다.
 
-import { router } from 'expo-router';
-import { useEffect } from 'react';
-import { View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
+import { BackHandler, View } from 'react-native';
 
 import { useContract, useInstallments } from '@/api/contract';
 import { apiError } from '@/api/client';
 import { useContractDocuments } from '@/api/document';
-import { receiptBubble, receiptContractNote, receiptOf, receiptView } from '@/domain/contractDetail';
+import { isOneShot, receiptBubble, receiptContractNote, receiptOf, receiptView } from '@/domain/contractDetail';
+import { COMPLETE_POLL_MS, completePollOn } from '@/domain/moneyIn';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -29,6 +35,7 @@ import { roleText } from '@/ui/roleText';
 import { StepCard } from '@/ui/StepCard';
 
 import { DetailFallback } from '../../contract/shared/DetailFallback';
+import { goDone, goHome } from '../../contract/shared/hooks/useDetailLinks';
 import { A3PdfFailed, NoReceiptYet } from './F6fReceipt.dialogs';
 import { styles } from './F6fReceipt.styles';
 import { useReceiptPdf } from './hooks/useReceiptPdf';
@@ -45,9 +52,26 @@ type Props = { contractId: number | undefined; label: string | undefined };
 
 export function F6fReceipt({ contractId, label }: Props) {
   const go = useNavigateOnce();
-  const contract = useContract(contractId, { networkMode: 'always' });
+  // 들어올 때는 캐시가 새것이어도 회차와 약속을 한 번 더 읽는다(다른 기기에서 갚은 뒤 30초 안에 열면 옛 「상환 중」 약속이나
+  // 옛 SCHEDULED 회차 캐시가 다시 읽기와 아래 완납 기다리기를 막아 「한 번에 갚기 영수증」이 남던 것, PR #71 코드래빗)
+  const installments = useInstallments(contractId, { networkMode: 'always', refetchOnMount: 'always' });
+  // 한 번에 갚는 약속을 다 갚았는데 약속이 아직 상환 중이면 완납이 될 때까지 다시 읽는다(갚은 사람만, 이 화면을 연 뒤 10번까지)
+  const contractReadsAtOpen = useRef<number | null>(null);
+  const contract = useContract(contractId, {
+    networkMode: 'always',
+    refetchOnMount: 'always',
+    refetchInterval: (query) => {
+      const reads = query.state.dataUpdateCount;
+      contractReadsAtOpen.current ??= reads;
+      const list = installments.data?.installments;
+      const waiting =
+        query.state.data?.me === 'borrower' &&
+        isOneShot(list ?? []) &&
+        completePollOn({ status: query.state.data.status, installments: list, contractFailed: query.state.status === 'error', tries: reads - contractReadsAtOpen.current });
+      return waiting ? COMPLETE_POLL_MS : false;
+    },
+  });
   const documents = useContractDocuments(contractId);
-  const installments = useInstallments(contractId, { networkMode: 'always' });
   const listed = label ? receiptOf(documents.data?.items, label) : null;
   // 목록에 아직 없으면 그 회차의 영수증 번호로 문서를 바로 읽는다(대체된 회차는 빼고)
   const receiptId = listed ? undefined : receiptIdOf(installments.data?.installments, label);
@@ -71,6 +95,21 @@ export function F6fReceipt({ contractId, label }: Props) {
   // 「회차 원장 보기」, 「약속 보기」: 스택에 그 약속 상세가 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 상세를 연다
   const toLedger = () => go(() => router.dismissTo(detailHref));
 
+  // F6b s5: 한 번에 갚는 약속을 다 갚아 끝났으면(약속 COMPLETED, 서버 값) 「끝난 약속 보기」와 뒤로 홈. 빌려준 사람 영수증은 그대로
+  const oneShot = isOneShot(installments.data?.installments ?? []);
+  const ended = gate.kind === 'receipt' && contract.data?.me === 'borrower' && oneShot && contract.data.status === 'COMPLETED';
+  // 안드로이드 뒤로 키도 홈으로(앱바 뒤로와 같다)
+  useFocusEffect(
+    useCallback(() => {
+      if (!ended) return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        go(goHome);
+        return true;
+      });
+      return () => sub.remove();
+    }, [ended, go]),
+  );
+
   if (gate.kind !== 'receipt' || !contract.data || !detail || !found) {
     // 볼 수 없음(403, 404)과 잘못된 주소는 a2, 그 밖의 실패는 a1(DetailFallback 이 오류 코드로 고른다)
     const error = gate.kind === 'badAddress' ? NO_RECEIPT : gate.kind === 'cannotSee' || gate.kind === 'failed' ? gate.error : null;
@@ -90,12 +129,20 @@ export function F6fReceipt({ contractId, label }: Props) {
   }
 
   const role = contract.data.me;
-  const view = receiptView(detail.content, found.item.docNo, role, receiptContractNote(detail.content.contractNo, documents.data?.items));
+  const view = receiptView(
+    detail.content,
+    found.item.docNo,
+    role,
+    receiptContractNote(detail.content.contractNo, documents.data?.items),
+    oneShot ? { ended: contract.data.status === 'COMPLETED' } : false,
+  );
   const lender = role === 'lender';
   const bubble = lender ? null : receiptBubble(detail.content, installments.data?.paid ?? null);
+  const id = contract.data.contractId;
   // 앱바 뒤로: 연 화면(약속 상세, 들어옴, 완납 등)으로 돌아가고, 알림이나 주소로 바로 들어왔으면 그 약속 상세로
   const goBack = () => {
-    if (router.canGoBack()) router.back();
+    if (ended) go(goHome);
+    else if (router.canGoBack()) router.back();
     else router.replace(detailHref);
   };
 
@@ -113,7 +160,7 @@ export function F6fReceipt({ contractId, label }: Props) {
         />
       </View>
       <View style={styles.ledgerButton}>
-        <Button label="회차 원장 보기" onPress={toLedger} />
+        {ended ? <Button label="끝난 약속 보기" onPress={() => go(() => goDone(id))} /> : <Button label="회차 원장 보기" onPress={toLedger} />}
       </View>
     </View>
   );

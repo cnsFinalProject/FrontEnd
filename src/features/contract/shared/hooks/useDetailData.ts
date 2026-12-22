@@ -150,8 +150,9 @@ export function useDetailData(contract: Contract) {
       barNotes: role === 'borrower' ? installmentBarNotes(list.installments) : null,
       headline: detailHeadline(list, role, today),
       payDay: isPayDayToday(list, role, today),
-      next: nextDue(list.installments, today),
-      rows: ledgerRows(list, role),
+      // 빌린 사람의 한 번에 갚는 약속은 「한 번에」, 「한 번에 갚기」(12.20 F6b s1). 이번 차례가 오늘이면 원장에 「오늘」(F6a s1 2308:235)
+      next: nextDue(list.installments, today, role),
+      rows: ledgerRows(list, role, today),
       quota: role === 'borrower' ? changeQuotaText(contract.changeLimits) : null,
       documentNote: contractDocumentNote(document),
       documentNo: document?.docNo ?? contract.contractNo,

@@ -160,7 +160,8 @@ const FAKES: Record<string, unknown> = {
     useIsFocused: () => true,
     // 본인인증 창 자리(TestIdentityWindow, PortOneIdentityWindow)가 주소가 바뀌면 창을 닫는다. setPathname 으로 바꾼다(탁유진 포트원 앱 창 더함)
     usePathname: () => React.useSyncExternalStore(subscribePathname, () => route.pathname),
-    // 모바일 웹 복귀 주소 값을 읽는 화면(F1b, F1h, F1j 의 useIdentityReturn). 시험에서는 주소 값이 없다(탁유진 포트원 앱 창 더함)
+    // 주소 값을 읽는 화면. 시험에서는 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
+    // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
     useLocalSearchParams: () => ({}),
     useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
     usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {

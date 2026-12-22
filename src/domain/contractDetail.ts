@@ -20,6 +20,20 @@ export function installmentName(label: string): string {
   return `${label}회차`;
 }
 
+/**
+ * 한 번에 갚는 약속(F6b): 살아 있는(대체되지 않은) 회차가 하나뿐인 약속. 1회차를 1-1, 1-2 로 나눈 약속은 아니다(F6a 글, 11번 결정).
+ * 회차 수는 서버 값(API-TR-03)이다. 빌린 사람 화면만 이 갈래의 글을 쓴다(피그마 12.20 F6b 2316:31, 받는 사람 화면은 피그마에 없음)
+ */
+export function isOneShot(items: readonly Pick<Installment, 'label' | 'status'>[]): boolean {
+  return visibleInstallments(items).length === 1;
+}
+
+/** 한 번에 갚는 약속의 회차 이름. 다음에 갚을 날 타일 오른쪽 「한 번에」(2316:90), 회차 원장과 보낼 돈 「한 번에 갚기」(2316:131, 2316:184) */
+export const ONE_SHOT_NAME = '한 번에';
+export const ONE_SHOT_TURN = '한 번에 갚기';
+/** 약속 카드 알약 옆 글(2316:69) */
+export const ONE_SHOT_NOTE = '한 번에 갚는 약속이에요';
+
 /** 부름말 「하린님」. 상대 이름이 없으면(서버가 아직 비워 줌) 「상대방」 */
 export function peerCall(name: string | null | undefined): string {
   const call = name ? callName(name) : '';
@@ -112,18 +126,22 @@ export type LedgerRow = {
  * 회차 원장 줄(피그마 F5a 2204:85, F5c 2243:1618). 글은 역할마다 피그마 그대로:
  * 빌려준 사람 「1/31 다 받음」, 「3/31」, 빌린 사람 「1/31(일)에 다 갚음」, 「3/31(수)」. 이번 차례는 둘 다 요일을 붙인다.
  * 다 낸 날은 낸 시각(paidAt)의 한국 날짜, 없으면 상환일.
+ * 빌린 사람의 이번 차례가 오늘이면 「3/5(금) 오늘」(12.20 F6a s1 2308:235, F6b s1 2316:132. today 를 넘길 때만).
+ * 빌린 사람의 한 번에 갚는 약속은 줄 이름이 「한 번에 갚기」(F6b 2316:131).
  */
-export function ledgerRows(list: Pick<InstallmentList, 'installments' | 'pendingRepayment'>, role: Role): LedgerRow[] {
+export function ledgerRows(list: Pick<InstallmentList, 'installments' | 'pendingRepayment'>, role: Role, today?: string): LedgerRow[] {
   const items = visibleInstallments<LedgerSource>(list.installments);
   const states = ledgerStates(items);
   const confirming = confirmingInstallmentId(list.pendingRepayment);
   const borrower = role === 'borrower';
+  const oneShot = borrower && isOneShot(items);
   return items.map((item) => {
     const state = states.get(item.installmentId) ?? 'future';
     const paidDay = item.paidAt ? kstDateOf(Date.parse(item.paidAt)) : item.dueDate;
     const day = state === 'paid' ? paidDay : item.dueDate;
     const date = borrower || state === 'current' ? shortDateWithDay(day) : shortDate(day);
-    const tail = state === 'paid' ? roleText[role].ledgerPaid : state === 'overdue' ? ' 지남' : '';
+    const dueToday = borrower && state === 'current' && today !== undefined && item.dueDate === today;
+    const tail = state === 'paid' ? roleText[role].ledgerPaid : state === 'overdue' ? ' 지남' : dueToday ? ' 오늘' : '';
     const receiptDocumentId = item.receiptDocumentId ?? null;
     const badge: LedgerBadge | null =
       item.installmentId === confirming
@@ -137,7 +155,7 @@ export function ledgerRows(list: Pick<InstallmentList, 'installments' | 'pending
             : state === 'future'
               ? 'planned'
               : null;
-    const name = installmentName(item.label);
+    const name = oneShot ? ONE_SHOT_TURN : installmentName(item.label);
     const amount = moneyTight(item.amount);
     const badgeText = badge && badge !== 'receipt' ? `, ${LEDGER_BADGE_TEXT[badge]}` : '';
     return {
@@ -171,17 +189,23 @@ export type NextDueView = {
   /** 연체 회차. 날짜를 빨강으로 칠할지는 LATE_DATE_RED_IN_TILES */
   late: boolean;
   payable: boolean;
+  /** 한 번에 갚는 약속(살아 있는 회차가 하나, isOneShot) */
+  oneShot: boolean;
 };
 
-export function nextDue(items: readonly LedgerSource[], today: string): NextDueView | null {
+/**
+ * 다음에 낼 회차. role 이 빌린 사람이고 한 번에 갚는 약속이면 이름은 「한 번에」(F6b 2316:90). 넘기지 않으면 늘 「1회차」 모양
+ */
+export function nextDue(items: readonly LedgerSource[], today: string, role?: Role): NextDueView | null {
   const sorted = visibleInstallments(items);
   const target = sorted.find((item) => item.status === 'OVERDUE') ?? sorted.find((item) => item.status === 'SCHEDULED');
   if (!target) return null;
   const late = target.status === 'OVERDUE';
+  const oneShot = sorted.length === 1;
   return {
     installmentId: target.installmentId,
     label: target.label,
-    name: installmentName(target.label),
+    name: oneShot && role === 'borrower' ? ONE_SHOT_NAME : installmentName(target.label),
     amount: moneyTight(target.amount),
     amountWon: target.amount,
     dueDate: target.dueDate,
@@ -189,7 +213,13 @@ export function nextDue(items: readonly LedgerSource[], today: string): NextDueV
     tail: late ? ' 지남' : target.dueDate === today ? ' 오늘' : '',
     late,
     payable: target.payable,
+    oneShot,
   };
+}
+
+/** 빌린 사람 갚기 버튼 「2-2회차 3만원 갚기」. 한 번에 갚는 약속은 「5만원 갚기」(F6b 2316:162) */
+export function repayButtonText(next: Pick<NextDueView, 'name' | 'amount' | 'oneShot'>): string {
+  return next.oneShot ? `${next.amount} 갚기` : `${next.name} ${next.amount} 갚기`;
 }
 
 /** 연체 일수(서버 값). 연체 회차가 여럿이면 가장 오래된 것 */
@@ -238,7 +268,13 @@ export function detailCard(list: InstallmentList, role: Role, today: string): De
   return {
     total: `${words.total} ${moneyTight(list.principal)}`,
     remaining: moneyTight(list.remaining),
-    paidNote: role === 'borrower' ? paidCountText(list.installments) : `${moneyTight(list.paid)} ${words.paidSoFar}`,
+    // 빌린 사람의 한 번에 갚는 약속은 「한 번에 갚는 약속이에요」(F6b s1 2316:69, b1, b2)
+    paidNote:
+      role === 'borrower'
+        ? isOneShot(list.installments)
+          ? ONE_SHOT_NOTE
+          : paidCountText(list.installments)
+        : `${moneyTight(list.paid)} ${words.paidSoFar}`,
     overduePill: days > 0 ? { tone: 'overdue', front: '연체', back: `${days}일` } : null,
     smallPill,
     bars: detailBars(list.installments),
@@ -260,13 +296,18 @@ export function isPayDayToday(list: InstallmentList, role: Role, today: string):
  */
 export function detailHeadline(list: InstallmentList, role: Role, today: string): string {
   const next = nextDue(list.installments, today);
+  // 빌린 사람의 한 번에 갚는 약속은 회차 이름 없이 금액만(F6b s1 2316:53). 연체 글은 피그마에 없어 같은 틀에서 회차 이름만 뺐다
+  const oneShot = role === 'borrower' && next?.oneShot === true;
   if (next?.late) {
     const days = list.installments.find((item) => item.installmentId === next.installmentId)?.overdueDays ?? 0;
     const late = role === 'lender' ? `${days <= 1 ? '하루' : `${days}일`} 늦어지고 있어요` : `${days}일 늦었어요`;
-    return `${next.name} ${next.amount}이\n${late}`;
+    return oneShot ? `${next.amount}이\n${late}` : `${next.name} ${next.amount}이\n${late}`;
   }
-  // 빌린 사람의 갚는 날 당일(12.20 F6a s1 「오늘은 2-2회차⏎3만원 갚는 날이에요」, F6g s1). 결과를 기다리는 갚기가 있으면 평소 글
-  if (next && isPayDayToday(list, role, today)) return `오늘은 ${next.name}\n${next.amount} 갚는 날이에요`;
+  // 빌린 사람의 갚는 날 당일(12.20 F6a s1 「오늘은 2-2회차⏎3만원 갚는 날이에요」, F6g s1, F6b s1 「오늘은 5만원⏎한 번에 갚는 날이에요」).
+  // 결과를 기다리는 갚기가 있으면 평소 글
+  if (next && isPayDayToday(list, role, today)) {
+    return oneShot ? `오늘은 ${next.amount}\n한 번에 갚는 날이에요` : `오늘은 ${next.name}\n${next.amount} 갚는 날이에요`;
+  }
   return `${roleText[role].money}이\n${moneyTight(list.remaining)} 남았어요`;
 }
 
@@ -293,7 +334,8 @@ export function confirmingTile(list: InstallmentList, role: Role, peerName: stri
   if (role === 'lender') {
     return { tag: '확인 중', title: `${peerCall(peerName)}이 보낸 ${amount}을\n은행이 확인하고 있어요`, body: null, note: '확인되면 바로 알려 드릴게요', link: null };
   }
-  const name = item ? `${installmentName(item.label)} ` : '';
+  // 한 번에 갚는 약속은 회차 이름 없이 「5만원 갚기를⏎확인하고 있어요」(피그마에 없는 모양, F6a 글에서 회차 이름만 뺌)
+  const name = item && !isOneShot(list.installments) ? `${installmentName(item.label)} ` : '';
   return { tag: '확인 중', title: `${name}${amount} 갚기를\n확인하고 있어요`, body: null, note: '결과는 알림으로 알려 드릴게요', link: null };
 }
 
@@ -365,11 +407,22 @@ export function repayBlockReason(next: NextDueView | null, today: string): strin
  * 빌린 사람 아래 고정 영역의 이유 글. 갚기 확인 중이면 한 줄(피그마 F5c b3 2243:2707),
  * 아니면 갚기 이유(오른쪽 버튼 위)와 일정 바꾸기 이유(그 아래 가운데)를 따로(F5c b4 2243:2746, 2243:2737)
  */
-export type BorrowerFooterReasons = { kind: 'one'; text: string } | { kind: 'each'; repay: string | null; change: string | null };
+export type BorrowerFooterReasons =
+  | { kind: 'one'; text: string }
+  /** note: 버튼 위 가운데 안내 한 줄(이유가 아니라 버튼은 켜져 있음). 없으면 null */
+  | { kind: 'each'; repay: string | null; change: string | null; note: string | null };
 
-export function borrowerFooterReasons(input: { confirming: boolean; repay: string | null; change: string | null }): BorrowerFooterReasons {
+export function borrowerFooterReasons(input: { confirming: boolean; repay: string | null; change: string | null; note?: string | null }): BorrowerFooterReasons {
   if (input.confirming) return { kind: 'one', text: '확인이 끝나면 다시 갚거나 일정을 바꿀 수 있어요' };
-  return { kind: 'each', repay: input.repay, change: input.change };
+  return { kind: 'each', repay: input.repay, change: input.change, note: input.note ?? null };
+}
+
+/**
+ * 한 번에 갚는 약속이 연체 중이고 지금 갚을 수 있으면(서버 payable) 버튼 위 안내 한 줄(12.20 F6b b2 2316:1311).
+ * 나눈 약속(F6a), 나누지 않은 약속(F6g b2)은 피그마대로 안내 없이 버튼만 켠다
+ */
+export function repayLateNote(next: Pick<NextDueView, 'late' | 'payable' | 'oneShot'> | null): string | null {
+  return next?.late && next.payable && next.oneShot ? '지금 갚으면 연체가 풀려요. 연체 수수료는 없어요.' : null;
 }
 
 /** 「변경 요청 남은 횟수」 칩 「2번 (약속마다 3번까지)」. 서버의 쓴 횟수와 최대 횟수를 그대로 보인다 */
@@ -434,25 +487,36 @@ export type ReceiptView = {
   rows: ReceiptRow[];
   afterLabel: string;
   after: string;
-  /** 「2번 남음」. 남은 회차가 없으면 빈 글(완납은 F9c 가 알린다) */
+  /** 「2번 남음」. 남은 회차가 없으면 빈 글(완납은 F9c 가 알린다). 한 번에 갚는 약속의 갚은 사람 영수증은 「완납」(F6b 2333:191) */
   afterCount: string;
 };
 
+/**
+ * oneShot: 한 번에 갚는 약속(isOneShot, 회차 목록 서버 값)이면 { ended: 약속이 완납(COMPLETED, 서버 값)인지 }.
+ * 갚은 사람이 보면 피그마 12.20 F6b s5(2333:148)대로 큰 글 「5만원 다 갚았어요」, 회차 「한 번에 갚기」, 갚은 뒤 남은 돈 「0원 완납」
+ * (남은 돈은 영수증 내용, 서버 값 remainingAfter 0, remainingInstallments 0).
+ * 판 제목 「완납 영수증」은 약속이 완납이 된 뒤에만이고, 그 전(완납이 늦게 오는 동안)은 「한 번에 갚기 영수증」이다.
+ * 화면 버튼 「끝난 약속 보기」와 같은 때 바뀌게(F6fReceipt). 빌려준 사람 영수증은 그대로(피그마에 없음)
+ */
 export function receiptView(
   content: ReceiptContent,
   docNo: string,
   role: Role,
   contractNote: string | null,
+  oneShot: false | { ended: boolean } = false,
 ): ReceiptView {
   const words = roleText[role];
-  const name = installmentName(content.installmentLabel);
+  const once = oneShot !== false && role === 'borrower';
+  const paidOff = once && content.remainingInstallments === 0 && content.remainingAfter === 0;
+  const ended = paidOff && (oneShot ? oneShot.ended : false);
+  const name = once ? ONE_SHOT_TURN : installmentName(content.installmentLabel);
   const amount = moneyTight(content.amount);
   const person = (party: ReceiptContent['lender']) => `${party.name} (${party.loginId})`;
   const contractRow: ReceiptRow = { label: '차용증', value: content.contractNo };
   if (contractNote) contractRow.sub = contractNote;
   return {
-    title: `${name} 영수증`,
-    headline: `${name} ${amount} ${words.done}`,
+    title: ended ? '완납 영수증' : once ? `${ONE_SHOT_TURN} 영수증` : `${installmentName(content.installmentLabel)} 영수증`,
+    headline: once ? `${amount} ${words.done}` : `${name} ${amount} ${words.done}`,
     docNo,
     amount,
     amountFull: `${withComma(content.amount)}원`,
@@ -467,7 +531,7 @@ export function receiptView(
     ],
     afterLabel: words.receiptAfter,
     after: moneyTight(content.remainingAfter),
-    afterCount: content.remainingInstallments > 0 ? `${content.remainingInstallments}번 남음` : '',
+    afterCount: content.remainingInstallments > 0 ? `${content.remainingInstallments}번 남음` : paidOff ? '완납' : '',
   };
 }
 
