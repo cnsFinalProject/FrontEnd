@@ -1,4 +1,4 @@
-// 상환 일정 도우미 · 주인: 진성민 · F5d
+// 상환 일정 도우미 · 주인: 탁유진(12.22 조정) · F5d
 // 들어오는 값: contractId?(약속 상세·알림에서), from?('overdue')
 
 import { useLocalSearchParams } from 'expo-router';

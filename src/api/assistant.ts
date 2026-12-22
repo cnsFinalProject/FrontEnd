@@ -1,4 +1,4 @@
-// 도우미(assistant) API, 주인 진성민(docs/structure.md 7-1), 4.5.3 약속 상세(F5c s2, s3)에서 탁유진이 먼저 만듦
+// 도우미(assistant) API, 주인 탁유진(12.22 조정, docs/structure.md 7-1), 4.5.3 약속 상세(F5c s2, s3)에서 탁유진이 먼저 만듦
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 v0.6.41 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다. 빌린 사람만 쓰고, 빌려준 사람에게는 보이지 않는다.
 //   API-AI-01 GET    /assistant/settings              도우미 켜짐 여부와 동의한 버전(처음에는 꺼짐)
