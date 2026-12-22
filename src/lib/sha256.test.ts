@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 
-import { isSha256Hex, sha256Hex } from './sha256.ts';
+import { normalizeSha256, sha256Hex, sha256HexAsync, sha256HexSliced } from './sha256.ts';
 
 const ascii = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
 const nodeHash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -30,9 +30,25 @@ test('한 바이트만 바뀌어도 지문이 다르다', () => {
   assert.notEqual(sha256Hex(bytes), sha256Hex(changed));
 });
 
-test('지문 모양 검사: 소문자 16진수 64자만', () => {
-  assert.equal(isSha256Hex(sha256Hex(ascii('x'))), true);
-  assert.equal(isSha256Hex('A'.repeat(64)), false);
-  assert.equal(isSha256Hex('a'.repeat(63)), false);
-  assert.equal(isSha256Hex(null), false);
+test('쉬며 계산(앱)과 crypto.subtle(웹)도 같은 값이고, 64KB 마다 쉰다', async () => {
+  const bytes = new Uint8Array(randomBytes(300_000));
+  let pauses = 0;
+  const sliced = await sha256HexSliced(bytes, async () => {
+    pauses += 1;
+  });
+  assert.equal(sliced, nodeHash(bytes));
+  assert.equal(pauses, Math.floor(300_000 / 64 / 1024));
+  assert.equal(await sha256HexAsync(bytes), nodeHash(bytes));
+  // 다른 배열의 한 부분(byteOffset 이 0 이 아님)도 그 부분만 계산한다
+  const part = new Uint8Array(bytes.buffer, 7, 1000);
+  assert.equal(sha256Hex(part), nodeHash(part));
+});
+
+test('서버 지문 맞추기: 대문자와 앞뒤 빈칸은 받고, 64자 16진수가 아니면 null', () => {
+  const hash = sha256Hex(ascii('x'));
+  assert.equal(normalizeSha256(hash), hash);
+  assert.equal(normalizeSha256(` ${hash.toUpperCase()} `), hash);
+  assert.equal(normalizeSha256('a'.repeat(63)), null);
+  assert.equal(normalizeSha256(`sha256:${hash}`), null);
+  assert.equal(normalizeSha256(null), null);
 });

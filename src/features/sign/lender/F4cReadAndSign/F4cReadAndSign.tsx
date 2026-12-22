@@ -57,9 +57,13 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
   const flow = useSafetyFlow({ contractId, questions: [], locked, onNext: noNext });
   const noticeOpen = unread || ended;
 
-  const peerName = detail.peer?.name ?? '상대';
+  // 요약의 이름도 원문(당사자 칸)에서 먼저 읽는다(F-CTR-16). 원문 글이 없을 때만 상세와 내 정보
+  const parties = doc.original?.content?.parties ?? [];
+  const peerName = parties.find((party) => party.role !== detail.myRole)?.name ?? detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  const myName = me.data?.name ?? doc.original?.content?.parties.find((party) => party.role === detail.myRole)?.name ?? '나';
+  const myName = parties.find((party) => party.role === detail.myRole)?.name ?? me.data?.name ?? '나';
+  // 받은 PDF 가 서버 원문과 다르면 위 요약도 믿을 수 없어 흐리게 둔다
+  const doubtful = doc.state.kind === 'mismatch';
 
   const openOriginal = () => {
     setOpened(true);
@@ -75,7 +79,7 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
   const original = doc.original;
   return (
     <Page title="원문 읽고 서명" progress={<StepProgress steps={CONNECT_STEPS} current={2} />} scrollRef={scrollRef}>
-      <View style={styles.summary}>
+      <View style={[styles.summary, doubtful && styles.doubtful]} accessibilityHint={doubtful ? '받은 원문이 서버 원문과 달라 확인되지 않은 요약이에요' : undefined}>
         {original ? (
           <SummaryCard terms={original.terms} myRole={detail.myRole} myName={myName} peerName={peerName} />
         ) : (
@@ -132,10 +136,11 @@ export function F4cReadAndSign({ contractId, detail, sending, unread, ended, rel
 
 const MESSAGES: Record<Exclude<OriginalState['kind'], 'verified'>, { title: string; sub?: string; reload: boolean }> = {
   loading: { title: '원문을 불러오는 중이에요', reload: false },
+  // PDF 받기는 30초 시간 제한이 있어 넘으면 failed 로 바뀐다(src/api/document.ts)
   checking: { title: '원문을 확인하고 있어요', reload: false },
   generating: { title: '원문을 만들고 있어요', sub: '다 만들면 바로 보여 드려요', reload: false },
   failed: { title: '원문을 받지 못했어요', sub: '인터넷 연결을 확인하고 다시 받아 주세요', reload: true },
-  mismatch: { title: '받은 원문이 서버 원문과 달라요', sub: '다른 문서에 서명하지 않도록 다시 받아 주세요', reload: true },
+  mismatch: { title: '받은 원문이 서버 원문과 달라요', sub: '다른 문서에 서명하지 않도록 다시 받아 주세요. 계속 다르면 다시 협상해 주세요', reload: true },
 };
 
 /** 원문 자리 안내. noContent = 지문은 맞는데 원문 글(content)이 오지 않음(실제 API 가 가안 칸을 주기 전) */

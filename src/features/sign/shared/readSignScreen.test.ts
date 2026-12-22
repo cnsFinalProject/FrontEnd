@@ -46,7 +46,7 @@ test.beforeEach(() => {
 });
 test.afterEach(async () => {
   await closeScreens();
-  useDevState.setState({ networkError: false, originalGenerating: false, originalHashMismatch: false, reopenReplyLost: false });
+  useDevState.setState({ networkError: false, originalGenerating: false, originalHashMismatch: false, originalFetchFail: false, reopenReplyLost: false });
 });
 
 test('안전 확인을 마쳤으면 요약부터: 금액, 회차, 두 버튼. 원문은 누르기 전에 펼치지 않는다', async () => {
@@ -78,6 +78,8 @@ test('서버 지문이 다르면 종이를 보이지 않고 「다시 받기」,
   await openOriginal(screen);
   assert.ok(await screen.until(() => screen.has('받은 원문이 서버 원문과 달라요')));
   assert.equal(paperShown(screen), false);
+  // 확인되지 않은 요약은 흐리게(읽기 도구에도 알림)
+  assert.ok(screen.parts('View').some((part) => typeof part.accessibilityHint === 'string' && part.accessibilityHint.includes('확인되지 않은 요약')));
   useDevState.setState({ originalHashMismatch: false });
   await screen.press('다시 받기');
   assert.ok(await screen.until(() => paperShown(screen)));
@@ -92,18 +94,25 @@ test('원문을 만드는 중이면 안내하고, 다 만들면 다시 읽어 �
   assert.ok(await screen.until(() => paperShown(screen), 6_000));
 });
 
-test('원문을 받지 못하면 요약 자리에 「다시 받기」, 받으면 요약', async () => {
+test('원문 PDF 를 받지 못하면 종이 대신 「다시 받기」, 받으면 종이. 요약은 그대로', async () => {
+  useDevState.setState({ originalFetchFail: true });
+  const { screen } = await open();
+  await openOriginal(screen);
+  assert.ok(await screen.until(() => screen.has('원문을 받지 못했어요')));
+  assert.equal(paperShown(screen), false);
+  assert.ok(screen.has('이자 없이 빌려줘요'));
+  useDevState.setState({ originalFetchFail: false });
+  await screen.press('다시 받기');
+  assert.ok(await screen.until(() => paperShown(screen)));
+});
+
+test('상세도 원문도 읽지 못하면 「불러오지 못했어요」, 다시 불러오면 요약', async () => {
   useDevState.setState({ networkError: true });
   const screen = await openScreen(ROUTE, { contractId: id }, newClient());
-  // 상세도 못 읽으므로 「불러오지 못했어요」가 먼저 나온다. 상세는 읽고 원문만 못 받는 경우를 보려고 스위치를 상세를 읽은 뒤에 켠다
   assert.ok(await screen.until(() => screen.has('불러오지 못했어요')));
   useDevState.setState({ networkError: false });
   await screen.press('다시 불러오기');
-  assert.ok(await screen.until(() => screen.has('이자 없이 빌려줘요') || screen.has('원문을 받지 못했어요')));
-  if (screen.has('원문을 받지 못했어요')) {
-    await screen.press('다시 받기');
-    assert.ok(await screen.until(() => screen.has('이자 없이 빌려줘요')));
-  }
+  assert.ok(await screen.until(() => screen.has('이자 없이 빌려줘요')));
 });
 
 test('「고칠 곳이 있어요, 다시 협상」 → a3 → 두 번 눌러도 한 번만 풀고, 내 차례인 협상 화면으로(상대가 풀었다는 토스트 없음)', async () => {

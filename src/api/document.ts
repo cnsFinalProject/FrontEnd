@@ -69,21 +69,39 @@ export async function getContractOriginal(contractId: number): Promise<OriginalD
   return request<OriginalDocument>(`/contracts/${encodeURIComponent(String(contractId))}/document?type=ORIGINAL`);
 }
 
+/** 원문 PDF 받기 시간 제한. 넘으면 끊고 실패로 본다(「확인하고 있어요」에 갇히지 않게) */
+export const ORIGINAL_FETCH_TIMEOUT_MS = 30_000;
+
 /**
  * 원문 PDF 바이트를 받는다(지문 계산용). presigned 주소라 로그인 토큰을 싣지 않는다(request 를 쓰지 않음).
  * 앱은 expo/fetch(expo 패키지에 들어 있음)로 arrayBuffer 를 받는다. 웹에서는 브라우저 fetch 와 같다(S3 CORS 는 MISSING.md).
- * 목업은 주소를 열지 않고 목업 바이트를 준다(src/api/mock/fixtures/original.ts). 주소와 바이트는 로그에 남기지 않는다
+ * signal(화면을 떠나면 TanStack 이 끊음)과 30초 시간 제한 가운데 먼저 오는 것으로 끊는다.
+ * 목업은 주소를 열지 않고 목업 바이트를 준다(src/api/mock/fixtures/original.ts, 스위치 「원문 받기 실패」). 주소와 바이트는 로그에 남기지 않는다
  */
-export async function fetchOriginalBytes(contractId: number, url: string): Promise<Uint8Array> {
-  if (USE_MOCK) return mockCall((flags) => Array.from(mockOriginalBytes(contractId, flags))).then((list) => Uint8Array.from(list));
-  const response = await expoFetch(url);
-  if (!response.ok) throw apiError('DOCUMENT_FETCH_FAILED', '원문을 받지 못했어요.', response.status);
-  return new Uint8Array(await response.arrayBuffer());
+export async function fetchOriginalBytes(contractId: number, url: string, signal?: AbortSignal): Promise<Uint8Array> {
+  if (USE_MOCK) {
+    return mockCall((flags) => {
+      if (flags.originalFetchFail) return mockFail('NETWORK_ERROR', '원문을 받지 못했어요.', 0);
+      return Array.from(mockOriginalBytes(contractId, flags));
+    }).then((list) => Uint8Array.from(list));
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ORIGINAL_FETCH_TIMEOUT_MS);
+  const stop = () => controller.abort();
+  signal?.addEventListener('abort', stop);
+  try {
+    const response = await expoFetch(url, { signal: controller.signal });
+    if (!response.ok) throw apiError('DOCUMENT_FETCH_FAILED', '원문을 받지 못했어요.', response.status);
+    return new Uint8Array(await response.arrayBuffer());
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
 }
 
 export const documentKeys = {
   all: ['documents'] as const,
-  /** API-DOC-01 서명 전 원문. 합의한 제안(offerId)마다 따로 둔다. 다시 합의하면 원문이 새로 생겨 옛 원문을 잠깐이라도 그리지 않게 */
+  /** API-DOC-01 서명 전 원문. 합의한 제안(offerId)마다 따로 두고, 화면이 없으면 바로 지운다(gcTime 0). 다시 합의한 뒤 옛 원문을 잠깐이라도 그리지 않게 */
   original: (contractId: number, offerId: number) => ['documents', 'original', contractId, offerId] as const,
   /** 원문 PDF 로 앱이 계산한 지문. 서버 지문(docHash)마다 한 번 계산한다 */
   originalHash: (contractId: number, docHash: string) => ['documents', 'originalHash', contractId, docHash] as const,

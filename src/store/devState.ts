@@ -121,6 +121,8 @@ export type DevFlags = {
   originalGenerating: boolean;
   /** 원문 지문 다름: 서버 지문(docHash)이 앱이 받은 PDF 로 계산한 값과 다름 → F4c 「받은 원문이 서버 원문과 달라요」, 서명은 열리지 않는다 */
   originalHashMismatch: boolean;
+  /** 원문 받기 실패: 원문 PDF 바이트 받기가 NETWORK_ERROR → F4c 「원문을 받지 못했어요」, 「다시 받기」(상세와 원문 정보는 읽힘) */
+  originalFetchFail: boolean;
   /** 다시 협상 응답 못 받음: 다시 협상(API-CTR-21)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 협상 화면 */
   reopenReplyLost: boolean;
 
@@ -205,6 +207,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   safetyAnswered: '이미 안전 확인에 답함(F4a)',
   originalGenerating: '원문 만드는 중(F4c)',
   originalHashMismatch: '원문 지문 다름(F4c)',
+  originalFetchFail: '원문 받기 실패(F4c)',
   reopenReplyLost: '다시 협상 응답 못 받음(F4c)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
@@ -259,6 +262,7 @@ const initialFlags: DevFlags = {
   safetyAnswered: false,
   originalGenerating: false,
   originalHashMismatch: false,
+  originalFetchFail: false,
   reopenReplyLost: false,
   noAccountCandidates: false,
   accountRegisterFail: false,

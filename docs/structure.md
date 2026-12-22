@@ -539,7 +539,7 @@ export const roleText = {
 | `useStepScroll` | 다음 구역으로 자동 스크롤 | 흐름 화면 전부 |
 
 - 이름과 props는 [frontend.md](frontend.md) 「공통 부품」 표가 기준이다. 표에 없는 부품을 만들면 그 표와 이 목록에 같이 더한다.
-- 서명 부품 `ui/sign/SignDocument`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). 파일은 아직 없다(4.1.2 범위 밖). `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다. `InstallmentEditor` 는 F3a(4.3.5)가 먼저 써서 `ui/sign/` 이 아니라 `src/ui/InstallmentEditor.tsx` 로 만들었다(7o 도 같이 씀).
+- 서명 부품 `ui/sign/SignDocument`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). `SignDocument` 는 4.4.3 앞 PR 에서 원문 종이만 만들었다(손서명칸, 필수 체크, 포트원은 뒤 PR). `ChangeQuota` 파일은 아직 없다. `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다. `InstallmentEditor` 는 F3a(4.3.5)가 먼저 써서 `ui/sign/` 이 아니라 `src/ui/InstallmentEditor.tsx` 로 만들었다(7o 도 같이 씀).
 - 4.1.2에서 빼고 화면 작업 때 만드는 것: `AccountRegisterCard`, `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Note`, `useStepScroll`. (`PinPad`, `AccountChip`, `Toggle` 은 12.16 0번 묶음, `MoneyTile`, `TabBar`, `StatusPill` 은 1번 묶음, `InstallmentBar`, `Badge`, `DashedLine`, `RoleRoute`, `roleText` 는 12.21 4.5.1 로 만듦. 금액 글은 부품 `Money` 대신 `src/domain/money.ts` 계산으로 둠. `LoadingScreen`, `ErrorScreen` 은 3-1절대로 화면마다 `fallback` 으로 대신할 수 있음)
 
 ### 8-2. 역할 색 = `src/ui/roleColors.ts`

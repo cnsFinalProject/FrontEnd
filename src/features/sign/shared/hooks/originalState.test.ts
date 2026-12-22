@@ -23,9 +23,11 @@ test('지문이 서버 값과 같을 때만 확인됨이고 그 값을 서명에
   assert.equal(originalState(base).kind, 'checking');
 });
 
-test('서버 지문이 없거나 모양이 틀리면 계산하기 전에 다름으로 본다', () => {
+test('서버 지문이 없거나 64자 16진수가 아니면 계산하기 전에 다름으로 본다', () => {
   assert.equal(originalState({ ...base, original: { ...ready, docHash: null }, computed: HASH }).kind, 'mismatch');
-  assert.equal(originalState({ ...base, original: { ...ready, docHash: HASH.toUpperCase() }, computed: HASH }).kind, 'mismatch');
+  assert.equal(originalState({ ...base, original: { ...ready, docHash: 'a'.repeat(63) }, computed: HASH }).kind, 'mismatch');
+  // 대문자로 와도 같은 지문으로 본다
+  assert.deepEqual(originalState({ ...base, original: { ...ready, docHash: HASH.toUpperCase() }, computed: HASH }), { kind: 'verified', docHash: HASH });
 });
 
 test('만드는 중: GENERATING, url 없음, DOCUMENT_GENERATING(409) 모두 같게', () => {

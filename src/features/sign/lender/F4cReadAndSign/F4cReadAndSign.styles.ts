@@ -2,10 +2,12 @@
 
 import { StyleSheet } from 'react-native';
 
-import { colors, layout, spacing, typography } from '@/ui/theme';
+import { colors, layout, opacity, spacing, typography } from '@/ui/theme';
 
 export const styles = StyleSheet.create({
   summary: { paddingHorizontal: layout.plateX, paddingTop: spacing.lg },
+  // 지문이 다를 때 요약을 흐리게(Button faded 와 같은 값)
+  doubtful: { opacity: opacity.faded },
   actions: { paddingHorizontal: layout.bottomButtonX, paddingTop: spacing.lg, gap: spacing.m },
   last: { paddingBottom: spacing.xl },
   band: { height: spacing.s, marginTop: spacing.xl, backgroundColor: colors.sunken },
