@@ -658,3 +658,56 @@ test('출시 빌드(__DEV__ 가 false)에서는 창이 끝나도 까닭 로그�
     logs.restore();
   }
 });
+
+test('iOS: 인증을 마친 뒤 창이 닫히길 기다리는 사이 새 창, 창 자리 사라짐, 화면 떠남으로 취소되면 끝 로그는 돌려준 취소 한 줄뿐이다(PR #77 코드래빗)', async () => {
+  const cases = [
+    {
+      by: 'replaced',
+      act: async (screen: Screen) => {
+        await screen.run(() => {
+          void settle(openPortOneIdentity('iv-test-2'));
+        });
+      },
+    },
+    { by: 'host-gone', act: (screen: Screen) => screen.close() },
+    { by: 'path', act: (screen: Screen) => screen.run(() => setPathname('/(auth)/login')) },
+  ] as const;
+  for (const { by, act } of cases) {
+    const logs = captureDevLogs();
+    try {
+      const { screen, waiting } = await openWindow('iv-test-1', 'ios');
+      await screen.run(() => sdk(screen)?.onComplete(done('iv-test-1')));
+      // 창은 숨겼지만 아직 닫히는 중(onDismiss 전): 결과도 로그도 넘기지 않았다
+      assert.equal(modal(screen)?.visible, false, by);
+      assert.equal(await peek(waiting), 'pending', by);
+      assert.deepEqual(logs.lines, [], by);
+
+      await act(screen);
+      // 기다리던 쪽은 취소를 받았고, 로그도 그 취소 한 줄이다
+      assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: true }, by);
+      assert.deepEqual(logs.lines, [`[바로바로 포트원 창] 끝: cancel ${by}`], by);
+
+      // 늦게 온 닫힘 알림(onDismiss)으로 앞 결과가 다시 로그에 남지 않는다
+      await screen.run(() => modal(screen)?.onDismiss());
+      assert.deepEqual(logs.lines, [`[바로바로 포트원 창] 끝: cancel ${by}`], by);
+    } finally {
+      logs.restore();
+      mock.timers.reset();
+      await closeScreens();
+    }
+  }
+});
+
+test('iOS: 닫힘 알림(onDismiss)을 받아 결과를 넘길 때 끝 로그를 한 줄 쓴다(그 전에는 쓰지 않음)', async () => {
+  const logs = captureDevLogs();
+  try {
+    const { screen, waiting } = await openWindow('iv-test-1', 'ios');
+    await screen.run(() => sdk(screen)?.onComplete(done('iv-test-1')));
+    assert.deepEqual(logs.lines, []);
+    await screen.run(() => modal(screen)?.onDismiss());
+    assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: false });
+    assert.deepEqual(logs.lines, ['[바로바로 포트원 창] 끝: result ok']);
+  } finally {
+    logs.restore();
+  }
+});

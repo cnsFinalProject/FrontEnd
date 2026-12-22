@@ -34,6 +34,8 @@
 // - 로그: SDK 로그(본인인증 ID, 상점 ID, 결과 주소)는 창 자리가 있는 동안, 웹뷰가 주소를 담아 남기는 경고는 창이 열린 동안 버린다
 //   (src/lib/quietPortOneLogs.ts). 포트원 오류 글은 화면과 로그에 쓰지 않는다.
 //   개발 모드(__DEV__)에서만 창이 끝난 까닭을 console.info 한 줄로 남긴다(logPortOneEnd, 예: 「[바로바로 포트원 창] 끝: sdk-error UnknownError」).
+//   이 창은 까닭을 끝(ending)과 함께 들고 있다가 저장소에 넘길 때(settle) 같이 준다. 로그는 저장소가 기다리던 쪽에 실제로 넘길 때 한 번만 쓴다
+//   (iOS 가 닫히길 기다리는 사이 다른 취소가 먼저 넘어가면 그 취소 한 줄만 남음).
 //   코드, HTTP 상태 번호, 일의 종류만 담고 본인인증 ID, 주소, 포트원 글, 상점 ID, 채널 키는 담지 않는다.
 
 import { IdentityVerification, type PortOneController } from '@portone/react-native-sdk';
@@ -44,7 +46,6 @@ import { ActivityIndicator, Modal, Platform, Text, View } from 'react-native';
 import {
   finishPortOneWindow,
   getPortOneWindow,
-  logPortOneEnd,
   type PortOneEndReason,
   type PortOneWindowOutcome,
   type PortOneWindowRequest,
@@ -102,13 +103,7 @@ export function PortOneIdentityWindow() {
   // SDK 로그 끄기. 이 한 줄을 지우면 SDK 로그가 다시 나온다(quietPortOneLogs.ts)
   useEffect(() => quietPortOneLogs(), []);
   // 주소가 바뀌면(창을 연 화면을 떠남) 열린 창을 취소로 닫는다. 창을 여는 것만으로는 주소가 바뀌지 않는다
-  useEffect(
-    () => () => {
-      if (getPortOneWindow()) logPortOneEnd({ kind: 'cancel', by: 'path' });
-      finishPortOneWindow({ kind: 'cancel' });
-    },
-    [pathname],
-  );
+  useEffect(() => () => finishPortOneWindow({ kind: 'cancel' }, undefined, { kind: 'cancel', by: 'path' }), [pathname]);
   if (!request) return null;
   return <PortOneSheet key={request.key} request={request} />;
 }
@@ -119,8 +114,8 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
   const coverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scriptTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** 먼저 온 끝(결과, 취소, 오류). 그 뒤에 오는 것은 버린다 */
-  const ending = useRef<PortOneWindowOutcome | null>(null);
+  /** 먼저 온 끝(결과, 취소, 오류)과 그 까닭(개발 모드 로그). 그 뒤에 오는 것은 버린다 */
+  const ending = useRef<{ outcome: PortOneWindowOutcome; reason: PortOneEndReason } | null>(null);
   /** iOS: 창을 닫는 중(Modal 을 숨기고 onDismiss 를 기다림) */
   const [hidden, setHidden] = useState(false);
   /** 첫 인증 페이지가 뜰 때까지만 가림판을 둔다. 그 뒤 페이지 사이 이동은 인증 페이지가 스스로 보인다 */
@@ -139,13 +134,12 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
   const settle = () => {
     if (dismissTimer.current) clearTimeout(dismissTimer.current);
     dismissTimer.current = null;
-    if (ending.current) finishPortOneWindow(ending.current, key);
+    if (ending.current) finishPortOneWindow(ending.current.outcome, key, ending.current.reason);
   };
 
   const finish = (outcome: PortOneWindowOutcome, reason: PortOneEndReason) => {
     if (ending.current) return;
-    ending.current = outcome;
-    logPortOneEnd(reason);
+    ending.current = { outcome, reason };
     stopScriptTimer();
     if (Platform.OS !== 'ios') return settle();
     // iOS: 다 닫힌 뒤 넘긴다(바로 알림창을 열어도 보이게). onDismiss 가 안 와도 잠시 뒤 넘긴다

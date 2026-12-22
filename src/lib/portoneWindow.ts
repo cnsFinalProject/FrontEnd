@@ -6,6 +6,8 @@
 // 창마다 번호(key)를 주어, 앞 창이 늦게 보낸 결과가 새 창의 기다림을 끝내지 않게 한다.
 // 본인인증 ID 와 포트원 글(message, pgMessage)은 로그, 주소, 저장소에 넣지 않는다(AGENTS.md). 이 파일은 메모리에만 둔다.
 // 개발 모드(__DEV__)에서만 창이 끝난 까닭을 한 줄로 남긴다(logPortOneEnd). 코드, HTTP 상태 번호, 일의 종류만 담는다.
+// 끝 로그는 기다리던 쪽에 모양을 실제로 넘기는 곳(이 저장소)에서만 한 번 쓴다. 그래서 iOS 가 창이 닫히길 기다리는 사이
+// 화면을 떠나거나 새 창이 열리거나 창 자리가 사라져 취소로 끝나면, 앞서 온 결과는 로그에 남지 않고 취소 한 줄만 남는다(PR #77 코드래빗).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { PortOneResult } from './identityReturn';
@@ -62,8 +64,10 @@ export function openPortOneWindow(request: Omit<PortOneWindowRequest, 'key'>): P
   // 앞서 열린 창이 있으면 취소로 끝내고 새로 연다(기다림이 둘 남지 않게)
   const previous = pending;
   pending = null;
-  if (previous) logPortOneEnd({ kind: 'cancel', by: 'replaced' });
-  previous?.({ kind: 'cancel' });
+  if (previous) {
+    logPortOneEnd({ kind: 'cancel', by: 'replaced' });
+    previous({ kind: 'cancel' });
+  }
   lastKey += 1;
   current = { ...request, key: lastKey };
   const outcome = new Promise<PortOneWindowOutcome>((resolve) => {
@@ -75,9 +79,10 @@ export function openPortOneWindow(request: Omit<PortOneWindowRequest, 'key'>): P
 
 /**
  * 창을 닫고 기다리던 쪽에 모양을 준다. key 를 주면 그 창이 아직 열려 있을 때만 닫는다
- * (앞 창 웹뷰가 늦게 보낸 결과나 오류는 버린다). 닫혀 있으면 아무것도 하지 않는다
+ * (앞 창 웹뷰가 늦게 보낸 결과나 오류는 버린다). 닫혀 있으면 아무것도 하지 않는다.
+ * reason 은 개발 모드 끝 로그(logPortOneEnd)의 까닭이다. 기다리던 쪽에 실제로 넘길 때만 한 줄 쓴다(버린 끝은 쓰지 않음)
  */
-export function finishPortOneWindow(outcome: PortOneWindowOutcome, key?: number): void {
+export function finishPortOneWindow(outcome: PortOneWindowOutcome, key?: number, reason?: PortOneEndReason): void {
   if (key !== undefined && current?.key !== key) return;
   const resolve = pending;
   pending = null;
@@ -85,7 +90,9 @@ export function finishPortOneWindow(outcome: PortOneWindowOutcome, key?: number)
     current = null;
     emit();
   }
-  resolve?.(outcome);
+  if (!resolve) return;
+  if (reason) logPortOneEnd(reason);
+  resolve(outcome);
 }
 
 /** 창 자리가 생길 때 부르고, 돌려받은 함수는 자리가 사라질 때 부른다. 마지막 자리가 사라지면 열린 창은 취소로 끝낸다 */
@@ -96,9 +103,7 @@ export function registerPortOneWindowHost(): () => void {
     if (removed) return;
     removed = true;
     hosts -= 1;
-    if (hosts !== 0) return;
-    if (current) logPortOneEnd({ kind: 'cancel', by: 'host-gone' });
-    finishPortOneWindow({ kind: 'cancel' });
+    if (hosts === 0) finishPortOneWindow({ kind: 'cancel' }, undefined, { kind: 'cancel', by: 'host-gone' });
   };
 }
 
