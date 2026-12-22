@@ -13,6 +13,8 @@ export const SIGN_SEED_IDS = {
   safetyUnchecked: 4003,
   /** F4b 이미 안전 확인에서 멈춘 협상을 다시 엶 */
   safetyStopped: 4004,
+  /** F4c 안전 확인을 이미 통과함: 원문 읽고 서명(요약부터) */
+  signReady: 4005,
 } as const;
 
 export const ALL_CHECKED: ContractDetail['checks'] = { bothIdentityVerified: true, bothPrimaryAccount: true, documentMatchesOffer: true };
@@ -30,14 +32,14 @@ export function signSeed(contractId: number, base: ContractDetail, offers: Offer
     ...base,
     status: 'SIGNING',
     contractNo: 'L-20261119-0042',
-    myAction: 'SAFETY_CHECK',
+    myAction: contractId === ids.signReady ? 'SIGN' : 'SAFETY_CHECK',
     version: 7,
     turnRole: null,
     turnExpiresAt: null,
     latestOffer: settled[last],
     counterRemaining: 3,
     firstWithPeer: contractId !== ids.safetyAgain,
-    mySafetyCheck: 'NONE',
+    mySafetyCheck: contractId === ids.signReady ? 'PASS' : 'NONE',
     checks: contractId === ids.safetyUnchecked ? { bothIdentityVerified: true, bothPrimaryAccount: false, documentMatchesOffer: true } : ALL_CHECKED,
     document: { version: 1, signatures: [] },
   };

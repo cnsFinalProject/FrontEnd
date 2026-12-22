@@ -117,6 +117,12 @@ export type DevFlags = {
   safetyReplyLost: boolean;
   /** 이미 안전 확인에 답함: 다른 기기에서 먼저 통과한 것으로 보고 SAFETY_ALREADY_ANSWERED(409) → 다시 읽은 상세로 */
   safetyAnswered: boolean;
+  /** 원문 만드는 중: 서명 전 원문(API-DOC-01 ORIGINAL)이 GENERATING, url 없음 → F4c 요약은 그리고 원문 자리는 「원문을 만들고 있어요」. 끄면 다음 다시 읽기에서 풀린다 */
+  originalGenerating: boolean;
+  /** 원문 지문 다름: 서버 지문(docHash)이 앱이 받은 PDF 로 계산한 값과 다름 → F4c 「받은 원문이 서버 원문과 달라요」, 서명은 열리지 않는다 */
+  originalHashMismatch: boolean;
+  /** 다시 협상 응답 못 받음: 다시 협상(API-CTR-21)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 협상 화면 */
+  reopenReplyLost: boolean;
 
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
@@ -197,6 +203,9 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   counterUsedUp: '역제안 5번 다 씀(F3b a1)',
   safetyReplyLost: '안전 확인 응답 못 받음(F4a)',
   safetyAnswered: '이미 안전 확인에 답함(F4a)',
+  originalGenerating: '원문 만드는 중(F4c)',
+  originalHashMismatch: '원문 지문 다름(F4c)',
+  reopenReplyLost: '다시 협상 응답 못 받음(F4c)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
@@ -248,6 +257,9 @@ const initialFlags: DevFlags = {
   counterUsedUp: false,
   safetyReplyLost: false,
   safetyAnswered: false,
+  originalGenerating: false,
+  originalHashMismatch: false,
+  reopenReplyLost: false,
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,

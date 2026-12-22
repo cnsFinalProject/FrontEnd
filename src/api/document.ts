@@ -1,19 +1,22 @@
 // 문서(document) API, 주인 진성민(docs/structure.md 7-1), 4.5.1 약속 상세와 영수증에서 탁유진이 먼저 만듦
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 v0.6.41 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다.
+//   API-DOC-01 GET /contracts/{contractId}/document?type=ORIGINAL  서명 전 원문(조건, 지문, PDF 주소). F4c(4.4.3, 진성민)
 //   API-DOC-02 GET /contracts/{contractId}/documents   약속의 문서 목록(차용증 판들, 영수증) + 서명 기록
 //   API-DOC-03 GET /documents/{documentId}             문서 하나(내용 + PDF 주소). PDF 를 만드는 중이어도 200
 // PDF 주소는 5분짜리라 저장하지 않고, 누를 때 지난 주소면 다시 읽는다(src/features/repay/shared/hooks/useReceiptPdf.ts).
 
 import { type UseQueryOptions, useQuery } from '@tanstack/react-query';
+import { fetch as expoFetch } from 'expo/fetch';
 
-import { request, USE_MOCK } from '@/api/client';
+import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { isStoryContract } from '@/api/mock/fixtures/contract';
 import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } from '@/api/mock/fixtures/document';
+import { getOriginal, mockOriginalBytes } from '@/api/mock/fixtures/original';
 import { mockDocumentsWithRepays, mockRepayReceipt, mockRepayReceiptContracts } from '@/api/mock/fixtures/repayStory';
 import type { DevFlags } from '@/store/devState';
-import type { DocumentDetail, DocumentList } from '@/types';
+import type { DocumentDetail, DocumentList, OriginalDocument } from '@/types';
 
 /** 목업 PDF 주소 유효 시간(명세 presigned 5분) */
 const MOCK_URL_TTL_MS = 5 * 60_000;
@@ -57,8 +60,33 @@ export async function getDocument(documentId: number): Promise<DocumentDetail> {
   return request<DocumentDetail>(`/documents/${encodeURIComponent(String(documentId))}`);
 }
 
+/**
+ * API-DOC-01 서명 전 원문(type=ORIGINAL, 지금 버전). 응답의 content(원문 글)는 앱 가안(src/api/MISSING.md).
+ * PDF 를 만드는 중이면 status GENERATING 으로 보고, 명세 오류 코드 DOCUMENT_GENERATING(409)으로 와도 같게 다룬다(useOriginalDocument)
+ */
+export async function getContractOriginal(contractId: number): Promise<OriginalDocument> {
+  if (USE_MOCK) return mockCall((flags) => getOriginal(contractId, flags));
+  return request<OriginalDocument>(`/contracts/${encodeURIComponent(String(contractId))}/document?type=ORIGINAL`);
+}
+
+/**
+ * 원문 PDF 바이트를 받는다(지문 계산용). presigned 주소라 로그인 토큰을 싣지 않는다(request 를 쓰지 않음).
+ * 앱은 expo/fetch(expo 패키지에 들어 있음)로 arrayBuffer 를 받는다. 웹에서는 브라우저 fetch 와 같다(S3 CORS 는 MISSING.md).
+ * 목업은 주소를 열지 않고 목업 바이트를 준다(src/api/mock/fixtures/original.ts). 주소와 바이트는 로그에 남기지 않는다
+ */
+export async function fetchOriginalBytes(contractId: number, url: string): Promise<Uint8Array> {
+  if (USE_MOCK) return mockCall((flags) => Array.from(mockOriginalBytes(contractId, flags))).then((list) => Uint8Array.from(list));
+  const response = await expoFetch(url);
+  if (!response.ok) throw apiError('DOCUMENT_FETCH_FAILED', '원문을 받지 못했어요.', response.status);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 export const documentKeys = {
   all: ['documents'] as const,
+  /** API-DOC-01 서명 전 원문. 합의한 제안(offerId)마다 따로 둔다. 다시 합의하면 원문이 새로 생겨 옛 원문을 잠깐이라도 그리지 않게 */
+  original: (contractId: number, offerId: number) => ['documents', 'original', contractId, offerId] as const,
+  /** 원문 PDF 로 앱이 계산한 지문. 서버 지문(docHash)마다 한 번 계산한다 */
+  originalHash: (contractId: number, docHash: string) => ['documents', 'originalHash', contractId, docHash] as const,
   list: (contractId: number) => ['documents', 'contract', contractId] as const,
   detail: (documentId: number) => ['documents', 'detail', documentId] as const,
 };
