@@ -57,21 +57,21 @@ src/
       hooks/                 그 기능에서만 쓰는 화면 동작 (스크롤, 입력 상태 등)
   ui/                        모든 기능이 같이 쓰는 부품. 지금 있는 것은 theme.ts, 8-1절 부품 중 4.1.2(#16)로 만든 것, 테스트, README.md
                              (8절 나머지 부품은 만들 것. roleColors.ts 는 12.16, roleText.ts 와 RoleRoute 는 12.21 4.5.1)
-    sign/                    서명 부품 (이름은 정해짐, 진성민, 아직 없음)
+    sign/                    서명 부품 (진성민). SignDocument 는 4.4.3 앞 PR 에서 원문 종이만, ChangeQuota 는 아직 없음
   api/                       서버 부르기
-                             지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts, sign.ts(안전 확인, 진성민),
+                             지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts, sign.ts(안전 확인, 다시 협상, 진성민), document.ts(문서, 서명 전 원문 API-DOC-01 은 4.4.3),
                              user.ts(내 정보, 주계좌 바꾸기, 카카오 연동), auth.ts, findLoginIdStep.ts(아이디 찾기 API-USR-17 실패 나누기, 탁유진),
                              repay.ts(홈 금액 요약, 갚기 API-TR-04, 송금 상태 API-TR-05, 탁유진), notice.ts(알림 설정, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
-      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, repayStory.ts(갚기 이야기 약속과 갚기 처리, 10번), notice.ts, pin.ts와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서), safetyQuestions.ts와 각 *.test.ts)
+      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, repayStory.ts(갚기 이야기 약속과 갚기 처리, 10번), notice.ts, pin.ts, sign.ts, signSeeds.ts, original.ts(서명 전 원문, 4.4.3)와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서), safetyQuestions.ts, originalPaper.ts(원문 요약과 종이 표기, 4.4.3)와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 계정별로 기억, 로그아웃해도 남김, 앱을 끄면 사라짐, 10번). 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
                              useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
-                             PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21) 있음)
+                             PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21), 원문 지문 SHA-256 sha256.ts(12.22, 새 패키지 없이) 있음)
   dev/                       개발용 (지금 있는 DevStatePanel.tsx, ScreenPlaceholder.tsx, UiGallery.tsx, MockQrInput.tsx)
 ```
 - 지금 저장소에 있는 파일은 **하나도 옮기지 않는다.** `src/features/`와 `src/ui/` 부품, 10절의 주소 파일만 더한다.
@@ -255,7 +255,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 빌린 사람은 안전 확인부터 서명, 상대 서명 기다림까지가 **한 흐름(F4h)** 이고 바로 F4i(돈 받기)로 간다. 빌려준 사람은 **대면과 비대면 모두 안전 확인(F4a) → 원문 읽고 서명(F4c, 본인인증 포함)** 이다. 그 뒤 대면은 F4c s3(상대 서명 기다림)과 s4(체결), 비대면은 **F4e에서 상대 서명을 기다리고** 송금(F4f)으로 간다. F4e는 「내 서명을 마쳤어요」에서 시작하므로 원문 읽기와 서명은 늘 F4c에서 한다(12.12 피그마 연결 고침, F4c 제목 「대면, 비대면」).
 - F4a는 12.15에 새 모양이 됐다(본문 1848:1650). s1~s3 질문 3개, s4 앱이 확인한 것, s5 서명 전에 알아둘 것. s3의 「앱이 확인한 것 ›」, 「알아둘 것 3가지 ›」 링크가 s4, s5로 간다. 수달은 없다.
 - F4b는 12.15에 새 모양이 됐다(본문 1856:2007). 수달, 두 줄 제목 「서명을 멈추고 협상을 끝냈어요」, 「하린님에게는 이유를 알리지 않아요」, 경찰 112와 금융감독원 1332 번호 행, 「홈으로」. 법률 조항 자리는 뺐다. F4m은 아직 옛 모양이다.
-- F4a, F4b(4.4.1, 4.4.2)로 만든 것: 주소 파일은 `shared/SignRoute.tsx` 하나를 부른다(상세로 F4a, F4b, 다른 주소를 고름. F4c, F4e, F4h, F4m 은 `ScreenPlaceholder`). `lender/F4aSafetyCheck/`(`F4aSafetyCheck.tsx` s1~s5 한 긴 화면, `.dialogs.tsx` a1, a2), `lender/F4bSafetyStop.tsx`, `lender/F4cPlaceholder.tsx`(원문 화면이 들어올 자리. 통과한 뒤의 「약속 취소」만 있음, 4.4.3 에서 지움). 같이 쓰는 것 `shared/`: `hooks/signStage.ts`(상세 → 화면, 다시 읽기 간격, 넘길 곳), `hooks/useSafetyFlow.ts`(고른 답, 알림창, 요청과 실패 안내), `hooks/signErrors.ts`, `parts/SafetyQuestionPlate.tsx`(질문 판), `parts/SafetyFacts.tsx`(앱이 확인한 것, 알아둘 것), `parts/SafetyStopBody.tsx`, `parts/PeerEnded.tsx`(서명 단계를 보는 도중 상대가 끝냄, `SignRoute` 가 띄움), `parts/SignIcons.tsx`. 질문 문장과 답 규칙은 `src/domain/safetyQuestions.ts`. 빌리는 사람(F4h, F4m)은 질문 표만 더하고 이 부품을 다시 쓴다.
+- F4a, F4b(4.4.1, 4.4.2)로 만든 것: 주소 파일은 `shared/SignRoute.tsx` 하나를 부른다(상세로 F4a, F4b, F4c, 다른 주소를 고름. F4e, F4h, F4m 은 `ScreenPlaceholder`). `lender/F4aSafetyCheck/`(`F4aSafetyCheck.tsx` s1~s5 한 긴 화면, `.dialogs.tsx` a1, a2), `lender/F4bSafetyStop.tsx`, (4.4.3 앞 PR 에서 `lender/F4cPlaceholder.tsx` 를 지우고 `lender/F4cReadAndSign/` 로 바꿈: `F4cReadAndSign.tsx` s1 요약, s2 원문, 서명 전 「약속 취소」, `.dialogs.tsx` a3. a2 는 F4a 것을 씀. 원문과 지문은 `shared/hooks/useOriginalDocument.ts`, `originalState.ts`, 요약은 `shared/parts/SummaryCard.tsx`, 원문 종이는 `src/ui/sign/SignDocument.tsx`, 원문 표기는 `src/domain/originalPaper.ts`, 지문 계산은 `src/lib/sha256.ts`). 같이 쓰는 것 `shared/`: `hooks/signStage.ts`(상세 → 화면, 다시 읽기 간격, 넘길 곳), `hooks/useSafetyFlow.ts`(고른 답, 알림창, 요청과 실패 안내), `hooks/signErrors.ts`, `parts/SafetyQuestionPlate.tsx`(질문 판), `parts/SafetyFacts.tsx`(앱이 확인한 것, 알아둘 것), `parts/SafetyStopBody.tsx`, `parts/PeerEnded.tsx`(서명 단계를 보는 도중 상대가 끝냄, `SignRoute` 가 띄움), `parts/SignIcons.tsx`. 질문 문장과 답 규칙은 `src/domain/safetyQuestions.ts`. 빌리는 사람(F4h, F4m)은 질문 표만 더하고 이 부품을 다시 쓴다.
 - 같이 쓰는 조각: 요약본 카드 `sign/shared/parts/SummaryCard.tsx`, 멈춤 화면 본문 `sign/shared/parts/SafetyStopBody.tsx`(F4b, F4m). F4m을 F4b 새 모양으로 맞출지는 팀 확인이고, 맞추기 전까지는 F4b 기준으로 만든다. 원문과 서명칸은 이미 정해진 `ui/sign/SignDocument`.
 
 ### 4-6. 대여 송금 `fund/` (주인 진성민)
@@ -455,7 +455,7 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `repay.ts` | 탁유진 | 홈 금액 요약 getSummary, useHomeData(API-TR-01, 12.16), 갚기 repayInstallment(API-TR-04), 송금 상태 getTransfer(API-TR-05), 개발 목업 갚기 결과 고르기 setRepayDevState(12.21 10번). 서버에 아직 없어 목업 |
 | `auth.ts`(+ `findLoginIdStep.ts`), `account.ts`(계좌 등록 API-TR-11, API-TR-12 포함), `notice.ts` | 탁유진 | auth.ts 는 로그인과 로그아웃(API-USR-13, 12.17), notice.ts 는 알림 설정(API-NTF-05, 06, 12.17)만 있음. account.ts 는 계좌 등록 시작(API-TR-11, 12.18)만 있음(API-TR-12 는 서버가 받아 앱 딥링크로 돌려보내므로 앱이 부르지 않음) |
 | `pin.ts` | 탁유진 | 있음(12.19). PIN 확인 API-USR-09, 다시 정하기 10, 바꾸기 23 과 훅 |
-| `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 아직 없음 |
+| `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 있음(4.5.1 탁유진이 DOC-02, 03 먼저, 4.4.3 에서 DOC-01 서명 전 원문) |
 | `negotiate.ts` | 진성민 | 있음(4.3.5). 협상 API-CTR-15~19 와 훅 |
 | 서명, 송금(`fund`), 변경, 도우미 | 진성민 | 아직 없음 |
 
