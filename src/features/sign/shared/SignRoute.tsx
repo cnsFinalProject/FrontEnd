@@ -1,7 +1,8 @@
 // 서명 주소 /contract/[id]/sign 의 화면 고르기, 주인 진성민
 // 계약 상세(API-CTR-02)를 읽어: 안전 확인 전이면 F4a(빌려주는 사람), 통과했으면 F4c 원문 읽고 서명, 내가 안전 확인에서 멈췄으면 F4b,
-// 그 밖(F4e, F4h, F4m)은 아직 자리 표시.
-// 끝났거나 합의가 풀렸으면 협상 주소로, 두 사람 서명 뒤면 약속 상세로 보낸다(hooks/signStage.ts).
+// 내 서명 뒤면 대면 계약(QR)은 F4c s3 상대 서명 기다림, 보는 도중 두 사람 서명이 끝나면 F4c s4 체결(F4cSigned).
+// 비대면 계약(초대)의 서명 뒤(F4e 4.4.4)와 F4h, F4m 은 아직 자리 표시.
+// 끝났거나 합의가 풀렸으면 협상 주소로, 두 사람 서명 뒤에 주소를 새로 열면 약속 상세로 보낸다(hooks/signStage.ts).
 // 합의가 풀린 것이 상대 때문일 때만 「하린님이 합의를 풀었어요」 토스트를 띄운다. 이 기기에서 보던 합의안에 F4c a3 을 보냈으면 말없이 협상 화면으로.
 // 누가 풀었는지는 차례로 가리지 않는다. 상대가 풀고 곧바로 제안까지 보내면 차례가 다시 나에게 오기 때문이다.
 // 서명 단계 동안 5초마다 다시 읽는다. 두 사람이 각자 진행해서 내가 답하는 중에도 상대가 그만둘 수 있다.
@@ -27,6 +28,7 @@ import { useEntryGate } from '../../connect/shared/useEntryGate';
 import { F4aSafetyCheck } from '../lender/F4aSafetyCheck/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
 import { F4cReadAndSign } from '../lender/F4cReadAndSign/F4cReadAndSign';
+import { F4cSigned } from '../lender/F4cReadAndSign/F4cSigned';
 import { isLiveSignStage, type LiveSignStage, signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
 import { PeerEnded } from './parts/PeerEnded';
 import { styles } from './SignRoute.styles';
@@ -70,7 +72,9 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   if (liveOffer !== null && liveOffer !== seenOffer) setSeenOffer(liveOffer);
 
   const endedByMe = detail?.endedByRole != null && detail.endedByRole === detail.myRole;
-  const redirect = stage && !missing ? signRedirect(stage, { watching, endedByMe }) : null;
+  // 서명 단계를 보는 도중 두 사람 서명이 끝남(내가 둘째로 서명했거나 기다리는 동안 상대가 서명). 체결 화면을 그린다
+  const concluded = detail?.status === 'CONCLUDED';
+  const redirect = stage && !missing ? signRedirect(stage, { watching, endedByMe, concluded }) : null;
   const peerName = detail?.peer?.name ?? '상대';
   const peerCall = callName(peerName);
   // 보던 합의안에 이 기기가 다시 협상(API-CTR-21)을 보냈으면 내가 푼 것, 아니면 상대가 푼 것
@@ -132,7 +136,21 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
         onHome={goHome}
       />
     );
-  else if (shown === 'waitPeer') screen = <ScreenPlaceholder title="F4e 서명 진행" owner="진성민" />;
+  else if ((shown === 'waitPeer' || shown === 'after') && detail.method !== 'QR') screen = <ScreenPlaceholder title="F4e 서명 진행" owner="진성민" />;
+  else if (shown === 'waitPeer' || shown === 'after')
+    screen = (
+      <F4cSigned
+        contractId={id}
+        detail={detail}
+        phase={shown === 'after' ? 'done' : 'wait'}
+        sending={sending}
+        unread={unread}
+        ended={ended}
+        reloading={contract.isFetching}
+        onReload={() => void contract.refetch()}
+        onHome={goHome}
+      />
+    );
   else
     screen = (
       <F4aSafetyCheck

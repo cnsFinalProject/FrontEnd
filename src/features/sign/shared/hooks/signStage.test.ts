@@ -35,6 +35,10 @@ test('넘길 곳: 보는 도중 내가 아닌 쪽이 끝냈을 때만 알림창�
   assert.equal(signRedirect('ended', { watching: true, endedByMe: false }), null);
   assert.equal(signRedirect('negotiating', { watching: true, endedByMe: false }), 'negotiate');
   assert.equal(signRedirect('after', quiet), 'contract');
+  // 서명 화면을 보는 도중 체결되면 넘기지 않고 체결 화면(F4c s4). 주소를 새로 열면(보던 화면 없음) 약속 상세
+  assert.equal(signRedirect('after', { watching: true, endedByMe: false, concluded: true }), null);
+  assert.equal(signRedirect('after', { watching: false, endedByMe: false, concluded: true }), 'contract');
+  assert.equal(signRedirect('after', { watching: true, endedByMe: false, concluded: false }), 'contract');
   for (const stage of ['safety', 'sign', 'waitPeer', 'stopped'] as const) assert.equal(signRedirect(stage, quiet), null);
 });
 

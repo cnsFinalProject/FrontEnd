@@ -53,11 +53,13 @@ export function signRefetchInterval(detail: Pick<ContractDetail, 'status'> | und
 }
 
 /**
- * 이 주소에서 그릴 화면이 아니면 넘길 곳. 서명 단계 화면을 보는 도중(watching) 내가 아닌 쪽이 끝냈으면 바로 넘기지 않고 알림창부터 띄운다(null)
+ * 이 주소에서 그릴 화면이 아니면 넘길 곳. 서명 단계 화면을 보는 도중(watching) 내가 아닌 쪽이 끝냈으면 바로 넘기지 않고 알림창부터 띄운다(null).
+ * concluded = 서명 단계 화면을 보는 도중 두 사람 서명이 끝남(CONCLUDED). 그때는 넘기지 않고 체결 화면(F4c s4, F4e s2)을 그린다.
+ * 체결 뒤에 주소를 새로 열면 약속 상세로 넘긴다
  */
-export function signRedirect(stage: SignStage, input: { watching: boolean; endedByMe: boolean }): 'negotiate' | 'contract' | null {
+export function signRedirect(stage: SignStage, input: { watching: boolean; endedByMe: boolean; concluded?: boolean }): 'negotiate' | 'contract' | null {
   if (stage === 'negotiating') return 'negotiate';
-  if (stage === 'after') return 'contract';
+  if (stage === 'after') return input.watching && input.concluded ? null : 'contract';
   if (stage === 'ended') return input.watching && !input.endedByMe ? null : 'negotiate';
   return null;
 }
