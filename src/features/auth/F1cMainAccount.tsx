@@ -16,10 +16,11 @@ import { useTerms } from '@/api/auth';
 import { isApiError, USE_MOCK } from '@/api/client';
 import { useAccountCandidates } from '@/api/user';
 import { ACCOUNT_AGAIN_TOAST, accountLoadFailure, ONBOARDING_BAR, SIGNUP_LOST_TOAST } from '@/domain/signup';
+import { termsKey } from '@/domain/terms';
 import { sessionGeneration } from '@/lib/session';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
-import type { AccountView, Terms } from '@/types';
+import type { AccountView } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
@@ -32,14 +33,12 @@ import { A2BankSlow } from './F1cMainAccount.dialogs';
 import { styles } from './F1cMainAccount.styles';
 import { leaveExpired } from './hooks/leaveSignup';
 import { clearSignupDraft, readSignupDraft, saveSignupDraft } from './hooks/signupDraft';
+import { useTermsReading } from './hooks/useTermsReading';
 import { BankConsentTile } from './parts/BankConsentTile';
 import { SignupAccountTile } from './parts/SignupAccountTile';
 import { styles as parts } from './parts/SignupFinishParts.styles';
 
 type Step = 'pick' | 'done';
-
-/** 동의 체크 키: 약관 ID 와 버전. 버전이 바뀌면 그 약관만 체크가 꺼진다(F1b 와 같음) */
-const termsKey = (item: Pick<Terms, 'termsId' | 'version'>) => `${item.termsId}@${item.version}`;
 
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : undefined);
 const textOf = (error: unknown) => (isApiError(error) ? error.message : '잠시 뒤 다시 해 주세요.');
@@ -116,7 +115,8 @@ export function F1cMainAccount() {
     const allOn = termsItems.length > 0 && termsItems.every((item) => agreed.has(termsKey(item)));
     setAgreed(allOn ? new Set() : new Set(termsItems.map(termsKey)));
   };
-  const openTerms = (item: Terms) => go(() => router.push({ pathname: '/(auth)/terms', params: { code: item.code } }));
+  // 원문 F1m 의 4번. 「확인」을 누르면 돌아왔을 때 두 줄이 저절로 체크된다(12.18 결정)
+  const openTerms = useTermsReading(termsItems, setAgreed);
 
   // 「주계좌 등록」: 후보를 다시 읽어 고른 계좌가 아직 있으면 표에 두고 s4
   const register = () =>
