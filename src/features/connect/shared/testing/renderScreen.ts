@@ -11,7 +11,7 @@ import type * as Query from '@tanstack/react-query';
 import ts from 'typescript';
 
 type Props = Record<string, unknown>;
-type Navigation = { how: 'push' | 'replace' | 'dismissTo' | 'dismissAll' | 'back'; to?: unknown };
+type Navigation = { how: 'push' | 'replace' | 'dismissTo' | 'dismissAll' | 'back'; to?: unknown; options?: unknown };
 
 const nodeRequire = createRequire(import.meta.url);
 const SRC = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -136,10 +136,13 @@ export function pressHardwareBack(): boolean {
   return [...backHandlers].reverse().some((handler) => handler() === true);
 }
 
+/** 간 곳을 기록한다. 이동 옵션({ withAnchor: true } 등)은 줬을 때만 넣는다(탁유진 13번 더함) */
+const move = (how: Navigation['how']) => (to: unknown, options?: unknown) => navigations.push(options === undefined ? { how, to } : { how, to, options });
+
 const router = {
-  push: (to: unknown) => navigations.push({ how: 'push', to }),
-  replace: (to: unknown) => navigations.push({ how: 'replace', to }),
-  dismissTo: (to: unknown) => navigations.push({ how: 'dismissTo', to }),
+  push: move('push'),
+  replace: move('replace'),
+  dismissTo: move('dismissTo'),
   back: () => navigations.push({ how: 'back' }),
   canGoBack: () => true,
   canDismiss: () => true,
@@ -244,8 +247,9 @@ function load(file: string): unknown {
     if (request in FAKES) return FAKES[request];
     if (/\.(svg|png|jpg)$/.test(request)) return { __esModule: true, default: fakeComponent(request) };
     if (/\.styles$/.test(request) || request.endsWith('ui/theme')) return stylesModule;
+    // useTabBarSpace 는 하단 탭이 있는 화면(내 정보 F10a)이 아래를 비우는 높이(탁유진 13번 더함)
     // RoleRoute 는 그리지 않고 역할로 화면을 고르기만 해서 실제 파일을 쓴다(갚기 F6a 화면 테스트, 탁유진 10번 더함)
-    if ((/^@\/ui\/[A-Z]/.test(request) && request !== '@/ui/RoleRoute') || request.endsWith('parts/ConnectIcons')) return fakeModule({ initialOf: (name: string) => name.slice(0, 1) });
+    if ((/^@\/ui\/[A-Z]/.test(request) && request !== '@/ui/RoleRoute') || request.endsWith('parts/ConnectIcons')) return fakeModule({ initialOf: (name: string) => name.slice(0, 1), useTabBarSpace: () => 0 });
     if (request.startsWith('@/') || request.startsWith('.')) return load(resolveFile(request, file));
     if (REAL_PACKAGES.test(request)) return nodeRequire(request);
     return (FAKES[request] = fakeModule());

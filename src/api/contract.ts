@@ -13,7 +13,7 @@ import { mockCall, mockFail } from '@/api/mock';
 import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
 import { getNegotiateContract, isNegotiateContract, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
 import { overdueStoryContract, overdueStoryList } from '@/api/mock/fixtures/overdue';
-import { repayStoryContract, repayStoryList, withMockRepays } from '@/api/mock/fixtures/repayStory';
+import { mockPaidOffStories, repayStoryContract, repayStoryList, withMockRepays } from '@/api/mock/fixtures/repayStory';
 import {
   baseInstallmentList,
   BORROWER_CONTRACT_ID,
@@ -186,7 +186,7 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
       const items = flags.emptyList
         ? []
         : scope === 'CLOSED'
-          ? closedStoryCards({ closedType: query.closedType, peerLoginId: query.peerLoginId, from: query.from, to: query.to })
+          ? closedStoryCards({ closedType: query.closedType, peerLoginId: query.peerLoginId, from: query.from, to: query.to }, mockPaidOffStories())
           : [
               // 홈은 로그인한 박도윤 쪽 약속만. 42(이하린 쪽)는 상세 주소로만 연다
               ...contractFixtures
@@ -256,6 +256,8 @@ export const contractKeys = {
   all: ['contracts'] as const,
   /** 모든 계약 목록(범위, 조건 상관없이) */
   lists: ['contracts', 'list'] as const,
+  /** 한 범위의 모든 목록(조건 상관없이). 끝난 약속 목록 다시 읽기(useRereadClosedLists)가 쓴다 */
+  listsOf: (scope: ContractScope) => ['contracts', 'list', scope] as const,
   list: (scope: ContractScope, query: ContractListQuery = {}) => ['contracts', 'list', scope, query] as const,
   detail: (contractId: number) => ['contracts', 'detail', contractId] as const,
   installments: (contractId: number) => ['contracts', 'installments', contractId] as const,

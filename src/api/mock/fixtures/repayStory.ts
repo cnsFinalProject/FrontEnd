@@ -505,6 +505,18 @@ export function repayStoryList(contractId: number, now = Date.now()): Installmen
   return withRepays(contractId, base, now);
 }
 
+/**
+ * 이번 세션에 앱으로 다 갚아 완납된 박도윤 쪽 약속(F6b 1050~1052)과 그 회차. 끝난 약속 목록(API-CTR-01 CLOSED)에 더한다(PR #83 리뷰:
+ * 방금 끝난 약속이 목록에 나오는지 목업으로 보게). 갚기 전에는 없다. 1046~1049 는 이하린 쪽 보기라 로그인한 박도윤의 목록에 넣지 않는다
+ */
+export function mockPaidOffStories(now = Date.now()): { contract: ContractDetail; list: InstallmentList }[] {
+  return [F6B_CONTRACT_ID, F6B_BEFORE_CONTRACT_ID, F6B_LATE_CONTRACT_ID].flatMap((id) => {
+    const contract = repayStoryContract(id, now);
+    const list = repayStoryList(id, now);
+    return contract?.status === 'COMPLETED' && list ? [{ contract, list }] : [];
+  });
+}
+
 /** 다른 목업 회차(42, 1042)에 이번 세션의 갚기 결과를 얹는다. 이야기 약속과 null 은 그대로 */
 export function withMockRepays(contractId: number, list: InstallmentList | null, now = Date.now()): InstallmentList | null {
   if (!list || isRepayStory(contractId)) return list;

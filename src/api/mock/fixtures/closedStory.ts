@@ -776,8 +776,7 @@ export function closedStorySigned(contractId: number, version: number, url: (doc
 /** 목록에 나오는 끝난 약속(박도윤 쪽). 1302 는 이하린 쪽 보기라 빼고, 1307 은 연결 단계에서 끊겨 끝난 약속이 아니다 */
 const LISTED: readonly number[] = [CLOSED_HARIN_LENDER_ID, CLOSED_YUNA_ID, CLOSED_SEOJUN_ID, CLOSED_MINJAE_ID, CLOSED_HARIN_OLD_ID];
 
-function toClosedCard(detail: ContractDetail): ContractCard {
-  const list = INSTALLMENTS[detail.contractId];
+function toClosedCard(detail: ContractDetail, list: InstallmentList | undefined = INSTALLMENTS[detail.contractId]): ContractCard {
   const completed = detail.status === 'COMPLETED';
   const offer = detail.latestOffer?.terms ?? null;
   return {
@@ -807,12 +806,12 @@ const kstDay = (at: string) => new Date(Date.parse(at) + 9 * 3_600_000).toISOStr
  * 끝난 약속 목록. 끝난 날(closedAt) 최신부터, 조건(완납 / 취소와 협상 종료, 상대 아이디 같음, 끝난 날 from~to 한국 날짜)으로 거른다.
  * 아이디는 목업이라 앞뒤 빈칸만 빼고 똑같아야 찾는다(13번 결정 11)
  */
-export function closedStoryCards(query: ClosedListQuery = {}): ContractCard[] {
+export function closedStoryCards(query: ClosedListQuery = {}, paidOff: readonly { contract: ContractDetail; list: InstallmentList }[] = []): ContractCard[] {
   if (state.scenario === 'loadFail') throw apiError('NETWORK_ERROR', '인터넷 연결을 확인해 주세요.', 0);
   if (state.scenario === 'empty') return [];
   const peerId = query.peerLoginId?.trim();
-  return LISTED.map((id) => (id === CLOSED_SEOJUN_ID && state.scenario === 'endedRecent' ? seojunEndedRecent : CONTRACTS[id]))
-    .map(toClosedCard)
+  return LISTED.map((id) => toClosedCard(id === CLOSED_SEOJUN_ID && state.scenario === 'endedRecent' ? seojunEndedRecent : CONTRACTS[id]))
+    .concat(paidOff.map(({ contract, list }) => toClosedCard(contract, list)))
     .filter((card) => {
       if (query.closedType === 'PAID_OFF' && card.status !== 'COMPLETED') return false;
       if (query.closedType === 'CANCELLED_OR_ENDED' && card.status === 'COMPLETED') return false;

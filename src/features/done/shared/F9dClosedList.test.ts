@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type * as ClosedStory from '../../../api/mock/fixtures/closedStory.ts';
-import { closeScreens, openScreen, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setCanGoBack, setFocused } from '../../connect/shared/testing/renderScreen.ts';
+import { payYunaOff, resetYunaRepay } from './testing/doneScreen.ts';
 
 const closedStory = real<typeof ClosedStory>('api/mock/fixtures/closedStory');
 const { setClosedScenario } = closedStory;
@@ -43,6 +44,7 @@ const applyButton = (screen: Screen) => screen.button('이 기간으로 보기')
 test.afterEach(async () => {
   await closeScreens();
   setClosedScenario('normal');
+  resetYunaRepay();
   (closedStory as { closedStoryCards: typeof originalCards }).closedStoryCards = originalCards;
 });
 
@@ -229,4 +231,104 @@ test('줄: 긴 이름은 한 줄 「…」, 긴 금액은 자르지 않고(FitTe
   // 금액이 없는 줄(김서준 협상 종료)은 「안 맺음」 타일이 없다
   assert.equal(screen.has('안 맺음'), false);
   assert.equal(rows(screen)[2].accessibilityLabel?.includes('안 맺음'), false);
+});
+
+// ─── PR #83 리뷰: 방금 끝난 약속이 목록에 나오게 ─────────────
+
+/** 목록 목업을 읽은 횟수를 센다(내용은 그대로) */
+const countReads = () => {
+  let reads = 0;
+  patchCards((original) => (...args) => {
+    reads += 1;
+    return original(...args);
+  });
+  return () => reads;
+};
+const lead = (screen: Screen) => (screen.parts('BubbleHeader')[0] as { lead: { text: string } }).lead.text;
+
+test('스택에 남아 있던 목록: 다른 화면에서 완납한 뒤 다시 보이면 방금 끝난 약속이 나온다. 새 목록이 오기 전에는 보던 목록 그대로', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await screen.run(() => setFocused(false));
+  payYunaOff();
+  await screen.wait(600);
+  assert.equal(rows(screen).length, 5, '안 보일 때는 읽지 않는다');
+  await screen.run(() => setFocused(true));
+  assert.equal(rows(screen).length, 5, '읽는 동안 보던 목록');
+  assert.equal(loadingMark(screen), false);
+  assert.ok(await screen.until(() => rows(screen).length === 6));
+  assert.equal(lead(screen), '도윤님, 끝난 약속 6건');
+});
+
+test('목록을 닫았다 30초 안에 다시 열어도 방금 끝난 약속이 나온다', async () => {
+  const client = newClient();
+  const first = await openScreen(ROUTE, {}, client);
+  assert.ok(await first.until(() => rows(first).length === 5));
+  await first.close();
+  payYunaOff();
+  const again = await openScreen(ROUTE, {}, client);
+  assert.equal(rows(again).length, 5, '캐시의 목록을 먼저 그린다');
+  assert.ok(await again.until(() => rows(again).length === 6));
+});
+
+test('첫 약속을 막 완납했으면 「아직 끝난 약속이 없어요」에서 목록으로 바뀐다', async () => {
+  patchCards(() => () => []);
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => screen.has('아직 끝난 약속이 없어요')));
+  await screen.run(() => setFocused(false));
+  patchCards((original) => original);
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  assert.equal(screen.has('아직 끝난 약속이 없어요'), false);
+});
+
+test('처음 열 때 같은 요청을 두 번 보내지 않고, 다시 보일 때 한 번만 읽는다', async () => {
+  const reads = countReads();
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await screen.wait(600);
+  assert.equal(reads(), 1);
+  await screen.run(() => setFocused(false));
+  await screen.wait(600);
+  assert.equal(reads(), 1);
+  await screen.run(() => setFocused(true));
+  await screen.wait(600);
+  assert.equal(reads(), 2);
+});
+
+test('다시 보여 새로 읽어도 고른 상태와 아이디는 그대로고 「찾기」에 도는 표시가 없다. 읽지 못하면 보던 목록을 둔다', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await typeSearch(screen, 'harin_lee');
+  await tap(screen, '찾기');
+  assert.ok(await screen.until(() => rows(screen).length === 2 && !loadingMark(screen)));
+  await tap(screen, '완납');
+  await screen.wait(600);
+  const before = rows(screen).map((row) => row.accessibilityLabel);
+  const chosen = () => (pressables(screen).find((part) => part.accessibilityLabel === '완납') as { accessibilityState?: { selected?: boolean } }).accessibilityState?.selected;
+  const searching = () => (pressables(screen).find((part) => part.accessibilityLabel === '찾기') as { accessibilityState?: { busy?: boolean } }).accessibilityState?.busy;
+  await screen.run(() => setFocused(false));
+  patchCards(() => () => failWith());
+  await screen.run(() => setFocused(true));
+  assert.equal(searching(), false);
+  await screen.wait(600);
+  assert.deepEqual(rows(screen).map((row) => row.accessibilityLabel), before);
+  assert.equal(chosen(), true);
+  assert.equal(searchInput(screen)?.value, 'harin_lee');
+  assert.equal(retryTile(screen), false);
+  assert.equal(screen.sheet(), undefined);
+});
+
+test('내 정보 F10a 「끝난 약속 보기 n건」: 탭에 남아 있다 다시 보이면 새 건수, 처음 열 때는 한 번만 읽는다', async () => {
+  const reads = countReads();
+  const screen = await openScreen({ path: 'features/me/F10aMe', name: 'F10aMe' }, {}, newClient());
+  const count = () => (screen.parts('Text').find((part) => /^\d+건$/.test(String(part.children))) as { children: string } | undefined)?.children;
+  assert.ok(await screen.until(() => count() === '5건'));
+  await screen.wait(600);
+  assert.equal(reads(), 1);
+  await screen.run(() => setFocused(false));
+  payYunaOff();
+  await screen.run(() => setFocused(true));
+  assert.equal(count(), '5건', '읽는 동안 앞 건수');
+  assert.ok(await screen.until(() => count() === '6건'));
 });

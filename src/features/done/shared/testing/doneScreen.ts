@@ -1,5 +1,6 @@
 // 끝난 약속 주소(DoneRoute, F9c F9e) 시험 넷이 같이 쓰는 준비 코드(테스트 전용, 앱이 불러오지 않음). 주인 탁유진(13번)
 // DoneRoute.test.ts, doneWaiting.test.ts, donePreviewReread.test.ts, doneReread.test.ts 가 쓴다. 파일마다 test.afterEach(cleanUp) 을 부른다.
+// 갚기 목업을 완납으로 만드는 payYunaOff 는 끝난 약속 목록 시험(F9dClosedList.test.ts)도 쓴다.
 
 import type * as ClosedStory from '../../../../api/mock/fixtures/closedStory.ts';
 import type * as DevState from '../../../../store/devState.ts';
@@ -93,6 +94,24 @@ export async function withTabs(run: (opened: string[]) => Promise<void>): Promis
   } finally {
     g.open = saved;
   }
+}
+
+const repayMock = real<{
+  resetRepayMock: () => void;
+  mockRepay: (flags: unknown, installmentId: number, body: unknown, key: string, baseList: () => null, now: number) => unknown;
+}>('api/mock/fixtures/repayStory');
+const pinMock = real<{ MOCK_PIN: string; resetPinMock: () => void; mockApprovePin: (flags: unknown, body: unknown, now: number) => { approvalToken: string } }>('api/mock/fixtures/pin');
+
+/** 갚기 목업 1050(정유나, 한 번에 5만원)을 앱으로 10초 전에 갚아 완납까지 끝난 모습으로 만든다. 시험이 끝나면 resetYunaRepay 로 되돌린다 */
+export function payYunaOff(): void {
+  const past = Date.now() - 10_000;
+  const { approvalToken } = pinMock.mockApprovePin(useDevState.getState(), { pin: pinMock.MOCK_PIN, purpose: 'REPAY', targetId: 5501 }, past);
+  repayMock.mockRepay(useDevState.getState(), 5501, { approvalToken, amount: 50_000 }, 'c4a8d9e7-8888-4999-a000-111122223333', () => null, past);
+}
+
+export function resetYunaRepay(): void {
+  repayMock.resetRepayMock();
+  pinMock.resetPinMock();
 }
 
 /** 시험마다 화면을 닫고 목업, 스위치, 바꿔 끼운 함수, 인터넷 상태를 되돌린다 */

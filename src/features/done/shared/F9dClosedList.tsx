@@ -12,6 +12,7 @@
 // 화면 전체 a1 은 조건 없는 목록을 처음부터 읽지 못했을 때만이다. 거른 목록을 읽지 못하면 찾기, 기간, 칩은 그대로 두고 목록 자리에
 // 「끝난 약속을 불러오지 못했어요」 + 「다시 불러오기」(가안), 이미 보이던 목록의 다시 읽기 실패는 목록을 그대로 둔다.
 // 조건을 바꾼 뒤 새 결과가 오기 전에는 앞 목록을 흐리게 두고 위에 도는 표시를 둔다. 긴 이름과 아이디는 「…」로 줄고 금액은 자르지 않는다.
+// 화면이 보일 때마다 목록을 새로 읽는다(방금 끝난 약속이 빠지지 않게, useRereadClosedLists). 고른 조건, 스크롤, 보던 목록은 그대로다.
 // 서버가 금액을 주지 않은 줄은 금액 타일을 그리지 않는다(MISSING.md).
 // TODO(결정필요): 다음 쪽(nextCursor) 더 불러오기는 피그마에 없다. 1차는 첫 쪽만 그린다(MISSING.md 「끝난 약속」).
 
@@ -50,6 +51,7 @@ import { FitText } from '../../contract/shared/parts/FitText';
 import { ClosedFallback } from './ClosedFallback';
 import { OTTER_140_CROP, styles as page } from './closed.styles';
 import { styles } from './F9dClosedList.styles';
+import { useRereadClosedLists } from './hooks/useRereadClosedLists';
 import { QuietButton, RetryTile, WaitingTile } from './parts/ClosedParts';
 import { DateBox, SearchBox } from './parts/DateBox';
 
@@ -85,6 +87,9 @@ export function F9dClosedList() {
   const shown = filtered.data;
   // 새 조건의 결과를 기다리는 중(앞 결과를 흐리게 보이는 중)
   const changing = filtered.isPlaceholderData;
+  // 「찾기」의 도는 표시는 새 결과를 기다릴 때만(화면이 다시 보여 뒤에서 새로 읽는 동안은 그대로)
+  const searching = changing || (filtered.isFetching && !shown);
+  useRereadClosedLists();
 
   // 전체 목록(조건 없음)을 처음부터 읽지 못해 그릴 것이 없을 때만 화면 전체 a1(또는 빈 틀). 거른 목록 실패는 목록 자리에서 보인다
   if (!all.data) {
@@ -234,11 +239,11 @@ export function F9dClosedList() {
                         onPress={find}
                         accessibilityRole="button"
                         accessibilityLabel="찾기"
-                        accessibilityState={{ busy: filtered.isFetching }}
+                        accessibilityState={{ busy: searching }}
                         style={({ pressed }) => [styles.find, pressed && styles.pressed]}
                       >
                         <View style={styles.findFace}>
-                          {filtered.isFetching && loginId ? (
+                          {searching && loginId ? (
                             <ActivityIndicator size="small" color={colors.surface} accessibilityLabel="찾는 중" />
                           ) : (
                             <Text style={styles.findText}>찾기</Text>

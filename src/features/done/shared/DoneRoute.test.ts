@@ -22,9 +22,11 @@ import {
   headers,
   newClient,
   patch,
+  payYunaOff,
   pdf,
   pressBadge,
   pressPdf,
+  resetYunaRepay,
   restorePatches,
   retryButtons,
   ROUTE,
@@ -85,7 +87,7 @@ test('F9c 아래 「끝난 약속 보기」는 F9d, 「홈으로」는 홈(결�
   const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
   assert.ok(await screen.until(() => Boolean(screen.button('끝난 약속 보기'))));
   await screen.press('끝난 약속 보기');
-  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/me/closed' });
+  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/me/closed', options: { withAnchor: true } });
   await closeScreens();
   const second = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
   assert.ok(await second.until(() => Boolean(second.button('끝난 약속 보기'))));
@@ -178,7 +180,7 @@ test('F9e 아래 「끝난 약속 목록」은 F9d(결정 4)', async () => {
   const screen = await openScreen(ROUTE, { contractId: 1301 }, newClient());
   assert.ok(await screen.until(() => Boolean(screen.button('끝난 약속 목록'))));
   await screen.press('끝난 약속 목록');
-  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/me/closed' });
+  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/me/closed', options: { withAnchor: true } });
 });
 
 test('F9e 확인서 「보기 ›」는 미리보기를 펼치고, 차용증 「보기 ›」를 열지 못하면 b5', async () => {
@@ -476,20 +478,11 @@ test('F9e 상대가 거둔 제안의 금액은 말풍선, 카드, 기록 칸 어
 });
 
 test('갚기 목업 1050 을 앱으로 다 갚으면 F9e 에 완납 확인서와 증명서가 나오고 차용증도 열린다', async () => {
-  const repayMock = real<{
-    resetRepayMock: () => void;
-    mockRepay: (flags: unknown, installmentId: number, body: unknown, key: string, baseList: () => null, now: number) => unknown;
-  }>('api/mock/fixtures/repayStory');
-  const pinMock = real<{ MOCK_PIN: string; resetPinMock: () => void; mockApprovePin: (flags: unknown, body: unknown, now: number) => { approvalToken: string } }>('api/mock/fixtures/pin');
-  repayMock.resetRepayMock();
-  pinMock.resetPinMock();
+  resetYunaRepay();
   try {
     const kinds = async () => (await getContractDocuments(1050)).items.map((item) => item.kind);
     assert.deepEqual(await kinds(), ['SIGNED']);
-    // 10초 전에 갚아 완납까지 끝난 모습
-    const past = Date.now() - 10_000;
-    const { approvalToken } = pinMock.mockApprovePin(useDevState.getState(), { pin: pinMock.MOCK_PIN, purpose: 'REPAY', targetId: 5501 }, past);
-    repayMock.mockRepay(useDevState.getState(), 5501, { approvalToken, amount: 50_000 }, 'c4a8d9e7-8888-4999-a000-111122223333', () => null, past);
+    payYunaOff();
     assert.deepEqual(await kinds(), ['SIGNED', 'RECEIPT', 'PAYOFF_CONFIRMATION', 'TRANSACTION_CERTIFICATE']);
     const signed = await getSignedDocument(1050, 1);
     assert.equal(signed.contractNo, 'L-20261203-0021');
@@ -505,8 +498,7 @@ test('갚기 목업 1050 을 앱으로 다 갚으면 F9e 에 완납 확인서와
     assert.ok(screen.has('T-20261217-0214'));
     assert.ok(pdf(screen, '완납 확인서 PDF 저장') && pdf(screen, '거래 내역 증명서 PDF 저장'));
   } finally {
-    repayMock.resetRepayMock();
-    pinMock.resetPinMock();
+    resetYunaRepay();
   }
 });
 

@@ -9,9 +9,12 @@ import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { goHome } from '../../../contract/shared/hooks/useDetailLinks';
 import type { ReceiptFrom } from '../../../repay/shared/F6fReceipt';
 
-/** 끝난 약속 목록 F9d. 스택에 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 연다 */
+/**
+ * 끝난 약속 목록 F9d. 스택에 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 연다.
+ * 내 정보 탭을 연 적이 없으면 F9d 아래에 내 정보(F10a)를 깐다(withAnchor, app/(tabs)/me/_layout.tsx 의 anchor 와 짝, PR #83 리뷰)
+ */
 export function goClosedList(): void {
-  router.dismissTo('/(tabs)/me/closed');
+  router.dismissTo('/(tabs)/me/closed', { withAnchor: true });
 }
 
 export function useClosedLinks(contractId: number) {

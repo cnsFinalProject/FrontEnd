@@ -17,11 +17,11 @@ import { StepCard } from '@/ui/StepCard';
 import { size } from '@/ui/theme';
 
 import { styles } from './ClosedFallback.styles';
+import { goClosedList } from './hooks/useClosedLinks';
 
 export type ClosedScreen = 'F9c' | 'F9d' | 'F9e';
 
 const goHome = () => router.dismissTo('/(tabs)/home');
-const goClosedList = () => router.dismissTo('/(tabs)/me/closed');
 
 /** 화면마다 앱바 제목, 빈 틀 말풍선 폭, 수달, 판 머리, 빈 덩어리 높이(피그마 빈 틀) */
 const FRAME: Record<ClosedScreen, { title: string; bubble: number; otter: OtterPose; header: { index: number; total: number; title: string } | null; block: number }> = {
