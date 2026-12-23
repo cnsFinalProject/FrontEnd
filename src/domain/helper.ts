@@ -1,0 +1,614 @@
+// 상환 일정 도우미(F5d) 화면 고르기, 글, 오류 → 알림창 표. 주인 탁유진(15번)
+// 순수 함수만 둔다. 화면은 GET /assistant/runs/latest(API-AI-03)와 약속 상세, 회차를 그대로 넣고 돌려받은 값만 그린다.
+// 금액, 회차, 남은 횟수, 자동 확인은 모두 서버 값이다. 앱은 글로 바꾸고 바뀐 줄을 가려낼 뿐 새로 셈해 서버로 보내지 않는다.
+// 서버가 주지 않은 값의 줄은 null 로 두어 화면이 그리지 않는다(지어내지 않음, src/api/MISSING.md).
+// 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
+
+import type {
+  ApiError,
+  AssistantContract,
+  AssistantDraftItem,
+  AssistantDraftOption,
+  AssistantLatest,
+  AssistantQuestion,
+  AssistantWarning,
+  ChangeBatch,
+  ChangeLimits,
+  ChangeRequest,
+  ChangeType,
+  CreateChangeRequest,
+  Installment,
+  InstallmentList,
+  ScheduleItem,
+} from '../types/index.ts';
+import { detailBars, installmentName, overdueDaysOf, peerCall, visibleInstallments } from './contractDetail.ts';
+import { daysBetween, shortDate, shortDateWithDay } from './dates.ts';
+import { barViewsOf, type BarView } from './homeCards.ts';
+import { moneyTight } from './money.ts';
+import { callName } from './people.ts';
+import { parseDeadline } from './remaining.ts';
+
+/** 글로 보내는 답과 다시 부탁의 글자 수(명세 200자) */
+export const HELPER_TEXT_MAX = 200;
+/** 「이 답은 내가 쓸게요」 칩. 서버가 이 칩을 주면 누를 때 입력칸을 연다(피그마 s3) */
+export const WRITE_CHIP = '직접 쓸게요';
+
+// ─── 화면 고르기 ───────────────────────────────────────
+
+/**
+ * b1 켜기 동의 consent, b3 빌린 약속 없음 empty, s2 running, s3 와 b12 question, s4, b5, b6, b9, b11 draft, s5 sent, b10 batch, b8 sign,
+ * b2 fine, 나머지 pick(s1, b4, b7, b13 과 a1 이 뜨는 바탕)
+ */
+export type HelperView =
+  | { kind: 'consent' | 'empty' | 'running' | 'question' | 'sent' | 'batch' | 'sign' | 'fine' }
+  /** failedRunId 는 다시 부탁이나 다시 만들기가 안 된 실행(a1 을 한 번 띄운다). 앞의 요청안은 그대로 있다 */
+  | { kind: 'draft'; failedRunId: string | null }
+  | { kind: 'pick'; rejected: boolean; failedRunId: string | null };
+
+export type HelperViewInput = {
+  latest: AssistantLatest;
+  /** 요청안 약속의 열린 변경 요청(API-CTR-02 pendingChange). 아직 모르면 null */
+  changeOf: (contractId: number) => ChangeRequest | null;
+  /** 연체 회차가 있는 약속(API-TR-03) */
+  isLate: (contractId: number) => boolean;
+  /** 주소로 고른 약속이 있으면 true(모자라지 않아도 고르기를 보인다) */
+  hasEntry: boolean;
+  /** 거절된 약속의 다시 요청 기한 'YYYY-MM-DD'. 모르거나 없으면 null */
+  reproposeUntil: string | null;
+  today: string;
+};
+
+/** 총괄 결정의 화면 고르기 표. 위에서부터 먼저 맞는 줄 */
+export function helperView({ latest, changeOf, isLate, hasEntry, reproposeUntil, today }: HelperViewInput): HelperView {
+  const { run, question, draft, contracts } = latest;
+  if (!latest.assistantEnabled) return { kind: 'consent' };
+  if (contracts.length === 0) return { kind: 'empty' };
+  if (run?.status === 'RUNNING') return { kind: 'running' };
+  if (run?.status === 'NEEDS_USER' && question) return { kind: 'question' };
+  // 마지막 실행이 실패했으면 그 앞의 요청안(READY, REJECTED)은 그대로 있고, 그 화면 위에 a1 을 띄운다
+  const failedRunId = run?.status === 'FAILED' && run.errorCode !== 'STOPPED_BY_USER' ? run.runId : null;
+  if (draft?.status === 'READY' && draft.items.length > 0) return { kind: 'draft', failedRunId };
+  if (draft?.status === 'SENT' && draft.items.length > 0) {
+    if (draft.items.length > 1) return { kind: 'batch' };
+    return { kind: changeOf(draft.items[0].contractId)?.status === 'ACCEPTED' ? 'sign' : 'sent' };
+  }
+  if (draft?.status === 'REJECTED') {
+    const passed = reproposeUntil !== null && reproposeUntil < today;
+    return { kind: 'pick', rejected: !passed && latest.lastRejection !== null, failedRunId };
+  }
+  if (failedRunId) return { kind: 'pick', rejected: false, failedRunId };
+  const needsHelp = contracts.some((item) => item.shortfall !== null || isLate(item.contractId));
+  if (run?.status === 'SUCCEEDED' && run.noShortfall && !needsHelp && !hasEntry) return { kind: 'fine' };
+  return { kind: 'pick', rejected: false, failedRunId: null };
+}
+
+/** 다시 읽는 간격: 만드는 동안 2초(s2). 보낸 뒤 답을 기다리는 동안은 다른 기다림 화면과 같은 간격(waitMs). 그 밖은 읽지 않는다 */
+export function helperPollMs(latest: AssistantLatest | undefined, waitMs: number): number | false {
+  if (latest?.run?.status === 'RUNNING') return 2_000;
+  return latest?.draft?.status === 'SENT' && latest.run?.status !== 'NEEDS_USER' ? waitMs : false;
+}
+
+/** 요청안에서 내가 고른 약속(checked). 도우미가 같이 바꾼 약속은 뺀다. 하나도 없으면 실행에 고른 약속 */
+export function myPicks(latest: Pick<AssistantLatest, 'run' | 'draft'>): number[] {
+  const mine = latest.draft?.items.filter((item) => item.checked).map((item) => item.contractId) ?? [];
+  return mine.length > 0 ? mine : (latest.run?.contractIds ?? []);
+}
+
+/** 고르기 화면에 처음 체크할 약속: 주소로 온 약속 > 만들지 못한 실행의 약속 > 거절된 요청안에서 내가 고른 약속. 고를 수 없는 약속은 뺀다 */
+export function firstPicked(latest: AssistantLatest, entryId: number | null, view: HelperView): number[] {
+  const can = (id: number) => latest.contracts.some((item) => item.contractId === id && item.selectable);
+  if (entryId !== null) return [entryId].filter(can);
+  if (view.kind !== 'pick') return [];
+  if (view.failedRunId) return (latest.run?.contractIds ?? []).filter(can);
+  if (!view.rejected || !latest.lastRejection) return [];
+  const mine = latest.draft ? myPicks({ run: null, draft: latest.draft }) : [];
+  return (mine.length > 0 ? mine : [latest.lastRejection.contractId]).filter(can);
+}
+
+// ─── 약속 고르기(s1, b2, b4, b7, b13) ─────────────────────
+
+type DueSource = Pick<Installment, 'installmentId' | 'label' | 'dueDate' | 'amount' | 'status' | 'overdueDays'>;
+
+/** 다음에 낼 회차(밀린 회차가 먼저) */
+export function dueItem<T extends Pick<Installment, 'label' | 'status'>>(items: readonly T[]): T | null {
+  const sorted = visibleInstallments(items);
+  return sorted.find((item) => item.status === 'OVERDUE') ?? sorted.find((item) => item.status === 'SCHEDULED') ?? null;
+}
+
+const dueText = (item: Pick<ScheduleItem, 'label' | 'dueDate' | 'amount'>) => `${installmentName(item.label)} ${shortDateWithDay(item.dueDate)} ${moneyTight(item.amount)}`;
+
+/** 알약 모양: 살구 lack, 연두 fine, 연체 late, 노랑 wait, 회색 quiet */
+export type PickPill = { text: string; tone: 'lack' | 'fine' | 'late' | 'wait' | 'quiet'; lateDays: number };
+
+export type PickRow = {
+  contractId: number;
+  name: string;
+  /** 「2/28(일) 10만원」. 회차를 못 읽었으면 null */
+  due: string | null;
+  pill: PickPill;
+  selectable: boolean;
+  /** 고를 수 없는 이유(b4). 모르면 null */
+  reason: string | null;
+};
+
+type BlockSource = { pendingChange: ChangeRequest | null; changeLimits?: ChangeLimits | null } | undefined;
+
+/** 고르기 목록 줄. 알약 글은 서버 statusLine 그대로, 모양만 고른다 */
+export function pickRow(contract: AssistantContract, list: Pick<InstallmentList, 'installments'> | undefined, detail: BlockSource): PickRow {
+  const next = list ? dueItem(list.installments) : null;
+  const lateDays = list ? overdueDaysOf(list.installments) : 0;
+  const limits = detail?.changeLimits;
+  const usedUp = Boolean(limits && limits.changesUsed >= limits.changesMax);
+  const reason = contract.selectable ? null : detail?.pendingChange ? '답을 기다리는 요청이 있어요' : usedUp ? `일정을 ${limits?.changesMax}번 다 바꿨어요` : null;
+  const tone = !contract.selectable ? (detail?.pendingChange ? 'wait' : 'quiet') : lateDays > 0 ? 'late' : contract.shortfall ? 'lack' : 'fine';
+  return {
+    contractId: contract.contractId,
+    name: contract.lenderName,
+    due: next ? `${shortDateWithDay(next.dueDate)} ${moneyTight(next.amount)}` : null,
+    pill: { text: contract.statusLine, tone, lateDays },
+    selectable: contract.selectable,
+    reason,
+  };
+}
+
+/** 고른 약속 가운데 카드로 보일 하나: 밀린 약속 > 모자란 약속 > 처음 고른 약속 */
+export function focusContract(contracts: readonly AssistantContract[], picked: readonly number[], isLate: (contractId: number) => boolean): AssistantContract | null {
+  const chosen = contracts.filter((item) => picked.includes(item.contractId));
+  return chosen.find((item) => isLate(item.contractId)) ?? chosen.find((item) => item.shortfall) ?? chosen[0] ?? null;
+}
+
+export type Bubble = { lead: string; title: string };
+
+/** b1 말풍선 작은 줄 「하린님, 안녕하세요」. 이름을 모르거나 빌려준 사람과 같으면(목업 로그인이 다른 사람일 때) 「안녕하세요」 */
+export function helloLead(name: string | null | undefined, lenderNames: readonly string[]): string {
+  const call = name && !lenderNames.includes(name) ? callName(name) : '';
+  return call ? `${call}님, 안녕하세요` : '안녕하세요';
+}
+
+export type FocusView = {
+  kind: 'late' | 'lack' | 'fine';
+  bubble: Bubble;
+  /** 살구 카드. 모자라지 않으면 null */
+  card: { label: string; amount: string; unit: string; bars: BarView[] } | null;
+  /** 낼 돈 타일. 회차를 못 읽었으면 null */
+  tile: { title: string; sub: string; amount: string } | null;
+  /** 「지금 있는 돈」 금액. 서버가 주지 않으면 null */
+  balance: string | null;
+};
+
+const lateDaysText = (days: number) => (days === 1 ? '하루' : `${days}일`);
+
+function leftText(from: string, to: string): string {
+  const days = daysBetween(from, to);
+  return days > 0 ? `${days}일 남았어요` : '오늘이에요';
+}
+
+export function focusView(contract: AssistantContract, items: readonly DueSource[] | undefined, today: string): FocusView {
+  const next = items ? dueItem(items) : null;
+  const bars = items ? detailBars(items) : [];
+  const { shortfall } = contract;
+  const balance = shortfall?.balance == null ? null : moneyTight(shortfall.balance);
+  if (next?.status === 'OVERDUE') {
+    const day = shortDateWithDay(next.dueDate);
+    const amount = moneyTight(next.amount);
+    const name = installmentName(next.label);
+    return {
+      kind: 'late',
+      bubble: { lead: `${name} ${amount}`, title: `갚을 날이\n${lateDaysText(next.overdueDays)} 지났어요` },
+      card: { label: `${day}에 못 낸 돈`, amount, unit: '연체', bars },
+      tile: { title: `${name}를 못 갚았어요`, sub: `${day}이 지났어요`, amount },
+      balance,
+    };
+  }
+  const tile = next
+    ? { title: `${shortDateWithDay(next.dueDate)}에 낼 돈`, sub: `${installmentName(next.label)}, ${leftText(today, next.dueDate)}`, amount: moneyTight(next.amount) }
+    : null;
+  if (shortfall) {
+    const day = shortDateWithDay(shortfall.date);
+    const amount = moneyTight(shortfall.lacking);
+    return {
+      kind: 'lack',
+      bubble: { lead: next ? `${day} ${installmentName(next.label)}` : day, title: `${amount}이\n모자라요` },
+      card: { label: `${day}에 모자란 돈`, amount, unit: '모자람', bars },
+      tile,
+      balance,
+    };
+  }
+  return {
+    kind: 'fine',
+    bubble: { lead: next ? `${shortDateWithDay(next.dueDate)} ${installmentName(next.label)}` : `${peerCall(contract.lenderName)} 약속`, title: '지금 일정으로\n갚을 수 있어요' },
+    card: null,
+    tile,
+    balance,
+  };
+}
+
+/** b2 말풍선 작은 줄 「다음 갚는 날 2/28(일)」. 회차를 못 읽었으면 화면 이름 */
+export function nextPayLead(dates: readonly (string | undefined)[]): string {
+  const first = dates.filter((date): date is string => Boolean(date)).sort()[0];
+  return first ? `다음 갚는 날 ${shortDateWithDay(first)}` : '상환 일정 도우미';
+}
+
+export type RejectionView = { title: string; reason: string | null; note: string };
+
+/**
+ * b7 거절 칸. ended 는 변경 이력(API-CTR-33)의 마지막 요청. 거절이 아니라 기한 지남(EXPIRED)이면 끝난 이유(endReason)마다 글이 다르고 다시 요청 기한 줄이 없다.
+ * 이력을 못 읽었고 거절 이유도 없으면 거절인지 기한 지남인지 모르므로 상대 탓으로 말하지 않는다
+ */
+export function rejectionView(
+  rejection: NonNullable<AssistantLatest['lastRejection']>,
+  lenderName: string | undefined,
+  ended: Pick<ChangeRequest, 'status' | 'endReason'> | undefined,
+  reproposeUntil: string | null,
+): RejectionView {
+  const day = shortDateWithDay(rejection.date);
+  const who = `${day} ${peerCall(lenderName)}이`;
+  const kept = '원래 약속은 그대로예요';
+  const reason = rejection.reason?.trim() || null;
+  if (ended ? ended.status === 'EXPIRED' : reason === null) {
+    const endReason = ended?.endReason;
+    if (endReason === 'ANSWER_EXPIRED') return { title: `${who}\n24시간 안에 답하지 않았어요`, reason: null, note: kept };
+    if (endReason === 'SIGN_EXPIRED') return { title: `${day} 서명할 시간이 지났어요`, reason: null, note: `${kept}\n변경 횟수도 돌아왔어요` };
+    if (endReason === 'SCHEDULE_CHANGED') return { title: '그사이 남은 돈이 바뀌었어요', reason: null, note: kept };
+    return { title: '요청 기한이 지났어요', reason: null, note: kept };
+  }
+  return {
+    title: `${who} 거절했어요`,
+    reason,
+    note: reproposeUntil ? `${kept}\n다시 요청은 ${shortDateWithDay(reproposeUntil)}까지 보낼 수 있어요` : kept,
+  };
+}
+
+// ─── 살펴보는 중(s2) ───────────────────────────────────
+
+export type StepView = { title: string; sub: string | null; state: 'done' | 'current' | 'todo' };
+
+const STEP_NAMES = ['약속 읽기', '남은 회차와 변경 요청 횟수 보기', '최근 3달 들어온 돈 보기', '일정 다시 계산', '요청안 정리'];
+
+/** 만들고 있는 약속 하나(이름, 회차, 남은 횟수). 못 읽은 값은 undefined */
+export type RunContract = { name: string; items?: readonly DueSource[]; limits?: ChangeLimits | null };
+
+/**
+ * 단계 다섯. 이름은 피그마 글을 순서로 쓰고(명세 이름에는 가운데 점이 있음), 개수가 다르면 서버 이름에서 가운데 점만 쉼표로 바꾼다.
+ * 지금 하는 일은 아직 안 끝난 첫 단계 하나. 둘째 줄은 그 단계에 들어간 뒤에만 보인다(뒤 단계에는 없음)
+ */
+export function stepViews(steps: readonly { name: string; done: boolean }[], contracts: readonly RunContract[]): StepView[] {
+  const current = steps.findIndex((step) => !step.done);
+  const same = steps.length === STEP_NAMES.length;
+  const subs = same ? stepSubs(contracts) : [];
+  return steps.map((step, index) => ({
+    title: same ? STEP_NAMES[index] : step.name.replace(/\s*[·ㆍ・]\s*/g, ', '),
+    sub: step.done || index === current ? (subs[index] ?? null) : null,
+    state: step.done ? 'done' : index === current ? 'current' : 'todo',
+  }));
+}
+
+function stepSubs(contracts: readonly RunContract[]): (string | null)[] {
+  if (contracts.length === 0) return [null, null, '날짜와 금액만 읽어요'];
+  const names = contracts.map((item) => peerCall(item.name)).join(', ');
+  const only = contracts.length === 1 ? contracts[0] : null;
+  const next = only?.items ? dueItem(only.items) : null;
+  const left = only?.items ? visibleInstallments(only.items).filter((item) => item.status !== 'PAID').length : null;
+  const changes = only?.limits ? `변경 ${Math.max(0, only.limits.changesMax - only.limits.changesUsed)}번 남음` : null;
+  const second = [left === null ? null : `남은 회차 ${left}개`, changes].filter(Boolean).join(', ');
+  return [next ? `${names} 약속, ${dueText(next)}` : `${names} 약속`, second || null, '날짜와 금액만 읽어요'];
+}
+
+/** 만드는 중 말풍선 작은 줄 「도윤님 2회차」, 여러 약속이면 「도윤님, 유나님 약속」 */
+export function runLead(contracts: readonly RunContract[]): string {
+  if (contracts.length === 0) return '상환 일정 도우미';
+  const names = contracts.map((item) => peerCall(item.name)).join(', ');
+  const next = contracts.length === 1 && contracts[0].items ? dueItem(contracts[0].items) : null;
+  return next ? `${names} ${installmentName(next.label)}` : `${names} 약속`;
+}
+
+// ─── 질문(s3, b12) ─────────────────────────────────────
+
+/** 큰 글을 두 줄로: 긴 줄이 가장 짧아지는 빈칸에서 나눈다(같으면 앞쪽). 짧으면 한 줄 */
+export function twoLines(text: string): string {
+  const flat = text.trim().replace(/\s+/g, ' ');
+  if (flat.length <= 9 || !flat.includes(' ')) return flat;
+  let best = -1;
+  let longest = Infinity;
+  for (let at = flat.indexOf(' '); at !== -1; at = flat.indexOf(' ', at + 1)) {
+    const wide = Math.max(at, flat.length - at - 1);
+    if (wide < longest) {
+      best = at;
+      longest = wide;
+    }
+  }
+  return `${flat.slice(0, best)}\n${flat.slice(best + 1)}`;
+}
+
+export type IncomeView = { title: string | null; dates: string };
+
+/** 「최근 3달 들어온 돈」 칸. 금액은 보이지 않고 날짜만(피그마 s3). 들어온 돈이 없으면 null */
+export function incomeView(question: Pick<AssistantQuestion, 'recentIncome' | 'incomeNote'>): IncomeView | null {
+  const dates = [...new Set(question.recentIncome.map((item) => item.date))].sort().map(shortDate).filter(Boolean);
+  if (dates.length === 0) return null;
+  return { title: question.incomeNote?.trim() || null, dates: `${dates.join(', ')}에 들어왔어요` };
+}
+
+/** 앞 질문에 한 답을 문장으로: 「3/5 월급」 → 「3/5에 월급이 들어와요」. 다른 답은 쓴 그대로 */
+export function answerSentence(value: string): string {
+  const match = /^(\d{1,2}\/\d{1,2}) 월급$/.exec(value.trim());
+  return match ? `${match[1]}에 월급이 들어와요` : value.trim();
+}
+
+/** 둘째 질문 아래 줄 「유나님 약속도 3/9(화)에 4만원 갚을 날이에요」. 회차를 못 읽었으면 null */
+export function otherContractNote(name: string, items: readonly DueSource[] | undefined): string | null {
+  const next = items ? dueItem(items) : null;
+  return next ? `${peerCall(name)} 약속도 ${shortDateWithDay(next.dueDate)}에 ${moneyTight(next.amount)} 갚을 날이에요` : null;
+}
+
+// ─── 요청안(s4, b5, b6, b9, b11)과 보낸 요청(s5, b8, b10) ────────
+
+export type SentItem = Pick<AssistantDraftItem, 'contractId' | 'before' | 'after' | 'message'>;
+
+/**
+ * 실제로 보낸 일정과 말: 약속 상세의 열린 요청(pendingChange), 묶음이면 묶음 상태(API-CTR-37)의 after.
+ * 「다른 안」을 보냈으면 초안과 다르므로 초안(item)은 그 값을 못 읽었을 때만 쓴다
+ */
+export function sentItem(item: AssistantDraftItem, change: ChangeRequest | null | undefined, batch: Pick<ChangeBatch, 'items'> | undefined): SentItem {
+  const mine = change?.requesterRole === 'BORROWER' ? change : null;
+  const after = batch?.items.find((one) => one.contractId === item.contractId)?.after;
+  return {
+    contractId: item.contractId,
+    before: mine?.before ?? item.before,
+    after: after && after.length > 0 ? after : (mine?.after ?? item.after),
+    message: mine ? (mine.message ?? '') : item.message,
+  };
+}
+
+/** b9 맨 위 타일. 모두 내가 고른 약속이면 그 수, 도우미가 같이 바꾼 약속이 있으면 「같이 바꾸는 약속」. 이유는 겹치지 않게(같이 바꾼 약속의 이유는 그 약속 카드에) */
+export function bundleTop(items: readonly AssistantDraftItem[]): { label: string; whys: string[] } {
+  const mine = items.filter((item) => item.checked);
+  return {
+    label: mine.length === items.length ? `직접 고른 약속 ${items.length}개` : `같이 바꾸는 약속 ${items.length}개`,
+    whys: [...new Set(mine.map((item) => item.why.trim()))].filter(Boolean),
+  };
+}
+
+/** 안 하나를 가리키는 글: 요청안 번호와 약속마다 새 일정. 서버가 막은 안(SCHEDULE_INVALID)을 기억하는 데 쓴다(「다른 안」에는 번호가 없음) */
+export function optionKey(draftId: string, items: readonly Pick<AssistantDraftItem, 'contractId' | 'after'>[]): string {
+  return [draftId, ...items.map((item) => `${item.contractId}:${item.after.map((row) => `${row.label},${row.dueDate},${row.amount}`).join(';')}`)].join('|');
+}
+
+export type ScheduleRow = {
+  key: string;
+  name: string;
+  date: string;
+  amount: string;
+  /** 이번 차례(바꾼 뒤 처음 낼 회차)면 노란 고리 */
+  current: boolean;
+  badge: '이번 차례' | '새 회차' | '그대로';
+  changed: boolean;
+};
+
+const sameItem = (a: ScheduleItem, b: ScheduleItem) => a.label === b.label && a.dueDate === b.dueDate && a.amount === b.amount;
+
+/** 바꾼 뒤 회차 줄. 원래 일정에 똑같은 줄이 있으면 그대로 */
+export function scheduleRows(before: readonly ScheduleItem[], after: readonly ScheduleItem[]): ScheduleRow[] {
+  return after.map((item, index) => {
+    const changed = !before.some((old) => sameItem(old, item));
+    return {
+      key: `${item.label}-${item.dueDate}`,
+      name: installmentName(item.label),
+      date: shortDateWithDay(item.dueDate),
+      amount: moneyTight(item.amount),
+      current: index === 0,
+      badge: index === 0 ? '이번 차례' : changed ? '새 회차' : '그대로',
+      changed,
+    };
+  });
+}
+
+/** 바뀐 줄만(보낸 요청, 여러 약속 요약). 견줄 원래 일정이 없으면 모두 */
+export function changedRows(before: readonly ScheduleItem[], after: readonly ScheduleItem[]): ScheduleRow[] {
+  const rows = scheduleRows(before, after);
+  const changed = rows.filter((row) => row.changed);
+  return before.length > 0 && changed.length > 0 ? changed : rows;
+}
+
+/** 파인 줄 「지금 | 2회차 2/28(일) 10만원」. 원래 일정에서 바뀌는 첫 회차 */
+export function beforeLine(before: readonly ScheduleItem[], after: readonly ScheduleItem[]): string | null {
+  const item = before.find((old) => !after.some((next) => sameItem(old, next))) ?? before[0];
+  return item ? dueText(item) : null;
+}
+
+/** 회차가 늘면 나누기, 아니면 날짜 미루기(약속마다의 종류가 명세에 없어 회차 수로 본다) */
+export const changeTypeOf = (item: Pick<AssistantDraftItem, 'before' | 'after'>): ChangeType => (item.after.length > item.before.length ? 'SPLIT' : 'POSTPONE');
+
+/** 사람마다 칸 오른쪽 제목 「2회차를 둘로」, 「2회차 날짜 미루기」 */
+export function itemTitle(item: Pick<AssistantDraftItem, 'before' | 'after'>): string {
+  const target = item.before.find((old) => !item.after.some((next) => sameItem(old, next))) ?? item.before[0];
+  const name = target ? installmentName(target.label) : '회차';
+  return changeTypeOf(item) === 'SPLIT' ? `${name}를 둘로` : `${name} 날짜 미루기`;
+}
+
+export type DraftCard = { total: string; name: string; remaining: string; bars: BarView[]; note: string };
+
+/** 요청안 살구 카드. 총 갚을 돈과 남은 돈은 회차 목록(API-TR-03) 서버 값, 막대는 낸 회차 + 바꾼 뒤 일정 */
+export function draftCard(name: string, list: InstallmentList, after: readonly ScheduleItem[]): DraftCard {
+  const paid = visibleInstallments(list.installments).filter((item) => item.status === 'PAID');
+  const cells = [...paid.map((item) => ({ installmentId: item.installmentId, dueDate: item.dueDate, paid: true })), ...after.map((item, index) => ({ installmentId: -1 - index, dueDate: item.dueDate, paid: false }))];
+  const paidNames = paid.map((item) => installmentName(item.label)).join(', ');
+  return {
+    total: `총 갚을 돈 ${moneyTight(list.principal)}`,
+    name,
+    remaining: moneyTight(list.remaining),
+    bars: barViewsOf(cells, (cell) => (cell.paid ? 'paid' : cell.installmentId === -1 ? 'current' : 'future')),
+    note: paidNames ? `바꾼 뒤 일정이에요. ${paidNames}는 냈어요` : '바꾼 뒤 일정이에요',
+  };
+}
+
+const COUNT_WORDS = ['', '한', '두', '세', '네'];
+const countWord = (count: number) => COUNT_WORDS[count] ?? String(count);
+
+/** 「두 분」, 「세 분」 */
+export const peopleWord = (count: number) => `${countWord(count)}${count > 4 ? '' : ' '}분`;
+/** 「두 약속」 */
+const contractsWord = (count: number) => (count > 4 ? `약속 ${count}개` : `${countWord(count)} 약속`);
+
+export type CheckRow = { key: 'total' | 'last' | 'payable'; ok: boolean; text: string };
+
+const lastDate = (items: readonly ScheduleItem[]) => items.reduce((last, item) => (item.dueDate > last ? item.dueDate : last), '');
+
+/** 보내기 전 확인 세 줄. 되고 안 되고는 서버 checks 그대로, 글만 만든다 */
+export function checkRows({ items, checks }: Pick<AssistantDraftOption, 'items' | 'checks'>): CheckRow[] {
+  const many = items.length > 1;
+  const total = items[0]?.before.reduce((sum, item) => sum + item.amount, 0) ?? 0;
+  const dates = items.map((item) => shortDate(lastDate(checks.lastDateSame ? item.before : item.after))).join(', ');
+  return [
+    {
+      key: 'total',
+      ok: checks.totalSame,
+      text: checks.totalSame ? (many ? `${contractsWord(items.length)} 모두 남은 돈 그대로` : `남은 돈 ${moneyTight(total)} 그대로`) : '남은 돈과 합계가 달라요',
+    },
+    { key: 'last', ok: checks.lastDateSame, text: checks.lastDateSame ? `마지막 갚는 날 ${dates} 그대로` : `마지막 갚는 날이 ${dates}로 바뀌어요` },
+    { key: 'payable', ok: checks.payable, text: checks.payable ? '갚는 날마다 있는 돈으로 낼 수 있어요' : checks.payableReason?.trim() || '갚는 날 있는 돈으로 낼 수 없어요' },
+  ];
+}
+
+/** 보낼 수 없는 이유(b6). 모두 되면 null */
+export function blockedReason(draft: Pick<AssistantDraftOption, 'items' | 'checks'>): string | null {
+  return checkRows(draft).find((row) => !row.ok)?.text ?? null;
+}
+
+/** 파인 줄 「남은 횟수」 값 */
+export function changesLeftText(left: number, contractCount: number): string {
+  return contractCount > 1 ? `${contractsWord(contractCount)} 모두 변경 ${left}번 남음` : `변경 ${left}번 남음`;
+}
+
+/** 지금 보이는 안: 0 은 요청안, 1부터 「다른 안」. 끝까지 보면 처음 안으로 */
+export function draftOptionAt(draft: AssistantDraftOption & { options: AssistantDraftOption[] }, index: number): AssistantDraftOption {
+  return index === 0 ? draft : (draft.options[index - 1] ?? draft);
+}
+
+export const nextOptionIndex = (optionCount: number, index: number): number => (index >= optionCount ? 0 : index + 1);
+
+/** 요청안 말풍선: 거절 뒤 다시 짠 안(b11) > 보낼 수 없음(b6) > 여러 장(b9) > 하나(s4) */
+export function draftBubble(names: readonly string[], blocked: boolean, afterReject: boolean): Bubble {
+  if (names.length > 1) return blocked ? { lead: `${contractsWord(names.length)}을 같이 봤어요`, title: '이대로는\n보낼 수 없어요' } : { lead: `${contractsWord(names.length)}을 같이 봤어요`, title: `${peopleWord(names.length)}께 보낼\n요청안이에요` };
+  const call = peerCall(names[0]);
+  if (blocked) return { lead: `${call}께 보낼 요청안`, title: '이대로는\n보낼 수 없어요' };
+  if (afterReject) return { lead: `${call} 이유를 넣었어요`, title: '다시 짠\n요청안이에요' };
+  return { lead: `${call}께 보낼 요청안`, title: '요청안을\n만들었어요' };
+}
+
+export type NoticeView = { title: string; lines: string[] };
+
+/** b5 노란 안내. 이름을 하나도 모르면 「일부 약속은 불러오지 못했어요」 */
+export function warningView(warnings: readonly AssistantWarning[] | undefined, contracts: readonly AssistantContract[], draftNames: readonly string[]): NoticeView | null {
+  if (!warnings || warnings.length === 0) return null;
+  const names = warnings.map((item) => (typeof item === 'string' ? item : item.lenderName || contracts.find((one) => one.contractId === item.contractId)?.lenderName || '').trim());
+  // 문자열이 이름이 아니라 문장일 수 있어(모양 미정) 빈칸이 있으면 이름으로 쓰지 않는다
+  const known = names.length > 0 && names.every((name) => name !== '' && !/\s/.test(name));
+  const who = known ? `${[...new Set(names)].map((name) => peerCall(name)).join(', ')} 약속은` : '일부 약속은';
+  return {
+    title: `${who} 불러오지 못했어요`,
+    lines: [`그래서 ${draftNames.map((name) => peerCall(name)).join(', ')} 약속만 바꾸는 안이에요`, '못 불러온 약속 때문에 돈이 모자랄 수 있어요'],
+  };
+}
+
+/** b11 거절 줄. 요청안에 거절된 약속이 들어 있을 때만 */
+export function rejectedLine(latest: Pick<AssistantLatest, 'lastRejection' | 'contracts'>, items: readonly AssistantDraftItem[]): { title: string; note: string } | null {
+  const rejection = latest.lastRejection;
+  if (!rejection || !items.some((item) => item.contractId === rejection.contractId)) return null;
+  const call = peerCall(latest.contracts.find((item) => item.contractId === rejection.contractId)?.lenderName);
+  const reason = rejection.reason?.trim();
+  return reason ? { title: `${call}이 거절했어요: 「${reason}」`, note: '이 이유를 넣어 다시 짰어요' } : null;
+}
+
+/** 남은 시간 「23시간」, 한 시간 아래는 「40분」. 분 아래는 버린다. 지났거나 모르면 null */
+export function hoursLeft(deadline: string | null | undefined, now: number): string | null {
+  const end = parseDeadline(deadline);
+  if (end === null || end <= now) return null;
+  const minutes = Math.floor((end - now) / 60_000);
+  if (minutes < 1) return '1분';
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}시간` : `${minutes}분`;
+}
+
+export type BatchRow = { contractId: number; name: string; answered: boolean; pill: string; left: string | null };
+
+/** b10 받는 사람별 상태 */
+export function batchRows(batch: Pick<ChangeBatch, 'items'>, now: number): BatchRow[] {
+  return batch.items.map((item) => {
+    const accepted = item.status === 'ACCEPTED' || item.status === 'APPLIED';
+    const left = accepted ? null : hoursLeft(item.expiresAt, now);
+    return { contractId: item.contractId, name: item.lenderName, answered: accepted, pill: accepted ? '수락했어요' : '답 기다림', left: left ? `${left} 남음` : null };
+  });
+}
+
+// ─── 보내기 ────────────────────────────────────────────
+
+/** 보낼 값: 약속마다 새 일정은 안 끝난 회차 전부(after 그대로, 앱이 고치지 않는다) */
+export function sendItems(draftId: string, items: readonly AssistantDraftItem[]): (CreateChangeRequest & { contractId: number; assistantDraftId: string })[] {
+  return items.map((item) => ({ contractId: item.contractId, type: changeTypeOf(item), newSchedule: item.after, message: item.message, source: 'AI', assistantDraftId: draftId }));
+}
+
+/** 결과를 모른 뒤 다시 읽은 값으로 보냈는지 본다: 요청안이 SENT 거나, 그 약속에 내가 보낸 열린 요청이 있음 */
+export function wasSent(draftId: string, latest: AssistantLatest | null, changes: readonly (ChangeRequest | null | undefined)[]): boolean {
+  if (latest?.draft?.draftId === draftId && latest.draft.status !== 'READY' && latest.draft.status !== 'DISCARDED') return true;
+  return changes.some((change) => change != null && change.requesterRole === 'BORROWER' && change.source === 'AI');
+}
+
+/** 거두려는 사이 끝난 요청: answered 상대가 답함(a5), quiet 기한이 지났거나 다르게 끝남(다시 읽으면 b7 이 말해 준다) */
+export function endedBy(status: ChangeRequest['status'] | undefined): 'answered' | 'quiet' {
+  return status === 'ACCEPTED' || status === 'APPLIED' || status === 'REJECTED' ? 'answered' : 'quiet';
+}
+
+// ─── 오류 → 알림창 ─────────────────────────────────────
+
+export type HelperDialog = 'a1' | 'a2' | 'a3' | 'a4' | 'a5' | 'a6' | 'a7' | 'a8' | 'a9' | 'a10' | 'a11' | 'a12';
+export type HelperAction = 'start' | 'answer' | 'send' | 'cancel' | 'stop' | 'discard' | 'revise';
+
+/** reload 조용히 다시 읽기(toast 가 있으면 한 줄 안내), invalid 이 안은 보낼 수 없음(b6 모양), none 앱 공통 처리(401) */
+export type HelperOutcome =
+  | { kind: 'dialog'; dialog: HelperDialog; contractId: number | null }
+  | { kind: 'reload'; toast: string | null }
+  | { kind: 'invalid' }
+  | { kind: 'none' };
+
+const DIALOG_OF: Readonly<Record<string, HelperDialog>> = {
+  RUN_IN_PROGRESS: 'a3',
+  CHANGE_LIMIT_EXCEEDED: 'a6',
+  SPLIT_LIMIT_EXCEEDED: 'a6',
+  CHANGE_ALREADY_OPEN: 'a7',
+  REPAYMENT_IN_PROGRESS: 'a8',
+  SCHEDULE_CHANGED: 'a9',
+  SAME_AS_REJECTED: 'a10',
+  REQUEST_LIMIT_EXCEEDED: 'a12',
+};
+
+const RELOAD_CODES: ReadonlySet<string> = new Set([
+  'ASSISTANT_DISABLED',
+  'CONSENT_REQUIRED',
+  'IDEMPOTENCY_KEY_REUSED',
+  'REQUEST_IN_PROGRESS',
+  'RUN_NOT_WAITING_ANSWER',
+  'RUN_NOT_FOUND',
+  'DRAFT_NOT_FOUND',
+  'CHANGE_NOT_FOUND',
+  'BATCH_NOT_FOUND',
+]);
+
+/** 서버가 처리했는지 알 수 없는 실패: 연결 끊김과 시간 초과(status 0), 너무 많은 요청, 서버 오류 */
+export function isUnknownResult(error: Pick<ApiError, 'status'>): boolean {
+  return error.status === 0 || error.status === 429 || error.status >= 500;
+}
+
+export function helperOutcome(error: ApiError, action: HelperAction): HelperOutcome {
+  if (error.status === 401) return { kind: 'none' };
+  const detail = (error.details as { contractId?: unknown } | undefined)?.contractId;
+  const contractId = typeof detail === 'number' ? detail : null;
+  if (action === 'cancel' && error.code === 'INVALID_STATE') return { kind: 'dialog', dialog: 'a5', contractId };
+  const dialog = DIALOG_OF[error.code];
+  if (dialog) return { kind: 'dialog', dialog, contractId };
+  if (error.code === 'SCHEDULE_INVALID') return { kind: 'invalid' };
+  if (error.code === 'CONTRACT_NOT_SELECTABLE') return { kind: 'reload', toast: '지금은 고를 수 없는 약속이에요' };
+  // 그만두기와 버리기의 INVALID_STATE 는 이미 끝난 것이라 다시 읽으면 맞는 화면이 된다
+  const ended = error.code === 'INVALID_STATE' && (action === 'stop' || action === 'discard');
+  if (ended || RELOAD_CODES.has(error.code)) return { kind: 'reload', toast: null };
+  return { kind: 'dialog', dialog: 'a11', contractId };
+}

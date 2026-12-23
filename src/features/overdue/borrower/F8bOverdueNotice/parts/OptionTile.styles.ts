@@ -1,5 +1,5 @@
 // OptionTile 모양, 12.20 F8b s2 2342:254: 흰 타일 342 r20(약속 상세 타일 면), 안쪽 왼쪽 18 위 16, 제목 Bold 16 #101B38 → 7 → 설명 Medium 13 / 19 #5B6150,
-// 오른쪽 「›」 Bold 24 #4E5738(오른쪽 18). 흐림 0.4(opacity.faded). 「AI 추천」 배지는 약속 상세 LinkTile 과 같은 모양(#FFF1C2 Bold 12 #5B6150).
+// 오른쪽 「›」 Bold 24 #4E5738(오른쪽 18). 흐림 0.4(opacity.faded). 「AI 도우미」 배지는 약속 상세 LinkTile 과 같은 모양(#FFF1C2 Bold 12 #5B6150).
 
 import { StyleSheet } from 'react-native';
 

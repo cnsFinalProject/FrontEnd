@@ -20,7 +20,7 @@
 
 개발 모드에서 `/dev/ui`로 모두 본다.
 
-`Otter` 그림은 `assets/otter` 31장이다(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판 + 12.20 F6a 돈 건네는 수달). 포즈는 34개로, 옛 이름 `peekHome`, `sad`, `pinky` 는 파일이 따로 없고 `peek`, `comfort`, `pinkyFull` 의 파일을 함께 쓴다. 포즈 이름은 파일 이름(`otter-` 뒤)을 낱말마다 대문자로 이은 것이다. 예외는 `handshake`(`otter-handshake-duo`), `handshakeFlat`(`otter-handshake-duo-flat`)과 옛 이름 셋. 원본이 잘린 포즈(`bankbook`, `pin`, `findId`, `pinkyFull`, `pinky`)는 `CROPPED_POSES`로, 판 뒤에 걸치는 자리(side)에만 쓴다. 개발 모드 `/dev/ui` 「Otter」 구역에서 모두 본다.
+`Otter` 그림은 `assets/otter` 32장이다(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판 + 12.20 F6a 돈 건네는 수달 + F5f 달력 보는 수달). 포즈는 35개로, 옛 이름 `peekHome`, `sad`, `pinky` 는 파일이 따로 없고 `peek`, `comfort`, `pinkyFull` 의 파일을 함께 쓴다. 포즈 이름은 파일 이름(`otter-` 뒤)을 낱말마다 대문자로 이은 것이다. 예외는 `handshake`(`otter-handshake-duo`), `handshakeFlat`(`otter-handshake-duo-flat`)과 옛 이름 셋. 원본이 잘린 포즈(`calendarMoney`, `bankbook`, `pin`, `findId`, `pinkyFull`, `pinky`)는 `CROPPED_POSES`로, 판 뒤에 걸치는 자리(side)에만 쓴다. 개발 모드 `/dev/ui` 「Otter」 구역에서 모두 본다.
 
 | 포즈 | 파일 | 그림 | 쓰인 흐름 | 메모 |
 | --- | --- | --- | --- | --- |
@@ -50,6 +50,7 @@
 | `bell` | `otter-bell` | 종 울리는 수달, 전신 | (시안 참고) | @3x 업스케일 |
 | `bellHalf` | `otter-bell-half` | 종과 수달 상반신(알림함) | F9a, F9b | @2x, @3x 업스케일 |
 | `calendar` | `otter-calendar` | 달력 28일 → 9일 | 7j |  |
+| `calendarMoney` | `otter-calendar-money` | 달력을 보며 돈다발을 든 수달 | F5f | 피그마 2301:206, 140x140 안 가운데. 오른쪽과 아래가 캔버스 끝, 탁유진 12.23 더함 |
 | `dash` | `otter-dash` | 엎드려 나는 전신, 가로로 긴 그림 | F4c, F4h |  |
 | `kakao` | `otter-kakao` | 카카오톡 폰 들고 윙크 | F10c |  |
 | `profile` | `otter-profile` | 프로필 배지와 연필 | F10a |  |

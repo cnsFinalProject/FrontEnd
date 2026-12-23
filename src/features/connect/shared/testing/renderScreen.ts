@@ -107,6 +107,20 @@ export function setPathname(pathname: string): void {
   for (const listener of route.listeners) listener();
 }
 
+/** 하단 탭 누름을 듣는 함수. closeScreens 가 비운다 */
+const tabListeners = new Set<() => void>();
+const tabNavigation = {
+  addListener: (type: string, listener: () => void) => {
+    if (type === 'tabPress') tabListeners.add(listener);
+    return () => tabListeners.delete(listener);
+  },
+};
+
+/** 지금 보이는 탭을 다시 누른 것처럼 한다. 화면의 run 안에서 부른다 */
+export function pressTab(): void {
+  for (const listener of tabListeners) listener();
+}
+
 const router = {
   push: (to: unknown) => navigations.push({ how: 'push', to }),
   replace: (to: unknown) => navigations.push({ how: 'replace', to }),
@@ -164,6 +178,8 @@ const FAKES: Record<string, unknown> = {
     // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
     useLocalSearchParams: () => ({}),
     useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
+    // 하단 탭 누름을 듣는 화면(도우미 F5d). pressTab 이 듣는 함수를 부른다(탁유진 15번 더함)
+    useNavigation: () => tabNavigation,
     usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {
       React.useLayoutEffect(() => {
         prevention.on = on;
@@ -245,6 +261,7 @@ export async function closeScreens(): Promise<void> {
   opened.clear();
   setCanGoBack(true);
   route.pathname = '/test';
+  tabListeners.clear();
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

@@ -17,6 +17,7 @@ import { API_BASE_URL, request, USE_MOCK } from '@/api/client';
 import { contractKeys, getContract, getInstallments, listContracts, mockInstallmentList } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import { BORROWER_CONTRACT_ID, contractFixtures, MOCK_TODAY } from '@/api/mock/fixtures/contract';
+import { helperStoryToday } from '@/api/mock/fixtures/helper';
 import {
   mockAnswerOverdueNote,
   mockCreateOverdueNote,
@@ -68,7 +69,7 @@ export async function getSummary(includeCompleted = false): Promise<MeSummary> {
  */
 export function appToday(now = Date.now(), contractId?: number): string {
   if (!USE_MOCK) return kstDateOf(now);
-  return (contractId === undefined ? null : repayStoryToday(contractId)) ?? MOCK_TODAY;
+  return (contractId === undefined ? null : (repayStoryToday(contractId) ?? helperStoryToday(contractId))) ?? MOCK_TODAY;
 }
 
 /**

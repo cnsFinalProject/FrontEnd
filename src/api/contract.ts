@@ -12,6 +12,8 @@ import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
 import { getNegotiateContract, isNegotiateContract, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
+import { withMockChanges } from '@/api/mock/fixtures/change';
+import { helperStoryContract, helperStoryList } from '@/api/mock/fixtures/helper';
 import { overdueStoryContract, overdueStoryList } from '@/api/mock/fixtures/overdue';
 import { repayStoryContract, repayStoryList, withMockRepays } from '@/api/mock/fixtures/repayStory';
 import {
@@ -83,7 +85,13 @@ function mockNotParty(contractId: number, flags: DevFlags): boolean {
   return flags.notParty && isStoryContract(contractId);
 }
 
-function findMockContract(contractId: number, flags: DevFlags): ContractDetail | null {
+/** 목업 상세 하나. 이번 세션에 보낸 변경 요청(fixtures/change.ts, F5d 도우미)을 얹는다. 보낸 요청이 없으면 그대로 */
+export function findMockContract(contractId: number, flags: DevFlags): ContractDetail | null {
+  const found = baseMockContract(contractId, flags);
+  return found ? withMockChanges(found) : null;
+}
+
+function baseMockContract(contractId: number, flags: DevFlags): ContractDetail | null {
   const fixture = contractFixtures.find((contract) => contract.contractId === contractId);
   // 스위치는 기본 이야기 약속(42, 1042)에만 건다. 홈 이야기 약속(1043~1045)은 늘 같은 모습
   if (fixture) return isStoryContract(contractId) ? applyFlags(fixture, flags) : fixture;
@@ -93,6 +101,9 @@ function findMockContract(contractId: number, flags: DevFlags): ContractDetail |
   // 갚기 이야기 약속(F6a 1046, F6g 1047~1049, 탁유진 10번). 홈 목록에는 없고 주소로만 연다
   const repayStory = repayStoryContract(contractId);
   if (repayStory) return repayStory;
+  // 도우미 이야기 약속(F5d 1071, 1072, 탁유진 15번). 홈 목록에는 없고 도우미 탭이나 주소로만 연다
+  const helperStory = helperStoryContract(contractId);
+  if (helperStory) return helperStory;
   // 협상(F3) 목업: 시작 번호(3001~), 협상 목업으로 옮겨 온 계약, 연결 목업의 협상 중 계약. 실제 시계를 쓴다
   const negotiating = getNegotiateContract(contractId, flags);
   if (negotiating) return negotiating;
@@ -192,6 +203,8 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
   if (overdueStory) return overdueStory;
   const repayStory = repayStoryList(contractId);
   if (repayStory) return repayStory;
+  const helperStory = helperStoryList(contractId);
+  if (helperStory) return helperStory;
   const home = homeInstallmentLists[contractId];
   if (home) return home;
   if (!isStoryContract(contractId)) {

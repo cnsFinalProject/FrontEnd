@@ -610,6 +610,9 @@ export type ChangeRequestStatus = 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'REJECTED
 
 export type ChangeRejectReason = 'MORE_INSTALLMENTS' | 'DATE' | 'AMOUNT' | 'OTHER';
 
+/** 변경 요청이 EXPIRED 로 끝난 이유: 답 기한 지남, 서명 기한 지남, 그사이 남은 돈이 바뀜 */
+export type ChangeEndReason = 'ANSWER_EXPIRED' | 'SIGN_EXPIRED' | 'SCHEDULE_CHANGED';
+
 export type ChangeRequest = {
   changeId: number;
   changeGroupId: number;
@@ -631,6 +634,10 @@ export type ChangeRequest = {
   appliedAt?: string | null;
   /** 묶음 요청이면 묶음 번호, 아니면 null */
   batchId: number | null;
+  /** 새 차용증 서명 기한(수락부터 24시간). 수락 전에는 null */
+  signDueAt?: string | null;
+  /** EXPIRED 로 끝난 이유. 끝나지 않았거나 다른 상태면 null */
+  endReason?: ChangeEndReason | null;
 };
 
 /** 남은 횟수. 앱은 계산하지 않고 이 값을 그대로 쓴다 */
@@ -644,6 +651,60 @@ export type ChangeLimits = {
   /** 수락된 회차 나누기 수 / 3. 수락 때만 줄어든다 */
   splitsUsed: number;
   splitsMax: number;
+};
+
+/** 새 일정 한 표. 안 끝난 회차 전부(합계 = 남은 돈) */
+export type ChangeSchedule = ScheduleItem[];
+
+/** API-CTR-29 POST /contracts/{contractId}/changes 본문 */
+export type CreateChangeRequest = {
+  type: ChangeType;
+  newSchedule: ChangeSchedule;
+  message?: string;
+  source?: 'MANUAL' | 'AI';
+  /** 도우미 요청안 번호(기록용). source AI 일 때만 */
+  assistantDraftId?: string;
+};
+
+export type CreateChangeResponse = { change: ChangeRequest; limits: ChangeLimits };
+
+/** API-CTR-33 GET /contracts/{contractId}/changes. 변경 하나(요청 최대 3번) */
+export type ChangeGroup = {
+  changeGroupId: number;
+  status: string;
+  /** 다시 제안할 수 있는 마지막 날 'YYYY-MM-DD'. 거절이나 철회 뒤 요청이 남았을 때만 */
+  reproposeUntil: string | null;
+  requests: ChangeRequest[];
+};
+
+export type ChangeHistory = { groups: ChangeGroup[]; limits: ChangeLimits };
+
+/** API-CTR-34 POST /change-batches 본문. 도우미 요청안을 여러 사람에게 한 번에 */
+export type CreateChangeBatchRequest = {
+  items: { contractId: number; type: ChangeType; newSchedule: ChangeSchedule; message?: string }[];
+  assistantDraftId: string;
+};
+
+export type CreateChangeBatchResponse = { batchId: number; changes: ChangeRequest[] };
+
+export type ChangeBatchItem = {
+  contractId: number;
+  lenderName: string;
+  status: ChangeRequestStatus;
+  expiresAt: string;
+  after: ScheduleItem[];
+  signed: boolean;
+  rejectReason?: string | null;
+};
+
+/** API-CTR-37 GET /change-batches/{batchId} */
+export type ChangeBatch = {
+  items: ChangeBatchItem[];
+  status: 'OPEN' | 'CONFIRMED' | 'CANCELLED';
+  endedAt: string | null;
+  endReason: 'REJECTED' | 'EXPIRED' | 'SIGN_EXPIRED' | 'SCHEDULE_CHANGED' | 'WITHDRAWN' | null;
+  /** 모두 수락했을 때 정해지는 서명 기한 */
+  signDueAt: string | null;
 };
 
 // ─── 계약 ───────────────────────────────────────────────
@@ -1203,6 +1264,102 @@ export type AssistantMemory = {
   value: string;
   updatedAt: string;
 };
+
+export type AssistantRunStatus = 'RUNNING' | 'NEEDS_USER' | 'SUCCEEDED' | 'FAILED';
+
+/** 못 불러온 약속. 명세에 모양이 없어 이름 글이나 {contractId, lenderName} 으로 가정한다(src/api/MISSING.md) */
+export type AssistantWarning = string | { contractId?: number; lenderName?: string | null };
+
+/** 마지막 실행. errorCode STOPPED_BY_USER 는 내가 멈춘 것 */
+export type AssistantRun = {
+  runId: string;
+  status: AssistantRunStatus;
+  contractIds: number[];
+  steps: { name: string; done: boolean }[];
+  noShortfall: boolean;
+  errorCode: string | null;
+  startedAt: string;
+  warnings?: AssistantWarning[];
+};
+
+/** 도우미 질문(NEEDS_USER). 한 번에 하나, 한 번 짤 때 최대 3개 */
+export type AssistantQuestion = {
+  questionId: string;
+  text: string;
+  chips: string[];
+  /** 최근 3달 들어온 돈(날짜, 금액만) */
+  recentIncome: { date: string; amount: number }[];
+  /** 「매달 5일쯤 월급이 들어왔어요」. 명세에 없는 선택 칸(src/api/MISSING.md) */
+  incomeNote?: string | null;
+  /** 같은 실행에서 앞 질문에 한 답 「3/5 월급」(b12 「첫 번째 답」). 명세에 없는 선택 칸(src/api/MISSING.md) */
+  previousAnswer?: string | null;
+};
+
+/** 보내기 전 자동 확인. 하나라도 false 면 보낼 수 없다 */
+export type AssistantChecks = {
+  totalSame: boolean;
+  lastDateSame: boolean;
+  payable: boolean;
+  /** 「2/28에 있는 돈보다 8천원 많아요」. 명세에 없는 선택 칸(src/api/MISSING.md) */
+  payableReason?: string | null;
+};
+
+export type AssistantDraftItem = {
+  contractId: number;
+  /** false 면 내가 고르지 않은 약속을 도우미가 같이 바꾼 것 */
+  checked: boolean;
+  before: ScheduleItem[];
+  after: ScheduleItem[];
+  why: string;
+  message: string;
+};
+
+/** 「다른 안」. 명세에 모양이 없어 초안과 같은 모양으로 가정한다(src/api/MISSING.md) */
+export type AssistantDraftOption = { title: string; kind: string; items: AssistantDraftItem[]; checks: AssistantChecks };
+
+/** SENT 뒤로는 보낸 요청 상태를 따라 바뀐다: 확정 DONE, 거절과 기한 지남 REJECTED, 요청 취소 READY */
+export type AssistantDraftStatus = 'READY' | 'SENT' | 'DONE' | 'REJECTED' | 'DISCARDED';
+
+export type AssistantDraft = AssistantDraftOption & {
+  draftId: string;
+  status: AssistantDraftStatus;
+  options: AssistantDraftOption[];
+  /** 남은 변경 횟수 */
+  changeRequestsLeft: number;
+};
+
+/** 약속 고르기 목록 한 줄(빌린 약속만) */
+export type AssistantContract = {
+  contractId: number;
+  lenderName: string;
+  /** 「2만 8천원 모자람」, 「괜찮아요」처럼 서버가 준 상태 한 줄 */
+  statusLine: string;
+  /** false 면 변경 요청 진행 중 등으로 고를 수 없음 */
+  selectable: boolean;
+  shortfall: {
+    date: string;
+    lacking: number;
+    /** 지금 있는 돈. 명세에 없는 선택 칸(src/api/MISSING.md) */
+    balance?: number | null;
+  } | null;
+};
+
+/** API-AI-03 GET /assistant/runs/latest. 도우미 탭이 이 값으로 화면을 고른다(src/domain/helper.ts) */
+export type AssistantLatest = {
+  assistantEnabled: boolean;
+  run: AssistantRun | null;
+  question: AssistantQuestion | null;
+  draft: AssistantDraft | null;
+  /** 마지막 거절(답 기한이 지난 것 포함). reason 은 상대가 쓴 글 */
+  lastRejection: { contractId: number; date: string; reason: string | null } | null;
+  contracts: AssistantContract[];
+};
+
+/** API-AI-04, 08 응답 */
+export type AssistantRunAccepted = { runId: string; status: AssistantRunStatus };
+
+/** API-AI-05 본문 */
+export type AssistantAnswer = { questionId: string; value: string; remember: boolean };
 
 // ─── 오류 ───────────────────────────────────────────────
 

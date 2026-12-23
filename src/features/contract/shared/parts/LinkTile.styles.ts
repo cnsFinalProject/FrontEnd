@@ -1,5 +1,5 @@
 // LinkTile 모양, 12.18 F5a 2204:120: 흰 타일, 아이콘 원 40 #F3F4EC → 12 → 제목 Bold 15 + 설명 Medium 13 #5B6150 → 배지.
-// 「AI 추천」 표시 #FFF1C2 r12 Bold 12 #5B6150(12.19 F5c 2243:2210).
+// 「AI 도우미」 표시 #FFF1C2 r12 Bold 12 #5B6150(12.19 F5c 2243:2210).
 
 import { StyleSheet } from 'react-native';
 

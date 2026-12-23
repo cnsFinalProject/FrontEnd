@@ -11,8 +11,10 @@ import { fetch as expoFetch } from 'expo/fetch';
 
 import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
+import { withMockChangeDocuments } from '@/api/mock/fixtures/change';
 import { isStoryContract } from '@/api/mock/fixtures/contract';
 import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } from '@/api/mock/fixtures/document';
+import { helperStoryDocuments } from '@/api/mock/fixtures/helper';
 import { getOriginal, mockOriginalBytes } from '@/api/mock/fixtures/original';
 import { mockDocumentsWithRepays, mockRepayReceipt, mockRepayReceiptContracts } from '@/api/mock/fixtures/repayStory';
 import type { DevFlags } from '@/store/devState';
@@ -31,7 +33,9 @@ export async function getContractDocuments(contractId: number): Promise<Document
     return mockCall((flags) => {
       if (mockNotParty([contractId], flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
       // 갚기 이야기 약속의 문서와 이번 세션에 앱으로 갚아 생긴 영수증을 더한다(src/api/mock/fixtures/repayStory.ts)
-      return mockDocumentsWithRepays(contractId, documentLists[contractId]) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+      // 도우미 이야기 약속의 문서와, 수락된 변경 요청의 새 차용증도 얹는다(fixtures/helper.ts, change.ts)
+      const list = mockDocumentsWithRepays(contractId, helperStoryDocuments(contractId) ?? documentLists[contractId]);
+      return withMockChangeDocuments(contractId, list) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
     });
   }
   return request<DocumentList>(`/contracts/${encodeURIComponent(String(contractId))}/documents`);

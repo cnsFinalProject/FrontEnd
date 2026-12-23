@@ -71,7 +71,7 @@ test('s1 연체 알림: 알림 조각(3/1 오전 9:00), 밀린 돈, 「방법 �
   await screen.press('방법 고르기');
   assert.ok(await screen.until(() => plate(screen, '방법 고르기')));
   for (const label of ['지금 갚기', '회차 나누기 요청', '날짜 미루기 요청', '상환 일정 도우미', '날짜만 알리기']) assert.ok(tile(screen, label), label);
-  assert.ok(screen.has('AI 추천'), '도우미 배지는 피그마대로');
+  assert.ok(screen.has('AI 도우미'), '도우미 배지는 피그마대로');
   assert.ok(screen.has('2회차를 다 갚거나 새 일정이 정해지면 연체가 풀려요'));
 });
 
