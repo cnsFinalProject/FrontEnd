@@ -108,6 +108,7 @@ export function useDetailData(contract: Contract) {
     void queryClient.invalidateQueries({ queryKey: contractKeys.detail(contractId) });
     void queryClient.invalidateQueries({ queryKey: contractKeys.lists });
     void queryClient.invalidateQueries({ queryKey: [...contractKeys.all, 'summary'] });
+    void queryClient.invalidateQueries({ queryKey: [...contractKeys.all, 'calendar'] });
     void queryClient.invalidateQueries({ queryKey: documentKeys.list(contractId) });
     waited.current.add(was);
     if (receiptMissing(queryClient.getQueryData<InstallmentList>(contractKeys.installments(contractId))?.installments, was)) receiptDue.current.add(was);

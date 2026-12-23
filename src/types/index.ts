@@ -293,12 +293,12 @@ export type TermsScope = 'SIGNUP' | 'OPENBANKING';
 /** API-USR-03 GET /terms 약관 한 줄 */
 export type Terms = {
   termsId: string;
-  /** 약관 종류. 가입 약관 값 이름은 명세에 없다(src/api/MISSING.md) */
+  /** 약관 종류. 가입 SERVICE, PRIVACY, ESIGN, 오픈뱅킹 OPENBANKING_INQUIRY, OPENBANKING_WITHDRAW(F1m 구역은 src/domain/terms.ts) */
   code: string;
   title: string;
   version: string;
   required: boolean;
-  /** 원문 주소(F1m) */
+  /** 원문 주소. 앱은 아직 쓰지 않고 앱 안 글(F1m)을 보인다(src/api/MISSING.md) */
   contentUrl: string;
 };
 
@@ -898,6 +898,45 @@ export type MeSummary = {
   /** 갚을 돈 합계(남은 원금) */
   toRepay: number;
   contracts: SummaryContract[];
+};
+
+// ─── 상환 캘린더 (API-TR-02) ────────────────────────────
+
+/** 보는 사람 기준. RECEIVE = 받을 날, REPAY = 갚을 날 */
+export type CalendarDirection = 'RECEIVE' | 'REPAY';
+
+/** 같은 약속의 밀린 회차. 명세에 칸 모양이 없어 앱이 쓰는 최소 모양(src/api/MISSING.md) */
+export type CalendarOverdue = {
+  installmentId: number;
+  label: string;
+  /** 'YYYY-MM-DD' 원래 기한 */
+  dueDate: string;
+  amount: number;
+};
+
+export type CalendarItem = {
+  contractId: number;
+  installmentId: number;
+  label: string;
+  direction: CalendarDirection;
+  amount: number;
+  status: Exclude<InstallmentStatus, 'SUPERSEDED'>;
+  peerName: string;
+  /** 밀린 회차. 그 달 같은 계약의 첫 항목에만 붙는다 */
+  overdue?: CalendarOverdue[];
+};
+
+export type CalendarDay = {
+  /** 'YYYY-MM-DD' */
+  date: string;
+  items: CalendarItem[];
+};
+
+/** API-TR-02 GET /me/calendar?month=YYYY-MM. 합계 둘은 화면에 그리지 않는다(12.07 회의, 12.20 결정) */
+export type MeCalendar = {
+  receiveTotal: number;
+  repayTotal: number;
+  days: CalendarDay[];
 };
 
 // ─── 연결 (API-CTR-04~14) ───────────────────────────────

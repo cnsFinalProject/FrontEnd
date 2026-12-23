@@ -54,8 +54,8 @@ export function useDetailLinks(contractId: number) {
       repay: () => go(() => router.push({ pathname: '/contract/[id]/repay', params: { id } })),
       /** 상환 일정 도우미(F5d). 도우미 탭에 약속 번호를 넘긴다. 도우미는 저절로 보내지 않는다 */
       helper: () => go(() => router.push({ pathname: '/(tabs)/helper', params: { contractId: id } })),
-      /** 상환 알림 설정(F10h). 아래에 내 정보(F10a)를 깐다. 없으면 뒤로 간 뒤 내 정보 탭에 이 화면만 남는다(PR #83 리뷰와 같은 문제) */
-      notifications: () => go(() => router.push('/(tabs)/me/notifications', { withAnchor: true })),
+      /** 상환 알림 설정(F10h). 뒤로 가면 이 약속 상세로 돌아오게 약속 번호를 넘기고, 내 정보 탭에 이 화면만 남지 않게 아래에 내 정보(F10a)를 깐다(PR #83 리뷰) */
+      notifications: () => go(() => router.push({ pathname: '/(tabs)/me/notifications', params: { contractId: id } }, { withAnchor: true })),
       /** 홈으로(F6b s4 「홈으로」, s4 와 s5 뒤로) */
       home: () => go(goHome),
       /** 끝난 약속 F9e(F6b s4 링크, s5 「끝난 약속 보기」) */
