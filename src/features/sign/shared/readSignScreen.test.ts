@@ -167,6 +167,7 @@ test('역제안을 5번 다 쓴 합의는 「다시 협상」을 막고 이유�
   const { screen, client } = await open();
   assert.equal(screen.canPress('고칠 곳이 있어요, 다시 협상'), false);
   assert.ok(screen.has('역제안을 5번 다 써서 다시 협상할 수 없어요'));
+  assert.equal(screen.has('갚을 자신이 없으면'), false);
   assert.equal(screen.canPress('약속 취소'), true);
   assert.equal(screen.canPress('원문 보고 서명하기'), true);
   assert.equal(sent(client), 0);

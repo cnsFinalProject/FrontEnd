@@ -62,7 +62,7 @@ test.beforeEach(() => {
 });
 test.afterEach(async () => {
   await closeScreens();
-  useDevState.setState({ networkError: false, safetyReplyLost: false, safetyAnswered: false });
+  useDevState.setState({ networkError: false, safetyReplyLost: false, safetyAnswered: false, counterUsedUp: false });
 });
 
 test('처음에는 고른 답이 없고, 셋 다 「아니요」여야 「서명하기」가 켜진다. 두 번 눌러도 한 번만 보내고 통과하면 원문 화면', async () => {
@@ -83,6 +83,21 @@ test('처음에는 고른 답이 없고, 셋 다 「아니요」여야 「서명
   assert.ok(await screen.until(() => passed(screen)));
   assert.equal(sent(client), 1);
   assert.equal(stored().mySafetyCheck, 'PASS');
+});
+
+test('역제안을 다 썼어도 빌려주는 사람의 질문 화면은 그대로', async () => {
+  const texts = async () => {
+    const { screen } = await open();
+    await answerAllNo(screen);
+    assert.ok(screen.has('하나라도 「네」를 고르면 서명을 멈춰요'));
+    assert.equal(screen.has('역제안을 5번 다 써서'), false);
+    assert.equal(screen.button('서명하기')?.accessibilityHint, undefined);
+    assert.equal(screen.canPress('서명하기'), true);
+    await closeScreens();
+  };
+  await texts();
+  useDevState.setState({ counterUsedUp: true });
+  await texts();
 });
 
 test('「네」를 고르면 a1, 「답 다시 고르기」는 보내지 않고 답을 비운다', async () => {
