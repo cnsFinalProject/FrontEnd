@@ -272,7 +272,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F4i | 돈 받기, 송금 기다림 | borrower | `fund/borrower/F4iWaitMoney.tsx` | a1~a6, a9 |
 | F4j | 돈 받았어요 | borrower | `fund/borrower/F4jMoneyReceived.tsx` | - |
 
-- F4f 알림창 a11 「확인하고 있어요」(12.12), a12 「은행 연결이 잠시 안 돼요」(PIN 직후), a13 「보내는 계좌와 받는 계좌가 같아요」(송금 결과 실패로 옴)가 더해졌다(12.15). a9는 12.12에 지웠다(자동 취소).
+- F4f 알림창 a11 「확인하고 있어요」(12.12), a12 「은행 연결이 잠시 안 돼요」(PIN 직후), a13 「보내는 계좌와 받는 계좌가 같아요」(송금 결과 실패로 옴)가 더해졌다(12.15). a9는 12.12에 지웠다(자동 취소). a3 의 「점검 끝나면 알려 주기」는 1차에서 뺐다(12.22, API-TR-07).
 - F4o는 송금 내역 조회(API-TR-06)가 당사자 기준이라 두 사람이 다 볼 수 있게 `shared/`에 둔다(12.12 리뷰 제안). 빌린 사람 쪽 글자는 3-3절.
 
 ### 4-7. 약속 상세 `contract/` (주인 탁유진)
@@ -468,7 +468,8 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 있음(4.5.1 탁유진이 DOC-02, 03 먼저, 4.4.3 에서 DOC-01 서명 전 원문) |
 | `negotiate.ts` | 진성민 | 있음(4.3.5). 협상 API-CTR-15~19 와 훅 |
 | `assistant.ts`(도우미 API-AI) | 탁유진 | 있음(4.5.3 약속 상세 F5c s2, s3 에서 탁유진이 먼저 만듦). 12.22 조정으로 주인도 탁유진 |
-| 서명, 송금(`fund`), 변경 | 진성민 | 아직 없음 |
+| `fund.ts` | 진성민 | 있음(4.4.5). 대여 송금 API-CTR-23, 요청 번호로 결과 API-TR-13, 송금 전 취소 API-CTR-24~27 |
+| 변경 | 진성민 | 아직 없음 |
 
 - 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일은 `document.ts` 하나, 주인은 진성민(12.15 조정).
 - 기능 폴더 안에서 `fetch`, `request`를 부르지 않는다. 늘 `src/api`의 훅을 쓴다.
@@ -620,7 +621,7 @@ export const roleColors = {
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i(F4i 는 자리 표시), `fund/transfers` F4o(자리 표시), `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 
 ---
 
@@ -665,7 +666,7 @@ src/features/
   fund/
     lender/         F4fSendMoney/
     borrower/       F4iWaitMoney  F4jMoneyReceived
-    shared/         F4oTransferLog
+    shared/         FundRoute(주소에서 F4f, F4i 고르기)  hooks/fundStage  F4oTransferLog
   contract/
     lender/         F5aLenderDetail
     borrower/       F5cBorrowerDetail  hooks/useMemoryDelete  hooks/memoryDeleteQueue
