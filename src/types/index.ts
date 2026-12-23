@@ -817,6 +817,53 @@ export type InstallmentList = {
   disbursedAt?: string | null;
 };
 
+// ─── 연체 날짜 알림 (API-TR-08, 09, 10) ─────────────────
+// 12번 F8b, F8d, 탁유진이 더함(PR 제목에 [types]). 명세 v0.6.41 공통 데이터 정의 OverdueNote 그대로.
+
+/** 빌려준 사람의 답. null 이면 아직 답하지 않음 */
+export type OverdueAnswer = 'ACK' | 'DECLINE';
+
+/** 알릴 때 밀려 있던 회차. 뒤에 갚아도 바뀌지 않는다(서버가 보낼 때 저장) */
+export type OverdueNoteInstallment = {
+  installmentId: number;
+  label: string;
+  /** 'YYYY-MM-DD' */
+  dueDate: string;
+  amount: number;
+};
+
+/** 빌린 사람이 보낸 날짜 알림 한 건. 고쳐서 다시 보내면 새 줄이 생기고 옛 알림은 남는다 */
+export type OverdueNote = {
+  noteId: number;
+  /** 갚겠다고 한 날 'YYYY-MM-DD' */
+  payDate: string;
+  /** 사정(50자까지). 없으면 null */
+  reason: string | null;
+  /** 보낼 말(200자까지). 없으면 null */
+  message: string | null;
+  installments: OverdueNoteInstallment[];
+  answer: OverdueAnswer | null;
+  createdAt: string;
+  answeredAt: string | null;
+};
+
+/** API-TR-08 POST /contracts/{contractId}/overdue-notes 요청 본문 */
+export type CreateOverdueNoteRequest = {
+  /** 'YYYY-MM-DD' */
+  payDate: string;
+  reason?: string | null;
+  message?: string | null;
+};
+
+/** API-TR-09 POST /overdue-notes/{noteId}/answer 요청 본문 */
+export type AnswerOverdueNoteRequest = { answer: OverdueAnswer };
+
+/** API-TR-08, 09 응답 */
+export type OverdueNoteResponse = { note: OverdueNote };
+
+/** API-TR-10 GET /contracts/{contractId}/overdue-notes 응답. 보낸 순서대로 */
+export type OverdueNoteList = { items: OverdueNote[] };
+
 // ─── 홈 금액 요약 (API-TR-01) ───────────────────────────
 
 /** 홈 카드 회차 막대 한 칸. 대체된 회차(SUPERSEDED)는 서버가 빼고 준다 */
