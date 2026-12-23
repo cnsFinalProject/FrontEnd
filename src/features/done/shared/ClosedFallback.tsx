@@ -37,6 +37,9 @@ const FAILED: Record<ClosedScreen, { title: string; secondary: { label: string; 
   F9e: { title: '약속을\n불러오지 못했어요', secondary: { label: '끝난 약속 목록', onPress: goClosedList } },
 };
 
+/** F9c 빌린 사람 첫 판 머리(판이 둘). 빈 틀과 화면이 같이 쓴다 */
+export const PAID_BORROWER_HEADER = { index: 1, total: 2, title: '모두 갚았어요' };
+
 type Props = RoleFallbackProps & { screen: ClosedScreen; header?: { index: number; total: number; title: string } | null };
 
 export function ClosedFallback({ error, onRetry, retrying, screen, header }: Props) {

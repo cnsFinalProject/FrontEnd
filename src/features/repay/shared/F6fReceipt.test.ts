@@ -403,3 +403,53 @@ test('from 이 있어도 실패 알림창의 「홈으로」는 홈, 약속 번�
   await pressAppBarBack(wrong);
   assert.deepEqual(wrong.navigations, [HOME]);
 });
+
+// ─── PDF 만드는 중 한도(PR #83 코드래빗, 끝난 약속 문서와 같은 규칙 hooks/usePdfMaking) ─────────────
+
+test('PDF 를 끝내 만들지 못하면 10번 읽고 멈춰 「PDF 저장」으로 풀린다. 누르면 아직이면 알림창 없이 또 읽고, 읽기가 실패하면 a3, 나왔으면 연다', async () => {
+  const g = globalThis as { open?: unknown };
+  const saved = { open: g.open, setInterval: globalThis.setInterval };
+  const opened: string[] = [];
+  g.open = () => {
+    const tab = { closed: false, opener: {} as unknown, close: () => (tab.closed = true), location: { set href(url: string) { opened.push(url); } } };
+    return tab;
+  };
+  // 3초 간격을 0.1초로 줄인다(횟수만 본다)
+  globalThis.setInterval = ((fn: () => void, ms?: number) => saved.setInterval(fn, ms === 3_000 ? 100 : ms)) as typeof setInterval;
+  try {
+    useDevState.setState({ documentGenerating: true });
+    const client = newClient();
+    const { detail } = real<{ documentKeys: { detail: (id: number) => readonly unknown[] } }>('api/document').documentKeys;
+    const reads = () => client.getQueryState(detail(RECEIPT_21_ID))?.dataUpdateCount ?? 0;
+    const screen = await openScreen(ROUTE, { contractId: CONTRACT_ID, label: '2-1' }, client, 'web');
+    const free = () => screen.canPress('PDF 저장') && !(screen.button('PDF 저장') as { faded?: boolean }).faded;
+    const press = () => screen.press('PDF 저장');
+    assert.ok(await screen.until(() => Boolean(screen.button('PDF 만드는 중'))));
+    assert.ok(await screen.until(free, 10_000), '버튼이 풀린다');
+    assert.equal(reads(), 10);
+    await screen.wait(700);
+    assert.equal(reads(), 10, '멈춘 뒤 더 읽지 않는다');
+
+    await press();
+    assert.ok(await screen.until(() => Boolean(screen.button('PDF 만드는 중'))));
+    assert.equal(sheetTitle(screen), undefined, '아직 만드는 중이면 a3 를 띄우지 않는다');
+    // 기다리다 인터넷이 끊기면 바로 멈추고 풀린다
+    useDevState.setState({ networkError: true });
+    assert.ok(await screen.until(free));
+    const stopped = reads();
+    await screen.wait(700);
+    assert.equal(reads(), stopped);
+    assert.equal(sheetTitle(screen), undefined);
+    await press();
+    assert.ok(await screen.until(() => sheetTitle(screen) === '영수증 PDF를 저장하지 못했어요'));
+    assert.deepEqual(opened, []);
+
+    useDevState.setState({ networkError: false, documentGenerating: false });
+    await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+    assert.ok(await screen.until(() => opened.length === 1));
+    assert.equal(sheetTitle(screen), undefined);
+  } finally {
+    g.open = saved.open;
+    globalThis.setInterval = saved.setInterval;
+  }
+});

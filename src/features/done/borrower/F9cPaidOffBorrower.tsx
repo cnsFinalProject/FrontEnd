@@ -16,7 +16,7 @@ import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Page } from '@/ui/Page';
 import { StepCard } from '@/ui/StepCard';
 
-import { ClosedFallback } from '../shared/ClosedFallback';
+import { ClosedFallback, PAID_BORROWER_HEADER } from '../shared/ClosedFallback';
 import { HANDS_UP_CROP, styles } from '../shared/closed.styles';
 import { PdfSaveFailed } from '../shared/F9Closed.dialogs';
 import { useClosedData } from '../shared/hooks/useClosedData';
@@ -38,7 +38,7 @@ export function F9cPaidOffBorrower({ contract }: { contract: Contract }) {
   // 문서를 읽다 약속 전체를 볼 수 없다고 오면(docs.blocked) 예전 내용이 남아 있어도 a2 를 먼저 그린다
   const blocked = data.blocked ?? docs.blocked;
   if (blocked || data.failed || !data.ready || !list) {
-    return <ClosedFallback screen="F9c" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} header={{ index: 1, total: 2, title: '모두 갚았어요' }} />;
+    return <ClosedFallback screen="F9c" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} header={PAID_BORROWER_HEADER} />;
   }
 
   const bubble = paidOffBubble('borrower', data.myName, data.peerName, list.principal);
@@ -60,7 +60,7 @@ export function F9cPaidOffBorrower({ contract }: { contract: Contract }) {
             contract={contract}
             list={list}
             people={{ lender: data.people.lender.name, borrower: data.people.borrower.name, peer: data.peerName }}
-            header={{ index: 1, total: 2, title: '모두 갚았어요' }}
+            header={PAID_BORROWER_HEADER}
             onReceipt={(label) => links.receipt(label, 'paid')}
           />
           <StepCard header={{ index: 2, total: 2, title: '완납 확인서와 거래 내역 증명서' }}>

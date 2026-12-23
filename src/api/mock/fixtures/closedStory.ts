@@ -529,8 +529,9 @@ const receiptContent = (
   remainingInstallments,
   paidAt,
   transferNo,
-  withdrawTranId: `MOCK-WD-${transferNo.slice(2)}`,
-  depositTranId: `MOCK-DP-${transferNo.slice(2)}`,
+  // 은행 거래번호는 피그마 거래 내역 증명서 값(출금 = 송금 번호, 입금 = 그 다음 번호). 증명서가 이 값을 그대로 쓴다(bankNos)
+  withdrawTranId: transferNo,
+  depositTranId: `${transferNo.slice(0, -4)}${String(Number(transferNo.slice(-4)) + 1).padStart(4, '0')}`,
   contractNo,
   lender,
   borrower,
@@ -654,16 +655,19 @@ const transfer = (
   depositTranId: string,
 ) => ({ kind, installmentLabel, fromName: from, toName: to, amount, withdrawnAt: kst(withdrawnAt), depositedAt: kst(depositedAt), withdrawTranId, depositTranId });
 
+/** 그 회차 영수증의 은행 거래번호(출금, 입금). 영수증과 증명서가 다르지 않게 영수증에서 가져온다(PR #83 코드래빗) */
+const bankNos = (receiptId: number): [string, string] => [RECEIPTS[receiptId].content.withdrawTranId, RECEIPTS[receiptId].content.depositTranId];
+
 // 거래 내역 증명서(피그마 F9c 3/3): 빌려준 돈 1건 + 갚은 돈 4건
 const harinCertificateContent: CertificateContent = {
   baseContractNo: 'L-20261119-0042',
   lastContractNo: 'L-20261119-0042-2',
   items: [
     transfer('DISBURSE', null, doyun.name, harin.name, 300_000, '2026-11-19 18:52', '2026-11-19 18:53', 'T-20261119-0087', 'T-20261119-0088'),
-    transfer('REPAY', '1', harin.name, doyun.name, 100_000, '2027-01-31 14:07', '2027-01-31 14:07', 'T-20270131-0193', 'T-20270131-0194'),
-    transfer('REPAY', '2-1', harin.name, doyun.name, 70_000, '2027-02-28 20:05', '2027-02-28 20:05', 'T-20270228-0158', 'T-20270228-0159'),
-    transfer('REPAY', '2-2', harin.name, doyun.name, 30_000, '2027-03-05 18:40', '2027-03-05 18:40', 'T-20270305-0371', 'T-20270305-0372'),
-    transfer('REPAY', '3', harin.name, doyun.name, 100_000, '2027-03-31 19:10', '2027-03-31 19:10', 'T-20270331-0226', 'T-20270331-0227'),
+    transfer('REPAY', '1', harin.name, doyun.name, 100_000, '2027-01-31 14:07', '2027-01-31 14:07', ...bankNos(13101)),
+    transfer('REPAY', '2-1', harin.name, doyun.name, 70_000, '2027-02-28 20:05', '2027-02-28 20:05', ...bankNos(13102)),
+    transfer('REPAY', '2-2', harin.name, doyun.name, 30_000, '2027-03-05 18:40', '2027-03-05 18:40', ...bankNos(13103)),
+    transfer('REPAY', '3', harin.name, doyun.name, 100_000, '2027-03-31 19:10', '2027-03-31 19:10', ...bankNos(13104)),
   ],
   disbursedTotal: 300_000,
   repaidTotal: 300_000,
@@ -675,7 +679,7 @@ const yunaCertificateContent: CertificateContent = {
   lastContractNo: 'L-20261203-0021',
   items: [
     transfer('DISBURSE', null, yuna.name, doyun.name, 50_000, '2026-12-03 15:00', '2026-12-03 15:00', 'T-20261203-0061', 'T-20261203-0062'),
-    transfer('REPAY', '1', doyun.name, yuna.name, 50_000, '2026-12-17 19:20', '2026-12-17 19:20', 'T-20261217-0214', 'T-20261217-0215'),
+    transfer('REPAY', '1', doyun.name, yuna.name, 50_000, '2026-12-17 19:20', '2026-12-17 19:20', ...bankNos(13201)),
   ],
   disbursedTotal: 50_000,
   repaidTotal: 50_000,
@@ -687,8 +691,8 @@ const harinOldCertificateContent: CertificateContent = {
   lastContractNo: 'L-20260630-0012',
   items: [
     transfer('DISBURSE', null, doyun.name, harin.name, 100_000, '2026-06-30 14:00', '2026-06-30 14:00', 'T-20260630-0031', 'T-20260630-0032'),
-    transfer('REPAY', '1', harin.name, doyun.name, 50_000, '2026-07-30 14:00', '2026-07-30 14:00', 'T-20260730-0101', 'T-20260730-0102'),
-    transfer('REPAY', '2', harin.name, doyun.name, 50_000, '2026-08-30 15:00', '2026-08-30 15:00', 'T-20260830-0102', 'T-20260830-0103'),
+    transfer('REPAY', '1', harin.name, doyun.name, 50_000, '2026-07-30 14:00', '2026-07-30 14:00', ...bankNos(13401)),
+    transfer('REPAY', '2', harin.name, doyun.name, 50_000, '2026-08-30 15:00', '2026-08-30 15:00', ...bankNos(13402)),
   ],
   disbursedTotal: 100_000,
   repaidTotal: 100_000,

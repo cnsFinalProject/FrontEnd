@@ -9,6 +9,7 @@
 // 다 낸 회차의 영수증 번호(receiptDocumentId)가 아직 없으면(마지막 회차 영수증이 늦게 옴) 회차도 같은 간격과 한도로 다시 읽는다
 //   (약속 상세 detailPoll, 들어옴 useMoneyInData 와 같음). 완납인데 회차가 아직 안 낸 것으로 오면(서버 회차가 약속보다 늦음) 이것도 다시 읽는다.
 //   이 화면을 열기 전에 읽어 둔 옛 회차는 주소 화면(DoneRoute)이 걸러 여기까지 오지 않는다. 멈춘 뒤에는 그 줄을 「영수증 ›」 없이 그대로 둔다(새 글 없음).
+// 문서 목록 다시 읽기가 「볼 수 없음」으로 끝나면 새로 읽어 성공할 때까지 a2 를 유지한다(useSeenRead). 회차의 볼 수 없음은 주소 화면(DoneRoute)이 같은 규칙으로 막는다.
 // 협상 종료(F9e b2)는 문서를 그리지 않으므로 문서 목록을 읽지 않는다(documents false).
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,8 +20,10 @@ import { contractKeys, useInstallments } from '@/api/contract';
 import { documentKeys, useContractDocuments } from '@/api/document';
 import { useMe } from '@/api/user';
 import { CLOSED_POLL_LIMIT, closedDocsOf, receiptsPending, unpaidLeft, type CertPerson, type DocWaitState } from '@/domain/closed';
-import { cannotSeeError, firstCannotSee } from '@/domain/cannotSee';
+import { cannotSeeError } from '@/domain/cannotSee';
 import type { Contract, DocumentList, InstallmentList } from '@/types';
+
+import { useSeenRead } from './useSeenRead';
 
 /** 확인서가 나올 때까지 문서 목록 다시 읽기 간격(결정 19). 늦은 영수증을 기다리는 회차 다시 읽기도 같은 간격 */
 export const DOCS_POLL_MS = 3_000;
@@ -83,8 +86,8 @@ export function useClosedData(contract: Contract, options: Options) {
   const people = contract.me === 'lender' ? { lender: mine, borrower: theirs } : { lender: theirs, borrower: mine };
 
   const reads = [...(options.installments ? [installments] : []), ...(readDocuments ? [documents] : [])];
-  /** 볼 수 없음(403, 404). 있으면 예전 data 가 남아 있어도 a2 를 먼저 보인다 */
-  const blocked = firstCannotSee(reads.map((query) => query.error));
+  /** 문서 목록이 볼 수 없음(403, 404)으로 끝났다. 있으면 예전 data 가 남아 있어도 a2 를 먼저 보이고, 새로 읽어 성공할 때까지 그대로다 */
+  const { denied: blocked } = useSeenRead(documents, documentKeys.list(contractId));
   /** 읽기 실패(볼 수 없음이 아닌 것)이고 그릴 data 가 없음 → a1 */
   const failedRead = reads.find((query) => query.isError && query.data === undefined && !cannotSeeError(query.error));
 

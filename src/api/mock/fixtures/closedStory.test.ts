@@ -13,6 +13,7 @@ import {
   closedStoryInstallments,
   closedStoryCertificate,
   closedStoryPayoff,
+  closedStoryReceipt,
   closedStorySigned,
   isClosedStoryContract,
   setClosedScenario,
@@ -139,4 +140,21 @@ test('늦는 상황: certMaking 은 증명서만 잠시 없음, docsLate 는 끝
   assert.notEqual(late.find((item) => item.label === '1')!.receiptDocumentId, null);
   setClosedScenario('receiptLate', Date.now() - 60_000);
   assert.notEqual(closedStoryInstallments(CLOSED_HARIN_LENDER_ID)!.installments.find((item) => item.label === '3')!.receiptDocumentId, null);
+});
+
+test('거래 내역 증명서의 은행 거래번호는 회차마다 그 영수증과 똑같다(PR #83 코드래빗)', () => {
+  for (const contractId of [1301, 1303, 1306]) {
+    const items = closedStoryDocuments(contractId)!.items;
+    const certificate = closedStoryCertificate(items.find((item) => item.kind === 'TRANSACTION_CERTIFICATE')!.documentId, url)!.content;
+    const repaid = certificate.items.filter((item) => item.kind === 'REPAY');
+    const receipts = items.filter((item) => item.kind === 'RECEIPT').map((item) => closedStoryReceipt(item.documentId)!.content);
+    assert.ok(repaid.length > 0);
+    assert.deepEqual(
+      repaid.map((item) => [item.installmentLabel, item.withdrawTranId, item.depositTranId]),
+      receipts.map((content) => [content.installmentLabel, content.withdrawTranId, content.depositTranId]),
+    );
+  }
+  // 피그마 거래 내역 증명서 값(13번 결정 16)
+  const first = closedStoryReceipt(13101)!.content;
+  assert.deepEqual([first.withdrawTranId, first.depositTranId], ['T-20270131-0193', 'T-20270131-0194']);
 });

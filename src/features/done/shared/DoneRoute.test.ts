@@ -1009,3 +1009,170 @@ test('갚기 목업 1050 을 앱으로 다 갚으면 F9e 에 완납 확인서와
     pinMock.resetPinMock();
   }
 });
+
+// ─── PR #83 코드래빗: 거부는 새로 읽어 성공할 때까지, 만드는 중은 10번까지 ─────────────
+
+const CANNOT_SEE_TITLE = '이 약속은\n볼 수 없어요';
+
+for (const [name, contractId, view, plate] of [
+  ['F9c 빌려준 사람', 1301, 'paid', '모두 받았어요'],
+  ['F9c 빌린 사람', 1302, 'paid', '모두 갚았어요'],
+  ['F9e 빌려준 사람', 1301, undefined, '완납한 약속'],
+  ['F9e 빌린 사람', 1302, undefined, '완납한 약속'],
+] as const) {
+  for (const [what, target, key] of [
+    ['약속(API-CTR-02)', 'closedStoryContract', contractKeys.detail(contractId)],
+    ['회차(API-TR-03)', 'closedStoryInstallments', contractKeys.installments(contractId)],
+    ['문서 목록(API-DOC-02)', 'closedStoryDocuments', documentKeys.list(contractId)],
+  ] as const) {
+    const fails = (code: string, status: number) =>
+      patch(target, () => () => {
+        throw apiError(code, '요청을 처리하지 못했어요.', status);
+      });
+    const shown = (screen: Screen) => headers(screen).includes(plate) && screen.has('30만원');
+
+    test(`${name} ${what} 읽기가 성공, NOT_PARTY, 인터넷 끊김, 500 순서면 a2 를 유지하고, 다시 성공하면 그린다`, async () => {
+      const client = newClient();
+      const screen = await openScreen(ROUTE, { contractId, view }, client);
+      assert.ok(await screen.until(() => shown(screen)));
+      const reread = () => screen.run(() => void client.refetchQueries({ queryKey: key, exact: true }));
+      fails('NOT_PARTY', 403);
+      await reread();
+      assert.ok(await screen.until(() => sheetTitle(screen) === CANNOT_SEE_TITLE));
+      for (const [code, status] of [['NETWORK_ERROR', 0], ['HTTP_500', 500]] as const) {
+        fails(code, status);
+        await reread();
+        for (let i = 0; i < 10; i += 1) {
+          assert.equal(sheetTitle(screen), CANNOT_SEE_TITLE, code);
+          assert.equal(screen.has('30만원'), false, code);
+          await screen.wait(50);
+        }
+        assert.equal((client.getQueryState(key)?.error as { code?: string } | null)?.code, code, '그 읽기가 끝났다');
+      }
+      restorePatches();
+      await reread();
+      assert.ok(await screen.until(() => sheetTitle(screen) === undefined && shown(screen)));
+      assert.deepEqual(screen.navigations, []);
+    });
+
+    test(`${name} ${what} 이 거부된 채 나갔다 인터넷이 끊겨 돌아와도 옛 내용을 그리지 않는다`, async () => {
+      const client = newClient();
+      const screen = await openScreen(ROUTE, { contractId, view }, client);
+      assert.ok(await screen.until(() => shown(screen)));
+      for (const [code, status] of [['NOT_PARTY', 403], ['NETWORK_ERROR', 0]] as const) {
+        fails(code, status);
+        await screen.run(() => void client.refetchQueries({ queryKey: key, exact: true }));
+        await screen.wait(500);
+      }
+      await screen.close();
+      const again = await openScreen(ROUTE, { contractId, view }, client);
+      for (let i = 0; i < 12; i += 1) {
+        assert.equal(again.has('30만원'), false);
+        await again.wait(50);
+      }
+      assert.equal(sheetTitle(again), view === 'paid' ? '완납 기록을 불러오지 못했어요' : '약속을\n불러오지 못했어요');
+    });
+  }
+}
+
+test('거부된 채 화면을 떠나도 다른 화면이 쓰고 있는 약속 캐시는 지우지 않는다', async () => {
+  const client = newClient();
+  const other = new query.QueryObserver(client, { queryKey: contractKeys.detail(1301), queryFn: () => getContract(1301), staleTime: 60_000 });
+  const stop = other.subscribe(() => undefined);
+  try {
+    const screen = await openScreen(ROUTE, { contractId: 1301 }, client);
+    assert.ok(await screen.until(() => headers(screen).includes('완납한 약속')));
+    setClosedScenario('notParty');
+    await screen.run(() => void client.refetchQueries({ queryKey: contractKeys.detail(1301), exact: true }));
+    assert.ok(await screen.until(() => sheetTitle(screen) === CANNOT_SEE_TITLE));
+    await screen.close();
+    assert.ok(client.getQueryState(contractKeys.detail(1301)));
+  } finally {
+    stop();
+  }
+});
+
+/** 만드는 중 다시 읽기(3초)를 0.1초로 줄여 돌린다(횟수만 본다) */
+async function withFastPolls(run: () => Promise<void>): Promise<void> {
+  const saved = globalThis.setInterval;
+  globalThis.setInterval = ((fn: () => void, ms?: number, ...rest: unknown[]) => (saved as (...args: unknown[]) => unknown)(fn, ms === 3_000 ? 100 : ms, ...rest)) as typeof setInterval;
+  try {
+    await run();
+  } finally {
+    globalThis.setInterval = saved;
+  }
+}
+
+for (const [name, contractId, view, failTitle] of [
+  ['F9c 빌려준 사람', 1301, 'paid', 'PDF를 저장하지 못했어요'],
+  ['F9c 빌린 사람', 1302, 'paid', 'PDF를 저장하지 못했어요'],
+  ['F9e', 1301, undefined, 'PDF를 받지 못했어요'],
+] as const) {
+  const SAVE = '완납 확인서 PDF 저장';
+  const making = (screen: Screen) => Boolean(pdf(screen, 'PDF 만드는 중'));
+
+  test(`${name} PDF 를 끝내 만들지 못하면 10번 읽고 멈춰 버튼이 풀리고, 누르면 다시 읽어 아직이면 알림창 없이 또 10번, 나왔으면 연다`, async () => {
+    await withFastPolls(() =>
+      withTabs(async (opened) => {
+        let reads = 0;
+        setClosedScenario('pdfGenerating');
+        patch('closedStoryPayoff', (original) => (...args) => {
+          reads += 1;
+          return original(...args);
+        });
+        const screen = await openScreen(ROUTE, { contractId, view }, newClient(), 'web');
+        assert.ok(await screen.until(() => making(screen)));
+        assert.ok(await screen.until(() => canPressPdf(screen, SAVE), 10_000), '버튼이 풀린다');
+        assert.equal(reads, 10);
+        await screen.wait(700);
+        assert.equal(reads, 10, '멈춘 뒤 더 읽지 않는다');
+        // 눌렀는데 아직 만드는 중
+        await pressPdf(screen, SAVE);
+        assert.ok(await screen.until(() => making(screen)));
+        assert.equal(reads, 11);
+        assert.equal(sheetTitle(screen), undefined);
+        assert.deepEqual(opened, []);
+        assert.ok(await screen.until(() => canPressPdf(screen, SAVE), 10_000), '또 10번 읽고 풀린다');
+        assert.equal(reads, 21);
+        assert.equal(sheetTitle(screen), undefined);
+        // PDF 가 나온 뒤 누르면 연다
+        setClosedScenario('normal');
+        await pressPdf(screen, SAVE);
+        assert.ok(await screen.until(() => opened.length === 1));
+        assert.equal(sheetTitle(screen), undefined);
+      }),
+    );
+  });
+
+  for (const [code, status] of [
+    ['NETWORK_ERROR', 0],
+    ['HTTP_500', 500],
+  ] as const) {
+    test(`${name} PDF 만드는 중 다시 읽기가 ${code} 로 실패하면 바로 멈추고 버튼이 풀린다. 눌러 또 실패하면 실패 알림창`, async () => {
+      await withFastPolls(() =>
+        withTabs(async (opened) => {
+          setClosedScenario('pdfGenerating');
+          const screen = await openScreen(ROUTE, { contractId, view }, newClient(), 'web');
+          assert.ok(await screen.until(() => making(screen)));
+          let reads = 0;
+          patch('closedStoryPayoff', () => () => {
+            reads += 1;
+            throw apiError(code, '요청을 처리하지 못했어요.', status);
+          });
+          assert.ok(await screen.until(() => canPressPdf(screen, SAVE)));
+          await screen.wait(700);
+          assert.equal(reads, 1, '실패 뒤 더 읽지 않는다');
+          assert.equal(sheetTitle(screen), undefined);
+          await pressPdf(screen, SAVE);
+          assert.ok(await screen.until(() => sheetTitle(screen) === failTitle));
+          assert.equal(reads, 2);
+          // 알림창의 다시 저장하기: 읽히지만 아직 만드는 중이면 알림창이 닫히고 다시 기다린다
+          restorePatches();
+          await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+          assert.ok(await screen.until(() => making(screen) && sheetTitle(screen) === undefined));
+          assert.deepEqual(opened, []);
+        }),
+      );
+    });
+  }
+}

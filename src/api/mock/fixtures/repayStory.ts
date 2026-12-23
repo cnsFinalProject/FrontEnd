@@ -423,7 +423,6 @@ function makeReceipt(transfer: MockTransfer, paidAt: string): number {
     createdAt: at(paidAt, 8_000),
   };
   const left = leftAfter(transfer);
-  const tranNo = transfer.base.transferNo.slice(2);
   const contract = story?.contract ?? baseContract;
   repayMock.receipts.set(documentId, {
     contracts: membersOf(contractId),
@@ -437,8 +436,9 @@ function makeReceipt(transfer: MockTransfer, paidAt: string): number {
       remainingInstallments: left.count,
       paidAt,
       transferNo: transfer.base.transferNo,
-      withdrawTranId: `MOCK-WD-${tranNo}`,
-      depositTranId: `MOCK-DP-${tranNo}`,
+      // 거래 내역 증명서도 이 두 번호를 그대로 쓴다(mockRepayCertificate)
+      withdrawTranId: transfer.base.transferNo,
+      depositTranId: nextNo(transfer.base.transferNo),
       contractNo: contract.contractNo ?? '',
       ...partiesOf(story),
     },
@@ -557,7 +557,7 @@ const URL_TTL_MS = 5 * 60_000;
 /** 기본 이야기 약속의 대여금 거래번호(closedStory.ts 1301 과 같음) */
 const BASE_DISBURSE_NO = 'T-20261119-0087';
 
-/** 입금 거래번호는 출금 다음 번호(closedStory.ts 증명서와 같은 꼴) */
+/** 입금 거래번호는 출금 다음 번호(closedStory.ts 와 같은 꼴) */
 const nextNo = (transferNo: string) => `${transferNo.slice(0, -4)}${pad4(Number(transferNo.slice(-4)) + 1)}`;
 
 /** 완납된 갚기 이야기 약속. 완납 전이거나 이야기 약속이 아니면 null */
@@ -675,8 +675,8 @@ export function mockRepayCertificate(documentId: number, url: (documentId: numbe
     ...list.installments
       .filter((item) => item.status === 'PAID')
       .map((item): CertificateItem => {
-        // 영수증에 보이는 거래번호(T-…)를 그대로 쓴다(closedStory.ts 증명서와 같은 꼴)
-        const transferNo = receiptOfItem(item)?.content.transferNo ?? '';
+        // 은행 거래번호는 그 회차 영수증의 것 그대로(PR #83 코드래빗)
+        const receipt = receiptOfItem(item)?.content;
         return {
           kind: 'REPAY',
           installmentLabel: item.label,
@@ -684,8 +684,8 @@ export function mockRepayCertificate(documentId: number, url: (documentId: numbe
           toName: lender.name,
           amount: item.amount,
           ...repayTimes(item, now),
-          withdrawTranId: transferNo,
-          depositTranId: transferNo && nextNo(transferNo),
+          withdrawTranId: receipt?.withdrawTranId ?? '',
+          depositTranId: receipt?.depositTranId ?? '',
         };
       }),
   ];

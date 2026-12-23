@@ -349,7 +349,10 @@ for (const [contractId, installmentId, name] of [
     );
     assert.equal(certificate?.items[0].depositedAt, list.disbursedAt);
     assert.deepEqual([certificate?.items[1].withdrawnAt, certificate?.items[1].depositedAt], [transfer.withdrawnAt, transfer.depositedAt]);
-    assert.deepEqual([certificate?.items[1].withdrawTranId, receiptContent?.transferNo], [transfer.transferNo, transfer.transferNo]);
+    // 은행 거래번호 두 칸은 그 회차 영수증과 똑같다(PR #83 코드래빗)
+    assert.deepEqual([certificate?.items[1].withdrawTranId, certificate?.items[1].depositTranId], [receiptContent?.withdrawTranId, receiptContent?.depositTranId]);
+    assert.deepEqual([receiptContent?.transferNo, receiptContent?.withdrawTranId], [transfer.transferNo, transfer.transferNo]);
+    assert.notEqual(receiptContent?.depositTranId, receiptContent?.withdrawTranId);
     assert.deepEqual([certificate?.disbursedTotal, certificate?.repaidTotal, certificate?.remaining], [50_000, 50_000, 0]);
     // 번호를 바꿔 읽으면 없는 문서
     assert.equal(mockRepayPayoff(certificateItem.documentId, docUrl, now), null);
