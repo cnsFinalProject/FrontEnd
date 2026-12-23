@@ -12,7 +12,7 @@ import type * as Session from '../../../lib/session.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type { ContractDetail } from '../../../types/index.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setFocused } from '../../connect/shared/testing/renderScreen.ts';
 import { bubbleTitle, identityHost, type Screen, toVerify, VERIFY } from '../shared/testing/signing.ts';
 
 const negotiateMock = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
@@ -244,6 +244,61 @@ test('못 읽은 채 계정이 바뀌거나 화면을 나갔다 오면 앞의 �
   const back = await openScreen(ROUTE, { contractId: id }, left.client);
   assert.ok(await back.until(() => back.navigations.length > 0));
   assert.deepEqual(back.navigations, [moved('/contract/[id]')]);
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+});
+
+/** 상대가 먼저 서명한 뒤 취소를 보내고, 응답 뒤의 상세 다시 읽기가 도는 중까지 */
+async function quitUntilReread(screen: Screen, client: Client) {
+  await askCancel(screen);
+  simulateSignPeer(id, 'sign', getDevFlags());
+  await screen.run(primary(screen).onPress);
+  const rereading = () => {
+    const read = client.getQueryState(contractKeys.detail(id));
+    return read?.isInvalidated === true && read.fetchStatus === 'fetching';
+  };
+  assert.ok(await screen.until(rereading));
+}
+const settled = (client: Client) => client.isMutating() === 0 && client.getQueryData<ContractDetail>(contractKeys.detail(id))?.status === 'CONCLUDED';
+
+test('취소 뒤 상세를 다시 읽는 사이 화면을 나가면, 체결로 읽혀도 다른 화면에서 알리지 않는다', async () => {
+  const { screen, client } = await openWait();
+  await quitUntilReread(screen, client);
+  await screen.close();
+  for (let i = 0; i < 60 && !settled(client); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(settled(client));
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+});
+
+test('다른 화면에 가려진 동안에는 알리지 않고, 돌아오면 한 번 알린다', async () => {
+  const { screen, client } = await openWait();
+  await quitUntilReread(screen, client);
+  await screen.run(() => setFocused(false));
+  assert.ok(await screen.until(() => settled(client)));
+  await screen.wait(300);
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+  await screen.run(() => setFocused(true));
+  assert.ok(toastTexts().includes('약속을 취소하지 못했어요'));
+  assert.ok(screen.has('차용증을 만들었어요'));
+  const first = useToastStore.getState().current?.id;
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.equal(useToastStore.getState().current?.id, first);
+});
+
+test('가려진 동안 읽은 상세가 아직 서명 전이면 잊어, 그 뒤 체결돼도 돌아와서 알리지 않는다', async () => {
+  const { screen, client } = await openWait();
+  await quitThenUnread(screen);
+  await screen.run(() => setFocused(false));
+  useDevState.setState({ networkError: false });
+  const reread = () => client.refetchQueries({ queryKey: contractKeys.detail(id) });
+  await screen.run(reread);
+  assert.ok(await screen.until(() => client.getQueryState(contractKeys.detail(id))?.status === 'success' && client.isFetching() === 0));
+  simulateSignPeer(id, 'sign', getDevFlags());
+  await screen.run(reread);
+  assert.ok(await screen.until(() => settled(client)));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => screen.has('차용증을 만들었어요')));
+  await screen.wait(300);
   assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
 });
 
