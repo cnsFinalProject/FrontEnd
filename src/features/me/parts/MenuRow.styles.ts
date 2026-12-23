@@ -19,6 +19,17 @@ export const styles = StyleSheet.create({
     backgroundImage: linearGradient(gradients.tile),
     boxShadow: shadow.tile,
   },
+  // 글 자리와 스위치를 따로 누르는 줄: 글 자리가 줄 높이와 왼쪽 여백까지 다 받는다
+  split: { paddingLeft: 0, paddingVertical: 0 },
+  lead: {
+    flex: 1,
+    minHeight: size.menuRow,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingLeft: spacing.base,
+    paddingVertical: spacing.s,
+  },
   pressed: { opacity: 0.7 },
   icon: {
     width: size.menuIcon,

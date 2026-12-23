@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { accountChangeNote, accountLine, closedCountText, holderText, kakaoStateText, registerBroken, registerFailure } from './me.ts';
+import { accountChangeNote, accountLine, alertDays, alertDaysLabel, closedCountText, contractIdParam, holderText, kakaoStateText, registerBroken, registerFailure } from './me.ts';
 
 test('F10a 끝난 약속 건수와 카카오 연결 글', () => {
   assert.equal(closedCountText(4), '4건');
@@ -40,4 +40,17 @@ test('TESTBED 인데 authorizeUrl 이 비면 서버 문제(a2), MOCK 은 괜찮�
   assert.equal(registerBroken({ mode: 'TESTBED', authorizeUrl: '' }), true);
   assert.equal(registerBroken({ mode: 'TESTBED', authorizeUrl: 'https://testbed.example/authorize' }), false);
   assert.equal(registerBroken({ mode: 'MOCK', authorizeUrl: null }), false);
+});
+
+test('F10h 알림 날: 먼 날부터, 겹친 값과 이상한 값은 뺀다', () => {
+  assert.deepEqual(alertDays([1, 3, 5, 7]), [7, 5, 3, 1]);
+  assert.deepEqual(alertDays([10, 1, 10, 0, -1, 1.5]), [10, 1]);
+  assert.deepEqual(alertDays([]), []);
+  assert.equal(alertDaysLabel([3, 1]), '갚는 날 3일 전, 1일 전에 알려요');
+});
+
+test('F10h 로 넘어온 약속 번호: 숫자만 받는다', () => {
+  assert.equal(contractIdParam('42'), 42);
+  assert.equal(contractIdParam(['42', '7']), 42);
+  for (const raw of [undefined, '', '0', '-1', '4x', '../me']) assert.equal(contractIdParam(raw), undefined, String(raw));
 });

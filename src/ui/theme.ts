@@ -253,6 +253,17 @@ export const colors = {
   stateSub: '#8A6A1C',
   /** 노란 한 칸 알약 「오늘 갚아요」 테두리, 상태 타일 두께 (12.19 F5c b1 2243:2659, 12.18 F5a 2204:541) */
   stateLine: '#E8D49A',
+  /** 상환 캘린더 약속 타일 오른쪽 › (F5f 2301:198) */
+  chevronSoft: '#8F937F',
+  // ─── 약관 원문, 알림 설정 (12.18 F1m 2176:1532, F10h 2188:3391) ───
+  /** 약관 형광펜 줄 #F8D864 70% (2176:3211) */
+  termsMark: 'rgba(248,216,100,0.7)',
+  /** 「다 읽었어요」 빈 네모 테두리 2 (2179:3385) */
+  checkLine: '#B5BBA0',
+  /** 알림 날에서 갚는 날까지 점선 2 (2188:3500) */
+  alertDash: '#B9BEA3',
+  /** 알림 미리 보기 둘째 줄 (2188:3449) */
+  previewText: '#4A5243',
 } as const;
 
 /** 그라데이션. 모두 위 → 아래(180deg). [위, 아래] */
@@ -505,6 +516,19 @@ export const typography = {
   menuCount: { fontFamily: fonts.doHyeon, fontSize: 26, lineHeight: 33 },
   /** 찾은 아이디 「doy****」 Do Hyeon 46 (12.10 F1h s2 1649:543) */
   loginIdLg: { fontFamily: fonts.doHyeon, fontSize: 46, lineHeight: 54 },
+  /** 상환 캘린더 날짜 숫자 (F5f 2301:158). 고른 날과 오늘은 rowTitle(Bold 17) */
+  calendarDay: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 25 },
+  /** 상환 캘린더 약속 한 줄 「3회차 3만원 받을 날」 (F5f 2301:203) */
+  calendarLine: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 26 },
+  /** 상환 캘린더 같이 받는 회차, 못 불러온 판 설명 (F5f 2301:205, 2301:508). 날짜는 calendarNoteStrong */
+  calendarNote: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 22 },
+  calendarNoteStrong: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22 },
+  /** 상환 캘린더 「12월 10일엔 약속이 없어요」 (F5f 2301:391) */
+  calendarNone: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24 },
+  /** 약관 글, 형광펜 문장과 소제목, 개인정보 요약 이름. 줄 높이 22 (12.18 F1m 2176:3194, 2176:3213, 2176:3232) */
+  terms: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22 },
+  termsStrong: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 22 },
+  termsKey: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 22 },
 } as const satisfies Record<string, TextToken>;
 
 /** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */
@@ -971,6 +995,12 @@ export const size = {
   docIcon: 40,
   /** 약속 상세 작은 상태 알약 높이 (12.18 F5a 2204:70) */
   smallPill: 30,
+  /** 상환 캘린더 (F5f 2301:142): 달 넘기기 원, 날짜 원, 한 주 높이, 약속 점, 말풍선 폭 */
+  calendarNav: 40,
+  calendarDay: 40,
+  calendarWeek: 56,
+  calendarDot: 6,
+  calendarBubble: 222,
 } as const;
 
 /** 테두리 굵기. 피그마는 1.33(=4/3) */

@@ -379,7 +379,7 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | PIN 점 (`PinDots`) | 점 22 사이 20. 틀린 횟수는 점 아래 20 에 나눔 줄, 그 아래 16 에 막대(칸 26x8 사이 4), 그 아래 8 에 글 | 찬 점 `action`, 빈 점 `surface` + 2 `pinDotLine`. 칸 `disabled` + `triesCell`, 틀린 칸 `danger` | 「틀린 횟수 0/5, 5번 틀리면 잠겨요」 `note` `muted`, 틀린 적 있으면 `danger` | F1d 1681:86, F1i 1649:1076 |
 | 숫자판 (`PinPad`) | 폭 전체, 좌우 24, 위 20, 아래 20 + 안전 영역. 키 높이 58 r16(폭은 3칸 나눔, 390 화면에서 108), 가로 사이 9 세로 사이 10. 안내와 키 사이 12 / 14 | `pinPanel` 판 + `shadow.pinPanel`, 키 `whiteButton` + `pinKey`, 누르는 동안 `pinKeyPressed` + 아래로 2 | 숫자 `pinKey` `ink`, 「재배열」「지우기」 `toastTitle`(15 Bold) `muted`, 안내 `note` `mutedSoft` | F1d 1681:120, F1i 1649:1120 |
 | 숫자판 잠김 | 키 묶음 35% + 가운데 알약(위아래 8, 왼쪽 14 오른쪽 16, 사이 8) | 알약 `dark` + `lockPill`, 자물쇠 `lockIcon` | `bodyStrong` 흰 | F1i 보내는 중 1649:1321 |
-| 스위치 (`Toggle`) | 50x30 알약, 손잡이 24 안쪽 3. 누르는 범위 44 | 켜짐 `gradients.action` + `toggleOn`, 꺼짐은 피그마에 없어 `sunken` + `segmentTrack`, 손잡이 `surface` + `toggleKnob`. 꺼진 스위치 35% | — | F10a 상환 알림 1649:75 |
+| 스위치 (`Toggle`) | 50x30 알약, 손잡이 24 안쪽 3. 누르는 범위 44 | 켜짐 `gradients.action` + `toggleOn`, 꺼짐 `toggleOffHome` + `toggleHome`(12.18 F10h 2188:3475), 손잡이 `surface` + `toggleKnob`. 꺼진 스위치 35% | — | F10a 상환 알림 1649:75 |
 | 계좌 칩 (`AccountChip`) | 높이 29(위아래 6 좌우 12), 알약, 테두리 없음 | 연한 `chipOlive`, 돈이 들어가는 쪽 `action` | `chip` 연한 칩 `labelStrong`, 짙은 칩 흰 | F1i 1649:1066, 1649:1069 |
 
 - 12.08 화면(F5a, F5c, F6a, 알림창 a1~a13)의 계좌 칩은 회색(`chip` #EEEFE6 + 테두리 1.33 `lineChip`, 글 12 Bold `muted`, 높이 28.7)이다. 12.10 F1i 와 달라 진성민 확인이 필요하다.
@@ -469,6 +469,32 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | 보내는 돈 카드 금액 | `typography.amountSend` | Black 38, 줄 46, 자간 -1 | 2308:336(92x46). `amount` 는 줄 높이가 없어 웹에서 55 로 커져서 카드 간격(라벨 아래 3, 나눔 줄 위 12)이 어긋나 따로 둠 |
 | PIN 잊었어요 흰 알약 | `size.forgotPill` | 133x40, r 999, 흰→#F4F4EE, Bold 14 #101B38 | 2308:331, 그림자 `shadow.pinKey`. 부품 `PinCheckPlate look="pill"` |
 | a1 틀린 횟수 막대 | `shadow.triesCellDialog` | 안쪽 아래로 1.5 흐림 2, #4E5738 18% | a1 2308:872~878. 칸 26x8 r4 사이 4(`size.triesCellWidth` / `triesCellHeight`), 틀린 칸 `danger`, 빈 칸 `disabled`. 「틀린 횟수 2/5」 Bold 14(`chip` 값) `danger`. 제목 아래 12, 글까지 8, 설명까지 8. 부품 `F1iConfirmPin/parts/WrongTries` |
+
+### 7-11. 14번 묶음(약관 원문, 알림 설정)에서 더한 토큰 (12.18 판, 12.23 탁유진)
+
+근거는 피그마 「1208 프론트」 12.18 판 F1m(2176:3162, 체크 전 2179:3383), F10h(2188:3394, 꺼짐 2188:3466)를 플러그인으로 잰 값이다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 약관 글 | `typography.terms`, `termsStrong`, `termsKey` | Regular 14 / 22, Bold 14 / 22, Bold 13 / 22 | F1m 판 안 글, 형광펜 문장과 소제목, 개인정보 요약 이름 |
+| 형광펜 | `colors.termsMark` | #F8D864 70% | 줄마다 글자보다 좌우 2 넓은 막대(줄 높이 22 가운데 아래 9). `ui/Highlight` 는 앱에서 글자 상자 전체를 칠해 쓰지 않음 |
+| 「다 읽었어요」 네모 | `colors.checkLine` | 테두리 2 #B5BBA0 | 28 r9 |
+| 알림 날 점선 | `colors.alertDash` | #B9BEA3 | 마지막 점에서 갚는 날까지, 굵기 2 |
+| 미리 보기 둘째 줄 | `colors.previewText` | #4A5243 | Regular 14 |
+
+`StepCard` 머리에 `strong` 을 더했다. 번호 배지를 올리브 면 + Bold 13 으로 그린다(F1m). 피그마의 회색 글 #8A8F7C 는 있는 `mutedSoft` #8A8F7A 를 썼다.
+
+### 7-12. 14번 묶음(상환 캘린더)에서 더한 토큰 (12.23 탁유진)
+
+근거는 피그마 F5f 새 판(s1 2301:138, s2, e1, e2, e3)을 플러그인으로 잰 값이다. 판은 `shadow.firstPlate`, 타일은 `shadow.tileHome`, 고른 날은 `shadow.choiceOn`, 달 넘기기 원은 `gradients.round` + `shadow.whiteButton` 을 다시 썼다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 날짜 숫자 | `typography.calendarDay` | Medium 17 / 25 | 고른 날과 오늘은 `rowTitle`(Bold 17) |
+| 약속 글 | `typography.calendarLine`, `calendarNote`, `calendarNoteStrong`, `calendarNone` | Bold 18 / 26, Medium 15 / 22, Bold 15 / 22, Medium 16 / 24 | 「3회차 3만원 받을 날」, 밀린 회차 덧줄(날짜만 Strong 빨강)과 e3 설명, 「12월 10일엔 약속이 없어요」 |
+| 타일 › | `colors.chevronSoft` | #8F937F | 2301:198 |
+| 달력 크기 | `size.calendarNav`, `calendarDay`, `calendarWeek`, `calendarDot`, `calendarBubble` | 40, 40, 56, 6, 222 | 달 넘기기 원, 날짜 원, 한 주 높이, 약속 점, 말풍선 폭 |
+| 달력 수달 | `size.otterHand` | 140 | 포즈 `calendarMoney`. 피그마 그림자(아래 6, 흐림 6)는 다른 수달처럼 그리지 않음 |
 
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
