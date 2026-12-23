@@ -11,12 +11,13 @@ import { fetch as expoFetch } from 'expo/fetch';
 
 import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
+import { closedStoryCertificate, closedStoryDocuments, closedStoryPayoff, closedStoryReceipt, closedStorySigned } from '@/api/mock/fixtures/closedStory';
 import { isStoryContract } from '@/api/mock/fixtures/contract';
 import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } from '@/api/mock/fixtures/document';
 import { getOriginal, mockOriginalBytes } from '@/api/mock/fixtures/original';
-import { mockDocumentsWithRepays, mockRepayReceipt, mockRepayReceiptContracts } from '@/api/mock/fixtures/repayStory';
+import { mockDocumentsWithRepays, mockRepayCertificate, mockRepayPayoff, mockRepayReceipt, mockRepayReceiptContracts, mockStorySigned } from '@/api/mock/fixtures/repayStory';
 import type { DevFlags } from '@/store/devState';
-import type { DocumentDetail, DocumentList, OriginalDocument } from '@/types';
+import type { CertificateDocumentDetail, DocumentDetail, DocumentList, OriginalDocument, PayoffDocumentDetail, SignedDocument } from '@/types';
 
 /** 목업 PDF 주소 유효 시간(명세 presigned 5분) */
 const MOCK_URL_TTL_MS = 5 * 60_000;
@@ -31,7 +32,9 @@ export async function getContractDocuments(contractId: number): Promise<Document
     return mockCall((flags) => {
       if (mockNotParty([contractId], flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
       // 갚기 이야기 약속의 문서와 이번 세션에 앱으로 갚아 생긴 영수증을 더한다(src/api/mock/fixtures/repayStory.ts)
-      return mockDocumentsWithRepays(contractId, documentLists[contractId]) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+      // 끝난 약속 목업(13번 F9c, F9e)의 문서 목록도 찾는다
+      const base = documentLists[contractId] ?? closedStoryDocuments(contractId) ?? undefined;
+      return mockDocumentsWithRepays(contractId, base) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
     });
   }
   return request<DocumentList>(`/contracts/${encodeURIComponent(String(contractId))}/documents`);
@@ -44,7 +47,8 @@ export async function getContractDocuments(contractId: number): Promise<Document
 export async function getDocument(documentId: number): Promise<DocumentDetail> {
   if (USE_MOCK) {
     return mockCall((flags) => {
-      const found = receiptDocuments[documentId] ?? mockRepayReceipt(documentId);
+      // 끝난 약속 목업(13번)의 영수증도 찾는다(완납 확인서, 증명서는 getPayoffDocument, getCertificateDocument)
+      const found = receiptDocuments[documentId] ?? mockRepayReceipt(documentId) ?? closedStoryReceipt(documentId);
       if (!found) return mockFail('DOCUMENT_NOT_FOUND', '문서를 찾을 수 없어요.', 404);
       if (mockNotParty(receiptContracts[documentId] ?? mockRepayReceiptContracts(documentId) ?? [], flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
       const status = flags.documentGenerating ? 'GENERATING' : flags.documentFailed ? 'FAILED' : 'READY';
@@ -159,6 +163,78 @@ export function useDocument(documentId: number | undefined, options: UseDocument
   return useQuery({
     queryKey: documentKeys.detail(documentId ?? 0),
     queryFn: () => getDocument(documentId as number),
+    enabled: documentId !== undefined,
+    staleTime: 0,
+    refetchInterval: options.refetchInterval,
+    networkMode: 'always',
+  });
+}
+
+// ─── 끝난 약속 문서 (F9c 완납, F9e 끝난 약속 상세, 탁유진 13번) ──────
+// 완납 확인서, 거래 내역 증명서는 API-DOC-03 같은 주소에 content 모양만 다르다(명세 v0.6.41). 서명한 차용증은 API-DOC-01 type=SIGNED.
+// 목업은 src/api/mock/fixtures/closedStory.ts(상황은 src/api/contract.ts setClosedDevState)와, 앱으로 다 갚아 완납된 갚기 이야기 약속(repayStory.ts). PDF 주소는 5분짜리라 저장하지 않는다.
+
+/** API-DOC-03 완납 확인서(kind PAYOFF_CONFIRMATION). PDF 를 만드는 중이어도 200 으로 내용을 준다 */
+export async function getPayoffDocument(documentId: number): Promise<PayoffDocumentDetail> {
+  if (USE_MOCK) {
+    return mockCall(() => closedStoryPayoff(documentId, mockDocumentUrl) ?? mockRepayPayoff(documentId, mockDocumentUrl) ?? mockFail('DOCUMENT_NOT_FOUND', '문서를 찾을 수 없어요.', 404));
+  }
+  return request<PayoffDocumentDetail>(`/documents/${encodeURIComponent(String(documentId))}`);
+}
+
+/** API-DOC-03 거래 내역 증명서(kind TRANSACTION_CERTIFICATE) */
+export async function getCertificateDocument(documentId: number): Promise<CertificateDocumentDetail> {
+  if (USE_MOCK) {
+    return mockCall(() => closedStoryCertificate(documentId, mockDocumentUrl) ?? mockRepayCertificate(documentId, mockDocumentUrl) ?? mockFail('DOCUMENT_NOT_FOUND', '문서를 찾을 수 없어요.', 404));
+  }
+  return request<CertificateDocumentDetail>(`/documents/${encodeURIComponent(String(documentId))}`);
+}
+
+/**
+ * API-DOC-01 서명한 차용증 한 판(type=SIGNED, version). 대체된 예전 판도 같은 주소로 연다(F9e 「예전 차용증」).
+ * downloadable 이 false 면(송금 전에 취소) 보기만 한다. 명세 오류 VERSION_NOT_FOUND(404), DOCUMENT_GENERATING(409)
+ */
+export async function getSignedDocument(contractId: number, version: number): Promise<SignedDocument> {
+  if (USE_MOCK) {
+    return mockCall(() => closedStorySigned(contractId, version, mockDocumentUrl) ?? mockStorySigned(contractId, version, mockDocumentUrl) ?? mockFail('VERSION_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404));
+  }
+  return request<SignedDocument>(`/contracts/${encodeURIComponent(String(contractId))}/document`, { query: { type: 'SIGNED', version } });
+}
+
+/** 끝난 약속 문서 쿼리 키. 'documents' 아래라 문서 무효화(documentKeys.all)에 같이 걸린다 */
+export const closedDocumentKeys = {
+  payoff: (documentId: number) => ['documents', 'payoff', documentId] as const,
+  certificate: (documentId: number) => ['documents', 'certificate', documentId] as const,
+  signed: (contractId: number, version: number) => ['documents', 'signed', contractId, version] as const,
+};
+
+export type UsePayoffDocumentOptions = Pick<
+  UseQueryOptions<PayoffDocumentDetail, Error, PayoffDocumentDetail, ReturnType<typeof closedDocumentKeys.payoff>>,
+  'refetchInterval'
+>;
+
+/** API-DOC-03 완납 확인서. 주소가 5분 뒤 끝나므로 캐시는 짧게. 만드는 중이면 options.refetchInterval 로 다시 읽는다 */
+export function usePayoffDocument(documentId: number | undefined, options: UsePayoffDocumentOptions = {}) {
+  return useQuery({
+    queryKey: closedDocumentKeys.payoff(documentId ?? 0),
+    queryFn: () => getPayoffDocument(documentId as number),
+    enabled: documentId !== undefined,
+    staleTime: 0,
+    refetchInterval: options.refetchInterval,
+    networkMode: 'always',
+  });
+}
+
+export type UseCertificateDocumentOptions = Pick<
+  UseQueryOptions<CertificateDocumentDetail, Error, CertificateDocumentDetail, ReturnType<typeof closedDocumentKeys.certificate>>,
+  'refetchInterval'
+>;
+
+/** API-DOC-03 거래 내역 증명서. usePayoffDocument 와 같다 */
+export function useCertificateDocument(documentId: number | undefined, options: UseCertificateDocumentOptions = {}) {
+  return useQuery({
+    queryKey: closedDocumentKeys.certificate(documentId ?? 0),
+    queryFn: () => getCertificateDocument(documentId as number),
     enabled: documentId !== undefined,
     staleTime: 0,
     refetchInterval: options.refetchInterval,

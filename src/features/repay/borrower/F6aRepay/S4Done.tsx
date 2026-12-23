@@ -10,6 +10,10 @@
 // 「5만원 다 갚았어요」) 아래 링크 「완납 확인서는 끝난 약속에서 받을 수 있어요 ›」(→ F9e /contract/[id]/done). 약속이 완납(COMPLETED, 서버 값)이
 // 된 뒤에만 그린다(그 전에는 끝났다고 말하지 않는다, 글은 domain repayDoneView). 아래 버튼은 흰 「홈으로」 124 + 주 「영수증 보기」 216,
 // 영수증이 없으면 「홈으로」 하나. 뒤로 → 홈(피그마 흐름 메모 2316:412, F9c 완납 화면은 거치지 않음).
+// 나눈 약속의 마지막 회차를 갚아 약속이 완납(COMPLETED, 서버 값)이고 회차가 2개 이상이면 주 버튼이 「완납 확인서 보기」(→ F9c 완납,
+// 13번 결정 2 가안 글)다. 그때 영수증은 F9c 의 「회차별 영수증」에서 연다.
+// 마지막 회차를 갚아 모든 회차가 다 받음인데 약속이 아직 완납이 아니면(완납을 기다리며 다시 읽는 중, paidOffWaiting) 주 버튼은 「처리 중」으로 잠근다
+// (「영수증 보기」가 누르는 순간 「완납 확인서 보기」로 바뀌지 않게). 다시 읽기가 한도에 닿거나 실패하면 지금 버튼(「영수증 보기」 또는 「약속 상세로」 하나).
 
 import { Pressable, Text, View } from 'react-native';
 
@@ -48,18 +52,31 @@ type Props = {
   onDetail: () => void;
   /** 한 번에 갚는 약속이면 값이 있다(「약속 끝」 판, 「홈으로」) */
   oneShot?: RepayOneShot | null;
+  /** 완납된 나눈 약속이면 「완납 확인서 보기」(F9c 완납으로). 없으면 지금 그대로 */
+  onPaidOff?: (() => void) | null;
+  /** 나눈 약속의 회차가 모두 다 받음이고 완납을 기다리는 중이면 true(주 버튼 처리 중) */
+  paidOffWaiting?: boolean;
 };
 
-export function S4Done({ title, view, remain, peerName, onReceipt, onDetail, oneShot = null }: Props) {
+export function S4Done({ title, view, remain, peerName, onReceipt, onDetail, oneShot = null, onPaidOff = null, paidOffWaiting = false }: Props) {
   // 왼쪽 흰 버튼(영수증이 없으면 하나뿐인 주 버튼): 한 번에 갚는 약속은 「홈으로」, 아니면 「약속 상세로」
   const leave = oneShot ? { label: '홈으로', onPress: oneShot.onHome } : { label: '약속 상세로', onPress: onDetail };
-  const footer = onReceipt ? (
+  // 오른쪽 주 버튼: 완납이면 「완납 확인서 보기」, 아니면 「영수증 보기」(영수증이 없으면 없음)
+  // 완납을 기다리는 중이면 처리 중(누르지 않음). 읽기 도구 글은 곧 바뀔 「완납 확인서 보기」
+  const main = onPaidOff
+    ? { label: '완납 확인서 보기', onPress: onPaidOff, busy: false }
+    : paidOffWaiting
+      ? { label: '완납 확인서 보기', onPress: () => undefined, busy: true }
+      : onReceipt
+        ? { label: '영수증 보기', onPress: onReceipt, busy: false }
+        : null;
+  const footer = main ? (
     <View style={styles.buttons}>
       <View style={styles.detailButton}>
         <Button kind="white" compact label={leave.label} onPress={leave.onPress} />
       </View>
       <View style={styles.mainButton}>
-        <Button label="영수증 보기" onPress={onReceipt} />
+        <Button label={main.label} onPress={main.onPress} busy={main.busy} />
       </View>
     </View>
   ) : (
