@@ -244,7 +244,8 @@ export function F1dSetPin() {
   const linkKakao = () => {
     setDialog(null);
     goHome();
-    router.push('/(tabs)/me/kakao');
+    // 아래에 내 정보(F10a)를 깐다. 없으면 뒤로 나간 뒤 내 정보 탭에 카카오 연결만 남는다(PR #83 리뷰와 같은 문제)
+    router.push('/(tabs)/me/kakao', { withAnchor: true });
   };
   const later = () => {
     setDialog(null);
