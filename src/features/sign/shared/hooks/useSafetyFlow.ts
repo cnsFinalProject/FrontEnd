@@ -32,6 +32,8 @@ import { toastConnectError } from '../../../connect/shared/connectErrors';
 import { signFailure } from './signErrors';
 import { isLiveSignStage, signStage } from './signStage';
 
+export type QuitFailure = 'concluded' | 'unread';
+
 type Options = {
   contractId: number;
   /** 물을 질문. 처음 맺는 약속이 아니면 빈 목록 */
@@ -42,11 +44,11 @@ type Options = {
   reopenBlocked?: boolean;
   /** 답한 뒤 다음 질문으로 화면을 옮긴다 */
   onNext: (index: number) => void;
-  /** 「약속 취소」가 되지 않았고 그사이 상대가 서명해 이미 체결됨 */
-  onQuitTooLate?: () => void;
+  /** 「약속 취소」가 되지 않음. concluded = 다시 읽으니 이미 체결됨, unread = 상세를 다시 읽지 못해 아직 모름 */
+  onQuitFailed?: (found: QuitFailure) => void;
 };
 
-export function useSafetyFlow({ contractId, questions, locked, reopenBlocked = false, onNext, onQuitTooLate }: Options) {
+export function useSafetyFlow({ contractId, questions, locked, reopenBlocked = false, onNext, onQuitFailed }: Options) {
   const queryClient = useQueryClient();
   const single = useSingleFlight();
   const [answers, setAnswers] = useState<SafetyAnswers>({});
@@ -65,9 +67,11 @@ export function useSafetyFlow({ contractId, questions, locked, reopenBlocked = f
       if (request === 'stop') toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });
       return;
     }
-    if (request === 'quit' && fresh?.status === 'CONCLUDED') return onQuitTooLate?.();
+    const unread = queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null;
+    if (request === 'quit' && fresh?.status === 'CONCLUDED') return onQuitFailed?.('concluded');
+    if (request === 'quit' && unread) onQuitFailed?.('unread');
     const stuck = stage !== null && (request === 'quit' || request === 'reopen' ? isLiveSignStage(stage) : stage === 'safety');
-    if (!stuck || queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return;
+    if (!stuck || unread) return;
     if (failure === 'unknown') toast('응답을 받지 못했어요', { sub: '지금 상태를 다시 불러왔어요' });
     else if (failure === 'changed') toast('그사이 내용이 바뀌었어요', { sub: '지금 상태를 다시 불러왔어요' });
     else toastConnectError(error);

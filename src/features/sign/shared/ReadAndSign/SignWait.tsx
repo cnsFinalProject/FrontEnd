@@ -17,7 +17,7 @@ import { useNow } from '@/ui/useNow';
 import { ARRIVAL_MS } from '../../../connect/shared/arrival';
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
 import { UnreadNotice } from '../../../negotiate/shared/parts/UnreadNotice';
-import { useSafetyFlow } from '../hooks/useSafetyFlow';
+import { type QuitFailure, useSafetyFlow } from '../hooks/useSafetyFlow';
 import { CancelContract, type CancelCopy } from '../parts/SignDialogs';
 import { SignWaitBody } from '../parts/SignSteps';
 import type { SignScreenProps } from '../signScreen';
@@ -34,13 +34,13 @@ type Props = SignScreenProps & {
   cancelCopy: (peerCall: string) => CancelCopy;
   /** 상대가 서명해 서명이 끝남. 띠를 다 보였거나 누르면 부른다 */
   onArrived?: () => void;
-  /** 취소를 눌렀는데 그사이 상대가 서명해 체결됨(useSafetyFlow) */
-  onQuitTooLate?: () => void;
+  /** 약속 취소가 되지 않음(useSafetyFlow) */
+  onQuitFailed?: (found: QuitFailure) => void;
 };
 
-export function SignWait({ contractId, detail, sending, unread, ended, reloading, onReload, onHome, title = SIGN_PAGE_TITLE, cancelCopy, onArrived, onQuitTooLate }: Props) {
+export function SignWait({ contractId, detail, sending, unread, ended, reloading, onReload, onHome, title = SIGN_PAGE_TITLE, cancelCopy, onArrived, onQuitFailed }: Props) {
   const locked = sending || unread || ended || onArrived !== undefined;
-  const flow = useSafetyFlow({ contractId, questions: [], locked, onNext: noNext, onQuitTooLate });
+  const flow = useSafetyFlow({ contractId, questions: [], locked, onNext: noNext, onQuitFailed });
   const myName = useMyName(detail.myRole);
   const peerName = detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);

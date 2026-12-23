@@ -9,11 +9,13 @@ import { View } from 'react-native';
 
 import { useMyName } from '@/api/sign';
 import { moneyText } from '@/domain/money';
+import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
+import type { QuitFailure } from '../../shared/hooks/useSafetyFlow';
 import type { CancelCopy } from '../../shared/parts/SignDialogs';
 import { SignDonePlate } from '../../shared/parts/SignSteps';
 import { styles } from '../../shared/ReadAndSign/ReadAndSign.styles';
@@ -33,14 +35,15 @@ type Props = SignScreenProps & {
   /** F4e 가 바꿔 넘기는 것. 없으면 대면 계약(F4c)의 것 */
   title?: string;
   cancelCopy?: (peerCall: string) => CancelCopy;
-  onQuitTooLate?: () => void;
+  onQuitFailed?: (found: QuitFailure) => void;
 };
 
-export function F4cSigned({ phase, title = SIGN_PAGE_TITLE, cancelCopy = quitCopy, onQuitTooLate, ...props }: Props) {
+export function F4cSigned({ phase, title = SIGN_PAGE_TITLE, cancelCopy = quitCopy, onQuitFailed, ...props }: Props) {
   const router = useRouter();
+  const go = useNavigateOnce();
   const { contractId, detail, onHome } = props;
   const myName = useMyName(detail.myRole);
-  if (phase === 'wait') return <SignWait {...props} title={title} cancelCopy={cancelCopy} onQuitTooLate={onQuitTooLate} />;
+  if (phase === 'wait') return <SignWait {...props} title={title} cancelCopy={cancelCopy} onQuitFailed={onQuitFailed} />;
 
   const amount = detail.latestOffer?.terms.amount;
   return (
@@ -49,7 +52,7 @@ export function F4cSigned({ phase, title = SIGN_PAGE_TITLE, cancelCopy = quitCop
       <View style={styles.after}>
         <Button
           label={amount === undefined ? '돈 보내러 가기' : `${moneyText(amount)} 보내러 가기`}
-          onPress={() => router.replace({ pathname: '/contract/[id]/fund', params: { id: String(contractId) } })}
+          onPress={() => go(() => router.replace({ pathname: '/contract/[id]/fund', params: { id: String(contractId) } }))}
         />
       </View>
     </Page>

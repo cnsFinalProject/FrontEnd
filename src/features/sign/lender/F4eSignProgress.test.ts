@@ -113,7 +113,12 @@ test('기다리는 중 상대가 서명하면 s2: 문서번호와 두 서명 시
   for (const row of screen.parts('Row').slice(1)) assert.match(String(row.sub), /^\d+월 \d+일 \d\d:\d\d:\d\d$/);
   assert.equal(screen.button('약속 취소'), undefined);
   assert.equal(screen.navigations.length, 0);
-  await screen.press('30만 원 보내러 가기');
+  // 같은 순간 두 번 눌러도 한 번만 옮긴다
+  const { onPress } = screen.button('30만 원 보내러 가기') as { onPress: () => void };
+  await screen.run(() => {
+    onPress();
+    onPress();
+  });
   assert.deepEqual(screen.navigations, [moved('/contract/[id]/fund')]);
 });
 
@@ -174,10 +179,72 @@ test('취소를 누르는 사이 상대가 서명했으면 취소되지 않고, 
   await screen.run(primary(screen).onPress);
   assert.ok(await screen.until(() => screen.has('차용증을 만들었어요'), 3_000));
   assert.ok(await screen.until(() => toastTexts().includes('약속을 취소하지 못했어요')));
-  assert.ok(toastTexts().includes('취소하기 전에 상대가 서명했어요'));
+  assert.ok(toastTexts().includes('그사이 상대가 서명했어요'));
   assert.equal(stored().status, 'CONCLUDED');
   assert.equal(sent(client), 1);
   assert.equal(screen.navigations.length, 0);
+});
+
+/** 취소가 409 로 막히고 바로 뒤 상세 읽기도 끊김 → 「불러오지 못했어요」 */
+async function quitThenUnread(screen: Screen) {
+  await askCancel(screen);
+  await withQuitFailure({ code: 'INVALID_STATE', status: 409 }, async () => {
+    await screen.run(primary(screen).onPress);
+    // 취소 요청은 이미 지연(300ms) 안에 있으므로, 응답이 온 뒤의 읽기만 끊는다
+    useDevState.setState({ networkError: true });
+    assert.ok(await screen.until(() => screen.sheet()?.title === '불러오지 못했어요'));
+  });
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+}
+
+test('취소가 막힌 뒤 상세를 못 읽었어도, 다시 읽어 체결이면 까닭을 한 번 알린다', async () => {
+  const { screen, client } = await openWait();
+  await quitThenUnread(screen);
+  simulateSignPeer(id, 'sign', getDevFlags());
+  useDevState.setState({ networkError: false });
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => screen.has('차용증을 만들었어요')));
+  assert.ok(await screen.until(() => toastTexts().includes('약속을 취소하지 못했어요')));
+  const first = useToastStore.getState().current?.id;
+  await screen.run(() => client.refetchQueries({ queryKey: contractKeys.detail(id) }));
+  await screen.wait(500);
+  assert.equal(useToastStore.getState().current?.id, first);
+  assert.equal(sent(client), 1);
+});
+
+test('다시 읽으니 아직 서명 전이면 잊어, 나중에 상대가 서명해도 취소 까닭을 띄우지 않는다', async () => {
+  const { screen } = await openWait();
+  await quitThenUnread(screen);
+  useDevState.setState({ networkError: false });
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => screen.canPress('약속 취소')));
+  simulateSignPeer(id, 'sign', getDevFlags());
+  assert.ok(await screen.until(() => screen.has('차용증을 만들었어요'), 8_000));
+  await screen.wait(300);
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+});
+
+test('못 읽은 채 계정이 바뀌거나 화면을 나갔다 오면 앞의 취소를 알리지 않는다', async () => {
+  const { screen } = await openWait();
+  await quitThenUnread(screen);
+  await screen.run(() => session.clearTokens());
+  simulateSignPeer(id, 'sign', getDevFlags());
+  useDevState.setState({ networkError: false });
+  assert.ok(await screen.until(() => screen.has('차용증을 만들었어요'), 8_000));
+  await screen.wait(300);
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+  await closeScreens();
+
+  resetNegotiateMock();
+  const left = await openWait();
+  await quitThenUnread(left.screen);
+  await left.screen.close();
+  simulateSignPeer(id, 'sign', getDevFlags());
+  useDevState.setState({ networkError: false });
+  const back = await openScreen(ROUTE, { contractId: id }, left.client);
+  assert.ok(await back.until(() => back.navigations.length > 0));
+  assert.deepEqual(back.navigations, [moved('/contract/[id]')]);
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
 });
 
 test('취소가 503, 504 로 실패하면 저절로 다시 보내지 않고 알린 뒤 다시 누를 수 있다', async () => {
@@ -277,18 +344,17 @@ test('기다리는 중 다시 읽기가 끊겨도 화면은 그대로이고, 이
   assert.ok(await screen.until(() => screen.has('차용증을 만들었어요'), 8_000));
 });
 
-test('취소를 보낸 뒤 계정이 바뀌면 늦게 온 응답을 다음 사람에게 남기지 않는다', async () => {
+test('취소를 보낸 뒤 계정이 바뀌면 늦게 온 응답을 다음 사람에게 남기지 않고 알리지 않는다', async () => {
   const { screen, client } = await openWait();
   await askCancel(screen);
   simulateSignPeer(id, 'sign', getDevFlags());
   await screen.run(primary(screen).onPress);
-  await screen.close();
+  // 화면이 아직 떠 있는 사이 계정이 바뀜
   await screen.run(() => session.clearTokens());
-  client.clear();
-  await screen.wait(900);
-  assert.equal(client.getQueryData(signKeys.unread(id)), undefined);
-  assert.equal(client.getQueryData(contractKeys.detail(id)), undefined);
+  assert.ok(await screen.until(() => client.isMutating() === 0));
+  assert.ok(await screen.until(() => screen.has('차용증을 만들었어요'), 8_000));
   assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+  assert.equal(client.getQueryData(signKeys.unread(id)), undefined);
 });
 
 test('다른 계정이 이 주소를 열면(NOT_PARTY) 서명 줄 없이 「약속을 찾을 수 없어요」', async () => {
