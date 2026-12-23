@@ -264,9 +264,10 @@ test('멈춘 협상을 다시 열면 도움받을 곳', async () => {
 
 // ─── s2~s4 원문과 서명 ───
 
-test('s3 원문의 채무자와 손서명칸은 이하린', async () => {
+test('s2 요약은 박도윤님이 이하린님에게, s3 원문의 채무자와 손서명칸은 이하린', async () => {
   const { screen } = await openSigning();
-  assert.equal(screen.parts('SummaryCard')[0]?.myName ?? '이하린', '이하린');
+  const summary = screen.parts('View').map((part) => part.accessibilityLabel).filter((label) => typeof label === 'string' && label.includes('이자 없이'));
+  assert.deepEqual(summary, ['박도윤님이 이하린님에게 30만 원, 이자 없이 빌려요']);
   assert.ok(screen.has('채무자 이하린'));
   assert.ok(screen.has('채권자 박도윤'));
   assert.ok(screen.has('내 서명 차례'));
