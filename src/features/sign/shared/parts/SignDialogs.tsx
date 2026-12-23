@@ -38,6 +38,9 @@ export function CancelContract({ visible, onClose, onCancel, busy, copy }: Dialo
   );
 }
 
+/** 역제안을 다 쓴 합의는 풀어도 고친 조건을 보낼 수 없어 막는다(src/api/MISSING.md 「다시 협상 요청과 결과」) */
+export const REOPEN_BLOCKED = '역제안을 5번 다 써서 다시 협상할 수 없어요';
+
 /** F4c a3, F4h a4 합의를 풀고 다시 협상해요 → API-CTR-21. round = 합의한 제안의 차수. 모르면 「합의안이 풀리고」 */
 export function Renegotiate({ visible, busy, round, peerCall, onReopen, onClose }: DialogProps & { round: number | undefined; peerCall: string; onReopen: () => void }) {
   const agreed = round ? `${round}차 합의안이` : '합의안이';

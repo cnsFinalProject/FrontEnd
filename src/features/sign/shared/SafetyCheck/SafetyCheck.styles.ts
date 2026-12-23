@@ -28,6 +28,7 @@ export const styles = StyleSheet.create({
   chevron: { ...typography.chevron, color: colors.mutedSoft },
   pressed: { opacity: 0.6 },
   actions: { paddingHorizontal: layout.bottomButtonX, gap: spacing.m },
+  caption: { ...typography.caption, color: colors.muted, textAlign: 'center' },
   facts: { paddingTop: spacing.xl, gap: spacing.lg },
   plateButton: { paddingHorizontal: layout.bottomButtonX - layout.plateX },
   last: { paddingBottom: spacing.xl },
