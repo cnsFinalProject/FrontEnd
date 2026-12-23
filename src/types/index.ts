@@ -586,7 +586,8 @@ export type SafetyCheckResult = {
 
 // ─── 취소, 변경 ─────────────────────────────────────────
 
-export type CancelRequestStatus = 'REQUESTED' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
+/** EXPIRED = 답하기 전에 송금 기한이 지나 약속이 자동으로 취소됨(F-CTR-23, 명세 v0.6.57) */
+export type CancelRequestStatus = 'REQUESTED' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN' | 'EXPIRED';
 
 export type CancelRequest = {
   requestId: number;
@@ -804,6 +805,28 @@ export type RepayAccepted = {
   transferId: number;
   status: 'REQUESTED';
 };
+
+/**
+ * API-CTR-23 POST /contracts/{contractId}/disburse 요청 본문(4.4.5 F4f). 헤더 Idempotency-Key(UUID) 가 함께 가야 한다.
+ * 금액과 두 계좌는 보내지 않는다. 서버가 차용증 금액과 두 사람의 지금 주계좌로 정한다
+ */
+export type DisburseRequest = {
+  /** API-USR-09 승인 토큰(purpose DISBURSE, targetId contractId). 화면 메모리에만 둔다 */
+  approvalToken: string;
+};
+
+/** API-CTR-23 응답 202. 결과는 requestNo 로 API-TR-13 을 불러 확인한다 */
+export type DisburseAccepted = {
+  /** 송금 번호. TransferStatus.transferNo 와 같다(예: T-20270131-0193) */
+  requestNo: string;
+  status: 'DISBURSING';
+};
+
+/** API-CTR-24, 26, 27 응답(취소 요청, 거절, 거두기) */
+export type CancelRequestResult = { cancelRequest: CancelRequest };
+
+/** API-CTR-25 응답(취소에 동의) */
+export type CancelAccepted = { status: 'CANCELLED' };
 
 /** API-TR-03 GET /contracts/{contractId}/installments */
 export type InstallmentList = {
