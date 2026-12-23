@@ -7,6 +7,7 @@
 import { callName } from '@/domain/people';
 import { BORROWER_QUESTIONS } from '@/domain/safetyQuestions';
 
+import { counterUsedUp } from '../../../negotiate/shared/hooks/negotiateStage';
 import type { LiveSignStage } from '../../shared/hooks/signStage';
 import { repayPlanText } from '../../shared/hooks/repayPlanText';
 import { ReadAndSign } from '../../shared/ReadAndSign/ReadAndSign';
@@ -15,7 +16,8 @@ import { SafetyCheck } from '../../shared/SafetyCheck/SafetyCheck';
 import type { SignScreenProps } from '../../shared/signScreen';
 import { cancelAfterSignCopy, cancelCopy, stopBody } from './F4hSafetyToSign.copy';
 
-const RULES = ['1, 2번에 「네」면 서명을 멈춰요', '3번 「잘 모르겠어요」면 다시 협상해요'];
+const STOP_RULE = '1, 2번에 「네」면 서명을 멈춰요';
+const REOPEN_RULE = '3번 「잘 모르겠어요」면 다시 협상해요';
 const [, , CAN_REPAY] = BORROWER_QUESTIONS;
 
 export function F4hSafetyToSign({ stage, onArrived, ...props }: SignScreenProps & { stage: LiveSignStage; onArrived?: () => void }) {
@@ -28,7 +30,8 @@ export function F4hSafetyToSign({ stage, onArrived, ...props }: SignScreenProps 
       {...props}
       questions={BORROWER_QUESTIONS}
       promise="빌리는 약속"
-      rules={RULES}
+      // 역제안을 다 썼으면 다시 협상할 수 없으므로 그 줄을 뺀다
+      rules={counterUsedUp(props.detail.counterRemaining) ? [STOP_RULE] : [STOP_RULE, REOPEN_RULE]}
       hints={terms && { [CAN_REPAY.code]: repayPlanText(terms) }}
       stopBody={stopBody(peerCall)}
       cancelCopy={cancelCopy()}
