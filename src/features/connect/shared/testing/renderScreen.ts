@@ -107,6 +107,21 @@ export function setPathname(pathname: string): void {
   for (const listener of route.listeners) listener();
 }
 
+/** 시험 속 화면이 맨 위에 있는지(useIsFocused). closeScreens 가 되돌린다 */
+const focus = { on: true, listeners: new Set<() => void>() };
+function subscribeFocus(listener: () => void): () => void {
+  focus.listeners.add(listener);
+  return () => {
+    focus.listeners.delete(listener);
+  };
+}
+
+/** 다른 화면에 가려지거나(false) 돌아온(true) 것처럼 한다. 화면의 run 안에서 부른다 */
+export function setFocused(on: boolean): void {
+  focus.on = on;
+  for (const listener of focus.listeners) listener();
+}
+
 const router = {
   push: (to: unknown) => navigations.push({ how: 'push', to }),
   replace: (to: unknown) => navigations.push({ how: 'replace', to }),
@@ -161,7 +176,7 @@ const FAKES: Record<string, unknown> = {
     // 훅 밖에서 쓰는 router(약속 상세 링크, 갚기 F6a)도 useRouter 와 같은 기록(탁유진 10번 더함)
     router,
     useRouter: () => router,
-    useIsFocused: () => true,
+    useIsFocused: () => React.useSyncExternalStore(subscribeFocus, () => focus.on),
     // 본인인증 창 자리(TestIdentityWindow, PortOneIdentityWindow)가 주소가 바뀌면 창을 닫는다. setPathname 으로 바꾼다(탁유진 포트원 앱 창 더함)
     usePathname: () => React.useSyncExternalStore(subscribePathname, () => route.pathname),
     // 주소 값을 읽는 화면. 시험에서는 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
@@ -249,6 +264,7 @@ export async function closeScreens(): Promise<void> {
   opened.clear();
   setCanGoBack(true);
   route.pathname = '/test';
+  focus.on = true;
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

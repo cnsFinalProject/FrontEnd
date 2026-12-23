@@ -14,8 +14,8 @@ import type * as TestIdentity from '../../../../lib/testIdentity.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type { SafetyCheckRequest } from '../../../../types/index.ts';
 import type * as ToastStore from '../../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, replaceOriginal, type Screen, scrollTo, SIGN, toVerify, VERIFY } from '../../shared/testing/signing.ts';
+import { closeScreens, openScreen, query, real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
+import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, replaceOriginal, type Screen, scrollTo, SIGN, toVerify, VERIFY, watchToasts } from '../../shared/testing/signing.ts';
 
 const { changeStoredContract, ended, getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
@@ -316,6 +316,43 @@ test('띠의 「바로 보기」는 기다리지 않고 돈 기다림으로. 열
   await screen.run(screen.parts('NoticeBar')[0].onPress as () => void);
   assert.ok(await screen.until(() => screen.navigations.length > 0, 500));
   assert.deepEqual(screen.navigations, [moved(borrowerReady, '/contract/[id]/fund')]);
+});
+
+test('띠를 보는 동안 다른 화면에 가려지면 넘기지 않고, 돌아오면 한 번만 넘기고 한 번만 알린다', async () => {
+  hostStop = identityHost().stop;
+  const { screen } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => bubbleTitle(screen).includes('서명을 기다려요')));
+  const toasts = watchToasts();
+  simulateSignPeer(borrowerReady, 'sign', getDevFlags());
+  assert.ok(await screen.until(() => screen.parts('NoticeBar').length > 0, 8_000));
+  await screen.run(() => setFocused(false));
+  await screen.wait(3_600);
+  assert.equal(screen.navigations.length, 0);
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  await screen.wait(1_000);
+  toasts.stop();
+  assert.deepEqual(screen.navigations, [moved(borrowerReady, '/contract/[id]/fund')]);
+  assert.deepEqual(toasts.messages, ['차용증을 만들었어요']);
+});
+
+test('띠를 보는 동안 휴대폰 시계가 뒤로 가도 제때 넘어간다', async () => {
+  hostStop = identityHost().stop;
+  const { screen } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => bubbleTitle(screen).includes('서명을 기다려요')));
+  simulateSignPeer(borrowerReady, 'sign', getDevFlags());
+  assert.ok(await screen.until(() => screen.parts('NoticeBar').length > 0, 8_000));
+  const clock = Date.now;
+  Date.now = () => clock() - 60_000;
+  try {
+    assert.ok(await screen.until(() => screen.navigations.length > 0, 4_500));
+  } finally {
+    Date.now = clock;
+  }
 });
 
 test('비대면 계약도, 도윤님이 먼저 서명한 때도 체결되면 돈 기다림으로', async () => {
