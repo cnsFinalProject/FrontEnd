@@ -10,6 +10,7 @@
 // 가입 요청 토큰(30분)은 기기에 저장하지 않고 앱 메모리에만 둔다(signupMemory). 화면을 나갔다 와서 같은 아이디로 「약관 동의」를 누르면
 //   새 요청 없이 s2 부터 잇는다(다른 아이디면 새 가입 요청).
 // 가입 시간이 지나면 토스트 뒤 s1 처음부터(12.18 결정).
+// 약관 원문 F1m 에서 읽은 약관은 메모리로만 돌려받아 그 줄을 체크한다(hooks/useTermsReading). 동의를 보내는 것은 그대로 「본인인증하기」 때다.
 // 본인인증 결과를 모를 때(a8)는 같은 본인인증 ID 로 다시 확인만 한다(새 인증을 시키지 않음, F-USR-05).
 
 import { router, Stack, useFocusEffect } from 'expo-router';
@@ -34,19 +35,22 @@ import {
   termsFailure,
   trimLoginId,
 } from '@/domain/signup';
+import { termsKey } from '@/domain/terms';
 import { IdentityPlate } from '@/features/auth/F1hFindAccount/parts/IdentityPlate';
 import { acceptReturnedIdentity, CAN_SKIP_IDENTITY, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { sessionGeneration } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { useSingleFlight } from '@/lib/useSingleFlight';
-import type { SignupIdentityResponse, Terms } from '@/types';
+import type { SignupIdentityResponse } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
 import { toast } from '@/ui/toast';
 
+import { clearTermsReading } from '../hooks/termsReading';
+import { useTermsReading } from '../hooks/useTermsReading';
 import { A1ConfirmId, A2NotVerified, A3Underage, A4AlreadyJoined, A5IdTaken, A6PasswordRule, A7ResumeSignup, A8ResultUnknown } from './F1bSignup.dialogs';
 import { styles } from './F1bSignup.styles';
 import { forgetSignup, readSavedSignup, saveSignup } from './signupMemory';
@@ -69,9 +73,6 @@ type SignupTicket = { token: string };
 function goStart() {
   router.dismissTo('/(auth)/login');
 }
-
-/** 약관 하나의 동의 키. 버전이 바뀐 약관은 다시 골라야 한다(PR #36 리뷰) */
-const termsKey = (item: Pick<Terms, 'termsId' | 'version'>) => `${item.termsId}@${item.version}`;
 
 export function F1bSignup() {
   const [step, setStep] = useState<SignupStep>('account');
@@ -133,6 +134,7 @@ export function F1bSignup() {
   const restart = () => {
     toast(SIGNUP_EXPIRED_TOAST);
     forgetSignup();
+    clearTermsReading();
     setTicket(null);
     setIdentityId(null);
     setAgreed(new Set());
@@ -285,7 +287,8 @@ export function F1bSignup() {
     const allOn = termsItems.length > 0 && termsItems.every((item) => agreed.has(termsKey(item)));
     setAgreed(allOn ? new Set() : new Set(termsItems.map(termsKey)));
   };
-  const openTerms = (item: Terms) => router.push({ pathname: '/(auth)/terms', params: { code: item.code } });
+  // 원문 F1m. 끝까지 읽고 「확인」을 누르면 돌아왔을 때 읽은 줄이 저절로 체크된다(12.18 결정)
+  const openTerms = useTermsReading(termsItems, setAgreed);
 
   const requiredItems = termsItems.filter((item) => item.required);
   const canAgree = !termsBusy && requiredItems.length > 0 && requiredItems.every((item) => agreed.has(termsKey(item)));

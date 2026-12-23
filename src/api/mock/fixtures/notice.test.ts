@@ -13,3 +13,11 @@ test('상환 알림 목업: 처음은 켜짐, 끈 값이 남고 처음으로 되
   resetNoticeMock();
   assert.equal(mockAlertSettings().repaymentAlertEnabled, true);
 });
+
+test('예외 스위치: 못 읽음과 저장 못 함은 503, 저장 못 하면 값이 그대로, 알림 날 없음은 빈 목록', () => {
+  resetNoticeMock();
+  assert.throws(() => mockAlertSettings({ alertReadFail: true }), { code: 'UPSTREAM_UNAVAILABLE' });
+  assert.throws(() => mockUpdateAlertSettings({ repaymentAlertEnabled: false }, { alertSaveFail: true }), { code: 'UPSTREAM_UNAVAILABLE' });
+  assert.equal(mockAlertSettings().repaymentAlertEnabled, true);
+  assert.deepEqual(mockAlertSettings({ alertNoDays: true }).daysBefore, []);
+});

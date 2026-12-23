@@ -151,6 +151,13 @@ export type DevFlags = {
   accountRegisterFail: boolean;
   /** 이미 다른 아이디의 카카오: 카카오 연동(API-USR-15)이 KAKAO_ALREADY_LINKED(409) → F10c 알림창 a2 */
   kakaoAlreadyLinked: boolean;
+  // 아래 셋은 상환 알림 목업(fixtures/notice.ts)만 읽어 선택 값이다. 스위치 전체를 손으로 적는 다른 목업 시험이 이 셋까지 적지 않아도 된다
+  /** 상환 알림 못 읽음: 상환 알림 설정(API-NTF-05)이 UPSTREAM_UNAVAILABLE(503) → F10a, F10h 「불러오지 못했어요」 */
+  alertReadFail?: boolean;
+  /** 상환 알림 저장 못 함: 상환 알림 켜기, 끄기(API-NTF-06)가 UPSTREAM_UNAVAILABLE(503) → 토스트, 스위치는 그대로 */
+  alertSaveFail?: boolean;
+  /** 상환 알림 날 없음: API-NTF-05 daysBefore 가 빈 목록 → F10h 「이렇게 알려요」 카드 없음 */
+  alertNoDays?: boolean;
 
   // ─── 본인인증, 계정 찾기 F1h (src/lib/identity.ts, src/api/mock/fixtures/auth.ts, 탁유진) ───
   /** 본인인증 창 실패: 목업 포트원 창이 실패나 취소로 끝남 → F1b 알림창 a2, F1h 토스트 */
@@ -236,6 +243,9 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
+  alertReadFail: '상환 알림 못 읽음(F10a, F10h)',
+  alertSaveFail: '상환 알림 저장 못 함(F10a, F10h)',
+  alertNoDays: '상환 알림 날 없음(F10h)',
   identityFailed: '본인인증 창 실패(F1b a2, F1h)',
   accountNotFound: '가입한 아이디 없음(F1h a3)',
   loginIdTaken: '이미 쓰는 아이디(F1b a5)',
@@ -297,6 +307,9 @@ const initialFlags: DevFlags = {
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,
+  alertReadFail: false,
+  alertSaveFail: false,
+  alertNoDays: false,
   identityFailed: false,
   accountNotFound: false,
   loginIdTaken: false,
