@@ -8,11 +8,13 @@
 // 끝났거나 합의가 풀렸으면 협상 주소로, 두 사람 서명 뒤에 주소를 새로 열면 약속 상세로 보낸다(hooks/signStage.ts).
 // 합의가 풀린 것이 상대 때문일 때만 「하린님이 합의를 풀었어요」 토스트를 띄운다. 이 기기에서 보던 합의안에 F4c a3 을 보냈으면 말없이 협상 화면으로.
 // 누가 풀었는지는 차례로 가리지 않는다. 상대가 풀고 곧바로 제안까지 보내면 차례가 다시 나에게 오기 때문이다.
+// 보는 도중 합의안(latestOffer)이 다른 것으로 바뀌면 답과 알림창을 지우고 새 조건으로 처음부터 그리며 「그사이 내용이 바뀌었어요」를 띄운다.
+// 안전 확인, 다시 협상, 서명 전 화면은 합의안을 모르면(latestOffer 없음) 무엇에 답하는지 보일 수 없어 「불러오지 못했어요」로 둔다.
 // 서명 단계 동안 5초마다 다시 읽는다. 두 사람이 각자 진행해서 내가 답하는 중에도 상대가 그만둘 수 있다.
 // 캐시에 남은 상세가 무효화된 값이면 새로 읽기 전에는 그리거나 넘기지 않는다(useEntryGate. 요청 전 상세로 두 주소를 오가지 않게).
 
 import { useIsFocused, useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useContract } from '@/api/contract';
@@ -33,6 +35,7 @@ import { F4aSafetyCheck } from '../lender/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
 import { F4cReadAndSign } from '../lender/F4cReadAndSign/F4cReadAndSign';
 import { F4cSigned } from '../lender/F4cReadAndSign/F4cSigned';
+import { toastNewOffer } from './hooks/newOfferToast';
 import { concludedHere, concludedToFund, isLiveSignStage, type LiveSignStage, signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
 import { PeerEnded } from './parts/PeerEnded';
 import type { SignScreenProps } from './signScreen';
@@ -75,8 +78,15 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   const watching = seen !== null;
   // 마지막으로 보던 서명 단계의 합의안. 풀린 뒤의 상세는 새 제안을 가리킬 수 있어, 보던 동안의 번호를 따로 둔다
   const [seenOffer, setSeenOffer] = useState<number | null>(null);
-  const liveOffer = stage && isLiveSignStage(stage) && !missing ? (detail?.latestOffer?.offerId ?? 0) : null;
+  const liveOffer = stage && isLiveSignStage(stage) && !missing ? (detail?.latestOffer?.offerId ?? null) : null;
   if (liveOffer !== null && liveOffer !== seenOffer) setSeenOffer(liveOffer);
+  // 서명 단계를 보는 도중 합의안이 바뀜. 아래 key 가 답과 알림창을 지우므로 왜 처음부터인지 알린다
+  const shownOffer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focused || liveOffer === null) return;
+    if (shownOffer.current !== null && shownOffer.current !== liveOffer) toastNewOffer();
+    shownOffer.current = liveOffer;
+  }, [focused, liveOffer]);
 
   const endedByMe = detail?.endedByRole != null && detail.endedByRole === detail.myRole;
   // 서명 단계를 보는 도중 두 사람 서명이 끝남(내가 둘째로 서명했거나 기다리는 동안 상대가 서명). 체결 화면이 있는 쪽(F4c s4)만 그리고, 빌리는 사람은 돈 기다림으로
@@ -113,8 +123,9 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
     );
   }
   if (stage === 'stopped') return <F4bSafetyStop peerCall={peerCall} helpLines={stoppedResult?.helpLines} onHome={goHome} />;
-  if (!detail || !stage || (redirect && !arriving)) {
-    const failed = !redirect && (detail ? gate === 'failed' : contract.isError);
+  const noOffer = (stage === 'safety' || stage === 'sign') && !detail?.latestOffer;
+  if (!detail || !stage || noOffer || (redirect && !arriving)) {
+    const failed = !redirect && (noOffer || (detail ? gate === 'failed' : contract.isError));
     return (
       <Page title={SIGN_TITLE} progress={progress}>
         <View style={styles.message}>

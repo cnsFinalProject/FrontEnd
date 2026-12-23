@@ -560,7 +560,7 @@ export type EndNegotiationResult = {
 
 export type SafetyAnswerValue = 'YES' | 'NO' | 'UNSURE';
 
-/** 질문 하나의 답. questionCode 이름은 명세에 없어 앱 가안(src/api/MISSING.md) */
+/** 질문 하나의 답. questionCode 는 역할마다 3개(src/domain/safetyQuestions.ts) */
 export type SafetyAnswer = {
   questionCode: string;
   answer: SafetyAnswerValue;
@@ -568,6 +568,8 @@ export type SafetyAnswer = {
 
 /** API-CTR-20 POST /contracts/{contractId}/safety-check 요청. answers 는 그 상대와 처음 맺는 약속(firstWithPeer)일 때만 */
 export type SafetyCheckRequest = {
+  /** 답한 합의안. API-CTR-02 의 latestOffer.offerId. 지금 합의안과 다르면 VERSION_CONFLICT(409) */
+  offerId: number;
   answers?: SafetyAnswer[];
 };
 
@@ -577,7 +579,7 @@ export type HelpLine = {
   number: string;
 };
 
-/** API-CTR-20 응답. RENEGOTIATE 는 빌리는 사람이 셋째 질문에 「잘 모르겠어요」일 때만 */
+/** API-CTR-20 응답. RENEGOTIATE 는 빌리는 사람이 셋째 질문에 「잘 모르겠어요」일 때만. 앱은 그때 API-CTR-21 만 불러 이 값을 받지 않는다 */
 export type SafetyCheckResult = {
   result: 'PASS' | 'STOPPED' | 'RENEGOTIATE';
   /** STOPPED 일 때 */
@@ -1157,7 +1159,13 @@ export type OriginalDocument = {
   content?: OriginalContent | null;
 };
 
-/** API-CTR-21 POST /contracts/{contractId}/reopen 응답 */
+/** API-CTR-21 POST /contracts/{contractId}/reopen 요청 */
+export type ReopenRequest = {
+  /** 푸는 합의안. API-CTR-02 의 latestOffer.offerId. 지금 합의안과 다르면 VERSION_CONFLICT(409) */
+  offerId: number;
+};
+
+/** API-CTR-21 응답 */
 export type ReopenResult = {
   status: 'NEGOTIATING';
   turnRole: PartyRole;

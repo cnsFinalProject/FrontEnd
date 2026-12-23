@@ -33,7 +33,7 @@ type Props = SignScreenProps & {
 
 export function SignWait({ contractId, detail, sending, unread, ended, reloading, onReload, onHome, cancelCopy, onArrived }: Props) {
   const locked = sending || unread || ended || onArrived !== undefined;
-  const flow = useSafetyFlow({ contractId, questions: [], locked, onNext: noNext });
+  const flow = useSafetyFlow({ contractId, offerId: detail.latestOffer?.offerId, questions: [], locked, onNext: noNext });
   const myName = useMyName(detail.myRole);
   const peerName = detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);

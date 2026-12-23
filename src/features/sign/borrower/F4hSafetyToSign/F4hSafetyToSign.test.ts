@@ -519,21 +519,40 @@ test('도윤님이 합의를 풀면 알리고 협상 화면으로', async () => 
   assert.deepEqual(screen.navigations, [moved(borrowerReady, '/contract/[id]/negotiate')]);
 });
 
-test('보내는 답에는 역할의 질문 이름만 있고, 멈출 때 고른 「잘 모르겠어요」도 함께 간다', async () => {
+test('「네」와 「잘 모르겠어요」가 함께 있어도 「잘 모르겠어요」는 보내지 않고 멈춘다(멈추기 실패 뒤 바꿈, 역제안을 다 써 a4 가 없을 때)', async () => {
   const { safetyCheck } = signMock;
   const bodies: SafetyCheckRequest[] = [];
   (signMock as { safetyCheck: unknown }).safetyCheck = (...args: Parameters<typeof safetyCheck>) => {
     bodies.push(args[1]);
     return safetyCheck(...args);
   };
-  useDevState.setState({ counterUsedUp: true });
+  const { offerId } = stored(borrowerFirst).latestOffer!;
+  const onlyStop = { offerId, answers: [{ questionCode: ASKED.code, answer: 'YES' as const }] };
   try {
+    // 멈추기를 보내지 못해 「네」가 남은 뒤 셋째 질문을 「잘 모르겠어요」로
     const { screen } = await openSafety();
-    await choose(screen, REPAY.unsure);
     await choose(screen, ASKED.yes);
+    useDevState.setState({ networkError: true });
+    await screen.run(primary(screen).onPress);
+    assert.ok(await screen.until(() => screen.sheet()?.title === '불러오지 못했어요'));
+    useDevState.setState({ networkError: false });
+    await screen.run(primary(screen).onPress);
+    assert.ok(await screen.until(() => screen.canPress('약속 취소')));
+    await choose(screen, REPAY.unsure);
+    assert.equal(screen.sheet()?.title, '이 답이면 서명을 멈춰요');
     await screen.run(primary(screen).onPress);
     assert.ok(await screen.until(() => screen.has('112')));
-    assert.deepEqual(bodies, [{ answers: [{ questionCode: ASKED.code, answer: 'YES' }, { questionCode: REPAY.code, answer: 'UNSURE' }] }]);
+    assert.deepEqual(bodies, [onlyStop]);
+    await screen.close();
+
+    resetNegotiateMock();
+    useDevState.setState({ counterUsedUp: true });
+    const blocked = await openSafety();
+    await choose(blocked.screen, REPAY.unsure);
+    await choose(blocked.screen, ASKED.yes);
+    await blocked.screen.run(primary(blocked.screen).onPress);
+    assert.ok(await blocked.screen.until(() => blocked.screen.has('112')));
+    assert.deepEqual(bodies, [onlyStop, onlyStop]);
   } finally {
     (signMock as { safetyCheck: unknown }).safetyCheck = safetyCheck;
   }

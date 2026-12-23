@@ -67,6 +67,7 @@ export function SafetyCheck({ contractId, detail, sending, unread, ended, reload
   const reopenBlocked = counterUsedUp(detail.counterRemaining);
   const flow = useSafetyFlow({
     contractId,
+    offerId: detail.latestOffer?.offerId,
     questions: first ? questions : [],
     locked,
     reopenBlocked,
@@ -150,7 +151,7 @@ export function SafetyCheck({ contractId, detail, sending, unread, ended, reload
         busy={flow.reopening}
         round={detail.latestOffer?.round}
         peerCall={callName(peerName)}
-        onReopen={() => flow.reopen(detail.latestOffer?.offerId ?? 0)}
+        onReopen={flow.reopen}
         onClose={flow.rechoose}
       />
       <CancelContract visible={flow.dialog === 'cancel' && !noticeOpen} busy={flow.quitting} copy={cancelCopy} onCancel={flow.quit} onClose={flow.closeDialog} />

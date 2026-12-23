@@ -120,6 +120,11 @@ export type DevFlags = {
   safetyReplyLost: boolean;
   /** 이미 안전 확인에 답함: 다른 기기에서 먼저 통과한 것으로 보고 SAFETY_ALREADY_ANSWERED(409) → 다시 읽은 상세로 */
   safetyAnswered: boolean;
+  /**
+   * 합의안 바뀜: 안전 확인(API-CTR-20)이나 다시 협상(API-CTR-21)이 닿기 직전에 새로 합의한 것으로 두어 VERSION_CONFLICT(409)
+   * → 앞의 답을 지우고 새 조건으로 처음부터. 켜 두면 보낼 때마다 또 바뀐다
+   */
+  signOfferChanged: boolean;
   /** 원문 만드는 중: 서명 전 원문(API-DOC-01 ORIGINAL)이 GENERATING, url 없음 → F4c 요약은 그리고 원문 자리는 「원문을 만들고 있어요」. 끄면 다음 다시 읽기에서 풀린다 */
   originalGenerating: boolean;
   /** 원문 지문 다름: 서버 지문(docHash)이 앱이 받은 PDF 로 계산한 값과 다름 → F4c 「받은 원문이 서버 원문과 달라요」, 서명은 열리지 않는다 */
@@ -218,6 +223,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   counterUsedUp: '역제안 5번 다 씀(F3b a1, F4c, F4h 다시 협상 막힘)',
   safetyReplyLost: '안전 확인 응답 못 받음(F4a, F4h)',
   safetyAnswered: '이미 안전 확인에 답함(F4a, F4h)',
+  signOfferChanged: '합의안 바뀜(F4a, F4c, F4h)',
   originalGenerating: '원문 만드는 중(F4c, F4h)',
   originalHashMismatch: '원문 지문 다름(F4c, F4h)',
   originalFetchFail: '원문 받기 실패(F4c, F4h)',
@@ -278,6 +284,7 @@ const initialFlags: DevFlags = {
   counterUsedUp: false,
   safetyReplyLost: false,
   safetyAnswered: false,
+  signOfferChanged: false,
   originalGenerating: false,
   originalHashMismatch: false,
   originalFetchFail: false,

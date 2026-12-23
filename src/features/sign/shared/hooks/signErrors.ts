@@ -4,12 +4,12 @@
 
 import { isUnknownResultError } from '../../../../domain/accountManage.ts';
 
-/** answered = 이미 안전 확인에 답함, changed = 그사이 상태가 바뀜, unknown = 처리됐는지 모름, other = 서버 글 */
+/** answered = 이미 안전 확인에 답함, changed = 그사이 상태나 합의안이 바뀜, unknown = 처리됐는지 모름, other = 서버 글 */
 export type SignFailure = 'answered' | 'changed' | 'unknown' | 'other';
 
 export function signFailure(error: unknown): SignFailure {
   if (isUnknownResultError(error)) return 'unknown';
   const { code } = error as { code: string };
   if (code === 'SAFETY_ALREADY_ANSWERED') return 'answered';
-  return code === 'INVALID_STATE' ? 'changed' : 'other';
+  return code === 'INVALID_STATE' || code === 'VERSION_CONFLICT' ? 'changed' : 'other';
 }
