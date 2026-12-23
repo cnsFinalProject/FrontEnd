@@ -57,7 +57,7 @@ function swapReceipt21(next: { value: unknown } | { error: unknown }): () => voi
 }
 
 type Screen = Awaited<ReturnType<typeof openScreen>>;
-type SheetProps = { title: string; primary: { label: string; onPress: () => void } };
+type SheetProps = { title: string; primary: { label: string; onPress: () => void; busy?: boolean } };
 type StepCardProps = { header?: { index?: number; total?: number; title: string } };
 const sheetTitle = (screen: Screen) => (screen.sheet() as SheetProps | undefined)?.title;
 
@@ -103,6 +103,8 @@ test('목록에 그 회차가 없는 채 인터넷이 끊기면 다시 읽기가
 
   const screen = await openScreen(ROUTE, { contractId: CONTRACT_ID, label: '2-2' }, client);
   assert.ok(await screen.until(() => sheetTitle(screen) === '약속을 불러오지 못했어요'));
+  // a1 은 읽기 하나만 실패해도 뜬다. 나머지도 끝나 「다시 불러오기」가 풀린 뒤에 누른다(앱에서는 풀리기 전에 눌리지 않는다)
+  assert.ok(await screen.until(() => !(screen.sheet() as SheetProps).primary.busy), '「다시 불러오기」가 풀린다');
 
   query.onlineManager.setOnline(true);
   useDevState.setState({ networkError: false });
