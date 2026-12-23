@@ -1,4 +1,4 @@
-// 서명 화면 아이콘: 본인인증, 주계좌(은행), 원문(문서), 경찰(방패), 주인 진성민
+// 서명 화면 아이콘: 본인인증, 주계좌(은행), 원문(문서), 경찰(방패), 손서명(연필, F4c s3 s4 s5), 주인 진성민
 // 12.15 시안 F4a s4(A2), F4b(A3)의 선 그림 그대로(24, 선 2). 색은 토큰으로 받고 읽기 도구에서는 숨긴다(src/ui/Marks.tsx 와 같은 방식).
 
 import { View } from 'react-native';
@@ -40,4 +40,8 @@ export function DocumentIcon() {
 
 export function ShieldIcon() {
   return <Icon paths={['M12 3l7.5 3v5.5c0 4.6-3.2 8-7.5 9.5-4.3-1.5-7.5-4.9-7.5-9.5V6z', 'M8.8 12l2.3 2.3 4.2-4.6']} />;
+}
+
+export function PencilIcon() {
+  return <Icon paths={['M4.5 19.5l1-4.2L15.8 5a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.7 18.5z', 'M13.8 7l3.2 3.2']} />;
 }

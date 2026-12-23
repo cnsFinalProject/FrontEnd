@@ -1,12 +1,24 @@
-// 서명(F4) 목업, 주인 진성민. 안전 확인(API-CTR-20, 빌려주는 사람)과 다시 협상(API-CTR-21, F4c a3)이 있다. 서명(API-CTR-22)은 다음 PR.
+// 서명(F4) 목업, 주인 진성민. 안전 확인(API-CTR-20, 빌려주는 사람), 다시 협상(API-CTR-21, F4c a3), 서명(API-CTR-22, F4c s5)이 있다.
 // 계약 상태는 협상 목업(negotiate.ts)이 들고 있다. 협상에서 합의한 계약과 시작 번호(signSeeds.ts 4001~4005)를 같은 저장소에서 바꾼다.
 // 상대가 할 일은 simulateSignPeer 로 한다(DEV 패널). 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
 import { LENDER_QUESTIONS } from '../../../domain/safetyQuestions.ts';
+import { sha256Hex } from '../../../lib/sha256.ts';
 import type { DevFlags } from '../../../store/devState.ts';
-import type { ContractDetail, HelpLine, PartyRole, ReopenResult, SafetyCheckRequest, SafetyCheckResult } from '../../../types/index.ts';
+import type {
+  ContractDetail,
+  DocumentSignature,
+  HelpLine,
+  PartyRole,
+  ReopenResult,
+  SafetyCheckRequest,
+  SafetyCheckResult,
+  SignConsents,
+  SignResult,
+} from '../../../types/index.ts';
 import { changeStoredContract, ended } from './negotiate.ts';
+import { mockOriginalBytes } from './original.ts';
 
 const HELP_LINES: HelpLine[] = [
   { name: '경찰', number: '112' },
@@ -85,13 +97,78 @@ export function safetyCheck(contractId: number, body: SafetyCheckRequest, flags:
   return result;
 }
 
+/** 송금 기한(F-CTR-22 체결 + 24시간) */
+const DISBURSE_TTL_MS = 24 * 60 * 60_000;
+
+/** 서명에 쓴 포트원 인증 ID. 인증 한 건은 서명 한 번에만 쓴다(API-CTR-22). 「협상 목업 처음으로」와 상관없이 앱을 새로 열 때까지 남는다 */
+const usedIdentityIds = new Set<string>();
+
+/** 두 사람 서명이 다 모였으면 체결(CONCLUDED, 송금 기한 +24시간), 아니면 서명 단계 그대로(먼저 서명한 쪽은 기다림) */
+function withSignatures(detail: ContractDetail, signatures: DocumentSignature[], now: number): ContractDetail {
+  const document = { version: detail.document?.version ?? 1, signatures };
+  const mine = signatures.some((item) => item.role === detail.myRole);
+  if (signatures.length < 2) return { ...detail, document, myAction: mine ? 'WAIT_PEER_SIGN' : detail.myAction };
+  const at = new Date(now).toISOString();
+  return {
+    ...detail,
+    document,
+    status: 'CONCLUDED',
+    myAction: detail.myRole === 'LENDER' ? 'SEND_MONEY' : 'WAIT_MONEY',
+    concludedAt: at,
+    disburseDueAt: new Date(now + DISBURSE_TTL_MS).toISOString(),
+  };
+}
+
+/** 목업 서명 요청(multipart 칸을 읽은 모양). signImageBytes = 손서명 그림 바이트 수 */
+export type MockSignBody = {
+  version: number;
+  signImageBytes: number;
+  docHash: string;
+  consents: SignConsents;
+  identityVerificationId: string;
+};
+
+/**
+ * API-CTR-22 POST /contracts/{contractId}/sign(처음 차용증 version 1). 서버 규칙 순서대로 거른다.
+ * 스위치: 「서명 저장 못 함」 → 503 UPSTREAM_UNAVAILABLE(저장 안 함, 같은 인증으로 다시 보낼 수 있음),
+ * 「서명 지문 다름」 → 409 HASH_MISMATCH, 「서명 본인 아님」 → 403 IDENTITY_MISMATCH,
+ * 「서명 응답 못 받음」 → 저장하고 응답만 TIMEOUT, 「서명 요청 사라짐」 → 서버에 닿지 않고 TIMEOUT(저장 안 함)
+ */
+export function sign(contractId: number, body: MockSignBody, flags: DevFlags, now = Date.now()): SignResult {
+  if (flags.signRequestLost) throw apiError('TIMEOUT', '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.', 0);
+  if (flags.signUnavailable) throw apiError('UPSTREAM_UNAVAILABLE', '지금 서명을 저장하지 못했어요. 잠시 뒤 다시 보내 주세요.', 503);
+  const next = changeStoredContract(contractId, flags, now, (detail) => {
+    if (detail.status !== 'SIGNING') return invalidState(detail);
+    if (detail.mySafetyCheck !== 'PASS') throw apiError('SAFETY_CHECK_REQUIRED', '안전 확인을 먼저 해 주세요.', 409);
+    const signatures = detail.document?.signatures ?? [];
+    if (signatures.some((item) => item.role === detail.myRole)) throw apiError('ALREADY_SIGNED', '이미 서명했어요.', 409);
+    if (body.version !== (detail.document?.version ?? 1)) return invalidState(detail);
+    if (!body.consents.readAll || !body.consents.eSignAgree) throw apiError('CONSENT_REQUIRED', '필수 확인을 모두 체크해 주세요.', 422);
+    if (body.signImageBytes <= 0) throw apiError('VALIDATION_FAILED', '서명을 다시 그려 주세요.', 400);
+    // 서버 지문 = 서명 전 원문 바이트의 SHA-256(original.ts 가 준 docHash 와 같은 값)
+    if (flags.signHashMismatch || body.docHash !== sha256Hex(mockOriginalBytes(contractId, flags, now))) throw apiError('HASH_MISMATCH', '원문이 바뀌었어요. 원문을 다시 열어 주세요.', 409);
+    if (flags.signIdentityMismatch || !body.identityVerificationId || usedIdentityIds.has(body.identityVerificationId))
+      throw apiError('IDENTITY_MISMATCH', '본인 확인이 안 됐어요.', 403);
+    return withSignatures(detail, [...signatures, { role: detail.myRole, signedAt: new Date(now).toISOString() }], now);
+  });
+  usedIdentityIds.add(body.identityVerificationId);
+  // 「서명 응답 못 받음」: 서버는 저장했고 응답만 늦어 끊긴 것
+  if (flags.signReplyLost) throw apiError('TIMEOUT', '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.', 0);
+  return {
+    status: next.status === 'CONCLUDED' ? 'CONCLUDED' : 'SIGNING',
+    contractNo: next.contractNo as string,
+    signatures: next.document?.signatures ?? [],
+    disburseDueAt: next.disburseDueAt ?? null,
+  };
+}
+
 export type PeerSignAction = 'quit' | 'reopen' | 'sign';
 
 /**
  * 서명 단계에서 상대가 할 일. 실제 API 에는 없는 개발용 함수다(DEV 패널).
  * - quit: 그만둠. 상대의 안전 멈춤도 서버가 같은 QUIT 으로 준다(API v0.6.46)
  * - reopen: 합의를 풀고 다시 협상(API-CTR-21). 차례는 푼 사람, 먼저 한 안전 확인과 서명은 무효
- * - sign: 상대가 먼저 서명
+ * - sign: 상대가 서명. 내가 먼저 서명했으면 체결(CONCLUDED)
  */
 export function simulateSignPeer(contractId: number, action: PeerSignAction, flags: DevFlags, now = Date.now()): ContractDetail {
   return changeStoredContract(contractId, flags, now, (detail) => {
@@ -102,6 +179,6 @@ export function simulateSignPeer(contractId: number, action: PeerSignAction, fla
     if (action === 'reopen') return reopened(detail, peer, now);
     const signatures = detail.document?.signatures ?? [];
     if (signatures.some((item) => item.role === peer)) return invalidState(detail);
-    return { ...detail, document: { version: detail.document?.version ?? 1, signatures: [...signatures, { role: peer, signedAt: at }] } };
+    return withSignatures(detail, [...signatures, { role: peer, signedAt: at }], now);
   });
 }
