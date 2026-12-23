@@ -107,7 +107,8 @@ export function useSafetyFlow({ contractId, questions, locked, reopenBlocked = f
     setAnswers(next);
     const question = questions.find((item) => item.code === code);
     const outcome = question && outcomeOf(question, next);
-    if (outcome === 'stop') return setDialog('stop');
+    // 앞의 「네」가 남아 있으면(멈추기 요청이 실패한 뒤) 방금 고른 답이 「잘 모르겠어요」여도 멈춤이 먼저다(F-CTR-15)
+    if (hasStopAnswer(questions, next)) return setDialog('stop');
     if (outcome === 'renegotiate') return reopenBlocked ? undefined : setDialog('reopen');
     const index = nextQuestionIndex(questions, next, code);
     if (index !== null) onNext(index);

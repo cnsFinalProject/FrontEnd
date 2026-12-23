@@ -182,6 +182,7 @@ test('다시 협상이 닿지 않았으면 답이 남고, 「서명하기」는 
     await choose(screen, REPAY.unsure);
     await screen.run(primary(screen).onPress);
     assert.ok(await screen.until(() => toastTexts().includes('응답을 받지 못했어요')));
+    assert.ok(await screen.until(() => screen.canPress('서명하기')));
     assert.equal(screen.sheet(), undefined);
     await screen.press('서명하기');
     assert.equal(screen.sheet()?.title, '합의를 풀고 다시 협상해요');
@@ -189,6 +190,35 @@ test('다시 협상이 닿지 않았으면 답이 남고, 「서명하기」는 
     assert.equal(stored(borrowerFirst).mySafetyCheck, 'NONE');
   } finally {
     (signMock as { reopen: unknown }).reopen = reopen;
+  }
+});
+
+test('멈추기가 닿지 않아 「네」가 남은 채 셋째 「잘 모르겠어요」를 고르면 다시 협상이 아니라 멈춤이 먼저다', async () => {
+  const { safetyCheck } = signMock;
+  (signMock as { safetyCheck: unknown }).safetyCheck = () => {
+    throw { code: 'NETWORK_ERROR', message: '인터넷 연결을 확인해 주세요.', status: 0 };
+  };
+  try {
+    for (const { yes } of [ASKED, FORWARD]) {
+      useToastStore.setState(useToastStore.getInitialState());
+      const { screen } = await openSafety();
+      await choose(screen, yes);
+      await screen.run(primary(screen).onPress);
+      assert.ok(await screen.until(() => toastTexts().includes('응답을 받지 못했어요')));
+      assert.ok(await screen.until(() => screen.canPress('약속 취소')));
+      assert.equal(radio(screen, yes)?.['aria-checked'], true);
+      await choose(screen, REPAY.unsure);
+      assert.equal(screen.sheet()?.title, '이 답이면 서명을 멈춰요');
+      // 「답 다시 고르기」는 통과하지 않는 두 답을 모두 비운다. 그 뒤에 고른 「잘 모르겠어요」는 다시 협상
+      await screen.run(secondary(screen).onPress);
+      assert.equal(radio(screen, yes)?.['aria-checked'], false);
+      await choose(screen, REPAY.unsure);
+      assert.equal(screen.sheet()?.title, '합의를 풀고 다시 협상해요');
+      await closeScreens();
+    }
+    assert.equal(stored(borrowerFirst).status, 'SIGNING');
+  } finally {
+    (signMock as { safetyCheck: unknown }).safetyCheck = safetyCheck;
   }
 });
 
