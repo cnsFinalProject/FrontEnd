@@ -44,6 +44,7 @@ const passLender = async (screen: Screen) => {
 };
 const [ASKED, FORWARD, REPAY] = BORROWER_QUESTIONS;
 const CHANGED = '그사이 내용이 바뀌었어요';
+const NOT_STOPPED = '아직 멈추지 않았어요';
 const REOPEN = '고칠 곳이 있어요, 다시 협상';
 
 /** 서버에 닿은 요청 본문 */
@@ -162,7 +163,8 @@ test('알림창이 떠 있는 중 합의안이 바뀌면 닫는다. 바뀌기 �
     assert.ok(await screen.until(() => bodies.check.length + bodies.reopen.length > 0 && client.isMutating() === 0));
     assert.deepEqual([...bodies.check, ...bodies.reopen].map((body) => body.offerId), [old]);
     assert.deepEqual([stored(id).status, stored(id).mySafetyCheck], ['SIGNING', 'NONE']);
-    assert.deepEqual(toasts.messages, [CHANGED]);
+    // 합의안이 바뀐 안내 뒤, 늦게 눌린 「멈추기」만 멈추지 않았다고 다시 알린다
+    assert.deepEqual(toasts.messages, id === safetyFirst ? [CHANGED, NOT_STOPPED] : [CHANGED]);
     await screen.close();
     bodies = { check: [], reopen: [] };
     toasts.messages.length = 0;
@@ -187,7 +189,8 @@ test('앱이 모르는 사이 바뀐 합의안에 「서명하기」, 「멈추�
     assert.equal(bodies.check[0].offerId, old);
     assert.ok(await screen.until(() => !anyChecked(screen) && screen.sheet() === undefined));
     assert.deepEqual([stored(safetyFirst).status, stored(safetyFirst).mySafetyCheck], ['SIGNING', 'NONE']);
-    assert.deepEqual(toasts.messages, [CHANGED]);
+    assert.deepEqual(toasts.messages, [press === '멈추기' ? NOT_STOPPED : CHANGED]);
+    assert.equal(useToastStore.getState().current?.sub, press === '멈추기' ? '그사이 내용이 바뀌었어요. 다시 확인해 주세요' : '조건을 다시 확인해 주세요');
     assert.deepEqual(screen.navigations, []);
     await screen.close();
   }
@@ -237,6 +240,91 @@ test('상대가 이미 합의를 푼 뒤면 INVALID_STATE 와 VERSION_CONFLICT �
   }
   const expected = [signReady, safetyFirst].map((id) => [id, ['하린님이 합의를 풀었어요'], ['/contract/[id]/negotiate'], undefined]);
   assert.deepEqual(outcomes, [...expected, ...expected]);
+});
+
+test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내가 한 번이고 사실과 같다: 원문 화면, 협상, 협상 끝, 요청 중 먼저 바뀜', async () => {
+  const outcomes: Record<string, unknown> = {};
+  for (const state of ['원문', '협상', '끝', '먼저 바뀜']) {
+    resetNegotiateMock();
+    toasts.messages.length = 0;
+    useToastStore.setState({ current: null });
+    const { screen, client } = await open(safetyFirst, '서명하기');
+    await choose(screen, LENDER_QUESTIONS[0].yes);
+    if (state === '협상') simulateSignPeer(safetyFirst, 'reopen', getDevFlags());
+    if (state === '끝') simulateSignPeer(safetyFirst, 'quit', getDevFlags());
+    if (state === '원문') {
+      // 다른 기기에서 새 합의안의 안전 확인까지 통과함
+      reagree(safetyFirst);
+      originals.safetyCheck(safetyFirst, { offerId: offerOf(safetyFirst), answers: LENDER_QUESTIONS.map(({ code }) => ({ questionCode: code, answer: 'NO' })) }, getDevFlags());
+    }
+    await screen.run(primary(screen).onPress);
+    if (state === '먼저 바뀜') {
+      reagree(safetyFirst);
+      await screen.run(() => void client.setQueryData(contractKeys.detail(safetyFirst), stored(safetyFirst)));
+      assert.ok(await screen.until(() => !anyChecked(screen), 200));
+      assert.deepEqual([client.isMutating(), toasts.messages.length], [1, 0]);
+    }
+    assert.ok(await screen.until(() => client.isMutating() === 0));
+    if (state === '협상') assert.ok(await screen.until(() => screen.navigations.length > 0));
+    if (state === '원문') assert.ok(await screen.until(() => screen.button(REOPEN) !== undefined));
+    if (state === '끝') assert.ok(await screen.until(() => screen.sheet() !== undefined));
+    outcomes[state] = [[...toasts.messages], useToastStore.getState().current?.sub, screen.navigations.length];
+    await screen.close();
+  }
+  const changed = '그사이 내용이 바뀌었어요. 다시 확인해 주세요';
+  assert.deepEqual(outcomes, {
+    원문: [[NOT_STOPPED], changed, 0],
+    협상: [[NOT_STOPPED], '하린님이 합의를 풀었어요', 1],
+    끝: [[], undefined, 0],
+    '먼저 바뀜': [[NOT_STOPPED], changed, 0],
+  });
+});
+
+test('「약속 취소」가 연결 문제로 실패한 사이 합의안이 바뀌거나 풀리면 취소하지 못했다고 한 번 알린다', async () => {
+  const { endNegotiation } = negotiateMock;
+  try {
+    for (const [action, sub] of [
+      ['reagree', CHANGED],
+      ['reopen', '하린님이 합의를 풀었어요'],
+    ] as const) {
+      resetNegotiateMock();
+      toasts.messages.length = 0;
+      useToastStore.setState({ current: null });
+      Object.assign(negotiateMock, {
+        endNegotiation: () => {
+          simulateSignPeer(safetyFirst, action, getDevFlags());
+          throw { code: 'NETWORK_ERROR', message: '연결할 수 없어요', status: 0 };
+        },
+      });
+      const { screen, client } = await open(safetyFirst, '서명하기');
+      await screen.press('약속 취소');
+      await screen.run(primary(screen).onPress);
+      assert.ok(await screen.until(() => client.isMutating() === 0 && toasts.messages.length > 0));
+      if (action === 'reopen') assert.ok(await screen.until(() => screen.navigations.length > 0));
+      assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [['약속을 취소하지 못했어요'], sub]);
+      assert.equal(stored(safetyFirst).endReason ?? null, null);
+      await screen.close();
+    }
+  } finally {
+    Object.assign(negotiateMock, { endNegotiation });
+  }
+});
+
+test('상대가 서명만 하면 합의안은 그대로라 고른 답과 알림창이 남고 안내도 없다(version 은 바뀜)', async () => {
+  const { screen, client } = await open(borrowerFirst, '서명하기');
+  await choose(screen, ASKED.no);
+  await choose(screen, REPAY.unsure);
+  const { title } = screen.sheet()!;
+  const before = stored(borrowerFirst);
+  simulateSignPeer(borrowerFirst, 'sign', getDevFlags());
+  await refetch(screen, client, borrowerFirst);
+  assert.notEqual(stored(borrowerFirst).version, before.version);
+  assert.equal(offerOf(borrowerFirst), before.latestOffer!.offerId);
+  const next = stored(borrowerFirst).version;
+  assert.ok(await screen.until(() => client.getQueryData<{ version: number }>(contractKeys.detail(borrowerFirst))?.version === next));
+  assert.equal(screen.sheet()?.title, title);
+  assert.deepEqual([ASKED.no, REPAY.unsure].map((label) => (radio(screen, label).accessibilityState as { checked?: boolean }).checked), [true, true]);
+  assert.deepEqual(toasts.messages, []);
 });
 
 test('거절됐는데 다시 읽은 합의안이 그대로면 고른 답을 두고 바뀌었다고 알린다', async () => {

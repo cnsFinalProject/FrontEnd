@@ -14,6 +14,7 @@ import { useState } from 'react';
 
 import { contractKeys } from '@/api/contract';
 import { signKeys, useQuitSigning, useReopenSigning, useSafetyCheck } from '@/api/sign';
+import { callName } from '@/domain/people';
 import {
   allAnswered,
   answerList,
@@ -31,7 +32,7 @@ import type { Contract, SafetyAnswerValue } from '@/types';
 import { toast } from '@/ui/toast';
 
 import { toastConnectError } from '../../../connect/shared/connectErrors';
-import { toastNewOffer } from './newOfferToast';
+import { toastNewOffer, toastReopened } from './newOfferToast';
 import { signFailure } from './signErrors';
 import { isLiveSignStage, signStage } from './signStage';
 
@@ -63,15 +64,19 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
     const failure = signFailure(error);
     const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
     const stage = fresh ? signStage(fresh) : null;
+    // 다시 읽은 상세가 아직 끝나지 않았을 때만 「멈추지 않았다」, 「취소하지 못했다」고 말한다. 끝났으면 그 화면이 답이다
+    const reread = queryClient.getQueryData<number | null>(signKeys.unread(contractId)) == null;
+    const undone = reread && (request === 'stop' || request === 'quit') ? request : undefined;
     // 합의안이 바뀜(VERSION_CONFLICT 등): 답은 이미 지워졌고 새 조건을 보고 있다
-    if (stage !== null && isLiveSignStage(stage) && fresh?.latestOffer && fresh.latestOffer.offerId !== offerId) return toastNewOffer();
+    if (stage !== null && isLiveSignStage(stage) && fresh?.latestOffer && fresh.latestOffer.offerId !== offerId) return toastNewOffer(undone);
+    if (stage === 'negotiating' && undone) return toastReopened(callName(fresh?.peer?.name ?? '상대'), undone);
     if (failure === 'answered' && stage === 'sign') {
       // 다른 기기에서 먼저 통과함. 멈추려던 사람을 말없이 서명 화면으로 보내지 않는다
       if (request === 'stop') toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });
       return;
     }
     const stuck = stage !== null && (request === 'quit' || request === 'reopen' ? isLiveSignStage(stage) : stage === 'safety');
-    if (!stuck || queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return;
+    if (!stuck || !reread) return;
     if (failure === 'unknown') toast('응답을 받지 못했어요', { sub: '지금 상태를 다시 불러왔어요' });
     else if (failure === 'changed') toast('그사이 내용이 바뀌었어요', { sub: '지금 상태를 다시 불러왔어요' });
     else toastConnectError(error);

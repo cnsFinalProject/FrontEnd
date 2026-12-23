@@ -35,7 +35,7 @@ import { F4aSafetyCheck } from '../lender/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
 import { F4cReadAndSign } from '../lender/F4cReadAndSign/F4cReadAndSign';
 import { F4cSigned } from '../lender/F4cReadAndSign/F4cSigned';
-import { toastNewOffer } from './hooks/newOfferToast';
+import { toastNewOffer, toastReopened } from './hooks/newOfferToast';
 import { concludedHere, concludedToFund, isLiveSignStage, type LiveSignStage, signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
 import { PeerEnded } from './parts/PeerEnded';
 import type { SignScreenProps } from './signScreen';
@@ -80,13 +80,14 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   const [seenOffer, setSeenOffer] = useState<number | null>(null);
   const liveOffer = stage && isLiveSignStage(stage) && !missing ? (detail?.latestOffer?.offerId ?? null) : null;
   if (liveOffer !== null && liveOffer !== seenOffer) setSeenOffer(liveOffer);
-  // 서명 단계를 보는 도중 합의안이 바뀜. 아래 key 가 답과 알림창을 지우므로 왜 처음부터인지 알린다
+  // 서명 단계를 보는 도중 합의안이 바뀜. 아래 key 가 답과 알림창을 지우므로 왜 처음부터인지 알린다.
+  // 요청 중이면 끝난 뒤에 알린다. 그 요청(멈추기, 약속 취소)이 되지 않았다는 안내가 먼저다(hooks/newOfferToast.ts)
   const shownOffer = useRef<number | null>(null);
   useEffect(() => {
-    if (!focused || liveOffer === null) return;
+    if (!focused || sending || liveOffer === null) return;
     if (shownOffer.current !== null && shownOffer.current !== liveOffer) toastNewOffer();
     shownOffer.current = liveOffer;
-  }, [focused, liveOffer]);
+  }, [focused, sending, liveOffer]);
 
   const endedByMe = detail?.endedByRole != null && detail.endedByRole === detail.myRole;
   // 서명 단계를 보는 도중 두 사람 서명이 끝남(내가 둘째로 서명했거나 기다리는 동안 상대가 서명). 체결 화면이 있는 쪽(F4c s4)만 그리고, 빌리는 사람은 돈 기다림으로
@@ -103,11 +104,11 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   const endArrival = useCallback(() => setArrivalShown(true), []);
   const contractNo = detail?.contractNo ?? undefined;
   useEffect(() => {
-    if (!focused || !redirect || arriving || contractId === undefined) return;
-    if (reopened) toast(`${peerCall}님이 합의를 풀었어요`, { sub: '조건을 다시 정한 뒤 서명해요' });
+    if (!focused || !redirect || arriving || contractId === undefined || (reopened && sending)) return;
+    if (reopened) toastReopened(peerCall);
     if (redirect === 'fund') toast('차용증을 만들었어요', { sub: contractNo && `문서번호 ${contractNo}` });
     router.replace({ pathname: REDIRECT_PATH[redirect], params: { id: String(contractId) } });
-  }, [focused, redirect, arriving, reopened, peerCall, contractNo, contractId, router]);
+  }, [focused, redirect, arriving, reopened, sending, peerCall, contractNo, contractId, router]);
 
   const goHome = () => router.dismissTo('/(tabs)/home');
   const progress = <StepProgress steps={CONNECT_STEPS} current={2} />;
