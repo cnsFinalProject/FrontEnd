@@ -1,0 +1,137 @@
+// F4f 송금 전 취소, 24시간 자동 취소, 들어올 때 넘기기. 실제 화면과 목업으로 돌린다. 주인 진성민(4.4.5)
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { openScreen } from '../../../connect/shared/testing/renderScreen.ts';
+import { bubble, fundKeys, fundSignalKeys, ids, mockDisburseCount, moved, newClient, open, peer, pinShown, primary, refetch, resetEachTest, ROUTE, secondary, SEND, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState } from './testing/fundScreen.ts';
+
+resetEachTest();
+
+// ─── 취소 ───
+
+test('취소 요청 → s1b(보내기 꺼짐) → 거두면 s1. a10 을 두 번 눌러도 요청 한 번', async () => {
+  const { screen, client } = await open(ids.ready);
+  await screen.press('취소 요청하기');
+  assert.equal(sheetTitle(screen), '하린님께 취소를 요청할까요?');
+  const { onPress } = primary(screen);
+  await screen.run(() => {
+    onPress();
+    onPress();
+  });
+  assert.equal(client.getMutationCache().findAll({ mutationKey: fundKeys.cancel(ids.ready) }).length, 1);
+  assert.ok(await screen.until(() => bubble(screen) === '취소 요청에 답을 기다리고 있어요'));
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(screen.canPress(SEND), false);
+  assert.ok(screen.has('하린님이 답하기 전에는 보낼 수 없어요'));
+  await screen.press('취소 요청 거두기');
+  assert.ok(await screen.until(() => screen.canPress(SEND)));
+  assert.equal(stored(ids.ready).pendingCancel, null);
+});
+
+test('내 요청에 상대가 거절하면 s1, 동의하면 취소 안내', async () => {
+  const { screen } = await open(ids.cancelAsked);
+  peer(ids.cancelAsked, 'reject');
+  assert.ok(await screen.until(() => screen.canPress(SEND), 8_000));
+  await screen.press('취소 요청하기');
+  await screen.run(() => primary(screen).onPress());
+  assert.ok(await screen.until(() => bubble(screen) === '취소 요청에 답을 기다리고 있어요'));
+  peer(ids.cancelAsked, 'agree');
+  assert.ok(await screen.until(() => sheetTitle(screen) === '약속이 취소됐어요', 8_000));
+  assert.ok(String(screen.sheet()?.body).includes('두 사람이 취소하기로'));
+  await screen.run(() => primary(screen).onPress());
+  assert.deepEqual(moved(screen), ['/(tabs)/home']);
+});
+
+test('상대 취소 요청: a7 을 닫아도 보낼 수 없고 다시 답할 수 있다. 거절하면 s1', async () => {
+  const { screen } = await open(ids.cancelReceived);
+  assert.equal(sheetTitle(screen), '하린님이 취소하자고 해요');
+  await screen.run(() => (screen.sheet() as { onClose: () => void }).onClose());
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(screen.button(SEND), undefined);
+  await screen.press('취소 요청에 답하기');
+  await screen.run(() => primary(screen).onPress());
+  assert.ok(await screen.until(() => screen.canPress(SEND)));
+});
+
+test('상대 취소 요청에 a8 까지 확인해야 동의되고, 취소 안내가 뜬다', async () => {
+  const { screen } = await open(ids.cancelReceived);
+  await screen.run(() => secondary(screen).onPress());
+  assert.equal(sheetTitle(screen), '취소에 동의할까요?');
+  assert.equal(stored(ids.cancelReceived).status, 'CONCLUDED');
+  await screen.run(() => primary(screen).onPress());
+  assert.ok(await screen.until(() => sheetTitle(screen) === '약속이 취소됐어요'));
+  assert.equal(stored(ids.cancelReceived).endReason, 'CANCEL_AGREED');
+});
+
+test('PIN 을 누르는 사이 취소 요청이 오면 PIN 을 거두고 a7', async () => {
+  const { screen, client } = await open(ids.ready);
+  await toPin(screen);
+  peer(ids.ready, 'ask');
+  await refetch(screen, client, ids.ready);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '하린님이 취소하자고 해요'));
+  assert.equal(pinShown(screen), false);
+});
+
+test('PIN 이 맞은 바로 뒤 취소 요청이 먼저 닿으면(CANCEL_PENDING) 보내지지 않고 a7', async () => {
+  const { screen } = await open(ids.ready);
+  await toPin(screen);
+  peer(ids.ready, 'ask');
+  await typePin(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '하린님이 취소하자고 해요'));
+  assert.equal(mockDisburseCount(), 1);
+  assert.equal(stored(ids.ready).status, 'CONCLUDED');
+});
+
+test('취소 응답만 잃으면 다시 읽은 약속대로 넘어가고 못 했다고 알리지 않는다. 정말 안 됐으면 알린다', async () => {
+  useDevState.setState({ cancelReplyLost: true });
+  const { screen } = await open(ids.ready);
+  await screen.press('취소 요청하기');
+  await screen.run(() => primary(screen).onPress());
+  assert.ok(await screen.until(() => bubble(screen) === '취소 요청에 답을 기다리고 있어요'));
+  assert.ok(!toasts().includes('못했어요'));
+  useDevState.setState({ cancelReplyLost: false });
+  await swapped('withdrawCancel', () => { throw { code: 'INTERNAL_ERROR', status: 500, message: '' }; }, async () => {
+    await screen.press('취소 요청 거두기');
+    assert.ok(await screen.until(() => toasts().includes('취소 요청을 거두지 못했어요')));
+  });
+  assert.equal(bubble(screen), '취소 요청에 답을 기다리고 있어요');
+});
+
+test('취소 요청 뒤 약속을 다시 읽지 못하면 보내기를 잠그고 「다시 불러오기」', async () => {
+  const { screen } = await open(ids.ready);
+  await screen.press('취소 요청하기');
+  await screen.run(() => useDevState.setState({ networkError: true }));
+  await screen.run(() => primary(screen).onPress());
+  assert.ok(await screen.until(() => sheetTitle(screen) === '불러오지 못했어요'));
+  assert.equal(screen.canPress(SEND), false);
+  await screen.run(() => useDevState.setState({ networkError: false }));
+  await screen.run(() => primary(screen).onPress());
+  assert.ok(await screen.until(() => screen.sheet() === undefined && screen.canPress(SEND)));
+});
+
+// ─── 24시간, 들어올 때 ───
+
+test('보는 도중 24시간이 지나면 취소를 알리고 보낼 수 없다. UNSENT_24H 신호는 상세를 다시 읽게 한다', async () => {
+  const { screen, client } = await open(ids.ready);
+  peer(ids.ready, 'expire');
+  const keys = fundSignalKeys({ type: 'UNSENT_24H', contractId: ids.ready, version: 1 });
+  assert.deepEqual(fundSignalKeys({ type: 'OFFER_SENT', contractId: ids.ready, version: 1 }), []);
+  await screen.run(() => Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }))));
+  assert.ok(await screen.until(() => sheetTitle(screen) === '약속이 취소됐어요', 1_500));
+  assert.ok(String(screen.sheet()?.body).includes('24시간'));
+  assert.equal(screen.canPress(SEND), false);
+});
+
+test('이미 취소됐거나 도착한 약속, 없는 약속을 새로 열면 보내기 화면을 그리지 않는다', async () => {
+  const cancelled = await open(ids.cancelled);
+  assert.deepEqual(moved(cancelled.screen), ['/contract/[id]']);
+  assert.equal(cancelled.screen.button(SEND), undefined);
+  await cancelled.screen.close();
+  peer(ids.sending, 'arrive');
+  const arrived = await open(ids.sending);
+  assert.deepEqual(moved(arrived.screen), ['/contract/[id]']);
+  await arrived.screen.close();
+  const missing = await openScreen(ROUTE, { contractId: 999_999 }, newClient());
+  assert.ok(await missing.until(() => missing.has('약속을 찾을 수 없어요')));
+});
