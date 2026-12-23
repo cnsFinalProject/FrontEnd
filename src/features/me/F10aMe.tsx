@@ -3,6 +3,7 @@
 // → 판 「돈과 알림」(계좌 변경, 상환 알림 스위치) → 판 「로그인과 계정」(카카오 연결, 비밀번호 바꾸기, PIN 바꾸기)
 // → 판 「지난 기록」(끝난 약속 보기 n건) → 「로그아웃」, 「회원 탈퇴」 → 하단 탭.
 // 데이터: 내 정보(API-USR-19), 상환 알림(API-NTF-05, 06), 끝난 약속 건수(API-CTR-01 CLOSED 의 totalCount).
+// 끝난 약속 건수는 화면이 보일 때마다 새로 읽는다(탭은 닫히지 않아 옛 건수가 남음, useRereadClosedLists, PR #83 리뷰).
 // 정한 것(12.17 사용자): 상환 알림은 줄 안 스위치(F10h 화면은 자리만), 로그아웃은 확인 창 a1 을 먼저 띄운다(피그마에 없는 창).
 // 피그마 미정 메모 「계좌 변경」과 「계좌 관리」 중 메뉴 이름은 시안 글 「계좌 변경」 그대로 둔다.
 
@@ -26,6 +27,7 @@ import { colors, size, spacing } from '@/ui/theme';
 import { toast } from '@/ui/toast';
 import { Toggle } from '@/ui/Toggle';
 
+import { useRereadClosedLists } from '../done/shared/hooks/useRereadClosedLists';
 import { A1Logout } from './F10aMe.dialogs';
 import { styles } from './F10aMe.styles';
 import { AccountIcon, AlertIcon, KakaoIcon, LockIcon, PinIcon, RecordIcon } from './parts/MeIcons';
@@ -39,6 +41,7 @@ export function F10aMe() {
   const go = useNavigateOnce();
   const me = useMe();
   const closed = useContracts('CLOSED');
+  useRereadClosedLists();
   const alert = useAlertSettings();
   const saveAlert = useUpdateAlertSettings();
   const alertFailed = alert.isError && !alert.data;

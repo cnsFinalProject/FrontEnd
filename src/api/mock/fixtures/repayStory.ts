@@ -18,6 +18,8 @@
 //   승인 토큰을 쓰기 전에 거절되면 토큰은 남는다(fixtures/pin.ts spendMockApproval).
 // 송금은 실제 시계로 나아간다: REQUESTED → 1.2초 뒤 CONFIRMING → 2.4초 뒤 COMPLETED(목업 상황마다 다름, 아래 PLANS).
 //   COMPLETED 가 되면 그 회차를 PAID 로 바꾸고 영수증 문서를 만든다(확실히 끝난 뒤에만, 명세 TR-04).
+//   마지막 회차까지 갚아 약속이 완납(COMPLETED)이 되면 문서 목록에 완납 확인서와 거래 내역 증명서가 생긴다(F9e, PR #83 코드래빗).
+//   내용은 그 약속의 회차, 영수증, 송금에서 만들어 서로 맞고, 완납 전에는 없다. 서명한 차용증(API-DOC-01 SIGNED)도 문서 목록의 판마다 연다.
 // 목업 상황(개발 모드 갚기 주소의 ?devState=, src/api/repay.ts setRepayDevState): 다음 갚기 요청이 어떻게 끝날지 고른다. 목록은 REPAY_SCENARIOS.
 // 시각은 이야기 날짜 한국 18:40(피그마 「2027.03.05 18:40」, F6b 는 19:20)에서 시작한다. 페이지를 새로 열면 처음으로 돌아간다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
@@ -26,29 +28,39 @@ import { apiError, isApiError } from '../../client.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type {
   ApiError,
+  CertificateContent,
+  CertificateDocumentDetail,
+  CertificateItem,
   ContractDetail,
   DocumentItem,
   DocumentList,
   Installment,
   InstallmentList,
+  OriginalTerms,
+  PayoffContent,
+  PayoffDocumentDetail,
   ReceiptContent,
   ReceiptParty,
   RepayAccepted,
   RepayRequest,
+  SignedDocument,
   TransferStatus,
 } from '../../../types/index.ts';
 import {
   baseContract,
+  baseInstallmentList,
   BORROWER_CONTRACT_ID,
   confirmingRepayment,
   currentInstallments,
   doyunAsPeer,
   harinAsPeer,
+  homeInstallmentLists,
+  isStoryContract,
   LENDER_CONTRACT_ID,
   MOCK_TODAY,
   yunaContract,
 } from './contract.ts';
-import { documentLists } from './document.ts';
+import { documentLists, receiptDocuments } from './document.ts';
 import { spendMockApproval } from './pin.ts';
 
 /** F6a 나눈 약속(2-2회차 3만원 갚는 날 3/5) */
@@ -83,6 +95,8 @@ type Story = {
   parties?: { lender: ReceiptParty; borrower: ReceiptParty };
   /** 대여금을 보낸 시각. 없으면 기본 이야기 값 */
   disbursedAt?: string;
+  /** 대여금 송금의 거래번호. 없으면 기본 이야기 값 */
+  disburseNo?: string;
 };
 
 /** 42 의 회차를 F6a 번호로(4201 → 4601). 2-2회차는 오늘(3/5) 갚을 수 있다 */
@@ -200,6 +214,8 @@ const oneShotStory = (contractId: number, today: string, installments: Installme
   sendClock: '10:20',
   parties: { lender: { name: yunaPeer.name, loginId: yunaPeer.loginId ?? '' }, borrower: { name: doyunAsPeer.name, loginId: doyunAsPeer.loginId ?? '' } },
   disbursedAt: '2026-12-03T06:00:00Z',
+  // 같은 약속이 끝난 모습인 끝난 약속 목업 1303(closedStory.ts)과 같은 번호
+  disburseNo: 'T-20261203-0061',
 });
 
 const STORIES: Readonly<Record<number, Story>> = {
@@ -407,7 +423,6 @@ function makeReceipt(transfer: MockTransfer, paidAt: string): number {
     createdAt: at(paidAt, 8_000),
   };
   const left = leftAfter(transfer);
-  const tranNo = transfer.base.transferNo.slice(2);
   const contract = story?.contract ?? baseContract;
   repayMock.receipts.set(documentId, {
     contracts: membersOf(contractId),
@@ -421,13 +436,11 @@ function makeReceipt(transfer: MockTransfer, paidAt: string): number {
       remainingInstallments: left.count,
       paidAt,
       transferNo: transfer.base.transferNo,
-      withdrawTranId: `MOCK-WD-${tranNo}`,
-      depositTranId: `MOCK-DP-${tranNo}`,
+      // 거래 내역 증명서도 이 두 번호를 그대로 쓴다(mockRepayCertificate)
+      withdrawTranId: transfer.base.transferNo,
+      depositTranId: nextNo(transfer.base.transferNo),
       contractNo: contract.contractNo ?? '',
-      ...(story?.parties ?? {
-        lender: { name: doyunAsPeer.name, loginId: doyunAsPeer.loginId ?? '' },
-        borrower: { name: harinAsPeer.name, loginId: harinAsPeer.loginId ?? '' },
-      }),
+      ...partiesOf(story),
     },
   });
   return documentId;
@@ -492,6 +505,18 @@ export function repayStoryList(contractId: number, now = Date.now()): Installmen
   return withRepays(contractId, base, now);
 }
 
+/**
+ * 이번 세션에 앱으로 다 갚아 완납된 박도윤 쪽 약속(F6b 1050~1052)과 그 회차. 끝난 약속 목록(API-CTR-01 CLOSED)에 더한다(PR #83 리뷰:
+ * 방금 끝난 약속이 목록에 나오는지 목업으로 보게). 갚기 전에는 없다. 1046~1049 는 이하린 쪽 보기라 로그인한 박도윤의 목록에 넣지 않는다
+ */
+export function mockPaidOffStories(now = Date.now()): { contract: ContractDetail; list: InstallmentList }[] {
+  return [F6B_CONTRACT_ID, F6B_BEFORE_CONTRACT_ID, F6B_LATE_CONTRACT_ID].flatMap((id) => {
+    const contract = repayStoryContract(id, now);
+    const list = repayStoryList(id, now);
+    return contract?.status === 'COMPLETED' && list ? [{ contract, list }] : [];
+  });
+}
+
 /** 다른 목업 회차(42, 1042)에 이번 세션의 갚기 결과를 얹는다. 이야기 약속과 null 은 그대로 */
 export function withMockRepays(contractId: number, list: InstallmentList | null, now = Date.now()): InstallmentList | null {
   if (!list || isRepayStory(contractId)) return list;
@@ -521,13 +546,202 @@ export function repayStoryContract(contractId: number, now = Date.now()): Contra
   return { ...story.contract, myAction: due ? 'REPAY' : 'WAIT_REPAYMENT' };
 }
 
-/** 문서 목록(API-DOC-02)에 이번 세션에 만든 영수증을 더한다. 갚기 이야기 약속이면 그 약속의 문서 */
+/** 문서 목록(API-DOC-02)에 이번 세션에 만든 영수증과, 완납된 이야기 약속이면 완납 확인서와 거래 내역 증명서를 더한다. 갚기 이야기 약속이면 그 약속의 문서 */
 export function mockDocumentsWithRepays(contractId: number, base: DocumentList | undefined, now = Date.now()): DocumentList | undefined {
   settle(now);
   const list = STORIES[contractId]?.documents ?? base;
   if (!list) return undefined;
   const made = [...repayMock.receipts.values()].filter((receipt) => receipt.contracts.includes(contractId)).map((receipt) => receipt.document);
-  return made.length > 0 ? { ...list, items: [...list.items, ...made] } : list;
+  const ended = paidOffItems(contractId, now);
+  return made.length > 0 || ended.length > 0 ? { ...list, items: [...list.items, ...made, ...ended] } : list;
+}
+
+// ─── 완납 확인서, 거래 내역 증명서, 서명한 차용증 (F9e, 13번) ────────────
+
+/** 완납 문서 번호: 약속 번호 x 100 + 1(완납 확인서), + 2(거래 내역 증명서). 다른 목업 문서 번호(5자리까지)와 겹치지 않는다 */
+const PAYOFF_SEQ = 1;
+const CERTIFICATE_SEQ = 2;
+/** 완납 확인서와 증명서가 만들어진 때(완납 뒤 30초, closedStory.ts 와 같음) */
+const PAID_OFF_DOC_MS = 30_000;
+/** 목업 PDF 주소 유효 시간(명세 presigned 5분) */
+const URL_TTL_MS = 5 * 60_000;
+
+/** 기본 이야기 약속의 대여금 거래번호(closedStory.ts 1301 과 같음) */
+const BASE_DISBURSE_NO = 'T-20261119-0087';
+
+/** 입금 거래번호는 출금 다음 번호(closedStory.ts 와 같은 꼴) */
+const nextNo = (transferNo: string) => `${transferNo.slice(0, -4)}${pad4(Number(transferNo.slice(-4)) + 1)}`;
+
+/** 완납된 갚기 이야기 약속. 완납 전이거나 이야기 약속이 아니면 null */
+function paidOffStory(contractId: number, now: number): { story: Story; contract: ContractDetail; list: InstallmentList; closedAt: string; baseNo: string } | null {
+  const story = STORIES[contractId];
+  const contract = repayStoryContract(contractId, now);
+  const list = repayStoryList(contractId, now);
+  if (!story || !list || contract?.status !== 'COMPLETED' || !contract.closedAt) return null;
+  const baseNo = story.documents.items.find((item) => item.kind === 'SIGNED' && item.version === 1)?.docNo ?? contract.contractNo ?? '';
+  return { story, contract, list, closedAt: contract.closedAt, baseNo };
+}
+
+/** 문서 목록에 더하는 완납 확인서와 거래 내역 증명서. 완납 전에는 빈 목록 */
+function paidOffItems(contractId: number, now: number): DocumentItem[] {
+  const done = paidOffStory(contractId, now);
+  if (!done) return [];
+  const item = (seq: number, mark: 'P' | 'H', kind: DocumentItem['kind']): DocumentItem => ({
+    documentId: contractId * 100 + seq,
+    // 차용증 번호의 앞 글자만 다르다(L-20261203-0021 → P-20261203-0021, H-20261203-0021)
+    docNo: `${mark}${done.baseNo.slice(1)}`,
+    verifyCode: null,
+    signedAt: null,
+    kind,
+    version: null,
+    changeId: null,
+    changeType: null,
+    superseded: false,
+    installmentLabel: null,
+    status: 'READY',
+    createdAt: at(done.closedAt, PAID_OFF_DOC_MS),
+  });
+  return [item(PAYOFF_SEQ, 'P', 'PAYOFF_CONFIRMATION'), item(CERTIFICATE_SEQ, 'H', 'TRANSACTION_CERTIFICATE')];
+}
+
+/** 다 낸 회차의 영수증(이번 세션에 만든 것이나 기본 목업) */
+const receiptOfItem = (item: Installment) => {
+  const id = item.receiptDocumentId ?? 0;
+  return repayMock.receipts.get(id) ?? receiptDocuments[id];
+};
+
+/** 그 회차의 끝난 송금(이번 세션에 앱으로 갚은 것). 없으면 갚은 시각으로 */
+function repayTimes(item: Installment, now: number): { withdrawnAt: string; depositedAt: string } {
+  for (const transfer of repayMock.transfers.values()) {
+    if (transfer.base.installmentId !== item.installmentId) continue;
+    const status = statusAt(transfer, now);
+    if (status.status === 'COMPLETED' && status.withdrawnAt && status.depositedAt) return { withdrawnAt: status.withdrawnAt, depositedAt: status.depositedAt };
+  }
+  return { withdrawnAt: item.paidAt ?? '', depositedAt: item.paidAt ?? '' };
+}
+
+/** 문서에 적는 두 사람 */
+const partiesOf = (story: Story | undefined): { lender: ReceiptParty; borrower: ReceiptParty } =>
+  story?.parties ?? {
+    lender: { name: doyunAsPeer.name, loginId: doyunAsPeer.loginId ?? '' },
+    borrower: { name: harinAsPeer.name, loginId: harinAsPeer.loginId ?? '' },
+  };
+
+/** 문서 번호로 완납된 이야기 약속과 그 문서를 찾는다 */
+function findPaidOff(documentId: number, seq: number, now: number) {
+  const contractId = (documentId - seq) / 100;
+  const done = Number.isInteger(contractId) ? paidOffStory(contractId, now) : null;
+  const document = done ? paidOffItems(contractId, now).find((item) => item.documentId === documentId) : undefined;
+  return done && document ? { ...done, document } : null;
+}
+
+const readyUrl = (documentId: number, url: (documentId: number) => string, now: number) => ({ url: url(documentId), urlExpiresAt: new Date(now + URL_TTL_MS).toISOString() });
+
+/** API-DOC-03 완납된 갚기 이야기 약속의 완납 확인서. 없는 번호와 완납 전은 null */
+export function mockRepayPayoff(documentId: number, url: (documentId: number) => string, now = Date.now()): PayoffDocumentDetail | null {
+  const found = findPaidOff(documentId, PAYOFF_SEQ, now);
+  if (!found) return null;
+  const { story, contract, list, closedAt, baseNo, document } = found;
+  const content: PayoffContent = {
+    baseContractNo: baseNo,
+    lastContractNo: contract.contractNo ?? baseNo,
+    disbursedAt: list.disbursedAt ?? '',
+    paidOffAt: closedAt,
+    principal: list.principal,
+    paidTotal: list.paid,
+    remaining: list.remaining,
+    installments: list.installments
+      .filter((item) => item.status === 'PAID')
+      .map((item) => ({
+        label: item.label,
+        paidAt: item.paidAt ?? '',
+        amount: item.amount,
+        receiptDocNo: receiptOfItem(item)?.document.docNo ?? '',
+        receiptDocumentId: item.receiptDocumentId ?? 0,
+      })),
+    ...partiesOf(story),
+  };
+  return { document, content, ...readyUrl(documentId, url, now) };
+}
+
+/** API-DOC-03 완납된 갚기 이야기 약속의 거래 내역 증명서: 빌려준 돈 1건 + 갚은 돈(회차마다). 없는 번호와 완납 전은 null */
+export function mockRepayCertificate(documentId: number, url: (documentId: number) => string, now = Date.now()): CertificateDocumentDetail | null {
+  const found = findPaidOff(documentId, CERTIFICATE_SEQ, now);
+  if (!found) return null;
+  const { story, contract, list, baseNo, document } = found;
+  const { lender, borrower } = partiesOf(story);
+  const disbursedAt = list.disbursedAt ?? '';
+  const disburseNo = story.disburseNo ?? BASE_DISBURSE_NO;
+  const items: CertificateItem[] = [
+    {
+      kind: 'DISBURSE',
+      installmentLabel: null,
+      fromName: lender.name,
+      toName: borrower.name,
+      amount: list.principal,
+      withdrawnAt: disbursedAt,
+      depositedAt: disbursedAt,
+      withdrawTranId: disburseNo,
+      depositTranId: nextNo(disburseNo),
+    },
+    ...list.installments
+      .filter((item) => item.status === 'PAID')
+      .map((item): CertificateItem => {
+        // 은행 거래번호는 그 회차 영수증의 것 그대로(PR #83 코드래빗)
+        const receipt = receiptOfItem(item)?.content;
+        return {
+          kind: 'REPAY',
+          installmentLabel: item.label,
+          fromName: borrower.name,
+          toName: lender.name,
+          amount: item.amount,
+          ...repayTimes(item, now),
+          withdrawTranId: receipt?.withdrawTranId ?? '',
+          depositTranId: receipt?.depositTranId ?? '',
+        };
+      }),
+  ];
+  const content: CertificateContent = {
+    baseContractNo: baseNo,
+    lastContractNo: contract.contractNo ?? baseNo,
+    items,
+    disbursedTotal: list.principal,
+    repaidTotal: list.paid,
+    remaining: list.remaining,
+  };
+  return { document, content, ...readyUrl(documentId, url, now) };
+}
+
+/** 회차를 나누기 전 처음 차용증의 조건: 나눈 회차(2-1, 2-2)를 한 회차로 합치고 기한은 첫 칸의 것(2회차 2/28) */
+function termsBeforeSplit(rows: OriginalTerms['installments']): OriginalTerms['installments'] {
+  const merged = new Map<string, OriginalTerms['installments'][number]>();
+  for (const row of rows) {
+    const label = row.label.split('-')[0];
+    const seen = merged.get(label);
+    merged.set(label, seen ? { ...seen, amount: seen.amount + row.amount } : { ...row, label });
+  }
+  return [...merged.values()];
+}
+
+/**
+ * API-DOC-01 type=SIGNED 서명한 차용증 한 판: 갚기 이야기 약속(1046~1052)과 기본 이야기 약속의 문서 목록에 있는 판.
+ * 목록에 없는 약속이나 판이면 null(VERSION_NOT_FOUND 는 부르는 쪽)
+ */
+export function mockStorySigned(contractId: number, version: number, url: (documentId: number) => string, now = Date.now()): SignedDocument | null {
+  const documents = STORIES[contractId]?.documents ?? documentLists[contractId];
+  const item = documents?.items.find((doc) => doc.kind === 'SIGNED' && doc.version === version);
+  if (!item) return null;
+  const list = STORIES[contractId]?.installments ?? (homeInstallmentLists[contractId] ?? (isStoryContract(contractId) ? baseInstallmentList : null))?.installments ?? [];
+  const rows = list.filter((row) => row.status !== 'SUPERSEDED').map(({ label, dueDate, amount }) => ({ label, dueDate, amount }));
+  return {
+    documentId: item.documentId,
+    contractNo: item.docNo,
+    docHash: null,
+    ...readyUrl(item.documentId, url, now),
+    status: 'READY',
+    downloadable: true,
+    terms: { amount: rows.reduce((sum, row) => sum + row.amount, 0), installments: item.superseded ? termsBeforeSplit(rows) : rows },
+  };
 }
 
 /** 이번 세션에 만든 영수증 문서(API-DOC-03) */

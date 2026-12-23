@@ -24,16 +24,18 @@ type Props = RoleFallbackProps & {
   title?: string;
   /** 빈 틀 모양. 기본 'detail' */
   frame?: 'detail' | 'moneyIn';
+  /** 앱바 뒤로. 기본은 홈(끝난 약속에서 연 영수증은 연 화면으로, F6fReceipt). 알림창의 「홈으로」는 늘 홈 */
+  onBack?: () => void;
 };
 
 const goHome = () => router.dismissTo('/(tabs)/home');
 
-export function DetailFallback({ error, onRetry, retrying, title = '약속 상세', frame = 'detail' }: Props) {
+export function DetailFallback({ error, onRetry, retrying, title = '약속 상세', frame = 'detail', onBack = goHome }: Props) {
   const code = isApiError(error) ? error.code : undefined;
   const cannotSee = code !== undefined && CANNOT_SEE.has(code);
   const failed = error !== null && error !== undefined && !cannotSee;
   return (
-    <Page title={title} onBack={goHome}>
+    <Page title={title} onBack={onBack}>
       <View style={styles.body} accessible accessibilityLabel={error ? undefined : '불러오는 중이에요'}>
         <View style={styles.bubble} />
         {frame === 'moneyIn' ? (

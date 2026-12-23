@@ -58,6 +58,17 @@ test('부품 파일에 #색값, rgb 색, 색 이름, 숫자 fontSize 가 없다'
   assert.deepEqual(problems, []);
 });
 
+// 끝난 약속(F9c, F9d, F9e) 화면도 글자 크기는 typography 토큰으로만 쓴다(PR #83 코드래빗). 다른 기능 폴더는 아직 보지 않는다
+test('끝난 약속 화면(src/features/done)에 숫자 fontSize 가 없다', () => {
+  const done = new URL('../features/done/', import.meta.url);
+  const names = readdirSync(done, { recursive: true, encoding: 'utf8' })
+    .map((name) => name.replaceAll('\\', '/'))
+    .filter((name) => /\.(tsx|styles\.ts)$/.test(name));
+  assert.ok(names.includes('shared/F9dClosedList.styles.ts'), names.join(', '));
+  const problems = names.flatMap((name) => findProblems(name, readFileSync(new URL(name, done), 'utf8'))).filter((problem) => problem.includes('글자 크기'));
+  assert.deepEqual(problems, []);
+});
+
 test('검사기가 위반을 잡는다', () => {
   const cases = [
     "const a = { color: '#FFFFFF' };",

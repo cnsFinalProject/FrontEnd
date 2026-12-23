@@ -115,6 +115,9 @@ export function useRepayFlow(contract: Contract) {
     networkMode: 'always',
     refetchInterval: (query) => (completeOn(query.state.data?.status, query.state.status === 'error', query.state.dataUpdateCount) ? COMPLETE_POLL_MS : false),
   });
+  // 다시 읽은 약속이 앞과 같으면(서버가 아직 상환 중) 쿼리는 화면을 다시 그리지 않는다(같은 값은 알리지 않음).
+  // 읽은 시각(dataUpdatedAt)을 읽어 두면 읽을 때마다 다시 그려, 한도(10번)에 닿은 순간 완납 기다리기(completeWaiting)를 풀고 지금 버튼으로 돌아간다
+  void contractQuery.dataUpdatedAt;
   const contractReads = queryClient.getQueryState(contractKeys.detail(contractId))?.dataUpdateCount ?? 0;
   // 조건이 처음 맞는 순간에는 3초를 기다리지 않고 바로 한 번 읽는다(들어옴 useMoneyInData 와 같다)
   const completeNow = completeOn(contractQuery.data?.status ?? contract.status, contractQuery.isError, contractReads);
@@ -431,6 +434,8 @@ export function useRepayFlow(contract: Contract) {
     receiptReady: doneItem?.receiptDocumentId != null,
     /** 약속 상태(서버 값). s4 「남은 돈」 알약이 완납인지, F6b s4 「약속 끝」 판을 그릴지 */
     contractStatus: contractQuery.data?.status ?? contract.status,
+    /** s4: 새로 읽은 회차가 모두 PAID 인데 완납(COMPLETED)을 기다리며 약속을 다시 읽는 중(한도에 닿거나 실패하면 false) */
+    completeWaiting: completeNow,
     /** 한 번에 갚는 약속(F6b, 새로 읽은 회차 목록의 살아 있는 회차가 하나) */
     oneShot: isOneShot(installments.data?.installments ?? []),
     /** 들어올 때 읽기가 실패했을 때 「다시 불러오기」 */
