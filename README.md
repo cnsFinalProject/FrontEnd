@@ -99,7 +99,7 @@ assets/                       탁유진  그림 자원 (목록·피그마 노드
 docs/                         진성민  문서 (design-tokens.md 포함, 디자인 토큰 값과 피그마 1208 근거, 부품 실측)
 ```
 
-지금 화면 파일은 화면 번호와 주인만 보이는 자리다(F2a `/connect`, `/connect/qr` 는 만듦). 진짜 화면은 `src/features/`에 만든다([docs/structure.md](docs/structure.md)). 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.
+지금 화면 파일은 화면 번호와 주인만 보이는 자리다(F2a `/connect`, `/connect/qr` 는 만듦). 진짜 화면은 `src/features/`에 만든다([docs/structure.md](docs/structure.md)). 알림함은 홈 종으로 여는 `app/(tabs)/inbox.tsx` 다.
 
 ## 목업과 실제 API
 

@@ -347,16 +347,17 @@ async function pressAndroidBack(screen: Screen): Promise<boolean> {
   return handled;
 }
 
-for (const [from, params] of [
-  ['paid', { id: '1301', view: 'paid' }],
-  ['closed', { id: '1301' }],
+for (const [from, to] of [
+  ['paid', { pathname: '/contract/[id]/done', params: { id: '1301', view: 'paid' } }],
+  ['closed', { pathname: '/contract/[id]/done', params: { id: '1301' } }],
+  ['inbox', '/(tabs)/inbox'],
 ] as const) {
-  const done = { how: 'replace', to: { pathname: '/contract/[id]/done', params } };
+  const opener = { how: 'replace', to };
   for (const [name, press] of [
     ['앱바 뒤로', pressAppBarBack],
     ['안드로이드 뒤로 키', pressAndroidBack],
   ] as const) {
-    test(`from=${from} 영수증의 ${name}: 쌓인 화면이 있으면 그 화면, 없으면 그 끝난 약속. 읽는 중에도 같다(실패 알림창 뒤에 깔린 화면도 같은 길)`, async () => {
+    test(`from=${from} 영수증의 ${name}: 쌓인 화면이 있으면 그 화면, 없으면 그 끝난 약속이나 알림함. 읽는 중에도 같다(실패 알림창 뒤에 깔린 화면도 같은 길)`, async () => {
       for (const stage of ['loading', 'ready', 'failed'] as const) {
         for (const stacked of [true, false]) {
           setCanGoBack(stacked);
@@ -367,7 +368,7 @@ for (const [from, params] of [
           if (stage === 'failed') assert.ok(await screen.until(() => sheetTitle(screen) !== undefined));
           if (stage === 'loading') assert.equal(screen.parts('StepCard').length, 0);
           await press(screen);
-          assert.deepEqual(screen.navigations, [stacked ? { how: 'back' } : done], `${stage} ${stacked}`);
+          assert.deepEqual(screen.navigations, [stacked ? { how: 'back' } : opener], `${stage} ${stacked}`);
           await closeScreens();
         }
       }

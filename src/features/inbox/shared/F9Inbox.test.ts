@@ -1,0 +1,606 @@
+// F9a, F9b 알림함과 홈 종을 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진(16번)
+// 글과 갈 곳 규칙은 domain/inbox.test.ts, inboxOpen.test.ts 가 따로 본다. 목업 오늘은 2027-03-01(이하린 스위치면 3월 2일).
+
+import assert from 'node:assert/strict';
+import { afterEach, mock, test } from 'node:test';
+
+import type * as InboxMock from '../../../api/mock/fixtures/inbox.ts';
+import type * as Session from '../../../lib/session.ts';
+import type * as DevState from '../../../store/devState.ts';
+import type { InboxPage, Notice } from '../../../types/index.ts';
+import type * as Toast from '../../../ui/toast.ts';
+import { closeScreens, openScreen, query, real, setCanGoBack, setFocused, setSegments } from '../../connect/shared/testing/renderScreen.ts';
+
+const { useDevState } = real<typeof DevState>('store/devState');
+const { useToastStore } = real<typeof Toast>('ui/toast');
+const session = real<typeof Session>('lib/session');
+type Mocks = { -readonly [K in keyof typeof InboxMock]: (typeof InboxMock)[K] };
+const mocks = real<Mocks>('api/mock/fixtures/inbox');
+const original = { ...mocks };
+
+const SCREEN = { path: 'features/inbox/shared/F9Inbox', name: 'F9Inbox' };
+const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+type Screen = Awaited<ReturnType<typeof openScreen>>;
+type Press = { accessibilityLabel?: string; onPress: () => void; disabled?: boolean; 'aria-selected'?: boolean; 'aria-checked'?: boolean };
+
+const presses = (screen: Screen) => screen.parts('Pressable') as Press[];
+const find = (screen: Screen, text: string) => presses(screen).find((part) => part.accessibilityLabel?.includes(text));
+const tap = (screen: Screen, text: string, times = 1) =>
+  screen.run(() => {
+    const part = find(screen, text);
+    assert.ok(part && !part.disabled, `누를 곳 「${text}」`);
+    for (let i = 0; i < times; i += 1) part.onPress();
+  });
+const rows = (screen: Screen) => presses(screen).flatMap((part) => (part.accessibilityLabel && /, (오늘|\d+월|\d+년) /.test(part.accessibilityLabel) ? [part.accessibilityLabel] : []));
+const unreadRows = (screen: Screen) => rows(screen).filter((label) => label.startsWith('안 읽음')).length;
+const header = (screen: Screen) => (screen.parts('StepCard')[0].header as { index: number; total: number; title: string });
+const pose = (screen: Screen) => screen.parts('Otter').map((part) => part.pose);
+const toastNow = () => useToastStore.getState().current;
+const wentTo = (screen: Screen) => screen.until(() => screen.navigations.length > 0).then(() => screen.navigations.map(({ how, to }) => ({ how, to })));
+
+async function openInbox(client = newClient()) {
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, client);
+  assert.ok(await screen.until(() => find(screen, '모두 읽음') !== undefined), '처음 읽기');
+  return screen;
+}
+const openHarin = () => {
+  useDevState.setState({ inboxBorrower: true });
+  return openInbox();
+};
+/** 갚을 약속 칸으로 */
+async function openBorrowTab() {
+  const screen = await openInbox();
+  await tap(screen, '갚을 약속');
+  return screen;
+}
+/** 목업 알림 하나만 받을 약속 칸에 둔다 */
+function onlyNotice(more: Partial<Notice>): void {
+  const notice: Notice = { notificationId: 1, tab: 'LEND', category: 'REPAYMENT', type: 'DUE_ALERT', title: '시험 알림', body: '설명', contractId: 1042, link: null, read: true, createdAt: '2027-02-28T00:00:00Z', ...more };
+  mocks.mockInbox = ({ tab }) => ({ groups: tab === notice.tab ? [{ date: '2027-02-28', items: [notice] }] : [], nextCursor: null });
+  mocks.mockUnreadCount = () => original.mockUnreadCount({ inboxEmpty: true });
+}
+
+afterEach(async () => {
+  await closeScreens();
+  Object.assign(mocks, original);
+  mocks.resetInboxMock();
+  mock.restoreAll();
+  mock.timers.reset();
+  useDevState.getState().reset();
+  useToastStore.setState({ current: null });
+});
+
+test('박도윤(F9b s1): 안 읽은 알림이 있는 받을 약속 칸으로 연다. 칩은 없고 줄은 서버 순서', async () => {
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(!screen.has('받을 약속 알림') && find(screen, '모두 읽음') === undefined, '읽는 동안은 빈 틀, 「모두 읽음」 없음');
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  assert.deepEqual(header(screen), { index: 1, total: 2, title: '받을 약속 알림', strong: true });
+  assert.equal(find(screen, '받을 약속')?.['aria-selected'], true);
+  assert.equal(find(screen, '갚을 약속')?.['aria-selected'], false);
+  assert.ok(await screen.until(() => screen.has('도윤님, 새 알림 1개')));
+  assert.equal(rows(screen)[0], '안 읽음, 상환, 2월 28일 20시 5분, 하린님이 2-1회차 7만원을 보냈어요, 영수증이 나왔어요');
+  assert.ok(screen.has('지난 알림') && !screen.has('오늘 '));
+  assert.ok(find(screen, '전체') === undefined, '받을 약속 칸에는 칩이 없다');
+  assert.deepEqual(pose(screen), ['glassesRead']);
+});
+
+test('이하린(F9a s1): 갚을 약속 칸, 오늘과 지난 알림, 칩. 받을 약속 칸은 빈 타일과 편안한 수달(s2)', async () => {
+  const screen = await openHarin();
+  assert.equal(header(screen).title, '갚을 약속 알림');
+  assert.ok(await screen.until(() => screen.has('하린님, 새 알림 2개')));
+  assert.ok(screen.has('오늘 3월 2일(화)') && screen.has('지난 알림'));
+  assert.equal(find(screen, '전체')?.['aria-checked'], true);
+  await tap(screen, '받을 약속');
+  assert.deepEqual([header(screen).index, header(screen).title], [2, '받을 약속 알림']);
+  assert.ok(screen.has('하린님, 갚을 약속에 새 알림 2개'));
+  assert.ok(screen.has('받을 약속 알림이 없어요') && screen.has('돈을 빌려주면 여기에 알림이 보여요'));
+  assert.deepEqual(pose(screen), ['glassesRead', 'peek']);
+  assert.equal(find(screen, '모두 읽음')?.disabled, true);
+});
+
+test('칩을 고르면 그 종류만, 비면 「전체 보기」로 돌아온다. 칸을 바꾸면 칩은 전체로', async () => {
+  const screen = await openBorrowTab();
+  assert.equal(rows(screen).length, 3);
+  await tap(screen, '변경');
+  assert.ok(screen.parts('ActivityIndicator').length > 0, '칩을 처음 읽는 동안');
+  assert.ok(await screen.until(() => screen.has('변경 알림이 없어요')));
+  await tap(screen, '전체 보기');
+  assert.equal(rows(screen).length, 3);
+  await tap(screen, '할 일');
+  assert.ok(await screen.until(() => rows(screen).length === 1));
+  await tap(screen, '받을 약속');
+  await tap(screen, '갚을 약속');
+  assert.equal(find(screen, '전체')?.['aria-checked'], true);
+  assert.equal(rows(screen).length, 3);
+});
+
+test('빨리 여러 칩을 눌러도 마지막 칩의 알림만 보인다', async () => {
+  const screen = await openHarin();
+  await tap(screen, '할 일');
+  await tap(screen, '변경');
+  await tap(screen, '상환');
+  assert.ok(await screen.until(() => rows(screen).length === 3));
+  await screen.wait(400);
+  assert.ok(rows(screen).every((label) => /상환|도우미/.test(label)));
+});
+
+test('칩을 못 읽으면 목록 자리에서 다시 불러온다. 다른 칸은 그대로', async () => {
+  const screen = await openHarin();
+  useDevState.setState({ inboxReadFail: true });
+  await tap(screen, '할 일');
+  assert.ok(await screen.until(() => screen.has('알림을 불러오지 못했어요')));
+  assert.ok(!screen.sheets().some((sheet) => sheet.visible));
+  useDevState.setState({ inboxReadFail: false });
+  await tap(screen, '다시 불러오기');
+  assert.ok(await screen.until(() => rows(screen).length === 2));
+});
+
+test('모두 읽음: 성공한 뒤에만 점을 지우고 토스트. 두 번 눌러도 한 번만 보낸다', async () => {
+  const sent = mock.fn(original.mockReadAll);
+  mocks.mockReadAll = sent;
+  const screen = await openHarin();
+  assert.equal(unreadRows(screen), 2);
+  await tap(screen, '모두 읽음', 2);
+  assert.ok(await screen.until(() => find(screen, '모두 읽음')?.disabled === true));
+  assert.equal(unreadRows(screen), 2, '답이 오기 전');
+  assert.ok(await screen.until(() => unreadRows(screen) === 0));
+  assert.equal(toastNow()?.message, '상환, 변경 알림을 읽었어요');
+  assert.ok(screen.has('하린님, 새 알림이 없어요') && screen.has('알림을 모두\n읽었어요'), '수도 같이 바뀐다');
+  assert.deepEqual(pose(screen), ['peek']);
+  await screen.wait(700);
+  assert.equal(unreadRows(screen), 0);
+  assert.equal(find(screen, '모두 읽음')?.disabled, true);
+  assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]), [{ tab: 'BORROW', category: 'ALL' }]);
+});
+
+test('모두 읽음은 고른 칩만 보낸다', async () => {
+  const sent = mock.fn(original.mockReadAll);
+  mocks.mockReadAll = sent;
+  const screen = await openHarin();
+  await tap(screen, '할 일');
+  assert.ok(await screen.until(() => rows(screen).length === 2));
+  assert.equal(find(screen, '모두 읽음')?.disabled, true, '할 일은 모두 읽음');
+  await tap(screen, '상환');
+  assert.ok(await screen.until(() => rows(screen).length === 3));
+  await tap(screen, '모두 읽음');
+  assert.ok(await screen.until(() => toastNow()?.message === '상환 알림을 읽었어요'));
+  assert.deepEqual(sent.mock.calls[0].arguments[0], { tab: 'BORROW', category: 'REPAYMENT' });
+});
+
+test('모두 읽음을 못 하면 점은 그대로이고 다시 누를 수 있다', async () => {
+  useDevState.setState({ inboxReadAllFail: true });
+  const screen = await openHarin();
+  await tap(screen, '모두 읽음');
+  assert.ok(await screen.until(() => toastNow()?.message === '읽음으로 바꾸지 못했어요'));
+  assert.equal(toastNow()?.sub, '잠시 뒤 다시 눌러 주세요');
+  assert.equal(unreadRows(screen), 2);
+  assert.ok(await screen.until(() => find(screen, '모두 읽음')?.disabled === false));
+  useDevState.setState({ inboxReadAllFail: false });
+  await tap(screen, '모두 읽음');
+  assert.ok(await screen.until(() => unreadRows(screen) === 0));
+});
+
+test('모두 읽음보다 먼저 보낸 읽기가 늦게 와도 점을 되살리지 않는다. 처음 읽는 칩도', async () => {
+  const screen = await openHarin();
+  await tap(screen, '모두 읽음');
+  await screen.wait(200);
+  // 읽음 전에 만든 답이 칩의 첫 읽기로 늦게 온다. 그 뒤에 보낸 읽기는 새 답
+  const stale = original.mockInbox({ tab: 'BORROW', category: 'REPAYMENT' }, { inboxBorrower: true });
+  let late = true;
+  mocks.mockInbox = (ask, flags) => {
+    if (ask.category !== 'REPAYMENT' || !late) return original.mockInbox(ask, flags);
+    late = false;
+    return stale;
+  };
+  await tap(screen, '상환');
+  assert.ok(await screen.until(() => toastNow()?.message === '상환, 변경 알림을 읽었어요'));
+  assert.ok(await screen.until(() => rows(screen).length === 3));
+  await screen.wait(500);
+  assert.equal(late, false, '옛 답이 왔다');
+  assert.equal(unreadRows(screen), 0);
+});
+
+test('모두 읽음 답이 오기 전에 계정이 바뀌면 버린다', async () => {
+  const screen = await openHarin();
+  await tap(screen, '모두 읽음');
+  await screen.run(() => void session.clearTokens());
+  await screen.wait(600);
+  assert.equal(toastNow(), null);
+  assert.equal(unreadRows(screen), 2);
+});
+
+test('알림을 누르면 읽음을 보내고 약속을 새로 읽어 연다. 다른 줄을 같이 눌러도 하나만', async () => {
+  const read = mock.fn(original.mockReadNotice);
+  mocks.mockReadNotice = read;
+  const screen = await openInbox();
+  await screen.run(() => {
+    find(screen, '2-1회차 7만원')?.onPress();
+    find(screen, '민재님 2회차')?.onPress();
+  });
+  assert.deepEqual(screen.parts('ActivityIndicator').map((part) => part.accessibilityLabel), ['여는 중']);
+  assert.deepEqual(await wentTo(screen), [{ how: 'push', to: { pathname: '/contract/[id]/received', params: { id: '1042' } } }]);
+  assert.deepEqual(read.mock.calls.map((call) => call.arguments[0]), [9105]);
+  assert.ok(await screen.until(() => unreadRows(screen) === 0));
+});
+
+test('읽음을 못 보내도 열린다. 이미 읽은 알림은 보내지 않는다', async () => {
+  const read = mock.fn(() => {
+    throw Object.assign(new Error('503'), { code: 'UPSTREAM_UNAVAILABLE', status: 503 });
+  });
+  mocks.mockReadNotice = read;
+  const screen = await openInbox();
+  await tap(screen, '2-1회차 7만원');
+  assert.equal((await wentTo(screen)).length, 1);
+  assert.equal(unreadRows(screen), 1);
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  await tap(screen, '1회차 10만원');
+  assert.ok(await screen.until(() => screen.navigations.length === 2));
+  assert.deepEqual(screen.navigations[1].to, { pathname: '/contract/[id]', params: { id: '1042' } }, '더 새 REPAID 가 있어 약속 상세');
+  assert.equal(read.mock.callCount(), 1);
+});
+
+test('목업 알림마다 가는 곳', async () => {
+  const visit = async (screen: Screen, text: string) => {
+    const before = screen.navigations.length;
+    await tap(screen, text);
+    assert.ok(await screen.until(() => screen.navigations.length > before || screen.sheet() !== undefined), text);
+    const to = screen.navigations[before]?.to as { pathname: string; params: Record<string, string> } | undefined;
+    await screen.run(() => setFocused(false));
+    await screen.run(() => setFocused(true));
+    return to ? `${to.pathname} ${Object.values(to.params).join(' ')}` : 'sheet';
+  };
+  const harin = await openHarin();
+  assert.deepEqual(
+    [
+      await visit(harin, '3일 남았어요'),
+      await visit(harin, '2-1회차 7만원을 다 갚았어요'),
+      await visit(harin, '모자라요'),
+      await visit(harin, '수락했어요'),
+      await visit(harin, '서명했어요'),
+      await visit(harin, '초대를 보냈어요'),
+    ],
+    ['/contract/[id] 42', '/contract/[id]/receipt/[no] 42 2-1 inbox', '/(tabs)/helper 42', '/contract/[id] 42', '/contract/[id] 42', '/contract/[id] 42'],
+  );
+  await closeScreens();
+  useDevState.setState({ inboxBorrower: false });
+  const doyun = await openInbox();
+  assert.deepEqual([await visit(doyun, '민재님'), await visit(doyun, '나눠 갚고'), await visit(doyun, '맺었어요')], ['/contract/[id] 1043', '/contract/[id] 1042', '/contract/[id] 1042']);
+  await tap(doyun, '갚을 약속');
+  assert.deepEqual(
+    [await visit(doyun, '5만원을 다 갚았어요'), await visit(doyun, '3일 남았어요'), await visit(doyun, '유나님과')],
+    ['/contract/[id]/receipt/[no] 1303 1 inbox', 'sheet', 'sheet'],
+  );
+});
+
+test('끝난 약속의 지난 알림(b4): 알림창에서 끝난 약속으로, 닫으면 목록 그대로', async () => {
+  const screen = await openBorrowTab();
+  await tap(screen, '3일 남았어요');
+  assert.ok(await screen.until(() => screen.sheet() !== undefined));
+  assert.equal(screen.sheet()?.title, '이 약속은 끝났어요');
+  assert.equal(screen.sheet()?.body, '다 갚아서 끝난 약속이에요.\n기록은 끝난 약속에서 볼 수 있어요.');
+  assert.equal(screen.sheet()?.tag, null);
+  await screen.run(() => (screen.sheet()?.secondary as { onPress: () => void }).onPress());
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(screen.navigations.length, 0);
+  await tap(screen, '3일 남았어요');
+  assert.ok(await screen.until(() => screen.sheet() !== undefined));
+  await screen.run(() => {
+    const primary = screen.sheet()?.primary as { onPress: () => void };
+    primary.onPress();
+    primary.onPress();
+  });
+  assert.equal(screen.sheet(), undefined);
+  assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/contract/[id]/done', params: { id: '1303' } } }]);
+});
+
+test('약속을 못 읽으면 약속 상세로, 연결에서 끊긴 약속과 갈 곳 없는 알림은 열지 않는다', async () => {
+  onlyNotice({ contractId: 999_999 });
+  const lost = await openInbox();
+  await tap(lost, '시험 알림');
+  assert.deepEqual(await wentTo(lost), [{ how: 'push', to: { pathname: '/contract/[id]', params: { id: '999999' } } }]);
+  await closeScreens();
+  onlyNotice({ contractId: 1307, type: 'CONNECT_INVITED' });
+  const cut = await openInbox();
+  await tap(cut, '시험 알림');
+  assert.ok(await cut.until(() => toastNow()?.message === '이어지지 않은 연결이에요'));
+  await closeScreens();
+  onlyNotice({ contractId: null, read: false });
+  const none = await openInbox();
+  await tap(none, '시험 알림', 2);
+  await none.wait(400);
+  assert.equal(none.navigations.length + cut.navigations.length, 0);
+  assert.ok(find(none, '시험 알림') && none.parts('ActivityIndicator').length === 0, '다시 누를 수 있다');
+});
+
+test('보내지 못한 갚기: 이유 알림창과 「약속 보기」', async () => {
+  onlyNotice({ tab: 'BORROW', type: 'REPAY_FAILED', contractId: 1044, link: { screen: 'TRANSFER_RESULT', params: { transferId: 7999 } } });
+  const past = original.mockPastTransfer(7214);
+  assert.ok(past);
+  mocks.mockPastTransfer = () => ({ ...past, transferId: 7999, contractId: 1044, installmentId: 4401, status: 'FAILED', failureCode: 'BANK_MAINTENANCE' });
+  const screen = await openInbox();
+  await tap(screen, '시험 알림');
+  assert.ok(await screen.until(() => screen.sheet()?.title === '은행 점검 중이에요'));
+  const primary = screen.sheet()?.primary as { label: string; onPress: () => void };
+  assert.equal(primary.label, '약속 보기');
+  await screen.run(() => primary.onPress());
+  assert.deepEqual(screen.navigations.map(({ to }) => to), [{ pathname: '/contract/[id]', params: { id: '1044' } }]);
+});
+
+test('여는 사이 화면을 떠났거나 계정이 바뀌면 열지 않는다', async () => {
+  const screen = await openInbox();
+  await tap(screen, '민재님');
+  await screen.run(() => setFocused(false));
+  await screen.wait(500);
+  assert.equal(screen.navigations.length, 0);
+  await screen.run(() => setFocused(true));
+  await tap(screen, '민재님');
+  await screen.run(() => void session.clearTokens());
+  await screen.wait(500);
+  assert.equal(screen.navigations.length, 0);
+});
+
+test('a1: 처음 읽기 실패는 빈 틀과 알림창. 다시 불러오면 열리고, 「홈으로」는 홈', async () => {
+  useDevState.setState({ inboxReadFail: true });
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(await screen.until(() => screen.sheet()?.title === '알림을 불러오지 못했어요'));
+  assert.ok(find(screen, '모두 읽음') === undefined);
+  await screen.run(() => (screen.sheet()?.primary as { onPress: () => void }).onPress());
+  assert.ok(await screen.until(() => (screen.sheet()?.primary as { busy: boolean }).busy === true));
+  assert.ok(await screen.until(() => (screen.sheet()?.primary as { busy: boolean }).busy === false), '또 실패');
+  await screen.run(() => (screen.sheet()?.secondary as { onPress: () => void }).onPress());
+  assert.deepEqual(screen.navigations, [{ how: 'replace', to: '/(tabs)/home' }]);
+  useDevState.setState({ inboxReadFail: false });
+  await screen.run(() => (screen.sheet()?.primary as { onPress: () => void }).onPress());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  assert.equal(screen.sheet(), undefined);
+});
+
+test('당겨서 새로 읽기가 실패하면 목록은 그대로, 토스트 한 번', async () => {
+  const screen = await openInbox();
+  const shown = mock.method(useToastStore.getState(), 'show');
+  useDevState.setState({ inboxReadFail: true });
+  const control = () => (screen.parts('ScrollView')[0].refreshControl as { props: { refreshing: boolean; onRefresh: () => void } }).props;
+  await screen.run(() => void control().onRefresh());
+  assert.equal(control().refreshing, true);
+  assert.ok(await screen.until(() => !control().refreshing));
+  assert.equal(toastNow()?.message, '새로 불러오지 못했어요');
+  assert.equal(rows(screen).length, 5);
+  assert.ok(!screen.sheets().some((sheet) => sheet.visible));
+  assert.equal(shown.mock.callCount(), 1);
+});
+
+test('돌아오면 칸과 칩은 그대로 두고 다시 읽는다. 알림창은 남지 않는다', async () => {
+  const screen = await openBorrowTab();
+  await tap(screen, '상환');
+  assert.ok(await screen.until(() => rows(screen).length === 2));
+  await tap(screen, '3일 남았어요');
+  assert.ok(await screen.until(() => screen.sheet() !== undefined));
+  await screen.run(() => setFocused(false));
+  const added: InboxPage = { groups: [{ date: '2027-03-01', items: [{ notificationId: 1, tab: 'BORROW', category: 'REPAYMENT', type: 'DUE_ALERT', title: '새로 온 알림', body: '', contractId: 1044, link: null, read: false, createdAt: '2027-03-01T00:00:00Z' }] }], nextCursor: null };
+  mocks.mockInbox = ({ tab }) => (tab === 'BORROW' ? added : { groups: [], nextCursor: null });
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => rows(screen).length === 1));
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(find(screen, '갚을 약속')?.['aria-selected'], true);
+  assert.equal(find(screen, '상환')?.['aria-checked'], true);
+  assert.ok(screen.has('오늘 3월 1일(월)'));
+});
+
+test('옛 캐시가 있어도 처음 칸은 새로 읽은 알림으로 정한다. 새로 읽지 못하면 캐시로 열고 알린다', async () => {
+  const client = newClient();
+  await openInbox(client);
+  await closeScreensKeeping(client);
+  mocks.mockReadAll({ tab: 'LEND', category: 'ALL' });
+  mocks.mockInbox = (ask, flags) => (ask.tab === 'BORROW' ? { ...original.mockInbox(ask, flags), groups: original.mockInbox(ask, flags).groups.map((group) => ({ ...group, items: group.items.map((item) => ({ ...item, read: false })) })) } : original.mockInbox(ask, flags));
+  const screen = await openInbox(client);
+  assert.equal(header(screen).title, '갚을 약속 알림');
+  await closeScreensKeeping(client);
+  useDevState.setState({ inboxReadFail: true });
+  const offline = await openInbox(client);
+  assert.ok(rows(offline).length > 0);
+  assert.ok(await offline.until(() => toastNow()?.message === '새로 불러오지 못했어요'));
+});
+
+/** 화면만 닫고 캐시는 남긴다(나갔다 다시 들어옴) */
+async function closeScreensKeeping(client: InstanceType<typeof query.QueryClient>): Promise<void> {
+  const saved = client.getQueryCache().getAll().map((item) => [item.queryKey, item.state.data] as const);
+  await closeScreens();
+  for (const [key, data] of saved) if (data !== undefined) client.setQueryData(key, data);
+}
+
+const reachEnd = (screen: Screen) =>
+  screen.run(() => {
+    const list = screen.parts('ScrollView')[0] as { onLayout: (event: unknown) => void; onContentSizeChange: (width: number, height: number) => void; onScroll: (event: unknown) => void };
+    list.onLayout({ nativeEvent: { layout: { height: 700 } } });
+    list.onContentSizeChange(390, 1_500);
+    list.onScroll({ nativeEvent: { contentOffset: { y: 700 } } });
+  });
+
+test('끝까지 내리면 다음 쪽을 잇고, 겹친 알림은 한 번만 보인다', async () => {
+  mocks.mockInbox = (ask, flags) => original.mockInbox({ ...ask, size: ask.cursor ? 3 : 2 }, flags);
+  const screen = await openInbox();
+  assert.equal(rows(screen).length, 2, '내리기 전에는 잇지 않는다');
+  await reachEnd(screen);
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  // 새 알림이 와서 쪽이 하나씩 밀린 서버
+  mocks.mockInbox = (ask, flags) => original.mockInbox(ask.cursor ? { ...ask, cursor: '9105', size: 9 } : { ...ask, size: 2 }, flags);
+  await screen.run(() => void (screen.parts('ScrollView')[0].refreshControl as { props: { onRefresh: () => void } }).props.onRefresh());
+  await screen.wait(1_500);
+  assert.equal(new Set(rows(screen)).size, rows(screen).length);
+  assert.equal(rows(screen).length, 5);
+});
+
+test('이어 읽기 실패: 목록은 그대로, 저절로 다시 보내지 않고 끝의 버튼으로만', async () => {
+  let fail = true;
+  const asked = mock.fn((ask: Parameters<typeof original.mockInbox>[0], flags?: Parameters<typeof original.mockInbox>[1]) => {
+    if (ask.cursor && fail) return original.mockInbox(ask, { inboxReadFail: true });
+    return original.mockInbox({ ...ask, size: 3 }, flags);
+  });
+  mocks.mockInbox = asked;
+  const screen = await openInbox();
+  await reachEnd(screen);
+  assert.ok(await screen.until(() => find(screen, '다음 알림 다시 불러오기') !== undefined));
+  assert.equal(rows(screen).length, 3);
+  assert.equal(toastNow(), null);
+  const before = asked.mock.callCount();
+  await screen.wait(700);
+  assert.equal(asked.mock.callCount(), before);
+  fail = false;
+  await tap(screen, '다음 알림 다시 불러오기');
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+});
+
+test('이어 읽는 중에 모두 읽어도 다음 쪽이 안 읽음으로 남지 않는다', async () => {
+  const flags = { inboxBorrower: true };
+  mocks.mockInbox = (ask) => original.mockInbox({ ...ask, size: 1 }, flags);
+  const screen = await openHarin();
+  assert.equal(rows(screen).length, 1);
+  await reachEnd(screen);
+  await tap(screen, '모두 읽음');
+  assert.ok(await screen.until(() => toastNow()?.message === '상환, 변경 알림을 읽었어요'));
+  assert.ok(await screen.until(() => rows(screen).length > 2, 8_000), '이어 읽기는 다시 이어진다');
+  assert.equal(unreadRows(screen), 0);
+});
+
+test('알림이 하나도 없으면(b3, F9b b1) 칩 없이, 「모두 읽음」 흐리게', async () => {
+  useDevState.setState({ inboxEmpty: true });
+  const screen = await openInbox();
+  assert.ok(await screen.until(() => screen.has('도윤님, 반가워요')));
+  assert.ok(screen.has('아직 알림이 없어요') && find(screen, '전체') === undefined);
+  assert.equal(find(screen, '모두 읽음')?.disabled, true);
+  await tap(screen, '받을 약속');
+  assert.ok(screen.has('아직 받을 약속 알림이 없어요') && screen.has('도윤님, 새 알림이 없어요'));
+  assert.deepEqual(pose(screen), ['peek'], '같은 수달을 두 번 그리지 않는다');
+});
+
+test('「지금 갚을 약속은 없어요」는 약속 목록으로 확실히 알 때만', async () => {
+  const screen = await openBorrowTab();
+  await screen.wait(400);
+  assert.ok(!screen.has('지금 갚을 약속은 없어요'), '유나님께 갚는 약속이 있다');
+  await closeScreens();
+  useDevState.setState({ emptyList: true });
+  const none = await openBorrowTab();
+  assert.ok(await none.until(() => none.has('지금 갚을 약속은 없어요')));
+  await tap(none, '받을 약속');
+  assert.ok(!none.has('지금 갚을 약속은 없어요'));
+});
+
+test('켜 둔 채 자정이 지나면 오늘 알림이 지난 알림으로', async () => {
+  const notices = real<{ inboxToday: (now?: number) => string }>('api/notice');
+  const { inboxToday } = notices;
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.parse('2027-03-02T14:59:30Z') });
+  notices.inboxToday = (now = Date.now()) => new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+  try {
+    const screen = await openHarin();
+    assert.ok(screen.has('오늘 3월 2일(화)'));
+    await screen.run(() => mock.timers.tick(60_000));
+    assert.ok(!screen.has('오늘 '));
+    assert.ok(rows(screen).some((label) => label.includes('3월 2일 09시')));
+  } finally {
+    notices.inboxToday = inboxToday;
+  }
+});
+
+test('머리줄 뒤로는 온 곳으로, 돌아갈 곳이 없으면 홈으로', async () => {
+  const screen = await openInbox();
+  await screen.run(() => (screen.parts('RoundBackButton')[0] as { onPress: () => void }).onPress());
+  assert.deepEqual(screen.navigations, [{ how: 'back' }]);
+  setCanGoBack(false);
+  await screen.run(() => (screen.parts('RoundBackButton')[0] as { onPress: () => void }).onPress());
+  assert.deepEqual(screen.navigations[1], { how: 'replace', to: '/(tabs)/home' });
+});
+
+test('설명이 null 이고 모르는 분류인 알림도 그리고, 읽어도 안 읽은 수가 깨지지 않는다', async () => {
+  onlyNotice({ body: null, category: 'BENEFIT' as 'TODO', read: false });
+  // 읽은 뒤에는 수를 다시 못 읽어, 앱이 줄인 수가 그대로 보인다
+  let sent = false;
+  mocks.mockReadNotice = () => {
+    sent = true;
+  };
+  mocks.mockUnreadCount = () => ({ ...original.mockUnreadCount({ inboxReadFail: sent }), total: 2, byTab: { LEND: { total: 2, todo: 0, repayment: 0, change: 0 }, BORROW: { total: 0, todo: 0, repayment: 0, change: 0 } } });
+  const screen = await openInbox();
+  assert.ok(await screen.until(() => screen.has('도윤님, 새 알림 2개')));
+  await tap(screen, '시험 알림');
+  assert.ok(await screen.until(() => screen.has('도윤님, 새 알림 1개')));
+});
+
+test('약속 목록도 당겨서 새로 읽을 때와 돌아올 때 다시 읽는다', async () => {
+  useDevState.setState({ emptyList: true });
+  const screen = await openBorrowTab();
+  assert.ok(await screen.until(() => screen.has('지금 갚을 약속은 없어요')));
+  useDevState.setState({ emptyList: false });
+  await screen.run(() => void (screen.parts('ScrollView')[0].refreshControl as { props: { onRefresh: () => void } }).props.onRefresh());
+  assert.ok(await screen.until(() => !screen.has('지금 갚을 약속은 없어요')));
+  useDevState.setState({ emptyList: true });
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => screen.has('지금 갚을 약속은 없어요')));
+});
+
+test('주소: 약속 화면을 위에 연 동안은 그대로 두고, 다른 탭으로 옮기면 내려 처음부터 연다', async () => {
+  setSegments('(tabs)', 'inbox');
+  const screen = await openScreen({ path: '../app/(tabs)/inbox', name: 'default' }, {}, newClient());
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  await tap(screen, '갚을 약속');
+  await screen.run(() => setSegments('contract', '[id]'));
+  await screen.run(() => setSegments('(tabs)', 'inbox'));
+  assert.equal(header(screen).title, '갚을 약속 알림');
+  await screen.run(() => setSegments('(tabs)', 'helper'));
+  assert.equal(presses(screen).length, 0);
+  await screen.run(() => setSegments('(tabs)', 'inbox'));
+  assert.ok(await screen.until(() => rows(screen).length === 5));
+  assert.equal(header(screen).title, '받을 약속 알림');
+});
+
+// ─── 홈 종 ──────────────────────────────────────────────
+
+const HOME = { path: 'features/home/shared/parts/HomeHeader', name: 'HomeHeader' };
+
+test('홈 종: 안 읽은 수를 읽어 주고 누르면 알림함. 돌아오면 다시 읽는다', async () => {
+  const screen = await openScreen(HOME, {}, newClient());
+  assert.equal(presses(screen)[0].accessibilityLabel, '알림함', '아직 모름');
+  assert.ok(await screen.until(() => presses(screen)[0].accessibilityLabel === '알림함, 안 읽은 알림 1개'));
+  await tap(screen, '알림함', 2);
+  assert.deepEqual(screen.navigations, [{ how: 'push', to: '/(tabs)/inbox' }]);
+  mocks.mockReadAll({ tab: 'LEND', category: 'ALL' });
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => presses(screen)[0].accessibilityLabel === '알림함'));
+});
+
+test('홈 종: 홈을 당겨서 새로 읽으면 안 읽은 수도 다시 읽는다', async () => {
+  // F1f 와 같은 종, 같은 당기기(useHomeRefresh)를 쓴다
+  const screen = await openScreen({ path: 'features/home/shared/F1eHomeEmpty', name: 'F1eHomeEmpty' }, { onRefresh: async () => true }, newClient());
+  assert.ok(await screen.until(() => find(screen, '안 읽은 알림 1개') !== undefined));
+  mocks.mockReadAll({ tab: 'LEND', category: 'ALL' });
+  await screen.run(() => void (screen.parts('ScrollView')[0].refreshControl as { props: { onRefresh: () => void } }).props.onRefresh());
+  assert.ok(await screen.until(() => find(screen, '알림함') !== undefined && find(screen, '안 읽은 알림') === undefined));
+});
+
+test('홈 종: 수를 못 읽어도 눌린다', async () => {
+  useDevState.setState({ inboxReadFail: true });
+  const screen = await openScreen(HOME, {}, newClient());
+  await screen.wait(500);
+  assert.equal(presses(screen)[0].accessibilityLabel, '알림함');
+  await tap(screen, '알림함');
+  assert.equal(screen.navigations.length, 1);
+});
+
+test('하단 탭: 알림함을 보고 있어도 네 칸만, 강조 없이. 칸을 누르면 그 탭', async () => {
+  const names = { home: '홈', helper: '도우미', calendar: '캘린더', me: '내 정보', inbox: '알림함' };
+  const routes = Object.keys(names).map((name) => ({ key: `${name}-1`, name }));
+  const picked: string[] = [];
+  const props = {
+    state: { index: 4, routes },
+    descriptors: Object.fromEntries(routes.map(({ key, name }) => [key, { options: { title: names[name as keyof typeof names] } }])),
+    emitter: { emit: () => ({ defaultPrevented: false }) },
+    navigateToTab: (key: string) => picked.push(key),
+    insets: { top: 0, right: 0, bottom: 0, left: 0 },
+  };
+  const screen = await openScreen({ path: 'ui/TabBar', name: 'TabBar' }, props, newClient());
+  assert.deepEqual(presses(screen).map((part) => [part.accessibilityLabel, part['aria-selected']]), [['홈', false], ['도우미', false], ['캘린더', false], ['내 정보', false]]);
+  await tap(screen, '홈');
+  assert.deepEqual(picked, ['home-1']);
+});

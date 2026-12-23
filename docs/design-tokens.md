@@ -511,6 +511,7 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | 타일 › | `colors.chevronSoft` | #8F937F | 2301:198 |
 | 달력 크기 | `size.calendarNav`, `calendarDay`, `calendarWeek`, `calendarDot`, `calendarBubble` | 40, 40, 56, 6, 222 | 달 넘기기 원, 날짜 원, 한 주 높이, 약속 점, 말풍선 폭 |
 | 달력 수달 | `size.otterHand` | 140 | 포즈 `calendarMoney`. 피그마 그림자(아래 6, 흐림 6)는 다른 수달처럼 그리지 않음 |
+| 안경 수달 | `size.otterGlasses` | 125 | F9a 2353:75 칸 140×135(왼쪽 232, 위 106) 안에서 보이는 수달은 왼쪽 241 ~ 오른쪽 366. 앱 파일은 둘레를 잘라 낸 그림이라 보이는 폭으로 그린다(`inbox/shared/parts/HeadOtter`) |
 
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
