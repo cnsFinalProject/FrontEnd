@@ -12,6 +12,7 @@ import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
 import { getNegotiateContract, isNegotiateContract, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
+import { overdueStoryContract, overdueStoryList } from '@/api/mock/fixtures/overdue';
 import { repayStoryContract, repayStoryList, withMockRepays } from '@/api/mock/fixtures/repayStory';
 import {
   baseInstallmentList,
@@ -86,6 +87,9 @@ function findMockContract(contractId: number, flags: DevFlags): ContractDetail |
   const fixture = contractFixtures.find((contract) => contract.contractId === contractId);
   // 스위치는 기본 이야기 약속(42, 1042)에만 건다. 홈 이야기 약속(1043~1045)은 늘 같은 모습
   if (fixture) return isStoryContract(contractId) ? applyFlags(fixture, flags) : fixture;
+  // 연체 이야기 약속(F8b 1049 = 갚기 이야기 F6g b2 와 같은 약속, F8d 1061 = 박도윤 쪽, 탁유진 12번). 연체 목업 상황과 스위치를 얹는다
+  const overdueStory = overdueStoryContract(contractId, flags);
+  if (overdueStory) return overdueStory;
   // 갚기 이야기 약속(F6a 1046, F6g 1047~1049, 탁유진 10번). 홈 목록에는 없고 주소로만 연다
   const repayStory = repayStoryContract(contractId);
   if (repayStory) return repayStory;
@@ -184,6 +188,8 @@ const EMPTY_INSTALLMENTS: InstallmentList = { principal: 0, paid: 0, remaining: 
  * 홈 금액 요약 목업(src/api/repay.ts, API-TR-01)도 이 값으로 만든다
  */
 export function mockInstallmentList(contractId: number, flags: DevFlags): InstallmentList | null {
+  const overdueStory = overdueStoryList(contractId, flags);
+  if (overdueStory) return overdueStory;
   const repayStory = repayStoryList(contractId);
   if (repayStory) return repayStory;
   const home = homeInstallmentLists[contractId];
