@@ -1,7 +1,7 @@
 // 서명 전 안전 확인(F-CTR-15) 질문과 답 규칙(순수 함수), 주인 진성민
 // 질문 문장과 답 글은 기능명세 F-CTR-15, 피그마 F4a 1848:1650, F4h 1258:32736 그대로.
 // 답마다 다음 할 일이 다르다: 통과(pass), 서명 멈춤(stop), 합의를 풀고 다시 협상(renegotiate, 빌리는 사람 셋째 질문).
-// questionCode 이름은 명세에 없어 앱 가안이다(src/api/MISSING.md). 목업도 이 표로 답을 가른다.
+// questionCode 이름 6개는 명세 값이다(API-CTR-20, v0.6.59). 목업도 이 표로 답을 가른다.
 // 답은 화면 안에만 둔다. 기기나 요청 기록에 남기지 않고(보낼 때 sealOnce), 화면을 나가면 처음부터 다시 묻는다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -84,9 +84,12 @@ export function passingAnswers(questions: readonly SafetyQuestion[], answers: Sa
   return Object.fromEntries(questions.flatMap((question) => (outcomeOf(question, answers) === 'pass' ? [[question.code, answers[question.code]]] : [])));
 }
 
-/** 요청에 실을 답. 질문 순서대로, 고른 것만(멈추는 답을 고른 때 멈추면 뒤 질문은 아직 답이 없다) */
+/**
+ * 요청에 실을 답. 질문 순서대로, 고른 것만(멈추는 답을 고른 때 멈추면 뒤 질문은 아직 답이 없다).
+ * 「잘 모르겠어요」는 서버에 남기지 않기로 해(12.23 이우진 답) 싣지 않는다. 멈추기를 보내지 못한 뒤 셋째 질문을 바꾸면 「네」와 함께 남아 있을 수 있다
+ */
 export function answerList(questions: readonly SafetyQuestion[], answers: SafetyAnswers): SafetyAnswer[] {
-  return questions.flatMap(({ code }) => (answers[code] ? [{ questionCode: code, answer: answers[code] }] : []));
+  return questions.flatMap(({ code }) => (answers[code] && answers[code] !== 'UNSURE' ? [{ questionCode: code, answer: answers[code] }] : []));
 }
 
 /** 답을 고른 뒤 화면을 옮길 다음 질문 순서. 바로 다음 질문이 아직 답이 없을 때만(고친 답이면 그대로 둔다), 없으면 null */
