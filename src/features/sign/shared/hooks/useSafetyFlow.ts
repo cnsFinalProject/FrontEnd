@@ -1,5 +1,5 @@
 // 서명 단계 흐름: 고른 답, 알림창(멈춤 확인, 약속 취소, 다시 협상), 요청과 실패 안내, 주인 진성민
-// F4a, F4c, F4h 가 같이 쓴다. 원문 화면은 질문 없이(questions 빈 목록) 취소와 다시 협상만 쓴다.
+// F4a, F4c, F4e, F4h 가 같이 쓴다. 원문 화면은 질문 없이(questions 빈 목록) 취소와 다시 협상만 쓴다.
 // 빌리는 사람 셋째 질문 「잘 모르겠어요」는 다시 협상 알림창(F4h a4)을 띄우고 API-CTR-21 하나만 보낸다. 안전 확인(API-CTR-20)에 UNSURE 를 먼저
 // 보내면 되돌릴 수 없는 요청이 둘로 나뉘어, 앞의 것만 되고 끊기면 합의가 풀렸는지 알 수 없기 때문이다(src/api/MISSING.md).
 // 요청은 한 번에 하나(useSingleFlight + 화면을 나갔다 와도 남는 useSignSending). 성공, 실패 모두 상세를 다시 읽고, 다음 화면은 SignRoute 가 상세로 고른다.
@@ -42,9 +42,11 @@ type Options = {
   reopenBlocked?: boolean;
   /** 답한 뒤 다음 질문으로 화면을 옮긴다 */
   onNext: (index: number) => void;
+  /** 「약속 취소」가 되지 않았고 그사이 상대가 서명해 이미 체결됨 */
+  onQuitTooLate?: () => void;
 };
 
-export function useSafetyFlow({ contractId, questions, locked, reopenBlocked = false, onNext }: Options) {
+export function useSafetyFlow({ contractId, questions, locked, reopenBlocked = false, onNext, onQuitTooLate }: Options) {
   const queryClient = useQueryClient();
   const single = useSingleFlight();
   const [answers, setAnswers] = useState<SafetyAnswers>({});
@@ -63,6 +65,7 @@ export function useSafetyFlow({ contractId, questions, locked, reopenBlocked = f
       if (request === 'stop') toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });
       return;
     }
+    if (request === 'quit' && fresh?.status === 'CONCLUDED') return onQuitTooLate?.();
     const stuck = stage !== null && (request === 'quit' || request === 'reopen' ? isLiveSignStage(stage) : stage === 'safety');
     if (!stuck || queryClient.getQueryData<number | null>(signKeys.unread(contractId)) != null) return;
     if (failure === 'unknown') toast('응답을 받지 못했어요', { sub: '지금 상태를 다시 불러왔어요' });
