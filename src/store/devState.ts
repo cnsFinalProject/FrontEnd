@@ -36,7 +36,7 @@ export type DevFlags = {
   notParty: boolean;
 
   // ─── 문서 (src/api/document.ts) ───
-  /** 영수증 PDF 만드는 중: 문서 상세(API-DOC-03)가 GENERATING, url 없음 → 「PDF 만드는 중」 잠김(F5a b4, F6f b2). 끄면 다음 다시 읽기에서 풀린다 */
+  /** 영수증 PDF 만드는 중: 문서 상세(API-DOC-03)가 GENERATING, url 없음 → 「PDF 만드는 중」 잠김(F5a b4, F6f b2). 끄면 다음 다시 읽기에서, 켜 두어도 10번(약 30초) 뒤 풀린다 */
   documentGenerating: boolean;
   /** 영수증 PDF 실패: 문서 상세가 FAILED, url 없음 → 「PDF 저장」을 누르면 a3 「영수증 PDF를 저장하지 못했어요」 */
   documentFailed: boolean;

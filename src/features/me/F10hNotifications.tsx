@@ -39,7 +39,7 @@ export function F10hNotifications({ contractId }: { contractId?: number }) {
   const back = useCallback(() => go(() => leave(contractId)), [go, contractId]);
   const days = alertDays(alert.daysBefore ?? []);
 
-  // 안드로이드 뒤로 키도 앱바 뒤로와 같은 곳으로(그냥 두면 약속 상세에서 왔을 때 홈 탭으로 간다)
+  // 안드로이드 뒤로 키도 앱바 뒤로와 같은 곳으로(그냥 두면 약속 상세에서 왔을 때 아래에 깔린 내 정보로 간다)
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {

@@ -470,6 +470,20 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | PIN 잊었어요 흰 알약 | `size.forgotPill` | 133x40, r 999, 흰→#F4F4EE, Bold 14 #101B38 | 2308:331, 그림자 `shadow.pinKey`. 부품 `PinCheckPlate look="pill"` |
 | a1 틀린 횟수 막대 | `shadow.triesCellDialog` | 안쪽 아래로 1.5 흐림 2, #4E5738 18% | a1 2308:872~878. 칸 26x8 r4 사이 4(`size.triesCellWidth` / `triesCellHeight`), 틀린 칸 `danger`, 빈 칸 `disabled`. 「틀린 횟수 2/5」 Bold 14(`chip` 값) `danger`. 제목 아래 12, 글까지 8, 설명까지 8. 부품 `F1iConfirmPin/parts/WrongTries` |
 
+### 7-10. 13번 묶음(끝난 약속)에서 더한 토큰 (12.20 판, 12.22 탁유진)
+
+근거는 피그마 「1208 프론트」 12.20 판 F9c(2362:51), F9d(2366:52), F9e(2370:52) 값이다(각 `.styles.ts` 머리 주석). `src/features/done` 에는 숫자 글자 크기를 직접 쓰지 않는다(`src/ui/styleRules.test.ts`, PR #83 코드래빗). 기다림 타일 큰 글은 값이 같은 `bubbleHome`(Jua 19 / 24.7)을 다시 썼다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| F9d 찾기 버튼 | `typography.findButton` | Do Hyeon 16 | 「찾기」 53x36 올리브 버튼 글 |
+| F9d 줄 「›」 | `typography.chevronRow` | Medium 22 / 26 | 기간 줄과 목록 줄 오른쪽. 색 `mutedSoft` |
+| F9d 금액 타일 | `typography.rowTileLabel`, `typography.rowTileAmount` | Bold 11 / 13, Black 19 / 23 자간 -0.5 | 「받은 돈」 「30만원」, 타일 80x52 |
+| F9d 빈 결과 | `typography.noteRegular` | Regular 13 / 19 | b2, b3 설명. 색 `muted` |
+| 문서 줄 아래 한 줄 | `typography.noteSm` | Medium 12 / 18 | F9c 「도윤님과 같은 문서예요」(2362:652). 색 `muted` |
+| 판 아래 안내 | `typography.noteSmLoose` | Medium 12 / 20 | F9e 「약속한 두 사람만 볼 수 있어요」(2370:392). 색 `muted` |
+| 회차 표 영수증 번호 | `typography.countSm` | Medium 11 / 15 | 폭 380 미만에서만. 390 은 `count` |
+
 ### 7-11. 14번 묶음(약관 원문, 알림 설정)에서 더한 토큰 (12.18 판, 12.23 탁유진)
 
 근거는 피그마 「1208 프론트」 12.18 판 F1m(2176:3162, 체크 전 2179:3383), F10h(2188:3394, 꺼짐 2188:3466)를 플러그인으로 잰 값이다.

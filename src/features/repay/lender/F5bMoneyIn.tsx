@@ -9,14 +9,19 @@
 // 상태: 불러오는 중은 빈 틀, a1 불러오지 못함, a2 볼 수 없음(DetailFallback). 회차나 문서 목록 다시 읽기가 볼 수 없음(403, 404)으로
 // 실패하면 예전 data 가 남아 있어도 a2 를 먼저 보인다. 영수증이 아직 없으면 영수증 줄 없이 그리고 3초마다 다시 읽는다(10번까지).
 // 회차는 들어올 때마다 새로 읽고, 그 전에는 옛 캐시로 그리거나 약속 상세로 보내지 않는다(빈 틀, 실패면 a1, hooks/useMoneyInData).
+// 나눈 약속의 마지막 회차를 받아 완납을 기다리며 약속을 다시 읽는 동안은 주 버튼을 처리 중으로 둔다(완납이 되면 「완납 확인서 보기」,
+// 다시 읽기가 한도에 닿거나 실패하면 「홈으로」, 13번).
 // 머리 수달은 지갑 수달을 칸 122×120 에 잘라 그린다(BubbleHeader otterCrop, F5b 2235:1274, F6e 2321:63 CROP).
 // 빌린 사람, 상환 전 약속, 다 받은 회차가 없는 약속은 약속 상세 주소로 바꿔 간다(그 주소가 맞는 화면을 고른다).
+// 마지막 회차를 받아 약속이 완납(COMPLETED, 서버 값)이고 회차가 2개 이상이면 주 버튼이 「홈으로」 대신 「완납 확인서 보기」(→ F9c 완납,
+// 13번 결정 2 가안 글)다. 한 번에 받는 약속은 그대로 「홈으로」(F9c 를 거치지 않음).
 
 import { router, useIsFocused } from 'expo-router';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { useContract } from '@/api/contract';
+import { awaitsPaidOff, showsPaidOff } from '@/domain/closed';
 import { moneyInShown } from '@/domain/moneyIn';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -93,6 +98,11 @@ function MoneyInScreen({ contract }: RoleScreenProps) {
   const toDetail = () => go(() => router.dismissTo(href));
   // 「홈으로」: 홈까지 쌓인 화면을 닫는다
   const toHome = () => go(() => router.dismissTo('/(tabs)/home'));
+  // 완납된 나눈 약속: 「완납 확인서 보기」(13번 결정 2)
+  const paidOff = showsPaidOff(contract.status, installments.data?.installments);
+  // 마지막 회차를 받아 완납을 기다리는 동안은 주 버튼을 처리 중으로(「홈으로」가 누르는 순간 「완납 확인서 보기」로 바뀌지 않게).
+  // 다시 읽기가 한도에 닿거나 실패하면 지금 버튼 「홈으로」
+  const paidOffWaiting = !paidOff && awaitsPaidOff(data.completeWaiting, installments.data?.installments);
 
   const footer = (
     <View style={styles.buttons}>
@@ -100,7 +110,11 @@ function MoneyInScreen({ contract }: RoleScreenProps) {
         <Button kind="white" compact label="약속 보기" onPress={toDetail} />
       </View>
       <View style={styles.homeButton}>
-        <Button label="홈으로" onPress={toHome} />
+        {paidOff || paidOffWaiting ? (
+          <Button label="완납 확인서 보기" onPress={paidOff ? links.paidOff : () => undefined} busy={paidOffWaiting} />
+        ) : (
+          <Button label="홈으로" onPress={toHome} />
+        )}
       </View>
     </View>
   );

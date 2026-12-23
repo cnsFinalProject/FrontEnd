@@ -20,6 +20,15 @@ export function goDone(contractId: number): void {
   router.push({ pathname: '/contract/[id]/done', params: { id: String(contractId) } });
 }
 
+/**
+ * 완납 F9c(/contract/[id]/done?view=paid). 홈까지 돌아간 뒤 연다(goDone 과 같은 까닭, 뒤로 → 홈).
+ * 들어옴(F5b, F6e)과 갚기 완료(F6a, F6g s4)에서 나눈 약속이 완납되면 연다(13번 결정 2)
+ */
+export function goPaidOff(contractId: number): void {
+  router.dismissTo('/(tabs)/home');
+  router.push({ pathname: '/contract/[id]/done', params: { id: String(contractId), view: 'paid' } });
+}
+
 export function useDetailLinks(contractId: number) {
   const go = useNavigateOnce();
   return useMemo(() => {
@@ -45,12 +54,14 @@ export function useDetailLinks(contractId: number) {
       repay: () => go(() => router.push({ pathname: '/contract/[id]/repay', params: { id } })),
       /** 상환 일정 도우미(F5d). 도우미 탭에 약속 번호를 넘긴다. 도우미는 저절로 보내지 않는다 */
       helper: () => go(() => router.push({ pathname: '/(tabs)/helper', params: { contractId: id } })),
-      /** 상환 알림 설정(F10h). 뒤로 가면 이 약속 상세로 돌아오게 약속 번호를 넘긴다(탭 안 화면이라 그냥 뒤로 가면 홈 탭으로 간다) */
-      notifications: () => go(() => router.push({ pathname: '/(tabs)/me/notifications', params: { contractId: id } })),
+      /** 상환 알림 설정(F10h). 뒤로 가면 이 약속 상세로 돌아오게 약속 번호를 넘기고, 내 정보 탭에 이 화면만 남지 않게 아래에 내 정보(F10a)를 깐다(PR #83 리뷰) */
+      notifications: () => go(() => router.push({ pathname: '/(tabs)/me/notifications', params: { contractId: id } }, { withAnchor: true })),
       /** 홈으로(F6b s4 「홈으로」, s4 와 s5 뒤로) */
       home: () => go(goHome),
       /** 끝난 약속 F9e(F6b s4 링크, s5 「끝난 약속 보기」) */
       done: () => go(() => goDone(contractId)),
+      /** 완납 F9c(F5b, F6e, F6a s4 「완납 확인서 보기」) */
+      paidOff: () => go(() => goPaidOff(contractId)),
     };
   }, [contractId, go]);
 }

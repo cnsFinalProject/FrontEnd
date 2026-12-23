@@ -658,6 +658,11 @@ export type ContractCard = {
   myRole: PartyRole;
   /** 상대가 아직 없으면 null */
   peerName: string | null;
+  /**
+   * 상대 아이디(@ 없이). 명세 ContractCard 에 없어 앱 가안(src/api/MISSING.md 「끝난 약속」, 13번 F9d 목록 줄 「harin_lee」).
+   * 서버가 주지 않으면 줄에 아이디를 그리지 않는다
+   */
+  peerLoginId?: string | null;
   /** 합의 전이면 마지막 제안 금액 */
   amount: number | null;
   /** 완납(COMPLETED)만 채우고 나머지는 null */
@@ -1263,3 +1268,72 @@ export type ApiError = {
   /** 요청 번호(gateway 의 X-Trace-Id). 사용자에게 안내하고 로그를 찾을 때 쓴다 */
   traceId?: string;
 };
+
+// ─── 끝난 약속 (F9c 완납, F9d 끝난 약속 보기, F9e 끝난 약속 상세) ─────────
+// 13번 묶음에서 탁유진이 더함(PR 제목에 [types]). 모양은 API 명세 v0.6.41 API-CTR-01, API-DOC-01, API-DOC-03 그대로다.
+
+/** API-CTR-01 scope=CLOSED 의 closedType. PAID_OFF = 완납, CANCELLED_OR_ENDED = 취소와 협상 종료. 없으면 전체 */
+export type ClosedType = 'PAID_OFF' | 'CANCELLED_OR_ENDED';
+
+/** API-DOC-03 완납 확인서 회차 한 줄. receiptDocumentId 로 그 회차 영수증(API-DOC-03)을 연다(PDF 에는 receiptDocNo 만) */
+export type PayoffInstallment = {
+  label: string;
+  paidAt: string;
+  amount: number;
+  receiptDocNo: string;
+  receiptDocumentId: number;
+};
+
+/** API-DOC-03 완납 확인서 내용. 1차는 이자, 지연손해금 칸이 없다 */
+export type PayoffContent = {
+  /** 차례를 붙이기 전 약속 번호(L-20261119-0042) */
+  baseContractNo: string;
+  /** 마지막 차용증 번호(L-20261119-0042-2) */
+  lastContractNo: string;
+  disbursedAt: string;
+  paidOffAt: string;
+  principal: number;
+  paidTotal: number;
+  /** 늘 0 */
+  remaining: number;
+  installments: PayoffInstallment[];
+  /** 두 사람. 아이디는 영수증 내용(ReceiptParty)과 같은 모양의 가안 칸이라 없을 수 있다(MISSING.md 「끝난 약속」) */
+  lender: { name: string; loginId?: string | null };
+  borrower: { name: string; loginId?: string | null };
+};
+
+/** API-DOC-03 거래 내역 증명서의 송금 한 건(성공한 송금만) */
+export type CertificateItem = {
+  kind: 'DISBURSE' | 'REPAY';
+  /** 갚기만. 대여 송금은 null */
+  installmentLabel: string | null;
+  fromName: string;
+  toName: string;
+  amount: number;
+  withdrawnAt: string;
+  depositedAt: string;
+  withdrawTranId: string;
+  depositTranId: string;
+};
+
+/** API-DOC-03 거래 내역 증명서 내용 */
+export type CertificateContent = {
+  baseContractNo: string;
+  lastContractNo: string;
+  items: CertificateItem[];
+  disbursedTotal: number;
+  repaidTotal: number;
+  remaining: number;
+};
+
+/** API-DOC-03 완납 확인서(kind PAYOFF_CONFIRMATION). url 은 READY 일 때만 */
+export type PayoffDocumentDetail = Omit<DocumentDetail, 'content'> & { content: PayoffContent };
+
+/** API-DOC-03 거래 내역 증명서(kind TRANSACTION_CERTIFICATE). url 은 READY 일 때만 */
+export type CertificateDocumentDetail = Omit<DocumentDetail, 'content'> & { content: CertificateContent };
+
+/**
+ * API-DOC-01 GET /contracts/{contractId}/document?type=SIGNED&version=n. 서명한 차용증 한 판.
+ * downloadable 이 false 면(송금 전에 취소된 약속) 앱은 보기만 하고 내려받기를 잠근다. docHash 는 ORIGINAL 만이라 null
+ */
+export type SignedDocument = Omit<OriginalDocument, 'content'>;

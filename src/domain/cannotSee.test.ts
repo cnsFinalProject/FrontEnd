@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CANNOT_SEE_CODES, cannotSeeCode, cannotSeeError, firstCannotSee } from './cannotSee.ts';
+import { CANNOT_SEE_CODES, cannotSeeCode, cannotSeeError, contractCannotSeeError, firstCannotSee } from './cannotSee.ts';
 
 test('볼 수 없음 코드는 없는 약속, 남의 약속, 없는 문서와 코드 없는 403, 404 다', () => {
   assert.deepEqual([...CANNOT_SEE_CODES].sort(), ['CONTRACT_NOT_FOUND', 'DOCUMENT_NOT_FOUND', 'HTTP_403', 'HTTP_404', 'NOT_PARTY']);
@@ -38,4 +38,10 @@ test('여러 읽기 가운데 처음 볼 수 없음인 오류: 코드 없는 403
   assert.equal(firstCannotSee([offline, missing]), missing);
   assert.equal(firstCannotSee([offline, null]), null);
   assert.equal(firstCannotSee([null, null]), null);
+});
+
+test('문서 읽기의 볼 수 없음: 남의 약속, 없는 약속, 코드 없는 403 은 약속 전체, 없는 문서와 코드 없는 404 는 그 문서만(F9c, F9e, PR #83)', () => {
+  for (const code of ['NOT_PARTY', 'CONTRACT_NOT_FOUND', 'HTTP_403']) assert.equal(contractCannotSeeError({ code }), true, code);
+  for (const code of ['DOCUMENT_NOT_FOUND', 'HTTP_404', 'NETWORK_ERROR', 'HTTP_500', 'FORBIDDEN']) assert.equal(contractCannotSeeError({ code }), false, code);
+  assert.equal(contractCannotSeeError(null), false);
 });
