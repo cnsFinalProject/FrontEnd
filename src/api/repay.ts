@@ -2,23 +2,25 @@
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 초안 v0.6.15 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다.
 //   API-TR-01 GET  /me/summary                        홈 금액 요약 (받을 돈, 갚을 돈 합계, 계약마다 남은 돈, 다음 상환, 연체, 회차)
+//   API-TR-02 GET  /me/calendar                       상환 캘린더 한 달 (날마다 약속 회차, F5f)
 //   API-TR-04 POST /installments/{installmentId}/repay 갚기 요청 (헤더 Idempotency-Key, 본문 approvalToken + 회차 금액, 202 transferId)
 //   API-TR-05 GET  /transfers/{transferId}             송금 상태 (대여 송금과 갚기 한 건. 처리 중, 확인 중, 완료, 실패와 이유)
 // 갚기 요청과 송금 상태는 쿼리 캐시에 넣지 않고 화면이 바로 부른다(승인 토큰과 요청번호가 요청 기록에 남지 않게, 10번 F6a).
 // 백엔드에는 아직 TR-04, TR-05 가 없다(src/api/MISSING.md). 연체(F8) API 는 그 화면 작업 때 이 파일에 더한다.
 
-import { keepPreviousData, useQueries } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 
 import { API_BASE_URL, request, USE_MOCK } from '@/api/client';
 import { contractKeys, listContracts, mockInstallmentList } from '@/api/contract';
 import { mockCall } from '@/api/mock';
+import { buildCalendar, type CalendarSource } from '@/api/mock/fixtures/calendar';
 import { BORROWER_CONTRACT_ID, contractFixtures, MOCK_TODAY } from '@/api/mock/fixtures/contract';
 import { buildSummary, type SummarySource } from '@/api/mock/fixtures/repay';
 import { mockRepay, mockTransfer, repayStoryToday, setMockRepayScenario, withMockRepays } from '@/api/mock/fixtures/repayStory';
 import { kstDateOf } from '@/domain/dates';
 import { sendToSecureBase } from '@/lib/secureTransport';
 import { useDevState } from '@/store/devState';
-import type { MeSummary, RepayAccepted, RepayRequest, TransferStatus } from '@/types';
+import type { ContractListResponse, MeCalendar, MeSummary, RepayAccepted, RepayRequest, TransferStatus } from '@/types';
 
 /** API-TR-01 홈 금액 요약. includeCompleted 면 완납한 계약도 남은 돈 0 으로 준다 */
 export async function getSummary(includeCompleted = false): Promise<MeSummary> {
@@ -37,6 +39,24 @@ export async function getSummary(includeCompleted = false): Promise<MeSummary> {
     });
   }
   return request<MeSummary>('/me/summary', { query: { includeCompleted } });
+}
+
+/** API-TR-02 상환 캘린더 한 달. month 는 'YYYY-MM'. 오류: VALIDATION_FAILED */
+export async function getCalendar(month: string): Promise<MeCalendar> {
+  if (USE_MOCK) {
+    return mockCall((flags) => {
+      if (flags.emptyList) return buildCalendar([], month, MOCK_TODAY);
+      // 홈 요약과 같은 약속, 같은 회차(이번 세션 갚기 결과 포함). 아직 회차가 없는 약속은 뺀다
+      const sources: CalendarSource[] = contractFixtures
+        .filter((contract) => contract.contractId !== BORROWER_CONTRACT_ID && contract.status === 'REPAYING')
+        .flatMap((contract) => {
+          const list = withMockRepays(contract.contractId, mockInstallmentList(contract.contractId, flags));
+          return list && contract.peer ? [{ contractId: contract.contractId, myRole: contract.myRole, peerName: contract.peer.name, list }] : [];
+        });
+      return buildCalendar(sources, month, MOCK_TODAY);
+    });
+  }
+  return request<MeCalendar>('/me/calendar', { query: { month } });
 }
 
 /**
@@ -88,7 +108,37 @@ export async function getTransfer(transferId: number): Promise<TransferStatus> {
 /** 약속이 바뀌면(갚기, 변경, 서명) contractKeys.all 무효화로 요약도 같이 새로 읽게 contracts 아래에 둔다 */
 export const repayKeys = {
   summary: (includeCompleted: boolean) => [...contractKeys.all, 'summary', includeCompleted] as const,
+  calendar: (month: string) => [...contractKeys.all, 'calendar', month] as const,
 };
+
+/**
+ * 상환 캘린더 한 달(F5f). 달마다 따로 담아 앞 달 값이 새 달에 섞이지 않는다(placeholderData 를 쓰지 않음).
+ * 언제나 오래된 값으로 봐서(staleTime 0) 읽어 둔 달로 돌아가면 그대로 보이며 다시 읽는다. networkMode 는 홈과 같은 까닭으로 always
+ */
+export function useCalendar(month: string) {
+  return useQuery({
+    queryKey: repayKeys.calendar(month),
+    queryFn: () => getCalendar(month),
+    networkMode: 'always',
+    staleTime: 0,
+  });
+}
+
+const oneShotIds = (list: ContractListResponse): ReadonlySet<number> =>
+  new Set(list.items.filter((card) => card.installmentCount === 1).map((card) => card.contractId));
+
+/**
+ * 회차가 하나뿐인 약속 번호(F5f 가 회차 이름을 뺄 때). 캘린더 응답에 회차 수가 없어 약속 목록(API-CTR-01)으로 안다.
+ * 홈의 「완납 포함」 목록과 같은 캐시. 못 읽으면 undefined 이고 화면은 회차 이름을 그대로 쓴다
+ */
+export function useOneShotContracts(): ReadonlySet<number> | undefined {
+  return useQuery({
+    queryKey: contractKeys.list('ACTIVE', { includeCompleted: true }),
+    queryFn: () => listContracts('ACTIVE', { includeCompleted: true }),
+    networkMode: 'always',
+    select: oneShotIds,
+  }).data;
+}
 
 /**
  * 홈(F1e, F1f)이 쓰는 두 가지: 계약 카드 목록(API-CTR-01, scope ACTIVE)과 금액 요약(API-TR-01).

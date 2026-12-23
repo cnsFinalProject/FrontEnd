@@ -1,0 +1,187 @@
+// F5f 상환 캘린더를 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진(14번)
+// 목업 오늘은 2027-03-01. 피그마 달(2026년 12월)은 세 달 앞, 약속 없는 달(2027년 5월)은 두 달 뒤. 글과 규칙은 domain/calendar.test.ts 가 따로 본다.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { useCallback, useReducer } from 'react';
+
+import type * as DevState from '../../../store/devState.ts';
+import type { MeCalendar } from '../../../types/index.ts';
+import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+
+const { useDevState } = real<typeof DevState>('store/devState');
+const contractApi = real<{ listContracts: unknown }>('api/contract');
+const { listContracts } = contractApi;
+
+// 화면이 다시 보이면 useFocusEffect 가 한 번 더 돈다. 도우미는 처음 한 번만 돌므로, 감싼 훅이 새 refetch 를 넘겨 다시 돌게 한다(F1mTerms.test.ts 와 같은 방법)
+type Read = { refetch: () => Promise<unknown> };
+const repayApi = real<{ useCalendar: (month: string) => Read }>('api/repay');
+const original = repayApi.useCalendar;
+let refocus: () => void = () => undefined;
+repayApi.useCalendar = function useReturning(month) {
+  const [turn, bump] = useReducer((count: number) => count + 1, 0);
+  refocus = bump;
+  const { refetch, ...rest } = original(month);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- turn 이 바뀌면 새 함수
+  const again = useCallback(() => refetch(), [refetch, turn]);
+  return { ...rest, refetch: again };
+};
+
+const SCREEN = { path: 'features/calendar/shared/F5fCalendar', name: 'F5fCalendar' };
+const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+const keyOf = (month: string) => ['contracts', 'calendar', month];
+
+type Screen = Awaited<ReturnType<typeof openScreen>>;
+type Press = { accessibilityLabel?: string; onPress: () => void; disabled?: boolean; 'aria-selected'?: boolean };
+
+const presses = (screen: Screen) => screen.parts('Pressable') as Press[];
+const find = (screen: Screen, label: string) => presses(screen).find((part) => part.accessibilityLabel?.startsWith(label));
+const tap = (screen: Screen, label: string) =>
+  screen.run(() => {
+    const part = find(screen, label);
+    assert.ok(part, `누를 곳 「${label}」`);
+    part.onPress();
+  });
+const selected = (screen: Screen) => presses(screen).filter((part) => part['aria-selected']).map((part) => part.accessibilityLabel);
+const loading = (screen: Screen) => screen.parts('ActivityIndicator').length > 0;
+/** 지금 달을 다 읽을 때까지 */
+const ready = (screen: Screen, text: string) => screen.until(() => screen.has(text) && !loading(screen));
+
+async function openDecember(client = newClient()) {
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, client);
+  for (let i = 0; i < 3; i += 1) await tap(screen, '이전 달');
+  assert.ok(await ready(screen, '12월엔 약속 날이\n3번 있어요'), '12월');
+  return screen;
+}
+
+test.afterEach(async () => {
+  await closeScreens();
+  useDevState.getState().reset();
+  contractApi.listContracts = listContracts;
+});
+
+test('열면 이번 달. 읽는 동안에도 날짜는 보이고, 읽으면 오늘 뒤 첫 약속 날을 고른다', async () => {
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(screen.has('2027년 3월'));
+  assert.ok(screen.has('약속 날을\n불러오는 중이에요'));
+  assert.ok(loading(screen));
+  assert.ok(find(screen, '3월 31일 수요일'));
+  assert.deepEqual(selected(screen), []);
+  assert.ok(await ready(screen, '3월엔 약속 날이\n4번 있어요'));
+  assert.deepEqual(selected(screen), ['3월 5일 금요일, 약속 있음']);
+  assert.ok(find(screen, '3월 1일 월요일, 오늘, 약속 없음'), '오늘은 「오늘」로 읽힌다');
+  assert.ok(screen.has('3월 5일(금)'));
+  assert.ok(find(screen, '이하린, 2-2회차 3만원 받을 날'));
+});
+
+test('피그마 12월: s1 받을 날과 밀린 회차, s2 갚을 날(회차 이름 없음), e1 약속 없는 날', async () => {
+  const screen = await openDecember();
+  assert.deepEqual(selected(screen), ['12월 6일 일요일, 약속 있음']);
+  assert.ok(screen.has('12월 6일(일)'));
+  assert.ok(screen.has('3회차 3만원 받을 날'));
+  assert.ok(screen.has('11/18에 못 받은 2회차 3만원도'));
+  assert.ok(screen.has('같이 받아요'));
+  await tap(screen, '12월 17일');
+  assert.ok(screen.has('12월 17일(목)'));
+  assert.ok(find(screen, '정유나, 5만원 갚을 날'), '회차가 하나인 약속은 회차 이름을 뺀다');
+  assert.ok(!screen.has('같이 받아요'));
+  await tap(screen, '12월 10일');
+  assert.ok(screen.has('12월 10일엔 약속이 없어요'));
+  assert.ok(!screen.has('5만원 갚을 날'));
+});
+
+test('약속 없는 달(e2)은 고른 날이 없다. 달을 넘기면 누른 날은 비운다', async () => {
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(await ready(screen, '3월엔 약속 날이\n4번 있어요'));
+  await tap(screen, '3월 9일');
+  assert.ok(screen.has('3월 9일엔 약속이 없어요'));
+  await tap(screen, '다음 달');
+  await tap(screen, '다음 달');
+  assert.ok(await ready(screen, '5월엔 약속 날이\n없어요'));
+  assert.ok(screen.has('‹ 를 누르면\n지난달을 볼 수 있어요'));
+  assert.deepEqual(selected(screen), []);
+});
+
+test('빨리 여러 번 넘기면 마지막 달만 보이고 앞 달 약속이 섞이지 않는다', async () => {
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(await ready(screen, '3월엔 약속 날이\n4번 있어요'));
+  await tap(screen, '이전 달');
+  // 2월을 읽는 동안: 3월 점과 약속이 남지 않는다
+  assert.ok(screen.has('2027년 2월') && loading(screen));
+  assert.ok(!screen.has('회차') && !presses(screen).some((part) => part.accessibilityLabel?.includes('약속 있음')));
+  await screen.run(() => {
+    for (let i = 0; i < 2; i += 1) find(screen, '이전 달')?.onPress();
+  });
+  assert.ok(await ready(screen, '12월엔 약속 날이\n3번 있어요'));
+  await screen.wait(500);
+  assert.ok(screen.has('2026년 12월') && screen.has('12월 6일(일)'));
+});
+
+test('읽지 못하면 e3. 다시 불러오는 동안 버튼을 잠그고, 되면 달력으로', async () => {
+  useDevState.setState({ networkError: true });
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(await screen.until(() => screen.has('달력을 불러오지 못했어요')));
+  assert.ok(!screen.has('2027년 3월'));
+  await tap(screen, '다시 불러오기');
+  assert.ok(find(screen, '다시 불러오기')?.disabled, '다시 읽는 동안 잠금');
+  assert.ok(await screen.until(() => find(screen, '다시 불러오기')?.disabled === false), '또 실패하면 다시 누를 수 있다');
+  useDevState.setState({ networkError: false });
+  await tap(screen, '다시 불러오기');
+  assert.ok(await ready(screen, '3월엔 약속 날이\n4번 있어요'));
+});
+
+test('읽어 둔 달은 다시 읽기가 실패해도 그대로 보인다', async () => {
+  const client = newClient();
+  const screen = await openDecember(client);
+  useDevState.setState({ networkError: true });
+  await screen.run(() => refocus());
+  assert.ok(await screen.until(() => client.getQueryState(keyOf('2026-12'))?.status === 'error'), '돌아오면 다시 읽는다');
+  assert.ok(screen.has('3회차 3만원 받을 날') && !screen.has('달력을 불러오지 못했어요'));
+});
+
+test('탭으로 돌아오면 다시 읽어 바뀐 값을 보이고, 처음 열 때는 한 번만 읽는다', async () => {
+  const client = newClient();
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, client);
+  assert.ok(await ready(screen, '3월엔 약속 날이\n4번 있어요'));
+  assert.equal(client.getQueryState(keyOf('2027-03'))?.dataUpdateCount, 1);
+  useDevState.setState({ emptyList: true });
+  await screen.run(() => refocus());
+  assert.ok(await ready(screen, '3월엔 약속 날이\n없어요'));
+});
+
+test('갚기, 일정 바꾸기 뒤 부르는 약속 전체 무효화에 캘린더도 걸린다', async () => {
+  const client = newClient();
+  const screen = await openDecember(client);
+  assert.equal(client.getQueryState(keyOf('2027-03'))?.isInvalidated, false);
+  await screen.run(() => client.invalidateQueries({ queryKey: ['contracts'] }));
+  assert.equal(client.getQueryState(keyOf('2027-03'))?.isInvalidated, true);
+  // 보고 있는 달은 바로 다시 읽는다
+  assert.ok(await screen.until(() => client.getQueryState(keyOf('2026-12'))?.dataUpdateCount === 2));
+});
+
+test('약속 목록을 못 읽어도 캘린더는 보이고 회차 이름을 그대로 쓴다', async () => {
+  contractApi.listContracts = () => Promise.reject(new Error('목록 실패'));
+  const screen = await openDecember();
+  await tap(screen, '12월 17일');
+  assert.ok(find(screen, '정유나, 1회차 5만원 갚을 날'));
+});
+
+test('같은 날 여러 약속은 타일을 쌓고, 누르면 그 약속 상세로 한 번만 간다', async () => {
+  const client = newClient();
+  const screen = await openDecember(client);
+  const item = { installmentId: 1, label: '1', amount: 10_000, status: 'SCHEDULED' as const };
+  const data: MeCalendar = {
+    receiveTotal: 10_000,
+    repayTotal: 10_000,
+    days: [{ date: '2026-12-06', items: [{ ...item, contractId: 1043, direction: 'RECEIVE', peerName: '최민재' }, { ...item, contractId: 1044, direction: 'REPAY', peerName: '정유나' }] }],
+  };
+  await screen.run(() => client.setQueryData(keyOf('2026-12'), data));
+  assert.ok(await screen.until(() => screen.has('12월엔 약속 날이\n1번 있어요')), '약속이 아니라 날짜 수');
+  assert.ok(find(screen, '최민재, 1회차 1만원 받을 날'));
+  await screen.run(() => {
+    find(screen, '정유나')?.onPress();
+    find(screen, '정유나')?.onPress();
+  });
+  assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/contract/[id]', params: { id: '1044' } } }]);
+});
