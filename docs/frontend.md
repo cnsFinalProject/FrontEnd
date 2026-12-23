@@ -41,7 +41,7 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/done.tsx      F9c, F9e 완납
   inbox.tsx                   F9a, F9b 알림함 (위치 결정 뒤, 아직 없음)
 src/
-  features/                   진짜 화면, 기능과 역할 폴더별 (structure.md). 지금은 auth/(F1g, F1h), connect/(F2a~F2e), home/(F1e, F1f), calendar/(F5f), me/(F10a~F10d, F10f), negotiate/(F3a~F3f), sign/(F4a, F4b, F4c 요약, 원문, 손서명, 본인 확인, 상대 기다림, 체결)가 있음
+  features/                   진짜 화면, 기능과 역할 폴더별 (structure.md). 지금은 auth/(F1g, F1h), connect/(F2a~F2e), home/(F1e, F1f), calendar/(F5f), me/(F10a~F10d, F10f), negotiate/(F3a~F3f), sign/(F4a, F4b, F4c 요약, 원문, 손서명, 본인 확인, 상대 기다림, 체결, F4h, F4m)가 있음
   ui/                         공통 부품
   ui/sign/                    서명 원문 종이 SignDocument, 손서명칸 SignaturePad, 남은 횟수 표시 ChangeQuota(아직 없음). 회차 편집표 InstallmentEditor 는 F3a 가 먼저 써서 ui/ 에 있음
   types/                      도메인 타입
