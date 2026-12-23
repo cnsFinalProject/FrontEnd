@@ -1,5 +1,5 @@
 // MonthTile 모양, 피그마 F5f 2301:150: 342 폭 r22 흰 타일, 안쪽 위 14, 좌우 8, 아래 8. 요일 Bold 14(줄 17) → 15 → 한 주 56.
-// 날짜 원 40(숫자 Medium 17), 6 아래 점 6. 고른 날은 올리브 그라데 원 + 흰 Bold 17. 고르지 않은 오늘은 얇은 올리브 테두리 원 + Bold(12.20 결정).
+// 날짜 원 40(숫자 Medium 17), 6 아래 점 6(색은 방향마다, 두 개면 사이 4). 고른 날은 올리브 그라데 원 + 흰 Bold 17. 고르지 않은 오늘은 얇은 올리브 테두리 원 + Bold(12.20 결정).
 
 import { StyleSheet } from 'react-native';
 
@@ -25,5 +25,6 @@ export const styles = StyleSheet.create({
   day: { ...typography.calendarDay, color: colors.ink },
   dayToday: { ...typography.rowTitle },
   dayOn: { ...typography.rowTitle, color: colors.surface },
-  dot: { width: size.calendarDot, height: size.calendarDot, marginTop: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.actionTop },
+  dots: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm },
+  dot: { width: size.calendarDot, height: size.calendarDot, borderRadius: radius.pill },
 });

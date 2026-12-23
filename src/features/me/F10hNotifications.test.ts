@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type * as DevState from '../../store/devState.ts';
-import { closeScreens, openScreen, query, real } from '../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setSearchParams } from '../connect/shared/testing/renderScreen.ts';
 
 type Screen = Awaited<ReturnType<typeof openScreen>>;
 type ToggleProps = { value: boolean; disabled?: boolean; onValueChange: (value: boolean) => void };
@@ -109,6 +109,26 @@ test('뒤로: 내 정보에서 왔으면 내 정보, 약속 상세에서 왔으�
   await fromDetail.back();
   await fromDetail.back();
   assert.deepEqual(fromDetail.navigations, [{ how: 'dismissTo', to: { pathname: '/contract/[id]', params: { id: '42' } } }]);
+});
+
+test('주소 값 contractId: 안전한 정수만 약속 번호로 본다. 아니면 내 정보로', async () => {
+  const ROUTE = { path: '../app/(tabs)/me/notifications', name: 'default' };
+  const toDetail = { pathname: '/contract/[id]', params: { id: '42' } };
+  const cases: [string | undefined, unknown][] = [['42', toDetail], ...[undefined, '', '0', '-1', '4x', '../me', '9007199254740993'].map((raw): [string | undefined, unknown] => [raw, '/(tabs)/me'])];
+  for (const [raw, to] of cases) {
+    setSearchParams({ contractId: raw });
+    const screen = await openScreen(ROUTE, {}, newClient());
+    await screen.back();
+    assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to }], String(raw));
+    await closeScreens();
+  }
+});
+
+test('밀어서 뒤로: 약속 상세에서 왔으면 끄고(밀면 내 정보가 나옴), 내 정보에서 왔으면 켠다', async () => {
+  const swipe = (screen: Screen) => screen.parts('StackScreen').map((part) => (part as { options: { gestureEnabled?: boolean } }).options.gestureEnabled);
+  assert.deepEqual(swipe(await openScreen(F10H, { contractId: 42 }, newClient())), [false]);
+  await closeScreens();
+  assert.deepEqual(swipe(await openScreen(F10H, {}, newClient())), [true]);
 });
 
 test('F10a: 글 자리는 F10h 로, 스위치는 켜고 끄기만', async () => {

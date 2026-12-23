@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { CalendarItem, MeCalendar } from '../types/index.ts';
-import { dayLabelOf, dayTitle, defaultDay, itemLine, monthLines, monthParam, noPromiseLine, overdueNote, promiseDays, selectedDay } from './calendar.ts';
+import { dayDirections, dayLabelOf, dayTitle, defaultDay, itemLine, monthLines, monthParam, noPromiseLine, overdueNote, promiseDays, selectedDay } from './calendar.ts';
 
 const item = (over: Partial<CalendarItem> = {}): CalendarItem => ({
   contractId: 1,
@@ -57,9 +57,20 @@ test('말풍선, 그날 제목, 약속 없는 날 글', () => {
 });
 
 test('읽기 도구 날짜 이름', () => {
-  assert.equal(dayLabelOf('2026-12-06', false, true), '12월 6일 일요일, 약속 있음');
-  assert.equal(dayLabelOf('2027-03-01', true, false), '3월 1일 월요일, 오늘, 약속 없음');
+  assert.equal(dayLabelOf('2026-12-06', false, ['RECEIVE']), '12월 6일 일요일, 받는 약속 있음');
+  assert.equal(dayLabelOf('2026-12-17', false, ['REPAY']), '12월 17일 목요일, 갚는 약속 있음');
+  assert.equal(dayLabelOf('2026-12-17', true, ['RECEIVE', 'REPAY']), '12월 17일 목요일, 오늘, 받는 약속, 갚는 약속 있음');
+  assert.equal(dayLabelOf('2027-03-01', true, []), '3월 1일 월요일, 오늘, 약속 없음');
   assert.equal(dayLabelOf('2027-03-01', true), '3월 1일 월요일, 오늘');
+});
+
+test('그날 약속의 방향: 하나씩만, 받을 것 먼저. 약속이 없으면 빈 목록', () => {
+  const day = (...directions: CalendarItem['direction'][]) => ({ date: '2026-12-06', items: directions.map((direction) => item({ direction })) });
+  assert.deepEqual(dayDirections(day('RECEIVE', 'RECEIVE')), ['RECEIVE']);
+  assert.deepEqual(dayDirections(day('REPAY')), ['REPAY']);
+  assert.deepEqual(dayDirections(day('REPAY', 'RECEIVE', 'REPAY')), ['RECEIVE', 'REPAY']);
+  assert.deepEqual(dayDirections({ date: '2026-12-06', items: [item({ status: 'PAID' })] }), ['RECEIVE'], '다 낸 회차만 있어도 점은 남는다');
+  assert.deepEqual(dayDirections(undefined), []);
 });
 
 test('약속 한 줄: 받을, 갚을, 낸 회차, 밀린 회차', () => {

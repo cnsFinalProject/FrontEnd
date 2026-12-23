@@ -68,9 +68,3 @@ export function alertDays(daysBefore: readonly number[]): number[] {
 export function alertDaysLabel(days: readonly number[]): string {
   return `갚는 날 ${days.map((day) => `${day}일 전`).join(', ')}에 알려요`;
 }
-
-/** F10h 로 들어온 약속 상세(F5c)의 약속 번호. 주소 값이 숫자가 아니면 없는 것으로 본다 */
-export function contractIdParam(raw: string | string[] | undefined): number | undefined {
-  const one = Array.isArray(raw) ? raw[0] : raw;
-  return one !== undefined && /^[1-9]\d{0,15}$/.test(one) ? Number(one) : undefined;
-}

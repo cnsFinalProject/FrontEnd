@@ -3,10 +3,10 @@
 
 import { useLocalSearchParams } from 'expo-router';
 
-import { contractIdParam } from '@/domain/me';
+import { parseContractId } from '@/api/contract';
 import { F10hNotifications } from '@/features/me/F10hNotifications';
 
 export default function NotificationsRoute() {
   const { contractId } = useLocalSearchParams<{ contractId?: string | string[] }>();
-  return <F10hNotifications contractId={contractIdParam(contractId)} />;
+  return <F10hNotifications contractId={parseContractId(contractId)} />;
 }

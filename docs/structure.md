@@ -565,7 +565,7 @@ export const roleColors = {
   borrower: { text: colors.repay, tile: gradients.repay, shadow: shadow.repayTile },
 } satisfies Record<Role, unknown>;
 ```
-- 방향 색은 요약 타일, 상태 알약, 금액 타일 배경에만 쓴다(디자인 규칙). 화면 전체를 칠하지 않는다.
+- 방향 색은 요약 타일, 상태 알약, 금액 타일 배경, 상환 캘린더 점과 약속 타일(12.23 결정)에만 쓴다(디자인 규칙). 화면 전체를 칠하지 않는다.
 
 ---
 

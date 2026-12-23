@@ -1,8 +1,8 @@
 // 상환 캘린더(F5f) 규칙과 글, 주인 탁유진
-// 받을 돈과 갚을 돈을 나누지 않고, 합계도 만들지 않는다(12.07 회의, 12.20 결정). 금액과 상태는 서버 값(API-TR-02)을 그대로 쓴다.
+// 받을 약속과 갚을 약속은 색으로 구분하고(받을 파랑, 갚을 살구, 12.23 결정), 합계는 만들지 않는다(12.07 회의, 12.20 결정). 금액과 상태는 서버 값(API-TR-02)을 그대로 쓴다.
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { CalendarDay, CalendarDirection, CalendarItem, CalendarOverdue, MeCalendar } from '../types/index.ts';
+import type { CalendarDay, CalendarDirection, CalendarItem, CalendarOverdue, MeCalendar, Role } from '../types/index.ts';
 import { compareMonth, monthOf, toDateText, type MonthKey } from '../ui/calendarMonth.ts';
 import { installmentName } from './contractDetail.ts';
 import { longDate, shortDate, weekdayOf } from './dates.ts';
@@ -63,11 +63,24 @@ export function noPromiseLine(date: string): string {
   return `${longDate(date)}엔 약속이 없어요`;
 }
 
-/** 읽기 도구 날짜 이름 「12월 6일 일요일, 오늘, 약속 있음」. 아직 못 읽은 달은 약속 이야기를 뺀다(hasPromise undefined) */
-export function dayLabelOf(date: string, isToday: boolean, hasPromise?: boolean): string {
+/** 방향 색(ui/roleColors)의 열쇠. 받을 약속은 내가 빌려준 쪽, 갚을 약속은 빌린 쪽 */
+export const DIRECTION_ROLE: Record<CalendarDirection, Role> = { RECEIVE: 'lender', REPAY: 'borrower' };
+
+/** 그날 약속의 방향. 같은 방향이 여러 건이어도 하나씩, 받을 것 먼저(날짜 아래 점의 순서) */
+export function dayDirections(day: CalendarDay | undefined): CalendarDirection[] {
+  return (['RECEIVE', 'REPAY'] as const).filter((direction) => day?.items.some((item) => item.direction === direction));
+}
+
+const DIRECTION_WORD: Record<CalendarDirection, string> = { RECEIVE: '받는 약속', REPAY: '갚는 약속' };
+
+/**
+ * 읽기 도구 날짜 이름 「12월 6일 일요일, 오늘, 받는 약속 있음」, 둘 다면 「받는 약속, 갚는 약속 있음」. 점 색을 말로도 알린다.
+ * 이미 낸 회차만 있는 날과 밀린 날에도 맞게 「받을 날」이라고 하지 않는다. 아직 못 읽은 달은 약속 이야기를 뺀다(directions undefined)
+ */
+export function dayLabelOf(date: string, isToday: boolean, directions?: readonly CalendarDirection[]): string {
   const parts = [`${longDate(date)} ${weekdayOf(date)}요일`];
   if (isToday) parts.push('오늘');
-  if (hasPromise !== undefined) parts.push(hasPromise ? '약속 있음' : '약속 없음');
+  if (directions) parts.push(directions.length > 0 ? `${directions.map((direction) => DIRECTION_WORD[direction]).join(', ')} 있음` : '약속 없음');
   return parts.join(', ');
 }
 

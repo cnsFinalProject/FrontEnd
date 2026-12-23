@@ -33,5 +33,7 @@ export const styles = StyleSheet.create({
     boxShadow: shadow.ctaHome,
   },
   pressed: { transform: [{ translateY: 4 }], boxShadow: shadow.ctaHomePressed },
+  /** 「이번 달로 돌아가기」(피그마에 없음). 버튼 그림자 아래로 띄우고, 글자 버튼 위아래 빈 곳만큼 판 아래 여백을 당긴다 */
+  back: { marginTop: spacing.md, marginBottom: -spacing.xs },
   label: { ...typography.buttonHome, color: colors.surface },
 });

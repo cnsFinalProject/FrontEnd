@@ -500,12 +500,14 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 
 ### 7-12. 14번 묶음(상환 캘린더)에서 더한 토큰 (12.23 탁유진)
 
-근거는 피그마 F5f 새 판(s1 2301:138, s2, e1, e2, e3)을 플러그인으로 잰 값이다. 판은 `shadow.firstPlate`, 타일은 `shadow.tileHome`, 고른 날은 `shadow.choiceOn`, 달 넘기기 원은 `gradients.round` + `shadow.whiteButton` 을 다시 썼다.
+근거는 피그마 F5f 새 판(s1 2301:138, s2, e1, e2, e3)을 플러그인으로 잰 값이다. 판은 `shadow.firstPlate`, 달력 타일은 `shadow.tileHome`, 고른 날은 `shadow.choiceOn`, 달 넘기기 원은 `gradients.round` + `shadow.whiteButton` 을 다시 썼다.
 
 | 묶음 | 토큰 | 값 | 뜻 |
 | --- | --- | --- | --- |
 | 날짜 숫자 | `typography.calendarDay` | Medium 17 / 25 | 고른 날과 오늘은 `rowTitle`(Bold 17) |
 | 약속 글 | `typography.calendarLine`, `calendarNote`, `calendarNoteStrong`, `calendarNone` | Bold 18 / 26, Medium 15 / 22, Bold 15 / 22, Medium 16 / 24 | 「3회차 3만원 받을 날」, 밀린 회차 덧줄(날짜만 Strong 빨강)과 e3 설명, 「12월 10일엔 약속이 없어요」 |
+| 방향 점 | `colors.lendDot`, `colors.repayDot` | #4A6DB5, #C9672A | 받을 날, 갚을 날 점(6, 둘 다면 사이 4). 홈 상태 알약 연체 앞칸과 같은 색. 12.23 결정(피그마는 올리브 점 하나) |
+| 약속 타일 면 | `roleColors` | 받을 `gradients.lend` + `shadow.lendTile` + 글 `lend`, 갚을 `gradients.repay` + `shadow.repayTile` + 글 `repay` | 12.23 결정(피그마는 흰 타일) |
 | 타일 › | `colors.chevronSoft` | #8F937F | 2301:198 |
 | 달력 크기 | `size.calendarNav`, `calendarDay`, `calendarWeek`, `calendarDot`, `calendarBubble` | 40, 40, 56, 6, 222 | 달 넘기기 원, 날짜 원, 한 주 높이, 약속 점, 말풍선 폭 |
 | 달력 수달 | `size.otterHand` | 140 | 포즈 `calendarMoney`. 피그마 그림자(아래 6, 흐림 6)는 다른 수달처럼 그리지 않음 |

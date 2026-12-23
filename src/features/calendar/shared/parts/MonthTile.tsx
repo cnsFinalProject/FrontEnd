@@ -1,11 +1,13 @@
-// 상환 캘린더 한 달 타일: 요일 줄과 날짜 칸. 약속이 있는 날 아래 올리브 점 하나(피그마 F5f 2301:150), 주인 탁유진
+// 상환 캘린더 한 달 타일: 요일 줄과 날짜 칸. 약속이 있는 날 아래 점(피그마 F5f 2301:150), 주인 탁유진
+// 점은 받을 약속 파랑, 갚을 약속 살구, 둘 다면 나란히 두 개(12.23 결정. 피그마는 올리브 점 하나). 색은 읽기 이름에도 말로 넣는다.
 // 약속을 읽기 전(days null)에도 숫자는 보인다. 앞뒤 달 칸은 비운다. 날짜 칸은 한 주 56 높이 전체를 누른다.
 
 import { Pressable, Text, View } from 'react-native';
 
-import { dayLabelOf } from '@/domain/calendar';
+import { dayDirections, dayLabelOf, DIRECTION_ROLE } from '@/domain/calendar';
 import type { CalendarDay } from '@/types';
 import { monthWeeks, type MonthKey } from '@/ui/calendarMonth';
+import { roleColors } from '@/ui/roleColors';
 
 import { styles } from './MonthTile.styles';
 
@@ -24,7 +26,7 @@ type Props = {
 };
 
 export function MonthTile({ month, today, days, selected, onPick }: Props) {
-  const marked = days ? new Set(days.map((day) => day.date)) : null;
+  const byDate = days ? new Map(days.map((day) => [day.date, day])) : null;
   return (
     <View style={styles.root}>
       <View style={styles.week} aria-hidden>
@@ -41,6 +43,7 @@ export function MonthTile({ month, today, days, selected, onPick }: Props) {
               if (date === null) return <View key={col} style={styles.cell} />;
               const on = date === selected;
               const isToday = date === today;
+              const directions = byDate ? dayDirections(byDate.get(date)) : undefined;
               return (
                 <Pressable
                   key={col}
@@ -48,7 +51,7 @@ export function MonthTile({ month, today, days, selected, onPick }: Props) {
                   hitSlop={DAY_SLOP}
                   style={styles.cell}
                   accessibilityRole="button"
-                  accessibilityLabel={dayLabelOf(date, isToday, marked?.has(date))}
+                  accessibilityLabel={dayLabelOf(date, isToday, directions)}
                   aria-selected={on}
                 >
                   <View style={[styles.circle, isToday && styles.today, on && styles.on]}>
@@ -56,7 +59,13 @@ export function MonthTile({ month, today, days, selected, onPick }: Props) {
                       {Number(date.slice(-2))}
                     </Text>
                   </View>
-                  {marked?.has(date) ? <View style={styles.dot} /> : null}
+                  {directions?.length ? (
+                    <View style={styles.dots}>
+                      {directions.map((direction) => (
+                        <View key={direction} style={[styles.dot, { backgroundColor: roleColors[DIRECTION_ROLE[direction]].dot }]} />
+                      ))}
+                    </View>
+                  ) : null}
                 </Pressable>
               );
             })}

@@ -78,6 +78,8 @@ export const colors = {
   lendBg: '#E6EEFC',
   /** 받을 돈 타일 두께 */
   lendShade: '#BFCDEA',
+  /** 받을 쪽 진한 파랑: 홈 상태 알약 연체 앞칸, 상환 캘린더 받을 날 점(12.23 결정) */
+  lendDot: '#4A6DB5',
 
   // 갚을 돈(살구)
   /** 갚을 돈 라벨·아이콘 (12회) */
@@ -88,6 +90,8 @@ export const colors = {
   repayBg: '#FDEBDD',
   /** 갚을 돈 타일 두께 */
   repayShade: '#EBC6A8',
+  /** 갚을 쪽 진한 살구: 홈 상태 알약 연체 앞칸, 상환 캘린더 갚을 날 점(12.23 결정) */
+  repayDot: '#C9672A',
 
   // 이번 차례(노랑)
   /** 이번 차례 테두리·지금 단계 막대 (157회) */
@@ -596,13 +600,13 @@ export const fadeToWhite = 'linear-gradient(180deg, rgba(255,255,255,0) 0%, #FFF
 export const statusPill = {
   lender: {
     repaying: { front: '#E6EEFC', frontText: '#1F3A70', back: '#D3E0F8', backText: '#1F3A70', line: '#BFCDEA' },
-    overdue: { front: '#4A6DB5', frontText: '#FFFFFF', back: '#D3E0F8', backText: '#1F3A70', line: '#3F5FA0' },
+    overdue: { front: colors.lendDot, frontText: '#FFFFFF', back: '#D3E0F8', backText: '#1F3A70', line: '#3F5FA0' },
     waiting: { front: '#F4F8FF', frontText: '#1F3A70', back: '#F4F8FF', backText: '#1F3A70', line: '#BFCDEA' },
     done: { front: '#E8EBDA', frontText: '#3F4730', back: '#E8EBDA', backText: '#3F4730', line: '#CDD1B8' },
   },
   borrower: {
     repaying: { front: '#FDEBDD', frontText: '#7A3A0E', back: '#F8D8BF', backText: '#7A3A0E', line: '#EBC6A8' },
-    overdue: { front: '#C9672A', frontText: '#FFFFFF', back: '#F8D8BF', backText: '#7A3A0E', line: '#A9531F' },
+    overdue: { front: colors.repayDot, frontText: '#FFFFFF', back: '#F8D8BF', backText: '#7A3A0E', line: '#A9531F' },
     waiting: { front: '#FFF8F2', frontText: '#7A3A0E', back: '#FFF8F2', backText: '#7A3A0E', line: '#EBC6A8' },
     done: { front: '#E8EBDA', frontText: '#3F4730', back: '#E8EBDA', backText: '#3F4730', line: '#CDD1B8' },
   },
