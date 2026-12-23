@@ -2,7 +2,7 @@
 // 판 안 흰 종이 한 장을 잘림 없이 길게: 「차 용 증」, 문서번호, 채권자와 채무자 칸(이름, 생년월일, 휴대폰 가림, 본인인증 완료),
 // 머리 문장, 차용 금액 상자(한글과 숫자, 이자 없음), 제1~5조(제2조 아래 회차 표), 안내 세 줄, 계약일 줄, 서명 상태 두 줄.
 // 조항 글은 앱이 짓지 않고 서버가 준 원문 글(content, src/api/MISSING.md 「원문 글」)을 그대로 그린다. 계좌번호는 원문에 없다(F-CTR-17).
-// 4.4.3 앞 PR 은 종이만 그린다. 손서명칸, 필수 체크 2개, 「인증하고 서명하기」(frontend.md 「공통 부품」 SignDocument 의 requiredChecks, onSign)는 뒤 PR 에서 더한다.
+// 이 부품은 종이만 그린다. 손서명칸은 SignaturePad.tsx, 필수 체크 2개와 「인증하고 서명하기」는 화면 쪽(src/features/sign/shared/parts/SignPlate.tsx, F4cReadAndSign)에 둔다.
 
 import { Fragment } from 'react';
 import { Text, View } from 'react-native';

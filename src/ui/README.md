@@ -59,7 +59,7 @@
 | `pin` | `otter-pin` | 자물쇠 PIN 폰과 돈다발 | F1d | 원본 잘림(위, 아래, 오른쪽) |
 | `findId` | `otter-find-id` | 돋보기 화면 폰과 돈다발(아이디 찾기) | F1h | 원본 잘림(위, 아래, 오른쪽) |
 
-- `src/ui/sign/`(`SignDocument`, `ChangeQuota`)도 같은 표를 따른다. `SignDocument` 는 4.4.3 앞 PR 에서 원문 종이만 만들었고(손서명칸, 필수 체크는 뒤 PR), `ChangeQuota` 는 아직 없다. `InstallmentEditor` 는 F3a 가 먼저 써서 이 폴더(`src/ui/`)에 있다.
+- `src/ui/sign/`(`SignDocument`, `SignaturePad`, `ChangeQuota`)도 같은 표를 따른다. `SignDocument` 는 원문 종이(4.4.3(1/2, PR #75)), `SignaturePad` 는 손서명칸(4.4.3(2/2), 선 계산 `signatureStrokes.ts`)이고, 필수 체크는 화면 쪽 판(`sign/shared/parts/SignPlate`)에 둔다. `ChangeQuota` 는 아직 없다. `InstallmentEditor` 는 F3a 가 먼저 써서 이 폴더(`src/ui/`)에 있다.
 
 ## 토큰 (`theme.ts`)
 

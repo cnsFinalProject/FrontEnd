@@ -1158,6 +1158,29 @@ export type ReopenResult = {
   turnRole: PartyRole;
 };
 
+/** API-CTR-22 필수 확인 2개(version 1 만). 둘 다 true 여야 서버가 저장한다 */
+export type SignConsents = { readAll: boolean; eSignAgree: boolean };
+
+/**
+ * API-CTR-22 POST /contracts/{contractId}/sign 의 multipart 칸(처음 차용증 version 1).
+ * signImage 는 PNG 바이트, docHash 는 앱이 받은 원문 PDF 로 계산한 SHA-256(소문자 16진수 64자)
+ */
+export type SignRequest = {
+  version: number;
+  signImage: Uint8Array;
+  docHash: string;
+  consents: SignConsents;
+  identityVerificationId: string;
+};
+
+/** API-CTR-22 응답. 첫 서명이면 SIGNING, 둘째 서명이면 CONCLUDED(차용증 PDF 까지 만들어짐, 송금 기한 +24시간) */
+export type SignResult = {
+  status: 'SIGNING' | 'CONCLUDED';
+  contractNo: string;
+  signatures: DocumentSignature[];
+  disburseDueAt?: string | null;
+};
+
 // ─── 도우미 (API-AI-01, 02, 09~11) ──────────────────────
 
 /** API-AI-01 GET /assistant/settings. 처음에는 꺼져 있다 */

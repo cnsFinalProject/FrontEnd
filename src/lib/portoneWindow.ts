@@ -1,6 +1,6 @@
 // 휴대폰 앱(iOS, Android) 포트원 본인인증 창 열고 닫기와 결과 읽기, 주인 탁유진
 // openPortOneIdentity(portone.ts)가 이 저장소로 창을 열고, 창 자리(src/features/auth/parts/PortOneIdentityWindow.tsx,
-// app/(auth)/_layout.tsx 에 하나)가 포트원 React Native SDK 의 IdentityVerification 웹뷰를 그린다. testIdentity.ts 와 같은 모양이다.
+// app/_layout.tsx 에 하나)가 포트원 React Native SDK 의 IdentityVerification 웹뷰를 그린다. testIdentity.ts 와 같은 모양이다.
 // 여는 쪽은 결과를 기다리는 프로미스로 쓴다: 결과(result), 취소(cancel: 닫기, 뒤로, 창 자리가 사라짐), 창 오류(error).
 // 창 자리가 없는 화면에서 부르면 열 수 없다(null). 기다림이 끝나지 않아 버튼이 잠긴 채 남지 않게 한다.
 // 창마다 번호(key)를 주어, 앞 창이 늦게 보낸 결과가 새 창의 기다림을 끝내지 않게 한다.

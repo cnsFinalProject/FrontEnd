@@ -53,11 +53,22 @@ export function signRefetchInterval(detail: Pick<ContractDetail, 'status'> | und
 }
 
 /**
- * 이 주소에서 그릴 화면이 아니면 넘길 곳. 서명 단계 화면을 보는 도중(watching) 내가 아닌 쪽이 끝냈으면 바로 넘기지 않고 알림창부터 띄운다(null)
+ * 두 사람 서명이 끝났을 때(CONCLUDED) 이 주소에 체결 화면이 있는지. 지금은 대면 계약(QR) 빌려주는 사람의 F4c s4 뿐이다.
+ * 비대면 계약(초대)의 F4e(4.4.4)와 빌리는 사람 F4h(4.4.6)는 아직 자리 표시라, 보는 도중 체결돼도 전처럼 약속 상세로 넘긴다(PR #79 코드래빗).
+ * F4e s2, F4h 체결 화면을 만들면 여기에 더한다
  */
-export function signRedirect(stage: SignStage, input: { watching: boolean; endedByMe: boolean }): 'negotiate' | 'contract' | null {
+export function concludedHere(detail: Pick<ContractDetail, 'status' | 'method' | 'myRole'> | undefined): boolean {
+  return detail?.status === 'CONCLUDED' && detail.method === 'QR' && detail.myRole === 'LENDER';
+}
+
+/**
+ * 이 주소에서 그릴 화면이 아니면 넘길 곳. 서명 단계 화면을 보는 도중(watching) 내가 아닌 쪽이 끝냈으면 바로 넘기지 않고 알림창부터 띄운다(null).
+ * concluded = 서명 단계 화면을 보는 도중 두 사람 서명이 끝났고 이 주소에 체결 화면이 있음(concludedHere). 그때는 넘기지 않고 체결 화면(F4c s4)을 그린다.
+ * 체결 뒤에 주소를 새로 열면 약속 상세로 넘긴다
+ */
+export function signRedirect(stage: SignStage, input: { watching: boolean; endedByMe: boolean; concluded?: boolean }): 'negotiate' | 'contract' | null {
   if (stage === 'negotiating') return 'negotiate';
-  if (stage === 'after') return 'contract';
+  if (stage === 'after') return input.watching && input.concluded ? null : 'contract';
   if (stage === 'ended') return input.watching && !input.endedByMe ? null : 'negotiate';
   return null;
 }

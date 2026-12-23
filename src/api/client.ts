@@ -58,6 +58,13 @@ export type RequestOptions = {
   timeoutMs?: number;
   /** 로그인 전 API(로그인, 가입)는 false */
   auth?: boolean;
+  /**
+   * JSON 대신 그대로 보낼 본문(서명 그림 multipart, API-CTR-22). body 와 같이 주지 않는다.
+   * 바이트는 src/lib/multipart.ts 가 만든다(RN FormData 의 파일 칸은 기기마다 data: 주소를 받는지가 달라서)
+   */
+  rawBody?: { data: Uint8Array; contentType: string };
+  /** 보내는 fetch. 기본은 전역 fetch. 바이트 본문은 expo/fetch(앱에서 Uint8Array 본문을 그대로 보냄)를 넘긴다 */
+  fetcher?: (input: string, init: RequestInit) => Promise<Pick<Response, 'ok' | 'status' | 'text'>>;
 };
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -89,14 +96,15 @@ function pickApiErrorExtras(payload: Record<string, unknown>): Partial<ApiError>
  * - 기기 번호 공급자(setDeviceIdProvider)가 실패: DEVICE_ID_FAILED (status 0)
  */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, query, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, auth = true } = options;
+  const { method = 'GET', body, query, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, auth = true, rawBody, fetcher = fetch } = options;
 
   if (!API_BASE_URL) {
     throw apiError('NO_BASE_URL', 'EXPO_PUBLIC_API_BASE_URL 이 비어 있어요.');
   }
 
   const finalHeaders: Record<string, string> = { Accept: 'application/json', ...headers };
-  if (body !== undefined) finalHeaders['Content-Type'] = 'application/json';
+  if (rawBody) finalHeaders['Content-Type'] = rawBody.contentType;
+  else if (body !== undefined) finalHeaders['Content-Type'] = 'application/json';
   // v0.6.15 공통 규칙 「기기와 세션」: 로그인 전 API 를 포함한 모든 요청에 X-Device-Id 헤더(src/lib/session.ts 가 만든 값)
   let deviceId: string | null;
   try {
@@ -119,13 +127,13 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  let response: Response;
+  let response: Pick<Response, 'ok' | 'status' | 'text'>;
   let text: string;
   try {
-    response = await fetch(buildUrl(path, query), {
+    response = await fetcher(buildUrl(path, query), {
       method,
       headers: finalHeaders,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: rawBody ? (rawBody.data as BodyInit) : body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
     text = await response.text();
