@@ -14,10 +14,13 @@ const helperMock = real<{
   resetHelperMock: () => void;
   setMockHelperScenario: (value: string) => void;
 }>('api/mock/fixtures/helper');
-const changeMock = real<{ lastMockChange: (contractId: number) => { changeId: number; requestNo: number; status: string } | null }>('api/mock/fixtures/change');
+const changeMock = real<{
+  seedMockChange: (detail: unknown, list: unknown, body: { type: string; newSchedule: unknown }, at: string, role: string) => unknown;
+  lastMockChange: (contractId: number) => { changeId: number; requestNo: number; status: string; before: unknown } | null;
+}>('api/mock/fixtures/change');
 const { useHelperSeen } = real<{ useHelperSeen: { getState: () => { reset: () => void } } }>('store/helperSeen');
 const api = real<{ helperSignalKeys: (signal: { type: string; contractId?: number }) => readonly unknown[] }>('api/assistant');
-const contractApi = real<{ getContract: (contractId: number) => Promise<unknown> }>('api/contract');
+const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (contractId: number) => Promise<unknown> }>('api/contract');
 const session = real<typeof Session>('lib/session');
 
 const ROUTE = { path: 'features/helper/borrower/F5dHelper/F5dHelper', name: 'F5dHelper' };
@@ -354,6 +357,21 @@ test('b7 거절된 뒤: 이유와 다시 요청 기한, 만들던 약속이 체�
   }
 });
 
+test('b7 뒤에 상대가 새 변경 요청을 보내도 끝난 이유는 그대로다(거절로 바뀌지 않는다)', async () => {
+  for (const [scenario, title] of [['b7-sign', '2/22(월) 서명할 시간이 지났어요'], ['b7-expired', '2/22(월) 도윤님이\n24시간 안에 답하지 않았어요']] as const) {
+    await openAt(scenario, '약속 고르기');
+    await closeScreens();
+    const last = changeMock.lastMockChange(DOYUN);
+    changeMock.seedMockChange(await readContract(DOYUN), await contractApi.getInstallments(DOYUN), { type: 'POSTPONE', newSchedule: last?.before }, '2027-02-22T02:00:00Z', 'LENDER');
+    assert.equal(changeMock.lastMockChange(DOYUN)?.status, 'PENDING');
+    const screen = await open();
+    assert.ok(await screen.until(() => plate(screen, '약속 고르기')));
+    assert.ok(screen.has(title), scenario);
+    assert.ok(!screen.has('거절했어요'), scenario);
+    await closeScreens();
+  }
+});
+
 test('「다른 안」을 보내면 s5 도 그 안을 보인다(실제로 보낸 회차와 말)', async () => {
   const screen = await openAt('s4', '요청안');
   await tap(screen, '다른 안 보기');
@@ -470,6 +488,23 @@ test('a7 도우미로 보낸 요청이어도 지금 안이 보내기 전이면 �
   await screen.run(() => sheet(screen)?.primary.onPress());
   assert.ok(await screen.until(() => screen.navigations.length > 0));
   assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]/change', params: { id: '1071' } } });
+});
+
+test('a7 「요청 보기」를 읽는 사이 로그아웃하면 옮겨 가지 않는다', async () => {
+  const screen = await openAt('a7', '요청안');
+  await screen.press('도윤님께 요청 보내기');
+  assert.ok(await screen.until(() => sheet(screen)?.title === '이미 답을 기다리는 요청이 있어요'));
+  let read = false;
+  contractApi.getContract = async (id) => {
+    const found = await readContract(id);
+    read = true;
+    return found;
+  };
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  await screen.run(() => session.clearTokens());
+  assert.ok(await screen.until(() => read));
+  await screen.wait(500);
+  assert.deepEqual(screen.navigations, []);
 });
 
 test('취소하려는 사이 기한이 지남: a5 없이 b7 이 말해 준다', async () => {

@@ -187,6 +187,20 @@ test('다시 부탁: 새 안이 나올 때까지 앞의 안이 남고, 그만두
   assert.deepEqual([latest().run?.status, latest().draft?.status], ['FAILED', 'REJECTED']);
 });
 
+test('두 장에서 다시 부탁하면 두 약속 모두로 다시 만든다', () => {
+  for (const [scenario, checked] of [['b9', [true, true]], ['b9-added', [true, false]]] as const) {
+    for (const [text, payable] of [['3/5는 어려워요', true], ['8만원으로', false]] as const) {
+      const id = at(scenario).draft?.draftId ?? '';
+      mockReviseDraft(id, text, `${scenario}-${text}`, source, clock);
+      step(2);
+      const { draft } = latest();
+      assert.notEqual(draft?.draftId, id);
+      assert.deepEqual(draft?.items.map((item) => [item.contractId, item.checked]), [[DOYUN, checked[0]], [YUNA, checked[1]]], `${scenario} ${text}`);
+      assert.equal(draft?.checks.payable, payable);
+    }
+  }
+});
+
 test('기한이 지나 끝난 이유 셋, 이유 없음', () => {
   for (const [scenario, reason] of [['b7-expired', 'ANSWER_EXPIRED'], ['b7-sign', 'SIGN_EXPIRED'], ['b7-changed', 'SCHEDULE_CHANGED'], ['b7-ended', null]] as const) {
     const { draft, lastRejection } = at(scenario);

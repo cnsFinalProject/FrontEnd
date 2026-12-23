@@ -13,6 +13,7 @@ import type {
   AssistantQuestion,
   AssistantWarning,
   ChangeBatch,
+  ChangeHistory,
   ChangeLimits,
   ChangeRequest,
   ChangeType,
@@ -22,7 +23,7 @@ import type {
   ScheduleItem,
 } from '../types/index.ts';
 import { detailBars, installmentName, overdueDaysOf, peerCall, visibleInstallments } from './contractDetail.ts';
-import { daysBetween, shortDate, shortDateWithDay } from './dates.ts';
+import { daysBetween, kstDateOf, shortDate, shortDateWithDay } from './dates.ts';
 import { barViewsOf, type BarView } from './homeCards.ts';
 import { moneyTight } from './money.ts';
 import { callName } from './people.ts';
@@ -232,8 +233,21 @@ export function nextPayLead(dates: readonly (string | undefined)[]): string {
 export type RejectionView = { title: string; reason: string | null; note: string };
 
 /**
- * b7 거절 칸. ended 는 변경 이력(API-CTR-33)의 마지막 요청. 거절이 아니라 기한 지남(EXPIRED)이면 끝난 이유(endReason)마다 글이 다르고 다시 요청 기한 줄이 없다.
- * 이력을 못 읽었고 거절 이유도 없으면 거절인지 기한 지남인지 모르므로 상대 탓으로 말하지 않는다
+ * 변경 이력(API-CTR-33)에서 b7 이 말하는 요청: 내가 도우미로 보낸 것 가운데 거절되거나 기한이 지나 끝난 것.
+ * 그 뒤에 상대가 새로 보낸 요청이나 내가 직접 보낸 요청은 아니다. 거절 날짜와 끝난 날이 같은 것 가운데 마지막, 없으면 마지막 것
+ */
+export function endedRequest(history: Pick<ChangeHistory, 'groups'> | undefined, date: string | undefined): { request: ChangeRequest; reproposeUntil: string | null } | undefined {
+  const mine = (history?.groups ?? []).flatMap((group) =>
+    group.requests
+      .filter((request) => request.requesterRole === 'BORROWER' && request.source === 'AI' && (request.status === 'REJECTED' || request.status === 'EXPIRED'))
+      .map((request) => ({ request, reproposeUntil: group.reproposeUntil })),
+  );
+  return mine.filter(({ request }) => kstDateOf(Date.parse(request.answeredAt ?? request.expiresAt)) === date).at(-1) ?? mine.at(-1);
+}
+
+/**
+ * b7 거절 칸. ended 는 변경 이력에서 찾은 그 요청(endedRequest). 거절이 아니라 기한 지남(EXPIRED)이면 끝난 이유(endReason)마다 글이 다르고 다시 요청 기한 줄이 없다.
+ * 그 요청을 못 찾았고 거절 이유도 없으면 거절인지 기한 지남인지 모르므로 상대 탓으로 말하지 않는다
  */
 export function rejectionView(
   rejection: NonNullable<AssistantLatest['lastRejection']>,
@@ -245,7 +259,7 @@ export function rejectionView(
   const who = `${day} ${peerCall(lenderName)}이`;
   const kept = '원래 약속은 그대로예요';
   const reason = rejection.reason?.trim() || null;
-  if (ended ? ended.status === 'EXPIRED' : reason === null) {
+  if (ended ? ended.status !== 'REJECTED' : reason === null) {
     const endReason = ended?.endReason;
     if (endReason === 'ANSWER_EXPIRED') return { title: `${who}\n24시간 안에 답하지 않았어요`, reason: null, note: kept };
     if (endReason === 'SIGN_EXPIRED') return { title: `${day} 서명할 시간이 지났어요`, reason: null, note: `${kept}\n변경 횟수도 돌아왔어요` };

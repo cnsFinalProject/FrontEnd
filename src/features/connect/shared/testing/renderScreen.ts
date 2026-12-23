@@ -11,7 +11,7 @@ import type * as Query from '@tanstack/react-query';
 import ts from 'typescript';
 
 type Props = Record<string, unknown>;
-type Navigation = { how: 'push' | 'replace' | 'dismissTo' | 'dismissAll' | 'back'; to?: unknown };
+type Navigation = { how: 'push' | 'replace' | 'dismissTo' | 'dismissAll' | 'back'; to?: unknown; options?: unknown };
 
 const nodeRequire = createRequire(import.meta.url);
 const SRC = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -107,6 +107,38 @@ export function setPathname(pathname: string): void {
   for (const listener of route.listeners) listener();
 }
 
+/** 시험 속 주소 값(useLocalSearchParams)과 화면이 보이는지(useIsFocused). closeScreens 가 되돌린다(탁유진 13번 더함) */
+const address = { params: {} as Record<string, string | undefined>, focused: true, listeners: new Set<() => void>() };
+function subscribeAddress(listener: () => void): () => void {
+  address.listeners.add(listener);
+  return () => {
+    address.listeners.delete(listener);
+  };
+}
+
+/** 같은 화면에서 주소 값이 바뀐 것처럼 한다. 화면을 그린 뒤면 run 안에서 부른다 */
+export function setSearchParams(params: Record<string, string | undefined>): void {
+  address.params = params;
+  for (const listener of address.listeners) listener();
+}
+
+/** 다른 화면에 가려지거나 다시 보인 것처럼 한다. 화면의 run 안에서 부른다 */
+export function setFocused(focused: boolean): void {
+  address.focused = focused;
+  for (const listener of address.listeners) listener();
+}
+
+/** 화면이 듣고 있는 안드로이드 뒤로 키. 나중에 들은 것부터 부른다(탁유진 13번 더함) */
+const backHandlers: (() => boolean | null | undefined)[] = [];
+
+/** 안드로이드 뒤로 키를 누른다. 화면이 맡아 처리했으면 true, 아니면(기기 기본 동작) false. 화면의 run 안에서 부른다 */
+export function pressHardwareBack(): boolean {
+  return [...backHandlers].reverse().some((handler) => handler() === true);
+}
+
+/** 간 곳을 기록한다. 이동 옵션({ withAnchor: true } 등)은 줬을 때만 넣는다(탁유진 13번 더함) */
+const move = (how: Navigation['how']) => (to: unknown, options?: unknown) => navigations.push(options === undefined ? { how, to } : { how, to, options });
+
 /** 하단 탭 누름을 듣는 함수. closeScreens 가 비운다 */
 const tabListeners = new Set<() => void>();
 const tabNavigation = {
@@ -122,9 +154,9 @@ export function pressTab(): void {
 }
 
 const router = {
-  push: (to: unknown) => navigations.push({ how: 'push', to }),
-  replace: (to: unknown) => navigations.push({ how: 'replace', to }),
-  dismissTo: (to: unknown) => navigations.push({ how: 'dismissTo', to }),
+  push: move('push'),
+  replace: move('replace'),
+  dismissTo: move('dismissTo'),
   back: () => navigations.push({ how: 'back' }),
   canGoBack: () => true,
   canDismiss: () => true,
@@ -158,8 +190,13 @@ const FAKES: Record<string, unknown> = {
     AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
     Keyboard: { dismiss: () => undefined },
     Linking: { openSettings: () => undefined },
-    // PIN 확인(F1i)을 그리는 화면(갚기 F6a)용. 뒤로 키는 듣기만 하고, 화면 크기는 390x844(탁유진 10번 더함)
-    BackHandler: { addEventListener: () => ({ remove: () => undefined }) },
+    // PIN 확인(F1i)을 그리는 화면(갚기 F6a)용. 뒤로 키는 pressHardwareBack 으로 누르고, 화면 크기는 390x844(탁유진 10번 더함)
+    BackHandler: {
+      addEventListener: (_event: string, handler: () => boolean | null | undefined) => {
+        backHandlers.push(handler);
+        return { remove: () => void backHandlers.splice(backHandlers.indexOf(handler), 1) };
+      },
+    },
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 1, fontScale: 1 }),
     // 손서명칸. 받은 설정(onPanResponderGrant 등)을 panHandlers 에 그대로 실어, 시험이 그 View 를 찾아 손가락 움직임을 흉내 낸다(4.4.3(2/2) 더함)
     PanResponder: { create: (config: unknown) => ({ panHandlers: { panConfig: config } }) },
@@ -171,12 +208,12 @@ const FAKES: Record<string, unknown> = {
     // 훅 밖에서 쓰는 router(약속 상세 링크, 갚기 F6a)도 useRouter 와 같은 기록(탁유진 10번 더함)
     router,
     useRouter: () => router,
-    useIsFocused: () => true,
+    useIsFocused: () => React.useSyncExternalStore(subscribeAddress, () => address.focused),
     // 본인인증 창 자리(TestIdentityWindow, PortOneIdentityWindow)가 주소가 바뀌면 창을 닫는다. setPathname 으로 바꾼다(탁유진 포트원 앱 창 더함)
     usePathname: () => React.useSyncExternalStore(subscribePathname, () => route.pathname),
-    // 주소 값을 읽는 화면. 시험에서는 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
+    // 주소 값을 읽는 화면. 시험에서는 setSearchParams 로 넣지 않으면 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
     // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
-    useLocalSearchParams: () => ({}),
+    useLocalSearchParams: () => React.useSyncExternalStore(subscribeAddress, () => address.params),
     useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
     // 하단 탭 누름을 듣는 화면(도우미 F5d). pressTab 이 듣는 함수를 부른다(탁유진 15번 더함)
     useNavigation: () => tabNavigation,
@@ -226,8 +263,9 @@ function load(file: string): unknown {
     if (request in FAKES) return FAKES[request];
     if (/\.(svg|png|jpg)$/.test(request)) return { __esModule: true, default: fakeComponent(request) };
     if (/\.styles$/.test(request) || request.endsWith('ui/theme')) return stylesModule;
+    // useTabBarSpace 는 하단 탭이 있는 화면(내 정보 F10a)이 아래를 비우는 높이(탁유진 13번 더함)
     // RoleRoute 는 그리지 않고 역할로 화면을 고르기만 해서 실제 파일을 쓴다(갚기 F6a 화면 테스트, 탁유진 10번 더함)
-    if ((/^@\/ui\/[A-Z]/.test(request) && request !== '@/ui/RoleRoute') || request.endsWith('parts/ConnectIcons')) return fakeModule({ initialOf: (name: string) => name.slice(0, 1) });
+    if ((/^@\/ui\/[A-Z]/.test(request) && request !== '@/ui/RoleRoute') || request.endsWith('parts/ConnectIcons')) return fakeModule({ initialOf: (name: string) => name.slice(0, 1), useTabBarSpace: () => 0 });
     if (request.startsWith('@/') || request.startsWith('.')) return load(resolveFile(request, file));
     if (REAL_PACKAGES.test(request)) return nodeRequire(request);
     return (FAKES[request] = fakeModule());
@@ -261,6 +299,8 @@ export async function closeScreens(): Promise<void> {
   opened.clear();
   setCanGoBack(true);
   route.pathname = '/test';
+  address.params = {};
+  address.focused = true;
   tabListeners.clear();
 }
 

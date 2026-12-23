@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { peerCall } from '@/domain/contractDetail';
 import { firstPicked, myPicks, otherContractNote } from '@/domain/helper';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
+import { sessionGeneration } from '@/lib/session';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { useHelperSeen } from '@/store/helperSeen';
 import { toast } from '@/ui/toast';
@@ -119,11 +120,15 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
   const showRequest = async () => {
     actions.close();
     if (target === null) return;
+    const generation = sessionGeneration();
     const change = (await actions.readContract(target))?.pendingChange;
+    // 읽는 사이 로그아웃하거나 다른 계정으로 바뀌었으면 옮겨 가지 않는다
+    if (generation !== sessionGeneration()) return;
     if (change?.requesterRole === 'LENDER') go(() => router.push({ pathname: '/contract/[id]/change/review', params: { id: String(target) } }));
     else {
       // 도우미로 보낸 요청이어도 지금 안이 아직 보내기 전이면 앞에 보낸 다른 안이라 여기서는 볼 수 없다
       const now = change ? await actions.readLatest() : null;
+      if (generation !== sessionGeneration()) return;
       if (change && (change.source === 'MANUAL' || now?.draft?.status === 'READY')) go(() => openChange(target));
       else data.refresh();
     }

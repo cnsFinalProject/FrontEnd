@@ -505,6 +505,22 @@ export const typography = {
   menuCount: { fontFamily: fonts.doHyeon, fontSize: 26, lineHeight: 33 },
   /** 찾은 아이디 「doy****」 Do Hyeon 46 (12.10 F1h s2 1649:543) */
   loginIdLg: { fontFamily: fonts.doHyeon, fontSize: 46, lineHeight: 54 },
+  /** 끝난 약속 「찾기」 버튼 Do Hyeon 16 (12.20 F9d 2366:55) */
+  findButton: { fontFamily: fonts.doHyeon, fontSize: 16 },
+  /** 끝난 약속 기간 줄과 목록 줄 「›」 Medium 22 (12.20 F9d 2366:55) */
+  chevronRow: { fontFamily: fonts.medium, fontSize: 22, lineHeight: 26 },
+  /** 끝난 약속 줄 금액 타일 라벨 「받은 돈」 Bold 11 (12.20 F9d 2366:55) */
+  rowTileLabel: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13 },
+  /** 끝난 약속 줄 금액 타일 「30만원」 Black 19 (12.20 F9d 2366:55) */
+  rowTileAmount: { fontFamily: fonts.black, fontSize: 19, lineHeight: 23, letterSpacing: -0.5 },
+  /** 끝난 약속 빈 결과 설명 Regular 13, 줄 높이 19 (12.20 F9d b2, b3) */
+  noteRegular: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  /** 문서 줄 아래 한 줄 「도윤님과 같은 문서예요」 Medium 12 (12.20 F9c 2362:652) */
+  noteSm: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 18 },
+  /** 판 아래 두 줄 안내 Medium 12, 줄 높이 20 (12.20 F9e 2370:392) */
+  noteSmLoose: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 20 },
+  /** 완납 확인서 회차 표 영수증 번호, 좁은 화면(폭 380 미만)만. 390 은 count (12.20 F9c 2362:221) */
+  countSm: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15 },
 } as const satisfies Record<string, TextToken>;
 
 /** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */

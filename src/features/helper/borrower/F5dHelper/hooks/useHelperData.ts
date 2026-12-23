@@ -14,7 +14,7 @@ import { useChangeBatch, useChangeHistory } from '@/api/change';
 import { contractKeys, getContract, getInstallments } from '@/api/contract';
 import { useContractDocuments } from '@/api/document';
 import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
-import { helperPollMs, helperView, type HelperView } from '@/domain/helper';
+import { endedRequest, helperPollMs, helperView, type HelperView } from '@/domain/helper';
 import type { AssistantLatest, Contract, InstallmentList } from '@/types';
 import { useNow } from '@/ui/useNow';
 
@@ -55,7 +55,7 @@ export function useHelperData(hasEntry: boolean) {
 
   const rejectedId = latest?.draft?.status === 'REJECTED' ? latest.lastRejection?.contractId : undefined;
   const history = useChangeHistory(rejectedId);
-  const group = history.data?.groups.at(-1);
+  const ended = endedRequest(history.data, latest?.lastRejection?.date);
   const batchId = latest?.draft?.items.map((item) => detailOf(item.contractId)?.pendingChange?.batchId).find((id) => id != null) ?? undefined;
   const batch = useChangeBatch(waiting ? batchId : undefined, focused ? CONFIRMING_POLL_MS : false);
 
@@ -80,7 +80,7 @@ export function useHelperData(hasEntry: boolean) {
           changeOf: (id) => detailOf(id)?.pendingChange ?? null,
           isLate,
           hasEntry,
-          reproposeUntil: group?.reproposeUntil ?? null,
+          reproposeUntil: ended?.reproposeUntil ?? null,
           today,
         })
       : null;
@@ -119,8 +119,8 @@ export function useHelperData(hasEntry: boolean) {
     batch: batch.data,
     batchId,
     documents: documents.data,
-    /** 거절되거나 기한이 지나 끝난 요청(b7). 변경 이력을 못 읽었으면 undefined */
-    rejection: { ended: group?.requests.at(-1), until: group?.reproposeUntil ?? null },
+    /** 거절되거나 기한이 지나 끝난 요청(b7). 변경 이력에서 못 찾았으면 undefined */
+    rejection: { ended: ended?.request, until: ended?.reproposeUntil ?? null },
   };
 }
 

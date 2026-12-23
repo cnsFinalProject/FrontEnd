@@ -25,6 +25,8 @@ export type OpenPdfInput = {
   current: () => string | null;
   /** 주소를 다시 읽는다. 읽기 실패나 아직 없음은 null */
   refetch: () => Promise<string | null>;
+  /** 주소를 보내기 바로 전에 본다. true 면 주소가 있어도 열지 않고 준비한 창을 닫는다(다시 읽는 사이에 약속을 볼 수 없게 됨, watchDenied) */
+  refused?: () => boolean;
 };
 
 export type OpenPdfResult = 'opened' | 'failed';
@@ -34,7 +36,7 @@ export async function openReceiptPdf(input: OpenPdfInput): Promise<OpenPdfResult
   if (!target) return 'failed';
   try {
     const url = input.current() ?? (await input.refetch());
-    if (!url) {
+    if (!url || input.refused?.()) {
       target.cancel();
       return 'failed';
     }

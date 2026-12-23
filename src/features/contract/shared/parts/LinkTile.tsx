@@ -61,8 +61,8 @@ export function LinkTile({ icon, title, mark, code, lines = [], action, onPress,
   );
 }
 
-/** 문서 그림 16x20, 선 2 올리브, 안 줄 셋(2204:121~125) */
-function DocumentIcon() {
+/** 문서 그림 16x20, 선 2 올리브, 안 줄 셋(2204:121~125). 끝난 약속 문서 줄(13번 F9c, F9e)도 같이 쓴다 */
+export function DocumentIcon() {
   return (
     <View aria-hidden>
       <Svg width={size.icon} height={size.icon} viewBox="0 0 24 24">

@@ -359,11 +359,14 @@ function makeOptions(ids: readonly number[], plan: Plan, source: HelperSource, a
     return [option(`${name} 날짜를 미뤄요`, 'POSTPONE', [postponeItem(detail, list, date)])];
   }
   if (plan === 'postpone') return [option(`${name} 날짜를 미뤄요`, 'POSTPONE', [postponeItem(detail, list, payday)])];
+  /** 같이 바꾸는 둘째 약속(정유나). 하나만 골랐으면 없음 */
+  const together = () =>
+    ids.slice(1, 2).map((id) => splitItem(source.detail(id) as ContractDetail, source.list(id) as InstallmentList, 22_000, '2027-04-06', WHY_TOGETHER, !added.includes(id)));
   if (plan === 'tooMuch') {
     const first = 80_000;
     const checks = { ...okChecks, payable: false, payableReason: `${shortDate(item.dueDate)}에 있는 돈보다 ${moneyTight(first - BALANCE)} 많아요` };
     const why = `부탁하신 대로\n${shortDate(item.dueDate)}에 ${moneyTight(first)}을 먼저 내요`;
-    return [option(`${name}를 둘로 나눠요`, 'SPLIT', [splitItem(detail, list, first, payday, why)], checks)];
+    return [option(ids.length > 1 ? '요청안 2장' : `${name}를 둘로 나눠요`, 'SPLIT', [splitItem(detail, list, first, payday, why), ...together()], checks)];
   }
   const first = Math.floor(Math.min(state.balance, item.amount - 10_000) / 10_000) * 10_000;
   const date = plan === 'later' ? `${payday.slice(0, 8)}10` : payday;
@@ -373,10 +376,9 @@ function makeOptions(ids: readonly number[], plan: Plan, source: HelperSource, a
       : `${shortDate(payday)} 월급이 들어온 뒤\n남은 ${moneyTight(item.amount - first)}을 갚을 수 있어요`;
   const items = [splitItem(detail, list, first, date, why)];
   if (ids.length > 1) {
-    if (added.length === 0) items[0].why = WHY_TOGETHER;
-    const other = source.detail(ids[1]) as ContractDetail;
-    items.push(splitItem(other, source.list(ids[1]) as InstallmentList, 22_000, '2027-04-06', WHY_TOGETHER, !added.includes(ids[1])));
-    return [option('요청안 2장', 'SPLIT', items)];
+    // 다시 부탁한 안(later)은 바꾼 까닭을 그대로 보인다
+    if (added.length === 0 && plan !== 'later') items[0].why = WHY_TOGETHER;
+    return [option('요청안 2장', 'SPLIT', [...items, ...together()])];
   }
   const main = option(`${name}를 둘로 나눠요`, 'SPLIT', items);
   // 거절 뒤 다시 짠 안은 하나만. 처음 짠 안은 날짜 미루기를 「다른 안」으로 둔다
@@ -640,7 +642,10 @@ export function mockReviseDraft(draftId: string, text: string, key: string, sour
     if (!draft || draft.draftId !== draftId) throw apiError('DRAFT_NOT_FOUND', '요청안을 찾을 수 없어요.', 404);
     if (draft.status !== 'READY') throw apiError('INVALID_STATE', '이미 보낸 요청안이에요.', 409);
     if (state.run && ['RUNNING', 'NEEDS_USER'].includes(runStatus(state.run, now))) throw apiError('RUN_IN_PROGRESS', '이미 요청안을 만들고 있어요.', 409);
-    const run = newRun(draft.items.slice(0, 1).map((item) => item.contractId), now, {
+    // 두 장이면 두 약속 모두 다시 만든다. 도우미가 같이 바꾼 약속(checked false)은 그대로 같이 바꾼 약속으로
+    const idsOf = (checked: boolean) => draft.items.filter((item) => item.checked === checked).map((item) => item.contractId);
+    const run = newRun(idsOf(true), now, {
+      added: idsOf(false),
       asking: null,
       answeredAt: now,
       plan: text.includes('8만') ? 'tooMuch' : 'later',

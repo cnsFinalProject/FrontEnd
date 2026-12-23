@@ -19,6 +19,7 @@ import {
   draftOptionAt,
   dueItem,
   endedBy,
+  endedRequest,
   firstPicked,
   focusContract,
   focusView,
@@ -228,6 +229,25 @@ test('b7 거절 칸: 이유와 기한은 있을 때만, 기한 지남은 끝난 
   assert.deepEqual(ended('SCHEDULE_CHANGED'), { title: '그사이 남은 돈이 바뀌었어요', reason: null, note: kept });
   assert.deepEqual(ended(), { title: '요청 기한이 지났어요', reason: null, note: kept });
   assert.equal(rejectionView({ ...rejection, reason: null }, '박도윤', undefined, null).title, '요청 기한이 지났어요', '모르면 상대 탓으로 말하지 않는다');
+});
+
+test('b7 이 말하는 요청: 내가 도우미로 보내 끝난 것. 그 뒤 상대의 새 요청이나 직접 보낸 요청은 아니다', () => {
+  const ended = (changeId: number, status: ChangeRequest['status'], extra: Partial<ChangeRequest> = {}) => change(status, { changeId, answeredAt: '2027-02-22T01:00:00Z', ...extra });
+  const group = (reproposeUntil: string | null, ...requests: ChangeRequest[]) => ({ changeGroupId: 1, status: 'OPEN', reproposeUntil, requests });
+  const pick = (...groups: ReturnType<typeof group>[]) => endedRequest({ groups }, '2027-02-22');
+  const late = ended(1, 'EXPIRED', { endReason: 'SIGN_EXPIRED' });
+  const asked = ended(2, 'PENDING', { requesterRole: 'LENDER', source: 'MANUAL', answeredAt: null });
+  for (const found of [pick(group(null, late, asked)), pick(group(null, late), group(null, asked))]) {
+    assert.equal(found?.request.changeId, 1);
+    assert.equal(rejectionView({ ...rejection, reason: null }, '박도윤', found?.request, null).title, '2/22(월) 서명할 시간이 지났어요');
+  }
+  const refused = ended(3, 'REJECTED');
+  const manual = ended(4, 'EXPIRED', { source: 'MANUAL' });
+  assert.deepEqual([pick(group('2027-02-27', refused), group(null, manual))].map((found) => [found?.request.changeId, found?.reproposeUntil]), [[3, '2027-02-27']]);
+  assert.equal(pick(group(null, refused, ended(5, 'EXPIRED', { answeredAt: '2027-02-24T01:00:00Z' })))?.request.changeId, 3, '거절 날짜와 같은 날 끝난 것');
+  assert.equal(pick(group(null, ended(6, 'EXPIRED', { answeredAt: null, expiresAt: '2027-02-21T16:00:00Z' })))?.request.changeId, 6);
+  assert.equal(pick(group(null, asked)), undefined);
+  assert.equal(endedRequest(undefined, '2027-02-22'), undefined);
 });
 
 test('s2 단계: 다섯이면 피그마 이름, 아니면 서버 이름에서 가운데 점만 바꾼다', () => {
