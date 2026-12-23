@@ -91,9 +91,15 @@ export function F9dClosedList() {
   const searching = changing || (filtered.isFetching && !shown);
   useRereadClosedLists();
 
+  // 앱바 뒤로. 첫 목록을 받기 전의 빈 틀도 같다
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/me');
+  };
+
   // 전체 목록(조건 없음)을 처음부터 읽지 못해 그릴 것이 없을 때만 화면 전체 a1(또는 빈 틀). 거른 목록 실패는 목록 자리에서 보인다
   if (!all.data) {
-    return <ClosedFallback screen="F9d" error={all.isError ? all.error : null} onRetry={() => void all.refetch()} retrying={all.isFetching} />;
+    return <ClosedFallback screen="F9d" error={all.isError ? all.error : null} onRetry={() => void all.refetch()} retrying={all.isFetching} onBack={back} />;
   }
 
   const total = all.data.totalCount;
@@ -103,10 +109,6 @@ export function F9dClosedList() {
   const check = checkPeriod(fromField, toField);
   const canApply = check.kind === 'all' || check.kind === 'range';
 
-  const back = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)/me');
-  };
   const find = () => setLoginId(text.trim());
   const clearSearch = () => {
     setText('');

@@ -59,15 +59,15 @@ export function F9eClosedDetail({ contract }: { contract: Contract }) {
   const completed = contract.status === 'COMPLETED';
   // 협상 종료(b2)는 문서 판이 없어 문서 목록을 읽지도 기다리지도 않는다
   const data = useClosedData(contract, { installments: completed, waitDocs: completed, documents: contract.status !== 'ENDED' });
-  const docs = usePaidOffDocs(completed ? data.documents.data?.items : undefined, data.people);
-  const signedPdf = useSignedPdf(contract.contractId);
+  const docs = usePaidOffDocs(contract.contractId, completed ? data.documents.data?.items : undefined, data.people);
+  const signedPdf = useSignedPdf(contract.contractId, docs.watchBlocked);
   const links = useClosedLinks(contract.contractId);
   const [open, setOpen] = useState<{ payoff: boolean; certificate: boolean }>({ payoff: false, certificate: false });
 
   // 문서를 읽다 약속 전체를 볼 수 없다고 오면(docs.blocked) 예전 내용이 남아 있어도 a2 를 먼저 그린다
   const blocked = data.blocked ?? docs.blocked;
   if (blocked || data.failed || !data.ready) {
-    return <ClosedFallback screen="F9e" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} />;
+    return <ClosedFallback screen="F9e" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} onBack={links.back} />;
   }
 
   const footer = <ClosedFooter primary={{ label: '끝난 약속 목록', onPress: links.closedList }} quiet={{ label: '홈으로', onPress: links.home }} />;

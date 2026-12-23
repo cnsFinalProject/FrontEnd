@@ -14,8 +14,10 @@ import { useSingleFlight } from '@/lib/useSingleFlight';
 
 import { openReceiptPdf } from '../../../repay/shared/hooks/receiptPdfOpen';
 import { prepareTarget } from '../../../repay/shared/hooks/useReceiptPdf';
+import type { DeniedWatch } from '../../../repay/shared/hooks/watchDenied';
 
-export function useSignedPdf(contractId: number) {
+/** watchBlocked: 여는 동안 약속 전체 거부 지켜보기(usePaidOffDocs 가 줌) */
+export function useSignedPdf(contractId: number, watchBlocked: () => DeniedWatch) {
   const client = useQueryClient();
   const once = useSingleFlight();
   /** 지금 여는 판(version). 없으면 null */
@@ -29,6 +31,8 @@ export function useSignedPdf(contractId: number) {
       lastStarted.current = version;
       setOpeningVersion(version);
       setFailed(false);
+      // 여는 사이에 약속을 볼 수 없게 되면(화면이 a2) 받은 주소도 열지 않고 실패 알림창도 띄우지 않는다
+      const watch = watchBlocked();
       openReceiptPdf({
         prepare: prepareTarget,
         current: () => null,
@@ -46,11 +50,13 @@ export function useSignedPdf(contractId: number) {
             return null;
           }
         },
+        refused: watch.denied,
       })
         .then((result) => {
-          if (result !== 'opened') setFailed(true);
+          if (result !== 'opened' && !watch.denied()) setFailed(true);
         })
         .finally(() => {
+          watch.stop();
           setOpeningVersion(null);
           done();
         });

@@ -88,7 +88,7 @@ export function F6fReceipt({ contractId, label, from }: Props) {
   const listed = label ? receiptOf(documents.data?.items, label) : null;
   // 목록에 아직 없으면 그 회차의 영수증 번호로 문서를 바로 읽는다(대체된 회차는 빼고)
   const receiptId = listed ? undefined : receiptIdOf(installments.data?.installments, label);
-  const pdf = useReceiptPdf(listed?.item.documentId ?? receiptId);
+  const pdf = useReceiptPdf(contractId, listed?.item.documentId ?? receiptId);
   const detail = pdf.query.data;
   const found = listed ?? (label && receiptId !== undefined ? receiptFound(documents.data?.items, label, detail?.document) : null);
   const reads = { contractId, label, found: found !== null, byId: receiptId !== undefined, contract, documents, installments, pdf: pdf.query };

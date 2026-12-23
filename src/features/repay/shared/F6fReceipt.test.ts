@@ -453,3 +453,103 @@ test('PDF 를 끝내 만들지 못하면 10번 읽고 멈춰 「PDF 저장」으
     globalThis.setInterval = saved.setInterval;
   }
 });
+
+// ─── 가진 PDF 주소를 받은 때(PR #83 코드래빗, 끝난 약속 문서와 같은 규칙 hooks/usePdfReceived) ─────────────
+
+test('문서 목록 캐시만 없고 6분 된 영수증이 캐시에 있으면, 기기 시계가 10분 늦고 다시 읽기가 실패해도 만료된 주소를 열지 않는다', async () => {
+  const g = globalThis as { open?: unknown };
+  const saved = g.open;
+  const opened: string[] = [];
+  g.open = () => {
+    const tab = { closed: false, opener: {} as unknown, close: () => (tab.closed = true), location: { set href(url: string) { opened.push(url); } } };
+    return tab;
+  };
+  let restore: () => void = () => undefined;
+  try {
+    const client = newClient();
+    const { detail } = real<{ documentKeys: { detail: (id: number) => readonly unknown[] } }>('api/document').documentKeys;
+    const key = detail(RECEIPT_21_ID);
+    const first = await openScreen(ROUTE, { contractId: CONTRACT_ID, label: '2-1' }, client, 'web');
+    assert.ok(await first.until(() => client.getQueryData(key) !== undefined && client.isFetching() === 0));
+    await first.close();
+    const held = client.getQueryData(key) as object;
+    client.removeQueries({ queryKey: documentKeys.list(CONTRACT_ID) });
+    client.removeQueries({ queryKey: contractKeys.installments(CONTRACT_ID) });
+    // 6분 전에 받은 5분짜리 주소. 서버 시각은 기기보다 10분 빠르다
+    const receivedAt = Date.now() - 6 * 60_000;
+    client.setQueryData(key, { ...held, urlExpiresAt: new Date(receivedAt + 15 * 60_000).toISOString() }, { updatedAt: receivedAt });
+    restore = swapReceipt21({ error: apiError('NETWORK_ERROR', '인터넷 연결을 확인해 주세요.', 0) });
+    const screen = await openScreen(ROUTE, { contractId: CONTRACT_ID, label: '2-1' }, client, 'web');
+    assert.ok(await screen.until(() => screen.canPress('PDF 저장') && client.isFetching() === 0));
+    await screen.press('PDF 저장');
+    assert.ok(await screen.until(() => opened.length > 0 || sheetTitle(screen) === '영수증 PDF를 저장하지 못했어요'));
+    assert.deepEqual(opened, []);
+  } finally {
+    restore();
+    g.open = saved;
+  }
+});
+
+for (const [name, denied, end] of [
+  ['약속이 NOT_PARTY, 영수증은 성공', 'NOT_PARTY', 'ok'],
+  ['약속이 NOT_PARTY, 영수증은 인터넷 끊김', 'NOT_PARTY', 'offline'],
+  ['영수증 읽기가 NOT_PARTY', null, 'refused'],
+  ['거부 없음, 영수증은 성공', null, 'ok'],
+  ['거부 없음, 읽는 중 화면을 떠남', null, 'left'],
+] as const) {
+  const opens = denied === null && end !== 'refused';
+  test(`영수증을 다시 읽는 중 ${name}: ${opens ? '지금처럼 연다' : '열지 않고 창을 닫는다. 토스트와 a3 없이 a2'}`, async () => {
+    const g = globalThis as { open?: unknown };
+    const saved = g.open;
+    const { useToastStore } = real<{ useToastStore: { getState: () => { current: { id: number; message: string } | null; hide: (id: number) => void } } }>('ui/toast');
+    const hideToast = () => {
+      const { current, hide } = useToastStore.getState();
+      if (current) hide(current.id);
+    };
+    hideToast();
+    const opened: string[] = [];
+    const tabs: { closed: boolean }[] = [];
+    g.open = () => {
+      const tab = { closed: false, opener: {} as unknown, close: () => (tab.closed = true), location: { set href(url: string) { opened.push(url); } } };
+      tabs.push(tab);
+      return tab;
+    };
+    let restore: () => void = () => undefined;
+    try {
+      const client = newClient();
+      const { detail } = real<{ documentKeys: { detail: (id: number) => readonly unknown[] } }>('api/document').documentKeys;
+      const key = detail(RECEIPT_21_ID);
+      const screen = await openScreen(ROUTE, { contractId: CONTRACT_ID, label: '2-1' }, client, 'web');
+      assert.ok(await screen.until(() => client.getQueryData(key) !== undefined && client.isFetching() === 0 && screen.canPress('PDF 저장')));
+      // 가진 주소가 끝나 누르면 다시 읽는다
+      await screen.run(() => client.setQueryData(key, { ...(client.getQueryData(key) as object), urlExpiresAt: new Date(0).toISOString() }));
+      await screen.wait(100);
+      if (end === 'offline') restore = swapReceipt21({ error: apiError('NETWORK_ERROR', '인터넷 연결을 확인해 주세요.', 0) });
+      if (end === 'refused') restore = swapReceipt21({ error: apiError('NOT_PARTY', '볼 수 없어요.', 403) });
+      await screen.press('PDF 저장');
+      assert.equal(tabs.length, 1);
+      assert.deepEqual(opened, []);
+      if (denied) {
+        // 약속 읽기의 거부가 영수증 답(0.3초)보다 먼저 온다
+        const contract = client.getQueryCache().find({ queryKey: contractKeys.detail(CONTRACT_ID) })!;
+        const queryFn = async () => {
+          throw apiError(denied, '볼 수 없어요.', 403);
+        };
+        await screen.run(() => void contract.fetch({ ...contract.options, queryFn } as Parameters<typeof contract.fetch>[0]).catch(() => undefined));
+      }
+      if (end === 'left') {
+        await screen.close();
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      } else await screen.wait(600);
+      assert.equal(opened.length, opens ? 1 : 0);
+      assert.equal(tabs[0].closed, !opens);
+      assert.equal(useToastStore.getState().current?.message, opens ? '영수증 PDF를 열었어요' : undefined);
+      if (end !== 'left') assert.equal(sheetTitle(screen), opens ? undefined : '이 약속을 볼 수 없어요');
+      assert.equal((screen.parts('Sheet') as { title?: string; visible?: boolean }[]).some((sheet) => sheet.visible && sheet.title === '영수증 PDF를 저장하지 못했어요'), false);
+    } finally {
+      restore();
+      g.open = saved;
+      hideToast();
+    }
+  });
+}

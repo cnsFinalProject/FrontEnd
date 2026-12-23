@@ -41,8 +41,13 @@ const typeDate = (screen: Screen, label: string, text: string) =>
   screen.run(() => (screen.parts('TextInput').find((part) => part.accessibilityLabel === label) as { onChangeText: (value: string) => void }).onChangeText(text));
 const applyButton = (screen: Screen) => screen.button('이 기간으로 보기') as { faded?: boolean; onPress: () => void } | undefined;
 
+/** 목업 답(mockCall)을 늦췄으면 되돌린다 */
+let restoreMock: () => void = () => undefined;
+
 test.afterEach(async () => {
   await closeScreens();
+  restoreMock();
+  restoreMock = () => undefined;
   setClosedScenario('normal');
   resetYunaRepay();
   (closedStory as { closedStoryCards: typeof originalCards }).closedStoryCards = originalCards;
@@ -331,4 +336,86 @@ test('내 정보 F10a 「끝난 약속 보기 n건」: 탭에 남아 있다 다�
   await screen.run(() => setFocused(true));
   assert.equal(count(), '5건', '읽는 동안 앞 건수');
   assert.ok(await screen.until(() => count() === '6건'));
+});
+
+test('첫 목록을 받기 전에 앱바 뒤로를 눌러도 앞 화면으로, 돌아갈 화면이 없으면 내 정보로(홈 아님)', async () => {
+  const screen = await openScreen(ROUTE, {}, newClient());
+  assert.equal(rows(screen).length, 0);
+  await screen.back();
+  assert.deepEqual(screen.navigations, [{ how: 'back' }]);
+  setCanGoBack(false);
+  await screen.back();
+  assert.deepEqual(screen.navigations.at(-1), { how: 'replace', to: '/(tabs)/me' });
+});
+
+// ─── PR #83 코드래빗: 돌아오기 전에 시작한 옛 요청의 답으로 목록을 확정하지 않는다 ─────────────
+
+const ME = { path: 'features/me/F10aMe', name: 'F10aMe' };
+const closedCount = (screen: Screen) => (screen.parts('Text').find((part) => /^\d+건$/.test(String(part.children))) as { children: string } | undefined)?.children;
+
+/** 첫 목록 답을 늦춘다. 서버가 완납 전에 만든 답이 이만큼 뒤에 오는 모습(값은 그때 것 그대로). 목록을 답한 수를 준다 */
+const slowFirstList = (ms: number) => {
+  let lists = 0;
+  const mock = real<{ mockCall: (make: (flags: unknown) => unknown) => Promise<unknown> }>('api/mock');
+  const original = mock.mockCall;
+  mock.mockCall = async (make) => {
+    const answer = await original(make);
+    if (typeof answer !== 'object' || answer === null || !('totalCount' in answer)) return answer;
+    lists += 1;
+    if (lists === 1) await new Promise((resolve) => setTimeout(resolve, ms));
+    return answer;
+  };
+  restoreMock = () => (mock.mockCall = original);
+  return () => lists;
+};
+
+for (const [name, route, value, before, after] of [
+  ['F9d 목록', ROUTE, (screen: Screen) => String(rows(screen).length), '0', '6'],
+  ['F10a 건수', ME, (screen: Screen) => closedCount(screen), undefined, '6건'],
+] as const) {
+  test(`${name}: 첫 요청이 도는 중에 나갔다가 완납 뒤 돌아오면, 늦게 온 옛 답이 아니라 새로 읽은 값을 그린다`, async () => {
+    const calls = slowFirstList(1_500);
+    const screen = await openScreen(route, {}, newClient());
+    await screen.wait(500);
+    await screen.run(() => setFocused(false));
+    payYunaOff();
+    await screen.run(() => setFocused(true));
+    assert.equal(value(screen), before);
+    assert.equal(screen.sheet(), undefined, '취소한 읽기를 실패로 알리지 않는다');
+    assert.ok(await screen.until(() => value(screen) === after));
+    // 옛 답이 뒤늦게 와도 덮지 않는다
+    await screen.wait(2_000);
+    assert.equal(value(screen), after);
+    assert.equal(calls(), 2);
+  });
+}
+
+test('보던 목록을 새로 읽는 중에 나갔다가 완납 뒤 돌아와도 새 목록이고, 그동안 보던 목록은 그대로다', async () => {
+  const client = newClient();
+  const first = await openScreen(ROUTE, {}, client);
+  assert.ok(await first.until(() => rows(first).length === 5));
+  await first.close();
+  slowFirstList(1_500);
+  const screen = await openScreen(ROUTE, {}, client);
+  await screen.wait(500);
+  await screen.run(() => setFocused(false));
+  payYunaOff();
+  await screen.run(() => setFocused(true));
+  assert.equal(rows(screen).length, 5);
+  assert.ok(await screen.until(() => rows(screen).length === 6));
+  await screen.wait(2_000);
+  assert.equal(rows(screen).length, 6);
+});
+
+test('F10a 가 완납 전에 시작한 요청이 도는 중에 F9d 를 열어도 옛 목록으로 확정하지 않는다', async () => {
+  slowFirstList(1_500);
+  const client = newClient();
+  const me = await openScreen(ME, {}, client);
+  await me.wait(500);
+  payYunaOff();
+  // 내 정보가 뒤에 깔린 채 F9d 를 연다(같은 저장소, 앞 화면은 닫지 않음)
+  const list = await openScreen(ROUTE, {}, client);
+  assert.ok(await list.until(() => rows(list).length === 6));
+  await list.wait(2_000);
+  assert.equal(rows(list).length, 6);
 });

@@ -27,13 +27,14 @@ import { F9cPaidOffBorrower } from '../borrower/F9cPaidOffBorrower';
 import { F9cPaidOffLender } from '../lender/F9cPaidOffLender';
 import { ClosedFallback, PAID_BORROWER_HEADER } from './ClosedFallback';
 import { F9eClosedDetail } from './F9eClosedDetail';
+import { goBackOrHome } from './hooks/useClosedLinks';
 import { useSeenRead } from './hooks/useSeenRead';
 
 type View = 'paid' | undefined;
 
 function FallbackFor(view: View) {
   return function Fallback(props: RoleFallbackProps) {
-    return <ClosedFallback {...props} screen={view === 'paid' ? 'F9c' : 'F9e'} />;
+    return <ClosedFallback {...props} screen={view === 'paid' ? 'F9c' : 'F9e'} onBack={goBackOrHome} />;
   };
 }
 const PAID_FALLBACK = FallbackFor('paid');
@@ -48,7 +49,7 @@ function Redirect({ to, view }: { to: 'home' | { contractId: number }; view: Vie
     if (target === null) router.replace('/(tabs)/home');
     else router.replace({ pathname: '/contract/[id]', params: { id: String(target) } });
   }, [focused, target]);
-  return <ClosedFallback screen={view === 'paid' ? 'F9c' : 'F9e'} error={null} onRetry={() => undefined} retrying={false} />;
+  return <ClosedFallback screen={view === 'paid' ? 'F9c' : 'F9e'} error={null} onRetry={() => undefined} retrying={false} onBack={goBackOrHome} />;
 }
 
 function Chooser({ contract, view }: { contract: Contract; view: View }) {
@@ -68,6 +69,7 @@ function Chooser({ contract, view }: { contract: Contract; view: View }) {
         onRetry={() => void installments.refetch()}
         retrying={installments.isFetching}
         header={view === 'paid' && contract.me === 'borrower' ? PAID_BORROWER_HEADER : undefined}
+        onBack={goBackOrHome}
       />
     );
   }

@@ -30,7 +30,7 @@ const TITLE = '완납';
 
 export function F9cPaidOffBorrower({ contract }: { contract: Contract }) {
   const data = useClosedData(contract, { installments: true, waitDocs: true });
-  const docs = usePaidOffDocs(data.documents.data?.items, data.people);
+  const docs = usePaidOffDocs(contract.contractId, data.documents.data?.items, data.people);
   const links = useClosedLinks(contract.contractId);
   const [open, setOpen] = useState<{ payoff: boolean; certificate: boolean }>({ payoff: false, certificate: false });
   const list = data.installments.data;
@@ -38,7 +38,7 @@ export function F9cPaidOffBorrower({ contract }: { contract: Contract }) {
   // 문서를 읽다 약속 전체를 볼 수 없다고 오면(docs.blocked) 예전 내용이 남아 있어도 a2 를 먼저 그린다
   const blocked = data.blocked ?? docs.blocked;
   if (blocked || data.failed || !data.ready || !list) {
-    return <ClosedFallback screen="F9c" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} header={PAID_BORROWER_HEADER} />;
+    return <ClosedFallback screen="F9c" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} header={PAID_BORROWER_HEADER} onBack={links.back} />;
   }
 
   const bubble = paidOffBubble('borrower', data.myName, data.peerName, list.principal);

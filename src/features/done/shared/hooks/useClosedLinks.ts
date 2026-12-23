@@ -17,16 +17,18 @@ export function goClosedList(): void {
   router.dismissTo('/(tabs)/me/closed', { withAnchor: true });
 }
 
+/** F9c, F9e 앱바 뒤로. 돌아갈 화면이 없으면(알림이나 주소로 바로 들어옴) 홈으로. 불러오는 중의 빈 틀도 같다(ClosedFallback onBack) */
+export function goBackOrHome(): void {
+  if (router.canGoBack()) router.back();
+  else router.replace('/(tabs)/home');
+}
+
 export function useClosedLinks(contractId: number) {
   const go = useNavigateOnce();
   return useMemo(() => {
     const id = String(contractId);
     return {
-      /** 앱바 뒤로. 돌아갈 화면이 없으면(알림이나 주소로 바로 들어옴) 홈으로 */
-      back: () => {
-        if (router.canGoBack()) router.back();
-        else router.replace('/(tabs)/home');
-      },
+      back: goBackOrHome,
       /** 회차 영수증(F5a s2~s4, F6f). from 으로 뒤로가 이 화면으로 온다(결정 8) */
       receipt: (label: string, from: ReceiptFrom) => go(() => router.push({ pathname: '/contract/[id]/receipt/[no]', params: { id, no: label, from } })),
       /** 끝난 약속 목록 F9d(F9c 「끝난 약속 보기」, F9e 「끝난 약속 목록」) */

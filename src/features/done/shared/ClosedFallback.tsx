@@ -2,6 +2,7 @@
 // 불러오는 중이면 빈 틀만, 읽기 실패면 a1(F9e 「약속을⏎불러오지 못했어요」, F9c a2 「완납 기록을 불러오지 못했어요」, F9d a1 「끝난 약속을⏎불러오지 못했어요」),
 // 없는 약속이나 남의 약속이면 F9e a2 「이 약속은⏎볼 수 없어요」(F9c 에는 피그마가 없어 같은 글).
 // 피그마 12.20 F9c 2362:961, F9e 2370:1105, 2370:1144, F9d 2366:368. 덮개를 눌러도 닫지 않는다(빈 틀만 남지 않게, 약속 상세 DetailFallback 과 같음).
+// 앱바 뒤로(onBack)는 읽은 뒤의 화면과 같은 곳으로 간다(F9c, F9e 는 goBackOrHome, F9d 는 목록의 뒤로). 알림창 버튼은 홈이나 목록 그대로.
 // RoleRoute(src/ui)의 fallback 으로도 쓴다.
 
 import { router } from 'expo-router';
@@ -40,16 +41,16 @@ const FAILED: Record<ClosedScreen, { title: string; secondary: { label: string; 
 /** F9c 빌린 사람 첫 판 머리(판이 둘). 빈 틀과 화면이 같이 쓴다 */
 export const PAID_BORROWER_HEADER = { index: 1, total: 2, title: '모두 갚았어요' };
 
-type Props = RoleFallbackProps & { screen: ClosedScreen; header?: { index: number; total: number; title: string } | null };
+type Props = RoleFallbackProps & { screen: ClosedScreen; header?: { index: number; total: number; title: string } | null; onBack: () => void };
 
-export function ClosedFallback({ error, onRetry, retrying, screen, header }: Props) {
+export function ClosedFallback({ error, onRetry, retrying, screen, header, onBack }: Props) {
   const frame = FRAME[screen];
   const code = isApiError(error) ? error.code : undefined;
   const cannotSee = code !== undefined && CANNOT_SEE_CODES.has(code);
   const failed = error !== null && error !== undefined && !cannotSee;
   const plateHeader = header === undefined ? frame.header : header;
   return (
-    <Page title={frame.title} onBack={goHome}>
+    <Page title={frame.title} onBack={onBack}>
       <View style={styles.body} accessible accessibilityLabel={error ? undefined : '불러오는 중이에요'}>
         <View style={styles.head}>
           <View style={[styles.bubble, { width: frame.bubble }]}>

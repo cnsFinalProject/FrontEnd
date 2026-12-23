@@ -12,7 +12,7 @@
 // 거부된 문서의 캐시는 화면을 떠날 때 지워, 곧 돌아와도 예전 내용을 그리지 않는다.
 // 처음부터 그 밖의 오류(인터넷 끊김, 5xx)면 예전 내용을 그대로 둔다.
 
-import type { UseQueryResult } from '@tanstack/react-query';
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 
 import { closedDocumentKeys, useCertificateDocument, usePayoffDocument } from '@/api/document';
@@ -21,6 +21,7 @@ import { certificateView, closedDocsOf, payoffPeople, payoffView, type CertPerso
 import type { DocumentItem } from '@/types';
 
 import { usePdfMaking } from '../../../repay/shared/hooks/usePdfMaking';
+import { watchDenied } from '../../../repay/shared/hooks/watchDenied';
 import { CERTIFICATE_PDF_OPENED, PAYOFF_PDF_OPENED, useClosedPdf } from './useClosedPdf';
 import { useSeenRead } from './useSeenRead';
 
@@ -33,7 +34,8 @@ function slotOf<V>(query: UseQueryResult<unknown, Error>, view: V | null): DocSl
   return { kind: 'loading' };
 }
 
-export function usePaidOffDocs(items: readonly DocumentItem[] | undefined, people: { lender: CertPerson; borrower: CertPerson }) {
+export function usePaidOffDocs(contractId: number, items: readonly DocumentItem[] | undefined, people: { lender: CertPerson; borrower: CertPerson }) {
+  const client = useQueryClient();
   const focused = useIsFocused();
   const { payoff, certificate } = closedDocsOf(items);
   const payoffKey = closedDocumentKeys.payoff(payoff?.documentId ?? 0);
@@ -44,8 +46,10 @@ export function usePaidOffDocs(items: readonly DocumentItem[] | undefined, peopl
   const certificateQuery = useCertificateDocument(certificate?.documentId, { refetchInterval: (q) => certificateMaking.interval(focused, q.state) });
   const { data: payoffDoc, denied: payoffDenied } = useSeenRead(payoffQuery, payoffKey);
   const { data: certificateDoc, denied: certificateDenied } = useSeenRead(certificateQuery, certificateKey);
-  const payoffPdf = useClosedPdf(payoffQuery, payoffDoc, PAYOFF_PDF_OPENED, payoffMaking);
-  const certificatePdf = useClosedPdf(certificateQuery, certificateDoc, CERTIFICATE_PDF_OPENED, certificateMaking);
+  /** 주소를 여는 동안 약속, 회차, 문서 목록, 두 문서를 지켜본다 */
+  const watchBlocked = () => watchDenied(client, contractId, [payoffKey, certificateKey]);
+  const payoffPdf = useClosedPdf(watchBlocked, payoffKey, payoffQuery, payoffDoc, PAYOFF_PDF_OPENED, payoffMaking);
+  const certificatePdf = useClosedPdf(watchBlocked, certificateKey, certificateQuery, certificateDoc, CERTIFICATE_PDF_OPENED, certificateMaking);
   const two = payoffPeople(payoffDoc?.content, people);
   const payoffPreview = payoff && payoffDoc ? payoffView(payoffDoc.content, payoff.docNo, two) : null;
   const certificatePreview = certificate && certificateDoc ? certificateView(certificateDoc.content, certificate.docNo, two) : null;
@@ -60,6 +64,7 @@ export function usePaidOffDocs(items: readonly DocumentItem[] | undefined, peopl
     certificateView: certificatePreview,
     payoffSlot: slotOf(payoffQuery, payoffPreview),
     certificateSlot: slotOf(certificateQuery, certificatePreview),
+    watchBlocked,
     payoffPdf,
     certificatePdf,
   };

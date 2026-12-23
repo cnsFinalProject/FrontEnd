@@ -80,17 +80,19 @@ export async function clientWithRepaying(contractId: number) {
   return client;
 }
 
-/** 웹 새 창을 흉내 내 연 주소를 모은다 */
-export async function withTabs(run: (opened: string[]) => Promise<void>): Promise<void> {
+/** 웹 새 창을 흉내 내 연 주소와, 누를 때 준비한 창(닫혔는지)을 모은다 */
+export async function withTabs(run: (opened: string[], tabs: { closed: boolean }[]) => Promise<void>): Promise<void> {
   const g = globalThis as { open?: unknown };
   const saved = g.open;
   const opened: string[] = [];
+  const tabs: { closed: boolean }[] = [];
   g.open = () => {
     const tab = { closed: false, opener: {} as unknown, close: () => (tab.closed = true), location: { set href(url: string) { opened.push(url); } } };
+    tabs.push(tab);
     return tab;
   };
   try {
-    await run(opened);
+    await run(opened, tabs);
   } finally {
     g.open = saved;
   }

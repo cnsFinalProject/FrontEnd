@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
 import {
   apiError,
   canPressPdf,
@@ -576,4 +576,22 @@ for (const [name, contractId, view, failTitle] of [
       );
     });
   }
+}
+
+for (const [name, view] of [
+  ['F9c', 'paid'],
+  ['F9e', undefined],
+] as const) {
+  test(`${name} 불러오는 중에 앱바 뒤로를 눌러도 읽은 뒤와 같이 앞 화면으로, 돌아갈 화면이 없으면 홈으로`, async () => {
+    const client = newClient();
+    const screen = await openScreen(ROUTE, { contractId: 1301, view }, client);
+    // 약속을 읽는 중(RoleRoute 의 빈 틀), 그다음 회차와 문서 목록을 읽는 중(F9c 는 DoneRoute, F9e 는 화면 안의 빈 틀)
+    await screen.back();
+    assert.deepEqual(screen.navigations.at(-1), { how: 'back' });
+    assert.ok(await screen.until(() => client.getQueryData(contractKeys.detail(1301)) !== undefined));
+    assert.equal(screen.has('L-20261119-0042'), false);
+    setCanGoBack(false);
+    await screen.back();
+    assert.deepEqual(screen.navigations.at(-1), { how: 'replace', to: '/(tabs)/home' });
+  });
 }
