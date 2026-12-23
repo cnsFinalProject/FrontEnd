@@ -58,6 +58,9 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
   const following = useRef(false);
 
   if (lockedAt !== null && !(lockedAt.lag && stage === 'sending') && updatedAt > lockedAt.at) setLockedAt(null);
+  // 알림창을 띄운 사이 앞 요청이 늦게 닿았거나(처리 중, 도착) 약속이 취소되면 「보내기 전」이라는 옛 알림창을 거둔다
+  const landed = lockedAt === null && (stage === 'sending' || stage === 'sent');
+  if (alert !== null && (landed || (stage === 'cancelled' && (alert.alert === 'a12' || alert.alert === 'notReceived')))) setAlert(null);
   // PIN 을 누르는 사이 취소 요청이 왔거나 약속이 취소되면 PIN 을 거두고 그 화면을 보인다
   if (step === 'pin' && stage !== 'ready') setStep('idle');
 

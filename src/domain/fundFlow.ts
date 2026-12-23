@@ -96,6 +96,9 @@ const FAILURE_ALERT: Readonly<Record<string, FundAlert>> = {
 /** 상세를 다시 읽어 화면을 고를 코드. 알림창은 띄우지 않는다 */
 const REFRESH_CODES: ReadonlySet<string> = new Set(['INVALID_STATE', 'CANCEL_PENDING', 'ROLE_NOT_ALLOWED']);
 
+/** 다시 보낸 답으로도 믿는 거절(FAILURE_ALERT 말고) */
+const RESEND_REFUSALS: ReadonlySet<string> = new Set(['UPSTREAM_UNAVAILABLE', 'CANCEL_PENDING', 'ACCOUNT_SUSPENDED', 'ACCOUNT_CLOSED']);
+
 /** 서버에 보내기 전에 앱이 멈춘 오류. 문장이 개발자용이라 화면에 쓰지 않는다 */
 const NOT_SENT_CODES: ReadonlySet<string> = new Set(['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE']);
 
@@ -123,12 +126,12 @@ export function sendErrorOutcome(error: unknown): FundOutcome | { kind: 'unknown
 }
 
 /**
- * 같은 번호로 다시 보낸 것이 오류로 끝났을 때. 잔액, 한도, 점검, 503, 취소 요청처럼 서버가 이 번호를 받은 적 없다고 분명히 답한 것만 쓰고
+ * 같은 번호로 다시 보낸 것이 오류로 끝났을 때. 잔액, 한도, 점검, 계좌 정지나 해지, 503, 취소 요청처럼 서버가 이 번호를 받은 적 없다고 분명히 답한 것만 쓰고
  * 나머지(401, 429, 코드 없는 답, 토큰이 이미 쓰임, INVALID_STATE)는 첫 요청이 접수돼 생긴 답일 수 있어 결과를 모름으로 둔다
  */
 export function resendErrorOutcome(error: unknown): FundOutcome | { kind: 'unknown' } {
   const code = asApiError(error)?.code ?? '';
-  return FAILURE_ALERT[code] || code === 'UPSTREAM_UNAVAILABLE' || code === 'CANCEL_PENDING' ? sendErrorOutcome(error) : { kind: 'unknown' };
+  return FAILURE_ALERT[code] || RESEND_REFUSALS.has(code) ? sendErrorOutcome(error) : { kind: 'unknown' };
 }
 
 /** 송금 상태(API-TR-13)가 끝났으면 결과, 아직이면 null. 반환 보류도 CONFIRMING 이라 아직이다 */

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import type * as PinMock from '../../../../api/mock/fixtures/pin.ts';
 import { real } from '../../../connect/shared/testing/renderScreen.ts';
-import { type Action, bubble, getDevFlags, ids, MOCK_PIN, mockDisburseCount, moved, open, openFundAttempt, peer, pinShown, primary, resetEachTest, rows, secondary, SEND, sendMoney, sheetTitle, stored, takeOnApproved, toPin, typePin, useDevState } from './testing/fundScreen.ts';
+import { type Action, bubble, fundMock, getDevFlags, ids, MOCK_PIN, mockDisburseCount, moved, open, openFundAttempt, peer, pinShown, primary, refetch, resetEachTest, rows, secondary, SEND, sendMoney, sheetTitle, stored, swapped, takeOnApproved, toPin, typePin, useDevState } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -184,6 +184,8 @@ test('은행 연결 안 됨(503): 한 번 다시 보내 보고 a12. 앞 요청�
   assert.ok(await screen.until(() => sheetTitle(screen) === '은행 연결이 잠시 안 돼요'));
   assert.equal(mockDisburseCount(), 2);
   assert.equal(stored(ids.ready).status, 'CONCLUDED');
+  // 앞 요청이 늦게 닿을 수 있어 돈이 안 나갔다고 단정하거나 바로 다시 보내라고 하지 않는다
+  assert.equal(screen.sheet()?.body, '약속은 아직 보내기 전이에요.\n몇 분 뒤에 다시 시도해 주세요');
   useDevState.setState({ fundUnavailable: false });
   await screen.run(() => primary(screen).onPress());
   await screen.wait(700);
@@ -194,4 +196,74 @@ test('은행 연결 안 됨(503): 한 번 다시 보내 보고 a12. 앞 요청�
   const again = await open(ids.ready, client);
   await again.screen.wait(300);
   assert.equal(again.screen.canPress(SEND), false);
+});
+
+test('보내기 잠금은 승인 토큰이 끝나면 화면을 열어 둔 채로도 풀린다', async () => {
+  const { performance } = globalThis;
+  const now = performance.now.bind(performance);
+  let shift = 0;
+  Object.defineProperty(performance, 'now', { value: () => now() + shift, configurable: true, writable: true });
+  useDevState.setState({ fundUnavailable: true });
+  try {
+    const { screen, client } = await open(ids.ready);
+    await sendMoney(screen);
+    assert.ok(await screen.until(() => screen.sheet() !== undefined));
+    await screen.close();
+    // 3분 20초 가운데 3초쯤 남긴다
+    shift = 196_000;
+    const again = await open(ids.ready, client);
+    await again.screen.wait(300);
+    assert.equal(again.screen.canPress(SEND), false);
+    assert.ok(await again.screen.until(() => again.screen.canPress(SEND), 6_000));
+    assert.equal(again.screen.has('몇 분 뒤에 다시 보낼 수 있어요'), false);
+  } finally {
+    Object.defineProperty(performance, 'now', { value: now, configurable: true, writable: true });
+  }
+});
+
+test('a12 를 띄워 둔 사이 앞 요청이 늦게 닿으면 알림창을 거두고 확인 중 → s4', async () => {
+  const { disburse } = fundMock;
+  let sent: Parameters<typeof disburse> | null = null;
+  const { screen, client } = await open(ids.slow);
+  await swapped('disburse', (...args: Parameters<typeof disburse>) => {
+    sent = args;
+    throw { code: 'UPSTREAM_UNAVAILABLE', status: 503, message: '' };
+  }, async () => {
+    await sendMoney(screen);
+    assert.ok(await screen.until(() => sheetTitle(screen) === '은행 연결이 잠시 안 돼요'));
+  });
+  disburse(...sent!);
+  await refetch(screen, client, ids.slow);
+  assert.ok(await screen.until(() => bubble(screen) === '은행 답을 기다리고 있어요'));
+  assert.equal(screen.sheet(), undefined);
+  assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요'), 14_000));
+});
+
+test('a12 를 띄워 둔 사이 약속이 취소되면 「보내기 전」이라고 하지 않고 취소를 알린다', async () => {
+  useDevState.setState({ fundUnavailable: true });
+  const { screen, client } = await open(ids.ready);
+  await sendMoney(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '은행 연결이 잠시 안 돼요'));
+  peer(ids.ready, 'expire');
+  await refetch(screen, client, ids.ready);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '약속이 취소됐어요'));
+  assert.equal(screen.has('몇 분 뒤에 다시 보낼 수 있어요'), false);
+});
+
+test('첫 답을 잃고 다시 보낸 답이 계좌 정지면 까닭을 바로 알리되, 보내기는 잠가 둔다', async () => {
+  let count = 0;
+  await swapped('disburse', () => {
+    count += 1;
+    throw count === 1 ? { code: 'TIMEOUT', status: 0, message: '' } : { code: 'ACCOUNT_SUSPENDED', status: 422, message: '받는 계좌가 정지됐어요.' };
+  }, async () => {
+    const { screen } = await open(ids.ready);
+    await sendMoney(screen);
+    assert.ok(await screen.until(() => screen.sheet() !== undefined, 9_000));
+    assert.equal(screen.sheet()?.body, '받는 계좌가 정지됐어요.');
+    await screen.run(() => primary(screen).onPress());
+    await screen.wait(700);
+    assert.equal(screen.canPress(SEND), false);
+    assert.ok(screen.has('몇 분 뒤에 다시 보낼 수 있어요'));
+    assert.equal(count, 2);
+  });
 });

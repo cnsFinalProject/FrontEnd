@@ -124,8 +124,9 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
     );
   }
 
-  const waiting = flow.step === 'waiting';
   const cancelled = stage === 'cancelled';
+  // 서버가 송금을 받은 것을 모르는 동안 온 취소 요청은 바로 답할 수 있다. 요청이 열려 있으면 늦게 닿은 송금도 서버가 막는다(CANCEL_PENDING). 결과 확인은 뒤에서 이어 간다
+  const waiting = flow.step === 'waiting' && (flow.accepted || (stage !== 'cancelReceived' && !cancelled));
   const off = flow.locked || cancelSending || unread || cancelled;
   /** 알림창을 닫고 바로 다시 보낼 수 있는지 */
   const again = !flow.held && !cancelled && stage !== 'cancelAsked' && stage !== 'cancelReceived';
@@ -162,7 +163,7 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
     actions = (
       <>
         <Button label={`${money} 보내기`} onPress={flow.toPin} busy={flow.locked && !cancelled} disabled={off || flow.held || amount === undefined} />
-        {flow.held ? <Text style={styles.why}>{'앞에 보낸 요청을 정리하고 있어요.\n몇 분 뒤에 다시 보낼 수 있어요'}</Text> : null}
+        {flow.held && !cancelled ? <Text style={styles.why}>{'앞에 보낸 요청을 정리하고 있어요.\n몇 분 뒤에 다시 보낼 수 있어요'}</Text> : null}
         <Button kind="white" label="나중에 보낼게요" onPress={goHome} />
         <Button kind="text" danger label="취소 요청하기" onPress={() => setDialog('ask')} disabled={off} />
       </>
@@ -181,7 +182,7 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
         <View style={styles.actions}>{actions}</View>
       </Page>
       <SendFailed copy={flow.alert && failCopy(flow.alert, money, peerCall, `${callName(me.name)}님`, again)} again={again} onClose={flow.closeAlert} />
-      <StillChecking visible={flow.slowNotice} accepted={flow.accepted} onHome={goHome} onClose={flow.closeSlowNotice} />
+      <StillChecking visible={flow.slowNotice && waiting} accepted={flow.accepted} onHome={goHome} onClose={flow.closeSlowNotice} />
       <AskCancel visible={quiet && stage === 'ready' && dialog === 'ask'} peerCall={peerCall} busy={cancelSending} onSend={() => act({ kind: 'request' })} onClose={() => setDialog(null)} />
       <CancelReceived
         visible={quiet && stage === 'cancelReceived' && dialog !== 'agree' && closedRequest !== requestId}

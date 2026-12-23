@@ -327,6 +327,7 @@ test('결과를 모르는 채 로그인이 끝나면 시도를 남겨 다음에 
 
 test('다시 보낸 답은 이 번호를 받은 적 없다고 분명히 말한 것만 쓴다', () => {
   for (const [code, status, kind] of [['INSUFFICIENT_BALANCE', 422, 'alert'], ['BANK_MAINTENANCE', 503, 'alert'], ['UPSTREAM_UNAVAILABLE', 503, 'alert'], ['CANCEL_PENDING', 409, 'refresh'],
+    ['ACCOUNT_SUSPENDED', 422, 'alert'], ['ACCOUNT_CLOSED', 422, 'alert'],
     ['PIN_APPROVAL_INVALID', 403, 'unknown'], ['INVALID_STATE', 409, 'unknown'], ['UNAUTHENTICATED', 401, 'unknown'], ['RATE_LIMITED', 429, 'unknown'], ['HTTP_404', 404, 'unknown'], ['NO_BASE_URL', 0, 'unknown']] as const) {
     assert.equal(resendErrorOutcome(api(code, status)).kind, kind, code);
   }
