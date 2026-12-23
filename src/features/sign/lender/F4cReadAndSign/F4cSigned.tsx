@@ -7,7 +7,7 @@
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
-import { useMe } from '@/api/user';
+import { useMyName } from '@/api/sign';
 import { moneyText } from '@/domain/money';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
@@ -30,10 +30,9 @@ const quitCopy = (peerCall: string): CancelCopy => ({
 
 export function F4cSigned({ phase, ...props }: SignScreenProps & { phase: 'wait' | 'done' }) {
   const router = useRouter();
-  const me = useMe();
   const { contractId, detail, onHome } = props;
-  const myName = me.data?.name ?? '나';
-  if (phase === 'wait') return <SignWait {...props} myName={myName} cancelCopy={quitCopy} />;
+  const myName = useMyName(detail.myRole);
+  if (phase === 'wait') return <SignWait {...props} cancelCopy={quitCopy} />;
 
   const amount = detail.latestOffer?.terms.amount;
   return (

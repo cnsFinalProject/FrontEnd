@@ -1,5 +1,5 @@
-// 원문 읽고 서명 화면. 빌려주는 사람 F4c(lender/F4cReadAndSign/F4cReadAndSign.tsx)가 약속 취소 글을 넘겨 쓴다, 주인 진성민
-// 피그마 「1208 프론트」 F4c 1258:4226(앞쪽 1860:2122 A3, 뒤쪽 A2). 아래 s 번호는 F4c 기준
+// 원문 읽고 서명 화면. 빌려주는 사람 F4c(lender/F4cReadAndSign)와 빌리는 사람 F4h s2~s4(borrower/F4hSafetyToSign)가 약속 취소 글을 넘겨 쓴다, 주인 진성민
+// 피그마 「1208 프론트」 F4c 1258:4226(앞쪽 1860:2122 A3, 뒤쪽 A2), F4h 1258:32736(같은 판). 아래 s, a 번호는 F4c 기준
 // 4.4.3(1/2, PR #75): s1 차용증 요약 → 「원문 보고 서명하기」로 s2 원문을 펼침, 「고칠 곳이 있어요, 다시 협상」 → a3 → API-CTR-21 → 협상 화면.
 // 4.4.3(2/2): s2 아래 손서명칸과 필수 확인 2개(shared/parts/SignPlate.tsx), 원문을 끝까지 내리고 서명하고 두 곳을 체크하면 「인증하고 서명하기」가 켜짐
 // → s5 「서명 저장 전에 본인 확인해요」(같은 화면에서 바꿔 그림) → 「본인 확인하기」 = 포트원 인증 → 서명 저장(API-CTR-22) → 다시 읽은 상세로
@@ -18,7 +18,7 @@
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { BackHandler, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
-import { useMe } from '@/api/user';
+import { useMyName } from '@/api/sign';
 import { ROLE_TITLE, signerLines } from '@/domain/originalPaper';
 import { callName } from '@/domain/people';
 import { PORTONE_READY } from '@/lib/portone';
@@ -40,7 +40,7 @@ import { canSign, reachedEnd, signGateHint } from '../hooks/signSubmit';
 import { useOriginalDocument } from '../hooks/useOriginalDocument';
 import { useSafetyFlow } from '../hooks/useSafetyFlow';
 import { useSignSubmit } from '../hooks/useSignSubmit';
-import { CancelContract, type CancelCopy, IdentityFailed, Renegotiate } from '../parts/SignDialogs';
+import { CancelContract, type CancelCopy, IdentityFailed, Renegotiate, REOPEN_BLOCKED } from '../parts/SignDialogs';
 import { SignPlate } from '../parts/SignPlate';
 import { SignSaveFailed } from '../parts/SignSaveFailed';
 import { VerifyPlate } from '../parts/SignSteps';
@@ -57,8 +57,6 @@ type Props = SignScreenProps & {
 const SCROLL_GAP = 12;
 
 const noNext = () => undefined;
-
-const REOPEN_BLOCKED = '역제안을 5번 다 써서 다시 협상할 수 없어요';
 
 /** 꺼진 「인증하고 서명하기」 아래 글(피그마 1860:2236) */
 const SIGN_OFF_CAPTION = '끝까지 읽고 서명한 뒤 두 곳을 체크하면 켜져요';
@@ -91,7 +89,7 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
   const [readAll, setReadAll] = useState(false);
   const [eSignAgree, setESignAgree] = useState(false);
   const [making, setMaking] = useState(false);
-  const me = useMe();
+  const fallbackName = useMyName(detail.myRole);
   const doc = useOriginalDocument(contractId, detail.latestOffer?.offerId ?? 0);
   const outside = sending || unread || ended;
   const flow = useSafetyFlow({ contractId, questions: [], locked: outside, onNext: noNext });
@@ -132,7 +130,7 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
   const parties = doc.original?.content?.parties ?? [];
   const peerName = parties.find((party) => party.role !== detail.myRole)?.name ?? detail.peer?.name ?? '상대';
   const peerCall = callName(peerName);
-  const myName = parties.find((party) => party.role === detail.myRole)?.name ?? me.data?.name ?? '나';
+  const myName = parties.find((party) => party.role === detail.myRole)?.name ?? fallbackName;
   // 받은 PDF 가 서버 원문과 다르면 위 요약도 믿을 수 없어 흐리게 둔다
   const doubtful = doc.state.kind === 'mismatch';
   const verifiedHash = doc.state.kind === 'verified' ? doc.state.docHash : null;

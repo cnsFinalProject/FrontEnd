@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
-import { LENDER_QUESTIONS } from '../../../domain/safetyQuestions.ts';
+import { BORROWER_QUESTIONS, LENDER_QUESTIONS } from '../../../domain/safetyQuestions.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type { SafetyAnswerValue } from '../../../types/index.ts';
 import { agree, endNegotiation, getNegotiateContract, NEGOTIATE_SEED_IDS, resetNegotiateMock, simulateNegotiatePeer } from './negotiate.ts';
@@ -40,6 +40,20 @@ test('처음 맺는 약속인데 답이 빠지면 저장하지 않고, 처음이
   rejects(() => safetyCheck(SIGN_SEED_IDS.safetyFirst, answers('NO', 'NO'), off, T0), 'VALIDATION_FAILED');
   assert.equal(read(SIGN_SEED_IDS.safetyFirst).mySafetyCheck, 'NONE');
   assert.equal(safetyCheck(SIGN_SEED_IDS.safetyAgain, {}, off, T0).result, 'PASS');
+});
+
+test('빌리는 사람: 통과 PASS, 앞 두 질문 「네」 STOPPED, 셋째 「잘 모르겠어요」 RENEGOTIATE(저장하지 않음)', () => {
+  const id = SIGN_SEED_IDS.borrowerFirst;
+  const mine = (...values: SafetyAnswerValue[]) => ({ answers: values.map((answer, i) => ({ questionCode: BORROWER_QUESTIONS[i].code, answer })) });
+  assert.deepEqual([read(id).myRole, read(id).peer?.name], ['BORROWER', '박도윤']);
+  assert.deepEqual(safetyCheck(id, mine('NO', 'NO', 'UNSURE'), off, T0), { result: 'RENEGOTIATE' });
+  assert.deepEqual([read(id).status, read(id).mySafetyCheck], ['SIGNING', 'NONE']);
+  rejects(() => safetyCheck(id, mine('NO', 'NO', 'NO'), off, T0), 'VALIDATION_FAILED');
+  rejects(() => safetyCheck(id, answers('NO', 'NO', 'NO'), off, T0), 'VALIDATION_FAILED');
+  assert.deepEqual(safetyCheck(id, mine('NO', 'NO', 'YES'), off, T0), { result: 'PASS' });
+  resetNegotiateMock();
+  assert.equal(safetyCheck(id, mine('NO', 'YES', 'UNSURE'), off, T0).result, 'STOPPED');
+  assert.deepEqual([read(id).endReason, read(id).endedByRole], ['SAFETY_STOP', 'BORROWER']);
 });
 
 test('응답 못 받음 스위치는 저장한 뒤 TIMEOUT', () => {

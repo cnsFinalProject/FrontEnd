@@ -13,6 +13,7 @@ import { apiError } from '../../client.ts';
 import { sha256Hex } from '../../../lib/sha256.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type { ContractDetail, OriginalContent, OriginalDocument, OriginalParty, PartyRole } from '../../../types/index.ts';
+import { harinAsPeer } from './contract.ts';
 import { getNegotiateContract } from './negotiate.ts';
 import { doyunMe } from './user.ts';
 
@@ -23,14 +24,25 @@ const mockOriginalUrl = (contractId: number) => `https://example.invalid/mock-or
 const URL_TTL_MS = 5 * 60_000;
 
 /** 목업 상대의 생년월일(Peer 에는 가린 값만 있어 원문 종이용으로 따로 둔다) */
-const PEER_BIRTH: Record<string, string> = { 이하린: '1999-03-15', 박도윤: doyunMe.birthDate };
+const HARIN_BIRTH = '1999-03-15';
+const PEER_BIRTH: Record<string, string> = { 이하린: HARIN_BIRTH, 박도윤: doyunMe.birthDate };
 
 function party(role: PartyRole, name: string, birthDate: string, phoneMasked: string): OriginalParty {
   return { role, name, birthDate, phoneMasked, identityVerified: true };
 }
 
+/**
+ * 이 약속에서 나인 사람. 목업의 내 정보(API-USR-19)는 늘 박도윤이지만, 빌리는 사람 쪽 약속은 상대가 박도윤이고 나는 이하린이다
+ * (연결, 협상 목업의 받는 흐름과 같은 가정)
+ */
+export function mockMyParty(myRole: PartyRole): { name: string; birthDate: string; phoneMasked: string } {
+  if (myRole === 'LENDER') return doyunMe;
+  return { name: harinAsPeer.name, birthDate: HARIN_BIRTH, phoneMasked: harinAsPeer.phoneMasked ?? '010-****-0000' };
+}
+
 function contentOf(detail: ContractDetail): OriginalContent {
-  const me = party(detail.myRole, doyunMe.name, doyunMe.birthDate, doyunMe.phoneMasked);
+  const mine = mockMyParty(detail.myRole);
+  const me = party(detail.myRole, mine.name, mine.birthDate, mine.phoneMasked);
   const peerName = detail.peer?.name ?? '상대';
   const peer = party(detail.myRole === 'LENDER' ? 'BORROWER' : 'LENDER', peerName, PEER_BIRTH[peerName] ?? '1999-01-01', detail.peer?.phoneMasked ?? '010-****-0000');
   const count = detail.latestOffer?.terms.installments.length ?? 1;
