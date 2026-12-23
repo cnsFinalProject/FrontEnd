@@ -28,7 +28,7 @@ export async function openPortOneIdentity(identityVerificationId: string): Promi
     throw apiError('IDENTITY_NOT_READY', '본인인증 설정이 아직 없어요.', 0);
   }
   const waiting = openPortOneWindow({ storeId: STORE_ID, channelKey: CHANNEL_KEY, identityVerificationId });
-  // 창 자리(app/(auth)/_layout.tsx)가 없는 화면에서 불렀다. 버튼이 잠긴 채 남지 않게 바로 끝낸다
+  // 창 자리(app/_layout.tsx)가 없는 화면에서 불렀다. 버튼이 잠긴 채 남지 않게 바로 끝낸다
   if (!waiting) {
     logPortOneEnd({ kind: 'no-host' });
     throw apiError('IDENTITY_NOT_READY', '본인인증 창을 열지 못했어요. 다시 해 주세요.', 0);

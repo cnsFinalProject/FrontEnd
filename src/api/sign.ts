@@ -3,21 +3,25 @@
 //   API-CTR-20  POST /contracts/{contractId}/safety-check   서명 전 안전 확인(F4a)
 //   API-CTR-19  POST /contracts/{contractId}/end            서명 전 그만두기 QUIT(F4a a2, F4c). 함수는 negotiate.ts endNegotiation
 //   API-CTR-21  POST /contracts/{contractId}/reopen         합의를 풀고 다시 협상(F4c a3). 차례는 누른 사람
-// 셋 다 되돌릴 수 없다. 결과를 모르면 다시 보내지 않고 상세(API-CTR-02)부터 다시 읽는다. 그래서 요청이 끝나면(성공, 실패 모두) 상세를 다시 읽고,
+//   API-CTR-22  POST /contracts/{contractId}/sign           서명 저장(F4c s5, multipart: 손서명 그림, 필수 확인 2개, 지문, 포트원 인증 ID)
+// 넷 다 되돌릴 수 없다. 결과를 모르면 다시 보내지 않고 상세(API-CTR-02)부터 다시 읽는다. 그래서 요청이 끝나면(성공, 실패 모두) 상세를 다시 읽고,
 // 못 읽었으면 표시(signKeys.unread)를 남긴다. 요청 중인지와 이 표시는 화면이 아니라 쿼리 저장소에 있어, 화면을 나갔다 와도 버튼이 잠겨 있다.
 // 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답을 버린다. 안전 확인에서 멈춘 것이 다음 사람에게 보이면 안 된다(F-CTR-15).
 
 import { hashKey, type QueryClient, skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetch as expoFetch } from 'expo/fetch';
 
-import { isApiError, request, USE_MOCK } from '@/api/client';
+import { API_BASE_URL, apiError, isApiError, request, USE_MOCK } from '@/api/client';
 import { unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import * as store from '@/api/mock/fixtures/sign';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
+import { buildMultipart } from '@/lib/multipart';
+import { INSECURE_API_BASE, isSecureApiBase } from '@/lib/secureTransport';
 import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
-import type { Contract, ReopenResult, SafetyAnswer, SafetyCheckRequest, SafetyCheckResult } from '@/types';
+import type { Contract, ReopenResult, SafetyAnswer, SafetyCheckRequest, SafetyCheckResult, SignRequest, SignResult } from '@/types';
 
 /** API-CTR-20 안전 확인. SAFETY_ALREADY_ANSWERED(409), INVALID_STATE(409) */
 export async function submitSafetyCheck(contractId: number, body: SafetyCheckRequest): Promise<SafetyCheckResult> {
@@ -29,6 +33,59 @@ export async function submitSafetyCheck(contractId: number, body: SafetyCheckReq
 export async function reopenSigning(contractId: number): Promise<ReopenResult> {
   if (USE_MOCK) return mockCall((flags) => store.reopen(contractId, flags));
   return request<ReopenResult>(`/contracts/${encodeURIComponent(String(contractId))}/reopen`, { method: 'POST' });
+}
+
+/**
+ * 서명 응답을 기다리는 시간 20초(team-hub 업무 「[앱] F4c, F4h 서명 저장 실패 알림창 추가」, 이우진 12.22). 둘째 서명은 서버가 차용증 PDF 를
+ * 만든 뒤 답하므로(API-CTR-22, v0.6.51) 기본 10초보다 길다. 넘으면 결과를 모르는 것으로 보고 저절로 다시 보내지 않는다
+ */
+export const SIGN_TIMEOUT_MS = 20_000;
+
+/**
+ * API-CTR-22 multipart 칸. 글 칸은 문자열, consents 는 JSON 글.
+ * 처음 차용증(version 1)만 손서명 그림과 필수 확인을 싣는다. 변경 새 차용증(version 2 이상, 7번)은 version, docHash, identityVerificationId 만(API 상세)
+ */
+export function signRequestBody(input: SignRequest): { data: Uint8Array; contentType: string } {
+  const first = input.version === 1;
+  return buildMultipart([
+    { name: 'version', value: String(input.version) },
+    ...(first ? [{ name: 'signImage', fileName: 'sign.png', contentType: 'image/png', data: input.signImage }] : []),
+    { name: 'docHash', value: input.docHash },
+    ...(first ? [{ name: 'consents', value: JSON.stringify({ readAll: input.consents.readAll, eSignAgree: input.consents.eSignAgree }) }] : []),
+    { name: 'identityVerificationId', value: input.identityVerificationId },
+  ]);
+}
+
+/**
+ * API-CTR-22 서명. INVALID_STATE, SAFETY_CHECK_REQUIRED, HASH_MISMATCH, ALREADY_SIGNED, REQUEST_IN_PROGRESS(409),
+ * CONSENT_REQUIRED(422), IDENTITY_MISMATCH(403), UPSTREAM_UNAVAILABLE(503, 저장 안 함, 같은 인증 ID 로 다시 보낼 수 있음).
+ * 멱등 키가 없다. 두 번 저장되지 않는 것은 서버의 ALREADY_SIGNED 와 「인증 한 건은 서명 한 번」 규칙이 막는다
+ */
+export async function submitSignature(contractId: number, input: SignRequest): Promise<SignResult> {
+  if (USE_MOCK) {
+    return mockCall((flags) =>
+      store.sign(
+        contractId,
+        {
+          version: input.version,
+          signImageBytes: input.signImage.length,
+          docHash: input.docHash,
+          consents: input.consents,
+          identityVerificationId: input.identityVerificationId,
+        },
+        flags,
+      ),
+    );
+  }
+  // 손서명 그림, 포트원 인증 ID, 로그인 토큰이 실리므로 PIN 과 같은 https 문을 지난다(PR #79 코드래빗, lib/secureTransport.ts).
+  // 주소가 http 면 요청을 만들기 전에 멈춘다(보내지 않았으니 서명은 저장되지 않음). 개발 판(__DEV__)만 내 컴퓨터, 같은 공유기 주소의 http 를 허용한다
+  if (!isSecureApiBase(API_BASE_URL, __DEV__)) throw apiError(INSECURE_API_BASE, '서명은 https 주소로만 보낼 수 있어요. EXPO_PUBLIC_API_BASE_URL 을 확인해 주세요.');
+  return request<SignResult>(`/contracts/${encodeURIComponent(String(contractId))}/sign`, {
+    method: 'POST',
+    rawBody: signRequestBody(input),
+    fetcher: expoFetch as unknown as NonNullable<Parameters<typeof request>[1]>['fetcher'],
+    timeoutMs: SIGN_TIMEOUT_MS,
+  });
 }
 
 export const signKeys = {
@@ -145,6 +202,17 @@ export function useReopenSigning(contractId: number, onFailed: (error: unknown) 
       },
     },
   );
+}
+
+/**
+ * F4c s5 「본인 확인하기」 뒤 서명 저장(API-CTR-22). 다음 화면(상대 서명 기다림 s3, 체결 s4)은 다시 읽은 상세로 SignRoute 가 고른다.
+ * input 은 sealOnce 로 감싸 손서명 그림과 인증 ID 가 요청 기록(variables)에 남지 않게 한다.
+ * 실패는 onFailed 가 상세를 다시 읽은 뒤 나눈다(src/features/sign/shared/hooks/useSignSubmit.ts)
+ */
+export function useSubmitSignature(contractId: number, onFailed: (error: unknown) => void) {
+  return useSignMutation(contractId, (input: Sealed<SignRequest>) => submitSignature(contractId, input()), {
+    onFailed: (error) => onFailed(error),
+  });
 }
 
 /** 실패한 다시 협상이 서버에 닿지 않았는지: 요청 뒤 새로 읽은 상세가 아직 그 합의안의 서명 단계 */
