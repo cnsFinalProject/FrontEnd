@@ -1,96 +1,62 @@
 // 끝난 약속 주소(/contract/[id]/done)를 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진(13번)
 // F9c 완납(?view=paid), F9e 끝난 약속 상세. 목업 약속은 src/api/mock/fixtures/closedStory.ts(1301~1307). 글과 값 계산은 domain/closed.test.ts.
+// 6분 걸리던 시험을 넷으로 나눴다(node --test 는 파일을 동시에 돌림). 여기는 화면 모습, 화면 고르기, PDF 열기와 만드는 중이고,
+// 늦게 오는 문서와 영수증은 doneWaiting.test.ts, 확인서와 증명서 다시 읽기는 donePreviewReread.test.ts, 약속, 회차, 문서 목록 다시 읽기는
+// doneReread.test.ts. 같이 쓰는 준비 코드는 testing/doneScreen.ts
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type * as ClosedStory from '../../../api/mock/fixtures/closedStory.ts';
-import type * as DevState from '../../../store/devState.ts';
-import type { Contract, DocumentItem, InstallmentList } from '../../../types/index.ts';
 import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import {
+  apiError,
+  canPressPdf,
+  cleanUp,
+  clientWithRepaying,
+  contractKeys,
+  countDocumentReads,
+  failedTiles,
+  getContract,
+  getContractDocuments,
+  getSignedDocument,
+  headers,
+  newClient,
+  patch,
+  pdf,
+  pressBadge,
+  pressPdf,
+  restorePatches,
+  retryButtons,
+  ROUTE,
+  type Screen,
+  setClosedScenario,
+  type SheetProps,
+  sheetTitle,
+  useDevState,
+  useToastStore,
+  withTabs,
+} from './testing/doneScreen.ts';
 
-const closedStory = real<typeof ClosedStory>('api/mock/fixtures/closedStory');
-const { setClosedScenario, DOCS_MAKING_MS } = closedStory;
-const { useToastStore } = real<{ useToastStore: { getState: () => { current: { message: string } | null; hide: (id: number) => void } } }>('ui/toast');
+test.afterEach(cleanUp);
 
-const { useDevState } = real<typeof DevState>('store/devState');
-const { contractKeys, getContract, getInstallments } = real<{
-  contractKeys: { detail: (id: number) => readonly unknown[]; installments: (id: number) => readonly unknown[] };
-  getContract: (id: number) => Promise<Contract>;
-  getInstallments: (id: number) => Promise<InstallmentList>;
-}>('api/contract');
-const { closedDocumentKeys, documentKeys, getContractDocuments, getSignedDocument } = real<{
-  closedDocumentKeys: { payoff: (id: number) => readonly unknown[]; certificate: (id: number) => readonly unknown[] };
-  documentKeys: { list: (id: number) => readonly unknown[] };
-  getContractDocuments: (id: number) => Promise<{ items: DocumentItem[] }>;
-  getSignedDocument: (id: number, version: number) => Promise<{ contractNo: string; url: string | null }>;
-}>('api/document');
-const { apiError } = real<{ apiError: (code: string, message: string, status: number) => unknown }>('api/client');
-
-/** 문서 목록(API-DOC-02 목업)을 읽은 횟수를 센다. 되돌리는 함수를 준다 */
-function countDocumentReads(): { count: () => number; restore: () => void } {
-  const original = closedStory.closedStoryDocuments;
-  let reads = 0;
-  (closedStory as { closedStoryDocuments: typeof original }).closedStoryDocuments = (...args: Parameters<typeof original>) => {
-    reads += 1;
-    return original(...args);
-  };
-  return { count: () => reads, restore: () => ((closedStory as { closedStoryDocuments: typeof original }).closedStoryDocuments = original) };
-}
-
-type Story = typeof ClosedStory;
-/** 목업 함수 하나를 바꿔 끼운다(테스트가 끝나면 되돌림). 서버가 늦게, 다르게 주는 모습을 흉내 낸다 */
-const originals = new Map<string, unknown>();
-function patch<K extends keyof Story>(name: K, make: (original: Story[K]) => Story[K]) {
-  const story = closedStory as unknown as Record<string, unknown>;
-  if (!originals.has(name)) originals.set(name, story[name]);
-  story[name] = make(originals.get(name) as Story[K]);
-}
-function restorePatches() {
-  for (const [name, original] of originals) (closedStory as unknown as Record<string, unknown>)[name] = original;
-  originals.clear();
-}
-/** 문서 목록에서 이 종류를 뺀다(서버가 아직 만들지 않은 문서) */
-const withoutKinds = (...kinds: string[]) =>
-  patch('closedStoryDocuments', (original) => (...args) => {
-    const list = original(...args);
-    return list && { ...list, items: list.items.filter((item) => !kinds.includes(item.kind)) };
-  });
-
-const ROUTE = { path: 'features/done/shared/DoneRoute', name: 'DoneRoute' };
-const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-
-type Screen = Awaited<ReturnType<typeof openScreen>>;
-const failedTiles = (screen: Screen) => screen.parts('Text').filter((part) => part.children === '문서를 불러오지 못했어요').length;
-const retryButtons = (screen: Screen) => screen.parts('Pressable').filter((part) => part.accessibilityLabel === '다시 불러오기') as { onPress: () => void }[];
-type SheetProps = { title: string; body: string; primary: { label: string; onPress: () => void }; secondary?: { label: string } };
-type Header = { index?: number; total?: number; title: string };
-const sheetTitle = (screen: Screen) => (screen.sheet() as SheetProps | undefined)?.title;
-const headers = (screen: Screen) => screen.parts('StepCard').map((part) => (part.header as Header | undefined)?.title);
 const bubble = (screen: Screen) => {
   const part = screen.parts('BubbleHeader')[0] as { title: string; lead?: { text: string }; otter: string } | undefined;
   return part ? { lead: part.lead?.text, title: part.title, otter: part.otter } : null;
 };
-const badge = (screen: Screen, label: string, index = 0) => screen.parts('Badge').filter((part) => part.label === label)[index] as { onPress?: () => void } | undefined;
-const pressBadge = (screen: Screen, label: string, index = 0) => screen.run(() => badge(screen, label, index)?.onPress?.());
-type PdfProps = { accessibilityLabel?: string; accessibilityState?: { disabled?: boolean; busy?: boolean }; onPress: () => void; style: unknown };
-/** 흰 PDF 버튼(parts/ClosedParts PdfButton, 공통 Button 이 아니라 Pressable) */
-const pdf = (screen: Screen, label: string) => screen.parts('Pressable').find((part) => part.accessibilityLabel === label) as PdfProps | undefined;
-const canPressPdf = (screen: Screen, label: string) => {
-  const found = pdf(screen, label);
-  return Boolean(found) && !found?.accessibilityState?.disabled;
-};
-const pressPdf = (screen: Screen, label: string) => screen.run(() => pdf(screen, label)!.onPress());
+
 const pressQuiet = (screen: Screen, label: string) =>
   screen.run(() => (screen.parts('Pressable').find((part) => part.accessibilityLabel === label) as { onPress: () => void }).onPress());
 
-test.afterEach(async () => {
-  await closeScreens();
-  setClosedScenario('normal');
-  useDevState.getState().reset();
-  restorePatches();
-  query.onlineManager.setOnline(true);
-});
+/** 만드는 중 다시 읽기(3초)를 0.1초로 줄여 돌린다(횟수만 본다) */
+async function withFastPolls(run: () => Promise<void>): Promise<void> {
+  const saved = globalThis.setInterval;
+  globalThis.setInterval = ((fn: () => void, ms?: number, ...rest: unknown[]) => (saved as (...args: unknown[]) => unknown)(fn, ms === 3_000 ? 100 : ms, ...rest)) as typeof setInterval;
+  try {
+    await run();
+  } finally {
+    globalThis.setInterval = saved;
+  }
+}
 
 test('F9c 빌려준 사람: 말풍선, 판 셋, 확인서와 증명서 미리보기, 아래 버튼', async () => {
   const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
@@ -340,157 +306,6 @@ test('F9c 「완납 확인서 PDF 저장」으로 열면 토스트 「완납 확
   }
 });
 
-test('확인서를 기다리는 문서 목록 다시 읽기는 두 문서가 생기면 멈춘다', async () => {
-  const reads = countDocumentReads();
-  try {
-    // 2초 뒤에 생기게
-    setClosedScenario('docsMaking', Date.now() - DOCS_MAKING_MS + 2_000);
-    const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
-    assert.ok(await screen.until(() => screen.has('갚은 돈 합계'), 10_000));
-    const after = reads.count();
-    await screen.wait(4_000);
-    assert.equal(reads.count(), after);
-  } finally {
-    reads.restore();
-  }
-});
-
-test('확인서를 기다리는 문서 목록 다시 읽기는 화면을 닫으면 멈춘다', async () => {
-  const reads = countDocumentReads();
-  try {
-    setClosedScenario('docsMaking', Date.now());
-    const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
-    assert.ok(await screen.until(() => screen.has('확인서를 만들고 있어요')));
-    assert.ok(await screen.until(() => reads.count() >= 2, 5_000), '3초마다 다시 읽는다');
-    await closeScreens();
-    const after = reads.count();
-    await new Promise((resolve) => setTimeout(resolve, 4_000));
-    assert.equal(reads.count(), after);
-  } finally {
-    reads.restore();
-  }
-});
-
-test('F9e 막 완납되어 확인서가 아직 없으면 기다림 타일, 생기면 문서 줄과 PDF 버튼(F6b s4 에서 바로 오는 길)', async () => {
-  setClosedScenario('docsMaking', Date.now() - DOCS_MAKING_MS + 2_000);
-  const screen = await openScreen(ROUTE, { contractId: 1303 }, newClient());
-  assert.ok(await screen.until(() => screen.has('확인서를 만들고 있어요')));
-  assert.equal(pdf(screen, '완납 확인서 PDF 저장'), undefined);
-  assert.ok(await screen.until(() => Boolean(pdf(screen, '완납 확인서 PDF 저장')), 10_000));
-  assert.equal(screen.has('확인서를 만들고 있어요'), false);
-  assert.ok(screen.has('거래 내역 증명서'));
-});
-
-test('F9c 증명서만 아직 없으면 확인서는 미리보기와 PDF 버튼, 증명서 자리만 기다림(가안 「증명서를 만들고 있어요」)', async () => {
-  withoutKinds('TRANSACTION_CERTIFICATE');
-  const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
-  assert.ok(await screen.until(() => screen.has('갚은 돈 합계')));
-  assert.ok(await screen.until(() => canPressPdf(screen, '완납 확인서 PDF 저장')));
-  assert.ok(screen.has('증명서를 만들고 있어요'));
-  assert.equal(screen.has('확인서를 만들고 있어요'), false);
-  assert.equal(pdf(screen, '거래 내역 증명서 PDF 저장'), undefined);
-});
-
-test('F9c 확인서만 아직 없으면 증명서는 미리보기와 PDF 버튼, 확인서 자리만 피그마 b2 큰 기다림', async () => {
-  withoutKinds('PAYOFF_CONFIRMATION');
-  const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
-  assert.ok(await screen.until(() => screen.has('바로바로를 거친 송금')));
-  assert.ok(screen.has('확인서를 만들고 있어요'));
-  assert.equal(screen.has('증명서도 만들고 있어요'), false);
-  assert.ok(await screen.until(() => canPressPdf(screen, '거래 내역 증명서 PDF 저장')));
-  assert.equal(pdf(screen, '완납 확인서 PDF 저장'), undefined);
-});
-
-test('F9c 빌린 사람: 한 문서만 있으면 그 줄과 PDF 버튼만, 없는 쪽은 작은 기다림', async () => {
-  withoutKinds('TRANSACTION_CERTIFICATE');
-  const screen = await openScreen(ROUTE, { contractId: 1302, view: 'paid' }, newClient());
-  assert.ok(await screen.until(() => screen.has('도윤님과 같은 문서예요')));
-  assert.ok(screen.has('증명서를 만들고 있어요'));
-  assert.equal(screen.parts('Badge').filter((part) => part.label === '보기 ›').length, 1);
-  assert.ok(pdf(screen, '완납 확인서 PDF 저장'));
-  assert.equal(pdf(screen, '거래 내역 증명서 PDF 저장'), undefined);
-});
-
-test('F9e 증명서만 아직 없으면 확인서 줄과 PDF 버튼, 아래 「증명서를 만들고 있어요」', async () => {
-  withoutKinds('TRANSACTION_CERTIFICATE');
-  const screen = await openScreen(ROUTE, { contractId: 1301 }, newClient());
-  assert.ok(await screen.until(() => screen.has('증명서를 만들고 있어요')));
-  assert.ok(pdf(screen, '완납 확인서 PDF 저장'));
-  assert.equal(pdf(screen, '거래 내역 증명서 PDF 저장'), undefined);
-  assert.equal(screen.has('확인서를 만들고 있어요'), false);
-});
-
-test('마지막 회차 영수증이 늦게 오면 F9c 는 회차를 다시 읽어 「영수증 ›」을 더한다', async () => {
-  let reads = 0;
-  patch('closedStoryInstallments', (original) => (...args) => {
-    reads += 1;
-    const list = original(...args);
-    return list && reads === 1 ? { ...list, installments: list.installments.map((item) => (item.label === '3' ? { ...item, receiptDocumentId: null } : item)) } : list;
-  });
-  const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
-  assert.ok(await screen.until(() => screen.has('갚은 돈 합계')));
-  const receipts = () => screen.parts('Badge').filter((part) => part.label === '영수증 ›').length;
-  assert.equal(receipts(), 3);
-  assert.ok(await screen.until(() => receipts() === 4, 6_000));
-  // 다 오면 더 읽지 않는다
-  const after = reads;
-  await screen.wait(3_500);
-  assert.equal(reads, after);
-});
-
-test('F9e 도 늦은 영수증을 다시 읽는다', async () => {
-  let reads = 0;
-  patch('closedStoryInstallments', (original) => (...args) => {
-    reads += 1;
-    const list = original(...args);
-    return list && reads === 1 ? { ...list, installments: list.installments.map((item) => (item.label === '3' ? { ...item, receiptDocumentId: null } : item)) } : list;
-  });
-  const screen = await openScreen(ROUTE, { contractId: 1301 }, newClient());
-  const receipts = () => screen.parts('Badge').filter((part) => part.label === '영수증 ›').length;
-  assert.ok(await screen.until(() => receipts() === 3));
-  assert.ok(await screen.until(() => receipts() === 4, 6_000));
-});
-
-test('확인서 기다리기는 10번(약 30초) 읽고 멈춰 「확인서가 아직 안 나왔어요」 + 「다시 불러오기」, 누르면 다시 읽는다', { timeout: 60_000 }, async () => {
-  const reads = countDocumentReads();
-  try {
-    setClosedScenario('docsMaking', Date.now() + 10 * 60_000);
-    const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
-    assert.ok(await screen.until(() => screen.has('확인서를 만들고 있어요')));
-    assert.ok(await screen.until(() => screen.has('확인서가 아직 안 나왔어요'), 40_000));
-    // 이 화면을 연 뒤 읽기 10번(처음 읽기 포함, 들어옴 receiptPollOn 과 같은 세기)
-    assert.equal(reads.count(), 10);
-    assert.ok(screen.has('증명서도 아직 안 나왔어요'));
-    const stopped = reads.count();
-    await screen.wait(3_500);
-    assert.equal(reads.count(), stopped);
-    setClosedScenario('normal');
-    await screen.run(() => retryButtons(screen)[0].onPress());
-    assert.ok(await screen.until(() => screen.has('갚은 돈 합계'), 5_000));
-  } finally {
-    reads.restore();
-  }
-});
-
-test('확인서 기다리는 다시 읽기가 실패하면 멈추고 「문서를 불러오지 못했어요」, 「다시 불러오기」로 다시 읽는다', async () => {
-  const reads = countDocumentReads();
-  try {
-    setClosedScenario('docsMaking', Date.now() + 10 * 60_000);
-    const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
-    assert.ok(await screen.until(() => screen.has('확인서를 만들고 있어요')));
-    setClosedScenario('loadFail');
-    assert.ok(await screen.until(() => failedTiles(screen) === 2, 5_000));
-    const stopped = reads.count();
-    await screen.wait(3_500);
-    assert.equal(reads.count(), stopped);
-    setClosedScenario('normal');
-    await screen.run(() => retryButtons(screen)[0].onPress());
-    assert.ok(await screen.until(() => screen.has('갚은 돈 합계'), 5_000));
-  } finally {
-    reads.restore();
-  }
-});
-
 test('F9e 협상 종료는 문서 목록을 읽지 않는다', async () => {
   const reads = countDocumentReads();
   try {
@@ -550,13 +365,6 @@ test('F9e 차용증 「보기 ›」: 여는 동안 그 자리에 도는 표시,
 });
 
 // ─── PR #83 코드래빗 ──────────────────────────────────
-
-/** 이 약속의 「상환 중」 상세를 새것인 캐시로 들고 있는 저장소(다른 기기에서 다 갚은 뒤 30초 안에 연 모습) */
-async function clientWithRepaying(contractId: number) {
-  const client = newClient();
-  client.setQueryData(contractKeys.detail(contractId), { ...(await getContract(contractId)), status: 'REPAYING', closedAt: null });
-  return client;
-}
 
 for (const [view, title] of [
   [undefined, '완납한 약속'],
@@ -618,314 +426,6 @@ test('이미 그린 F9e 는 약속을 다시 읽는 동안 빈 틀로 돌아가�
   const ended = await openScreen(ROUTE, { contractId: 1304 }, client);
   assert.ok(headers(ended).includes('남은 기록'));
 });
-
-/** 완납 확인서에만 있는 줄(「갚은 돈 합계」는 증명서에도 있다) */
-const PAYOFF_ONLY = '다 갚은 날';
-const PAYOFF_ID = 13105;
-const CERTIFICATE_ID = 13106;
-/** 완납 화면 셋: F9c 빌려준 사람(1301), F9c 빌린 사람(같은 약속의 이하린 쪽 1302, 문서는 같음), F9e */
-type DoneProps = { contractId: number; view: 'paid' | undefined };
-/** F9c 빌려준 사람은 바로 보이고, 나머지는 「보기 ›」로 확인서와 증명서를 펼친다. 두 미리보기가 다 보일 때까지 기다린다 */
-async function openBothPreviews(props: DoneProps, client: InstanceType<typeof query.QueryClient>, platform: 'ios' | 'web' = 'ios') {
-  const screen = await openScreen(ROUTE, props, client, platform);
-  if (props.view !== 'paid' || props.contractId === 1302) {
-    assert.ok(await screen.until(() => screen.has('H-20261119-0042')));
-    // 확인서와 증명서는 마지막 두 줄이다
-    const count = screen.parts('Badge').filter((part) => part.label === '보기 ›').length;
-    await pressBadge(screen, '보기 ›', count - 2);
-    await pressBadge(screen, '보기 ›', count - 1);
-  }
-  assert.ok(await screen.until(() => screen.has(PAYOFF_ONLY) && screen.has('바로바로를 거친 송금')));
-  return screen;
-}
-const payoffFails = (code: string, status: number) =>
-  patch('closedStoryPayoff', () => () => {
-    throw apiError(code, '요청을 처리하지 못했어요.', status);
-  });
-const rereadPayoff = (screen: Screen, client: InstanceType<typeof query.QueryClient>) =>
-  screen.run(() => void client.refetchQueries({ queryKey: closedDocumentKeys.payoff(PAYOFF_ID) }));
-
-/** 웹 새 창을 흉내 내 연 주소를 모은다 */
-async function withTabs(run: (opened: string[]) => Promise<void>): Promise<void> {
-  const g = globalThis as { open?: unknown };
-  const saved = g.open;
-  const opened: string[] = [];
-  g.open = () => {
-    const tab = { closed: false, opener: {} as unknown, close: () => (tab.closed = true), location: { set href(url: string) { opened.push(url); } } };
-    return tab;
-  };
-  try {
-    await run(opened);
-  } finally {
-    g.open = saved;
-  }
-}
-
-for (const [name, contractId, view] of [
-  ['F9c 빌려준 사람', 1301, 'paid'],
-  ['F9c 빌린 사람', 1302, 'paid'],
-  ['F9e', 1301, undefined],
-] as const) {
-  for (const [code, status] of [
-    ['NOT_PARTY', 403],
-    ['CONTRACT_NOT_FOUND', 404],
-    ['HTTP_403', 403],
-  ] as const) {
-    test(`${name} 이미 본 확인서를 다시 읽다 ${code} 면 화면 전체가 a2, 예전 내용은 그리지 않는다`, async () => {
-      const client = newClient();
-      const screen = await openBothPreviews({ contractId, view }, client);
-      payoffFails(code, status);
-      await rereadPayoff(screen, client);
-      assert.ok(await screen.until(() => sheetTitle(screen) === '이 약속은\n볼 수 없어요'));
-      assert.equal(screen.has(PAYOFF_ONLY), false);
-      assert.equal(screen.has('바로바로를 거친 송금'), false);
-      assert.equal(pdf(screen, '완납 확인서 PDF 저장'), undefined);
-    });
-  }
-
-  for (const [code, status] of [
-    ['DOCUMENT_NOT_FOUND', 404],
-    ['HTTP_404', 404],
-  ] as const) {
-    test(`${name} 이미 본 확인서를 다시 읽다 ${code} 면 그 자리만 「문서를 불러오지 못했어요」, 증명서는 그대로. PDF 저장도 옛 주소를 열지 않는다`, async () => {
-      await withTabs(async (opened) => {
-        const client = newClient();
-        const screen = await openBothPreviews({ contractId, view }, client, 'web');
-        payoffFails(code, status);
-        await rereadPayoff(screen, client);
-        assert.ok(await screen.until(() => failedTiles(screen) === 1));
-        assert.equal(sheetTitle(screen), undefined);
-        assert.equal(screen.has(PAYOFF_ONLY), false);
-        assert.ok(screen.has('바로바로를 거친 송금'));
-        await pressPdf(screen, '완납 확인서 PDF 저장');
-        assert.ok(await screen.until(() => sheetTitle(screen) === (view === 'paid' ? 'PDF를 저장하지 못했어요' : 'PDF를 받지 못했어요')));
-        assert.deepEqual(opened, []);
-        await screen.run(() => (screen.sheet() as { onClose: () => void }).onClose());
-        // 그 뒤 인터넷이 끊긴 채 다시 불러와도 예전 내용과 주소가 되살아나지 않는다
-        payoffFails('NETWORK_ERROR', 0);
-        await screen.run(() => retryButtons(screen)[0].onPress());
-        await screen.wait(500);
-        assert.equal(failedTiles(screen), 1);
-        assert.equal(screen.has(PAYOFF_ONLY), false);
-        await pressPdf(screen, '완납 확인서 PDF 저장');
-        await screen.wait(500);
-        assert.deepEqual(opened, []);
-        await screen.run(() => (screen.sheet() as { onClose: () => void }).onClose());
-        // 서버가 다시 주면 새 내용을 그린다
-        restorePatches();
-        await screen.run(() => retryButtons(screen)[0].onPress());
-        assert.ok(await screen.until(() => screen.has(PAYOFF_ONLY) && failedTiles(screen) === 0));
-      });
-    });
-  }
-
-  for (const [code, status] of [
-    ['NETWORK_ERROR', 0],
-    ['HTTP_500', 500],
-  ] as const) {
-    test(`${name} 이미 본 확인서를 다시 읽다 ${code} 면 예전 내용과 PDF 주소를 그대로 쓴다`, async () => {
-      await withTabs(async (opened) => {
-        const client = newClient();
-        const screen = await openBothPreviews({ contractId, view }, client, 'web');
-        payoffFails(code, status);
-        await rereadPayoff(screen, client);
-        await screen.wait(500);
-        assert.ok(screen.has(PAYOFF_ONLY));
-        assert.equal(failedTiles(screen), 0);
-        await pressPdf(screen, '완납 확인서 PDF 저장');
-        assert.ok(await screen.until(() => opened.length === 1));
-        // 누른 순간 다시 읽는 중이고 그 읽기가 인터넷 끊김으로 끝나도 가진 주소로 연다
-        await screen.run(() => useToastStore.getState().hide((useToastStore.getState().current as unknown as { id: number }).id));
-        await rereadPayoff(screen, client);
-        await screen.wait(50);
-        await pressPdf(screen, '완납 확인서 PDF 저장');
-        assert.ok(await screen.until(() => opened.length === 2));
-      });
-    });
-  }
-
-  test(`${name} 증명서도 같다: 없는 문서면 그 자리만, 남의 약속이면 a2`, async () => {
-    const client = newClient();
-    const screen = await openBothPreviews({ contractId, view }, client);
-    const fails = (code: string, status: number) =>
-      patch('closedStoryCertificate', () => () => {
-        throw apiError(code, '요청을 처리하지 못했어요.', status);
-      });
-    fails('DOCUMENT_NOT_FOUND', 404);
-    await screen.run(() => void client.refetchQueries({ queryKey: closedDocumentKeys.certificate(CERTIFICATE_ID) }));
-    assert.ok(await screen.until(() => failedTiles(screen) === 1));
-    assert.equal(screen.has('바로바로를 거친 송금'), false);
-    assert.ok(screen.has(PAYOFF_ONLY));
-    fails('NOT_PARTY', 403);
-    await screen.run(() => retryButtons(screen)[0].onPress());
-    assert.ok(await screen.until(() => sheetTitle(screen) === '이 약속은\n볼 수 없어요'));
-  });
-
-  for (const [code, status, title] of [
-    ['DOCUMENT_NOT_FOUND', 404, view === 'paid' ? 'PDF를 저장하지 못했어요' : 'PDF를 받지 못했어요'],
-    ['NOT_PARTY', 403, '이 약속은\n볼 수 없어요'],
-  ] as const) {
-    test(`${name} 「PDF 저장」을 누른 순간 다시 읽는 중이고 ${code} 로 끝나면 옛 주소를 열지 않는다`, async () => {
-      await withTabs(async (opened) => {
-        const client = newClient();
-        const screen = await openBothPreviews({ contractId, view }, client, 'web');
-        payoffFails(code, status);
-        await rereadPayoff(screen, client);
-        // 다시 읽기가 시작된 것이 화면에 닿은 뒤(목업 답은 0.3초 뒤) 누른다
-        await screen.wait(50);
-        await pressPdf(screen, '완납 확인서 PDF 저장');
-        assert.ok(await screen.until(() => sheetTitle(screen) === title));
-        await screen.wait(500);
-        assert.deepEqual(opened, []);
-        // 약속 전체를 볼 수 없으면 저장 실패 알림창을 겹치지 않는다
-        assert.equal(sheetTitle(screen), title);
-      });
-    });
-  }
-}
-
-for (const [name, contractId, view] of [
-  ['F9c 빌려준 사람', 1301, 'paid'],
-  ['F9c 빌린 사람', 1302, 'paid'],
-  ['F9e', 1301, undefined],
-] as const) {
-  test(`${name} a2 뒤 다시 읽기가 인터넷 끊김이나 없는 문서로 끝나도 a2 를 유지하고, 새 내용이 오면 다시 그린다`, async () => {
-    const client = newClient();
-    const screen = await openBothPreviews({ contractId, view }, client);
-    payoffFails('NOT_PARTY', 403);
-    await rereadPayoff(screen, client);
-    assert.ok(await screen.until(() => sheetTitle(screen) === '이 약속은\n볼 수 없어요'));
-    for (const [code, status] of [['NETWORK_ERROR', 0], ['DOCUMENT_NOT_FOUND', 404], ['HTTP_500', 500]] as const) {
-      payoffFails(code, status);
-      await rereadPayoff(screen, client);
-      await screen.wait(500);
-      assert.equal(sheetTitle(screen), '이 약속은\n볼 수 없어요', code);
-      assert.equal(screen.has('30만원'), false, code);
-    }
-    restorePatches();
-    await rereadPayoff(screen, client);
-    assert.ok(await screen.until(() => sheetTitle(screen) === undefined && screen.has('30만원')));
-  });
-
-  for (const [code, status] of [
-    ['NOT_PARTY', 403],
-    ['DOCUMENT_NOT_FOUND', 404],
-  ] as const) {
-    test(`${name} ${code} 로 거부된 확인서는 화면을 나갔다 곧 돌아와도(인터넷 끊김) 예전 내용을 그리지 않는다`, async () => {
-      const client = newClient();
-      const screen = await openBothPreviews({ contractId, view }, client);
-      payoffFails(code, status);
-      await rereadPayoff(screen, client);
-      await screen.wait(500);
-      // 마지막 읽기가 인터넷 끊김이어도 거부된 채다
-      payoffFails('NETWORK_ERROR', 0);
-      await rereadPayoff(screen, client);
-      await screen.wait(500);
-      await screen.close();
-      assert.equal(client.getQueryData(closedDocumentKeys.payoff(PAYOFF_ID)), undefined);
-      assert.ok(client.getQueryData(closedDocumentKeys.certificate(CERTIFICATE_ID)), '거부되지 않은 증명서 캐시는 그대로');
-
-      const again = await openScreen(ROUTE, { contractId, view }, client);
-      if (view !== 'paid' || contractId === 1302) {
-        assert.ok(await again.until(() => again.has('P-20261119-0042')));
-        const count = again.parts('Badge').filter((part) => part.label === '보기 ›').length;
-        await pressBadge(again, '보기 ›', count - 2);
-      }
-      assert.equal(again.has(PAYOFF_ONLY), false);
-      assert.ok(await again.until(() => failedTiles(again) === 1));
-      assert.equal(again.has(PAYOFF_ONLY), false);
-    });
-  }
-
-  /** 다른 기기에서 마지막 회차를 갚기 전에 읽은 회차(3회차 SCHEDULED) */
-  const beforeLast = (list: InstallmentList): InstallmentList => ({
-    ...list,
-    installments: list.installments.map((item) => (item.label === '3' ? { ...item, status: 'SCHEDULED', paidAt: null, receiptDocumentId: null } : item)),
-  });
-  /** 마지막 회차를 갚기 전에 읽은 약속과 회차를 새것인 캐시로 들고 있는 저장소 */
-  const staleClient = async () => {
-    const client = await clientWithRepaying(contractId);
-    client.setQueryData(contractKeys.installments(contractId), beforeLast(await getInstallments(contractId)));
-    // 문서 목록도 있어 기다릴 것이 회차뿐이다
-    client.setQueryData(documentKeys.list(contractId), await getContractDocuments(contractId));
-    return client;
-  };
-  const drawn = (screen: Screen) => screen.has('3회차');
-  const tail = contractId === 1301 ? '에 받음' : '에 갚음';
-  const receipts = (screen: Screen) => screen.parts('Badge').filter((part) => part.label === '영수증 ›').length;
-  /** 회차별 영수증 줄이 읽어 주는 글(증명서의 송금 줄은 「→」가 있어 뺀다) */
-  const lines = (screen: Screen) =>
-    screen.parts('View').map((part) => part.accessibilityLabel).filter((label): label is string => typeof label === 'string' && /^\S+회차 \S+원/.test(label) && !label.includes('→'));
-
-  test(`${name} 캐시에 마지막 회차를 갚기 전 회차가 있으면 새로 읽을 때까지 빈 틀, 그 뒤 「영수증 ›」 넷`, async () => {
-    const screen = await openScreen(ROUTE, { contractId, view }, await staleClient());
-    assert.ok(
-      await screen.until(() => {
-        if (drawn(screen)) assert.equal(receipts(screen), 4, '옛 회차로 그리지 않는다');
-        return drawn(screen);
-      }),
-    );
-    assert.equal(lines(screen).at(-1), `3회차 10만원, 3/31(수)${tail}`);
-  });
-
-  test(`${name} 캐시에 안 낸 회차가 있는데 다시 읽지 못하면 옛 값으로 그리지 않고 불러오지 못함, 다시 불러오면 그린다`, async () => {
-    const client = await staleClient();
-    client.setQueryData(contractKeys.detail(contractId), await getContract(contractId));
-    patch('closedStoryInstallments', () => () => {
-      throw apiError('NETWORK_ERROR', '인터넷 연결을 확인해 주세요.', 0);
-    });
-    const screen = await openScreen(ROUTE, { contractId, view }, client);
-    assert.ok(await screen.until(() => {
-      assert.equal(drawn(screen), false);
-      return sheetTitle(screen) === (view === 'paid' ? '완납 기록을 불러오지 못했어요' : '약속을\n불러오지 못했어요');
-    }));
-    restorePatches();
-    await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
-    assert.ok(await screen.until(() => drawn(screen) && receipts(screen) === 4));
-  });
-
-  test(`${name} 모두 낸 회차 캐시면 빈 틀 없이 바로 그리고, 회차는 뒤에서 한 번 다시 읽는다`, async () => {
-    const client = newClient();
-    const first = await openScreen(ROUTE, { contractId, view }, client);
-    assert.ok(await first.until(() => drawn(first)));
-    await first.close();
-    let reads = 0;
-    patch('closedStoryInstallments', (original) => (...args) => {
-      reads += 1;
-      return original(...args);
-    });
-    const again = await openScreen(ROUTE, { contractId, view }, client);
-    assert.ok(drawn(again));
-    for (let i = 0; i < 10; i += 1) {
-      await again.wait(50);
-      assert.ok(drawn(again));
-    }
-    assert.equal(reads, 1);
-  });
-
-  test(`${name} 새로 읽어도 서버 회차가 늦으면 갇히지 않고 그리되 받은 날은 비우고, 다시 읽어 채운다`, async () => {
-    let reads = 0;
-    patch('closedStoryInstallments', (original) => (...args) => {
-      reads += 1;
-      const list = original(...args);
-      return list && reads === 1 ? beforeLast(list) : list;
-    });
-    const client = newClient();
-    client.setQueryData(contractKeys.installments(contractId), beforeLast(await getInstallments(contractId)));
-    reads = 0;
-    const screen = await openScreen(ROUTE, { contractId, view }, client);
-    assert.ok(await screen.until(() => drawn(screen), 2_000));
-    assert.equal(lines(screen).at(-1), '3회차 10만원');
-    assert.equal(screen.has('3/31(수)'), false);
-    assert.equal(receipts(screen), 3);
-    assert.ok(await screen.until(() => receipts(screen) === 4, 6_000));
-    assert.equal(lines(screen).at(-1), `3회차 10만원, 3/31(수)${tail}`);
-    // 다 오면 더 읽지 않는다
-    const after = reads;
-    await screen.wait(3_500);
-    assert.equal(reads, after);
-  });
-}
 
 test('F9e 2판을 여는 동안 1판을 누르면 버려지고, 실패 뒤 「다시 받기」는 실제로 읽던 2판을 다시 연다', async () => {
   const versions: number[] = [];
@@ -1010,98 +510,7 @@ test('갚기 목업 1050 을 앱으로 다 갚으면 F9e 에 완납 확인서와
   }
 });
 
-// ─── PR #83 코드래빗: 거부는 새로 읽어 성공할 때까지, 만드는 중은 10번까지 ─────────────
-
-const CANNOT_SEE_TITLE = '이 약속은\n볼 수 없어요';
-
-for (const [name, contractId, view, plate] of [
-  ['F9c 빌려준 사람', 1301, 'paid', '모두 받았어요'],
-  ['F9c 빌린 사람', 1302, 'paid', '모두 갚았어요'],
-  ['F9e 빌려준 사람', 1301, undefined, '완납한 약속'],
-  ['F9e 빌린 사람', 1302, undefined, '완납한 약속'],
-] as const) {
-  for (const [what, target, key] of [
-    ['약속(API-CTR-02)', 'closedStoryContract', contractKeys.detail(contractId)],
-    ['회차(API-TR-03)', 'closedStoryInstallments', contractKeys.installments(contractId)],
-    ['문서 목록(API-DOC-02)', 'closedStoryDocuments', documentKeys.list(contractId)],
-  ] as const) {
-    const fails = (code: string, status: number) =>
-      patch(target, () => () => {
-        throw apiError(code, '요청을 처리하지 못했어요.', status);
-      });
-    const shown = (screen: Screen) => headers(screen).includes(plate) && screen.has('30만원');
-
-    test(`${name} ${what} 읽기가 성공, NOT_PARTY, 인터넷 끊김, 500 순서면 a2 를 유지하고, 다시 성공하면 그린다`, async () => {
-      const client = newClient();
-      const screen = await openScreen(ROUTE, { contractId, view }, client);
-      assert.ok(await screen.until(() => shown(screen)));
-      const reread = () => screen.run(() => void client.refetchQueries({ queryKey: key, exact: true }));
-      fails('NOT_PARTY', 403);
-      await reread();
-      assert.ok(await screen.until(() => sheetTitle(screen) === CANNOT_SEE_TITLE));
-      for (const [code, status] of [['NETWORK_ERROR', 0], ['HTTP_500', 500]] as const) {
-        fails(code, status);
-        await reread();
-        for (let i = 0; i < 10; i += 1) {
-          assert.equal(sheetTitle(screen), CANNOT_SEE_TITLE, code);
-          assert.equal(screen.has('30만원'), false, code);
-          await screen.wait(50);
-        }
-        assert.equal((client.getQueryState(key)?.error as { code?: string } | null)?.code, code, '그 읽기가 끝났다');
-      }
-      restorePatches();
-      await reread();
-      assert.ok(await screen.until(() => sheetTitle(screen) === undefined && shown(screen)));
-      assert.deepEqual(screen.navigations, []);
-    });
-
-    test(`${name} ${what} 이 거부된 채 나갔다 인터넷이 끊겨 돌아와도 옛 내용을 그리지 않는다`, async () => {
-      const client = newClient();
-      const screen = await openScreen(ROUTE, { contractId, view }, client);
-      assert.ok(await screen.until(() => shown(screen)));
-      for (const [code, status] of [['NOT_PARTY', 403], ['NETWORK_ERROR', 0]] as const) {
-        fails(code, status);
-        await screen.run(() => void client.refetchQueries({ queryKey: key, exact: true }));
-        await screen.wait(500);
-      }
-      await screen.close();
-      const again = await openScreen(ROUTE, { contractId, view }, client);
-      for (let i = 0; i < 12; i += 1) {
-        assert.equal(again.has('30만원'), false);
-        await again.wait(50);
-      }
-      assert.equal(sheetTitle(again), view === 'paid' ? '완납 기록을 불러오지 못했어요' : '약속을\n불러오지 못했어요');
-    });
-  }
-}
-
-test('거부된 채 화면을 떠나도 다른 화면이 쓰고 있는 약속 캐시는 지우지 않는다', async () => {
-  const client = newClient();
-  const other = new query.QueryObserver(client, { queryKey: contractKeys.detail(1301), queryFn: () => getContract(1301), staleTime: 60_000 });
-  const stop = other.subscribe(() => undefined);
-  try {
-    const screen = await openScreen(ROUTE, { contractId: 1301 }, client);
-    assert.ok(await screen.until(() => headers(screen).includes('완납한 약속')));
-    setClosedScenario('notParty');
-    await screen.run(() => void client.refetchQueries({ queryKey: contractKeys.detail(1301), exact: true }));
-    assert.ok(await screen.until(() => sheetTitle(screen) === CANNOT_SEE_TITLE));
-    await screen.close();
-    assert.ok(client.getQueryState(contractKeys.detail(1301)));
-  } finally {
-    stop();
-  }
-});
-
-/** 만드는 중 다시 읽기(3초)를 0.1초로 줄여 돌린다(횟수만 본다) */
-async function withFastPolls(run: () => Promise<void>): Promise<void> {
-  const saved = globalThis.setInterval;
-  globalThis.setInterval = ((fn: () => void, ms?: number, ...rest: unknown[]) => (saved as (...args: unknown[]) => unknown)(fn, ms === 3_000 ? 100 : ms, ...rest)) as typeof setInterval;
-  try {
-    await run();
-  } finally {
-    globalThis.setInterval = saved;
-  }
-}
+// ─── PR #83 코드래빗: PDF 만드는 중은 10번까지 ─────────────
 
 for (const [name, contractId, view, failTitle] of [
   ['F9c 빌려준 사람', 1301, 'paid', 'PDF를 저장하지 못했어요'],
