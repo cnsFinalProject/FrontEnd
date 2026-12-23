@@ -24,12 +24,15 @@ let accepted = new Map<string, DisburseAccepted>();
 /** 서버에 닿은 송금 요청 수(시험) */
 let received = 0;
 let nextRequestId = 10;
+/** 첫 요청이 닿지 않은 번호(resendArrives) */
+let unreached = new Set<string>();
 
 /** 처음으로(「협상 목업 처음으로」, 시험) */
 export function resetFundMock(): void {
   accepted = new Map();
   received = 0;
   nextRequestId = 10;
+  unreached = new Set();
 }
 
 export const mockDisburseCount = () => received;
@@ -38,6 +41,10 @@ export const mockDisburseCount = () => received;
 export function disburse(contractId: number, body: DisburseRequest, key: string, flags: DevFlags, now = Date.now(), owner = mockCurrentLoginId()): DisburseAccepted {
   received += 1;
   if (contractId === FUND_SEED_IDS.requestLost) throw timeout();
+  if (contractId === FUND_SEED_IDS.resendArrives && !unreached.has(key)) {
+    unreached.add(key);
+    throw timeout();
+  }
   const first = accepted.get(`${owner}:${key}`);
   if (first) return first;
   let result: DisburseAccepted | null = null;
@@ -55,6 +62,7 @@ export function disburse(contractId: number, body: DisburseRequest, key: string,
   });
   accepted.set(`${owner}:${key}`, result!);
   if (contractId === FUND_SEED_IDS.replyLost) throw timeout();
+  if (contractId === FUND_SEED_IDS.gatewayLost) throw apiError('UPSTREAM_UNAVAILABLE', '잠시 뒤 다시 시도해 주세요.', 503);
   return result!;
 }
 

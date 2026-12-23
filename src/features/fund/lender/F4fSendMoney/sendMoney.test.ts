@@ -72,12 +72,11 @@ test('PIN 이 틀리거나 잠기면 보내지 않는다', async () => {
 
 // ─── 못 보냄 ───
 
-test('잔액 부족, 한도, 점검, 은행 연결: 이유를 보이고 s1 로, 새 PIN 으로 다시 보낼 수 있다', async () => {
+test('잔액 부족, 한도, 점검: 이유를 보이고 s1 로, 새 PIN 으로 다시 보낼 수 있다', async () => {
   const cases = [
     ['insufficientBalance', '주계좌에 돈이 부족해요'],
     ['fundDailyLimit', '30만 원을 못 보냈어요'],
     ['fundMaintenance', '모의은행 점검 중이에요'],
-    ['fundUnavailable', '은행 연결이 잠시 안 돼요'],
   ] as const;
   const { screen } = await open(ids.ready);
   for (const [flag, title] of cases) {
@@ -89,7 +88,7 @@ test('잔액 부족, 한도, 점검, 은행 연결: 이유를 보이고 s1 로, 
     await screen.run(() => primary(screen).onPress());
     assert.equal(screen.sheet(), undefined);
   }
-  assert.equal(mockDisburseCount(), 4);
+  assert.equal(mockDisburseCount(), 3);
   await sendMoney(screen);
   assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요')));
 });
@@ -158,4 +157,41 @@ test('돌려받는 사이 24시간이 지났으면 돌려받은 것을 먼저 �
   assert.equal(screen.canPress(SEND), false);
   await screen.run(() => secondary(screen).onPress());
   assert.deepEqual(moved(screen), ['/contract/[id]/done']);
+});
+
+test('PIN 화면에 약속 금액과 받는 사람을 보이고, 밀어서 뒤로 가지 못한다', async () => {
+  const pin = real<Record<string, unknown>>('features/auth/F1iConfirmPin/F1iConfirmPin');
+  const Real = pin.F1iConfirmPin as (props: Record<string, unknown>) => unknown;
+  let props: Record<string, unknown> = {};
+  pin.F1iConfirmPin = (given: Record<string, unknown>) => {
+    props = given;
+    return Real(given);
+  };
+  try {
+    const { screen } = await open(ids.ready);
+    await toPin(screen);
+    assert.deepEqual([props.amount, props.peerName, props.swipeBack], [stored(ids.ready).latestOffer!.terms.amount, '이하린', false]);
+    assert.deepEqual(props.target, { purpose: 'DISBURSE', contractId: ids.ready });
+  } finally {
+    pin.F1iConfirmPin = Real;
+  }
+});
+
+test('은행 연결 안 됨(503): 한 번 다시 보내 보고 a12. 앞 요청이 늦게 닿을 수 있어 나갔다 와도 바로 새로 보내지 못한다', async () => {
+  useDevState.setState({ fundUnavailable: true });
+  const { screen, client } = await open(ids.ready);
+  await sendMoney(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '은행 연결이 잠시 안 돼요'));
+  assert.equal(mockDisburseCount(), 2);
+  assert.equal(stored(ids.ready).status, 'CONCLUDED');
+  useDevState.setState({ fundUnavailable: false });
+  await screen.run(() => primary(screen).onPress());
+  await screen.wait(700);
+  assert.equal(screen.canPress(SEND), false);
+  assert.ok(screen.has('몇 분 뒤에 다시 보낼 수 있어요'));
+  assert.ok(screen.canPress('취소 요청하기'));
+  await screen.close();
+  const again = await open(ids.ready, client);
+  await again.screen.wait(300);
+  assert.equal(again.screen.canPress(SEND), false);
 });

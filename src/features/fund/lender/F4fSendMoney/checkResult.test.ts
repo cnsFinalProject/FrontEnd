@@ -1,8 +1,9 @@
-// F4f 결과를 모를 때, 나갔다 오기, 계정 바뀜(60초 기다림은 domain/fundFlow.test.ts 가 가짜 시계로 본다). 실제 화면과 목업으로 돌린다. 주인 진성민(4.4.5)
+// F4f 결과를 모를 때, 나갔다 오기, 계정 바뀜(승인 토큰이 끝날 때까지 기다림은 domain/fundFlow.test.ts 가 가짜 시계로 본다). 실제 화면과 목업으로 돌린다. 주인 진성민(4.4.5)
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 import { bubble, fundMock, ids, MOCK_PIN, mockDisburseCount, open, openFundAttempt, peer, resetEachTest, resetNegotiateMock, rows, SEND, sendMoney, session, sheetTitle, stored, swapped } from './testing/fundScreen.ts';
 
 resetEachTest();
@@ -21,7 +22,7 @@ test('은행 답이 5초를 넘으면 a11 과 확인 중 화면, 다시 보내�
   assert.equal(mockDisburseCount(), 1);
 });
 
-test('접수됐는데 응답만 잃음: 다시 보내지 않고 약속으로 확인해 s4', async () => {
+test('접수됐는데 응답만 잃음: 약속이 처리 중이라 다시 보내지 않고 확인해 s4', async () => {
   const { screen } = await open(ids.replyLost);
   await sendMoney(screen);
   assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요'), 9_000));
@@ -29,18 +30,20 @@ test('접수됐는데 응답만 잃음: 다시 보내지 않고 약속으로 확
   assert.equal(mockDisburseCount(), 1);
 });
 
-test('요청이 닿지 않았을 수 있으면 60초 전에는 나갔다 와도 새로 보낼 수 없다', async () => {
+test('요청이 닿지 않았을 수 있으면 은행 답이라고 하지 않고, 나갔다 와도 새로 보낼 수 없다', async () => {
   const { screen, client } = await open(ids.requestLost);
   await sendMoney(screen);
-  await screen.until(() => mockDisburseCount() === 1);
-  await screen.wait(500);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '확인하고 있어요', 9_000));
+  assert.ok(!String(screen.sheet()?.body).includes('은행'));
+  assert.equal(mockDisburseCount(), 2);
   await screen.close();
   const again = await open(ids.requestLost, client);
-  assert.equal(bubble(again.screen), '은행 답을 기다리고 있어요');
+  assert.equal(bubble(again.screen), '보낸 결과를 확인하고 있어요');
+  assert.ok(rows(again.screen).includes('지금은 다시 보낼 수 없어요'));
   assert.equal(stored(ids.requestLost).status, 'CONCLUDED');
   await again.screen.wait(3_500);
   assert.equal(again.screen.button(SEND), undefined);
-  assert.equal(mockDisburseCount(), 1);
+  assert.equal(mockDisburseCount(), 2);
 });
 
 test('보내는 중에 나갔다 오면 새 요청 없이 결과를 이어 본다. 떠난 사이 난 실패도 돌아와서 알린다', async () => {
@@ -101,4 +104,70 @@ test('보내는 본문은 승인 토큰뿐이라 받는 사람이 주계좌를 �
     assert.ok(await screen.until(() => bodies.length === 1));
     assert.deepEqual(Object.keys(bodies[0] as object), ['approvalToken']);
   });
+});
+
+test('첫 요청이 닿지 않았으면 같은 번호, 같은 토큰으로 한 번 다시 보내 s4', async () => {
+  const sent: string[] = [];
+  const { disburse } = fundMock;
+  await swapped('disburse', (...args: Parameters<typeof disburse>) => (sent.push(`${args[1].approvalToken} ${args[2]}`), disburse(...args)), async () => {
+    const { screen } = await open(ids.resendArrives);
+    await sendMoney(screen);
+    assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요'), 9_000));
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0], sent[1]);
+  });
+});
+
+test('접수됐는데 503 이 오면 a12 를 띄우지 않고 확인해 s4', async () => {
+  const { screen } = await open(ids.gatewayLost);
+  await sendMoney(screen);
+  assert.ok(await screen.until(() => screen.sheet() !== undefined || screen.has('하린님 주계좌에 들어갔어요'), 9_000));
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(mockDisburseCount(), 1);
+});
+
+test('다른 기기가 먼저 보내 INVALID_STATE 면 s1 이 아니라 확인 중', async () => {
+  const { disburse } = fundMock;
+  await swapped('disburse', (...args: Parameters<typeof disburse>) => {
+    disburse(args[0], args[1], 'other-device', args[3], args[4], args[5]);
+    return disburse(...args);
+  }, async () => {
+    const { screen } = await open(ids.slow);
+    await sendMoney(screen);
+    assert.ok(await screen.until(() => bubble(screen) === '은행 답을 기다리고 있어요', 9_000));
+    assert.equal(screen.button(SEND), undefined);
+    assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요'), 14_000));
+  });
+});
+
+test('다시 읽기: 가려지면 상세와 결과 조회가 모두 멈췄다 다시 보이면 잇고, 도착이나 취소 뒤에는 멈춘다', async () => {
+  const negotiate = real<Record<string, unknown>>('api/mock/fixtures/negotiate');
+  const read = negotiate.getNegotiateContract as (...args: unknown[]) => unknown;
+  let reads = 0;
+  negotiate.getNegotiateContract = (...args: unknown[]) => ((reads += 1), read(...args));
+  const during = async (screen: Awaited<ReturnType<typeof open>>['screen'], ms = 6_000) => {
+    await screen.wait(500);
+    reads = 0;
+    await screen.wait(ms);
+    return reads;
+  };
+  try {
+    for (const id of [ids.ready, ids.sending]) {
+      const { screen } = await open(id);
+      assert.ok((await during(screen)) > 0);
+      await screen.run(() => setFocused(false));
+      // 가려지기 전에 잠든 조회 하나가 끝나기를 기다린다
+      await screen.wait(3_500);
+      assert.equal(await during(screen), 0, String(id));
+      await screen.run(() => setFocused(true));
+      assert.ok((await during(screen)) > 0);
+      peer(id, id === ids.sending ? 'arrive' : 'expire');
+      assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요') || sheetTitle(screen) === '약속이 취소됐어요', 9_000));
+      assert.equal(await during(screen), 0, String(id));
+      await screen.close();
+    }
+  } finally {
+    negotiate.getNegotiateContract = read;
+    setFocused(true);
+  }
 });

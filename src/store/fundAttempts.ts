@@ -4,9 +4,11 @@
 // 승인 토큰과 PIN 은 넣지 않는다. 저장소에 쓰지 않아 앱을 끄면 사라지고, 그 뒤에는 약속 상태(DISBURSING)로만 안다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import { type FundAttempt, newFundAttempt } from '../domain/fundFlow.ts';
+import { type FundAttempt, mayLandLate, newFundAttempt } from '../domain/fundFlow.ts';
 
 const attempts = new Map<string, FundAttempt>();
+/** 끝났지만 보낸 요청이 늦게 닿을 수 있는 시도의 승인 토큰이 끝나는 때. 그 전에는 새 시도를 열지 않는다 */
+const holds = new Map<string, number>();
 
 const slot = (userId: number, contractId: number) => `${userId}:${contractId}`;
 
@@ -15,22 +17,31 @@ export function openFundAttempt(userId: number, contractId: number): FundAttempt
   return attempts.get(slot(userId, contractId)) ?? null;
 }
 
-/** 새 시도. 결과를 보이지 않은 앞 시도가 있으면 열지 않고 null(요청번호도 만들지 않음) */
-export function beginFundAttempt(userId: number, contractId: number, makeKey: () => string): FundAttempt | null {
+/** 앞 요청이 늦게 닿을 수 있어 새로 보내지 못하는 남은 밀리초. 없으면 0 */
+export function fundHoldLeft(userId: number, contractId: number, now: number): number {
+  return Math.max(0, (holds.get(slot(userId, contractId)) ?? now) - now);
+}
+
+/** 새 시도. 결과를 보이지 않은 앞 시도나 늦게 닿을 수 있는 앞 요청이 있으면 열지 않고 null(요청번호도 만들지 않음) */
+export function beginFundAttempt(userId: number, contractId: number, makeKey: () => string, lapsesAt: number, now: number): FundAttempt | null {
   const name = slot(userId, contractId);
-  if (attempts.has(name)) return null;
-  const attempt = newFundAttempt(makeKey());
+  if (attempts.has(name) || fundHoldLeft(userId, contractId, now) > 0) return null;
+  holds.delete(name);
+  const attempt = newFundAttempt(makeKey(), lapsesAt);
   attempts.set(name, attempt);
   return attempt;
 }
 
 /** 결과를 화면에 보였으니 놓는다. 그사이 다른 시도로 바뀌었으면 그대로 둔다 */
-export function closeFundAttempt(userId: number, contractId: number, attempt: FundAttempt): void {
+export function closeFundAttempt(userId: number, contractId: number, attempt: FundAttempt, now: number): void {
   const name = slot(userId, contractId);
-  if (attempts.get(name) === attempt) attempts.delete(name);
+  if (attempts.get(name) !== attempt) return;
+  attempts.delete(name);
+  if (mayLandLate(attempt, now)) holds.set(name, attempt.lapsesAt);
 }
 
 /** 모두 지운다(시험, DEV 패널 「협상 목업 처음으로」) */
 export function clearFundAttempts(): void {
   attempts.clear();
+  holds.clear();
 }

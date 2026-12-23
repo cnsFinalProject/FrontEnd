@@ -71,6 +71,13 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
   /** a7 을 닫아 둔 요청 번호. 새 요청이 오면 다시 뜬다 */
   const [closedRequest, setClosedRequest] = useState<number | null>(null);
   const requestId = detail.pendingCancel?.requestId;
+  // 단계나 요청이 바뀌면 열어 둔 a10, a8 을 닫는다. 새 요청이 a7 없이 a8 로 뜨지 않게
+  const asked = `${stage}:${requestId ?? ''}`;
+  const [askedAt, setAskedAt] = useState(asked);
+  if (askedAt !== asked) {
+    setAskedAt(asked);
+    setDialog(null);
+  }
   const cancel = useCancelAction(contractId, (error, action) => {
     if (!alive.current) return;
     const state = queryClient.getQueryState<Contract>(contractKeys.detail(contractId));
@@ -120,13 +127,15 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
   const waiting = flow.step === 'waiting';
   const cancelled = stage === 'cancelled';
   const off = flow.locked || cancelSending || unread || cancelled;
+  /** 알림창을 닫고 바로 다시 보낼 수 있는지 */
+  const again = !flow.held && !cancelled && stage !== 'cancelAsked' && stage !== 'cancelReceived';
   const quiet = !flow.alert && !cancelled && !unread && !waiting;
   let title = '주계좌에서 바로 보내요';
   let plate: ReactNode;
   let actions: ReactNode;
   if (waiting) {
-    title = '은행 답을\n기다리고 있어요';
-    plate = <CheckingPlate money={money} peerCall={peerCall} />;
+    title = flow.accepted ? '은행 답을\n기다리고 있어요' : '보낸 결과를\n확인하고 있어요';
+    plate = <CheckingPlate money={money} peerCall={peerCall} accepted={flow.accepted} />;
     actions = <Button kind="white" label="홈에서 기다리기" onPress={goHome} />;
   } else if (stage === 'cancelReceived') {
     title = `${peerCall}이\n취소하자고 해요`;
@@ -152,7 +161,8 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
     plate = <SendPlate money={money} peerCall={peerCall} deadline={detail.disburseDueAt} cancel="none" />;
     actions = (
       <>
-        <Button label={`${money} 보내기`} onPress={flow.toPin} busy={flow.locked && !cancelled} disabled={off || amount === undefined} />
+        <Button label={`${money} 보내기`} onPress={flow.toPin} busy={flow.locked && !cancelled} disabled={off || flow.held || amount === undefined} />
+        {flow.held ? <Text style={styles.why}>{'앞에 보낸 요청을 정리하고 있어요.\n몇 분 뒤에 다시 보낼 수 있어요'}</Text> : null}
         <Button kind="white" label="나중에 보낼게요" onPress={goHome} />
         <Button kind="text" danger label="취소 요청하기" onPress={() => setDialog('ask')} disabled={off} />
       </>
@@ -170,8 +180,8 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
         <View style={styles.plate}>{plate}</View>
         <View style={styles.actions}>{actions}</View>
       </Page>
-      <SendFailed copy={flow.alert && failCopy(flow.alert, money, peerCall, `${callName(me.name)}님`)} cancelled={cancelled} onClose={flow.closeAlert} />
-      <StillChecking visible={flow.slowNotice} onHome={goHome} onClose={flow.closeSlowNotice} />
+      <SendFailed copy={flow.alert && failCopy(flow.alert, money, peerCall, `${callName(me.name)}님`, again)} again={again} onClose={flow.closeAlert} />
+      <StillChecking visible={flow.slowNotice} accepted={flow.accepted} onHome={goHome} onClose={flow.closeSlowNotice} />
       <AskCancel visible={quiet && stage === 'ready' && dialog === 'ask'} peerCall={peerCall} busy={cancelSending} onSend={() => act({ kind: 'request' })} onClose={() => setDialog(null)} />
       <CancelReceived
         visible={quiet && stage === 'cancelReceived' && dialog !== 'agree' && closedRequest !== requestId}

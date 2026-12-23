@@ -97,15 +97,15 @@ export function SendPlate({ money, peerCall, deadline, cancel }: { money: string
   );
 }
 
-/** 결과를 확인하는 중(DISBURSING, 답을 못 받음). 반환 보류도 앱에는 이 상태로 온다 */
-export function CheckingPlate({ money, peerCall }: { money: string; peerCall: string }) {
+/** 결과를 확인하는 중. accepted 면 서버가 받음(DISBURSING, 반환 보류도 이 상태로 온다), 아니면 답을 못 받아 닿았는지 모름 */
+export function CheckingPlate({ money, peerCall, accepted }: { money: string; peerCall: string; accepted: boolean }) {
   return (
     <StepCard>
       <Card>
-        <Row icon={<BankIcon />} title={`${money} 보내기`} sub={`${peerCall} 주계좌에 들어갔는지 확인하는 중`} right="wait" />
+        <Row icon={<BankIcon />} title={`${money} 보내기`} sub={accepted ? `${peerCall} 주계좌에 들어갔는지 확인하는 중` : '요청이 잘 닿았는지 확인하는 중'} right="wait" />
       </Card>
       <Card>
-        <Row icon={<ClockMark size={size.icon} color={colors.action} />} title="다시 보내지 않아도 돼요" sub="결과가 나오면 알려 드려요" />
+        <Row icon={<ClockMark size={size.icon} color={colors.action} />} title={accepted ? '다시 보내지 않아도 돼요' : '지금은 다시 보낼 수 없어요'} sub={accepted ? '결과가 나오면 알려 드려요' : '몇 분 걸릴 수 있어요'} />
       </Card>
     </StepCard>
   );

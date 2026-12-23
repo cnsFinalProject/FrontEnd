@@ -9,8 +9,8 @@ import type { FundAlertShown } from './hooks/useFundFlow';
 
 type FailCopy = { title: string; body: string; primary: string; secondary?: string };
 
-/** 실패 알림창 글. money 「30만 원」, peerCall 「하린님」, myCall 「도윤님」 */
-export function failCopy({ alert, message }: FundAlertShown, money: string, peerCall: string, myCall: string): FailCopy {
+/** 실패 알림창 글. again 은 닫고 바로 다시 보낼 수 있는지. money 「30만 원」, peerCall 「하린님」, myCall 「도윤님」 */
+export function failCopy({ alert, message }: FundAlertShown, money: string, peerCall: string, myCall: string, again: boolean): FailCopy {
   const notSent = `${money}을 못 보냈어요`;
   switch (alert) {
     case 'a2':
@@ -26,16 +26,16 @@ export function failCopy({ alert, message }: FundAlertShown, money: string, peer
     case 'a13':
       return { title: '보내는 계좌와 받는 계좌가 같아요', body: '빠져나간 돈은 없어요.', primary: '확인' };
     case 'notReceived':
-      return { title: notSent, body: '약속은 아직 보내기 전이에요.\n다시 보내 주세요.', primary: '확인' };
+      return { title: notSent, body: `약속은 아직 보내기 전이에요.${again ? '\n다시 보내 주세요.' : ''}`, primary: '확인' };
     case 'returned':
-      return { title: notSent, body: '보내기가 끝나지 않아 보내기 전으로 돌아왔어요.\n다시 보낼 수 있어요.', primary: '확인' };
+      return { title: notSent, body: `보내기가 끝나지 않아 보내기 전으로 돌아왔어요.${again ? '\n다시 보낼 수 있어요.' : ''}`, primary: '확인' };
     default:
       return { title: notSent, body: message ?? '잠시 뒤에 다시 보내 주세요.', primary: '확인' };
   }
 }
 
-/** a2, a3, a5, a6, a12, a13, 공통. 어느 버튼이든 닫고 s1 로. 다시 보낼 때는 s1 에서 새 PIN 부터. cancelled 면 다시 보낼 수 없어 「확인」 */
-export function SendFailed({ copy, cancelled, onClose }: { copy: FailCopy | null; cancelled: boolean; onClose: () => void }) {
+/** a2, a3, a5, a6, a12, a13, 공통. 어느 버튼이든 닫고 s1 로. 다시 보낼 때는 s1 에서 새 PIN 부터. again 이 아니면(취소됨, 취소 요청이 열림, 앞 요청이 늦게 닿을 수 있음) 「확인」만 */
+export function SendFailed({ copy, again, onClose }: { copy: FailCopy | null; again: boolean; onClose: () => void }) {
   if (!copy) return null;
   return (
     <Sheet
@@ -43,21 +43,21 @@ export function SendFailed({ copy, cancelled, onClose }: { copy: FailCopy | null
       tag={null}
       title={copy.title}
       body={copy.body}
-      primary={{ label: cancelled ? '확인' : copy.primary, onPress: onClose }}
-      secondary={copy.secondary && !cancelled ? { label: copy.secondary, onPress: onClose } : undefined}
+      primary={{ label: again ? copy.primary : '확인', onPress: onClose }}
+      secondary={copy.secondary && again ? { label: copy.secondary, onPress: onClose } : undefined}
       onClose={onClose}
     />
   );
 }
 
-/** a11 확인하고 있어요. 닫으면 확인 중 화면이 남는다 */
-export function StillChecking({ visible, onHome, onClose }: { visible: boolean; onHome: () => void; onClose: () => void }) {
+/** a11 확인하고 있어요. 닫으면 확인 중 화면이 남는다. 서버가 받았는지 모르면(accepted false) 은행 답이라고 하지 않는다(피그마에 없는 글) */
+export function StillChecking({ visible, accepted, onHome, onClose }: { visible: boolean; accepted: boolean; onHome: () => void; onClose: () => void }) {
   return (
     <Sheet
       visible={visible}
       tag={null}
       title="확인하고 있어요"
-      body={'은행 답이 늦어요.\n결과가 나오면 알려 드려요'}
+      body={accepted ? '은행 답이 늦어요.\n결과가 나오면 알려 드려요' : '보낸 요청의 답을 받지 못했어요.\n약속이 바뀌었는지 보고 있어요'}
       primary={{ label: '홈으로', onPress: onHome }}
       onClose={onClose}
     />

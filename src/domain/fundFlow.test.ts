@@ -1,9 +1,13 @@
-// 대여 송금 보내기와 결과 확인 순서. 가짜 시계로 60초 기다림까지 바로 돌린다. 주인 진성민
+// 대여 송금 보내기와 결과 확인 순서. 가짜 시계로 승인 토큰이 끝나는 3분 20초까지 바로 돌린다. 주인 진성민
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { ContractStatus, TransferStatus } from '../types/index.ts';
-import { type FundAttempt, type FundStart, followFund, newFundAttempt, sendErrorOutcome, transferOutcome } from './fundFlow.ts';
+import { beginFundAttempt, clearFundAttempts, closeFundAttempt, fundHoldLeft } from '../store/fundAttempts.ts';
+import { approvalLapseMs, type FundAttempt, type FundStart, followFund, mayLandLate, newFundAttempt, resendErrorOutcome, sendErrorOutcome, transferOutcome } from './fundFlow.ts';
+
+/** 승인 토큰 3분 + 요청이 가고 처리되는 20초 */
+const LAPSE = 200_000;
 
 const api = (code: string, status: number, message = '') => ({ code, status, message });
 const transfer = (over: Partial<TransferStatus>): TransferStatus => ({
@@ -11,18 +15,18 @@ const transfer = (over: Partial<TransferStatus>): TransferStatus => ({
 });
 
 /** 가짜 서버와 시계. 답은 함수로 주고, 그 안에서 clock.now 를 볼 수 있다 */
-function world(answers: { send?: () => Promise<{ requestNo: string }>; transfer?: () => TransferStatus; status?: () => ContractStatus }) {
+function world(answers: { send?: (key: string) => Promise<{ requestNo: string }>; transfer?: () => TransferStatus; status?: () => ContractStatus }) {
   const clock = { now: 0 };
   const waits: { at: number; go: () => void }[] = [];
-  const calls = { send: [] as string[], transfer: 0, status: 0, slow: 0 };
+  const calls = { send: [] as string[], transfer: 0, status: 0, slow: 0, accepted: 0 };
   const state = { alive: true, over: false };
   const sleep = (ms: number) => new Promise<void>((go) => waits.push({ at: clock.now + ms, go }));
-  const run = async (start: FundStart, until = 200_000) => {
+  const run = async (start: FundStart, until = 400_000) => {
     const result = followFund(
       {
         send: async (key) => {
           calls.send.push(key);
-          return answers.send!();
+          return answers.send!(key);
         },
         transfer: async () => {
           calls.transfer += 1;
@@ -31,6 +35,10 @@ function world(answers: { send?: () => Promise<{ requestNo: string }>; transfer?
         contractStatus: async () => {
           calls.status += 1;
           return answers.status!();
+        },
+        approvalAlive: () => clock.now < 160_000,
+        onAccepted: () => {
+          calls.accepted += 1;
         },
         sleep,
         now: () => clock.now,
@@ -61,7 +69,7 @@ function world(answers: { send?: () => Promise<{ requestNo: string }>; transfer?
   return { clock, calls, state, sleep, run };
 }
 
-const send = (attempt = newFundAttempt('key-1')): FundStart & { attempt: FundAttempt } => ({ kind: 'send', attempt });
+const send = (attempt = newFundAttempt('key-1', LAPSE)): FundStart & { attempt: FundAttempt } => ({ kind: 'send', attempt });
 const accepted = async () => ({ requestNo: 'T-1' });
 const lost = async (): Promise<never> => Promise.reject(api('TIMEOUT', 0));
 
@@ -103,19 +111,170 @@ test('보내기의 답이 5초 넘게 안 와도 확인 중으로 넘어가고, 
   assert.equal(w.calls.status, 0);
 });
 
-test('답을 잃으면 다시 보내지 않고 약속 상태로 확인한다: 처리 중이면 기다리고 도착이면 끝', async () => {
+test('답을 잃으면 약속 상태부터 본다: 처리 중이면 다시 보내지 않고 기다리고 도착이면 끝', async () => {
   const w = world({ send: lost, status: () => (w.clock.now < 12_000 ? 'DISBURSING' : 'REPAYING') });
   assert.deepEqual(await w.run(send()), { kind: 'done', transfer: null });
   assert.equal(w.calls.send.length, 1);
+  assert.ok(w.calls.accepted > 0);
 });
 
-test('답을 잃고 약속이 보내기 전 그대로면 60초가 지난 뒤에야 못 보낸 것으로 본다. 그 사이에도 다시 보내지 않는다', async () => {
-  const w = world({ send: lost, status: () => 'CONCLUDED' });
+/** 명세대로 만든 서버: 같은 번호면 첫 결과 → 약속 상태 → 승인 토큰(3분, 한 번) → DISBURSING. 토큰은 번호마다 하나 */
+function bank(clock: { now: number }) {
+  const state = { status: 'CONCLUDED' as ContractStatus, tokenEnd: 180_000, spent: false, out: [] as string[], keys: new Map<string, string>() };
+  return Object.assign(state, {
+    reach(key: string) {
+      const first = state.keys.get(key);
+      if (first) return { requestNo: first };
+      if (state.status !== 'CONCLUDED') throw api('INVALID_STATE', 409);
+      if (state.spent || clock.now >= state.tokenEnd) throw api('PIN_APPROVAL_INVALID', 403);
+      state.spent = true;
+      state.status = 'DISBURSING';
+      state.keys.set(key, 'T-1');
+      state.out.push(key);
+      return { requestNo: 'T-1' };
+    },
+  });
+}
+
+test('첫 요청이 닿지 않았으면 같은 번호로 한 번 다시 보내 접수된다', async () => {
+  const w = world({
+    send: async (key) => (w.calls.send.length === 1 ? lost() : server.reach(key)),
+    transfer: () => transfer({ status: 'COMPLETED' }),
+    status: () => server.status,
+  });
+  const server = bank(w.clock);
+  const start = send();
+  assert.equal((await w.run(start)).kind, 'done');
+  assert.deepEqual([w.calls.send, server.out, w.calls.status], [['key-1', 'key-1'], ['key-1'], 1]);
+  assert.equal(mayLandLate(start.attempt, w.clock.now), false);
+});
+
+test('첫 요청이 늦게 닿고 다시 보낸 것도 닿으면 어느 쪽이 먼저여도 출금은 한 번', async () => {
+  for (const lateBy of [2_000, 30_000]) {
+    let late: Promise<void> | null = null;
+    const w = world({
+      send: async (key) => {
+        if (w.calls.send.length > 1) return w.sleep(4_000).then(() => server.reach(key));
+        late = w.sleep(lateBy).then(() => void server.reach(key));
+        return lost();
+      },
+      transfer: () => transfer({ status: w.clock.now > 40_000 ? 'COMPLETED' : 'CONFIRMING' }),
+      status: () => server.status,
+    });
+    const server = bank(w.clock);
+    assert.equal((await w.run(send())).kind, 'done');
+    await late;
+    assert.deepEqual([w.calls.send, server.out], [['key-1', 'key-1'], ['key-1']]);
+  }
+});
+
+test('다시 보낸 요청이 첫 요청과 겹쳐 토큰을 이미 썼다는 답을 받아도 실패로 보지 않는다', async () => {
+  const w = world({
+    send: () => (w.calls.send.length === 1 ? lost() : Promise.reject(api('PIN_APPROVAL_INVALID', 403))),
+    status: () => (w.calls.send.length === 1 ? 'CONCLUDED' : w.clock.now < 9_000 ? 'DISBURSING' : 'REPAYING'),
+  });
+  assert.deepEqual(await w.run(send()), { kind: 'done', transfer: null });
+  assert.equal(w.calls.send.length, 2);
+});
+
+test('다시 보낸 것도 답을 잃으면 세 번 보내지 않고, 접수됐으면 약속 상태로 안다', async () => {
+  const w = world({
+    send: async (key) => {
+      if (w.calls.send.length === 2) server.reach(key);
+      return lost();
+    },
+    status: () => (w.clock.now > 20_000 && server.status === 'DISBURSING' ? 'REPAYING' : server.status),
+  });
+  const server = bank(w.clock);
+  assert.deepEqual(await w.run(send()), { kind: 'done', transfer: null });
+  assert.deepEqual([w.calls.send.length, server.out.length], [2, 1]);
+});
+
+test('둘 다 닿지 않으면 60초가 아니라 승인 토큰이 끝난 뒤에 못 보낸 것으로 본다. 그 뒤 닿은 요청은 서버가 받지 않는다', async () => {
+  const w = world({ send: lost, status: () => server.status });
+  const server = bank(w.clock);
   const start = send();
   assert.equal((await w.run(start)).kind, 'notReceived');
-  assert.ok(w.clock.now >= 60_000 && w.clock.now < 64_000, String(w.clock.now));
+  assert.ok(w.clock.now >= LAPSE && w.clock.now < LAPSE + 4_000, String(w.clock.now));
+  assert.equal(w.calls.send.length, 2);
+  assert.equal(w.calls.accepted, 0);
+  assert.throws(() => server.reach('key-1'), { code: 'PIN_APPROVAL_INVALID' });
+});
+
+test('승인 토큰이 끝나기 직전이면 다시 보내지 않고, 직전에 닿은 첫 요청은 못 보냄이라 하지 않는다', async () => {
+  let late: Promise<void> | null = null;
+  const w = world({
+    send: async (key) => {
+      late = w.sleep(179_000).then(() => void server.reach(key));
+      return lost();
+    },
+    // 연결이 돌아온 때가 토큰이 끝나기 15초 전
+    status: () => {
+      if (w.clock.now < 165_000) throw api('NETWORK_ERROR', 0);
+      return w.clock.now > 210_000 ? 'REPAYING' : server.status;
+    },
+  });
+  const server = bank(w.clock);
+  assert.deepEqual(await w.run(send()), { kind: 'done', transfer: null });
+  await late;
+  assert.deepEqual([w.calls.send.length, server.out.length], [1, 1]);
+});
+
+test('503 UPSTREAM_UNAVAILABLE: 접수됐으면 기다리고, 두 번 다 503 이고 보내기 전일 때만 a12', async () => {
+  const gone = async (): Promise<never> => Promise.reject(api('UPSTREAM_UNAVAILABLE', 503));
+  const w = world({ send: gone, status: () => (w.clock.now < 9_000 ? 'DISBURSING' : 'REPAYING') });
+  assert.equal((await w.run(send())).kind, 'done');
   assert.equal(w.calls.send.length, 1);
-  assert.equal(start.attempt.outcome?.kind, 'notReceived');
+  const w2 = world({ send: gone, status: () => 'CONCLUDED' });
+  const start = send();
+  const outcome = await w2.run(start);
+  assert.equal(outcome.kind === 'alert' && outcome.alert, 'a12');
+  assert.equal(w2.calls.send.length, 2);
+  assert.ok(w2.clock.now < 5_000);
+  assert.equal(mayLandLate(start.attempt, w2.clock.now), true);
+  // 답을 잃은 적이 있으면 503 이 와도 토큰이 끝날 때까지 모르는 것으로 둔다
+  const w3 = world({ send: () => (w3.calls.send.length === 1 ? lost() : gone()), status: () => 'CONCLUDED' });
+  assert.equal((await w3.run(send())).kind, 'notReceived');
+  assert.ok(w3.clock.now >= LAPSE);
+});
+
+test('INVALID_STATE: 다른 기기가 보내는 중이면 기다리고, 보내기 전이면 상세를 다시 읽는다. 다시 보내지 않는다', async () => {
+  const busy = async (): Promise<never> => Promise.reject(api('INVALID_STATE', 409));
+  const w = world({ send: busy, status: () => (w.clock.now < 9_000 ? 'DISBURSING' : 'REPAYING') });
+  assert.equal((await w.run(send())).kind, 'done');
+  const w2 = world({ send: busy, status: () => 'CONCLUDED' });
+  assert.equal((await w2.run(send())).kind, 'refresh');
+  assert.deepEqual([w.calls.send.length, w2.calls.send.length], [1, 1]);
+});
+
+test('답을 잃은 시도가 다른 이유로 끝나면 토큰이 끝날 때까지 새 시도를 열지 않는다', async () => {
+  clearFundAttempts();
+  const attempt = beginFundAttempt(1, 7, () => 'key-1', LAPSE, 0)!;
+  const w = world({ send: () => (w.calls.send.length === 1 ? lost() : Promise.reject(api('INSUFFICIENT_BALANCE', 422))), status: () => 'CONCLUDED' });
+  const outcome = await w.run({ kind: 'send', attempt });
+  assert.equal(outcome.kind === 'alert' && outcome.alert, 'a2');
+  closeFundAttempt(1, 7, attempt, w.clock.now);
+  assert.equal(fundHoldLeft(1, 7, w.clock.now), LAPSE - w.clock.now);
+  assert.equal(beginFundAttempt(1, 7, () => 'key-2', LAPSE * 2, LAPSE - 1), null);
+  assert.equal(beginFundAttempt(1, 7, () => 'key-2', LAPSE * 2, LAPSE)?.key, 'key-2');
+  assert.equal(fundHoldLeft(2, 7, 0), 0);
+  // 서버가 답한 실패만 있으면 바로 다시 열 수 있다
+  clearFundAttempts();
+  const clean = beginFundAttempt(1, 7, () => 'key-3', LAPSE, 0)!;
+  await world({ send: async () => Promise.reject(api('INSUFFICIENT_BALANCE', 422)) }).run({ kind: 'send', attempt: clean });
+  closeFundAttempt(1, 7, clean, 0);
+  assert.equal(fundHoldLeft(1, 7, 0), 0);
+});
+
+test('승인 토큰이 확실히 끝나는 때: 서버가 준 만료 + 20초. 휴대폰 시계가 빠르거나 크게 틀리면 3분 + 20초보다 짧지 않다', () => {
+  const at = (ms: number) => new Date(ms).toISOString();
+  const T = Date.parse('2026-12-23T00:00:00Z');
+  assert.equal(approvalLapseMs(at(T + 180_000), T), LAPSE);
+  assert.equal(approvalLapseMs(at(T + 300_000), T), 320_000);
+  assert.equal(approvalLapseMs(at(T + 60_000), T), LAPSE);
+  assert.equal(approvalLapseMs(at(T - 3_600_000), T), LAPSE);
+  assert.equal(approvalLapseMs(at(T + 3_600_000), T), LAPSE);
+  assert.equal(approvalLapseMs('?', T), LAPSE);
 });
 
 test('답을 잃은 뒤 처리 중을 보았는데 보내기 전으로 돌아오면 기다리지 않고 돌아옴, 취소면 취소', async () => {
@@ -148,10 +307,10 @@ test('화면을 떠난 뒤에는 어떤 요청도 나가지 않고, 보내기의
 });
 
 test('이어 보기는 보내지 않는다: 송금 번호가 있으면 결과를, 떠난 사이 정해진 결과는 그대로, 시도가 없으면 약속 상태를', async () => {
-  const known = Object.assign(newFundAttempt('k'), { requestNo: 'T-1', sentAt: 0 });
+  const known = Object.assign(newFundAttempt('k', LAPSE), { requestNo: 'T-1' });
   const w = world({ transfer: () => transfer({ status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED', failureMessage: '돌려드렸어요' }) });
   assert.deepEqual(await w.run({ kind: 'watch', attempt: known }), { kind: 'alert', alert: 'a6', message: '돌려드렸어요' });
-  const settled = Object.assign(newFundAttempt('k'), { outcome: { kind: 'alert', alert: 'a2', message: null } });
+  const settled = Object.assign(newFundAttempt('k', LAPSE), { outcome: { kind: 'alert', alert: 'a2', message: null } });
   const w2 = world({});
   assert.deepEqual(await w2.run({ kind: 'watch', attempt: settled }), { kind: 'alert', alert: 'a2', message: null });
   const w3 = world({ status: () => (w3.clock.now < 5_000 ? 'DISBURSING' : 'CONCLUDED') });
@@ -164,6 +323,27 @@ test('결과를 모르는 채 로그인이 끝나면 시도를 남겨 다음에 
   const start = send();
   assert.deepEqual(await w.run(start), { kind: 'login', unresolved: true });
   assert.equal(start.attempt.outcome, null);
+});
+
+test('다시 보낸 답은 이 번호를 받은 적 없다고 분명히 말한 것만 쓴다', () => {
+  for (const [code, status, kind] of [['INSUFFICIENT_BALANCE', 422, 'alert'], ['BANK_MAINTENANCE', 503, 'alert'], ['UPSTREAM_UNAVAILABLE', 503, 'alert'], ['CANCEL_PENDING', 409, 'refresh'],
+    ['PIN_APPROVAL_INVALID', 403, 'unknown'], ['INVALID_STATE', 409, 'unknown'], ['UNAUTHENTICATED', 401, 'unknown'], ['RATE_LIMITED', 429, 'unknown'], ['HTTP_404', 404, 'unknown'], ['NO_BASE_URL', 0, 'unknown']] as const) {
+    assert.equal(resendErrorOutcome(api(code, status)).kind, kind, code);
+  }
+});
+
+test('결과 조회가 코드 없는 404 여도 처리 중이고, 계속 500 이면 5초 뒤 약속 상태로 안다', async () => {
+  const w = world({
+    send: accepted,
+    transfer: () => {
+      if (w.clock.now < 3_000) throw api('HTTP_404', 404);
+      return transfer({ status: 'COMPLETED' });
+    },
+  });
+  assert.equal((await w.run(send())).kind, 'done');
+  const w2 = world({ send: accepted, transfer: () => { throw api('INTERNAL_ERROR', 500); }, status: () => 'REPAYING' });
+  assert.deepEqual(await w2.run(send()), { kind: 'done', transfer: null });
+  assert.ok(w2.clock.now < 12_000);
 });
 
 test('보내기 오류 가르기', () => {

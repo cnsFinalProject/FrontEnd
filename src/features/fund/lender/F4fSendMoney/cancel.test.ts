@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { openScreen } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubble, fundKeys, fundSignalKeys, ids, mockDisburseCount, moved, newClient, open, peer, pinShown, primary, refetch, resetEachTest, ROUTE, secondary, SEND, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState } from './testing/fundScreen.ts';
+import { bubble, fundKeys, fundMock, fundSignalKeys, ids, mockDisburseCount, moved, newClient, open, peer, pinShown, primary, refetch, resetEachTest, ROUTE, secondary, SEND, sendMoney, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -62,6 +62,46 @@ test('상대 취소 요청에 a8 까지 확인해야 동의되고, 취소 안내
   await screen.run(() => primary(screen).onPress());
   assert.ok(await screen.until(() => sheetTitle(screen) === '약속이 취소됐어요'));
   assert.equal(stored(ids.cancelReceived).endReason, 'CANCEL_AGREED');
+});
+
+test('a8 이나 a10 을 연 채 요청이 바뀌면 닫힌다. 새 요청은 a7 부터', async () => {
+  const { screen, client } = await open(ids.cancelReceived);
+  await screen.run(() => secondary(screen).onPress());
+  peer(ids.cancelReceived, 'withdraw');
+  await refetch(screen, client, ids.cancelReceived);
+  assert.ok(await screen.until(() => screen.canPress(SEND)));
+  peer(ids.cancelReceived, 'ask');
+  await refetch(screen, client, ids.cancelReceived);
+  assert.ok(await screen.until(() => screen.sheet() !== undefined));
+  assert.equal(sheetTitle(screen), '하린님이 취소하자고 해요');
+  peer(ids.cancelReceived, 'withdraw');
+  await refetch(screen, client, ids.cancelReceived);
+  assert.ok(await screen.until(() => screen.canPress('취소 요청하기')));
+  await screen.press('취소 요청하기');
+  peer(ids.cancelReceived, 'ask');
+  await refetch(screen, client, ids.cancelReceived);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '하린님이 취소하자고 해요'));
+  peer(ids.cancelReceived, 'withdraw');
+  await refetch(screen, client, ids.cancelReceived);
+  assert.ok(await screen.until(() => screen.canPress(SEND)));
+  assert.equal(screen.sheet(), undefined);
+});
+
+test('답을 잃고 다시 보낼 때 취소 요청이 먼저 열렸으면 보내지지 않고 a7. 거절해도 앞 요청이 늦게 닿을 수 있어 바로 보내지 못한다', async () => {
+  const { screen } = await open(ids.resendArrives);
+  const { disburse } = fundMock;
+  await swapped('disburse', (...args: Parameters<typeof disburse>) => {
+    if (mockDisburseCount() === 0) peer(ids.resendArrives, 'ask');
+    return disburse(...args);
+  }, async () => {
+    await sendMoney(screen);
+    assert.ok(await screen.until(() => sheetTitle(screen) === '하린님이 취소하자고 해요', 9_000));
+  });
+  assert.equal(mockDisburseCount(), 2);
+  assert.equal(stored(ids.resendArrives).status, 'CONCLUDED');
+  await screen.run(() => primary(screen).onPress());
+  assert.ok(await screen.until(() => screen.has('몇 분 뒤에 다시 보낼 수 있어요')));
+  assert.equal(screen.canPress(SEND), false);
 });
 
 test('PIN 을 누르는 사이 취소 요청이 오면 PIN 을 거두고 a7', async () => {

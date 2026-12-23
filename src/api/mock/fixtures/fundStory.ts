@@ -30,8 +30,12 @@ export const FUND_SEED_IDS = {
   suspended: 4030,
   /** 접수됐는데 응답만 못 받음 → s4 */
   replyLost: 4031,
-  /** 요청이 서버에 닿지 않음. 60초 뒤 못 보냄 안내 */
+  /** 요청도, 다시 보낸 것도 서버에 닿지 않음. 승인 토큰이 끝난 뒤(3분 20초) 못 보냄 안내 */
   requestLost: 4032,
+  /** 첫 요청만 닿지 않음. 같은 번호로 다시 보내 s4 */
+  resendArrives: 4033,
+  /** 접수됐는데 Gateway 가 503 으로 답함 → 확인 중 → s4 */
+  gatewayLost: 4034,
 } as const;
 
 const HOUR = 60 * 60_000;
