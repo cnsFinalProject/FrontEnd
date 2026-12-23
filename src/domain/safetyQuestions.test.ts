@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { allAnswered, answerList, hasStopAnswer, LENDER_QUESTIONS, nextQuestionIndex } from './safetyQuestions.ts';
+import {
+  allAnswered,
+  answerList,
+  BORROWER_QUESTIONS,
+  choicesOf,
+  hasRenegotiateAnswer,
+  hasStopAnswer,
+  LENDER_QUESTIONS,
+  nextQuestionIndex,
+  passingAnswers,
+} from './safetyQuestions.ts';
 
 const [one, two, three] = LENDER_QUESTIONS.map((question) => question.code);
 
@@ -34,4 +44,27 @@ test('답한 뒤에는 바로 다음 질문이 비었을 때만 옮긴다', () =
   assert.equal(nextQuestionIndex(LENDER_QUESTIONS, { [one]: 'NO', [two]: 'NO' }, one), null);
   assert.equal(nextQuestionIndex(LENDER_QUESTIONS, { [three]: 'NO' }, three), null);
   assert.equal(nextQuestionIndex(LENDER_QUESTIONS, {}, '없는 질문'), null);
+});
+
+test('빌리는 사람 질문 3개는 기능명세 F-CTR-15 문장 그대로이고, 셋째만 「네」가 통과, 「잘 모르겠어요」가 다시 협상', () => {
+  assert.deepEqual(
+    BORROWER_QUESTIONS.map((question) => question.title),
+    ['누가 대신 빌리라고 시켰나요?', '받은 돈을 다른 사람에게 보내라는 말을 들었나요?', '이 일정대로 갚을 수 있나요?'],
+  );
+  assert.deepEqual(
+    BORROWER_QUESTIONS.map((question) => choicesOf(question).map(({ value, then }) => `${value}:${then}`)),
+    [['NO:pass', 'YES:stop'], ['NO:pass', 'YES:stop'], ['YES:pass', 'UNSURE:renegotiate']],
+  );
+});
+
+test('빌리는 사람 답 가르기: 멈춤과 다시 협상, 통과하는 답만 남기기, 질문에 없는 답은 답이 아님', () => {
+  const [asked, forward, repay] = BORROWER_QUESTIONS.map((question) => question.code);
+  const pass = { [asked]: 'NO', [forward]: 'NO', [repay]: 'YES' } as const;
+  assert.deepEqual([allAnswered(BORROWER_QUESTIONS, pass), hasStopAnswer(BORROWER_QUESTIONS, pass), hasRenegotiateAnswer(BORROWER_QUESTIONS, pass)], [true, false, false]);
+  const mixed = { [asked]: 'YES', [forward]: 'NO', [repay]: 'UNSURE' } as const;
+  assert.deepEqual([hasStopAnswer(BORROWER_QUESTIONS, mixed), hasRenegotiateAnswer(BORROWER_QUESTIONS, mixed)], [true, true]);
+  assert.deepEqual(passingAnswers(BORROWER_QUESTIONS, mixed), { [forward]: 'NO' });
+  assert.equal(allAnswered(BORROWER_QUESTIONS, { ...pass, [repay]: 'NO' }), false);
+  // 빌려주는 사람 질문에는 다시 협상할 답이 없다
+  assert.equal(hasRenegotiateAnswer(LENDER_QUESTIONS, { [one]: 'YES', [two]: 'UNSURE' }), false);
 });

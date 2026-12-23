@@ -154,9 +154,13 @@ const router = {
  * 손서명칸(src/ui/sign/SignaturePad.tsx)이 그림을 PNG 로 만들 때 받는 값(1x1 PNG). 시험이 바꿔 끼울 수 있다(빈 값이면 만들기 실패).
  * 가짜 Svg 는 react-native-svg 의 toDataURL(콜백으로 base64) 모양만 흉내 낸다(서명 화면 4.4.3(2/2) 더함)
  */
-export const fakeSvg = { pngBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' };
+export const fakeSvg: { pngBase64: string; toDataURL: (callback: (base64: string) => void) => void } = {
+  pngBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  /** 만드는 때를 늦춰 보려면 바꿔 끼운다 */
+  toDataURL: (callback) => callback(fakeSvg.pngBase64),
+};
 const FakeSvg = React.forwardRef(function FakeSvg(props: Props, ref: React.Ref<unknown>) {
-  React.useImperativeHandle(ref, () => ({ toDataURL: (callback: (base64: string) => void) => callback(fakeSvg.pngBase64) }));
+  React.useImperativeHandle(ref, () => ({ toDataURL: (callback: (base64: string) => void) => fakeSvg.toDataURL(callback) }));
   return fakeComponent('Svg')(props);
 });
 

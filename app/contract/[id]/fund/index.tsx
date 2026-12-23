@@ -4,5 +4,5 @@
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 
 export default function FundScreen() {
-  return <ScreenPlaceholder title="F4f 대여 송금" owner="진성민" />;
+  return <ScreenPlaceholder title="F4f 대여 송금, F4i 돈 기다림" owner="진성민" />;
 }

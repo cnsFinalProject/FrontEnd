@@ -1,4 +1,4 @@
-// F4cReadAndSign, F4cSigned 모양, 피그마 F4c 1860:2122(요약 위 여백 16, 버튼 350, 구역 사이 회색 띠 8, 「원문을 끝까지 읽고 서명해요」 Jua 22, 판 366), 주인 진성민
+// ReadAndSign, SignWait, F4cSigned 모양, 피그마 F4c 1860:2122(요약 위 여백 16, 버튼 350, 구역 사이 회색 띠 8, 「원문을 끝까지 읽고 서명해요」 Jua 22, 판 366), 주인 진성민
 
 import { StyleSheet } from 'react-native';
 

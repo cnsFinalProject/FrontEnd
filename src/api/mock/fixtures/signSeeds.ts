@@ -1,8 +1,8 @@
 // 서명(F4) 화면을 주소로 바로 여는 시작 번호, 주인 진성민. 상태는 협상 목업 저장소(negotiate.ts)가 들고 있고 여기서는 처음 모습만 만든다.
-// 사람과 조건은 피그마 F4a, F4b 와 같게: 빌려주는 박도윤이 본 이하린, 30만 원, 3차 제안에 합의.
+// 사람과 조건은 피그마 F4a, F4b, F4h 와 같게: 빌려주는 박도윤(4001~4005)과 빌리는 이하린(4011~4015), 30만 원, 3차 제안에 합의.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { ContractDetail, Offer } from '../../../types/index.ts';
+import type { ContractDetail, Offer, PartyRole } from '../../../types/index.ts';
 
 export const SIGN_SEED_IDS = {
   /** F4a 처음 맺는 약속: 질문 3개 */
@@ -15,16 +15,28 @@ export const SIGN_SEED_IDS = {
   safetyStopped: 4004,
   /** F4c 안전 확인을 이미 통과함: 원문 읽고 서명(요약부터) */
   signReady: 4005,
+  /** F4h s1 처음 맺는 약속: 질문 3개 */
+  borrowerFirst: 4011,
+  /** F4h 전에 맺은 적 있는 상대: 질문 없음 */
+  borrowerAgain: 4012,
+  /** F4m 이미 안전 확인에서 멈춘 협상을 다시 엶 */
+  borrowerStopped: 4014,
+  /** F4h s2 안전 확인을 이미 통과함: 원문 읽고 서명(요약부터) */
+  borrowerReady: 4015,
 } as const;
+
+/** 시작 번호에서 나는 누구인지. 4011 부터는 빌리는 사람 */
+export const signSeedRole = (contractId: number): PartyRole => (contractId >= SIGN_SEED_IDS.borrowerFirst ? 'BORROWER' : 'LENDER');
 
 export const ALL_CHECKED: ContractDetail['checks'] = { bothIdentityVerified: true, bothPrimaryAccount: true, documentMatchesOffer: true };
 
 const PURGE_MS = 30 * 24 * 60 * 60_000;
 
-/** base = 빌려주는 사람 쪽 빈 상세, offers = 오간 제안 3개(마지막에 합의). 서명 번호가 아니면 null */
+/** base = 내 역할(signSeedRole) 쪽 빈 상세, offers = 오간 제안 3개(마지막에 합의). 서명 번호가 아니면 null */
 export function signSeed(contractId: number, base: ContractDetail, offers: Offer[], now: number): { detail: ContractDetail; offers: Offer[] } | null {
   const ids = SIGN_SEED_IDS;
   if (!Object.values<number>(ids).includes(contractId)) return null;
+  const ready = contractId === ids.signReady || contractId === ids.borrowerReady;
   const agreedAt = new Date(now - 60_000).toISOString();
   const last = offers.length - 1;
   const settled = offers.map((offer, i): Offer => ({ ...offer, status: i === last ? 'ACCEPTED' : 'COUNTERED', respondedAt: offers[i + 1]?.createdAt ?? agreedAt }));
@@ -32,25 +44,25 @@ export function signSeed(contractId: number, base: ContractDetail, offers: Offer
     ...base,
     status: 'SIGNING',
     contractNo: 'L-20261119-0042',
-    myAction: contractId === ids.signReady ? 'SIGN' : 'SAFETY_CHECK',
+    myAction: ready ? 'SIGN' : 'SAFETY_CHECK',
     version: 7,
     turnRole: null,
     turnExpiresAt: null,
     latestOffer: settled[last],
     counterRemaining: 3,
-    firstWithPeer: contractId !== ids.safetyAgain,
-    mySafetyCheck: contractId === ids.signReady ? 'PASS' : 'NONE',
+    firstWithPeer: contractId !== ids.safetyAgain && contractId !== ids.borrowerAgain,
+    mySafetyCheck: ready ? 'PASS' : 'NONE',
     checks: contractId === ids.safetyUnchecked ? { bothIdentityVerified: true, bothPrimaryAccount: false, documentMatchesOffer: true } : ALL_CHECKED,
     document: { version: 1, signatures: [] },
   };
-  if (contractId !== ids.safetyStopped) return { offers: settled, detail: signing };
+  if (contractId !== ids.safetyStopped && contractId !== ids.borrowerStopped) return { offers: settled, detail: signing };
   return {
     offers: settled,
     detail: {
       ...signing,
       status: 'ENDED',
       endReason: 'SAFETY_STOP',
-      endedByRole: 'LENDER',
+      endedByRole: base.myRole,
       myAction: 'NONE',
       mySafetyCheck: 'STOPPED',
       endedAt: agreedAt,
