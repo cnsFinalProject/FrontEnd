@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as DocumentApi from '../../../api/document.ts';
 import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
 import type * as SignMock from '../../../api/mock/fixtures/sign.ts';
 import type * as SignSeeds from '../../../api/mock/fixtures/signSeeds.ts';
@@ -20,6 +21,7 @@ const { changeStoredContract, getNegotiateContract, resetNegotiateMock } = real<
 const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
 const { simulateSignPeer } = signMock;
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
+const { documentKeys } = real<typeof DocumentApi>('api/document');
 const { signKeys } = real<typeof SignApi>('api/sign');
 const { closeTestIdentityWindow, registerTestIdentityHost, getTestIdentityOpenId } = real<typeof TestIdentity>('lib/testIdentity');
 const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
@@ -569,4 +571,31 @@ test('HASH_MISMATCH 뒤 새 원문이 오면 알림은 한 번', async () => {
   await assertStartsOver(screen);
   toasts.stop();
   assert.deepEqual(toasts.messages, [CHANGED]);
+});
+
+test('저장 요청 중에 새 원문을 확인한 뒤 HASH_MISMATCH 가 와도, 그 새 원문이 또 바뀌면 다시 알린다', async () => {
+  useDevState.setState({ signHashMismatch: true });
+  hostStop = identityHost().stop;
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  const toasts = watchToasts();
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => signRequests(client) === 1));
+  // 답이 오기 전에 둘째 원문을 받아 지문 확인까지 마친 것으로 둔다
+  const second = changeOriginal();
+  await screen.run(() => {
+    client.setQueryData(documentKeys.originalHash(id, second), second);
+    client.setQueriesData({ queryKey: ['documents', 'original'] }, (old: object | undefined) => old && { ...old, docHash: second });
+  });
+  assert.deepEqual(toasts.messages, []);
+  assert.ok(await screen.until(() => toasts.messages.length > 0));
+  // 물리친 것은 보낸 첫 원문이다. 둘째 원문을 아직 만지지 않았어도 셋째로 바뀌면 알린다
+  await screen.wait(900);
+  assert.deepEqual(toasts.messages, [CHANGED]);
+  originalStop?.();
+  originalStop = replaceOriginal('셋째 원문').restore;
+  await rereadOriginal(screen, client);
+  assert.ok(await screen.until(() => toasts.messages.length > 1));
+  toasts.stop();
+  assert.deepEqual(toasts.messages, [CHANGED, CHANGED]);
 });

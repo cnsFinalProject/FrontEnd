@@ -119,8 +119,8 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
       resetSigning();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     },
-    onHashRejected: () => {
-      rejectedHash.current = paperHash.current;
+    onHashRejected: (sentHash) => {
+      rejectedHash.current = sentHash;
       void doc.reload();
     },
     onConsentsLost: () => {
