@@ -302,7 +302,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 - 영수증은 F5a(빌려준 사람)와 F6f(빌린 사람)에서 다 연다 → shared. 주소 `/contract/[id]/receipt/[no]`, `no` 는 회차 이름(「1」, 「2-1」). 그 회차 영수증은 문서 목록(API-DOC-02)에서 찾고, 목록에 아직 없으면 그 회차의 영수증 번호(`receiptDocumentId`, 대체된 회차는 빼고)로 문서(API-DOC-03)를 바로 읽는다(`receiptGate.ts` `receiptIdOf`, `receiptFound`). 캐시 목록에 없으면 문서 목록과 회차 목록을 한 번씩 다시 읽고(인터넷이 끊기면 a1), 그래도 없고 그 약속에 있는 회차면 알림창 「아직 영수증이 없어요」(피그마에 없는 화면, 12-21 사용자 결정 가안 글, a3 과 함께 `F6fReceipt.dialogs.tsx`). 회차 이름이 없거나 그 약속에 없는 회차(대체된 회차 포함)인 잘못된 주소는 a2. 무엇을 그릴지 고르는 규칙은 `shared/receiptGate.ts`(테스트 있음), 화면을 목업으로 돌려 보는 테스트는 `shared/F6fReceipt.test.ts`. 「PDF 저장」을 누른 뒤 여는 순서(웹은 누른 때 새 창 먼저, 막히면 a3)는 `hooks/receiptPdfOpen.ts`(테스트 있음), 토스트 「영수증 PDF를 열었어요」.
 - F6a와 F6b의 「보낼 돈 확인」 카드는 `repay/shared/parts/SendSummary.tsx`.
-- 영수증 본문(번호, 금액, 표, 갚은 뒤 남은 돈)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`(12.21 4.5.1). 1차 영수증에는 이자, 지연손해금, 원금 줄과 계좌가 없다(12.20 결정). 「PDF 저장」은 카드 밖 아래 고정 버튼이고 `repay/shared/hooks/useReceiptPdf.ts` 가 맡는다: PDF 를 만드는 중(`GENERATING`)이면 흐린 「PDF 만드는 중」(12.18 F5a b4), 다 되면 받은 주소를 연다(1차, 실제 저장 방식은 팀 확인, `src/api/MISSING.md`).
+- 영수증 본문(번호, 금액, 표, 갚은 뒤 남은 돈)은 F5a s2~s4, F6a s6, F6g s6, F6f가 같이 쓴다 → `repay/shared/parts/ReceiptCard.tsx`(12.21 4.5.1). 1차 영수증에는 이자, 지연손해금, 원금 줄과 계좌가 없다(12.20 결정). 「PDF 저장」은 카드 밖 아래 고정 버튼이고 `repay/shared/hooks/useReceiptPdf.ts` 가 맡는다: PDF 를 만드는 중(`GENERATING`)이면 흐린 「PDF 만드는 중」(12.18 F5a b4)으로 3초마다 10번까지 다시 읽고(`usePdfMaking.ts`, 끝난 약속 문서도 같이 씀. 주소를 받은 때를 재는 `usePdfReceived.ts`, 여는 사이 약속을 볼 수 없게 됐는지 지켜보는 `watchDenied.ts` 도 같이 씀. 멈추면 버튼이 풀리고 누르면 다시 읽음), 다 되면 받은 주소를 연다(1차, 실제 저장 방식은 팀 확인, `src/api/MISSING.md`).
 - F5b, F6e 들어옴(4.5.2)은 화면 하나다. 주소 `/contract/[id]/received` 의 화면 고르기(빌린 사람, 상환 전 약속은 약속 상세로)까지 `F5bMoneyIn.tsx` 에 있다. 값은 `repay/lender/hooks/useMoneyInData.ts`(이번에 받은 회차, 영수증 찾기, 영수증을 기다리는 3초 다시 읽기), 글과 고르기는 `src/domain/moneyIn.ts`(테스트 있음), 「이번에 받은 돈」 카드는 `repay/lender/parts/MoneyInCard.tsx`. 금액 묶음과 표 줄은 영수증 카드와 같아 `repay/shared/parts/ReceiptBody.tsx`(`ReceiptAmount`, `ReceiptRows`)로 빼서 `ReceiptCard` 와 같이 쓴다. 피그마 F6e 구역 2(영수증)는 따로 그리지 않고 「영수증 보기 ›」로 F6f 화면을 연다.
 - 알림창 추가: F6a, F6g는 a8 「보내는 계좌와 받는 계좌가 같아요」, a9 「은행 연결이 잠시 안 돼요」(12.15). a7 「확인하고 있어요」는 12.20 판에서 알림창이 아니라 화면이다(`A7Checking.tsx`). F6b(12.20 판)는 F6a 와 같은 a1~a9 에 a10 「이미 다 갚은 약속이에요」가 더 있다. 알림창은 PIN 직후에 뜬다. 「확인」 뒤에 가는 구역은 12.20 판 화살표대로 s2(a5 만 s1)이고 F6b 도 같다. a10 은 「끝난 약속 보기」 → F9e, 「홈으로」 → 홈.
 - F6b 한 번에 갚기(11번 묶음)는 따로 파일을 만들지 않고 F6a 화면(`repay/borrower/F6aRepay/`, 같은 주소 `/contract/[id]/repay`)이 그린다. 살아 있는(대체되지 않은) 회차가 하나인 약속이면 한 번에 갚는 약속이다(`domain/contractDetail.ts` `isOneShot`, 서버 회차 목록으로 판단). 단계, 요청번호, 결과 모름 처리, 시도 기억은 F6a 와 같고 다른 곳은 글(`domain/repay.ts`, `domain/contractDetail.ts` 의 oneShot 갈래), s4 의 「약속 끝」 판과 「홈으로」(뒤로도 홈), a10(INSTALLMENT_NOT_PAYABLE 이 오면 약속을 다시 읽어 완납이면 a10, 아니면 공통 알림창), s5 는 F6f 영수증 화면이 「완납 영수증」과 「끝난 약속 보기」로 그린다. 약속 상세 F5c(s1, b1, b2)도 같은 갈래 글을 쓴다. F9e 로 가는 길(`/contract/[id]/done`)은 홈을 거쳐 연다(`useDetailLinks.ts` `goDone`).
@@ -323,12 +323,14 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 |---|---|---|---|
 | F9c 구역 1 | 완납 (모두 받았어요) | lender | `done/lender/F9cPaidOffLender.tsx` |
 | F9c 구역 2 | 완납 (다 갚았어요) | borrower | `done/borrower/F9cPaidOffBorrower.tsx` |
-| F9d | 끝난 약속 목록 | shared | `done/shared/F9dClosedList.tsx` |
+| F9d | 끝난 약속 목록 | shared | `done/shared/F9dClosedList.tsx` (+ `.styles.ts`, `parts/DateBox`) |
 | F9e | 끝난 약속 상세 | shared | `done/shared/F9eClosedDetail.tsx` |
 
-- 같이 쓰는 조각: `done/shared/parts/PaidOffCertificate.tsx`(완납 확인서 카드).
-- F9e는 s1 완납한 옛 약속, s2 취소된 약속 두 상태다(기능명세 F-CTR-01). s1 아래 버튼은 12.12에 4개(원문 PDF, 영수증 PDF, 완납 확인서 PDF, 거래 내역 증명서 PDF)로 늘고 흰 버튼 모양으로 통일했다. s2(취소된 약속)의 「약정서 PDF」는 뺐다. 버튼은 문서 목록 조회(API-DOC-02)에 있는 문서 종류만 그린다.
-- 완납 뒤 영수증, 완납 확인서, 거래 내역 증명서는 끝난 약속 상세에서 받는다(기능명세 F-TR-11, F-TR-24).
+- 같이 쓰는 조각: `done/shared/parts/PaidOffCertificate.tsx`(완납 확인서와 거래 내역 증명서 미리보기), `parts/PaidOffPlates.tsx`(F9c 요약 판, 확인서 판, 증명서 판), `parts/ClosedCard.tsx`(끝난 약속 카드), `parts/DocumentRows.tsx`(문서 줄과 「보기 ›」), `parts/EndedRecord.tsx`(취소, 협상 종료 띠와 기록 타일), `parts/ClosedParts.tsx`(아래 고정 버튼, 글자 버튼, 흰 PDF 버튼 52 와 묶음, 기다림 타일, 문서 읽는 중과 읽지 못함 타일, 글 + 「다시 불러오기」 타일 `RetryTile`, 아래 안내 글), `parts/DateBox.tsx`(F9d 흰 51 날짜 칸과 아이디 찾기 칸, 공통 Field 와 모양이 달라 따로 둠). 알림창은 `done/shared/F9Closed.dialogs.tsx`(PDF 저장, 받기 실패), 불러오는 중과 불러오지 못함, 볼 수 없음은 `done/shared/ClosedFallback.tsx`.
+- 주소 `/contract/[id]/done` 의 화면 고르기는 `done/shared/DoneRoute.tsx`(13번). 주소 값 `view=paid` 이고 약속이 완납(`COMPLETED`)이고 살아 있는 회차가 2개 이상이면 F9c(역할로 lender, borrower), 아니면 F9e. 진행 중인 약속은 약속 상세로(연 뒤 약속을 한 번 새로 읽은 다음에만. 완납 약속의 안 낸 회차가 남은 옛 캐시로도 그리지 않고 새로 읽는다), 연결 단계에서 끊긴 약속(`CONNECT_*`, `INVITE_*`)은 홈으로 보낸다(`domain/closed.ts` `doneScreen`). F9d 주소는 `/(tabs)/me/closed`.
+- 화면 동작: `done/shared/hooks/useClosedData`(약속, 회차, 문서 목록과 두 사람 이름, 아이디), `usePaidOffDocs`(완납 확인서, 증명서 읽기와 미리보기 값), `useSeenRead`(볼 수 없음이 온 읽기는 새로 성공할 때까지 옛 내용을 감춤. 약속, 회차, 문서 목록, 두 문서가 같이 씀), `useClosedPdf`(확인서, 증명서 PDF 열기와 만드는 중, 실패), `useSignedPdf`(차용증 판 PDF 열기, API-DOC-01), `useClosedLinks`(가는 곳), `useClosedDevState`(개발 모드 목업 상황 고르기와 캐시 비우기, 주소 파일이 씀). 화면을 목업으로 돌려 보는 테스트는 `DoneRoute.test.ts`(화면 모습, PDF), `donePdfGuard.test.ts`(열면 안 되는 PDF 주소), `doneWaiting.test.ts`(늦게 오는 문서와 영수증), `donePreviewReread.test.ts`(확인서, 증명서 다시 읽기), `doneReread.test.ts`(약속, 회차, 문서 목록 다시 읽기)로 나눠 동시에 돌리고(같이 쓰는 준비 코드는 `testing/doneScreen.ts`), `hooks/useClosedDevState.test.ts`. 끝난 약속 목록을 화면이 보일 때마다 새로 읽는 훅은 `hooks/useRereadClosedLists`(F9d, F10a 가 같이 씀). 글과 계산은 `src/domain/closed.ts`.
+- F9e는 s1 완납한 약속, s2 취소된 약속, b1 한 번에 갚은 약속, b2 협상 종료(원문을 지움)다(12.20 판 2370:52). 문서 줄은 문서 목록 조회(API-DOC-02)에 있는 것만 그린다(차용증 원문, 예전 차용증, 완납 확인서, 거래 내역 증명서). 완납 확인서와 증명서 「보기 ›」는 그 자리에서 미리보기를 펼치고(피그마 메모 「F9c s2, s3 문서 모양」), 차용증 「보기 ›」는 그 판 PDF 를 연다(b3 뷰어는 아직 없음, `src/api/MISSING.md` 「끝난 약속」).
+- 완납 뒤 영수증, 완납 확인서, 거래 내역 증명서는 F9c 와 끝난 약속 상세에서 받는다(기능명세 F-TR-11, F-TR-24). 끝난 약속에서 연 영수증(`receipt/[no]?from=paid|closed`)은 뒤로(앱바, 안드로이드, 불러오는 중에도)와 오른쪽 버튼이 연 화면으로 돌아간다. 빈 틀의 앱바 뒤로는 `DetailFallback` 의 선택 값 `onBack`(없으면 홈).
 
 ### 4-11. 갚는 중 변경 `change/` (주인 진성민)
 
@@ -680,7 +682,7 @@ src/features/
   done/
     lender/         F9cPaidOffLender
     borrower/       F9cPaidOffBorrower
-    shared/         F9dClosedList  F9eClosedDetail  parts/PaidOffCertificate
+    shared/         DoneRoute  F9dClosedList  F9eClosedDetail  ClosedFallback  hooks/useClosedData  hooks/usePaidOffDocs  hooks/useClosedPdf  hooks/useSignedPdf  hooks/useClosedLinks  hooks/useRereadClosedLists  hooks/useClosedDevState  parts/PaidOffCertificate  parts/PaidOffPlates  parts/ClosedCard  parts/DocumentRows  parts/EndedRecord  parts/ClosedParts  parts/DateBox
   change/
     lender/         R7bRespond/  R7eResent/  R7fOffer  R7pLenderChange/
     borrower/       R7aSendRequest/  R7cRejected  R7hOfferReceived/  R7oEditInstallments

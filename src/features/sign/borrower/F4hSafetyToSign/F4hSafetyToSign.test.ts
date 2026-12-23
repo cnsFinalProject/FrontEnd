@@ -222,20 +222,31 @@ test('멈추기가 닿지 않아 「네」가 남은 채 셋째 「잘 모르겠
   }
 });
 
-test('역제안을 다 썼으면 「잘 모르겠어요」는 알림창 없이 까닭을 보이고 「서명하기」를 끈다. 약속 취소는 된다', async () => {
+const UNSURE_BLOCKED = '역제안을 5번 다 써서 다시 협상할 수 없어요. 갚을 자신이 없으면 서명하지 말고 약속을 취소해 주세요';
+
+test('역제안을 다 썼으면 「다시 협상해요」 줄이 없고, 「잘 모르겠어요」는 알림창 없이 까닭과 약속 취소를 알리고 「서명하기」를 끈다', async () => {
   useDevState.setState({ counterUsedUp: true });
   const { screen, client } = await openSafety();
+  assert.ok(screen.has('1, 2번에 「네」면 서명을 멈춰요'));
+  assert.equal(screen.has('다시 협상해요'), false);
   await choose(screen, ASKED.no);
   await choose(screen, FORWARD.no);
   await choose(screen, REPAY.unsure);
   assert.equal(screen.sheet(), undefined);
-  assert.ok(screen.has('역제안을 5번 다 써서 다시 협상할 수 없어요'));
+  assert.ok(screen.has(UNSURE_BLOCKED));
+  assert.equal(screen.button('서명하기')?.accessibilityHint, UNSURE_BLOCKED);
   assert.equal(screen.canPress('서명하기'), false);
   assert.equal(screen.canPress('약속 취소'), true);
   await choose(screen, REPAY.yes);
-  assert.equal(screen.has('역제안을 5번 다 써서 다시 협상할 수 없어요'), false);
+  assert.equal(screen.has('역제안을 5번 다 써서'), false);
   assert.equal(screen.canPress('서명하기'), true);
   assert.equal(sent(client, borrowerFirst), 0);
+  // 안내한 대로 약속을 취소할 수 있다
+  await choose(screen, REPAY.unsure);
+  await screen.press('약속 취소');
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual([stored(borrowerFirst).endReason, stored(borrowerFirst).endedByRole], ['QUIT', 'BORROWER']);
 });
 
 test('안전 확인 응답을 못 받아도 다시 보내지 않고 다시 읽은 상세로 원문 화면', async () => {
@@ -264,9 +275,10 @@ test('멈춘 협상을 다시 열면 도움받을 곳', async () => {
 
 // ─── s2~s4 원문과 서명 ───
 
-test('s3 원문의 채무자와 손서명칸은 이하린', async () => {
+test('s2 요약은 박도윤님이 이하린님에게, s3 원문의 채무자와 손서명칸은 이하린', async () => {
   const { screen } = await openSigning();
-  assert.equal(screen.parts('SummaryCard')[0]?.myName ?? '이하린', '이하린');
+  const summary = screen.parts('View').map((part) => part.accessibilityLabel).filter((label) => typeof label === 'string' && label.includes('이자 없이'));
+  assert.deepEqual(summary, ['박도윤님이 이하린님에게 30만 원, 이자 없이 빌려요']);
   assert.ok(screen.has('채무자 이하린'));
   assert.ok(screen.has('채권자 박도윤'));
   assert.ok(screen.has('내 서명 차례'));

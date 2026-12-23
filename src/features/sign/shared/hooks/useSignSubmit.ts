@@ -38,8 +38,8 @@ type Options = {
   locked: boolean;
   /** 원문이 바뀜: 읽기부터 다시(체크, 끝까지 내림, 서명을 비움) */
   onRestart: () => void;
-  /** HASH_MISMATCH: 앱이 가진 원문이 옛것이라 다시 받기 */
-  onHashRejected: () => void;
+  /** HASH_MISMATCH: 앱이 가진 원문이 옛것이라 다시 받기. sentHash = 물리친 요청에 실은 지문(기다리는 사이 화면의 원문은 이미 바뀌었을 수 있음) */
+  onHashRejected: (sentHash: string | null) => void;
   /** CONSENT_REQUIRED: 필수 확인을 다시 체크하게 */
   onConsentsLost: () => void;
 };
@@ -126,10 +126,11 @@ export function useSignSubmit({ contractId, locked, onRestart, onHashRejected, o
       return;
     }
     running.current = null;
+    const sentHash = lastSent.current?.docHash ?? null;
     // 저장되지 않았고 그사이 원문이 바뀌었으면 어떤 실패든 읽기부터 다시. moved, unread 는 다시 읽은 상세가 정한다
     if (outdated.current && next !== 'moved' && next !== 'unread') {
       restart();
-      if (next === 'document') onHashRejected();
+      if (next === 'document') onHashRejected(sentHash);
       return;
     }
     if (next === 'retry') return setDialog('retry');
@@ -137,7 +138,7 @@ export function useSignSubmit({ contractId, locked, onRestart, onHashRejected, o
     if (next === 'identity') return setDialog('identity');
     if (next === 'document') {
       restart();
-      return onHashRejected();
+      return onHashRejected(sentHash);
     }
     if (next === 'consent') {
       setStep('read');
