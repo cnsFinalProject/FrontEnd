@@ -14,13 +14,14 @@ import type * as TestIdentity from '../../../lib/testIdentity.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, fakeSvg, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
-import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, scrollTo, SIGN, toVerify, VERIFY } from './testing/signing.ts';
+import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, replaceOriginal, rereadOriginal, type Screen, scrollTo, SIGN, toVerify, VERIFY, watchToasts } from './testing/signing.ts';
 
 const { getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
-const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
+const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
+const { simulateSignPeer } = signMock;
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
-const { registerTestIdentityHost, getTestIdentityOpenId } = real<typeof TestIdentity>('lib/testIdentity');
+const { closeTestIdentityWindow, registerTestIdentityHost, getTestIdentityOpenId } = real<typeof TestIdentity>('lib/testIdentity');
 const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof ToastStore>('ui/toast');
 
@@ -29,12 +30,18 @@ const id: number = SIGN_SEED_IDS.signReady;
 type Client = InstanceType<typeof query.QueryClient>;
 
 const PNG = fakeSvg.pngBase64;
-const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { gcTime: 30_000 } } });
+let clients: Client[] = [];
+const newClient = () => {
+  const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { gcTime: 30_000 } } });
+  clients.push(client);
+  return client;
+};
 /** 서명 단계 요청 가운데 서명(API-CTR-22) 수. 요청 기록에는 sealOnce 로 감싼 함수만 남는다 */
 const signRequests = (client: Client) => client.getMutationCache().findAll({ mutationKey: signKeys.request(id) }).filter((item) => typeof item.state.variables === 'function').length;
 const stored = () => getNegotiateContract(id, getDevFlags())!;
 const toastTexts = () => JSON.stringify(useToastStore.getState());
 let hostStop: (() => void) | null = null;
+let originalStop: (() => void) | null = null;
 
 async function openSigning(client = newClient()) {
   const screen = await openScreen(ROUTE, { contractId: id }, client);
@@ -50,9 +57,14 @@ test.beforeEach(() => {
   fakeSvg.pngBase64 = PNG;
 });
 test.afterEach(async () => {
+  // 끝난 요청이 저장소를 비운 뒤에 값을 남기면(타이머 5분) 시험이 끝나지 않는다. 보낸 요청이 다 끝난 뒤 닫는다
+  for (let i = 0; i < 100 && clients.some((client) => client.isMutating() > 0); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  clients = [];
   await closeScreens();
   hostStop?.();
   hostStop = null;
+  originalStop?.();
+  originalStop = null;
   useDevState.setState({ identityFailed: false, signUnavailable: false, signHashMismatch: false, signIdentityMismatch: false, signReplyLost: false, signRequestLost: false, networkError: false });
 });
 
@@ -336,4 +348,211 @@ test('서명한 뒤 서명칸 폭이 줄어도 선 좌표는 그대로라 서명
     pan().onPanResponderRelease(at(260));
   });
   assert.deepEqual(screen.parts('Path').map((part) => part.d as string), [...before, 'M160 50 L320 50']);
+});
+
+// ─── 서명하는 사이 서버 원문의 지문이 바뀜(같은 합의안) ───
+
+const CHANGED = '원문이 바뀌었어요';
+const VERIFY_TITLE = '서명 저장 전에 본인 확인해요';
+/** 새 원문이 보이고, 끝까지 읽음, 손서명, 체크가 모두 비어 있는지 */
+async function assertStartsOver(screen: Screen) {
+  assert.ok(await screen.until(() => toastTexts().includes(CHANGED)));
+  assert.ok(await screen.until(() => screen.has('제1조 (차용일과 지급)')));
+  assert.equal(screen.has(VERIFY_TITLE), false);
+  assert.equal(screen.canPress(SIGN), false);
+  assert.equal(screen.parts('Path').length, 0);
+  assert.equal(consents(screen).some((part) => (part.accessibilityState as { checked: boolean }).checked), false);
+  // 새로 서명하고 체크해도 새 원문을 끝까지 내리기 전에는 켜지지 않는다
+  await layout(screen);
+  await draw(screen);
+  await checkBoth(screen);
+  assert.equal(screen.canPress(SIGN), false);
+  await scrollTo(screen, 2_000);
+  assert.equal(screen.canPress(SIGN), true);
+}
+function changeOriginal() {
+  const next = replaceOriginal();
+  originalStop = next.restore;
+  return next.docHash;
+}
+
+test('원문을 다시 읽어도 지문이 같으면 읽은 것, 서명, 체크를 그대로 둔다', async () => {
+  const { screen, client } = await openSigning();
+  await fillAll(screen);
+  await rereadOriginal(screen, client);
+  await screen.wait(700);
+  assert.equal(screen.canPress(SIGN), true);
+  assert.equal(toastTexts().includes(CHANGED), false);
+});
+
+test('읽는 중 원문 지문이 바뀌면 알리고 처음부터 읽게 하며, 새로 읽고 서명한 지문을 보낸다', async () => {
+  hostStop = identityHost().stop;
+  const { screen, client } = await openSigning();
+  await fillAll(screen);
+  const toasts = watchToasts();
+  const docHash = changeOriginal();
+  await rereadOriginal(screen, client);
+  await assertStartsOver(screen);
+  toasts.stop();
+  assert.deepEqual(toasts.messages, [CHANGED]);
+  const { sign } = signMock;
+  const hashes: string[] = [];
+  (signMock as { sign: unknown }).sign = (_id: number, body: { docHash: string }) => {
+    hashes.push(body.docHash);
+    throw { code: 'X', message: 'x', status: 400 };
+  };
+  try {
+    await screen.press(SIGN);
+    assert.ok(await screen.until(() => screen.has(VERIFY_TITLE)));
+    await screen.press(VERIFY);
+    assert.ok(await screen.until(() => hashes.length > 0));
+    assert.deepEqual(hashes, [docHash]);
+  } finally {
+    (signMock as { sign: unknown }).sign = sign;
+  }
+});
+
+test('서명 그림을 만드는 사이 지문이 바뀌면 옛 원문의 서명으로 s5 에 가지 않는다', async () => {
+  const { screen, client } = await openSigning();
+  await fillAll(screen);
+  changeOriginal();
+  // 그림 만들기를 붙잡아 둔다
+  let finish: () => void = () => undefined;
+  const base64 = fakeSvg.pngBase64;
+  const real = fakeSvg.toDataURL;
+  fakeSvg.toDataURL = (callback) => {
+    finish = () => callback(base64);
+  };
+  try {
+    await screen.press(SIGN);
+    await rereadOriginal(screen, client);
+    assert.ok(await screen.until(() => toastTexts().includes(CHANGED)));
+    await screen.run(() => finish());
+    await screen.wait(300);
+  } finally {
+    fakeSvg.toDataURL = real;
+  }
+  await assertStartsOver(screen);
+});
+
+test('s5 에 있을 때 지문이 바뀌면 알리고 읽기부터', async () => {
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  changeOriginal();
+  await rereadOriginal(screen, client);
+  assert.ok(await screen.until(() => toastTexts().includes(CHANGED)));
+  await assertStartsOver(screen);
+});
+
+test('인증 창이 떠 있을 때 지문이 바뀌면 이 화면이 연 창을 닫고, 「본인 확인이 안 됐어요」 없이 읽기부터. 서명은 보내지 않는다', async () => {
+  hostStop = registerTestIdentityHost();
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.notEqual(getTestIdentityOpenId(), 0);
+  changeOriginal();
+  await rereadOriginal(screen, client);
+  assert.ok(await screen.until(() => getTestIdentityOpenId() === 0));
+  assert.ok(await screen.until(() => toastTexts().includes(CHANGED)));
+  await screen.wait(600);
+  assert.equal(screen.sheet(), undefined);
+  assert.equal(signRequests(client), 0);
+  await assertStartsOver(screen);
+});
+
+test('인증을 막 마친 때(창은 닫혔고 결과를 기다림) 지문이 바뀌어도 옛 원문으로 서명을 보내지 않는다', async () => {
+  hostStop = registerTestIdentityHost();
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  changeOriginal();
+  await screen.press(VERIFY);
+  // 원문을 다시 읽는 300ms 가 인증 결과(300ms)보다 먼저 끝나게 조금 뒤에 마친다
+  await rereadOriginal(screen, client);
+  await screen.wait(150);
+  await screen.run(() => closeTestIdentityWindow(true));
+  await screen.wait(900);
+  assert.equal(signRequests(client), 0);
+  assert.equal(screen.sheet(), undefined);
+  await assertStartsOver(screen);
+});
+
+test('저장 요청 중에 지문이 바뀌었는데 서버가 저장했으면 알림 없이 s3', async () => {
+  hostStop = identityHost().stop;
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => signRequests(client) === 1));
+  changeOriginal();
+  await screen.run(() => client.setQueriesData({ queryKey: ['documents', 'original'] }, (old: object | undefined) => old && { ...old, docHash: 'a'.repeat(64) }));
+  assert.ok(await screen.until(() => bubbleTitle(screen).includes('서명을 기다려요')));
+  assert.equal(toastTexts().includes(CHANGED), false);
+  assert.equal(signRequests(client), 1);
+});
+
+for (const [name, flag] of [
+  ['503(저장 안 함)', 'signUnavailable'],
+  ['결과 모름(2초 뒤 다시 읽어 내 서명이 없음)', 'signRequestLost'],
+] as const)
+  test(`저장 요청 중에 지문이 바뀌고 ${name}이면 「다시 시도」 없이 읽기부터`, async () => {
+    useDevState.setState({ [flag]: true });
+    hostStop = identityHost().stop;
+    const { screen, client } = await openSigning();
+    await toVerify(screen);
+    await screen.press(VERIFY);
+    assert.ok(await screen.until(() => signRequests(client) === 1));
+    changeOriginal();
+    await rereadOriginal(screen, client);
+    assert.ok(await screen.until(() => toastTexts().includes(CHANGED), 6_000));
+    assert.equal(screen.sheet(), undefined);
+    await assertStartsOver(screen);
+    assert.equal(signRequests(client), 1);
+  });
+
+test('「지금 서명을 마치지 못했어요」가 떠 있을 때 지문이 바뀌면 알림창을 거두고 읽기부터', async () => {
+  useDevState.setState({ signUnavailable: true });
+  hostStop = identityHost().stop;
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => screen.sheet()?.title === '지금 서명을 마치지 못했어요'));
+  changeOriginal();
+  await rereadOriginal(screen, client);
+  assert.ok(await screen.until(() => toastTexts().includes(CHANGED)));
+  assert.equal(screen.sheet(), undefined);
+  await assertStartsOver(screen);
+  assert.equal(signRequests(client), 1);
+});
+
+test('저장 요청 중에 지문이 바뀌고 상세도 읽지 못했으면, 다시 불러온 뒤 내 서명이 없을 때 읽기부터', async () => {
+  hostStop = identityHost().stop;
+  const { screen, client } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => signRequests(client) === 1));
+  useDevState.setState({ networkError: true });
+  await screen.run(() => client.setQueriesData({ queryKey: ['documents', 'original'] }, (old: object | undefined) => old && { ...old, docHash: 'a'.repeat(64) }));
+  assert.ok(await screen.until(() => screen.sheet()?.title === '불러오지 못했어요', 6_000));
+  assert.equal(toastTexts().includes(CHANGED), false);
+  useDevState.setState({ networkError: false });
+  changeOriginal();
+  await rereadOriginal(screen, client);
+  await screen.run((screen.sheet()?.primary as { onPress: () => void }).onPress);
+  assert.ok(await screen.until(() => toastTexts().includes(CHANGED)));
+  await assertStartsOver(screen);
+  assert.equal(signRequests(client), 1);
+});
+
+test('HASH_MISMATCH 뒤 새 원문이 오면 알림은 한 번', async () => {
+  useDevState.setState({ signHashMismatch: true });
+  hostStop = identityHost().stop;
+  const { screen } = await openSigning();
+  await toVerify(screen);
+  const toasts = watchToasts();
+  changeOriginal();
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => toasts.messages.length > 0));
+  await screen.wait(900);
+  await assertStartsOver(screen);
+  toasts.stop();
+  assert.deepEqual(toasts.messages, [CHANGED]);
 });

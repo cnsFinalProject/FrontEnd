@@ -57,13 +57,13 @@ export function SignWait({ contractId, detail, sending, unread, ended, reloading
   );
 }
 
-/** 도착 띠. ARRIVAL_MS 가 지나거나 누르면 onDone */
+/** 도착 띠. ARRIVAL_MS 가 지나거나 누르면 onDone. 휴대폰 시계가 바뀌어도 제때 끝나게 타이머로 끝내고, 시계는 노랑 줄 길이에만 쓴다 */
 function SignedBar({ text, onDone }: { text: string; onDone: () => void }) {
   const [startedAt] = useState(() => Date.now());
   const left = 1 - (useNow(250) - startedAt) / ARRIVAL_MS;
-  const due = left <= 0;
   useEffect(() => {
-    if (due) onDone();
-  }, [due, onDone]);
+    const timer = setTimeout(onDone, ARRIVAL_MS);
+    return () => clearTimeout(timer);
+  }, [onDone]);
   return <NoticeBar text={text} onPress={onDone} progress={left} />;
 }

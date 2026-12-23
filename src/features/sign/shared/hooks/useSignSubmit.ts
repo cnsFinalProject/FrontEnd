@@ -7,6 +7,9 @@
 //   (team-hub 업무 「[앱] F4c, F4h 서명 저장 실패 알림창 추가」. 서버는 저장하지 않은 서명의 인증을 쓰지 않은 것으로 본다, API-CTR-22).
 //   이미 저장됐는데 다시 보내도 ALREADY_SIGNED 로 두 번 저장되지 않는다.
 // - 요청은 한 번에 하나(useSingleFlight + 화면을 나갔다 와도 남는 useSignSending). 인증 창이 열린 동안과 다시 읽기를 기다리는 동안도 잠근다.
+// - 서명하는 사이 서버 원문이 바뀌면(앱으로 돌아올 때 다시 읽어 앎, originalChanged) 읽지 않은 원문에 서명하지 않게 읽기부터 다시 한다.
+//   인증 창이 열려 있으면 이 화면이 연 창을 닫고 결과를 버린다(서명을 보내지 않음). 이미 보낸 요청은 되돌릴 수 없으므로 결과를 기다려,
+//   저장됐으면 그대로 두고 저장되지 않았으면 「다시 시도」 대신 읽기부터 다시 한다(옛 지문을 다시 보내지 않음).
 // - 인증 창이 열린 채 이 화면이 사라지면(같은 주소에서 「약속을 찾을 수 없어요」로 바뀜 등) 이 화면이 연 창만 닫는다(identityWindowHold.ts).
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -33,8 +36,10 @@ type Options = {
   contractId: number;
   /** 바깥 잠금(상대가 끝냄, 상세를 못 읽음) */
   locked: boolean;
-  /** HASH_MISMATCH: 원문을 다시 받고 읽기부터(체크, 끝까지 내림, 서명을 비움) */
-  onDocumentChanged: () => void;
+  /** 원문이 바뀜: 읽기부터 다시(체크, 끝까지 내림, 서명을 비움) */
+  onRestart: () => void;
+  /** HASH_MISMATCH: 앱이 가진 원문이 옛것이라 다시 받기 */
+  onHashRejected: () => void;
   /** CONSENT_REQUIRED: 필수 확인을 다시 체크하게 */
   onConsentsLost: () => void;
 };
@@ -42,7 +47,7 @@ type Options = {
 /** 서명 그림과 지문, 확인. 인증 ID 는 인증할 때 붙인다 */
 export type SignDraft = { pngBase64: string; docHash: string; version: number; consents: SignConsents };
 
-export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsentsLost }: Options) {
+export function useSignSubmit({ contractId, locked, onRestart, onHashRejected, onConsentsLost }: Options) {
   const queryClient = useQueryClient();
   const single = useSingleFlight();
   const [step, setStep] = useState<SignStep>('read');
@@ -53,6 +58,10 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
   const draft = useRef<{ signImage: Uint8Array; docHash: string; version: number; consents: SignConsents } | null>(null);
   /** 마지막으로 보낸 요청(503, 결과 모름 뒤 「다시 시도」에 같은 값으로) */
   const lastSent = useRef<SignRequest | null>(null);
+  /** 지금 도는 것. request 는 보낸 때부터 결과를 정할 때까지(2초 뒤 다시 읽기 포함) */
+  const running = useRef<'identity' | 'request' | null>(null);
+  /** 보낸 요청의 결과를 기다리는 사이 원문이 바뀜 */
+  const outdated = useRef(false);
   const alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 이 화면이 연 인증 창을 닫는 함수. 창이 끝나면 비운다 */
@@ -67,6 +76,27 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
     },
     [],
   );
+
+  const closeIdentityWindow = () => {
+    const release = releaseWindow.current;
+    releaseWindow.current = null;
+    release?.();
+  };
+
+  /** 옛 원문으로 만든 그림, 지문, 보낸 값을 버리고 읽기부터 다시 */
+  const restart = (announce = true) => {
+    outdated.current = false;
+    draft.current = null;
+    lastSent.current = null;
+    setDialog(null);
+    setStep('read');
+    if (announce) toast('원문이 바뀌었어요', { sub: '원문을 다시 받았어요. 끝까지 읽고 다시 서명해 주세요' });
+    onRestart();
+  };
+  // 결과를 읽지 못해(「불러오지 못했어요」) 미뤄 둔 것: 다시 읽은 상세가 아직 서명 전이면 그때 읽기부터 다시. 할 일이 있는지만 보므로 그릴 때마다 돌려도 된다
+  useEffect(() => {
+    if (outdated.current && running.current === null && !locked) restart();
+  });
 
   const decide = (error: unknown, rechecks: number) => {
     if (!alive.current) return;
@@ -87,6 +117,7 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
             if (state && state.errorUpdatedAt > state.dataUpdatedAt) {
               queryClient.setQueryData<number | null>(signKeys.unread(contractId), state.dataUpdatedAt);
               lastSent.current = null;
+              running.current = null;
               return;
             }
             decide(error, rechecks + 1);
@@ -94,14 +125,19 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
       }, SIGN_RECHECK_MS);
       return;
     }
+    running.current = null;
+    // 저장되지 않았고 그사이 원문이 바뀌었으면 어떤 실패든 읽기부터 다시. moved, unread 는 다시 읽은 상세가 정한다
+    if (outdated.current && next !== 'moved' && next !== 'unread') {
+      restart();
+      if (next === 'document') onHashRejected();
+      return;
+    }
     if (next === 'retry') return setDialog('retry');
     lastSent.current = null;
     if (next === 'identity') return setDialog('identity');
     if (next === 'document') {
-      draft.current = null;
-      setStep('read');
-      toast('원문이 바뀌었어요', { sub: '원문을 다시 받았어요. 끝까지 읽고 다시 서명해 주세요' });
-      return onDocumentChanged();
+      restart();
+      return onHashRejected();
     }
     if (next === 'consent') {
       setStep('read');
@@ -115,8 +151,14 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
 
   const send = (request: SignRequest, done: () => void) => {
     lastSent.current = request;
+    running.current = 'request';
     // 요청 기록(variables)에 그림과 인증 ID 가 남지 않게 감싼다. 다시 시도 때는 새로 감싼다
-    submitting.mutate(sealOnce({ ...request }), { onSettled: done });
+    submitting.mutate(sealOnce({ ...request }), {
+      onSuccess: () => {
+        running.current = null;
+      },
+      onSettled: done,
+    });
   };
 
   const busy = submitting.isPending || identityOpen || rechecking;
@@ -137,6 +179,17 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
       draft.current = { signImage: bytes, docHash: made.docHash, version: made.version, consents: made.consents };
       setStep('verify');
     },
+    /** 서버 원문의 지문이 바뀜. announce = 알림(토스트)을 띄울지 */
+    originalChanged: (announce: boolean) => {
+      if (running.current === 'request') {
+        outdated.current = true;
+        draft.current = null;
+        return;
+      }
+      restart(announce);
+      // 창이 닫히며 온 결과는 아래 verify 가 그림이 비워진 것을 보고 버린다
+      if (running.current === 'identity') closeIdentityWindow();
+    },
     /** s5 「원문으로 돌아가기」 */
     backToRead: () => {
       if (busy) return;
@@ -150,6 +203,7 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
       setDialog(null);
       single((done) => {
         setIdentityOpen(true);
+        running.current = 'identity';
         const opening = startIdentityVerification();
         releaseWindow.current = holdIdentityWindow();
         opening
@@ -159,14 +213,18 @@ export function useSignSubmit({ contractId, locked, onDocumentChanged, onConsent
           .then((outcome) => {
             if (!alive.current) return done();
             setIdentityOpen(false);
+            running.current = null;
+            // 인증하는 사이 원문이 바뀌어 처음부터 읽는 중(originalChanged). 이 인증으로 서명하지 않는다
+            if (draft.current !== ready) return done();
             // 모바일 웹: 인증 앱으로 떠남. 돌아오면 이 화면이 새로 열려 그림이 없으므로 처음부터(F4cReadAndSign 이 알림)
             if (outcome.kind === 'away') return done();
             send({ ...ready, identityVerificationId: outcome.identityVerificationId }, done);
           })
           .catch((error: unknown) => {
             if (alive.current) setIdentityOpen(false);
+            running.current = null;
             done();
-            if (!alive.current) return;
+            if (!alive.current || draft.current !== ready) return;
             const code = isApiError(error) ? error.code : undefined;
             // 인증 실패나 취소 → a1. 창을 못 열었거나 설정이 없으면 서버 글
             if (code === 'IDENTITY_FAILED') setDialog('identity');

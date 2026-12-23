@@ -14,8 +14,8 @@ import type * as TestIdentity from '../../../../lib/testIdentity.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type { SafetyCheckRequest } from '../../../../types/index.ts';
 import type * as ToastStore from '../../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubbleTitle, checkBoth, consents, draw, identityHost, layout, type Screen, scrollTo, SIGN, toVerify, VERIFY } from '../../shared/testing/signing.ts';
+import { closeScreens, openScreen, query, real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
+import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, replaceOriginal, type Screen, scrollTo, SIGN, toVerify, VERIFY, watchToasts } from '../../shared/testing/signing.ts';
 
 const { changeStoredContract, ended, getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
@@ -182,6 +182,7 @@ test('다시 협상이 닿지 않았으면 답이 남고, 「서명하기」는 
     await choose(screen, REPAY.unsure);
     await screen.run(primary(screen).onPress);
     assert.ok(await screen.until(() => toastTexts().includes('응답을 받지 못했어요')));
+    assert.ok(await screen.until(() => screen.canPress('서명하기')));
     assert.equal(screen.sheet(), undefined);
     await screen.press('서명하기');
     assert.equal(screen.sheet()?.title, '합의를 풀고 다시 협상해요');
@@ -189,6 +190,35 @@ test('다시 협상이 닿지 않았으면 답이 남고, 「서명하기」는 
     assert.equal(stored(borrowerFirst).mySafetyCheck, 'NONE');
   } finally {
     (signMock as { reopen: unknown }).reopen = reopen;
+  }
+});
+
+test('멈추기가 닿지 않아 「네」가 남은 채 셋째 「잘 모르겠어요」를 고르면 다시 협상이 아니라 멈춤이 먼저다', async () => {
+  const { safetyCheck } = signMock;
+  (signMock as { safetyCheck: unknown }).safetyCheck = () => {
+    throw { code: 'NETWORK_ERROR', message: '인터넷 연결을 확인해 주세요.', status: 0 };
+  };
+  try {
+    for (const { yes } of [ASKED, FORWARD]) {
+      useToastStore.setState(useToastStore.getInitialState());
+      const { screen } = await openSafety();
+      await choose(screen, yes);
+      await screen.run(primary(screen).onPress);
+      assert.ok(await screen.until(() => toastTexts().includes('응답을 받지 못했어요')));
+      assert.ok(await screen.until(() => screen.canPress('약속 취소')));
+      assert.equal(radio(screen, yes)?.['aria-checked'], true);
+      await choose(screen, REPAY.unsure);
+      assert.equal(screen.sheet()?.title, '이 답이면 서명을 멈춰요');
+      // 「답 다시 고르기」는 통과하지 않는 두 답을 모두 비운다. 그 뒤에 고른 「잘 모르겠어요」는 다시 협상
+      await screen.run(secondary(screen).onPress);
+      assert.equal(radio(screen, yes)?.['aria-checked'], false);
+      await choose(screen, REPAY.unsure);
+      assert.equal(screen.sheet()?.title, '합의를 풀고 다시 협상해요');
+      await closeScreens();
+    }
+    assert.equal(stored(borrowerFirst).status, 'SIGNING');
+  } finally {
+    (signMock as { safetyCheck: unknown }).safetyCheck = safetyCheck;
   }
 });
 
@@ -288,6 +318,43 @@ test('띠의 「바로 보기」는 기다리지 않고 돈 기다림으로. 열
   assert.deepEqual(screen.navigations, [moved(borrowerReady, '/contract/[id]/fund')]);
 });
 
+test('띠를 보는 동안 다른 화면에 가려지면 넘기지 않고, 돌아오면 한 번만 넘기고 한 번만 알린다', async () => {
+  hostStop = identityHost().stop;
+  const { screen } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => bubbleTitle(screen).includes('서명을 기다려요')));
+  const toasts = watchToasts();
+  simulateSignPeer(borrowerReady, 'sign', getDevFlags());
+  assert.ok(await screen.until(() => screen.parts('NoticeBar').length > 0, 8_000));
+  await screen.run(() => setFocused(false));
+  await screen.wait(3_600);
+  assert.equal(screen.navigations.length, 0);
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  await screen.wait(1_000);
+  toasts.stop();
+  assert.deepEqual(screen.navigations, [moved(borrowerReady, '/contract/[id]/fund')]);
+  assert.deepEqual(toasts.messages, ['차용증을 만들었어요']);
+});
+
+test('띠를 보는 동안 휴대폰 시계가 뒤로 가도 제때 넘어간다', async () => {
+  hostStop = identityHost().stop;
+  const { screen } = await openSigning();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => bubbleTitle(screen).includes('서명을 기다려요')));
+  simulateSignPeer(borrowerReady, 'sign', getDevFlags());
+  assert.ok(await screen.until(() => screen.parts('NoticeBar').length > 0, 8_000));
+  const clock = Date.now;
+  Date.now = () => clock() - 60_000;
+  try {
+    assert.ok(await screen.until(() => screen.navigations.length > 0, 4_500));
+  } finally {
+    Date.now = clock;
+  }
+});
+
 test('비대면 계약도, 도윤님이 먼저 서명한 때도 체결되면 돈 기다림으로', async () => {
   hostStop = identityHost().stop;
   changeStoredContract(borrowerReady, getDevFlags(), Date.now(), (detail) => ({ ...detail, method: 'INVITE' }) as typeof detail);
@@ -372,6 +439,27 @@ test('원문이 바뀌었으면 처음부터 다시 읽고, 전 스크롤 자리
   assert.equal(screen.canPress(SIGN), false);
   await scrollTo(screen, 2_000);
   assert.equal(screen.canPress(SIGN), true);
+});
+
+test('앱으로 돌아와 다시 읽은 원문의 지문이 바뀌어 있으면 끝까지 읽음, 서명, 체크를 비운다', async () => {
+  const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { gcTime: 3_000 } } });
+  clients.push(client);
+  const { screen } = await openSigning(client);
+  await fillAll(screen);
+  assert.equal(screen.canPress(SIGN), true);
+  const { restore } = replaceOriginal();
+  try {
+    await screen.run(() => query.focusManager.setFocused(false));
+    await screen.run(() => query.focusManager.setFocused(true));
+    assert.ok(await screen.until(() => toastTexts().includes('원문이 바뀌었어요')));
+    assert.ok(await screen.until(() => screen.has('제1조 (차용일과 지급)')));
+    assert.equal(screen.canPress(SIGN), false);
+    assert.equal(screen.parts('Path').length, 0);
+    assert.equal(consents(screen).some((part) => (part.accessibilityState as { checked: boolean }).checked), false);
+  } finally {
+    query.focusManager.setFocused(undefined);
+    restore();
+  }
 });
 
 test('본인 아님(IDENTITY_MISMATCH)이면 a3', async () => {
