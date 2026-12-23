@@ -1,5 +1,7 @@
-// 서명 단계 흐름: 고른 답, 알림창 a1(멈춤 확인), a2(약속 취소), F4c a3(다시 협상), 요청과 실패 안내, 주인 진성민
-// F4a 와 F4c 가 같이 쓴다. F4c 는 질문 없이(questions 빈 목록) 취소와 다시 협상만 쓴다.
+// 서명 단계 흐름: 고른 답, 알림창(멈춤 확인, 약속 취소, 다시 협상), 요청과 실패 안내, 주인 진성민
+// F4a, F4c, F4h 가 같이 쓴다. 원문 화면은 질문 없이(questions 빈 목록) 취소와 다시 협상만 쓴다.
+// 빌리는 사람 셋째 질문 「잘 모르겠어요」는 다시 협상 알림창(F4h a4)을 띄우고 API-CTR-21 하나만 보낸다. 안전 확인(API-CTR-20)에 UNSURE 를 먼저
+// 보내면 되돌릴 수 없는 요청이 둘로 나뉘어, 앞의 것만 되고 끊기면 합의가 풀렸는지 알 수 없기 때문이다(src/api/MISSING.md).
 // 요청은 한 번에 하나(useSingleFlight + 화면을 나갔다 와도 남는 useSignSending). 성공, 실패 모두 상세를 다시 읽고, 다음 화면은 SignRoute 가 상세로 고른다.
 // 결과를 모르면(시간 초과, 연결 끊김) 저절로 다시 보내지 않는다. 다시 읽은 상세가 그대로면 토스트로 알리고 사용자가 다시 누르게 한다.
 // 그때 서버가 이미 받았으면 SAFETY_ALREADY_ANSWERED 라 두 번 저장되지 않는다.
@@ -10,10 +12,20 @@ import { useState } from 'react';
 
 import { contractKeys } from '@/api/contract';
 import { signKeys, useQuitSigning, useReopenSigning, useSafetyCheck } from '@/api/sign';
-import { allAnswered, answerList, hasStopAnswer, nextQuestionIndex, type SafetyAnswers, type SafetyQuestion } from '@/domain/safetyQuestions';
+import {
+  allAnswered,
+  answerList,
+  hasRenegotiateAnswer,
+  hasStopAnswer,
+  nextQuestionIndex,
+  outcomeOf,
+  passingAnswers,
+  type SafetyAnswers,
+  type SafetyQuestion,
+} from '@/domain/safetyQuestions';
 import { sealOnce } from '@/lib/sealOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
-import type { Contract } from '@/types';
+import type { Contract, SafetyAnswerValue } from '@/types';
 import { toast } from '@/ui/toast';
 
 import { toastConnectError } from '../../../connect/shared/connectErrors';
@@ -26,11 +38,13 @@ type Options = {
   questions: readonly SafetyQuestion[];
   /** 요청 중이거나 상세를 새로 읽지 못해 잠김 */
   locked: boolean;
+  /** 역제안을 다 써서 다시 협상할 수 없음. 「잘 모르겠어요」를 골라도 알림창을 띄우지 않고 「서명하기」도 켜지 않는다 */
+  reopenBlocked?: boolean;
   /** 답한 뒤 다음 질문으로 화면을 옮긴다 */
   onNext: (index: number) => void;
 };
 
-export function useSafetyFlow({ contractId, questions, locked, onNext }: Options) {
+export function useSafetyFlow({ contractId, questions, locked, reopenBlocked = false, onNext }: Options) {
   const queryClient = useQueryClient();
   const single = useSingleFlight();
   const [answers, setAnswers] = useState<SafetyAnswers>({});
@@ -85,37 +99,48 @@ export function useSafetyFlow({ contractId, questions, locked, onNext }: Options
     );
   };
 
-  const choose = (code: string, answer: 'YES' | 'NO') => {
+  const wantsReopen = hasRenegotiateAnswer(questions, answers);
+
+  const choose = (code: string, answer: SafetyAnswerValue) => {
     if (locked) return;
     const next = { ...answers, [code]: answer };
     setAnswers(next);
-    if (answer === 'YES') return setDialog('stop');
+    const question = questions.find((item) => item.code === code);
+    const outcome = question && outcomeOf(question, next);
+    // 앞의 「네」가 남아 있으면(멈추기 요청이 실패한 뒤) 방금 고른 답이 「잘 모르겠어요」여도 멈춤이 먼저다(F-CTR-15)
+    if (hasStopAnswer(questions, next)) return setDialog('stop');
+    if (outcome === 'renegotiate') return reopenBlocked ? undefined : setDialog('reopen');
     const index = nextQuestionIndex(questions, next, code);
     if (index !== null) onNext(index);
+  };
+
+  /** 알림창에서 답을 다시 고르기로 함: 통과하지 않는 답을 비운다 */
+  const rechoose = () => {
+    setAnswers(passingAnswers(questions, answers));
+    setDialog(null);
   };
 
   return {
     answers,
     choose,
     dialog,
+    /** 「잘 모르겠어요」를 골랐는지 */
+    wantsReopen,
     /** 답을 다 골라야 「서명하기」가 켜진다 */
-    ready: allAnswered(questions, answers),
-    /** 「서명하기」. 「네」가 남아 있으면(멈추기가 실패한 뒤) 보내지 않고 a1 을 다시 띄운다 */
-    submit: () => (hasStopAnswer(questions, answers) ? setDialog('stop') : send(false)),
+    ready: allAnswered(questions, answers) && !(wantsReopen && reopenBlocked),
+    /** 「서명하기」. 멈추거나 다시 협상할 답이 남아 있으면(그 요청이 실패한 뒤) 안전 확인을 보내지 않고 알림창을 다시 띄운다 */
+    submit: () => (hasStopAnswer(questions, answers) ? setDialog('stop') : wantsReopen ? setDialog('reopen') : send(false)),
     /** a1 「멈추기」 */
     stop: () => send(true),
-    /** a1 「답 다시 고르기」: 「네」로 고른 답을 비운다 */
-    rechoose: () => {
-      setAnswers(Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer !== 'YES')));
-      setDialog(null);
-    },
+    /** a1 「답 다시 고르기」, F4h a4 「그대로 두기」 */
+    rechoose,
     askCancel: () => setDialog('cancel'),
     closeDialog: () => setDialog(null),
     /** a2 「약속 취소」 */
     quit: () => runDialogRequest((options) => quitting.mutate(undefined, options)),
-    /** F4c 「고칠 곳이 있어요, 다시 협상」 → a3 */
+    /** F4c, F4h 「고칠 곳이 있어요, 다시 협상」 → F4c a3, F4h a4 */
     askReopen: () => setDialog('reopen'),
-    /** F4c a3 「고쳐서 다시 보내기」. offerId = 푸는 합의안(상세의 latestOffer) */
+    /** 「고쳐서 다시 보내기」. offerId = 푸는 합의안(상세의 latestOffer) */
     reopen: (offerId: number) => runDialogRequest((options) => reopening.mutate(offerId, options)),
     checking: check.isPending,
     quitting: quitting.isPending,

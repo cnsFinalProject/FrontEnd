@@ -29,7 +29,7 @@ import type {
 } from '../../../types/index.ts';
 import { getConnectContract, harinFirstOffer, OFFER_TTL_MS, resetConnectMock } from './connect.ts';
 import { contractFixtures, doyunAsPeer, harinAsPeer, homeInstallmentLists, isStoryContract } from './contract.ts';
-import { ALL_CHECKED, SIGN_SEED_IDS, signSeed } from './signSeeds.ts';
+import { ALL_CHECKED, SIGN_SEED_IDS, signSeed, signSeedRole } from './signSeeds.ts';
 
 /** 두 사람 합쳐 역제안 5번 (API-CTR-15, F-CTR-12) */
 export const COUNTER_MAX = 5;
@@ -390,7 +390,7 @@ function seed(contractId: number, now: number): NegotiateRecord | null {
     case ids.endedPeerDeniedByMe:
       return endedSeed(contractId, 'BORROWER', 'PEER_DENIED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), o2], now, 4);
     default:
-      return recordSeed(contractId, now) ?? signSeed(contractId, seedDetail(contractId, 'LENDER', now), [o1, o2, o3], now);
+      return recordSeed(contractId, now) ?? signSeed(contractId, seedDetail(contractId, signSeedRole(contractId), now), [o1, o2, o3], now);
   }
 }
 
