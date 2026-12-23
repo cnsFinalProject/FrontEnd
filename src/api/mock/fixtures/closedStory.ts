@@ -701,6 +701,11 @@ const CERTIFICATES: Readonly<Record<number, { document: DocumentItem; content: C
   [harinOldCertificate.documentId]: { document: harinOldCertificate, content: harinOldCertificateContent },
 };
 
+/** 끝난 약속 목업의 문서 번호(영수증, 완납 확인서, 거래 내역 증명서) */
+export function isClosedStoryDocument(documentId: number): boolean {
+  return documentId in RECEIPTS || documentId in PAYOFFS || documentId in CERTIFICATES;
+}
+
 /** API-DOC-03 완납 확인서. 없는 번호는 null */
 export function closedStoryPayoff(documentId: number, url: (documentId: number) => string, now = Date.now()): PayoffDocumentDetail | null {
   const found = PAYOFFS[documentId];

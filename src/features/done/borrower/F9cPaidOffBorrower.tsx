@@ -35,8 +35,10 @@ export function F9cPaidOffBorrower({ contract }: { contract: Contract }) {
   const [open, setOpen] = useState<{ payoff: boolean; certificate: boolean }>({ payoff: false, certificate: false });
   const list = data.installments.data;
 
-  if (data.blocked || data.failed || !data.ready || !list) {
-    return <ClosedFallback screen="F9c" error={data.blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} header={{ index: 1, total: 2, title: '모두 갚았어요' }} />;
+  // 문서를 읽다 약속 전체를 볼 수 없다고 오면(docs.blocked) 예전 내용이 남아 있어도 a2 를 먼저 그린다
+  const blocked = data.blocked ?? docs.blocked;
+  if (blocked || data.failed || !data.ready || !list) {
+    return <ClosedFallback screen="F9c" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} header={{ index: 1, total: 2, title: '모두 갚았어요' }} />;
   }
 
   const bubble = paidOffBubble('borrower', data.myName, data.peerName, list.principal);

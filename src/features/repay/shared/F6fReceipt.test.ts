@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as ClosedStory from '../../../api/mock/fixtures/closedStory.ts';
 import type * as DevState from '../../../store/devState.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
 const { contractKeys, getContract, getInstallments } = real<{
@@ -17,6 +18,7 @@ const { documentKeys, getContractDocuments } = real<{
   documentKeys: { list: (id: number) => readonly unknown[] };
   getContractDocuments: (id: number) => Promise<unknown>;
 }>('api/document');
+const { setClosedScenario } = real<typeof ClosedStory>('api/mock/fixtures/closedStory');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => unknown }>('api/client');
 type MockDocument = { kind: string; installmentLabel: string | null };
 const { documentLists, receiptDocuments } = real<{
@@ -63,6 +65,7 @@ const sheetTitle = (screen: Screen) => (screen.sheet() as SheetProps | undefined
 
 test.afterEach(async () => {
   await closeScreens();
+  setClosedScenario('normal');
   useDevState.getState().reset();
   query.onlineManager.setOnline(true);
 });
@@ -326,4 +329,75 @@ test('F6b 다른 기기에서 갚은 뒤 옛 SCHEDULED 회차 캐시가 새것�
     repayMock.resetRepayMock();
     pinMock.resetPinMock();
   }
+});
+
+// ─── 끝난 약속 화면에서 연 영수증(from)의 뒤로 (PR #83 코드래빗) ──────────────
+
+const HOME = { how: 'dismissTo', to: '/(tabs)/home' };
+/** 앱바 뒤로를 누른다 */
+const pressAppBarBack = (screen: Screen) => screen.run(() => (screen.parts('Page')[0] as { onBack: () => void }).onBack());
+/** 안드로이드 뒤로 키를 누른다. 화면이 맡지 않으면(기기 기본 동작) false */
+async function pressAndroidBack(screen: Screen): Promise<boolean> {
+  let handled = false;
+  await screen.run(() => {
+    handled = pressHardwareBack();
+  });
+  return handled;
+}
+
+for (const [from, params] of [
+  ['paid', { id: '1301', view: 'paid' }],
+  ['closed', { id: '1301' }],
+] as const) {
+  const done = { how: 'replace', to: { pathname: '/contract/[id]/done', params } };
+  for (const [name, press] of [
+    ['앱바 뒤로', pressAppBarBack],
+    ['안드로이드 뒤로 키', pressAndroidBack],
+  ] as const) {
+    test(`from=${from} 영수증의 ${name}: 쌓인 화면이 있으면 그 화면, 없으면 그 끝난 약속. 읽는 중에도 같다(실패 알림창 뒤에 깔린 화면도 같은 길)`, async () => {
+      for (const stage of ['loading', 'ready', 'failed'] as const) {
+        for (const stacked of [true, false]) {
+          setCanGoBack(stacked);
+          const client = newClient();
+          setClosedScenario(stage === 'failed' ? 'loadFail' : 'normal');
+          const screen = await openScreen(ROUTE, { contractId: 1301, label: '1', from }, client, 'android');
+          if (stage === 'ready') assert.ok(await screen.until(() => screen.parts('StepCard').length === 1));
+          if (stage === 'failed') assert.ok(await screen.until(() => sheetTitle(screen) !== undefined));
+          if (stage === 'loading') assert.equal(screen.parts('StepCard').length, 0);
+          await press(screen);
+          assert.deepEqual(screen.navigations, [stacked ? { how: 'back' } : done], `${stage} ${stacked}`);
+          await closeScreens();
+        }
+      }
+    });
+  }
+}
+
+test('from 없는 영수증의 뒤로는 그대로: 읽는 중 앱바 뒤로는 홈, 안드로이드 뒤로 키는 기기 기본 동작', async () => {
+  const screen = await openScreen(ROUTE, { contractId: CONTRACT_ID, label: '2-1' }, newClient(), 'android');
+  assert.equal(await pressAndroidBack(screen), false);
+  assert.ok(await screen.until(() => screen.parts('StepCard').length === 1));
+  assert.equal(await pressAndroidBack(screen), false);
+  assert.deepEqual(screen.navigations, []);
+  await closeScreens();
+  const loading = await openScreen(ROUTE, { contractId: CONTRACT_ID, label: '2-1' }, newClient(), 'android');
+  await pressAppBarBack(loading);
+  assert.deepEqual(loading.navigations, [HOME]);
+});
+
+test('from 이 있어도 실패 알림창의 「홈으로」는 홈, 약속 번호가 잘못된 주소의 뒤로도 돌아갈 화면이 없으면 홈', async () => {
+  setClosedScenario('loadFail');
+  setCanGoBack(false);
+  const screen = await openScreen(ROUTE, { contractId: 1301, label: '1', from: 'closed' }, newClient());
+  assert.ok(await screen.until(() => sheetTitle(screen) !== undefined));
+  const sheet = screen.sheet() as SheetProps & { secondary?: { label: string; onPress: () => void } };
+  const home = [sheet.primary, sheet.secondary].find((button) => button?.label === '홈으로');
+  assert.ok(home, JSON.stringify([sheet.primary.label, sheet.secondary?.label]));
+  await screen.run(() => home.onPress());
+  assert.deepEqual(screen.navigations, [HOME]);
+  await closeScreens();
+  setCanGoBack(false);
+  const wrong = await openScreen(ROUTE, { contractId: undefined, label: '1', from: 'closed' }, newClient());
+  await pressAppBarBack(wrong);
+  assert.deepEqual(wrong.navigations, [HOME]);
 });

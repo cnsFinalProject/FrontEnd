@@ -7,7 +7,7 @@
 
 import { StyleSheet } from 'react-native';
 
-import { colors, fonts, gradients, linearGradient, opacity, radius, shadow, size, spacing, typography } from '@/ui/theme';
+import { colors, gradients, linearGradient, opacity, radius, shadow, size, spacing, typography } from '@/ui/theme';
 
 import { tileBase } from '../../../contract/shared/parts/tile.styles';
 
@@ -40,11 +40,11 @@ export const styles = StyleSheet.create({
   making: { ...typography.count, color: colors.muted, textAlign: 'center', marginTop: spacing.xs },
   waiting: { ...tileBase, alignItems: 'center', paddingTop: spacing.lg, paddingBottom: spacing.xl, gap: spacing.xs },
   waitingSmall: { ...tileBase, minHeight: 84, alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
-  waitingTitle: { fontFamily: fonts.jua, fontSize: 19, lineHeight: 24.7, color: colors.ink, textAlign: 'center' },
+  waitingTitle: { ...typography.bubbleHome, color: colors.ink, textAlign: 'center' },
   waitingSub: { ...typography.note, color: colors.muted, textAlign: 'center' },
   empty: { ...tileBase, alignItems: 'center', paddingTop: spacing.section, paddingBottom: spacing.lg, gap: spacing.s },
-  emptySub: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.muted, textAlign: 'center' },
+  emptySub: { ...typography.noteRegular, color: colors.muted, textAlign: 'center' },
   otter: { width: size.otterHand, height: 135, alignItems: 'center', overflow: 'hidden' },
-  note: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 20, color: colors.muted, textAlign: 'center' },
+  note: { ...typography.noteSmLoose, color: colors.muted, textAlign: 'center' },
   noteBody: { ...typography.note, color: colors.muted, textAlign: 'center' },
 });

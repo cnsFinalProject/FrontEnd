@@ -20,7 +20,8 @@
 // 끝난 약속(13번 F9c 완납, F9e 끝난 약속 상세)의 「영수증 ›」으로 열면 주소에 from(paid, closed)이 붙는다. 그때는 앱바 뒤로, 안드로이드 뒤로,
 // 오른쪽 버튼이 모두 연 화면으로 돌아간다(완납 영수증도 홈으로 가지 않음, 결정 8). 오른쪽 버튼 글은 가는 곳에 맞춰 F9c 면 「완납 확인서 보기」,
 // F9e 면 「끝난 약속 보기」(가안).
-// 돌아갈 화면이 없으면(주소로 바로 들어옴) 그 끝난 약속 화면을 연다.
+// 돌아갈 화면이 없으면(주소로 바로 들어옴) 그 끝난 약속 화면을 연다. 읽는 중(빈 틀)과 정상 화면의 뒤로가 같다(PR #83 코드래빗).
+// 불러오지 못함, 볼 수 없음은 알림창(Modal)이 화면을 덮어 앱바와 안드로이드 뒤로가 눌리지 않고 「홈으로」만 된다.
 
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
@@ -107,26 +108,29 @@ export function F6fReceipt({ contractId, label, from }: Props) {
   // 「회차 원장 보기」, 「약속 보기」: 스택에 그 약속 상세가 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 상세를 연다
   const toLedger = () => go(() => router.dismissTo(detailHref));
   // 끝난 약속 화면에서 열었으면 그 화면으로 돌아간다. 돌아갈 곳이 없으면 그 화면을 연다(결정 8)
-  const toOpener = () => {
+  const toOpener = useCallback(() => {
     if (router.canGoBack()) router.back();
+    // 약속 번호가 잘못된 주소는 열 끝난 약속이 없다
+    else if (contractId === undefined) goHome();
     else router.replace({ pathname: '/contract/[id]/done', params: from === 'paid' ? { id: String(contractId), view: 'paid' } : { id: String(contractId) } });
-  };
+  }, [contractId, from]);
 
   // F6b s5: 한 번에 갚는 약속을 다 갚아 끝났으면(약속 COMPLETED, 서버 값) 「끝난 약속 보기」와 뒤로 홈. 빌려준 사람 영수증은 그대로
   const oneShot = isOneShot(installments.data?.installments ?? []);
   const ended = gate.kind === 'receipt' && contract.data?.me === 'borrower' && oneShot && contract.data.status === 'COMPLETED';
-  // 끝난 약속 화면에서 연 영수증은 뒤로가 홈이 아니다
+  // 안드로이드 뒤로 키도 앱바 뒤로와 같다: 끝난 약속 화면에서 열었으면 그 화면으로(읽는 중에도), 아니고 다 갚아 끝난 약속이면 홈으로.
+  // 그 밖에는 기기 기본 동작 그대로
   const homeOnBack = ended && !from;
-  // 안드로이드 뒤로 키도 홈으로(앱바 뒤로와 같다)
   useFocusEffect(
     useCallback(() => {
-      if (!homeOnBack) return undefined;
+      if (!from && !homeOnBack) return undefined;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        go(goHome);
+        if (from) toOpener();
+        else go(goHome);
         return true;
       });
       return () => sub.remove();
-    }, [homeOnBack, go]),
+    }, [from, homeOnBack, toOpener, go]),
   );
 
   if (gate.kind !== 'receipt' || !contract.data || !detail || !found) {
@@ -141,7 +145,7 @@ export function F6fReceipt({ contractId, label, from }: Props) {
     const retrying = contract.isFetching || documents.isFetching || installments.isFetching || pdf.query.isFetching;
     return (
       <>
-        <DetailFallback title={TITLE} error={error} onRetry={retry} retrying={retrying} />
+        <DetailFallback title={TITLE} error={error} onRetry={retry} retrying={retrying} onBack={from ? toOpener : undefined} />
         <NoReceiptYet visible={gate.kind === 'noReceipt'} onDetail={toLedger} />
       </>
     );

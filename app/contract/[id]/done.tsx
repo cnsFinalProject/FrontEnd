@@ -4,16 +4,17 @@
 // 개발 모드 목업에서만 주소 값 devState 로 피그마 상태를 연다(F9c: b1, b2, a1, a2 / F9e: b4, b5, a1, a2, recent, docs/frontend.md). 실제 빌드는 무시한다.
 
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
 
-import { parseContractId, setClosedDevState } from '@/api/contract';
+import { parseContractId } from '@/api/contract';
 import { DoneRoute } from '@/features/done/shared/DoneRoute';
+import { useClosedDevState } from '@/features/done/shared/hooks/useClosedDevState';
 
 export default function DoneScreen() {
   const { id, view, devState } = useLocalSearchParams<{ id?: string; view?: string; devState?: string }>();
   const contractId = parseContractId(id);
   const paid = view === 'paid' ? 'paid' : undefined;
-  // 목업 상황은 첫 읽기 전에 고른다(그린 뒤에 고르면 첫 읽기가 정본으로 나간다)
-  useState(() => setClosedDevState(paid ? 'F9c' : 'F9e', devState));
-  return <DoneRoute key={`${contractId ?? 'none'}-${paid ?? 'detail'}`} contractId={contractId} view={paid} />;
+  // 목업 상황은 첫 읽기 전에 고른다. 상황이 바뀌면 화면을 처음부터 그린다(실제 빌드는 늘 같은 값)
+  const mock = useClosedDevState(paid ? 'F9c' : 'F9e', devState);
+  if (mock === null) return null;
+  return <DoneRoute key={`${contractId ?? 'none'}-${paid ?? 'detail'}-${mock}`} contractId={contractId} view={paid} />;
 }

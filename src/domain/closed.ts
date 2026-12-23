@@ -64,6 +64,14 @@ export function receiptsPending(installments: readonly Pick<Installment, 'label'
   return (installments ? visibleInstallments(installments) : []).some((item) => item.status === 'PAID' && item.receiptDocumentId == null);
 }
 
+/**
+ * 완납(COMPLETED)인 약속의 회차 목록에 아직 안 낸 살아 있는 회차가 있다: 마지막 회차를 갚기 전에 읽어 둔 옛 목록이거나, 서버의 회차가 약속보다
+ * 늦은 것이다(F9c, F9e 는 옛 목록으로 그리지 않고 다시 읽음). 회차를 냈는지는 앱이 정하지 않는다
+ */
+export function unpaidLeft(installments: readonly Pick<Installment, 'label' | 'status'>[] | undefined): boolean {
+  return (installments ? visibleInstallments(installments) : []).some((item) => item.status !== 'PAID');
+}
+
 // ─── 완납 확인서, 증명서 기다리기 ────────────────────────────
 
 /** 확인서와 증명서, 늦은 영수증을 기다리며 3초마다 다시 읽는 횟수 한도(약 30초, 들어옴 RECEIPT_POLL_LIMIT 와 같은 한도) */
@@ -299,15 +307,15 @@ export function receiptTileTitle(items: readonly Pick<Installment, 'label' | 'st
 /**
  * 영수증 줄(피그마 F9c 2362:144, F9e b1 2370:615): 「1회차」 / 「1/31(일)에 받음」(빌린 사람 「에 갚음」), 금액, 「영수증 ›」.
  * 다 낸 날은 낸 시각(paidAt)의 한국 날짜. 빌린 사람의 한 번에 갚은 약속은 이름이 「한 번에 갚음」.
- * 영수증이 아직 없는 회차(서버가 늦게 만듦)는 배지 없이 줄만
+ * 영수증이 아직 없는 회차(서버가 늦게 만듦)는 배지 없이 줄만. 낸 시각을 아직 모르면 날짜 줄을 비운다(상환일을 받은 날처럼 적지 않음)
  */
 export function closedReceiptRows(items: readonly Installment[], role: Role): LedgerRow[] {
   const live = visibleInstallments(items);
   const oneShot = role === 'borrower' && isOneShot(live);
   const tail = role === 'lender' ? '에 받음' : '에 갚음';
   return live.map((item) => {
-    const day = item.paidAt ? kstDateOf(Date.parse(item.paidAt)) : item.dueDate;
-    const date = shortDateWithDay(day);
+    const date = item.paidAt ? shortDateWithDay(kstDateOf(Date.parse(item.paidAt))) : '';
+    const when = date ? `${date}${tail}` : '';
     const name = oneShot ? '한 번에 갚음' : installmentName(item.label);
     const amount = moneyTight(item.amount);
     const receiptDocumentId = item.receiptDocumentId ?? null;
@@ -318,11 +326,11 @@ export function closedReceiptRows(items: readonly Installment[], role: Role): Le
       amount,
       state: 'paid',
       date,
-      tail,
+      tail: date ? tail : '',
       late: false,
       badge: receiptDocumentId !== null ? 'receipt' : null,
       receiptDocumentId,
-      accessibilityLabel: `${name} ${amount}, ${date}${tail}`,
+      accessibilityLabel: when ? `${name} ${amount}, ${when}` : `${name} ${amount}`,
     };
   });
 }
@@ -551,7 +559,7 @@ export function endedBand(offersPurgeAt: string | null | undefined, today: strin
 
 /**
  * 취소와 협상 종료 기록 칸(피그마 2370 s2 「상대, 약속 금액, 취소된 날, 상태」, b2 「끝난 날」).
- * 서버가 약속 금액(latestOffer)을 주지 않으면 amount 가 null 이다(「약속 금액」 줄과 카드 금액을 그리지 않음, MISSING.md)
+ * 서버가 약속 금액(latestOffer)을 주지 않거나 상대가 거둔 제안이면(agreedAmount) amount 가 null 이다(「약속 금액」 줄과 카드 금액을 그리지 않음, MISSING.md)
  */
 export function endedRecord(status: ContractStatus, closedAt: string | null | undefined, amount: number | null): { amount: string | null; dateLabel: string; date: string; pill: ClosedPill } {
   const day = closedAt ? kstDateOf(Date.parse(closedAt)) : null;
@@ -561,6 +569,16 @@ export function endedRecord(status: ContractStatus, closedAt: string | null | un
     date: day ? `${dotDay(day)}(${weekday(day)})` : '',
     pill: closedPill(status),
   };
+}
+
+/**
+ * 취소, 협상 종료 약속의 「약속 금액」: 마지막 제안(latestOffer)의 금액. 상대가 거둔 제안의 내용은 보이지 않으므로(F-CTR-12,
+ * negotiate/shared/hooks/historyView 의 visibleOffers 와 같은 규칙) null. 내가 거둔 제안은 그대로 쓴다. 제안이 없어도 null
+ */
+export function agreedAmount(contract: Pick<Contract, 'latestOffer' | 'myRole'>): number | null {
+  const offer = contract.latestOffer;
+  if (!offer || (offer.status === 'WITHDRAWN' && offer.proposerRole !== contract.myRole)) return null;
+  return offer.terms.amount;
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;

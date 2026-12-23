@@ -7,7 +7,8 @@
 //   다시 읽기는 한 번에 10번(약 30초)까지이고 읽기가 실패하면 바로 멈춘다(들어옴 receiptPollOn 과 같은 한도). 멈추면 기다림 타일이
 //   「확인서가 아직 안 나왔어요」(실패면 「문서를 불러오지 못했어요」) + 「다시 불러오기」로 바뀌고, 누르면 바로 한 번 읽고 다시 10번까지 읽는다(docsWait).
 // 다 낸 회차의 영수증 번호(receiptDocumentId)가 아직 없으면(마지막 회차 영수증이 늦게 옴) 회차도 같은 간격과 한도로 다시 읽는다
-//   (약속 상세 detailPoll, 들어옴 useMoneyInData 와 같음). 멈춘 뒤에는 그 줄을 「영수증 ›」 없이 그대로 둔다(새 글 없음).
+//   (약속 상세 detailPoll, 들어옴 useMoneyInData 와 같음). 완납인데 회차가 아직 안 낸 것으로 오면(서버 회차가 약속보다 늦음) 이것도 다시 읽는다.
+//   이 화면을 열기 전에 읽어 둔 옛 회차는 주소 화면(DoneRoute)이 걸러 여기까지 오지 않는다. 멈춘 뒤에는 그 줄을 「영수증 ›」 없이 그대로 둔다(새 글 없음).
 // 협상 종료(F9e b2)는 문서를 그리지 않으므로 문서 목록을 읽지 않는다(documents false).
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,7 +18,7 @@ import { useState } from 'react';
 import { contractKeys, useInstallments } from '@/api/contract';
 import { documentKeys, useContractDocuments } from '@/api/document';
 import { useMe } from '@/api/user';
-import { CLOSED_POLL_LIMIT, closedDocsOf, receiptsPending, type CertPerson, type DocWaitState } from '@/domain/closed';
+import { CLOSED_POLL_LIMIT, closedDocsOf, receiptsPending, unpaidLeft, type CertPerson, type DocWaitState } from '@/domain/closed';
 import { cannotSeeError, firstCannotSee } from '@/domain/cannotSee';
 import type { Contract, DocumentList, InstallmentList } from '@/types';
 
@@ -45,6 +46,9 @@ function pollOn(state: { status: string; dataUpdateCount: number } | undefined, 
   return state.dataUpdateCount - start < CLOSED_POLL_LIMIT;
 }
 
+/** 회차를 더 기다린다: 늦은 영수증이나, 완납인데 아직 안 낸 것으로 온 회차 */
+const listLate = (list: InstallmentList | undefined) => receiptsPending(list?.installments) || unpaidLeft(list?.installments);
+
 export function useClosedData(contract: Contract, options: Options) {
   const queryClient = useQueryClient();
   const focused = useIsFocused();
@@ -57,7 +61,7 @@ export function useClosedData(contract: Contract, options: Options) {
 
   const installments = useInstallments(options.installments ? contractId : undefined, {
     networkMode: 'always',
-    refetchInterval: (query) => (pollOn(query.state, listStart, focused && receiptsPending((query.state.data as InstallmentList | undefined)?.installments)) ? DOCS_POLL_MS : false),
+    refetchInterval: (query) => (pollOn(query.state, listStart, focused && listLate(query.state.data)) ? DOCS_POLL_MS : false),
   });
   const documents = useContractDocuments(readDocuments ? contractId : undefined, {
     refetchInterval: (query) => (pollOn(query.state, docsStart, options.waitDocs && focused && docsMissing(query.state.data)) ? DOCS_POLL_MS : false),

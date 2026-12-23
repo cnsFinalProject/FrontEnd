@@ -29,6 +29,9 @@ import {
   closedStoryCards,
   closedStoryContract,
   closedStoryInstallments,
+  closedScenario,
+  isClosedStoryContract,
+  isClosedStoryDocument,
   setClosedScenario,
   type ClosedScenario,
 } from '@/api/mock/fixtures/closedStory';
@@ -318,8 +321,11 @@ export function closedListToday(now: number = Date.now()): string {
   return USE_MOCK ? CLOSED_TODAY : new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
 }
 
+/** 주소 값 ?devState= 로 목업 상황을 고르는 끝난 약속 화면 */
+export type ClosedDevScreen = 'F9c' | 'F9d' | 'F9e';
+
 /** 개발 모드 주소 ?devState= 값을 끝난 약속 목업 상황으로(화면마다 피그마 상태 이름) */
-const CLOSED_DEV_STATES: Readonly<Record<'F9c' | 'F9d' | 'F9e', Readonly<Record<string, ClosedScenario>>>> = {
+const CLOSED_DEV_STATES: Readonly<Record<ClosedDevScreen, Readonly<Record<string, ClosedScenario>>>> = {
   F9c: { b1: 'pdfGenerating', b2: 'docsMaking', a1: 'pdfFailed', a2: 'loadFail', docFail: 'docFail', half: 'certMaking', late: 'docsLate', receipt: 'receiptLate' },
   F9d: { a1: 'loadFail', b3: 'empty' },
   F9e: {
@@ -337,12 +343,38 @@ const CLOSED_DEV_STATES: Readonly<Record<'F9c' | 'F9d' | 'F9e', Readonly<Record<
 };
 
 /**
- * 끝난 약속 화면이 열릴 때 목업 상황을 고른다(개발 모드 목업에서만). 값이 없거나 모르는 값이면 정본(normal).
- * 개발 모드가 아니면(실제 빌드, 테스트) 아무것도 바꾸지 않는다(테스트는 setClosedScenario 로 직접 고른다)
+ * 그 주소의 목업 상황(개발 모드 목업에서만). 값이 없거나 모르는 값이면 정본(normal).
+ * 개발 모드가 아니면(실제 빌드, 테스트) null(테스트는 setClosedScenario 로 직접 고른다)
  */
-export function setClosedDevState(screen: 'F9c' | 'F9d' | 'F9e', devState: string | undefined): void {
-  if (!USE_MOCK || !__DEV__) return;
-  setClosedScenario((devState && CLOSED_DEV_STATES[screen][devState]) || 'normal');
+export function closedDevScenario(screen: ClosedDevScreen, devState: string | undefined): ClosedScenario | null {
+  if (!USE_MOCK || !__DEV__) return null;
+  return (devState && CLOSED_DEV_STATES[screen][devState]) || 'normal';
+}
+
+/** 끝난 약속 화면이 열릴 때 목업 상황을 고른다(features/done useClosedDevState 가 부름). 앞 상황과 달라졌으면 true */
+export function setClosedDevState(screen: ClosedDevScreen, devState: string | undefined): boolean {
+  const next = closedDevScenario(screen, devState);
+  if (next === null) return false;
+  const changed = next !== closedScenario();
+  setClosedScenario(next);
+  return changed;
+}
+
+/** 지금 목업이 그 주소의 상황인지 */
+export function isClosedDevStateOn(screen: ClosedDevScreen, devState: string | undefined): boolean {
+  return closedDevScenario(screen, devState) === closedScenario();
+}
+
+/**
+ * 끝난 약속 목업(1301~1307)에서 읽는 쿼리인지: 약속, 회차, 문서 목록, 문서, 끝난 약속 목록(contractKeys, documentKeys, closedDocumentKeys 모양).
+ * 목업 상황이 바뀌면 이 캐시만 비운다(홈과 다른 약속의 캐시는 그대로)
+ */
+export function isClosedMockKey(key: readonly unknown[]): boolean {
+  const [area, kind, id] = key;
+  if (area === 'contracts') return kind === 'list' ? id === 'CLOSED' : (kind === 'detail' || kind === 'installments') && isClosedStoryContract(Number(id));
+  if (area !== 'documents') return false;
+  if (kind === 'contract' || kind === 'signed') return isClosedStoryContract(Number(id));
+  return (kind === 'detail' || kind === 'payoff' || kind === 'certificate') && isClosedStoryDocument(Number(id));
 }
 
 /**

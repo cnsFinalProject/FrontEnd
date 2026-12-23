@@ -4,7 +4,7 @@
 
 import { StyleSheet } from 'react-native';
 
-import { borderWidth, colors, fonts, radius, size, spacing, statusPill, typography } from '@/ui/theme';
+import { borderWidth, colors, radius, size, spacing, statusPill, typography } from '@/ui/theme';
 
 import { tileBase } from '../../../contract/shared/parts/tile.styles';
 
@@ -31,5 +31,5 @@ export const styles = StyleSheet.create({
   pillTextQuiet: { color: colors.muted },
   // 여는 중 「보기 ›」 자리(배지와 같은 크기 28 x 58)
   busy: { height: size.smallBadge, minWidth: 58, borderRadius: radius.pill, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
-  foot: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 18, color: colors.muted, paddingBottom: spacing.base, marginTop: -spacing.s },
+  foot: { ...typography.noteSm, color: colors.muted, paddingBottom: spacing.base, marginTop: -spacing.s },
 });

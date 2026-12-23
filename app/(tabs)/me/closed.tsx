@@ -5,14 +5,13 @@
 // TODO(탁유진): 분업 문서에 F9d 경로가 없어 내 정보 아래에 둔다. 위치는 정해서 옮긴다
 
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
 
-import { setClosedDevState } from '@/api/contract';
 import { F9dClosedList } from '@/features/done/shared/F9dClosedList';
+import { useClosedDevState } from '@/features/done/shared/hooks/useClosedDevState';
 
 export default function ClosedContractsScreen() {
   const { devState } = useLocalSearchParams<{ devState?: string }>();
-  // 목업 상황은 첫 읽기 전에 고른다
-  useState(() => setClosedDevState('F9d', devState));
-  return <F9dClosedList />;
+  // 목업 상황은 첫 읽기 전에 고른다. 상황이 바뀌면 화면을 처음부터 그린다(실제 빌드는 늘 같은 값)
+  const mock = useClosedDevState('F9d', devState);
+  return mock === null ? null : <F9dClosedList key={mock} />;
 }

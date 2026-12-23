@@ -15,7 +15,7 @@ import { closedStoryCertificate, closedStoryDocuments, closedStoryPayoff, closed
 import { isStoryContract } from '@/api/mock/fixtures/contract';
 import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } from '@/api/mock/fixtures/document';
 import { getOriginal, mockOriginalBytes } from '@/api/mock/fixtures/original';
-import { mockDocumentsWithRepays, mockRepayReceipt, mockRepayReceiptContracts } from '@/api/mock/fixtures/repayStory';
+import { mockDocumentsWithRepays, mockRepayCertificate, mockRepayPayoff, mockRepayReceipt, mockRepayReceiptContracts, mockStorySigned } from '@/api/mock/fixtures/repayStory';
 import type { DevFlags } from '@/store/devState';
 import type { CertificateDocumentDetail, DocumentDetail, DocumentList, OriginalDocument, PayoffDocumentDetail, SignedDocument } from '@/types';
 
@@ -172,12 +172,12 @@ export function useDocument(documentId: number | undefined, options: UseDocument
 
 // ─── 끝난 약속 문서 (F9c 완납, F9e 끝난 약속 상세, 탁유진 13번) ──────
 // 완납 확인서, 거래 내역 증명서는 API-DOC-03 같은 주소에 content 모양만 다르다(명세 v0.6.41). 서명한 차용증은 API-DOC-01 type=SIGNED.
-// 목업은 src/api/mock/fixtures/closedStory.ts(상황은 src/api/contract.ts setClosedDevState). PDF 주소는 5분짜리라 저장하지 않는다.
+// 목업은 src/api/mock/fixtures/closedStory.ts(상황은 src/api/contract.ts setClosedDevState)와, 앱으로 다 갚아 완납된 갚기 이야기 약속(repayStory.ts). PDF 주소는 5분짜리라 저장하지 않는다.
 
 /** API-DOC-03 완납 확인서(kind PAYOFF_CONFIRMATION). PDF 를 만드는 중이어도 200 으로 내용을 준다 */
 export async function getPayoffDocument(documentId: number): Promise<PayoffDocumentDetail> {
   if (USE_MOCK) {
-    return mockCall(() => closedStoryPayoff(documentId, mockDocumentUrl) ?? mockFail('DOCUMENT_NOT_FOUND', '문서를 찾을 수 없어요.', 404));
+    return mockCall(() => closedStoryPayoff(documentId, mockDocumentUrl) ?? mockRepayPayoff(documentId, mockDocumentUrl) ?? mockFail('DOCUMENT_NOT_FOUND', '문서를 찾을 수 없어요.', 404));
   }
   return request<PayoffDocumentDetail>(`/documents/${encodeURIComponent(String(documentId))}`);
 }
@@ -185,7 +185,7 @@ export async function getPayoffDocument(documentId: number): Promise<PayoffDocum
 /** API-DOC-03 거래 내역 증명서(kind TRANSACTION_CERTIFICATE) */
 export async function getCertificateDocument(documentId: number): Promise<CertificateDocumentDetail> {
   if (USE_MOCK) {
-    return mockCall(() => closedStoryCertificate(documentId, mockDocumentUrl) ?? mockFail('DOCUMENT_NOT_FOUND', '문서를 찾을 수 없어요.', 404));
+    return mockCall(() => closedStoryCertificate(documentId, mockDocumentUrl) ?? mockRepayCertificate(documentId, mockDocumentUrl) ?? mockFail('DOCUMENT_NOT_FOUND', '문서를 찾을 수 없어요.', 404));
   }
   return request<CertificateDocumentDetail>(`/documents/${encodeURIComponent(String(documentId))}`);
 }
@@ -196,7 +196,7 @@ export async function getCertificateDocument(documentId: number): Promise<Certif
  */
 export async function getSignedDocument(contractId: number, version: number): Promise<SignedDocument> {
   if (USE_MOCK) {
-    return mockCall(() => closedStorySigned(contractId, version, mockDocumentUrl) ?? mockFail('VERSION_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404));
+    return mockCall(() => closedStorySigned(contractId, version, mockDocumentUrl) ?? mockStorySigned(contractId, version, mockDocumentUrl) ?? mockFail('VERSION_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404));
   }
   return request<SignedDocument>(`/contracts/${encodeURIComponent(String(contractId))}/document`, { query: { type: 'SIGNED', version } });
 }

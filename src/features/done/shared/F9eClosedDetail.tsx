@@ -12,7 +12,7 @@
 // F9c 와 같은 미리보기를 줄 아래에 펼친다(피그마 메모 「F9c s2, s3 문서 모양」). 내용을 읽지 못하면 그 자리에 「문서를 불러오지 못했어요」(가안).
 // 막 완납되어 확인서와 증명서가 아직 목록에 없으면(F6b s4 에서 바로 오는 길) F9c b2 처럼 3초마다(10번까지) 목록을 다시 읽고 기다림 타일
 // 「확인서를 만들고 있어요」(증명서만 없으면 「증명서를 만들고 있어요」, 가안)를 둔다. 목록에 있는 문서는 줄과 PDF 버튼을 그린다.
-// 협상 종료(b2)는 문서 목록을 읽지 않는다. 서버가 약속 금액(latestOffer)을 주지 않으면 카드 금액과 「약속 금액」 줄을 그리지 않는다. b4 PDF 만드는 중(그 버튼만 흐림 + 아래 한 줄), b5 PDF 를 받지 못함,
+// 협상 종료(b2)는 문서 목록을 읽지 않는다. 서버가 약속 금액(latestOffer)을 주지 않거나 상대가 거둔 제안이면(F-CTR-12, domain agreedAmount) 카드 금액과 「약속 금액」 줄을 그리지 않는다. b4 PDF 만드는 중(그 버튼만 흐림 + 아래 한 줄), b5 PDF 를 받지 못함,
 // a1 불러오지 못함, a2 볼 수 없는 약속(ClosedFallback). 값은 서버 값이고 글은 domain/closed 가 고른다.
 
 import { useState } from 'react';
@@ -20,6 +20,7 @@ import { View } from 'react-native';
 
 import { closedListToday } from '@/api/contract';
 import {
+  agreedAmount,
   baseContractNo,
   CANCELLED_NOTE,
   cancelledCardDate,
@@ -62,23 +63,19 @@ export function F9eClosedDetail({ contract }: { contract: Contract }) {
   const signedPdf = useSignedPdf(contract.contractId);
   const links = useClosedLinks(contract.contractId);
   const [open, setOpen] = useState<{ payoff: boolean; certificate: boolean }>({ payoff: false, certificate: false });
-  // b5 에서 「다시 받기」가 다시 열 것(마지막으로 누른 차용증 판, 확인서, 증명서)
-  const [lastSigned, setLastSigned] = useState<number | null>(null);
 
-  if (data.blocked || data.failed || !data.ready) {
-    return <ClosedFallback screen="F9e" error={data.blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} />;
+  // 문서를 읽다 약속 전체를 볼 수 없다고 오면(docs.blocked) 예전 내용이 남아 있어도 a2 를 먼저 그린다
+  const blocked = data.blocked ?? docs.blocked;
+  if (blocked || data.failed || !data.ready) {
+    return <ClosedFallback screen="F9e" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} />;
   }
 
   const footer = <ClosedFooter primary={{ label: '끝난 약속 목록', onPress: links.closedList }} quiet={{ label: '홈으로', onPress: links.home }} />;
   const items = data.documents.data?.items;
-  const amount = completed ? (data.installments.data?.principal ?? null) : (contract.latestOffer?.terms.amount ?? null);
+  const amount = completed ? (data.installments.data?.principal ?? null) : agreedAmount(contract);
   const bubble = closedBubble(contract.status, contract.me, data.peerName, amount);
   const peerLoginId = contract.peer?.loginId ?? null;
 
-  const openSigned = (version: number) => {
-    setLastSigned(version);
-    signedPdf.open(version);
-  };
   const docRows = closedDocRows(items, contract.status, data.installments.data?.installments ?? []);
   // 차용증 PDF 주소를 읽는 동안 그 줄 「보기 ›」 자리에 도는 표시
   const busyKey = signedPdf.openingVersion === null ? null : (docRows.find((row) => row.kind === 'signed' && row.version === signedPdf.openingVersion)?.key ?? null);
@@ -87,7 +84,7 @@ export function F9eClosedDetail({ contract }: { contract: Contract }) {
     else if (key === 'certificate') setOpen((now) => ({ ...now, certificate: !now.certificate }));
     else {
       const row = docRows.find((item) => item.key === key);
-      if (row?.version != null) openSigned(row.version);
+      if (row?.version != null) signedPdf.open(row.version);
     }
   };
 
@@ -204,7 +201,7 @@ export function F9eClosedDetail({ contract }: { contract: Contract }) {
         onRetry={() => {
           if (docs.payoffPdf.failed) docs.payoffPdf.save();
           else if (docs.certificatePdf.failed) docs.certificatePdf.save();
-          else if (lastSigned !== null) openSigned(lastSigned);
+          else signedPdf.retry();
         }}
         onClose={() => {
           docs.payoffPdf.closeFailed();

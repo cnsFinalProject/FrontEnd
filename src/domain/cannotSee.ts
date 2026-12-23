@@ -23,6 +23,17 @@ export function cannotSeeError(error: unknown): boolean {
 }
 
 /**
+ * 문서 하나를 읽다 온 「볼 수 없음」 가운데 그 문서만 없는 것(404 DOCUMENT_NOT_FOUND, 본문에 코드가 없는 404). 약속은 볼 수 있다.
+ * 나머지(NOT_PARTY, CONTRACT_NOT_FOUND, 본문에 코드가 없는 403)는 약속 전체를 볼 수 없는 것이다(끝난 약속 F9c, F9e, PR #83 코드래빗)
+ */
+const DOCUMENT_ONLY_CODES: ReadonlySet<string> = new Set(['DOCUMENT_NOT_FOUND', 'HTTP_404']);
+
+/** 문서 읽기 오류가 약속 전체를 볼 수 없다는 뜻인지. 그 문서만 없는 것과 다른 오류는 false */
+export function contractCannotSeeError(error: unknown): boolean {
+  return cannotSeeError(error) && !DOCUMENT_ONLY_CODES.has((error as { code: string }).code);
+}
+
+/**
  * 여러 읽기의 오류 가운데 처음 「볼 수 없음」인 것. 없으면 null.
  * TanStack Query 는 다시 읽기가 실패해도 예전 data 를 남기므로, 부르는 쪽은 data 가 있어도 이것이 있으면 a2 를 먼저 그린다
  */

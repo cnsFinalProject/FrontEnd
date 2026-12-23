@@ -37,7 +37,7 @@ export const styles = StyleSheet.create({
   tableHead: { minHeight: 18, flexDirection: 'row', alignItems: 'center' },
   // 피그마도 번호(103)가 점선 끝(342)을 3 넘는다. 표 안쪽 여백으로 4 를 더 써서 390 폭에서 한 줄
   colNo: { flex: 1, minWidth: 0, marginLeft: spacing.m, marginRight: -spacing.xs },
-  cellNoNarrow: { fontSize: 11, lineHeight: 15 },
+  cellNoNarrow: { ...typography.countSm },
   headText: { ...typography.tileCount, color: colors.mutedSoft },
   cellStrong: { ...typography.badge, color: colors.ink },
   cell: { ...typography.count, color: colors.ink },

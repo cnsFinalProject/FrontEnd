@@ -15,13 +15,15 @@ import {
   closedStoryPayoff,
   setClosedScenario,
 } from '../api/mock/fixtures/closedStory.ts';
-import type { ContractCard, Installment } from '../types/index.ts';
+import type { ContractCard, Installment, Offer, OfferStatus, PartyRole } from '../types/index.ts';
 import {
+  agreedAmount,
   awaitsPaidOff,
   baseContractNo,
   CLOSED_POLL_LIMIT,
   docWaitText,
   receiptsPending,
+  unpaidLeft,
   checkPeriod,
   closedBubble,
   closedCard,
@@ -345,6 +347,17 @@ test('늦은 영수증: 다 낸 살아 있는 회차에 영수증 번호가 없�
   assert.equal(CLOSED_POLL_LIMIT, 10);
 });
 
+test('아직 안 낸 회차가 남은 목록과, 낸 시각을 모르는 줄: 상환일을 받은 날처럼 적지 않는다(PR #83)', () => {
+  assert.equal(unpaidLeft([{ label: '1', status: 'PAID' }, { label: '2', status: 'SUPERSEDED' }]), false);
+  assert.equal(unpaidLeft([{ label: '1', status: 'PAID' }, { label: '2', status: 'SCHEDULED' }]), true);
+  assert.equal(unpaidLeft([{ label: '1', status: 'OVERDUE' }]), true);
+  assert.equal(unpaidLeft(undefined), false);
+  setClosedScenario('normal');
+  const items = harinList().installments.map((item) => (item.label === '3' ? { ...item, status: 'SCHEDULED' as const, paidAt: null, receiptDocumentId: null } : item));
+  const last = closedReceiptRows(items, 'lender').at(-1)!;
+  assert.deepEqual([last.name, last.date, last.tail, last.badge, last.accessibilityLabel], ['3회차', '', '', null, '3회차 10만원']);
+});
+
 test('확인서 기다림 글: 피그마 b2 글, 증명서만 없을 때와 멈춤, 실패는 가안', () => {
   assert.deepEqual(docWaitText('payoff', true, 'waiting'), { title: '확인서를 만들고 있어요', sub: '잠시 뒤 여기에 보여요' });
   assert.deepEqual(docWaitText('certificate', true, 'waiting'), { title: '증명서도 만들고 있어요', sub: '확인서와 같이 보여요' });
@@ -353,4 +366,14 @@ test('확인서 기다림 글: 피그마 b2 글, 증명서만 없을 때와 멈�
   assert.deepEqual(docWaitText('certificate', false, 'stopped'), { title: '증명서가 아직 안 나왔어요', sub: null });
   assert.deepEqual(docWaitText('certificate', true, 'stopped'), { title: '증명서도 아직 안 나왔어요', sub: null });
   assert.deepEqual(docWaitText('payoff', true, 'failed'), { title: '문서를 불러오지 못했어요', sub: null });
+});
+
+test('약속 금액: 상대가 거둔 제안의 금액은 쓰지 않고 내가 거둔 제안은 그대로(F-CTR-12, historyView visibleOffers 와 같은 규칙)', () => {
+  const offer = (status: OfferStatus, proposerRole: PartyRole) => ({ myRole: 'LENDER' as const, latestOffer: { status, proposerRole, terms: { amount: 200_000 } } as Offer });
+  assert.equal(agreedAmount(offer('WITHDRAWN', 'BORROWER')), null);
+  assert.equal(agreedAmount(offer('WITHDRAWN', 'LENDER')), 200_000);
+  // 거둔 것이 아니면 누가 보냈든 그대로(30일이 지난 협상 종료 포함, 피그마 F9e b2)
+  for (const status of ['EXPIRED', 'REJECTED', 'ACCEPTED'] as const) assert.equal(agreedAmount(offer(status, 'BORROWER')), 200_000, status);
+  assert.equal(agreedAmount({ myRole: 'LENDER', latestOffer: null }), null);
+  assert.equal(agreedAmount({ myRole: 'LENDER' }), null);
 });

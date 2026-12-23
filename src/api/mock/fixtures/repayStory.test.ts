@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DevFlags } from '../../../store/devState.ts';
-import type { InstallmentList } from '../../../types/index.ts';
+import type { DocumentItem, InstallmentList } from '../../../types/index.ts';
 import { resetAuthMock } from './auth.ts';
 import { baseInstallmentList, BORROWER_CONTRACT_ID, confirmingRepayment, LENDER_CONTRACT_ID } from './contract.ts';
-import { documentLists } from './document.ts';
+import { closedStoryCards, closedStoryDocuments } from './closedStory.ts';
+import { documentLists, receiptDocuments } from './document.ts';
 import { MOCK_PIN, mockApprovePin, resetPinMock } from './pin.ts';
 import {
   COMPLETE_DELAY_MS,
@@ -16,11 +17,15 @@ import {
   F6G_CONTRACT_ID,
   mockDocumentsWithRepays,
   mockRepay,
+  mockRepayCertificate,
+  mockRepayPayoff,
   mockRepayReceipt,
+  mockStorySigned,
   mockTransfer,
   repayStoryContract,
   repayStoryList,
   repayStoryToday,
+  REPAY_STORY_IDS,
   resetRepayMock,
   setMockRepayScenario,
   withMockRepays,
@@ -282,4 +287,112 @@ test('목업 상황 a10: 다른 기기에서 먼저 다 갚은 모습(회차 PAI
   fresh('paid');
   rejectsWith(() => mockRepay(flags, 5501, { approvalToken: approve(5501, B0), amount: 50_000 }, KEY, base42, B0), 'INSTALLMENT_NOT_PAYABLE', 409);
   assert.equal(repayStoryContract(F6B_CONTRACT_ID, B0)?.status, 'REPAYING');
+});
+
+// ─── 완납 뒤 문서 (F9e, PR #83 코드래빗) ────────────────────
+
+const docUrl = (documentId: number) => `https://example.invalid/${documentId}.pdf`;
+const docsOf = (contractId: number, now: number) => mockDocumentsWithRepays(contractId, undefined, now)?.items ?? [];
+const paidOffDocs = (contractId: number, now: number) => docsOf(contractId, now).filter((item) => item.kind === 'PAYOFF_CONFIRMATION' || item.kind === 'TRANSACTION_CERTIFICATE');
+
+for (const [contractId, installmentId, name] of [
+  [F6B_CONTRACT_ID, 5501, '갚는 날'],
+  [F6B_LATE_CONTRACT_ID, 5521, '연체'],
+] as const) {
+  test(`갚기 목업 ${contractId}(${name})를 다 갚아 완납이 되면 완납 확인서와 거래 내역 증명서가 생기고, 내용이 회차, 영수증, 송금과 맞는다`, () => {
+    fresh();
+    assert.deepEqual(paidOffDocs(contractId, B0), []);
+    const accepted = mockRepay(flags, installmentId, { approvalToken: approve(installmentId, B0), amount: 50_000 }, KEY, base42, B0);
+    // 회차는 PAID 인데 약속이 아직 상환 중이면 없다
+    assert.deepEqual(paidOffDocs(contractId, B0 + 2_400), []);
+    assert.equal(mockRepayPayoff(contractId * 100 + 1, docUrl, B0 + 2_400), null);
+    assert.equal(mockRepayCertificate(contractId * 100 + 2, docUrl, B0 + 2_400), null);
+
+    const now = B0 + 2_400 + COMPLETE_DELAY_MS;
+    const [payoffItem, certificateItem] = paidOffDocs(contractId, now);
+    assert.deepEqual(
+      [payoffItem, certificateItem].map((item) => [item.kind, item.docNo, item.status]),
+      [
+        ['PAYOFF_CONFIRMATION', 'P-20261203-0021', 'READY'],
+        ['TRANSACTION_CERTIFICATE', 'H-20261203-0021', 'READY'],
+      ],
+    );
+    const transfer = mockTransfer(flags, accepted.transferId, now);
+    const list = repayStoryList(contractId, now) as InstallmentList;
+    const receipt = docsOf(contractId, now).find((item) => item.kind === 'RECEIPT') as DocumentItem;
+    const receiptContent = mockRepayReceipt(receipt.documentId)?.content;
+
+    const payoff = mockRepayPayoff(payoffItem.documentId, docUrl, now);
+    assert.deepEqual(payoff?.document, payoffItem);
+    assert.ok(payoff?.url && payoff.urlExpiresAt);
+    assert.deepEqual(payoff?.content, {
+      baseContractNo: 'L-20261203-0021',
+      lastContractNo: 'L-20261203-0021',
+      disbursedAt: list.disbursedAt,
+      paidOffAt: repayStoryContract(contractId, now)?.closedAt,
+      principal: 50_000,
+      paidTotal: 50_000,
+      remaining: 0,
+      installments: [{ label: '1', paidAt: list.installments[0].paidAt, amount: 50_000, receiptDocNo: receipt.docNo, receiptDocumentId: receipt.documentId }],
+      lender: { name: '정유나', loginId: 'yuna_jung' },
+      borrower: { name: '박도윤', loginId: 'doyun99' },
+    });
+    assert.deepEqual([receiptContent?.lender, receiptContent?.borrower, receiptContent?.paidAt], [payoff?.content.lender, payoff?.content.borrower, payoff?.content.paidOffAt]);
+
+    const certificate = mockRepayCertificate(certificateItem.documentId, docUrl, now)?.content;
+    assert.deepEqual(
+      certificate?.items.map((item) => [item.kind, item.installmentLabel, item.fromName, item.toName, item.amount]),
+      [
+        ['DISBURSE', null, '정유나', '박도윤', 50_000],
+        ['REPAY', '1', '박도윤', '정유나', 50_000],
+      ],
+    );
+    assert.equal(certificate?.items[0].depositedAt, list.disbursedAt);
+    assert.deepEqual([certificate?.items[1].withdrawnAt, certificate?.items[1].depositedAt], [transfer.withdrawnAt, transfer.depositedAt]);
+    assert.deepEqual([certificate?.items[1].withdrawTranId, receiptContent?.transferNo], [transfer.transferNo, transfer.transferNo]);
+    assert.deepEqual([certificate?.disbursedTotal, certificate?.repaidTotal, certificate?.remaining], [50_000, 50_000, 0]);
+    // 번호를 바꿔 읽으면 없는 문서
+    assert.equal(mockRepayPayoff(certificateItem.documentId, docUrl, now), null);
+    assert.equal(mockRepayCertificate(payoffItem.documentId, docUrl, now), null);
+  });
+}
+
+test('완납 문서 번호는 다른 목업 문서와 겹치지 않는다', () => {
+  fresh();
+  for (const id of [5501, 5521]) mockRepay(flags, id, { approvalToken: approve(id, B0), amount: 50_000 }, `${KEY}-${id}`, base42, B0);
+  const now = B0 + 10_000;
+  const made = REPAY_STORY_IDS.flatMap((id) => paidOffDocs(id, now)).map((item) => item.documentId);
+  assert.equal(made.length, 4);
+  assert.equal(new Set(made).size, 4);
+  const others = [
+    ...Object.values(documentLists).flatMap((list) => list.items),
+    ...REPAY_STORY_IDS.flatMap((id) => docsOf(id, now).filter((item) => !made.includes(item.documentId))),
+    ...closedStoryCards().flatMap((card) => closedStoryDocuments(card.contractId)?.items ?? []),
+  ].map((item) => item.documentId);
+  for (const id of [...others, ...Object.keys(receiptDocuments).map(Number)]) assert.equal(made.includes(id), false, String(id));
+});
+
+test('이야기 약속은 문서 목록에 있는 차용증 판이 모두 열리고, 조건은 그 판의 회차다. 없는 판은 null', () => {
+  fresh();
+  const signedOf = (contractId: number) => (docsOf(contractId, T0).length > 0 ? docsOf(contractId, T0) : documentLists[contractId].items).filter((item) => item.kind === 'SIGNED');
+  for (const contractId of [...REPAY_STORY_IDS, ...Object.keys(documentLists).map(Number)]) {
+    assert.ok(signedOf(contractId).length > 0, String(contractId));
+    for (const item of signedOf(contractId)) {
+      const found = mockStorySigned(contractId, item.version as number, docUrl, T0);
+      assert.deepEqual([found?.documentId, found?.contractNo, found?.status, found?.url], [item.documentId, item.docNo, 'READY', docUrl(item.documentId)]);
+      assert.equal(found?.terms.installments.reduce((sum, row) => sum + row.amount, 0), found?.terms.amount);
+    }
+  }
+  assert.deepEqual(mockStorySigned(F6B_CONTRACT_ID, 1, docUrl, T0)?.terms, { amount: 50_000, installments: [{ label: '1', dueDate: '2026-12-17', amount: 50_000 }] });
+  // 나누기 전 처음 차용증은 10만원씩 세 번
+  assert.deepEqual(
+    mockStorySigned(F6A_CONTRACT_ID, 1, docUrl, T0)?.terms.installments.map((row) => [row.label, row.dueDate, row.amount]),
+    [
+      ['1', '2027-01-31', 100_000],
+      ['2', '2027-02-28', 100_000],
+      ['3', '2027-03-31', 100_000],
+    ],
+  );
+  assert.equal(mockStorySigned(F6B_CONTRACT_ID, 2, docUrl, T0), null);
+  assert.equal(mockStorySigned(9999, 1, docUrl, T0), null);
 });

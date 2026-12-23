@@ -32,8 +32,10 @@ export function F9cPaidOffLender({ contract }: { contract: Contract }) {
   const links = useClosedLinks(contract.contractId);
   const list = data.installments.data;
 
-  if (data.blocked || data.failed || !data.ready || !list) {
-    return <ClosedFallback screen="F9c" error={data.blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} />;
+  // 문서를 읽다 약속 전체를 볼 수 없다고 오면(docs.blocked) 예전 내용이 남아 있어도 a2 를 먼저 그린다
+  const blocked = data.blocked ?? docs.blocked;
+  if (blocked || data.failed || !data.ready || !list) {
+    return <ClosedFallback screen="F9c" error={blocked ?? data.failed} onRetry={data.retry} retrying={data.retrying} />;
   }
 
   const bubble = paidOffBubble('lender', data.myName, data.peerName, list.principal);

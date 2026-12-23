@@ -7,7 +7,7 @@
 
 import { StyleSheet } from 'react-native';
 
-import { borderWidth, colors, fonts, gradients, linearGradient, opacity, radius, shadow, size, spacing, statusPill, typography } from '@/ui/theme';
+import { borderWidth, colors, gradients, linearGradient, opacity, radius, shadow, size, spacing, statusPill, typography } from '@/ui/theme';
 
 /** 「찾기」 버튼 폭(피그마 53) */
 const FIND_WIDTH = 53;
@@ -35,7 +35,7 @@ export const styles = StyleSheet.create({
     backgroundImage: linearGradient(gradients.action),
     boxShadow: shadow.choiceOn,
   },
-  findText: { fontFamily: fonts.doHyeon, fontSize: 16, color: colors.surface },
+  findText: { ...typography.findButton, color: colors.surface },
   pressed: { opacity: 0.7 },
   period: {
     minHeight: 48,
@@ -51,7 +51,7 @@ export const styles = StyleSheet.create({
   },
   periodLabel: { ...typography.notice, color: colors.muted },
   periodValue: { ...typography.ledgerName, color: colors.ink, flex: 1 },
-  chevron: { fontFamily: fonts.medium, fontSize: 22, lineHeight: 26, color: colors.mutedSoft },
+  chevron: { ...typography.chevronRow, color: colors.mutedSoft },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   chip: {
     minHeight: 34,
@@ -97,11 +97,11 @@ export const styles = StyleSheet.create({
   amountLend: { backgroundColor: colors.lendBg, backgroundImage: linearGradient(gradients.lend), boxShadow: shadow.lendTile },
   amountRepay: { backgroundColor: colors.repayBg, backgroundImage: linearGradient(gradients.repay), boxShadow: shadow.repayTile },
   amountNone: { backgroundColor: colors.sunken, boxShadow: shadow.barInset },
-  amountLabel: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13 },
+  amountLabel: { ...typography.rowTileLabel },
   amountLabelLend: { color: colors.lend },
   amountLabelRepay: { color: colors.repay },
   amountLabelNone: { color: colors.muted },
-  amount: { fontFamily: fonts.black, fontSize: 19, lineHeight: 23, letterSpacing: -0.5, color: colors.ink },
+  amount: { ...typography.rowTileAmount, color: colors.ink },
   amountMuted: { color: colors.mutedSoft },
   listLoading: { minHeight: 84, alignItems: 'center', justifyContent: 'center' },
   changing: { alignItems: 'center', paddingVertical: spacing.xs },
