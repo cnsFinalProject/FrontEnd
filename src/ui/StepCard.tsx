@@ -17,6 +17,8 @@ export type StepCardHeader = {
   total?: number;
   title: string;
   done?: boolean;
+  /** 번호 배지를 올리브 면 + Bold 13 으로(12.18 F1m 2176:3223). 기본은 카키 + Bold 11(12.10 틀) */
+  strong?: boolean;
 };
 
 type Props = {
@@ -38,14 +40,14 @@ export function StepCard({ children, label, title, checked, header }: Props) {
         <View style={styles.header} accessibilityRole="header">
           {header.done || header.index !== undefined ? (
             <View
-              style={[styles.badge, header.done && styles.badgeDone]}
+              style={[styles.badge, (header.done || header.strong) && styles.badgeDone]}
               accessible={Boolean(header.done)}
               accessibilityLabel={header.done ? '완료' : undefined}
             >
               {header.done ? (
                 <CheckMark size={size.checkIcon} color={colors.surface} />
               ) : (
-                <Text style={styles.badgeText}>{header.index}</Text>
+                <Text style={[styles.badgeText, header.strong && styles.badgeTextStrong]}>{header.index}</Text>
               )}
             </View>
           ) : null}

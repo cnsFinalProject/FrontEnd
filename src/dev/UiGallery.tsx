@@ -275,7 +275,7 @@ export function UiGallery() {
             </Card>
           </StepCard>
 
-          <Caption>옛 머리줄(header, F2 12.10 틀) 끝남 / 아직</Caption>
+          <Caption>옛 머리줄(header, F2 12.10 틀) 끝남 / 아직 / 진한 번호(strong, F1m)</Caption>
           <StepCard header={{ index: 1, total: 5, title: '상대 확인', done: true }}>
             <Card padded>
               <Text style={styles.text}>머리줄은 선택이에요. 기본은 없음.</Text>
@@ -284,6 +284,11 @@ export function UiGallery() {
           <StepCard header={{ index: 2, total: 5, title: 'QR 보여 주기' }}>
             <Card padded>
               <Text style={styles.text}>배지에 번호, 오른쪽에 「2 / 5」.</Text>
+            </Card>
+          </StepCard>
+          <StepCard header={{ index: 3, total: 5, title: '전자서명 약관', strong: true }}>
+            <Card padded>
+              <Text style={styles.text}>올리브 배지에 굵은 번호.</Text>
             </Card>
           </StepCard>
         </Section>
