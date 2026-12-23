@@ -66,7 +66,7 @@ src/
       fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, repayStory.ts(갚기 이야기 약속과 갚기 처리, 10번), notice.ts, pin.ts, sign.ts, signSeeds.ts, original.ts(서명 전 원문, 4.4.3)와 각 *.test.ts)
   domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서), safetyQuestions.ts, originalPaper.ts(원문 요약과 종이 표기, 4.4.3)와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
-  store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 계정별로 기억, 로그아웃해도 남김, 앱을 끄면 사라짐, 10번). 토스트 상태는 ui/toast.ts 안)
+  store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 계정별로 기억, 로그아웃해도 남김, 앱을 끄면 사라짐, 10번), overdueNoteAttempts.ts(결과를 확인하지 못한 날짜 알림 보내기 기억, repayAttempts.ts 와 같은 방식, 12번). 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
                              useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진),
@@ -311,8 +311,10 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
-| F8b | 연체 안내, 사정 알리기 | borrower | `overdue/borrower/F8bOverdueNotice/` (큰 화면) | a1 |
-| F8d | 사정 알림 받기 | lender | `overdue/lender/F8dReasonReceived.tsx` | a1 |
+| F8b | 연체 안내, 사정 알리기 | borrower | `overdue/borrower/F8bOverdueNotice/` (큰 화면: 구역 `S1Notice` ~ `S4Sent`, `B2Cleared`, `hooks/useNotifySend.ts`) | a1 확인, a2 보내기 실패, a3 불러오지 못함(`DetailFallback`) |
+| F8d | 사정 알림 받기 | lender | `overdue/lender/F8dReasonReceived.tsx` (+ `.dialogs.tsx`, `parts/`) | a1 거절 확인, a2 답 보내기 실패, a3 불러오지 못함(`DetailFallback`) |
+
+- 주소 `/contract/[id]/overdue` 의 역할 고르기는 `overdue/OverdueScreen.tsx`. 두 화면이 같이 쓰는 부품(알림 조각, 작은 연체 알약, 큰 날짜 타일, 정보 줄, 보낸 말 상자)과 가는 곳은 `overdue/shared/`. 상태 b1~b4(F8b), b1~b3(F8d)는 docs/frontend.md 「연체 화면(F8b, F8d) 기준」. 결과를 확인하지 못한 날짜 알림 보내기(보내기 전 알림 번호, 보낸 값)는 화면을 떠나도 남게 `src/store/overdueNoteAttempts.ts` 메모리에 둔다(PR #81).
 
 ### 4-10. 완납, 끝난 약속 `done/` (주인 탁유진)
 
@@ -671,9 +673,10 @@ src/features/
     lender/         F5bMoneyIn (F5b F6e)  hooks/useMoneyInData  parts/MoneyInCard
     borrower/       F6aRepay/ (F6a F6g F6b, hooks/useRepayFlow  parts/CheckingSteps  parts/SentMoneyCard  parts/NextTurnTile)
     shared/         F6fReceipt  hooks/useReceiptPdf  parts/SendSummary  parts/ReceiptCard  parts/ReceiptBody
-  overdue/
-    lender/         F8dReasonReceived
-    borrower/       F8bOverdueNotice/
+  overdue/          OverdueScreen
+    lender/         F8dReasonReceived  parts/CompareTile  parts/OlderNoteRow  parts/SettledBand
+    borrower/       F8bOverdueNotice/ (hooks/useNotifySend  parts/OptionTile  parts/OweTile  parts/NotifyForm)
+    shared/         useOverdueLinks  parts/NoticeChip  parts/SmallOverduePill  parts/BigDateTile  parts/InfoRow  parts/MessageBox
   done/
     lender/         F9cPaidOffLender
     borrower/       F9cPaidOffBorrower
