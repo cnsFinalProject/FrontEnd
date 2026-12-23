@@ -18,7 +18,7 @@ const { agree, getNegotiateContract, NEGOTIATE_SEED_IDS, resetNegotiateMock } = 
 const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
-const { LENDER_QUESTIONS } = real<typeof Questions>('domain/safetyQuestions');
+const { BORROWER_QUESTIONS, LENDER_QUESTIONS } = real<typeof Questions>('domain/safetyQuestions');
 const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof ToastStore>('ui/toast');
 const { contractKeys } = real<{ contractKeys: { all: readonly unknown[]; detail: (id: number) => readonly unknown[] } }>('api/contract');
@@ -296,8 +296,8 @@ test('빌리는 사람으로 열면 빌려주는 사람 질문이 나오지 않�
   const { version, latestOffer } = stored(contractId);
   agree(contractId, { version, offerId: latestOffer!.offerId }, getDevFlags());
   const screen = await openScreen(ROUTE, { contractId }, newClient());
-  // 빌리는 사람 F4h 는 아직 자리 표시
-  assert.ok(await screen.until(() => screen.parts('SafeAreaView').length > 0));
+  // 협상에서 합의한 약속도 빌리는 사람 화면(F4h)으로 이어진다
+  assert.ok(await screen.until(() => screen.has(BORROWER_QUESTIONS[0].title)));
   assert.equal(screen.has(LENDER_QUESTIONS[0].title), false);
 });
 

@@ -14,18 +14,18 @@ import type * as TestIdentity from '../../../lib/testIdentity.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, fakeSvg, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, scrollTo, SIGN, toVerify, VERIFY } from './testing/signing.ts';
 
 const { changeStoredContract, getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { simulateSignPeer } = real<typeof SignMock>('api/mock/fixtures/sign');
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
-const { closeTestIdentityWindow, registerTestIdentityHost, subscribeTestIdentity, getTestIdentityOpenId } = real<typeof TestIdentity>('lib/testIdentity');
+const { registerTestIdentityHost, getTestIdentityOpenId } = real<typeof TestIdentity>('lib/testIdentity');
 const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof ToastStore>('ui/toast');
 
 const ROUTE = { path: 'features/sign/shared/SignRoute', name: 'SignRoute' };
 const id: number = SIGN_SEED_IDS.signReady;
-type Screen = Awaited<ReturnType<typeof openScreen>>;
 type Client = InstanceType<typeof query.QueryClient>;
 
 const PNG = fakeSvg.pngBase64;
@@ -34,20 +34,6 @@ const newClient = () => new query.QueryClient({ defaultOptions: { queries: { ret
 const signRequests = (client: Client) => client.getMutationCache().findAll({ mutationKey: signKeys.request(id) }).filter((item) => typeof item.state.variables === 'function').length;
 const stored = () => getNegotiateContract(id, getDevFlags())!;
 const toastTexts = () => JSON.stringify(useToastStore.getState());
-const SIGN = '인증하고 서명하기';
-const VERIFY = '본인 확인하기';
-
-/** 테스트 인증 창 자리. answer = 열리면 「인증 완료」(true) / 「취소」(false). 열린 횟수를 센다 */
-function identityHost(answer = true) {
-  const host = { opened: 0, answer };
-  const unregister = registerTestIdentityHost();
-  const unsubscribe = subscribeTestIdentity(() => {
-    if (getTestIdentityOpenId() === 0) return;
-    host.opened += 1;
-    queueMicrotask(() => closeTestIdentityWindow(host.answer));
-  });
-  return { host, stop: () => (unsubscribe(), unregister()) };
-}
 let hostStop: (() => void) | null = null;
 
 async function openSigning(client = newClient()) {
@@ -57,41 +43,6 @@ async function openSigning(client = newClient()) {
   assert.ok(await screen.until(() => screen.has('제1조 (차용일과 지급)')));
   return { screen, client };
 }
-
-/** 원문 묶음과 종이 끝 표시의 자리를 잰 것처럼(onLayout) */
-const layout = (screen: Screen) =>
-  screen.run(() => {
-    for (const part of screen.parts('View')) if (typeof part.onLayout === 'function') (part.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 900, width: 390, height: 10 } } });
-  });
-/** 본문을 y 까지 내린다 */
-const scrollTo = (screen: Screen, y: number) =>
-  screen.run(() => (screen.parts('Page')[0].onScroll as (e: unknown) => void)({ nativeEvent: { contentOffset: { y }, layoutMeasurement: { height: 800 } } }));
-/** 손서명칸에 가로로 한 획 긋는다 */
-async function draw(screen: Screen) {
-  const pan = () => screen.parts('View').find((part) => part.panConfig)?.panConfig as Record<string, (e: unknown) => void>;
-  const at = (x: number) => ({ nativeEvent: { locationX: x, locationY: 50 } });
-  await screen.run(() => pan().onPanResponderGrant(at(10)));
-  for (const x of [30, 60, 90]) await screen.run(() => pan().onPanResponderMove(at(x)));
-  await screen.run(() => pan().onPanResponderRelease(at(90)));
-}
-const consents = (screen: Screen) => screen.parts('Pressable').filter((part) => part.accessibilityRole === 'checkbox');
-async function checkBoth(screen: Screen) {
-  for (const index of [0, 1]) await screen.run(() => (consents(screen)[index].onPress as () => void)());
-}
-/** 끝까지 읽고, 서명하고, 두 곳 체크 */
-async function fillAll(screen: Screen) {
-  await layout(screen);
-  await scrollTo(screen, 2_000);
-  await draw(screen);
-  await checkBoth(screen);
-}
-async function toVerify(screen: Screen) {
-  await fillAll(screen);
-  assert.equal(screen.canPress(SIGN), true);
-  await screen.press(SIGN);
-  assert.ok(await screen.until(() => screen.has('서명 저장 전에 본인 확인해요')));
-}
-const bubbleTitle = (screen: Screen) => screen.parts('BubbleHeader').map((part) => part.title).join();
 
 test.beforeEach(() => {
   resetNegotiateMock();
