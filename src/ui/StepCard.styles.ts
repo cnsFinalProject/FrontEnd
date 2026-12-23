@@ -51,6 +51,7 @@ export const styles = StyleSheet.create({
   },
   badgeDone: { backgroundColor: colors.action },
   badgeText: { ...typography.meta, color: colors.surface },
+  badgeTextStrong: { ...typography.notice },
   headerTitle: { ...typography.section, flex: 1, color: colors.inkStrong },
   headerMeta: { ...typography.meta, color: colors.stepMeta },
 });
