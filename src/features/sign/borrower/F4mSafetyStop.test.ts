@@ -57,6 +57,8 @@ const newClient = () => {
 const stored = (id: number) => getNegotiateContract(id, getDevFlags())!;
 const sent = (client: Client, id: number) => client.getMutationCache().findAll({ mutationKey: signKeys.request(id) }).length;
 const moved = (id: number, pathname: string) => ({ how: 'replace', to: { pathname, params: { id: String(id) } } });
+/** 명세 F-CTR-15 의 도움받을 곳 */
+const HELP = [['경찰', '112'], ['금융감독원', '1332']];
 const stopped = (screen: Screen) => screen.has('서명을 멈추고\n협상을 끝냈어요');
 const numbers = (screen: Screen) => screen.parts('Row').map((row) => [row.title, (row.right as { props: { children: string } }).props.children]);
 const choose = (screen: Screen, label: string) =>
@@ -114,7 +116,7 @@ test('2번 「네」로 멈추면 같은 주소에서 F4m: 상대 이름, 두 �
   assert.equal(sent(client, borrowerFirst), 1);
   assert.deepEqual([stored(borrowerFirst).endReason, stored(borrowerFirst).endedByRole], ['SAFETY_STOP', 'BORROWER']);
   assert.ok(screen.has('도윤님에게는 이유를 알리지 않아요'));
-  assert.deepEqual(numbers(screen), [['경찰', '112'], ['금융감독원', '1332']]);
+  assert.deepEqual(numbers(screen), HELP);
   assert.equal(screen.parts('Page')[0].title, '서명 전 안전 확인');
   assert.equal(screen.parts('StepProgress')[0].current, 2);
   // 다시 읽어 상세가 끝남이 돼도 다른 주소로 넘기거나 알림창을 띄우지 않는다
@@ -152,7 +154,7 @@ test('나갔다 오거나 앱을 새로 켜고 주소로 바로 열어도 F4m �
     const { screen: back } = await openStopped(borrowerFirst, next);
     assert.equal(drawn, 'F4m');
     assert.equal(back.button('서명하기'), undefined);
-    assert.equal(numbers(back).length, 2);
+    assert.deepEqual(numbers(back), HELP);
     assert.equal(sent(next, borrowerFirst), before);
     await back.close();
   }
@@ -205,7 +207,7 @@ test('멈추기 응답을 못 받았어도 다시 보내지 않고 F4m 으로 �
   assert.ok(await screen.until(() => stopped(screen)));
   assert.equal(drawn, 'F4m');
   assert.equal(sent(client, borrowerFirst), 1);
-  assert.equal(numbers(screen).length, 2);
+  assert.deepEqual(numbers(screen), HELP);
 });
 
 test('상대가 멈췄으면 F4m 이 아니라 이유 없는 「협상이 끝났어요」. 새로 열면 협상 종료로', async () => {
