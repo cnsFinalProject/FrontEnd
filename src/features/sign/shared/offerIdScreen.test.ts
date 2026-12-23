@@ -242,9 +242,9 @@ test('상대가 이미 합의를 푼 뒤면 INVALID_STATE 와 VERSION_CONFLICT �
   assert.deepEqual(outcomes, [...expected, ...expected]);
 });
 
-test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내가 한 번이고 사실과 같다: 원문 화면, 협상, 협상 끝, 요청 중 먼저 바뀜', async () => {
+test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내가 한 번이고 사실과 같다: 원문 화면, 협상, 협상 끝, 요청 중 먼저 바뀌거나 풀림', async () => {
   const outcomes: Record<string, unknown> = {};
-  for (const state of ['원문', '협상', '끝', '먼저 바뀜']) {
+  for (const state of ['원문', '협상', '끝', '먼저 바뀜', '먼저 풀림']) {
     resetNegotiateMock();
     toasts.messages.length = 0;
     useToastStore.setState({ current: null });
@@ -264,8 +264,14 @@ test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내�
       assert.ok(await screen.until(() => !anyChecked(screen), 200));
       assert.deepEqual([client.isMutating(), toasts.messages.length], [1, 0]);
     }
+    if (state === '먼저 풀림') {
+      simulateSignPeer(safetyFirst, 'reopen', getDevFlags());
+      await screen.run(() => void client.setQueryData(contractKeys.detail(safetyFirst), stored(safetyFirst)));
+      assert.ok(await screen.until(() => !anyChecked(screen), 200));
+      assert.deepEqual([client.isMutating(), toasts.messages.length], [1, 0]);
+    }
     assert.ok(await screen.until(() => client.isMutating() === 0));
-    if (state === '협상') assert.ok(await screen.until(() => screen.navigations.length > 0));
+    if (state === '협상' || state === '먼저 풀림') assert.ok(await screen.until(() => screen.navigations.length > 0));
     if (state === '원문') assert.ok(await screen.until(() => screen.button(REOPEN) !== undefined));
     if (state === '끝') assert.ok(await screen.until(() => screen.sheet() !== undefined));
     outcomes[state] = [[...toasts.messages], useToastStore.getState().current?.sub, screen.navigations.length];
@@ -277,6 +283,7 @@ test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내�
     협상: [[NOT_STOPPED], '하린님이 합의를 풀었어요', 1],
     끝: [[], undefined, 0],
     '먼저 바뀜': [[NOT_STOPPED], changed, 0],
+    '먼저 풀림': [[NOT_STOPPED], '하린님이 합의를 풀었어요', 1],
   });
 });
 
@@ -322,6 +329,8 @@ test('상대가 서명만 하면 합의안은 그대로라 고른 답과 알림�
   assert.equal(offerOf(borrowerFirst), before.latestOffer!.offerId);
   const next = stored(borrowerFirst).version;
   assert.ok(await screen.until(() => client.getQueryData<{ version: number }>(contractKeys.detail(borrowerFirst))?.version === next));
+  // 새 상세로 다시 그려진 뒤에 본다
+  await screen.wait(100);
   assert.equal(screen.sheet()?.title, title);
   assert.deepEqual([ASKED.no, REPAY.unsure].map((label) => (radio(screen, label).accessibilityState as { checked?: boolean }).checked), [true, true]);
   assert.deepEqual(toasts.messages, []);
