@@ -1,5 +1,5 @@
 // 서명(F4) 목업, 주인 진성민. 안전 확인(API-CTR-20), 다시 협상(API-CTR-21, F4c a3, F4h a4), 서명(API-CTR-22, F4c s5, F4h s4)이 있다.
-// 계약 상태는 협상 목업(negotiate.ts)이 들고 있다. 협상에서 합의한 계약과 시작 번호(signSeeds.ts 4001~4005 빌려주는 사람, 4011~4015 빌리는 사람)를 같은 저장소에서 바꾼다.
+// 계약 상태는 협상 목업(negotiate.ts)이 들고 있다. 협상에서 합의한 계약과 시작 번호(signSeeds.ts 4001~4007 빌려주는 사람, 4011~4015 빌리는 사람)를 같은 저장소에서 바꾼다.
 // 상대가 할 일은 simulateSignPeer 로 한다(DEV 패널). 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
