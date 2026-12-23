@@ -1,9 +1,9 @@
-// 서명(F4) 목업, 주인 진성민. 안전 확인(API-CTR-20, 빌려주는 사람), 다시 협상(API-CTR-21, F4c a3), 서명(API-CTR-22, F4c s5)이 있다.
-// 계약 상태는 협상 목업(negotiate.ts)이 들고 있다. 협상에서 합의한 계약과 시작 번호(signSeeds.ts 4001~4005)를 같은 저장소에서 바꾼다.
+// 서명(F4) 목업, 주인 진성민. 안전 확인(API-CTR-20), 다시 협상(API-CTR-21, F4c a3, F4h a4), 서명(API-CTR-22, F4c s5, F4h s4)이 있다.
+// 계약 상태는 협상 목업(negotiate.ts)이 들고 있다. 협상에서 합의한 계약과 시작 번호(signSeeds.ts 4001~4005 빌려주는 사람, 4011~4015 빌리는 사람)를 같은 저장소에서 바꾼다.
 // 상대가 할 일은 simulateSignPeer 로 한다(DEV 패널). 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
-import { LENDER_QUESTIONS } from '../../../domain/safetyQuestions.ts';
+import { allAnswered, BORROWER_QUESTIONS, hasRenegotiateAnswer, hasStopAnswer, LENDER_QUESTIONS, type SafetyQuestion } from '../../../domain/safetyQuestions.ts';
 import { sha256Hex } from '../../../lib/sha256.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type {
@@ -69,26 +69,32 @@ export function reopen(contractId: number, flags: DevFlags, now = Date.now()): R
 }
 
 /**
- * API-CTR-20 POST /contracts/{contractId}/safety-check. 처음 맺는 약속이면 하나라도 YES 면 STOPPED(ENDED, SAFETY_STOP),
- * 모두 NO 면 PASS. 답이 빠졌으면 VALIDATION_FAILED. 처음이 아니면 답 없이 PASS. 빌리는 사람 쪽은 F4h(4.4.6)에서 만든다
+ * API-CTR-20 POST /contracts/{contractId}/safety-check. 처음 맺는 약속이면 역할별 질문 3개로 가른다. 멈추는 답이 하나라도 있으면
+ * STOPPED(ENDED, SAFETY_STOP), 빌리는 사람 셋째 질문이 UNSURE 면 RENEGOTIATE(저장하지 않음. 합의는 API-CTR-21 이 푼다), 모두 통과면 PASS.
+ * 답이 빠졌으면 VALIDATION_FAILED. 처음이 아니면 답 없이 PASS. 앱은 UNSURE 를 혼자 보내지 않고 바로 API-CTR-21 을 부른다(src/api/MISSING.md)
  */
 export function safetyCheck(contractId: number, body: SafetyCheckRequest, flags: DevFlags, now = Date.now()): SafetyCheckResult {
   let result: SafetyCheckResult = { result: 'PASS' };
   let answeredBefore = false;
   changeStoredContract(contractId, flags, now, (detail) => {
-    if (detail.status !== 'SIGNING' || detail.myRole !== 'LENDER') return invalidState(detail);
+    if (detail.status !== 'SIGNING') return invalidState(detail);
     if (detail.mySafetyCheck === 'PASS') throw apiError('SAFETY_ALREADY_ANSWERED', '이미 답했어요.', 409);
     if (flags.safetyAnswered) {
       answeredBefore = true;
       return passed(detail);
     }
     if (!detail.firstWithPeer) return passed(detail);
-    const answers = LENDER_QUESTIONS.map(({ code }) => body.answers?.find((item) => item.questionCode === code)?.answer);
-    if (answers.includes('YES')) {
+    const questions: readonly SafetyQuestion[] = detail.myRole === 'LENDER' ? LENDER_QUESTIONS : BORROWER_QUESTIONS;
+    const answers = Object.fromEntries((body.answers ?? []).map((item) => [item.questionCode, item.answer]));
+    if (hasStopAnswer(questions, answers)) {
       result = { result: 'STOPPED', helpLines: HELP_LINES };
       return { ...ended(detail, 'SAFETY_STOP', detail.myRole, new Date(now).toISOString()), mySafetyCheck: 'STOPPED' };
     }
-    if (answers.some((answer) => answer !== 'NO')) throw apiError('VALIDATION_FAILED', '질문에 모두 답해 주세요.', 400);
+    if (!allAnswered(questions, answers)) throw apiError('VALIDATION_FAILED', '질문에 모두 답해 주세요.', 400);
+    if (hasRenegotiateAnswer(questions, answers)) {
+      result = { result: 'RENEGOTIATE' };
+      return detail;
+    }
     return passed(detail);
   });
   if (answeredBefore) throw apiError('SAFETY_ALREADY_ANSWERED', '이미 답했어요.', 409);

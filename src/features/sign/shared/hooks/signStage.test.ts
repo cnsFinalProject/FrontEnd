@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { signFailure } from './signErrors.ts';
-import { concludedHere, signRedirect, signRefetchInterval, signStage } from './signStage.ts';
+import { concludedHere, concludedToFund, signRedirect, signRefetchInterval, signStage } from './signStage.ts';
 
 const base = { status: 'SIGNING', myRole: 'LENDER', myAction: 'SAFETY_CHECK', method: 'QR', mySafetyCheck: 'NONE' } as const;
 const stageOf = (patch: Partial<Parameters<typeof signStage>[0]>) => signStage({ ...base, ...patch });
@@ -42,7 +42,16 @@ test('넘길 곳: 보는 도중 내가 아닌 쪽이 끝냈을 때만 알림창�
   for (const stage of ['safety', 'sign', 'waitPeer', 'stopped'] as const) assert.equal(signRedirect(stage, quiet), null);
 });
 
-test('체결 화면은 대면 계약 빌려주는 사람(F4c s4)만. 비대면(F4e), 빌리는 사람(F4h)은 아직 없어 약속 상세로', () => {
+test('보는 도중 서명이 끝난 빌리는 사람은 대면, 비대면 모두 돈 기다림으로. 주소를 새로 열거나 이미 돈이 오가는 중이면 약속 상세', () => {
+  assert.equal(concludedToFund({ status: 'CONCLUDED', myRole: 'BORROWER' }), true);
+  assert.equal(concludedToFund({ status: 'CONCLUDED', myRole: 'LENDER' }), false);
+  for (const status of ['SIGNING', 'DISBURSING', 'REPAYING', 'CANCELLED'] as const) assert.equal(concludedToFund({ status, myRole: 'BORROWER' }), false, status);
+  assert.equal(concludedToFund(undefined), false);
+  assert.equal(signRedirect('after', { watching: true, endedByMe: false, concluded: false, toFund: true }), 'fund');
+  assert.equal(signRedirect('after', { watching: false, endedByMe: false, concluded: false, toFund: true }), 'contract');
+});
+
+test('체결 화면은 대면 계약 빌려주는 사람(F4c s4)만. 비대면(F4e)은 아직 없고, 빌리는 사람은 돈 기다림으로 넘어간다', () => {
   assert.equal(concludedHere({ status: 'CONCLUDED', method: 'QR', myRole: 'LENDER' }), true);
   assert.equal(concludedHere({ status: 'CONCLUDED', method: 'INVITE', myRole: 'LENDER' }), false);
   assert.equal(concludedHere({ status: 'CONCLUDED', method: 'INVITE', myRole: 'BORROWER' }), false);

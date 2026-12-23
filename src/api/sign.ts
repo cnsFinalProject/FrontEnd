@@ -1,9 +1,9 @@
 // 서명(F4) API, 주인 진성민. 화면은 이 함수(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
-// 경로 기준: API 명세 초안 v0.6.49 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
-//   API-CTR-20  POST /contracts/{contractId}/safety-check   서명 전 안전 확인(F4a)
-//   API-CTR-19  POST /contracts/{contractId}/end            서명 전 그만두기 QUIT(F4a a2, F4c). 함수는 negotiate.ts endNegotiation
-//   API-CTR-21  POST /contracts/{contractId}/reopen         합의를 풀고 다시 협상(F4c a3). 차례는 누른 사람
-//   API-CTR-22  POST /contracts/{contractId}/sign           서명 저장(F4c s5, multipart: 손서명 그림, 필수 확인 2개, 지문, 포트원 인증 ID)
+// 경로 기준: API 명세 초안 v0.6.56 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
+//   API-CTR-20  POST /contracts/{contractId}/safety-check   서명 전 안전 확인(F4a, F4h s1)
+//   API-CTR-19  POST /contracts/{contractId}/end            서명 전 그만두기 QUIT(F4a a2, F4c, F4h a2). 함수는 negotiate.ts endNegotiation
+//   API-CTR-21  POST /contracts/{contractId}/reopen         합의를 풀고 다시 협상(F4c a3, F4h a4). 차례는 누른 사람
+//   API-CTR-22  POST /contracts/{contractId}/sign           서명 저장(F4c s5, F4h s4, multipart: 손서명 그림, 필수 확인 2개, 지문, 포트원 인증 ID)
 // 넷 다 되돌릴 수 없다. 결과를 모르면 다시 보내지 않고 상세(API-CTR-02)부터 다시 읽는다. 그래서 요청이 끝나면(성공, 실패 모두) 상세를 다시 읽고,
 // 못 읽었으면 표시(signKeys.unread)를 남긴다. 요청 중인지와 이 표시는 화면이 아니라 쿼리 저장소에 있어, 화면을 나갔다 와도 버튼이 잠겨 있다.
 // 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면(세션 차례 번호가 다름) 늦게 온 응답을 버린다. 안전 확인에서 멈춘 것이 다음 사람에게 보이면 안 된다(F-CTR-15).
@@ -15,13 +15,15 @@ import { API_BASE_URL, apiError, isApiError, request, USE_MOCK } from '@/api/cli
 import { unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
+import { mockMyParty } from '@/api/mock/fixtures/original';
 import * as store from '@/api/mock/fixtures/sign';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
+import { useMe } from '@/api/user';
 import { buildMultipart } from '@/lib/multipart';
 import { INSECURE_API_BASE, isSecureApiBase } from '@/lib/secureTransport';
 import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
-import type { Contract, ReopenResult, SafetyAnswer, SafetyCheckRequest, SafetyCheckResult, SignRequest, SignResult } from '@/types';
+import type { Contract, PartyRole, ReopenResult, SafetyAnswer, SafetyCheckRequest, SafetyCheckResult, SignRequest, SignResult } from '@/types';
 
 /** API-CTR-20 안전 확인. SAFETY_ALREADY_ANSWERED(409), INVALID_STATE(409) */
 export async function submitSafetyCheck(contractId: number, body: SafetyCheckRequest): Promise<SafetyCheckResult> {
@@ -94,7 +96,7 @@ export const signKeys = {
   request: (contractId: number) => ['sign', 'request', contractId] as const,
   /** 요청 뒤 상세를 다시 읽지 못했으면 그때 남은 상세를 받은 시각, 읽었으면 null */
   unread: (contractId: number) => ['sign', 'unread', contractId] as const,
-  /** STOPPED 응답. 상세에는 도움받을 곳이 없어 F4b 가 이 값을 쓴다 */
+  /** STOPPED 응답. 상세에는 도움받을 곳이 없어 F4b, F4m 이 이 값을 쓴다 */
   stopped: (contractId: number) => ['sign', 'stopped', contractId] as const,
   /** 이 기기에서 다시 협상(API-CTR-21)을 보낸 합의안의 제안 번호. 합의를 누가 풀었는지 SignRoute 가 이것으로 가린다 */
   reopenSent: (contractId: number) => ['sign', 'reopenSent', contractId] as const,
@@ -236,6 +238,16 @@ export function useSignSending(contractId: number): boolean {
 export function useSignUnread(contractId: number, updatedAt: number): boolean {
   const { data } = useQuery<number | null>({ queryKey: signKeys.unread(contractId), queryFn: skipToken });
   return data != null && updatedAt <= data;
+}
+
+/**
+ * 서명 줄에 적는 내 이름. 내 정보(API-USR-19)에서 읽고, 아직 없으면 「나」.
+ * 목업의 내 정보는 늘 박도윤이라, 빌리는 사람 쪽 약속(상대가 박도윤)에서는 목업 원문과 같은 이하린으로 둔다
+ */
+export function useMyName(myRole: PartyRole): string {
+  const me = useMe();
+  if (USE_MOCK && myRole === 'BORROWER') return mockMyParty(myRole).name;
+  return me.data?.name ?? '나';
 }
 
 /** 이 기기에서 받은 STOPPED 응답. 없으면 undefined */

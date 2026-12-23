@@ -78,6 +78,8 @@ export const colors = {
   lendBg: '#E6EEFC',
   /** 받을 돈 타일 두께 */
   lendShade: '#BFCDEA',
+  /** 받을 쪽 진한 파랑: 홈 상태 알약 연체 앞칸, 상환 캘린더 받을 날 점(12.23 결정) */
+  lendDot: '#4A6DB5',
 
   // 갚을 돈(살구)
   /** 갚을 돈 라벨·아이콘 (12회) */
@@ -88,6 +90,8 @@ export const colors = {
   repayBg: '#FDEBDD',
   /** 갚을 돈 타일 두께 */
   repayShade: '#EBC6A8',
+  /** 갚을 쪽 진한 살구: 홈 상태 알약 연체 앞칸, 상환 캘린더 갚을 날 점(12.23 결정) */
+  repayDot: '#C9672A',
 
   // 이번 차례(노랑)
   /** 이번 차례 테두리·지금 단계 막대 (157회) */
@@ -253,6 +257,17 @@ export const colors = {
   stateSub: '#8A6A1C',
   /** 노란 한 칸 알약 「오늘 갚아요」 테두리, 상태 타일 두께 (12.19 F5c b1 2243:2659, 12.18 F5a 2204:541) */
   stateLine: '#E8D49A',
+  /** 상환 캘린더 약속 타일 오른쪽 › (F5f 2301:198) */
+  chevronSoft: '#8F937F',
+  // ─── 약관 원문, 알림 설정 (12.18 F1m 2176:1532, F10h 2188:3391) ───
+  /** 약관 형광펜 줄 #F8D864 70% (2176:3211) */
+  termsMark: 'rgba(248,216,100,0.7)',
+  /** 「다 읽었어요」 빈 네모 테두리 2 (2179:3385) */
+  checkLine: '#B5BBA0',
+  /** 알림 날에서 갚는 날까지 점선 2 (2188:3500) */
+  alertDash: '#B9BEA3',
+  /** 알림 미리 보기 둘째 줄 (2188:3449) */
+  previewText: '#4A5243',
 } as const;
 
 /** 그라데이션. 모두 위 → 아래(180deg). [위, 아래] */
@@ -505,6 +520,19 @@ export const typography = {
   menuCount: { fontFamily: fonts.doHyeon, fontSize: 26, lineHeight: 33 },
   /** 찾은 아이디 「doy****」 Do Hyeon 46 (12.10 F1h s2 1649:543) */
   loginIdLg: { fontFamily: fonts.doHyeon, fontSize: 46, lineHeight: 54 },
+  /** 상환 캘린더 날짜 숫자 (F5f 2301:158). 고른 날과 오늘은 rowTitle(Bold 17) */
+  calendarDay: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 25 },
+  /** 상환 캘린더 약속 한 줄 「3회차 3만원 받을 날」 (F5f 2301:203) */
+  calendarLine: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 26 },
+  /** 상환 캘린더 같이 받는 회차, 못 불러온 판 설명 (F5f 2301:205, 2301:508). 날짜는 calendarNoteStrong */
+  calendarNote: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 22 },
+  calendarNoteStrong: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22 },
+  /** 상환 캘린더 「12월 10일엔 약속이 없어요」 (F5f 2301:391) */
+  calendarNone: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24 },
+  /** 약관 글, 형광펜 문장과 소제목, 개인정보 요약 이름. 줄 높이 22 (12.18 F1m 2176:3194, 2176:3213, 2176:3232) */
+  terms: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22 },
+  termsStrong: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 22 },
+  termsKey: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 22 },
   /** 끝난 약속 「찾기」 버튼 Do Hyeon 16 (12.20 F9d 2366:55) */
   findButton: { fontFamily: fonts.doHyeon, fontSize: 16 },
   /** 끝난 약속 기간 줄과 목록 줄 「›」 Medium 22 (12.20 F9d 2366:55) */
@@ -572,13 +600,13 @@ export const fadeToWhite = 'linear-gradient(180deg, rgba(255,255,255,0) 0%, #FFF
 export const statusPill = {
   lender: {
     repaying: { front: '#E6EEFC', frontText: '#1F3A70', back: '#D3E0F8', backText: '#1F3A70', line: '#BFCDEA' },
-    overdue: { front: '#4A6DB5', frontText: '#FFFFFF', back: '#D3E0F8', backText: '#1F3A70', line: '#3F5FA0' },
+    overdue: { front: colors.lendDot, frontText: '#FFFFFF', back: '#D3E0F8', backText: '#1F3A70', line: '#3F5FA0' },
     waiting: { front: '#F4F8FF', frontText: '#1F3A70', back: '#F4F8FF', backText: '#1F3A70', line: '#BFCDEA' },
     done: { front: '#E8EBDA', frontText: '#3F4730', back: '#E8EBDA', backText: '#3F4730', line: '#CDD1B8' },
   },
   borrower: {
     repaying: { front: '#FDEBDD', frontText: '#7A3A0E', back: '#F8D8BF', backText: '#7A3A0E', line: '#EBC6A8' },
-    overdue: { front: '#C9672A', frontText: '#FFFFFF', back: '#F8D8BF', backText: '#7A3A0E', line: '#A9531F' },
+    overdue: { front: colors.repayDot, frontText: '#FFFFFF', back: '#F8D8BF', backText: '#7A3A0E', line: '#A9531F' },
     waiting: { front: '#FFF8F2', frontText: '#7A3A0E', back: '#FFF8F2', backText: '#7A3A0E', line: '#EBC6A8' },
     done: { front: '#E8EBDA', frontText: '#3F4730', back: '#E8EBDA', backText: '#3F4730', line: '#CDD1B8' },
   },
@@ -989,6 +1017,12 @@ export const size = {
   docIcon: 40,
   /** 약속 상세 작은 상태 알약 높이 (12.18 F5a 2204:70) */
   smallPill: 30,
+  /** 상환 캘린더 (F5f 2301:142): 달 넘기기 원, 날짜 원, 한 주 높이, 약속 점, 말풍선 폭 */
+  calendarNav: 40,
+  calendarDay: 40,
+  calendarWeek: 56,
+  calendarDot: 6,
+  calendarBubble: 222,
 } as const;
 
 /** 테두리 굵기. 피그마는 1.33(=4/3) */

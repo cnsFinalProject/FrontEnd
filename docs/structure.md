@@ -172,7 +172,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
 - F1b 폴더: `F1bSignup.tsx`(구역 고르기와 API), `F1bSignup.dialogs.tsx`(a1~a8), `parts/AccountStep`(s1), `TermsStep`(s2), `GuideStep`(s3), `DoneStep`(s5). s4 는 F1h 의 `IdentityPlate` 를 머리줄만 바꿔 쓰고, 「본인인증 하기」로 포트원 창을 연다(12.19 결정). `signupMemory.ts` 는 가입 요청 토큰을 앱 메모리에 30분까지 두어, 화면을 나갔다 와서 같은 아이디로 가입하면 s2 부터 잇는다(기기에 저장하지 않음).
 - 「카카오톡 연동하시겠어요?」는 피그마 F1d 알림창 a3이다 → `F1dSetPin.dialogs.tsx`의 `A3KakaoLink`(12.09 결정, 문구는 시안 v2).
-- F1c, F1d 조각: `auth/parts/SignupAccountTile`(계좌 타일), `BankConsentTile`(은행 연결 동의), `PinStepPlates`(PIN 판 둘), `SignupDoneTile`(가입 완료 타일), 모양 `SignupFinishParts.styles`. F1c 에서 고른 계좌와 동의는 `auth/hooks/signupDraft`(메모리 표)로 F1d 에 넘긴다. 가입을 멈춘 뒤(기한 지남, 세션 바뀜) 갈 곳 고르기는 `auth/hooks/expiredSignup`(테스트 있음), 토스트와 이동은 `auth/hooks/leaveSignup`(F1c, F1d 같이 씀). PIN 을 보낼 주소 확인은 `lib/secureTransport`.
+- F1c, F1d 조각: `auth/parts/SignupAccountTile`(계좌 타일), `BankConsentTile`(은행 연결 동의), `PinStepPlates`(PIN 판 둘), `SignupDoneTile`(가입 완료 타일), 모양 `SignupFinishParts.styles`. F1m 원문의 글과 읽는 순서는 `src/domain/terms.ts`, 읽은 약관을 F1b, F1c 로 돌려주는 것은 `auth/hooks/termsReading`(메모리 표)와 `useTermsReading`(두 화면이 같이 쓰는 훅). F1c 에서 고른 계좌와 동의는 `auth/hooks/signupDraft`(메모리 표)로 F1d 에 넘긴다. 가입을 멈춘 뒤(기한 지남, 세션 바뀜) 갈 곳 고르기는 `auth/hooks/expiredSignup`(테스트 있음), 토스트와 이동은 `auth/hooks/leaveSignup`(F1c, F1d 같이 씀). PIN 을 보낼 주소 확인은 `lib/secureTransport`.
 - 목업 테스트 인증 창(12.19 사용자 결정): `auth/parts/TestIdentityWindow`(창, 모양 `.styles`), `CarrierSelect`(통신사), `CodeCells`(인증번호 6칸, 모양 `.styles`). 칸 글 다듬기와 검사는 `src/domain/identityForm.ts`(테스트 있음), 열고 닫기는 `src/lib/testIdentity.ts`(테스트 있음). 창 자리는 `app/_layout.tsx` 에 하나 두어 F1b, F1h, F1j 가 같이 쓴다. 목업 모드에서 포트원 키가 없을 때 열린다([frontend.md](frontend.md) 「목업과 시험」).
 - F1h는 피그마 섹션이 둘(아이디 확인, 새 비밀번호)이라 알림창 번호가 겹친다. 그래서 폴더 하나에 화면 파일 둘, 알림창 파일 둘로 나눈다.
 - F1k(12.04판 비밀번호 재설정)는 12.10 새 판 「F1h 이어서」와 같은 일이다(본인인증 → 아이디 확인 → 새 비밀번호, 같은 알림창 문구). **F1h 새 판 하나로 만든다.** 로그인 화면(F1g)의 「아이디 찾기」, 「비밀번호 재설정」도 F1h로 간다.
@@ -198,6 +198,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 - 홈 주소 파일은 목록이 비면 F1e, 있으면 F1f를 그린다.
 - 홈 카드 한 장은 `home/shared/parts/ContractCard.tsx`. 카드 안 금액 색은 `roleColors`(8-2절)로 받을 돈 파랑, 갚을 돈 살구.
+- F5f(14번 묶음, 12.23): 달, 고른 날, 읽기는 `calendar/shared/hooks/useCalendarMonth.ts`, 조각은 `calendar/shared/parts/`(`MonthTile` 달력 타일, `PromiseTile` 그날 약속 한 건, `CalendarFailed` 못 불러옴, `CalendarArrow` ‹ ›). 글과 고르는 규칙은 `src/domain/calendar.ts`(테스트 있음), 한 달 칸 나누기는 공통 `src/ui/calendarMonth.ts`. 기준은 [frontend.md](frontend.md) 「상환 캘린더(F5f) 기준」.
 - 12.16 만듦(1번 묶음): 데이터 `home/shared/useHome.ts`(계약 목록 + 금액 요약 `src/api/repay.ts`), 카드 글과 셈 `src/domain/homeCards.ts`, 목록과 요약을 한 짝으로 바꾸는 규칙 `src/domain/homePair.ts`(12.17), 홈 안 조각 `home/shared/parts/`(`HomeHeader`, `BorrowButton`, `KindFilter`, `NameSlot` + `usePillPhase`, `ContractCard`, `HomeState`, 당겨서 새로 읽기 `useHomeRefresh`(12.17)). 기준과 숫자 세는 법은 [frontend.md](frontend.md) 「홈(F1e, F1f) 기준」.
 
 ### 4-3. 연결 `connect/` (주인 진성민)
@@ -247,10 +248,10 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
-| F4a | 서명 전 안전 확인 (질문 3개, 앱이 확인한 것, 알아둘 것) | lender | `sign/lender/F4aSafetyCheck/` (큰 화면) | a1, a2 |
+| F4a | 서명 전 안전 확인 (질문 3개, 앱이 확인한 것, 알아둘 것) | lender | `sign/lender/F4aSafetyCheck.tsx` (본문은 `sign/shared/SafetyCheck/`) | a1, a2 |
 | F4b | 안전 확인 멈춤, 협상을 끝냈어요와 도움받을 곳 | lender | `sign/lender/F4bSafetyStop.tsx` | - |
-| F4c | 요약본, 원문 읽고 서명 (대면, 비대면), 상대 서명 기다림과 체결(대면) | lender | `sign/lender/F4cReadAndSign/` (큰 화면) | a1~a3, 서명 저장 실패 |
-| F4h | 안전 확인, 요약본, 원문, 서명 (7구역) | borrower | `sign/borrower/F4hSafetyToSign/` (큰 화면) | a1~a4 |
+| F4c | 요약본, 원문 읽고 서명 (대면, 비대면), 상대 서명 기다림과 체결(대면) | lender | `sign/lender/F4cReadAndSign/` (본문은 `sign/shared/ReadAndSign/`) | a1~a3, 서명 저장 실패 |
+| F4h | 안전 확인, 요약본, 원문, 서명 (7구역) | borrower | `sign/borrower/F4hSafetyToSign/` (본문은 F4a, F4c 와 같은 shared) | a1~a4 |
 | F4m | 안전 확인 멈춤, 도움받을 곳 | borrower | `sign/borrower/F4mSafetyStop.tsx` | - |
 | F4e | 서명 진행 (비대면), 상대 서명 기다림 | lender | `sign/lender/F4eSignProgress.tsx` | a1 |
 | F4n | 차용증 보기 (서명본) | shared | `sign/shared/F4nDocument/` (큰 화면) | a1 |
@@ -258,7 +259,8 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 빌린 사람은 안전 확인부터 서명, 상대 서명 기다림까지가 **한 흐름(F4h)** 이고 바로 F4i(돈 받기)로 간다. 빌려준 사람은 **대면과 비대면 모두 안전 확인(F4a) → 원문 읽고 서명(F4c, 본인인증 포함)** 이다. 그 뒤 대면은 F4c s3(상대 서명 기다림)과 s4(체결), 비대면은 **F4e에서 상대 서명을 기다리고** 송금(F4f)으로 간다. F4e는 「내 서명을 마쳤어요」에서 시작하므로 원문 읽기와 서명은 늘 F4c에서 한다(12.12 피그마 연결 고침, F4c 제목 「대면, 비대면」).
 - F4a는 12.15에 새 모양이 됐다(본문 1848:1650). s1~s3 질문 3개, s4 앱이 확인한 것, s5 서명 전에 알아둘 것. s3의 「앱이 확인한 것 ›」, 「알아둘 것 3가지 ›」 링크가 s4, s5로 간다. 수달은 없다.
 - F4b는 12.15에 새 모양이 됐다(본문 1856:2007). 수달, 두 줄 제목 「서명을 멈추고 협상을 끝냈어요」, 「하린님에게는 이유를 알리지 않아요」, 경찰 112와 금융감독원 1332 번호 행, 「홈으로」. 법률 조항 자리는 뺐다. F4m은 아직 옛 모양이다.
-- F4a, F4b(4.4.1, 4.4.2)로 만든 것: 주소 파일은 `shared/SignRoute.tsx` 하나를 부른다(상세로 F4a, F4b, F4c, 다른 주소를 고름. 비대면 계약의 서명 뒤 F4e, F4h, F4m 은 `ScreenPlaceholder`). `lender/F4aSafetyCheck/`(`F4aSafetyCheck.tsx` s1~s5 한 긴 화면, `.dialogs.tsx` a1, a2), `lender/F4bSafetyStop.tsx`, (4.4.3(1/2, PR #75) 에서 `lender/F4cPlaceholder.tsx` 를 지우고 `lender/F4cReadAndSign/` 로 바꿈: `F4cReadAndSign.tsx` s1 요약, s2 원문, 서명 전 「약속 취소」, `.dialogs.tsx` a3. a2 는 F4a 것을 씀. 4.4.3(2/2) 에서 s2 손서명과 필수 체크(`shared/parts/SignPlate.tsx`, 손서명칸 `src/ui/sign/SignaturePad.tsx`), s5 본인 확인(같은 파일, 판은 `shared/parts/SignSteps.tsx` `VerifyPlate`), 서명 저장 흐름 `shared/hooks/useSignSubmit.ts`(판단은 `signSubmit.ts`, 화면이 사라질 때 연 인증 창 닫기는 `identityWindowHold.ts`), `F4cSigned.tsx` s3 상대 서명 기다림과 s4 체결(판은 `SignSteps.tsx` `SignWaitBody`, `SignDonePlate`. F4e 가 같은 판을 씀), `.dialogs.tsx` a1 본인 확인이 안 됐어요, 내 서명 뒤 a2, `shared/parts/SignSaveFailed.tsx` 서명 저장 실패(F4h 도 씀), 서명 기록 글 `src/domain/signRecord.ts`, multipart 본문 `src/lib/multipart.ts` 를 더함. 원문과 지문은 `shared/hooks/useOriginalDocument.ts`, `originalState.ts`, 요약은 `shared/parts/SummaryCard.tsx`, 원문 종이는 `src/ui/sign/SignDocument.tsx`, 원문 표기는 `src/domain/originalPaper.ts`, 지문 계산은 `src/lib/sha256.ts`). 같이 쓰는 것 `shared/`: `hooks/signStage.ts`(상세 → 화면, 다시 읽기 간격, 넘길 곳), `hooks/useSafetyFlow.ts`(고른 답, 알림창, 요청과 실패 안내), `hooks/signErrors.ts`, `parts/SafetyQuestionPlate.tsx`(질문 판), `parts/SafetyFacts.tsx`(앱이 확인한 것, 알아둘 것), `parts/SafetyStopBody.tsx`, `parts/PeerEnded.tsx`(서명 단계를 보는 도중 상대가 끝냄, `SignRoute` 가 띄움), `parts/SignIcons.tsx`. 질문 문장과 답 규칙은 `src/domain/safetyQuestions.ts`. 빌리는 사람(F4h, F4m)은 질문 표만 더하고 이 부품을 다시 쓴다.
+- F4a, F4b(4.4.1, 4.4.2)로 만든 것: 주소 파일은 `shared/SignRoute.tsx` 하나를 부른다(상세로 F4a, F4b, F4c, F4h, 다른 주소를 고름. 비대면 계약의 서명 뒤 F4e 는 `ScreenPlaceholder`). `shared/SafetyCheck/`(s1~s5 한 긴 화면. `lender/F4aSafetyCheck.tsx` 가 질문과 글을 넘김), `lender/F4bSafetyStop.tsx`, (4.4.3(1/2, PR #75) 에서 `lender/F4cPlaceholder.tsx` 를 지우고 `lender/F4cReadAndSign/` 로 바꿈. 4.4.6 에서 본문을 `shared/ReadAndSign/ReadAndSign.tsx` 로 옮김: s1 요약, s2 원문, 서명 전 「약속 취소」. a2 글은 F4a 것을 씀. 4.4.3(2/2) 에서 s2 손서명과 필수 체크(`shared/parts/SignPlate.tsx`, 손서명칸 `src/ui/sign/SignaturePad.tsx`), s5 본인 확인(같은 파일, 판은 `shared/parts/SignSteps.tsx` `VerifyPlate`), 서명 저장 흐름 `shared/hooks/useSignSubmit.ts`(판단은 `signSubmit.ts`, 화면이 사라질 때 연 인증 창 닫기는 `identityWindowHold.ts`), `shared/ReadAndSign/SignWait.tsx` s3 상대 서명 기다림, `F4cSigned.tsx` s4 체결(판은 `SignSteps.tsx` `SignWaitBody`, `SignDonePlate`. F4e 가 같은 판을 씀), `shared/parts/SignDialogs.tsx` 멈춤, 약속 취소, 다시 협상, 본인 확인 알림창, `shared/parts/SignSaveFailed.tsx` 서명 저장 실패(F4h 도 씀), 서명 기록 글 `src/domain/signRecord.ts`, multipart 본문 `src/lib/multipart.ts` 를 더함. 원문과 지문은 `shared/hooks/useOriginalDocument.ts`, `originalState.ts`, 요약은 `shared/parts/SummaryCard.tsx`, 원문 종이는 `src/ui/sign/SignDocument.tsx`, 원문 표기는 `src/domain/originalPaper.ts`, 지문 계산은 `src/lib/sha256.ts`). 같이 쓰는 것 `shared/`: `hooks/signStage.ts`(상세 → 화면, 다시 읽기 간격, 넘길 곳), `hooks/useSafetyFlow.ts`(고른 답, 알림창, 요청과 실패 안내), `hooks/signErrors.ts`, `parts/SafetyQuestionPlate.tsx`(질문 판), `parts/SafetyFacts.tsx`(앱이 확인한 것, 알아둘 것), `parts/SafetyStopBody.tsx`, `parts/PeerEnded.tsx`(서명 단계를 보는 도중 상대가 끝냄, `SignRoute` 가 띄움), `parts/SignIcons.tsx`. 질문 문장과 답 규칙은 `src/domain/safetyQuestions.ts`. 
+- F4h(4.4.6)로 만든 것: `borrower/F4hSafetyToSign/`(`F4hSafetyToSign.tsx` 가 구역마다 `shared/SafetyCheck`, `shared/ReadAndSign` 에 빌리는 사람의 질문과 글을 넘김, `.copy.ts` a1, a2 글), `shared/hooks/repayPlanText.ts`(질문 3 아래 갚는 일정 한 줄), `shared/signScreen.ts`(서명 화면들이 같이 받는 값), 시험 도우미 `shared/testing/signing.ts`. 빌리는 사람의 멈춤은 F4m(4.4.9)을 만들기 전까지 `F4bSafetyStop` 이 그린다(피그마 F4m 글이 같음).
 - 같이 쓰는 조각: 요약본 카드 `sign/shared/parts/SummaryCard.tsx`, 멈춤 화면 본문 `sign/shared/parts/SafetyStopBody.tsx`(F4b, F4m). F4m을 F4b 새 모양으로 맞출지는 팀 확인이고, 맞추기 전까지는 F4b 기준으로 만든다. 원문과 서명칸은 이미 정해진 `ui/sign/SignDocument`.
 
 ### 4-6. 대여 송금 `fund/` (주인 진성민)
@@ -378,7 +380,8 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F10h | 알림 설정 (켜기, 끄기만) | `me/F10hNotifications.tsx` | - | - |
 
 - **F10b 계좌 등록 단계 (명세 v0.6.35, 12.18 백엔드 요청으로 12.16 「등록 없음」 결정을 바꿈):** 「주계좌 바꾸기」 → 계좌 등록(API-TR-11 `purpose=CHANGE`) → s2 새 계좌(API-USR-06 `purpose=CHANGE`, 새 계좌는 등록 뒤에만 생김) → a1 「주계좌를 바꿀까요?」 → API-USR-07. 등록 응답에 `authorizeUrl` 이 없으면(MOCK) 바로 s2, 있으면(TESTBED) 금융결제원 화면과 API-TR-12 결과 받기(`me/hooks/testbedRegistration.ts`, P7 에서 채움). 등록 실패는 a2 「계좌를 등록하지 못했어요 / 다시 시도해 주세요」 뒤 s1 에 머문다(피그마 a2 2194:624, 12.18 진성민님이 더함, 모양은 F1c 알림창과 같음). a2 는 503, 500, 네트워크 오류, 시간 초과, 결과 FAILED, TESTBED 인데 `authorizeUrl` 없음, 400(코드만 로그)일 때. 401 은 로그인으로, `SESSION_REPLACED` 는 로그인 첫 화면 a2 로(`domain/me.ts` `registerFailure`). 이때 보낸 세션의 토큰을 지우고(지웠으면 불러온 값, 캐시도), 이동이 끝날 때까지 버튼을 잠가 둔다(`me/hooks/registerSession.ts`). 보낸 뒤 로그아웃하거나 다른 계정으로 로그인했으면 그 세션은 이미 제 화면에 있으므로 성공, 실패, 401 어느 결과로도 화면, 토큰, 값을 건드리지 않는다. 등록 뒤 새 계좌 목록을 다 읽을 때까지 「주계좌 바꾸기」를 잠근다(PR #39 코드레빗). 금융결제원 화면을 그냥 닫으면 알림창 없이 그 자리. 후보가 없으면 s2 에 「바꿀 수 있는 다른 본인 계좌가 없어요」 한 줄(12.17 결정). PIN 은 묻지 않는다.
-- **12.17 만듦(2번 묶음, 탁유진):** F10a, F10b, F10c 와 화면 안 조각 `me/parts/`(`MePlate`, `MenuRow`, `ProfileCard`, `AccountCard`, `MeIcons`, 자리 표시 화면의 `BackToMe`), 글 고르기 `src/domain/me.ts`, 카카오 인증 받기 `src/lib/kakao.ts`(모의만, 실제 SDK 는 아직). 「상환 알림」은 F10a 줄 안 스위치(API-NTF-05, 06), F10h 는 자리만. 로그아웃은 확인 창 「로그아웃할까요?」 뒤 API-USR-13. 세부 화면(F10b, F10c 등)에서는 하단 탭을 숨긴다(`ui/tabBarVisibility.ts`).
+- **12.17 만듦(2번 묶음, 탁유진):** F10a, F10b, F10c 와 화면 안 조각 `me/parts/`(`MePlate`, `MenuRow`, `ProfileCard`, `AccountCard`, `MeIcons`), 글 고르기 `src/domain/me.ts`, 카카오 인증 받기 `src/lib/kakao.ts`(모의만, 실제 SDK 는 아직). 「상환 알림」은 F10a 줄 안 스위치(API-NTF-05, 06). 로그아웃은 확인 창 「로그아웃할까요?」 뒤 API-USR-13. 세부 화면(F10b, F10c 등)에서는 하단 탭을 숨긴다(`ui/tabBarVisibility.ts`).
+- **12.23 만듦(14번 묶음, 탁유진):** F10h. F10a 「상환 알림」 줄은 `me/parts/AlertRow`, 켜고 끄기는 두 화면이 `me/hooks/useRepaymentAlert` 하나로, 알림 날 그림은 `me/parts/AlertDays`.
 - **12.17 만듦(4번 묶음, 탁유진):** F10d, F10f. 두 화면이 같은 「지금 비밀번호 확인」(API-USR-24)을 `me/hooks/usePasswordCheck.ts` 로 같이 쓰고, 비밀번호 칸은 `me/parts/PasswordInput`, 초록 체크 한 줄은 `me/parts/OkLine`. 규칙 셈과 탈퇴 단계는 `src/domain/accountManage.ts`. F10f 는 큰 화면이라 폴더(`F10fWithdraw.tsx` 가 단계를 고르고 `S1Guide`~`S4Done`, 알림창 `F10fWithdraw.dialogs.tsx`, 조각 `parts/BlockingRow`, `parts/ConsentCheck`). 규칙 알약은 F1h 부품(`auth/F1hFindAccount/parts/PasswordRules`)을 가져다 쓰고 F10d 모양은 `look="solid"` 로 고른다(같은 주인, 같은 규칙이라 복사하지 않음). 피그마에 맞추려고 공통 부품에 작은 선택값을 더했다: `BubbleHeader` `otterSide`, `Field` `right`, `Marks` `EyeMark`(주인 진성민, PR 에 적음).
 - F10e 휴대폰 번호 바꾸기는 9절(지금 만들지 않음)에 적었다.
 
@@ -521,7 +524,7 @@ export const roleText = {
 | `toast` | 어두운 띠 두 줄 토스트, 되돌리기와 「PDF 보기」 (F7b a6, F7d). 그리는 곳 `ToastHost` | 내 정보 결과, 거절 보냄, PDF 준비 등 |
 | `PinPad` | PIN 숫자판, 숫자 섞기, 5번 틀리면 잠김. 12.10 판은 점(`PinDots`)이 카드 안, 숫자판(`PinPad`)이 화면 맨 아래라 나눴고 입력 상태는 `usePinInput` 하나(12.16). `PinSheet` 는 만들지 않는다: F1i 12.10 은 알림창이 아닌 화면이라 `auth/F1iConfirmPin/` 부품으로 만들었다(12.19) | 송금, 갚기, PIN 바꾸기 |
 | `BubbleHeader` | 머리 말풍선: 수달 + 말풍선(첫 줄 설명 / 사람 / 없음 + 큰 문장, 자동 높이). 옛 12.10 틀과 12.16 새 머리를 속성으로 고름. `accent` 로 큰 문장 안 한 곳을 올리브로(F5b 금액, 4.5.2), `otterCrop` 으로 수달을 칸에 맞춰 잘라 그림(F5b 지갑 수달, 4.5.2) | F2a s1, 새 머리 화면 |
-| `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 포즈 34개, 그림 파일은 `assets/otter` 31장(목록은 `src/ui/README.md`) | 입력 화면, 끝 화면 |
+| `Otter` `{pose, place}` | 수달 자리, 말풍선 없음. 큰 문장 오른쪽에서 판 윗선에 걸침, 또는 끝 화면 가운데. 포즈 35개, 그림 파일은 `assets/otter` 32장(목록은 `src/ui/README.md`) | 입력 화면, 끝 화면 |
 | `Avatar` | 이름 첫 글자 원 32, 36, 44 | 사람 알약, 맥락 띠, 서명 줄 |
 | `ProfilePill` | 이름 첫 글자 원 + 이름 알약 + 옆 Jua 문장 | 협상, 서명, 변경(입력 화면 맥락) |
 | `ContextBand` | 맥락 띠: 폭 전체 띠 + 이름 원 44 + 이름 + 한 줄 + 태그 (F4a) | 판단 화면(F4a, F4f, F4h) |
@@ -565,7 +568,7 @@ export const roleColors = {
   borrower: { text: colors.repay, tile: gradients.repay, shadow: shadow.repayTile },
 } satisfies Record<Role, unknown>;
 ```
-- 방향 색은 요약 타일, 상태 알약, 금액 타일 배경에만 쓴다(디자인 규칙). 화면 전체를 칠하지 않는다.
+- 방향 색은 요약 타일, 상태 알약, 금액 타일 배경, 상환 캘린더 점과 약속 타일(12.23 결정)에만 쓴다(디자인 규칙). 화면 전체를 칠하지 않는다.
 
 ---
 
@@ -593,7 +596,7 @@ export const roleColors = {
 | `app/(auth)/signup.tsx` | F1b |
 | `app/(auth)/account.tsx` | F1c |
 | `app/(auth)/pin.tsx` | F1d |
-| `app/(auth)/terms.tsx` | F1m (자리 표시, F1b 약관 「›」) |
+| `app/(auth)/terms.tsx` | F1m (주소 값 `code` = 약관 종류. F1b 약관 「›」, F1c 은행 연결 동의) |
 | `app/(auth)/login-id.tsx` | F1g |
 | `app/(auth)/find.tsx` | F1h |
 | `app/(auth)/new-password.tsx` | F1h 이어서 |
@@ -604,7 +607,7 @@ export const roleColors = {
 | `app/(tabs)/me/password.tsx` | F10d |
 | `app/(tabs)/me/withdraw.tsx` | F10f |
 | `app/(tabs)/me/pin.tsx` | F10g |
-| `app/(tabs)/me/notifications.tsx` | F10h |
+| `app/(tabs)/me/notifications.tsx` | F10h (주소 값 `contractId` = 들어온 약속 상세 F5c) |
 | `app/inbox.tsx` | F9a, F9b. **알림함 위치 팀 결정 뒤에 만든다**(README). 그 전에는 화면 파일 `F9Inbox`만 만들고 홈 종 버튼은 비워 둔다 |
 | `app/connect/qr.tsx` | F2a s2~ (starter) |
 | `app/connect/invite.tsx` | F2b |
@@ -620,7 +623,7 @@ export const roleColors = {
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m 자리 표시, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/notifications` F10h, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 
 ---
 
@@ -648,7 +651,7 @@ src/features/
   auth/             F1aStart  F1bSignup/  F1cMainAccount  F1dSetPin  F1gLoginWithId
                     F1hFindAccount/ (F1hFindAccount  F1hNewPassword)  F1jResetPin/  F1lVerify  F1mTerms
   home/shared/      F1eHomeEmpty  F1fHome  parts/ContractCard
-  calendar/shared/  F5fCalendar
+  calendar/shared/  F5fCalendar  hooks/useCalendarMonth  parts/ (MonthTile  PromiseTile  CalendarFailed  CalendarArrow)
   inbox/shared/     F9Inbox (F9a F9b)
   connect/
     starter/        F2aChoose  F2aShowQr/  F2bInviteById/
@@ -659,9 +662,9 @@ src/features/
     borrower/       F3aPropose/
     shared/         F3cIEnded  F3dPeerEnded  F3eHistory  F3fEndedReason  F3fWithdrawn  parts/OfferTiles
   sign/
-    lender/         F4aSafetyCheck/  F4bSafetyStop  F4cReadAndSign/  F4eSignProgress
+    lender/         F4aSafetyCheck  F4bSafetyStop  F4cReadAndSign/  F4eSignProgress
     borrower/       F4hSafetyToSign/  F4mSafetyStop
-    shared/         F4nDocument/  parts/SummaryCard  parts/SafetyStopBody
+    shared/         SafetyCheck/  ReadAndSign/  F4nDocument/  parts/SummaryCard  parts/SafetyStopBody
   fund/
     lender/         F4fSendMoney/
     borrower/       F4iWaitMoney  F4jMoneyReceived

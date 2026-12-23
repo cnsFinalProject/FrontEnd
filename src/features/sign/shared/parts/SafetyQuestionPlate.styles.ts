@@ -8,6 +8,7 @@ export const styles = StyleSheet.create({
   head: { paddingHorizontal: spacing.xs, marginTop: -spacing.xs },
   number: { ...typography.label, color: colors.action },
   title: { ...typography.display, color: colors.ink },
+  hint: { ...typography.note, color: colors.muted, paddingTop: spacing.xs },
   answer: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: size.answerRow, paddingHorizontal: spacing.lg, paddingVertical: spacing.s },
   pressed: { opacity: 0.6 },
   ring: { width: size.answerRing, height: size.answerRing, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
