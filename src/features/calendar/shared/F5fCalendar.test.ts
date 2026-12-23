@@ -16,7 +16,8 @@ const { listContracts } = contractApi;
 
 // 화면이 다시 보이면 useFocusEffect 가 한 번 더 돈다. 도우미는 처음 한 번만 돌므로, 감싼 훅이 새 refetch 를 넘겨 다시 돌게 한다(F1mTerms.test.ts 와 같은 방법)
 type Read = { refetch: () => Promise<unknown> };
-const repayApi = real<{ useCalendar: (month: string) => Read }>('api/repay');
+const repayApi = real<{ useCalendar: (month: string) => Read; appToday: () => string }>('api/repay');
+const { appToday } = repayApi;
 const original = repayApi.useCalendar;
 let refocus: () => void = () => undefined;
 repayApi.useCalendar = function useReturning(month) {
@@ -59,6 +60,7 @@ test.afterEach(async () => {
   await closeScreens();
   useDevState.getState().reset();
   contractApi.listContracts = listContracts;
+  repayApi.appToday = appToday;
 });
 
 test('열면 이번 달. 읽는 동안에도 날짜는 보이고, 읽으면 오늘 뒤 첫 약속 날을 고른다', async () => {
@@ -184,4 +186,50 @@ test('같은 날 여러 약속은 타일을 쌓고, 누르면 그 약속 상세�
     find(screen, '정유나')?.onPress();
   });
   assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/contract/[id]', params: { id: '1044' } } }]);
+});
+
+test('다른 달을 못 읽은 채(e3) 나갔다 오면 이번 달로 다시 연다', async () => {
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(await ready(screen, '3월엔 약속 날이\n4번 있어요'));
+  useDevState.setState({ networkError: true });
+  await tap(screen, '다음 달');
+  assert.ok(await screen.until(() => screen.has('달력을 불러오지 못했어요')));
+  // 4월을 다시 읽는 중에 나갔다 와도 이번 달에 「처리 중」이 따라오지 않는다
+  await tap(screen, '다시 불러오기');
+  await screen.run(() => refocus());
+  assert.ok(await screen.until(() => screen.has('2027년 3월')));
+  assert.ok(!screen.has('달력을 불러오지 못했어요'), '읽어 둔 이번 달은 실패해도 그대로');
+  assert.ok(screen.has('3월 5일(금)'));
+});
+
+test('이번 달을 못 읽은 채 나갔다 오면 이번 달을 다시 읽는다', async () => {
+  useDevState.setState({ networkError: true });
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(await screen.until(() => screen.has('달력을 불러오지 못했어요')));
+  useDevState.setState({ networkError: false });
+  await screen.run(() => refocus());
+  assert.ok(await ready(screen, '3월엔 약속 날이\n4번 있어요'));
+});
+
+test('날을 누른 채 자정에 달이 바뀌면 새 달의 처음 고를 날로 간다', async () => {
+  repayApi.appToday = () => '2027-03-31';
+  const screen = await openScreen(SCREEN, { tabSpace: 0 }, newClient());
+  assert.ok(await ready(screen, '3월엔 약속 날이\n4번 있어요'));
+  await tap(screen, '3월 9일');
+  repayApi.appToday = () => '2027-04-01';
+  await screen.run(() => refocus());
+  assert.ok(await screen.until(() => screen.has('4월엔 약속 날이') && !loading(screen)));
+  assert.ok(!screen.has('3월 9일'));
+  assert.deepEqual(selected(screen), ['4월 17일 토요일, 약속 있음']);
+});
+
+test('모르는 값이 섞여 와도 화면이 뜬다: 모르는 방향만 있는 날은 점이 없다', async () => {
+  const client = newClient();
+  const screen = await openDecember(client);
+  const item = { contractId: 1043, installmentId: 1, amount: 10_000 };
+  const data = { days: [{ date: '2026-12-06', items: [{ ...item, direction: 'GIFT', label: '1' }] }, { date: '2026-12-17', items: [{ ...item, direction: 'RECEIVE', status: 'HELD' }] }] };
+  await screen.run(() => client.setQueryData(keyOf('2026-12'), data));
+  assert.ok(await screen.until(() => screen.has('12월엔 약속 날이\n1번 있어요')));
+  assert.ok(find(screen, '12월 6일 일요일, 약속 없음'));
+  assert.ok(find(screen, '상대, 1만원 받을 날'));
 });

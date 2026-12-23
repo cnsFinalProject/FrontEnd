@@ -56,7 +56,7 @@ export function TermsStep({ terms, loading, failed, onReload, agreed, onToggle, 
             onPress={onToggleAll}
             disabled={disabled}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: allOn, disabled }}
+            aria-checked={allOn}
             style={({ pressed }) => [styles.allRow, pressed && styles.pressed]}
           >
             <Box on={allOn} />
@@ -72,7 +72,7 @@ export function TermsStep({ terms, loading, failed, onReload, agreed, onToggle, 
                     disabled={disabled}
                     accessibilityRole="checkbox"
                     accessibilityLabel={`${item.required ? '필수, ' : ''}${item.title}`}
-                    accessibilityState={{ checked: on, disabled }}
+                    aria-checked={on}
                     style={({ pressed }) => [styles.termsCheck, pressed && styles.pressed]}
                   >
                     <Box on={on} />

@@ -10,7 +10,7 @@ import { useCallback, useReducer } from 'react';
 import { closeScreens, openScreen, query, real, setCanGoBack } from '../connect/shared/testing/renderScreen.ts';
 
 type Screen = Awaited<ReturnType<typeof openScreen>>;
-type CheckProps = { accessibilityLabel?: string; accessibilityRole?: string; onPress?: () => void; 'aria-checked'?: boolean; accessibilityState?: { checked?: boolean } };
+type CheckProps = { accessibilityLabel?: string; accessibilityRole?: string; onPress?: () => void; 'aria-checked'?: boolean };
 type Agreed = ReadonlySet<string>;
 type SetAgreed = (change: (before: Agreed) => Agreed) => void;
 
@@ -139,7 +139,7 @@ for (const read of [true, false]) {
     const tile = () => screen.parts('Pressable') as CheckProps[];
     const openers = () => tile().filter((part) => part.accessibilityLabel?.includes('원문'));
     const rows = () => tile().filter((part) => part.accessibilityRole === 'checkbox' && ['계좌 조회', '출금이체'].some((name) => part.accessibilityLabel?.includes(name)));
-    const checked = () => rows().filter((part) => part.accessibilityState?.checked ?? part['aria-checked']).length;
+    const checked = () => rows().filter((part) => part['aria-checked']).length;
     assert.ok(await screen.until(() => openers().length === 2), '동의 줄 둘');
     assert.equal(rows().length, 2);
 
@@ -167,7 +167,7 @@ test('F1b s2: 개인정보부터 읽고 오면 그 뒤 약관만 체크되고, �
   assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/(auth)/terms', params: { code: 'PRIVACY' } } });
   reading.finishTermsReading(['PRIVACY', 'ESIGN', 'OPENBANKING_INQUIRY', 'OPENBANKING_WITHDRAW']);
   await returnToScreen(screen);
-  const on = (screen.parts('Pressable') as CheckProps[]).filter((part) => part.accessibilityRole === 'checkbox' && part.accessibilityState?.checked).map((part) => part.accessibilityLabel);
+  const on = (screen.parts('Pressable') as CheckProps[]).filter((part) => part.accessibilityRole === 'checkbox' && part['aria-checked']).map((part) => part.accessibilityLabel);
   assert.equal(on.length, 2);
   assert.ok(on.every((label) => label && !label.includes('서비스 이용약관')));
   assert.equal(screen.canPress('본인인증하기'), false, '남은 약관을 고르기 전에는 못 간다');

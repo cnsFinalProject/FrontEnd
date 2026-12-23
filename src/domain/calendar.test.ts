@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { CalendarItem, MeCalendar } from '../types/index.ts';
-import { dayLabelOf, dayTitle, defaultDay, itemLine, monthLines, monthParam, noPromiseLine, overdueNote, promiseDays } from './calendar.ts';
+import { dayLabelOf, dayTitle, defaultDay, itemLine, monthLines, monthParam, noPromiseLine, overdueNote, promiseDays, selectedDay } from './calendar.ts';
 
 const item = (over: Partial<CalendarItem> = {}): CalendarItem => ({
   contractId: 1,
@@ -90,4 +90,49 @@ test('밀린 회차 덧줄: 날짜만 따로, 여러 건이면 줄마다', () =>
   assert.equal(overdueNote(item()), null);
   assert.equal(overdueNote(item({ overdue: [] })), null);
   assert.equal(overdueNote(item({ status: 'PAID', overdue: [late] })), null);
+});
+
+test('서버가 모르는 값이나 빈 칸을 보내도 죽지 않는다: 모르는 방향은 거르고, 그래서 빈 날은 점도 없다', () => {
+  const broken = (value: unknown) => value as MeCalendar;
+  assert.deepEqual(promiseDays(broken({}), DEC), []);
+  assert.deepEqual(promiseDays(broken({ days: null }), DEC), []);
+  const days = promiseDays(
+    broken({
+      days: [
+        { date: '2026-12-06', items: [item(), { ...item(), direction: 'GIFT' }, null] },
+        { date: '2026-12-10', items: [{ ...item(), direction: 'GIFT' }, { ...item(), direction: undefined }] },
+        { date: '2026-12-17', items: null },
+        { items: [item()] },
+        { date: '2026-12-24', items: [{ ...item(), label: null, peerName: null }] },
+      ],
+    }),
+    DEC,
+  );
+  assert.deepEqual(
+    days.map(({ date, items }) => [date, items.length]),
+    [
+      ['2026-12-06', 1],
+      ['2026-12-24', 1],
+    ],
+  );
+  const [empty] = days[1].items;
+  assert.equal(empty.peerName, '상대');
+  assert.equal(itemLine(empty, false), '3만원 받을 날');
+});
+
+test('모르는 상태는 아직 안 낸 회차처럼, 밀린 회차의 빈 칸은 빼고 쓴다', () => {
+  const strange = item({ status: 'HELD' as CalendarItem['status'] });
+  assert.equal(itemLine(strange, false), '3회차 3만원 받을 날');
+  const late = { installmentId: 9, label: '2', dueDate: '2026-11-18', amount: 30_000 };
+  assert.equal(overdueNote({ ...strange, overdue: [{ ...late, label: '' }] })?.label, '11월 18일에 못 받은 3만원도 같이 받아요');
+  assert.equal(overdueNote({ ...strange, overdue: [{ ...late, dueDate: '' }] }), null);
+});
+
+test('누른 날은 보고 있는 달의 날짜일 때만 쓴다', () => {
+  const days = dates('2026-12-06', '2026-12-17');
+  assert.equal(selectedDay('2026-12-10', days, DEC, '2026-12-01'), '2026-12-10');
+  assert.equal(selectedDay('2026-12-10', null, DEC, '2026-12-01'), '2026-12-10');
+  assert.equal(selectedDay('2026-11-30', days, DEC, '2026-12-01'), '2026-12-06');
+  assert.equal(selectedDay('2026-11-30', null, DEC, '2026-12-01'), null);
+  assert.equal(selectedDay(null, days, DEC, '2026-12-01'), '2026-12-06');
 });

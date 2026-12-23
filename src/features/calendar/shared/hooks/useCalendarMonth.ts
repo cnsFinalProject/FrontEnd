@@ -2,10 +2,10 @@
 // 규칙과 글은 src/domain/calendar.ts(시험 있음). 달마다 따로 읽어, 빨리 여러 번 넘겨도 지금 달의 값만 보인다.
 
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { appToday, useCalendar, useOneShotContracts } from '@/api/repay';
-import { defaultDay, monthParam, promiseDays } from '@/domain/calendar';
+import { monthParam, promiseDays, selectedDay } from '@/domain/calendar';
 import { compareMonth, monthOf, shiftMonth, type MonthKey } from '@/ui/calendarMonth';
 
 export function useCalendarMonth() {
@@ -17,17 +17,34 @@ export function useCalendarMonth() {
   const [picked, setPicked] = useState<string | null>(null);
   const month = moved ?? thisMonth;
 
-  const { data, isError, refetch } = useCalendar(monthParam(month));
+  const param = monthParam(month);
+  const { data, isError, refetch } = useCalendar(param);
   const oneShots = useOneShotContracts();
-  const [retrying, setRetrying] = useState(false);
+  /** 「다시 불러오기」로 읽는 달. 그 사이 이번 달로 돌아갔으면 앞 달의 다시 읽기는 상관없다 */
+  const [retryMonth, setRetryMonth] = useState<string | null>(null);
+  const retrying = retryMonth === param;
 
-  // 탭으로 돌아오거나 위에 연 약속 상세를 닫으면 지금 달을 다시 읽는다. 처음 열 때는 useCalendar 가 이미 읽는다
+  const days = data ? promiseDays(data, month) : null;
+  /** 보여 줄 값 없이 실패(e3). 다시 읽는 동안에도 같은 판을 두고 버튼만 처리 중으로. 읽어 둔 달이면 실패해도 그 값을 그대로 보인다 */
+  const failed = days === null && (isError || retrying);
+
+  // 돌아왔을 때 볼 값: e3 로 막힌 다른 달인지
+  const stuck = useRef(false);
+  useEffect(() => {
+    stuck.current = failed && moved !== null;
+  }, [failed, moved]);
+
+  // 탭으로 돌아오거나 위에 연 약속 상세를 닫으면 지금 달을 다시 읽는다. 처음 열 때는 useCalendar 가 이미 읽는다.
+  // e3 에는 달 넘기기가 없어서, 다른 달을 못 읽은 채 나갔다 오면 이번 달로 다시 연다(달이 바뀌면 useCalendar 가 읽음)
   const opened = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      if (opened.current) void refetch();
+      if (opened.current && stuck.current) {
+        setPicked(null);
+        setMoved(null);
+      } else if (opened.current) void refetch();
       opened.current = true;
-    }, [refetch]),
+    }, [refetch, setMoved, setPicked]),
   );
 
   const move = (n: number) => {
@@ -39,24 +56,22 @@ export function useCalendarMonth() {
   };
 
   const retry = async () => {
-    setRetrying(true);
+    setRetryMonth(param);
     try {
       await refetch();
     } finally {
-      setRetrying(false);
+      setRetryMonth((now) => (now === param ? null : now));
     }
   };
 
-  const days = data ? promiseDays(data, month) : null;
   return {
     month,
     today,
     /** 약속이 있는 날들. 아직 못 읽었으면 null */
     days,
-    selected: picked ?? (days ? defaultDay(days, month, today) : null),
+    selected: selectedDay(picked, days, month, today),
     oneShots,
-    /** 보여 줄 값 없이 실패(e3). 다시 읽는 동안에도 같은 판을 두고 버튼만 처리 중으로. 읽어 둔 달이면 실패해도 그 값을 그대로 보인다 */
-    failed: days === null && (isError || retrying),
+    failed,
     retrying,
     retry,
     move,
