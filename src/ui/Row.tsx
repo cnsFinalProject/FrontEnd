@@ -70,7 +70,8 @@ export function Row({ title, sub, subMark, icon, tone = 'default', right, onPres
   const rightLabel = isRowRight(right) ? RIGHT_LABEL[right] : undefined;
   // 오른쪽에 다른 그림(큰 값 등)을 넣으면 읽기 도구가 그 글도 읽게 라벨을 덮지 않는다
   const customRight = right != null && !isRowRight(right);
-  const a11yLabel = customRight ? undefined : [title, sub, rightLabel].filter(Boolean).join(', ');
+  // 부연 글과 오른쪽 표시가 같은 말이면(「기다리는 중」) 한 번만 읽는다
+  const a11yLabel = customRight ? undefined : [title, sub, rightLabel === sub ? undefined : rightLabel].filter(Boolean).join(', ');
   const content = (
     <>
       {icon ? <View style={[styles.chip, tone === 'warn' && styles.chipWarn]}>{icon}</View> : null}
