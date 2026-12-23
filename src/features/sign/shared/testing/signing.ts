@@ -3,10 +3,15 @@
 
 import assert from 'node:assert/strict';
 
+import type * as Sha256 from '../../../../lib/sha256.ts';
 import type * as TestIdentity from '../../../../lib/testIdentity.ts';
-import { type openScreen, real } from '../../../connect/shared/testing/renderScreen.ts';
+import type * as ToastStore from '../../../../ui/toast.ts';
+import { type openScreen, type query, real } from '../../../connect/shared/testing/renderScreen.ts';
 
 const { closeTestIdentityWindow, registerTestIdentityHost, subscribeTestIdentity, getTestIdentityOpenId } = real<typeof TestIdentity>('lib/testIdentity');
+const documentApi = real<Record<string, (...args: unknown[]) => Promise<unknown>>>('api/document');
+const { sha256Hex } = real<typeof Sha256>('lib/sha256');
+const { useToastStore } = real<typeof ToastStore>('ui/toast');
 
 export type Screen = Awaited<ReturnType<typeof openScreen>>;
 
@@ -58,3 +63,27 @@ export async function toVerify(screen: Screen) {
   assert.ok(await screen.until(() => screen.has('서명 저장 전에 본인 확인해요')));
 }
 export const bubbleTitle = (screen: Screen) => screen.parts('BubbleHeader').map((part) => part.title).join();
+
+/** 서버가 원문을 새로 만든 것처럼: 다음 읽기부터 새 지문과 그 지문에 맞는 바이트를 준다(받은 PDF 는 확인됨). 시험이 끝나면 restore */
+export function replaceOriginal(text = '바뀐 원문') {
+  const { getContractOriginal, fetchOriginalBytes } = documentApi;
+  const bytes = new TextEncoder().encode(text);
+  const docHash = sha256Hex(bytes);
+  documentApi.getContractOriginal = async (...args) => ({ ...((await getContractOriginal(...args)) as object), docHash });
+  documentApi.fetchOriginalBytes = async () => bytes;
+  return { docHash, restore: () => void Object.assign(documentApi, { getContractOriginal, fetchOriginalBytes }) };
+}
+/** 앱으로 돌아왔을 때처럼 원문을 다시 읽는다 */
+export const rereadOriginal = (screen: Screen, client: InstanceType<typeof query.QueryClient>) =>
+  screen.run(() => client.refetchQueries({ queryKey: ['documents', 'original'] }));
+/** 뜬 토스트 글을 차례로 모은다 */
+export function watchToasts() {
+  const messages: string[] = [];
+  let last = useToastStore.getState().current?.id;
+  const stop = useToastStore.subscribe(({ current }) => {
+    if (!current || current.id === last) return;
+    last = current.id;
+    messages.push(current.message);
+  });
+  return { messages, stop };
+}

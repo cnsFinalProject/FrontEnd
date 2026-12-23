@@ -15,7 +15,7 @@ import type * as DevState from '../../../../store/devState.ts';
 import type { SafetyCheckRequest } from '../../../../types/index.ts';
 import type * as ToastStore from '../../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubbleTitle, checkBoth, consents, draw, identityHost, layout, type Screen, scrollTo, SIGN, toVerify, VERIFY } from '../../shared/testing/signing.ts';
+import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, replaceOriginal, type Screen, scrollTo, SIGN, toVerify, VERIFY } from '../../shared/testing/signing.ts';
 
 const { changeStoredContract, ended, getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
@@ -372,6 +372,27 @@ test('원문이 바뀌었으면 처음부터 다시 읽고, 전 스크롤 자리
   assert.equal(screen.canPress(SIGN), false);
   await scrollTo(screen, 2_000);
   assert.equal(screen.canPress(SIGN), true);
+});
+
+test('앱으로 돌아와 다시 읽은 원문의 지문이 바뀌어 있으면 끝까지 읽음, 서명, 체크를 비운다', async () => {
+  const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { gcTime: 3_000 } } });
+  clients.push(client);
+  const { screen } = await openSigning(client);
+  await fillAll(screen);
+  assert.equal(screen.canPress(SIGN), true);
+  const { restore } = replaceOriginal();
+  try {
+    await screen.run(() => query.focusManager.setFocused(false));
+    await screen.run(() => query.focusManager.setFocused(true));
+    assert.ok(await screen.until(() => toastTexts().includes('원문이 바뀌었어요')));
+    assert.ok(await screen.until(() => screen.has('제1조 (차용일과 지급)')));
+    assert.equal(screen.canPress(SIGN), false);
+    assert.equal(screen.parts('Path').length, 0);
+    assert.equal(consents(screen).some((part) => (part.accessibilityState as { checked: boolean }).checked), false);
+  } finally {
+    query.focusManager.setFocused(undefined);
+    restore();
+  }
 });
 
 test('본인 아님(IDENTITY_MISMATCH)이면 a3', async () => {

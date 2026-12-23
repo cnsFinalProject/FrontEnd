@@ -11,6 +11,8 @@
 // (F3 쓰기 구역이 막음) 합의로 돌아갈 길도 없이 멈추기 때문이다. 풀 때 남은 수를 어떻게 할지는 명세에 없다(src/api/MISSING.md 「다시 협상 요청과 결과」).
 // 모바일 웹(포트원 키가 있을 때)은 인증 앱으로 떠났다가 이 주소로 돌아오므로 화면이 새로 열려 손서명이 사라진다. 그래서 모바일 웹 서명은 지원하지 않고
 // 「휴대폰 웹에서는 서명할 수 없어요. 앱에서 해 주세요」를 보이고 버튼을 끈다(앱은 웹뷰 창이라 해당 없음, 목업 테스트 창은 화면 안이라 됨. MISSING.md).
+// 보는 사이 서버 원문의 지문이 바뀌면(앱을 나갔다 돌아와 다시 읽음 등) 끝까지 읽음, 손서명, 체크를 비우고 맨 위부터 다시 읽게 한다.
+// 새 지문을 앱이 계산하기 전에 서버 지문만 보고 바로 비운다. s5, 인증 창, 저장 요청 중일 때는 useSignSubmit 의 originalChanged 가 정한다.
 // 안드로이드 뒤로 버튼은 s5 에서 s2 로 돌아간다(서명과 체크는 그대로).
 // 「끝까지 읽음」은 원문 묶음의 자리(originalTop)와 그 안 종이 끝 표시의 자리(markerY)를 따로 재어 판단할 때 더한다(레이아웃 순서와 상관없게).
 // 원문이 화면보다 짧아 스크롤이 없으면(태블릿, PC 웹) 자리를 잰 때 화면 높이로 판단한다.
@@ -80,6 +82,10 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
   const markerY = useRef<number | null>(null);
   /** 마지막 스크롤 위치. 스크롤이 한 번도 없으면 null */
   const lastScroll = useRef<{ offsetY: number; viewportHeight: number } | null>(null);
+  /** 끝까지 읽음, 손서명, 체크가 딸린 원문의 지문(확인된 것만) */
+  const paperHash = useRef<string | null>(null);
+  /** 서버가 HASH_MISMATCH 로 물리친 원문의 지문. 이미 알렸으므로 새 원문이 와도 또 알리지 않는다 */
+  const rejectedHash = useRef<string | null>(null);
   const { height: windowHeight } = useWindowDimensions();
   const [padKey, setPadKey] = useState(0);
   const [opened, setOpened] = useState(false);
@@ -100,6 +106,8 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
     // s5 로 갈 때 맨 위로 옮겼고 s5 에서는 스크롤을 재지 않으므로, 그 전 자리로 새 원문의 끝까지 읽음을 판단하지 않게(PR #79 코드래빗)
     lastScroll.current = null;
     setStrokes([]);
+    // 긋던 중 서명칸이 사라지면 손을 뗀 알림이 오지 않아 본문이 잠긴 채 남는다
+    setDrawing(false);
     setPadKey((key) => key + 1);
     setReadAll(false);
     setESignAgree(false);
@@ -107,8 +115,12 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
   const submit = useSignSubmit({
     contractId,
     locked: unread || ended,
-    onDocumentChanged: () => {
+    onRestart: () => {
       resetSigning();
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    },
+    onHashRejected: () => {
+      rejectedHash.current = paperHash.current;
       void doc.reload();
     },
     onConsentsLost: () => {
@@ -134,6 +146,16 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
   // 받은 PDF 가 서버 원문과 다르면 위 요약도 믿을 수 없어 흐리게 둔다
   const doubtful = doc.state.kind === 'mismatch';
   const verifiedHash = doc.state.kind === 'verified' ? doc.state.docHash : null;
+  // 그릴 때마다 돌지만 지문이 바뀐 때 한 번만 일한다
+  useEffect(() => {
+    const before = paperHash.current;
+    if (before && doc.serverHash && doc.serverHash !== before) {
+      paperHash.current = null;
+      const worked = readToEnd || strokes.length > 0 || readAll || eSignAgree;
+      submit.originalChanged(worked || (opened && before !== rejectedHash.current));
+    }
+    if (verifiedHash) paperHash.current = verifiedHash;
+  });
   const mobileWeb = isMobileWebPortOne();
   const gate = { verified: verifiedHash !== null && Boolean(doc.original?.content), readToEnd, drawn: isSigned(strokes), readAll, eSignAgree };
   const signReady = canSign(gate) && !mobileWeb;
@@ -186,6 +208,8 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
     setMaking(true);
     void (padRef.current?.toPngBase64() ?? Promise.resolve(null)).then((pngBase64) => {
       setMaking(false);
+      // 그림을 만드는 사이 원문이 바뀌었으면(위에서 이미 비우고 알림) 옛 원문의 서명으로 넘어가지 않는다
+      if (paperHash.current !== verifiedHash) return;
       if (pngBase64 === null) {
         toast('서명 그림을 만들지 못했어요', { sub: '다시 쓰기를 누르고 한 번 더 써 주세요' });
         return;

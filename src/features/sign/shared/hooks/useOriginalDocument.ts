@@ -83,6 +83,8 @@ export function useOriginalDocument(contractId: number, offerId: number) {
     /** 받은 원문. 아직 없거나 만드는 중(409)이면 undefined */
     original: data ?? undefined,
     state,
+    /** 서버가 지금 원문이라고 준 지문(소문자). 아직 없거나 지문 모양이 아니면 빈 글. 앱 계산이 끝나기 전에 바뀐 것을 안다 */
+    serverHash,
     busy: original.isFetching || hash.isFetching,
     /**
      * 「다시 받기」: 원문부터 다시 읽고(새 주소), 같은 서버 지문이면 PDF 를 다시 받아 계산한다.
