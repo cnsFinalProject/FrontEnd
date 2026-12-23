@@ -285,6 +285,33 @@ test('다른 화면에 가려진 동안에는 알리지 않고, 돌아오면 한
   assert.equal(useToastStore.getState().current?.id, first);
 });
 
+test('취소 요청이 도는 중에 나갔다 다시 열면 앞의 취소를 알리지 않고 체결 화면만 보인다', async () => {
+  const { screen, client } = await openWait();
+  await askCancel(screen);
+  simulateSignPeer(id, 'sign', getDevFlags());
+  await screen.run(primary(screen).onPress);
+  await screen.close();
+  assert.equal(client.isMutating(), 1);
+  const back = await openScreen(ROUTE, { contractId: id }, client);
+  assert.ok(waiting(back));
+  assert.equal(back.canPress('약속 취소'), false);
+  assert.ok(await back.until(() => back.has('차용증을 만들었어요') && client.isMutating() === 0));
+  await back.wait(300);
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+  assert.equal(back.navigations.length, 0);
+});
+
+test('가려져 미룬 사이 계정이 바뀌면 돌아와도 알리지 않는다', async () => {
+  const { screen, client } = await openWait();
+  await quitUntilReread(screen, client);
+  await screen.run(() => setFocused(false));
+  assert.ok(await screen.until(() => settled(client)));
+  await screen.run(() => session.clearTokens());
+  await screen.run(() => setFocused(true));
+  await screen.wait(300);
+  assert.equal(toastTexts().includes('약속을 취소하지 못했어요'), false);
+});
+
 test('가려진 동안 읽은 상세가 아직 서명 전이면 잊어, 그 뒤 체결돼도 돌아와서 알리지 않는다', async () => {
   const { screen, client } = await openWait();
   await quitThenUnread(screen);
