@@ -1,4 +1,5 @@
-// F4a 서명 전 안전 확인, 피그마 1208 프론트 F4a 1258:3960 (본문 1848:1650, 12.15), 빌려주는 사람(박도윤) 화면, 주인 진성민
+// 서명 전 안전 확인 화면. 빌려주는 사람 F4a(lender/F4aSafetyCheck.tsx)가 질문과 글을 넘겨 쓴다, 주인 진성민
+// 피그마 1208 프론트 F4a 1258:3960 (본문 1848:1650, 12.15)
 // 한 긴 화면의 구역 다섯: s1~s3 질문 3개 > s4 앱이 확인한 것 > s5 서명 전에 알아둘 것. 답을 고르면 다음 질문으로 옮긴다.
 // 「네」를 고르면 a1 → 「멈추기」 → API-CTR-20 STOPPED → F4b. 모두 「아니요」면 「서명하기」 → PASS → 원문 읽고 서명(F4c).
 // 질문은 그 상대와 처음 맺는 약속일 때만(firstWithPeer). 아니면 s4, s5 뒤에 바로 「서명하기」이고 답 없이 보낸다(F-CTR-15, 피그마에 그림 없음).
@@ -8,9 +9,7 @@ import { type ComponentRef, useRef } from 'react';
 import { type LayoutChangeEvent, Pressable, type ScrollView, Text, View } from 'react-native';
 
 import { moneyText } from '@/domain/money';
-import { callName } from '@/domain/people';
-import { LENDER_QUESTIONS } from '@/domain/safetyQuestions';
-import type { Contract } from '@/types';
+import type { SafetyQuestion } from '@/domain/safetyQuestions';
 import { Button } from '@/ui/Button';
 import { ContextBand } from '@/ui/ContextBand';
 import { Highlight } from '@/ui/Highlight';
@@ -20,24 +19,23 @@ import { keepAll } from '@/ui/textWrap';
 
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
 import { UnreadNotice } from '../../../negotiate/shared/parts/UnreadNotice';
-import { useSafetyFlow } from '../../shared/hooks/useSafetyFlow';
-import { AppChecksPlate, ThingsToKnowPlate } from '../../shared/parts/SafetyFacts';
-import { SafetyQuestionPlate } from '../../shared/parts/SafetyQuestionPlate';
-import { A1StopSigning, A2CancelContract } from './F4aSafetyCheck.dialogs';
-import { styles } from './F4aSafetyCheck.styles';
+import { useSafetyFlow } from '../hooks/useSafetyFlow';
+import { AppChecksPlate, ThingsToKnowPlate } from '../parts/SafetyFacts';
+import { SafetyQuestionPlate } from '../parts/SafetyQuestionPlate';
+import { CancelContract, type CancelCopy, StopSigning } from '../parts/SignDialogs';
+import type { SignScreenProps } from '../signScreen';
+import { styles } from './SafetyCheck.styles';
 
-type Props = {
-  contractId: number;
-  detail: Contract;
-  /** 이 약속의 서명 단계 요청이 도는 중(앞서 연 화면에서 보낸 것 포함) */
-  sending: boolean;
-  /** 요청 뒤 상세를 다시 읽지 못함 */
-  unread: boolean;
-  /** 보는 도중 상대가 끝냄. 알림창은 SignRoute 가 이 화면 위에 띄우고, 여기서는 버튼을 잠그고 다른 알림창을 거둔다 */
-  ended: boolean;
-  reloading: boolean;
-  onReload: () => void;
-  onHome: () => void;
+type Props = SignScreenProps & {
+  /** 처음 맺는 약속일 때 물을 질문 3개 */
+  questions: readonly SafetyQuestion[];
+  /** 맥락 띠에서 금액 뒤에 붙는 말. 예: 「빌려주는 약속」 */
+  promise: string;
+  /** 질문 아래 형광 줄. 어떤 답이면 어떻게 되는지 */
+  rules: readonly string[];
+  /** a1 본문 */
+  stopBody: string;
+  cancelCopy: CancelCopy;
 };
 
 type Section = 0 | 1 | 2 | 'checks' | 'know';
@@ -45,7 +43,7 @@ type Section = 0 | 1 | 2 | 'checks' | 'know';
 /** 구역을 화면 위에서 조금 띄워 보인다 */
 const SCROLL_GAP = 12;
 
-export function F4aSafetyCheck({ contractId, detail, sending, unread, ended, reloading, onReload, onHome }: Props) {
+export function SafetyCheck({ contractId, detail, sending, unread, ended, reloading, onReload, onHome, questions, promise, rules, stopBody, cancelCopy }: Props) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const tops = useRef<Partial<Record<Section, number>>>({});
   const scrollTo = (section: Section) => {
@@ -57,14 +55,13 @@ export function F4aSafetyCheck({ contractId, detail, sending, unread, ended, rel
   };
 
   const peerName = detail.peer?.name ?? '상대';
-  const peerCall = callName(peerName);
   const terms = detail.latestOffer?.terms;
   // 서버가 값을 주지 않으면 묻는 쪽으로 둔다
   const first = detail.firstWithPeer !== false;
   const locked = sending || unread || ended;
   const flow = useSafetyFlow({
     contractId,
-    questions: first ? LENDER_QUESTIONS : [],
+    questions: first ? questions : [],
     locked,
     onNext: (index) => scrollTo(index as Section),
   });
@@ -86,13 +83,13 @@ export function F4aSafetyCheck({ contractId, detail, sending, unread, ended, rel
   return (
     <Page title="서명 전 안전 확인" progress={<StepProgress steps={CONNECT_STEPS} current={2} />} scrollRef={scrollRef}>
       <View style={styles.band}>
-        <ContextBand name={peerName} line={terms ? `${moneyText(terms.amount)} 빌려주는 약속` : undefined} tag={first ? '처음 맺는 약속' : undefined} />
+        <ContextBand name={peerName} line={terms ? `${moneyText(terms.amount)} ${promise}` : undefined} tag={first ? '처음 맺는 약속' : undefined} />
       </View>
 
       {first ? (
         <>
           <Text style={[styles.privacy, keepAll]}>답은 나만 보고, 상대에게 보이지 않아요</Text>
-          {LENDER_QUESTIONS.map((question, index) => (
+          {questions.map((question, index) => (
             <View key={question.code} style={styles.plate} onLayout={(event) => place(index as Section, event)}>
               <SafetyQuestionPlate
                 index={index + 1}
@@ -103,9 +100,13 @@ export function F4aSafetyCheck({ contractId, detail, sending, unread, ended, rel
               />
             </View>
           ))}
-          <Text style={[styles.rule, keepAll]}>
-            <Highlight>하나라도 「네」를 고르면 서명을 멈춰요</Highlight>
-          </Text>
+          <View style={styles.rules}>
+            {rules.map((rule) => (
+              <Text key={rule} style={[styles.rule, keepAll]}>
+                <Highlight>{rule}</Highlight>
+              </Text>
+            ))}
+          </View>
           <View style={styles.links}>
             <JumpLink label="앱이 확인한 것" onPress={() => scrollTo('checks')} />
             <JumpLink label="알아둘 것 3가지" onPress={() => scrollTo('know')} />
@@ -132,8 +133,8 @@ export function F4aSafetyCheck({ contractId, detail, sending, unread, ended, rel
       </View>
       {first ? null : actions}
 
-      <A1StopSigning visible={flow.dialog === 'stop' && !noticeOpen} busy={flow.checking} onStop={flow.stop} onClose={flow.rechoose} />
-      <A2CancelContract visible={flow.dialog === 'cancel' && !noticeOpen} busy={flow.quitting} peerCall={peerCall} onCancel={flow.quit} onClose={flow.closeDialog} />
+      <StopSigning visible={flow.dialog === 'stop' && !noticeOpen} busy={flow.checking} body={stopBody} onStop={flow.stop} onClose={flow.rechoose} />
+      <CancelContract visible={flow.dialog === 'cancel' && !noticeOpen} busy={flow.quitting} copy={cancelCopy} onCancel={flow.quit} onClose={flow.closeDialog} />
       <UnreadNotice visible={unread && !ended} busy={reloading} onReload={onReload} onHome={onHome} />
     </Page>
   );

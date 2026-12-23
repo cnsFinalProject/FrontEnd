@@ -25,7 +25,7 @@ import { toast } from '@/ui/toast';
 import { errorCode } from '../../connect/shared/connectErrors';
 import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { useEntryGate } from '../../connect/shared/useEntryGate';
-import { F4aSafetyCheck } from '../lender/F4aSafetyCheck/F4aSafetyCheck';
+import { F4aSafetyCheck } from '../lender/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
 import { F4cReadAndSign } from '../lender/F4cReadAndSign/F4cReadAndSign';
 import { F4cSigned } from '../lender/F4cReadAndSign/F4cSigned';
