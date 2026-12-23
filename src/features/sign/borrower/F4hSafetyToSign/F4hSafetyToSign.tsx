@@ -9,11 +9,12 @@ import { BORROWER_QUESTIONS } from '@/domain/safetyQuestions';
 
 import type { LiveSignStage } from '../../shared/hooks/signStage';
 import { repayPlanText } from '../../shared/hooks/repayPlanText';
+import { cancelAfterSignCopy } from '../../shared/parts/SignDialogs';
 import { ReadAndSign } from '../../shared/ReadAndSign/ReadAndSign';
 import { SignWait } from '../../shared/ReadAndSign/SignWait';
 import { SafetyCheck } from '../../shared/SafetyCheck/SafetyCheck';
 import type { SignScreenProps } from '../../shared/signScreen';
-import { cancelAfterSignCopy, cancelCopy, stopBody } from './F4hSafetyToSign.copy';
+import { cancelCopy, stopBody } from './F4hSafetyToSign.copy';
 
 const RULES = ['1, 2번에 「네」면 서명을 멈춰요', '3번 「잘 모르겠어요」면 다시 협상해요'];
 const [, , CAN_REPAY] = BORROWER_QUESTIONS;

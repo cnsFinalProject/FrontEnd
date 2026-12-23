@@ -1,5 +1,5 @@
-// 서명 단계 알림창, F4a, F4c, F4h 가 같이 씀, 주인 진성민. 캐릭터 없음.
-// 피그마 「1208 프론트」 F4a a1 1258:30574, a2 1258:30688, F4c a1 1258:31159, a2 1258:31329, a3 1258:31543(12.08 글), F4h a1~a4(1258:4892 둘레).
+// 서명 단계 알림창, F4a, F4c, F4e, F4h 가 같이 씀, 주인 진성민. 캐릭터 없음.
+// 피그마 「1208 프론트」 F4a a1 1258:30574, a2 1258:30688, F4c a1 1258:31159, a2 1258:31329, a3 1258:31543(12.08 글), F4h a1~a4(1258:4892 둘레), F4e a1 1258:31741.
 // 약속 취소(CancelContract)는 화면마다 피그마 글이 달라 글(CancelCopy)을 화면이 넘긴다.
 // 「지금 서명을 마치지 못했어요」는 SignSaveFailed.tsx, 보는 도중 상대가 끝냈을 때는 PeerEnded.tsx.
 
@@ -24,7 +24,15 @@ export function StopSigning({ visible, onClose, onStop, busy, body }: DialogProp
 /** 약속 취소 알림창의 글 */
 export type CancelCopy = { title: string; body: string; confirm: string; keep: string };
 
-/** 약속 취소(F4a a2, F4c a2, F4h a2) → API-CTR-19 QUIT. 둘째 서명 전에만 */
+/** 내 서명 뒤 약속 취소의 글. F4e a1(1258:31741)과 F4h a2(s6)가 같다. 대면 F4c a2 는 글이 달라 F4cSigned.tsx 에 있다 */
+export const cancelAfterSignCopy = (peerCall: string): CancelCopy => ({
+  title: '약속을 취소할까요?',
+  body: `${peerCall}님이 서명하기 전이라 취소할 수 있어요.\n협상이 끝나고 먼저 한 서명은 효력이 없어요.\n차용증은 만들어지지 않아요.`,
+  confirm: '약속 취소하기',
+  keep: '계속 기다리기',
+});
+
+/** 약속 취소(F4a a2, F4c a2, F4e a1, F4h a2) → API-CTR-19 QUIT. 둘째 서명 전에만 */
 export function CancelContract({ visible, onClose, onCancel, busy, copy }: DialogProps & { onCancel: () => void; copy: CancelCopy }) {
   return (
     <Sheet
