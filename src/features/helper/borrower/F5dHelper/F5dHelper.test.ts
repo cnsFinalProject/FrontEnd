@@ -1,6 +1,6 @@
 // F5d 상환 일정 도우미를 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진(15번)
 // 목업 이야기는 fixtures/helper.ts(약속 1071 박도윤, 1072 정유나, 오늘 2027-02-21). 상황은 ?devState= 대신 setMockHelperScenario 로 바로 고른다.
-// 글과 화면 고르기는 domain/helper.test.ts, 목업 처리는 fixtures/helper.test.ts 가 따로 본다.
+// 약속 두 개 이상(7j, 7k, 7l)은 F5dHelper.bundle.test.ts. 글과 화면 고르기는 domain/helper.test.ts, 목업 처리는 fixtures/helper.test.ts 가 따로 본다.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -415,17 +415,6 @@ test('「다른 안」을 보내면 s5 도 그 안을 보인다(실제로 보낸
   assert.equal(sent(DOYUN), 1);
 });
 
-test('b9 고르지 않은 약속이 같이 바뀜: 타일 글과 그 약속 카드의 이유, 버리면 내가 고른 약속만 체크', async () => {
-  const screen = await openAt('b9-added', '요청안 2장');
-  assert.ok(screen.has('같이 바꾸는 약속 2개') && !screen.has('직접 고른 약속'));
-  assert.ok(screen.has('고르지 않았지만 같이 바꿔요'));
-  assert.ok(screen.has('두 약속 갚는 날이 가까워서 같이 맞췄어요'));
-  await tap(screen, '이 안 버리기');
-  assert.ok(await screen.until(() => plate(screen, '약속 고르기')));
-  assert.equal(starts(screen, '박도윤')?.accessibilityState?.checked, true);
-  assert.equal(starts(screen, '정유나')?.accessibilityState?.checked, false);
-});
-
 test('약속 상세 읽기가 계속 실패해도 체크와 고른 답이 남는다', async () => {
   contractApi.getContract = () => Promise.reject(new Error('실패'));
   const client = newClient();
@@ -498,17 +487,6 @@ test('새 일정이 막힘(SCHEDULE_INVALID): 그 안만 막히고 다른 안은
   assert.equal(sent(DOYUN), 1);
 });
 
-test('a7 묶음이면 걸린 약속 이름을 넣고, 「요청 보기」는 상대가 보낸 요청에 답하는 화면', async () => {
-  const screen = await openAt('a7-batch', '요청안 2장');
-  await screen.press('두 분께 한 번에 요청 보내기');
-  assert.ok(await screen.until(() => sheet(screen)?.title === '이미 답을 기다리는 요청이 있어요'));
-  assert.equal(sheet(screen)?.body, '유나님 약속에 답을 기다리는 요청이\n끝나면 새 요청을 보낼 수 있어요.');
-  await screen.run(() => sheet(screen)?.primary.onPress());
-  assert.ok(await screen.until(() => screen.navigations.length > 0));
-  assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]/change/review', params: { id: String(YUNA) } } });
-  assert.equal(sent(DOYUN), 0, '하나가 안 되면 하나도 안 나간다');
-});
-
 test('a7 도우미로 보낸 요청이어도 지금 안이 보내기 전이면 일정 바꾸기로', async () => {
   const screen = await openAt('a7', '요청안');
   await screen.press('도윤님께 요청 보내기');
@@ -568,54 +546,6 @@ test('b8 서명할 차례: 남은 시간과 새 차용증 번호, 버튼은 차�
   assert.deepEqual(badges(screen).slice(0, 3), ['이번 차례', '새 회차', '그대로']);
   await screen.press('새 차용증 보고 서명하기');
   assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]/sign/document', params: { id: '1071' } } });
-});
-
-test('b9 두 장 → 한 번에 보내기 → b10 두 분 답 기다림 → 취소', async () => {
-  const screen = await openAt('b9', '요청안 2장');
-  assert.ok(screen.has('두 분께 보낼\n요청안이에요'));
-  assert.ok(screen.has('2회차를 둘로'));
-  assert.ok(badges(screen).includes('두 약속 모두 변경 3번 남음'));
-  assert.ok(screen.has('두 분 모두 수락해야 함께 바뀌어요'));
-  await screen.press('두 분께 한 번에 요청 보내기');
-  assert.ok(await screen.until(() => plate(screen, '답 기다림')));
-  assert.ok(screen.has('요청 2장을 보냈어요'));
-  assert.equal(sent(DOYUN), 1);
-  assert.equal(sent(YUNA), 1);
-  assert.ok(await screen.until(() => screen.has('유나님께 보낸 요청')));
-  await tap(screen, '요청 취소하기');
-  await screen.run(() => sheet(screen)?.primary.onPress());
-  assert.ok(await screen.until(() => plate(screen, '요청안 2장')));
-  assert.equal(changeMock.lastMockChange(YUNA)?.status, 'WITHDRAWN', '묶음은 함께 거둔다');
-});
-
-test('b10 한 분만 수락, 모두 수락해도 내 서명 차례가 아니면 「홈으로」', async () => {
-  const screen = await openAt('b10', '답 기다림');
-  assert.ok(await screen.until(() => screen.has('20시간 남음')));
-  assert.ok(screen.has('수락했어요'));
-  assert.ok(screen.has('두 분 답을\n기다리고 있어요'));
-  assert.ok(able(screen, '홈으로'));
-  await closeScreens();
-  const all = await openAt('b10-accepted', '답 기다림');
-  assert.ok(await all.until(() => all.has('두 분이 모두\n수락했어요')));
-  assert.ok(!all.has('기다리고 있어요'));
-  assert.ok(all.has('서명할 차례가 되면 알려 드릴게요'));
-  assert.ok(able(all, '홈으로'));
-  assert.equal(all.button('새 차용증 보고 서명하기'), undefined);
-  // 확정 전이라 모두 수락한 뒤에도 거둘 수 있다
-  await tap(all, '요청 취소하기');
-  await all.run(() => sheet(all)?.primary.onPress());
-  assert.ok(await all.until(() => plate(all, '요청안 2장')));
-  assert.deepEqual([changeMock.lastMockChange(DOYUN)?.status, changeMock.lastMockChange(YUNA)?.status], ['WITHDRAWN', 'WITHDRAWN']);
-});
-
-test('b10 내 서명 차례: 첫 약속이 아니라 서명할 약속으로 간다', async () => {
-  const screen = await openAt('b10-sign', '답 기다림');
-  assert.ok(await screen.until(() => able(screen, '새 차용증 보고 서명하기')));
-  assert.equal(screen.button('홈으로'), undefined);
-  assert.ok(screen.has('두 분이 모두 수락했어요') && screen.has('새 차용증에\n서명해 주세요'));
-  assert.ok(!screen.has('서명할 차례가 되면'));
-  await screen.press('새 차용증 보고 서명하기');
-  assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]/sign/document', params: { id: String(YUNA) } } });
 });
 
 test('b12 두 번째 질문: 첫 번째 답을 보이고 기억하기 줄은 없다', async () => {
@@ -766,12 +696,6 @@ test('약속 상세를 못 읽어도 보내기 응답으로 보낸 안을 보이
   assert.ok(await blind.until(() => plate(blind, '답 기다림')));
   assert.ok(blind.has('불러오는 중이에요') && !blind.has('2-1회차'));
   assert.equal(link(blind, '요청 취소하기')?.disabled, true, '거둘 요청 번호를 모른다');
-  await closeScreens();
-  const many = await openAt('b9', '요청안 2장');
-  await many.press('두 분께 한 번에 요청 보내기');
-  assert.ok(await many.until(() => plate(many, '답 기다림')));
-  assert.ok(await many.until(() => many.has('2-1회차') && many.has('1-1회차')), '묶음은 묶음 상태에서');
-  assert.equal(link(many, '요청 취소하기')?.disabled, false);
 });
 
 test('취소: a4 를 띄운 사이 다른 기기에서 새 요청으로 바뀌면 그 요청을 거두지 않고 화면만 새로 맞춘다', async () => {
@@ -826,18 +750,6 @@ test('취소 결과 모름: 요청이 그대로면 a11, 다시 해 보면 그 �
   assert.ok(await other.until(() => sheet(other) === undefined));
   assert.equal(changeMock.lastMockChange(DOYUN)?.status, 'PENDING', '새 요청은 건드리지 않는다');
 });
-
-for (const [scenario, title] of [['a6-batch', '유나님 약속은\n일정을 3번 다 바꿨어요'], ['a12-batch', '유나님 약속은\n요청을 3번 다 보냈어요']] as const) {
-  test(`${scenario} 두 장 가운데 한 약속만 횟수를 다 씀: 이름을 말하고, 확인하면 나머지 약속은 체크된 채`, async () => {
-    const screen = await openAt(scenario, '요청안 2장');
-    await screen.press('두 분께 한 번에 요청 보내기');
-    assert.ok(await screen.until(() => sheet(screen)?.title === title));
-    await screen.run(() => sheet(screen)?.primary.onPress());
-    assert.ok(await screen.until(() => plate(screen, '약속 고르기')));
-    assert.equal(starts(screen, '박도윤')?.accessibilityState?.checked, true);
-    assert.equal(starts(screen, '정유나')?.accessibilityState?.checked, false);
-  });
-}
 
 test('만들기 결과 모름: 「다시 해 보기」는 같은 요청번호로 보낸다', async () => {
   const screen = await openAt('s1', '약속 고르기', { contractId: DOYUN });
@@ -969,6 +881,31 @@ test('보내기 INVALID_STATE: a11 없이 토스트와 함께 다시 읽는다. 
   assert.equal(sent(DOYUN), 1);
 });
 
+test('보내기 결과를 모른 뒤 다시 보냈는데 CHANGE_ALREADY_OPEN: 열린 요청이 내가 보낸 이 안이면 a7 없이 s5', async () => {
+  const screen = await openAt('s4', '요청안');
+  const create = changeApi.createChange;
+  let calls = 0;
+  changeApi.createChange = async (...args) => {
+    calls += 1;
+    if (calls === 1) throw lost();
+    // 첫 요청이 늦게 닿아, 두 번째는 막힌다
+    await create(...args);
+    throw apiError('CHANGE_ALREADY_OPEN', '', 409);
+  };
+  await screen.press('도윤님께 요청 보내기');
+  assert.ok(await screen.until(() => sheet(screen)?.title === '연결이 잠시 끊겼어요'));
+  const titles: (string | undefined)[] = [];
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.ok(
+    await screen.until(() => {
+      titles.push(sheet(screen)?.title);
+      return plate(screen, '답 기다림') && !sheet(screen);
+    }),
+  );
+  assert.ok(!titles.includes('이미 답을 기다리는 요청이 있어요'));
+  assert.deepEqual([calls, sent(DOYUN)], [2, 1]);
+});
+
 test('다시 부탁, 보내기: 다른 기기에서 버린 요청안이면 고르기로 돌아간다', async () => {
   for (const act of [(screen: Screen) => askAgain(screen, '조금 나중으로'), (screen: Screen) => screen.press('도윤님께 요청 보내기')]) {
     const screen = await openAt('s4', '요청안');
@@ -981,56 +918,6 @@ test('다시 부탁, 보내기: 다른 기기에서 버린 요청안이면 고�
     assert.equal(sheet(screen), undefined);
     await closeScreens();
   }
-});
-
-test('b9-one 요청안은 두 장, 보낸 「다른 안」은 한 장: 보내지 않은 도윤님은 보이지 않고 「두 분」이라 하지 않는다', async () => {
-  const screen = await openAt('b9-one', '요청안 2장');
-  await tap(screen, '다른 안 보기');
-  await screen.press('유나님께 요청 보내기');
-  assert.ok(await screen.until(() => plate(screen, '답 기다림')));
-  assert.ok(screen.has('유나님 답을\n기다리고 있어요'));
-  assert.ok(!screen.has('도윤') && !screen.has('두 분') && !screen.has('받는 사람별 상태'));
-  assert.equal(sent(DOYUN), 0);
-  await tap(screen, '요청 취소하기');
-  await screen.run(() => sheet(screen)?.primary.onPress());
-  assert.ok(await screen.until(() => plate(screen, '요청안 2장')));
-  assert.equal(changeMock.lastMockChange(YUNA)?.status, 'WITHDRAWN');
-});
-
-test('b9-one 수락되면 b8 은 보낸 약속의 새 차용증, 거절되면 b7 은 보낸 약속만 체크', async () => {
-  const send = async () => {
-    const screen = await openAt('b9-one', '요청안 2장');
-    await tap(screen, '다른 안 보기');
-    await screen.press('유나님께 요청 보내기');
-    assert.ok(await screen.until(() => plate(screen, '답 기다림')));
-    return { screen, changeId: changeMock.lastMockChange(YUNA)?.changeId ?? 0 };
-  };
-  const yes = await send();
-  changeMock.answerMockChange(yes.changeId, 'ACCEPTED', '2027-02-21T03:00:00Z');
-  assert.ok(await yes.screen.until(() => plate(yes.screen, '서명할 차례'), 10_000));
-  assert.ok(await yes.screen.until(() => yes.screen.has('-0031-2')), '유나님 새 차용증 번호');
-  await closeScreens();
-  const no = await send();
-  changeMock.answerMockChange(no.changeId, 'REJECTED', '2027-02-21T03:00:00Z');
-  assert.ok(await no.screen.until(() => plate(no.screen, '약속 고르기'), 10_000));
-  assert.deepEqual([starts(no.screen, '박도윤')?.accessibilityState?.checked, starts(no.screen, '정유나')?.accessibilityState?.checked], [false, true]);
-});
-
-test('b10 한 분이 거절한 것을 먼저 읽음: 기다린다거나 수락하면이라고 말하지 않는다', async () => {
-  helperMock.setMockHelperScenario('b10');
-  const client = newClient();
-  const screen = await open({}, client);
-  assert.ok(await screen.until(() => screen.has('20시간 남음')));
-  await screen.run(() => setFocused(false));
-  assert.ok(await screen.until(() => idle(client)));
-  type Batch = { items: { contractId: number; status: string }[] };
-  await screen.run(() =>
-    client.setQueriesData({ queryKey: ['contracts', 'changeBatch'] }, (old: Batch | undefined) => old && { ...old, items: old.items.map((item) => ({ ...item, status: item.contractId === YUNA ? 'REJECTED' : 'WITHDRAWN' })) }),
-  );
-  assert.ok(await screen.until(() => screen.has('거절했어요')));
-  assert.ok(!screen.has('기다리') && !screen.has('수락하면') && !screen.has('답 기다림'));
-  assert.ok(screen.has('원래 약속은 그대로예요'));
-  assert.equal(link(screen, '요청 취소하기')?.disabled, true);
 });
 
 for (const again of [false, true]) {

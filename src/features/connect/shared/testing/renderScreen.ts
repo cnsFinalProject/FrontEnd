@@ -218,7 +218,13 @@ const FAKES: Record<string, unknown> = {
     // 주소 값을 읽는 화면. 시험에서는 setSearchParams 로 넣지 않으면 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
     // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
     useLocalSearchParams: () => React.useSyncExternalStore(subscribeAddress, () => address.params),
-    useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
+    // 앱처럼 화면이 보일 때 부르고 가려지면 정리한다(setFocused, 탁유진 17번 고침)
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      const focused = React.useSyncExternalStore(subscribeAddress, () => address.focused);
+      React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
+    },
+    // 하단 탭(ui/TabBar)이 지금 주소로 숨을지 본다. 시험에서는 늘 탭 첫 화면(탁유진 17번 더함)
+    useSegments: () => ['(tabs)', 'home'],
     // 하단 탭 누름을 듣는 화면(도우미 F5d). pressTab 이 듣는 함수를 부른다(탁유진 15번 더함)
     useNavigation: () => tabNavigation,
     usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {

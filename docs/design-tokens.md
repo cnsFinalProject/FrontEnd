@@ -513,6 +513,27 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | 달력 크기 | `size.calendarNav`, `calendarDay`, `calendarWeek`, `calendarDot`, `calendarBubble` | 40, 40, 56, 6, 222 | 달 넘기기 원, 날짜 원, 한 주 높이, 약속 점, 말풍선 폭 |
 | 달력 수달 | `size.otterHand` | 140 | 포즈 `calendarMoney`. 피그마 그림자(아래 6, 흐림 6)는 다른 수달처럼 그리지 않음 |
 
+### 7-13. 17번 묶음(묶음 조정 7j, 7k, 7l)에서 더한 토큰 (12.16 판, 12.24 탁유진)
+
+근거는 피그마 7j 1258:43296, 7k 1258:43809, 7l 1258:44258 을 플러그인으로 잰 값이다. 판, 타일, 버튼, 회차 칸(`InstallmentList`)은 있는 것을 다시 썼다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 답 상태 칩 | `colors.answerWaitBg`, `answerLeft` | #FFF3CC, #8A6A35 | 「답 기다림」 면(테두리 `newLine`, 글자 `dueBadgeText`), 칩 아래 남은 시간 |
+| 답 상태 칩 | `colors.answerOkText`, `answerOkLine` | #3F5A1E, #BFCDA2 | 「수락했어요」(면 `okSoft`), 서명한 칸 글자 |
+| 답 상태 칩 | `colors.answerNoBg`, `answerNoLine`, `answerNoText` | #FBE9E6, #EDC4BD, #9A2E22 | 「거절했어요」 |
+| 사람 알약 | `colors.personLine`, `personVeil`, `shadow.personPill` | #DDE0CF, 흰 75%, 0 2 0 #E2E4D4 | 7k, 7l 은 38, 7j 는 40 |
+| 회차 줄기 | `colors.railDot`, `railLine`, `typography.railAmount` | #B9BDA8, #D9DCCB, Bold 20 | 안 바뀐 회차의 빈 점과 줄, 금액 |
+| 7l 칸 | `colors.wantedBg`, `wantedLine` | #FAFAF6, #ECEDE3 | 「바꾸려던 일정」 |
+| 아래 시트 | `colors.sheetSoft`, `sheetDim`, `inputOver`, `shadow.sheetUp`, `sheetTile` | #ECEDE4, rgba(43,47,34,.45), #FFF8F6, 0 -8 24 rgba(43,47,34,.2), 0 4 0 #C9CDB4 | 닫기 원과 일정 칸, 덮개, 100자 넘은 칸 |
+| 꼬리표 | `colors.onlyBg`, `onlyText`, `typography.optionNow` | #EEF3FC, #3F5FA0, Bold 11.5 | 「도윤님께만 가는 요청이에요」, 「지금 안」 |
+| 말 줄 | `gradients.messageRow`, `shadow.messageRow`, `typography.markLg` | #EFF1E3 → #E5E8D5, 안쪽 흰 70% + 0 3 0 #CDD1B8, Regular 26 | 「도윤님께 보낼 말 ›」 |
+| 카드 | `shadow.bundleBubble`, `bundleCard`, `lackTile` | 두께 4 #D3D7BF, 두께 5 #C9CDB4, 두께 4 #E0B98F | 말풍선, 약속 카드와 확인 판(판의 퍼짐 10, 16 은 카드 값 9, 14 로 맞춤), 살구 칸 |
+| 제목 | `typography.planTitle`, `sheetTitle`, `avatarPair` | Jua 19.5 / 26.9, Jua 23 / 29.9, Jua 19 | 7j 말풍선과 카드 제목, 시트 제목, 겹친 이름 원 |
+| 본문 | `typography.messageInput`, `noteMd`, `noteLg`, `noteLgStrong`, `refusalText`, `endedDate`, `endedAmount` | Regular 16 / 24.8, Medium 13.5 / 19.5, Medium 14.5 / 21.8, Bold 14.5 / 21.8, Medium 15.5 / 23, Bold 16.5 / 22, Black 18 / 24 | 보낼 말 입력, 안내, 7l 안내, 남긴 말, 7l 날짜와 금액 |
+
+7j 「도우미에게 다시 부탁하기」 칸은 공통 `Field`(높이 46, r12)를 그대로 써서 피그마(48, r15)와 조금 다르다.
+
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 
 ### 옛 theme.ts (프로토타입 colors.js 값)
