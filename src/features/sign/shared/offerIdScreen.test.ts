@@ -305,6 +305,51 @@ test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내�
   });
 });
 
+test('멈춤 알림창(a1)을 직접 닫으면 멈추지 않았다고 하지 않는다', async () => {
+  const { screen } = await open(safetyFirst, '서명하기');
+  await choose(screen, LENDER_QUESTIONS[0].yes);
+  await screen.run((screen.sheet() as unknown as { onClose: () => void }).onClose);
+  assert.equal(screen.sheet(), undefined);
+  await screen.wait(100);
+  assert.deepEqual(toasts.messages, []);
+});
+
+test('멈춤 알림창(a1)이 떠 있는 채 새 합의가 되고 다른 기기에서 그 안전 확인까지 통과하면, 「멈추기」가 없는 원문 화면이라 약속 취소를 알린다', async () => {
+  const { screen, client } = await open(safetyFirst, '서명하기');
+  await choose(screen, LENDER_QUESTIONS[0].yes);
+  reagree(safetyFirst);
+  originals.safetyCheck(safetyFirst, { offerId: offerOf(safetyFirst), answers: LENDER_QUESTIONS.map(({ code }) => ({ questionCode: code, answer: 'NO' })) }, getDevFlags());
+  await refetch(screen, client, safetyFirst);
+  assert.ok(await screen.until(() => screen.button(REOPEN) !== undefined && toasts.messages.length > 0));
+  assert.equal(screen.sheet(), undefined);
+  assert.ok(screen.canPress('약속 취소'));
+  await screen.wait(100);
+  assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [[NOT_STOPPED], '멈추려면 약속을 취소해 주세요']);
+});
+
+test('「멈추기」가 한 번 실패한 뒤 다시 띄운 멈춤 알림창(a1)도, 새 합의로 저절로 닫히면 멈추지 않았다고 알린다', async () => {
+  const { screen, client } = await open(safetyFirst, '서명하기');
+  // 답을 다 골라야 「서명하기」가 켜져 있어 다시 띄울 수 있다
+  await passLender(screen);
+  await choose(screen, LENDER_QUESTIONS[2].yes);
+  Object.assign(signMock, {
+    safetyCheck: () => {
+      throw timeout;
+    },
+  });
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => client.isMutating() === 0 && screen.sheet() === undefined && screen.canPress('서명하기')));
+  assert.deepEqual(toasts.messages, ['응답을 받지 못했어요']);
+  await screen.press('서명하기');
+  assert.ok(screen.sheet());
+  reagree(safetyFirst);
+  await refetch(screen, client, safetyFirst);
+  assert.ok(await screen.until(() => toasts.messages.length > 1));
+  assert.equal(screen.sheet(), undefined);
+  await screen.wait(100);
+  assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [['응답을 받지 못했어요', NOT_STOPPED], '그사이 내용이 바뀌었어요. 다시 확인해 주세요']);
+});
+
 /** 「약속 취소」가 서버에 닿으면 reply 를 한다. 알림창까지 눌러 요청이 끝나고 안내가 뜰 때까지 기다린다 */
 async function quitWith(reply: () => never) {
   Object.assign(negotiateMock, { endNegotiation: reply });
