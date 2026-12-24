@@ -108,8 +108,9 @@ export function takeExpired(flags: DevFlags): boolean {
     expiredOnce = false;
     return false;
   }
-  expiredOnce = !expiredOnce;
-  return expiredOnce;
+  if (expiredOnce) return false;
+  expiredOnce = true;
+  return true;
 }
 
 /** 글 한 줄을 PDF 의 UCS-2 16진수 글로 */

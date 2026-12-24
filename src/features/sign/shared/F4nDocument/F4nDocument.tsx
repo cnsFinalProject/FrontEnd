@@ -4,7 +4,7 @@
 // 지금 차용증 = 두 사람이 서명한, 대체되지 않은 마지막 판. 갚는 중 바꾼 새 차용증도 같은 모양으로 그린다(바뀐 내용, 대체된 판은 7n 4.6.12).
 // 돈과 일정은 이 차용증의 조건(API-DOC-01 terms)으로만 그린다. 내려받기는 서버 downloadable 로만 연다(송금 전 잠김, 누르면 a1).
 // PDF 를 만드는 중이면 3초마다 다시 읽고, 다 되면 토스트 「차용증 PDF가 준비됐어요」 + 「PDF 보기」. 「PDF 보기」는 같은 주소에 pdf 값(판 번호)을 붙여 뷰어(F4nPdfViewer)를 연다.
-// 읽기 하나라도 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 가 먼저다. 문서 목록을 새로 읽어도 차용증이 없으면 「아직 차용증이 없어요」.
+// 읽기 하나라도 볼 수 없음(403, 404)이면 예전 값이 있어도 새로 읽어 성공할 때까지 a2 다. 문서 목록을 새로 읽어도 차용증이 없으면 「아직 차용증이 없어요」.
 
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef } from 'react';
@@ -13,7 +13,6 @@ import { Text, View } from 'react-native';
 import { apiError } from '@/api/client';
 import { useContractDocuments } from '@/api/document';
 import { useOfferRecord } from '@/api/negotiate';
-import { firstCannotSee } from '@/domain/cannotSee';
 import { currentContractDocument } from '@/domain/contractDetail';
 import { moneyText } from '@/domain/money';
 import { connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, NEW_PAPER_WAITS, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
@@ -32,7 +31,7 @@ import { DetailFallback } from '../../../contract/shared/DetailFallback';
 import { A1Locked, NotSignedYet, SaveFailed } from './F4nDocument.dialogs';
 import { styles } from './F4nDocument.styles';
 import { useSavePaper } from './hooks/useSavePaper';
-import { usePaperContract, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
+import { usePaperContract, usePaperDenied, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { PaperCard } from './parts/PaperCard';
 import { RecordCard } from './parts/RecordCard';
 
@@ -78,7 +77,7 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
     if (focused) announce();
   }, [making, ready, focused]);
 
-  const denied = firstCannotSee([contract.error, documents.error, paper.error]);
+  const denied = usePaperDenied(contractId, version, { contract, documents, paper });
   const missing = documents.isSuccess && !item && documents.isFetchedAfterMount && !documents.isFetching;
   if (contractId === undefined || denied || !contract.data || !item || paper.data === undefined) {
     // 차용증이 없던 옛 목록만 남고 다시 읽기가 실패했으면 그것도 못 읽은 것이다

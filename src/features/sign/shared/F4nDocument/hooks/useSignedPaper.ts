@@ -3,7 +3,7 @@
 // 송금이 끝나기를 기다리는 동안(내려받기 잠김)은 보일 때 5초마다 차용증과 약속을 다시 읽어, 뷰어를 연 채로도 풀린다.
 // 화면으로 돌아오면 약속, 문서 목록과 함께 다시 읽는다(useReadOnReturn). 그사이 송금, 취소, 새 차용증 서명이 있었을 수 있다. 주소가 든 값이라 화면이 없으면 바로 지운다(gcTime 0).
 
-import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
@@ -11,9 +11,10 @@ import { contractKeys, useContract } from '@/api/contract';
 import { documentKeys, getSignedDocument, signedPaperKeys } from '@/api/document';
 import { cannotSeeError } from '@/domain/cannotSee';
 import { awaitsMoney, isMaking } from '@/domain/signedPaper';
-import type { ContractStatus } from '@/types';
+import type { ContractDetail, ContractStatus, DocumentList } from '@/types';
 
 import { CONFIRMING_POLL_MS } from '../../../../contract/shared/hooks/detailPoll';
+import { useSeenRead } from '../../../../done/shared/hooks/useSeenRead';
 import { generatingAsNull, ORIGINAL_GENERATING_POLL_MS } from '../../hooks/originalState';
 import type { SignedRead } from './signedPdf';
 
@@ -61,6 +62,17 @@ export function useSignedPaper(contractId: number | undefined, version: number |
       return awaitsMoney(status, q.state.data) ? CONFIRMING_POLL_MS : false;
     },
   });
+}
+
+type PaperReads = { contract: UseQueryResult<ContractDetail, Error>; documents: UseQueryResult<DocumentList, Error>; paper: UseQueryResult<SignedRead, Error> };
+
+/** 세 읽기 가운데 볼 수 없음으로 끝난 것. 그 뒤 다른 오류(인터넷 끊김 등)로 끝나도 그 읽기가 새로 성공할 때까지 그대로다(F9e 와 같은 useSeenRead) */
+export function usePaperDenied(contractId: number | undefined, version: number | null, { contract, documents, paper }: PaperReads): Error | null {
+  const id = contractId ?? 0;
+  const { denied: noContract } = useSeenRead(contract, contractKeys.detail(id));
+  const { denied: noList } = useSeenRead(documents, documentKeys.list(id));
+  const { denied: noSigned } = useSeenRead(paper, signedPaperKeys.detail(id, version ?? 0));
+  return noContract ?? noList ?? noSigned;
 }
 
 /** 화면으로 돌아오면 약속(API-CTR-02), 문서 목록(API-DOC-02), 차용증(API-DOC-01)을 같이 다시 읽는다. 처음 들어올 때는 각 훅이 읽는다 */

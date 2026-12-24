@@ -9,7 +9,6 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useContractDocuments } from '@/api/document';
-import { firstCannotSee } from '@/domain/cannotSee';
 import { isMaking, lockText, paperNote } from '@/domain/signedPaper';
 import { canShowPdf } from '@/lib/pdfFile';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
@@ -23,7 +22,7 @@ import { SaveFailed } from './F4nDocument.dialogs';
 import { styles } from './F4nPdfViewer.styles';
 import { usePaperPdf } from './hooks/usePaperPdf';
 import { useSavePaper } from './hooks/useSavePaper';
-import { usePaperContract, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
+import { usePaperContract, usePaperDenied, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { CloseMark, DownloadMark } from './parts/PaperIcons';
 
 /** 문서 자리 가운데 글(불러오는 중, 만드는 중, 못 불러옴, 안드로이드) */
@@ -45,10 +44,12 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const contract = usePaperContract(contractId);
-  const documents = useContractDocuments(contractId);
+  // 캐시의 문서 목록은 이 판에 서명하기 전 것일 수 있어 들어올 때 꼭 다시 읽는다
+  const documents = useContractDocuments(contractId, { refetchOnMount: 'always' });
   const item = documents.data?.items.find((one) => one.kind === 'SIGNED' && one.version === version);
   const paper = useSignedPaper(contractId, version, contract.data?.status);
   useReadOnReturn(contractId, version);
+  const denied = usePaperDenied(contractId, version, { contract, documents, paper });
   const shows = canShowPdf();
   const doc = paper.data;
   const making = isMaking(doc);
@@ -63,13 +64,13 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
       else router.replace({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } });
     });
 
-  // 없는 판 번호이거나 아직 두 사람이 서명하지 않은 판이면 지금 차용증으로 보낸다
-  const noPaper = (paper.error as { code?: unknown } | null)?.code === 'VERSION_NOT_FOUND' || (item !== undefined && item.signedAt == null);
+  // 없는 판 번호이거나 아직 두 사람이 서명하지 않은 판이면 지금 차용증으로 보낸다. 서명 전인지는 들어와서 새로 읽은 목록으로만 본다
+  const listRead = documents.isSuccess && documents.isFetchedAfterMount && !documents.isFetching;
+  const noPaper = (paper.error as { code?: unknown } | null)?.code === 'VERSION_NOT_FOUND' || (listRead && item !== undefined && item.signedAt == null);
   useEffect(() => {
     if (noPaper && focused) router.replace({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } });
   }, [noPaper, focused, router, contractId]);
 
-  const denied = firstCannotSee([contract.error, documents.error, paper.error]);
   if (denied) return <DetailFallback title="차용증 보기" error={denied} onRetry={() => undefined} retrying={false} onBack={close} />;
   if (noPaper) return <DetailFallback title="차용증 보기" error={null} onRetry={() => undefined} retrying={false} onBack={close} />;
 

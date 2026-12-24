@@ -27,7 +27,9 @@ test('스위치: 만드는 중이면 주소가 없고, 주소 만료는 첫 받�
   const doc = concludedSigned(ID, 1, url, flags)!;
   assert.deepEqual([withMaking(doc, flags).status, withMaking(doc, { ...flags, signedPdfMaking: true }).url], ['READY', null]);
   const expired = { ...flags, signedPdfExpired: true };
-  assert.deepEqual([takeExpired(expired), takeExpired(expired), takeExpired(flags)], [true, false, false]);
+  assert.deepEqual([takeExpired(expired), takeExpired(expired), takeExpired(expired)], [true, false, false]);
+  // 껐다 켜면 다시 한 번
+  assert.deepEqual([takeExpired(flags), takeExpired(expired), takeExpired(expired), takeExpired(flags)], [false, true, false, false]);
 });
 
 test('목업 PDF: 모든 물건 위치(xref)가 맞고 ASCII 만 쓴다', () => {
