@@ -35,6 +35,7 @@ const api = real<{
 }>('api/assistant');
 const changeApi = real<Record<'createChange' | 'withdrawChange', (...args: unknown[]) => Promise<unknown>>>('api/change');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
+const { contractKeys } = real<{ contractKeys: { detail: (contractId: number) => readonly unknown[] } }>('api/contract');
 const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (contractId: number) => Promise<unknown> }>('api/contract');
 const session = real<typeof Session>('lib/session');
 const { useToastStore } = real<{ useToastStore: { getState: () => { current: { id: number; message: string } | null }; setState: (state: object) => void } }>('ui/toast');
@@ -749,6 +750,82 @@ test('취소 결과 모름: 요청이 그대로면 a11, 다시 해 보면 그 �
   await other.run(() => sheet(other)?.primary.onPress());
   assert.ok(await other.until(() => sheet(other) === undefined));
   assert.equal(changeMock.lastMockChange(DOYUN)?.status, 'PENDING', '새 요청은 건드리지 않는다');
+});
+
+for (const how of ['실패함', '늦음', '실패하고, 거두기 앞에 떠난 읽기가 늦게 옴', '실패하고, 다른 기기에서 먼저 거둬 INVALID_STATE'] as const) {
+  test(`거둔 뒤 약속 다시 읽기가 ${how}: 같은 안을 다시 보내다 응답을 잃어도(서버가 못 받음) 거둔 요청을 보고 갔다고 하지 않는다`, async () => {
+    helperMock.setMockHelperScenario('s4');
+    const client = newClient();
+    const screen = await open({}, client);
+    assert.ok(await screen.until(() => plate(screen, '요청안')));
+    await screen.press('도윤님께 요청 보내기');
+    assert.ok(await screen.until(() => link(screen, '요청 취소하기')?.disabled === false && idle(client)));
+    const pending = () => (client.getQueryData(contractKeys.detail(DOYUN)) as { pendingChange: { changeId: number } | null }).pendingChange;
+    const changeId = changeMock.lastMockChange(DOYUN)?.changeId;
+    assert.equal(pending()?.changeId, changeId);
+    let release = () => undefined as void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const withdraw = changeApi.withdrawChange;
+    changeApi.withdrawChange = async (...args) => {
+      if (how.includes('떠난')) {
+        // 거두기 바로 앞에 떠난 다시 읽기: 옛 요청을 들고 늦게 온다
+        contractApi.getContract = async (id) => {
+          const value = await readContract(id);
+          await gate;
+          return value;
+        };
+        void client.refetchQueries({ queryKey: contractKeys.detail(DOYUN), exact: true });
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      await withdraw(...args);
+      contractApi.getContract = async (id) => {
+        if (how !== '늦음') throw lost();
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+        return readContract(id);
+      };
+      if (how.includes('INVALID_STATE')) throw apiError('INVALID_STATE', '', 409);
+    };
+    await tap(screen, '요청 취소하기');
+    await screen.run(() => sheet(screen)?.primary.onPress());
+    assert.ok(await screen.until(() => able(screen, '도윤님께 요청 보내기') && !sheet(screen)));
+    release();
+    await screen.wait(100);
+    let calls = 0;
+    changeApi.createChange = () => {
+      calls += 1;
+      return Promise.reject(lost());
+    };
+    await screen.press('도윤님께 요청 보내기');
+    const wrong: boolean[] = [];
+    await screen.until(() => {
+      wrong.push(!plate(screen, '요청안'));
+      return false;
+    }, 6_500);
+    assert.ok(!wrong.includes(true), '답 기다림(s5)으로 가지 않는다');
+    assert.equal(sheet(screen)?.title, '연결이 잠시 끊겼어요');
+    assert.equal(calls, 1);
+    assert.equal(changeMock.lastMockChange(DOYUN)?.status, 'WITHDRAWN');
+    assert.equal(pending(), null);
+  });
+}
+
+test('거둔 뒤 그 약속에 열린 다른 요청은 캐시에서 지우지 않는다', async () => {
+  helperMock.setMockHelperScenario('s5');
+  const client = newClient();
+  const screen = await open({}, client);
+  assert.ok(await screen.until(() => link(screen, '요청 취소하기')?.disabled === false && idle(client)));
+  const withdraw = changeApi.withdrawChange;
+  changeApi.withdrawChange = async (...args) => {
+    await withdraw(...args);
+    contractApi.getContract = () => Promise.reject(lost());
+    client.setQueryData(contractKeys.detail(DOYUN), (old: object | undefined) => ({ ...old, pendingChange: { ...changeMock.lastMockChange(DOYUN), changeId: 9999, requesterRole: 'LENDER' } }));
+  };
+  await tap(screen, '요청 취소하기');
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.ok(await screen.until(() => plate(screen, '요청안') && !sheet(screen)));
+  assert.equal((client.getQueryData(contractKeys.detail(DOYUN)) as { pendingChange: { changeId: number } | null }).pendingChange?.changeId, 9999);
 });
 
 test('만들기 결과 모름: 「다시 해 보기」는 같은 요청번호로 보낸다', async () => {

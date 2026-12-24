@@ -26,6 +26,7 @@ const changeApi = real<Record<'createChangeBatch' | 'cancelChangeBatch' | 'getCh
 const assistantApi = real<{ getAssistantLatest: () => Promise<unknown>; reviseAssistantDraft: (draftId: string, text: string, key: string) => Promise<unknown> }>('api/assistant');
 const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (...args: unknown[]) => Promise<unknown> }>('api/contract');
 const mockApi = real<{ mockCall: (work: (flags: unknown) => unknown) => Promise<unknown> }>('api/mock');
+const { contractKeys } = real<{ contractKeys: { detail: (contractId: number) => readonly unknown[] } }>('api/contract');
 const { changeKeys } = real<{ changeKeys: { history: (contractId: number) => readonly unknown[] } }>('api/change');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
 
@@ -130,6 +131,18 @@ test('7j 보낼 말: 100자가 넘으면 저장할 수 없고, 비우면 말 없
   await typeMessage(screen, '');
   await screen.press('이 말로 저장');
   assert.ok(link(screen, '유나님께 보낼 말, 말 없이 보내요'));
+  // 빈칸뿐이어도 빈 글로 저장한다. 글이 있으면 앞뒤 빈칸은 그대로
+  await tap(screen, '도윤님께 보낼 말');
+  await typeMessage(screen, ' \n ');
+  await screen.press('이 말로 저장');
+  assert.ok(link(screen, '도윤님께 보낼 말, 말 없이 보내요'));
+  await tap(screen, '도윤님께 보낼 말');
+  assert.equal((screen.parts('TextInput')[0] as { value: string }).value, '');
+  await typeMessage(screen, ' 부탁해요 ');
+  await screen.press('이 말로 저장');
+  await tap(screen, '도윤님께 보낼 말');
+  assert.equal((screen.parts('TextInput')[0] as { value: string }).value, ' 부탁해요 ');
+  await tap(screen, '닫기');
   // 고친 것이 없으면 묻지 않고 닫는다
   await tap(screen, '유나님께 보낼 말');
   await tap(screen, '닫기');
@@ -223,6 +236,18 @@ test('7j a2 「받은 요청 보기」는 답하는 화면, a3 「다시 고치�
   assert.ok(sent(DOYUN) && sent(YUNA));
 });
 
+test('7j a3 「다시 고치기」: 서버가 짚은 막힌 약속으로 간다. 모르거나 이 안에 없는 약속이면 첫 약속', async () => {
+  for (const [details, id] of [[{ contractId: YUNA }, YUNA], [undefined, DOYUN], [{ contractId: 9999 }, DOYUN]] as const) {
+    const screen = await open7j();
+    changeApi.createChangeBatch = () => Promise.reject(Object.assign(apiError('SCHEDULE_INVALID', '', 422), { details }));
+    await screen.press(SEND);
+    assert.ok(await screen.until(() => sheet(screen)?.title === '일정이 맞지 않아요'));
+    await screen.run(() => sheet(screen)?.primary.onPress());
+    assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]/change', params: { id: String(id) } } });
+    await closeScreens();
+  }
+});
+
 test('7j 변경 횟수를 다 쓴 약속: 이름을 말하고, 확인하면 나머지 약속은 체크된 채 약속 고르기로', async () => {
   const screen = await open7j('7j-limit');
   await screen.press(SEND);
@@ -301,6 +326,57 @@ test('7j 결과를 모른 뒤 다시 보냈는데 이미 열린 요청이 있음
   await blind.press(SEND);
   assert.ok(await blind.until(() => Boolean(sheet(blind))));
   assert.deepEqual([body(blind).startsWith('보낸 요청이 아직 열려 있어요.'), sheet(blind)?.primary.label], [true, '보낸 요청 보기']);
+});
+
+/** 7j 인데 두 약속의 상세를 아직 한 번도 못 읽었고, 지금 하는 첫 읽기는 release 를 부를 때까지 늦는다 */
+async function open7jSlowDetails() {
+  const read = contractApi.getContract;
+  contractApi.getContract = () => Promise.reject(lost());
+  const client = newClient();
+  const screen = await openAt('7j', on7j, {}, client);
+  let release = () => undefined as void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  contractApi.getContract = async (id) => {
+    calls += 1;
+    const value = await read(id);
+    await gate;
+    return value;
+  };
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => calls === 2));
+  const detail = (id: number) => client.getQueryData(contractKeys.detail(id)) as { pendingChange: { requesterRole: string } | null } | undefined;
+  assert.deepEqual([detail(DOYUN), detail(YUNA)], [undefined, undefined]);
+  changeApi.createChangeBatch = () => Promise.reject(apiError('CHANGE_ALREADY_OPEN', '', 409));
+  return { screen, read, release, detail };
+}
+
+test('7j 약속을 처음 읽는 중에 보내기를 확인함: 늦게 온 첫 응답이 직접 읽은 더 새 값을 덮지 않는다', async () => {
+  const { screen, read, release, detail } = await open7jSlowDetails();
+  contractApi.getContract = async (id) => ({ ...((await read(id)) as object), pendingChange: id === YUNA ? { requesterRole: 'LENDER', source: 'MANUAL', batchId: null, after: [] } : null });
+  await screen.press(SEND);
+  assert.ok(await screen.until(() => sheet(screen)?.title === '답을 기다리는 요청이 있어요'));
+  assert.equal(detail(YUNA)?.pendingChange?.requesterRole, 'LENDER');
+  release();
+  await screen.wait(300);
+  assert.equal(detail(YUNA)?.pendingChange?.requesterRole, 'LENDER');
+});
+
+test('7j 약속을 처음 읽는 중에 보내기를 확인하다 못 읽음: 멈춘 첫 읽기를 다시 해 안 읽은 채로 남지 않는다', async () => {
+  const { screen, read, detail } = await open7jSlowDetails();
+  let calls = 0;
+  // 보내기 확인이 직접 읽는 두 번만 실패한다. 앞의 첫 읽기는 끝까지 오지 않는다
+  contractApi.getContract = (id) => {
+    calls += 1;
+    return calls <= 2 ? Promise.reject(lost()) : read(id);
+  };
+  await screen.press(SEND);
+  assert.ok(await screen.until(() => Boolean(sheet(screen))));
+  assert.ok(await screen.until(() => Boolean(detail(DOYUN) && detail(YUNA)), 2_000));
+  assert.equal(calls, 4, '약속마다 한 번만 다시 읽는다');
 });
 
 test('7j 요청안 버리기: a7 로 먼저 묻고, 버리면 고른 약속이 체크된 채 약속 고르기', async () => {
@@ -575,6 +651,144 @@ test('7k 취소 결과를 몰라 다시 눌렀는데 이미 거둬짐: 「요청
   assert.ok(await screen.until(() => on7j(screen) && !sheet(screen)));
   assert.equal(toasted()?.message, '요청을 취소했어요');
   assert.equal(calls, 1, '다시 거두지 않는다');
+});
+
+type Detail = { pendingChange: { batchId: number | null } | null } | undefined;
+const detailIn = (client: ReturnType<typeof newClient>, id: number) => client.getQueryData(contractKeys.detail(id)) as Detail;
+/** 7j 에서 안 2(도윤님 약속만)를 골라 보낸다 */
+const sendDoyunOnly = async (screen: Screen) => {
+  await tap(screen, '다른 안 보기');
+  await tap(screen, '안 2');
+  await screen.press('고른 안으로 돌아가기');
+  await screen.press('이대로 도윤님께 보내기');
+};
+const waitsDoyun = (screen: Screen) => screen.has('도윤님 답을\n기다리고 있어요');
+
+for (const how of ['실패함', '3초 늦음', '실패하고, 취소 앞에 떠난 읽기가 늦게 옴'] as const) {
+  test(`7k 취소 뒤 유나님 약속 다시 읽기가 ${how}: 한 분께만 보내도 불러오는 중에 멈추지 않고 s5`, async () => {
+    const client = newClient();
+    const screen = await openAt('7j', on7j, {}, client);
+    await screen.press(SEND);
+    assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요' && detailIn(client, YUNA)?.pendingChange != null));
+    const batchId = changeMock.lastMockChange(YUNA)?.batchId;
+    const read = contractApi.getContract;
+    const cancelled = changeApi.cancelChangeBatch;
+    let release = () => undefined as void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let left = false;
+    const slowDown = () => {
+      contractApi.getContract = async (id) => {
+        if (id !== YUNA) return read(id);
+        if (how === '3초 늦음') await new Promise((resolve) => setTimeout(resolve, 3_000));
+        else throw lost();
+        return read(id);
+      };
+    };
+    if (how.includes('떠난')) {
+      contractApi.getContract = async (id) => {
+        const value = await read(id);
+        if (id === YUNA) {
+          left = true;
+          await gate;
+        }
+        return value;
+      };
+      assert.ok(await screen.until(() => left, 8_000));
+    }
+    changeApi.cancelChangeBatch = async (...args) => {
+      await cancelled(...args);
+      slowDown();
+    };
+    await screen.press('요청 취소하기');
+    await screen.run(() => sheet(screen)?.primary.onPress());
+    assert.ok(await screen.until(() => on7j(screen) && !sheet(screen)));
+    release();
+    await screen.wait(100);
+    assert.equal(detailIn(client, YUNA)?.pendingChange, null, '거둔 묶음이 캐시에 남지 않는다');
+    await sendDoyunOnly(screen);
+    assert.ok(await screen.until(() => waitsDoyun(screen), 1_500));
+    assert.notEqual(batchId, null);
+    // 그 뒤로도 옛 묶음으로 돌아가지 않는다
+    const seen: boolean[] = [];
+    await screen.until(() => {
+      seen.push(waitsDoyun(screen));
+      return false;
+    }, 6_000);
+    assert.ok(!seen.includes(false));
+    assert.deepEqual([changeMock.lastMockChange(DOYUN)?.status, changeMock.lastMockChange(YUNA)?.status], ['PENDING', 'WITHDRAWN']);
+  });
+}
+
+test('7k 취소: 그사이 그 약속에 열린 다른 요청은 캐시에서 지우지 않는다', async () => {
+  for (const other of [{ batchId: 9999, requesterRole: 'BORROWER' }, { batchId: null, requesterRole: 'LENDER' }]) {
+    const client = newClient();
+    const screen = await openAt('7k', (now) => bubble(now) === '답을 기다려요', {}, client);
+    const read = contractApi.getContract;
+    const cancelled = changeApi.cancelChangeBatch;
+    changeApi.cancelChangeBatch = async (...args) => {
+      await cancelled(...args);
+      contractApi.getContract = (id) => (id === YUNA ? Promise.reject(lost()) : read(id));
+      client.setQueryData(contractKeys.detail(YUNA), (old: object | undefined) => ({ ...old, pendingChange: { ...changeMock.lastMockChange(YUNA), ...other } }));
+    };
+    await screen.press('요청 취소하기');
+    await screen.run(() => sheet(screen)?.primary.onPress());
+    assert.ok(await screen.until(() => on7j(screen) && !sheet(screen)));
+    assert.deepEqual([detailIn(client, YUNA)?.pendingChange?.batchId, detailIn(client, DOYUN)?.pendingChange], [other.batchId, null]);
+    await closeScreens();
+    for (const module of [contractApi, changeApi]) restore(module);
+  }
+});
+
+/** 유나님 약속은 이제부터 다시 읽지 못한다. 캐시에는 끝난 묶음의 요청이 남는다 */
+const failYuna = () => {
+  const read = contractApi.getContract;
+  contractApi.getContract = (id) => (id === YUNA ? Promise.reject(lost()) : read(id));
+};
+
+test('다른 기기에서 취소했는데 유나님 약속을 다시 못 읽음: 한 분께만 보내면 앞에 본 묶음에 머물지 않고 s5', async () => {
+  const client = newClient();
+  const screen = await openAt('7k', (now) => bubble(now) === '답을 기다려요', {}, client);
+  const batchId = changeMock.lastMockChange(DOYUN)?.batchId ?? 0;
+  failYuna();
+  changeMock.mockCancelBatch(batchId, AT);
+  assert.ok(await screen.until(() => on7j(screen), 10_000));
+  assert.equal(detailIn(client, YUNA)?.pendingChange?.batchId, batchId);
+  await sendDoyunOnly(screen);
+  assert.ok(await screen.until(() => waitsDoyun(screen)));
+});
+
+test('거절로 끝난 묶음 뒤 새 요청안: 유나님 약속을 다시 못 읽어도, 한 분께만 보내면 옛 묶음의 7l 이 아니라 s5', async () => {
+  const client = newClient();
+  const screen = await openAt('7k', (now) => bubble(now) === '답을 기다려요', {}, client);
+  const batchId = changeMock.lastMockChange(DOYUN)?.batchId ?? 0;
+  failYuna();
+  changeMock.answerMockChange(changeId(DOYUN), 'REJECTED', AT, { reason: '어려워요' });
+  assert.ok(await screen.until(() => screen.has('도우미가 다시 짜지 않아요'), 10_000));
+  assert.equal(detailIn(client, YUNA)?.pendingChange?.batchId, batchId);
+  // 새 요청안: 거절된 것과 다르게 둘째 줄을 하루 미룬다. 도윤님께 보낸 뒤에는 보냄
+  type Item = { after: { dueDate: string }[] };
+  const later = (item: Item) => ({ ...item, after: item.after.map((row, index) => (index === 1 ? { ...row, dueDate: new Date(Date.parse(`${row.dueDate}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) } : row)) });
+  const latest = draftMock.mockAssistantLatest;
+  draftMock.mockAssistantLatest = (...args) => {
+    const value = latest(...args);
+    const draft = value.draft as unknown as { items: Item[]; options: { items: Item[] }[] };
+    const next = { ...draft, draftId: 'next-draft', status: changeMock.lastMockChange(DOYUN)?.status === 'PENDING' ? 'SENT' : 'READY', items: draft.items.map(later), options: draft.options.map((option) => ({ ...option, items: option.items.map(later) })) };
+    return { ...value, draft: next, lastRejection: null };
+  };
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => on7j(screen)));
+  const seen: boolean[] = [];
+  await sendDoyunOnly(screen);
+  assert.ok(
+    await screen.until(() => {
+      seen.push(screen.has('도우미가 다시 짜지 않아요'));
+      return waitsDoyun(screen);
+    }),
+  );
+  assert.ok(!seen.includes(true));
 });
 
 for (const [name, scenario, title] of [['취소', '7k', '답을 기다려요'], ['서명하러 가기 전 확인', '7k-all', '새 차용증에\n서명해 주세요']] as const) {
@@ -908,6 +1122,63 @@ test('다른 기기에서 보낸 다음 묶음이 거절됨: 이력을 새로 �
   release();
   assert.ok(await screen.until(() => screen.has('이번에는 어려워요')));
   assert.ok(!screen.has('한 번에 받고 싶어요'));
+});
+
+test('다른 기기에서 보낸 다음 묶음이 거절됐는데 이력을 새로 읽지 못함: 앞 묶음의 7l 이 아니라 약속 고르기, 다시 읽히면 새 묶음의 7l', async () => {
+  const screen = await openAt('7l', (now) => now.has('한 번에 받고 싶어요'));
+  const history = changeMock.mockChangeHistory;
+  let failed = 0;
+  const failHistory = () => {
+    changeMock.mockChangeHistory = () => {
+      failed += 1;
+      throw lost();
+    };
+  };
+  const comeBack = async () => {
+    await screen.run(() => setFocused(false));
+    await screen.run(() => setFocused(true));
+  };
+  // 같은 요청안이면 다시 읽기가 실패해도 앞에 읽은 이력이 맞다
+  failHistory();
+  await comeBack();
+  assert.ok(await screen.until(() => failed > 0));
+  await screen.wait(300);
+  assert.ok(screen.has('도우미가 다시 짜지 않아요') && screen.has('한 번에 받고 싶어요'));
+  changeMock.mockChangeHistory = history;
+  await comeBack();
+  await screen.wait(500);
+  await sendElsewhere('other-draft', 1);
+  changeMock.answerMockChange(changeId(DOYUN), 'REJECTED', AT, { reason: '이번에는 어려워요' });
+  const latest = draftMock.mockAssistantLatest;
+  draftMock.mockAssistantLatest = (...args) => {
+    const value = latest(...args);
+    return { ...value, draft: value.draft && { ...value.draft, draftId: 'other-draft' }, lastRejection: { ...(value.lastRejection as object), reason: '이번에는 어려워요' } };
+  };
+  failHistory();
+  await comeBack();
+  assert.ok(await screen.until(() => onPick(screen)));
+  await screen.wait(300);
+  assert.ok(onPick(screen) && screen.has('이번에는 어려워요') && !screen.has('도우미가 다시 짜지 않아요'));
+  changeMock.mockChangeHistory = history;
+  await comeBack();
+  assert.ok(await screen.until(() => screen.has('도우미가 다시 짜지 않아요') && screen.has('이번에는 어려워요')));
+});
+
+test('7l 이력을 못 읽음: 회차 줄 없이 이름과 답 상태만 보이고, 다시 읽히면 원래 일정이 채워진다', async () => {
+  const screen = await open7k('7k', '답을 기다려요');
+  const history = changeMock.mockChangeHistory;
+  changeMock.mockChangeHistory = () => {
+    throw lost();
+  };
+  changeMock.answerMockChange(changeId(DOYUN), 'REJECTED', AT, { reason: '어려워요' });
+  assert.ok(await screen.until(() => screen.has('도우미가 다시 짜지 않아요'), 10_000));
+  await screen.wait(500);
+  assert.ok(screen.has('거절했어요') && screen.has('함께 취소됐어요') && screen.has('어려워요'));
+  assert.deepEqual([screen.has('그대로'), screen.has('바꾸려던 일정'), screen.parts('RailDot').length], [false, false, 0]);
+  changeMock.mockChangeHistory = history;
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => screen.has('그대로') && screen.has('바꾸려던 일정')));
 });
 
 test('같은 요청안을 다른 기기에서 거두고 다시 보냈다가 거절됨: 앞에 본 묶음이 아니라 이력의 새 묶음으로 7l', async () => {

@@ -17,7 +17,7 @@ import { changeKeys, getChangeHistory, useChangeBatch, useChangeHistory } from '
 import { contractKeys, getContract, getInstallments } from '@/api/contract';
 import { documentKeys, getContractDocuments } from '@/api/document';
 import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
-import { draftItems, endedBatchOf, endedRequest, helperPollMs, helperView, onlySent, sentMissing, type HelperView } from '@/domain/helper';
+import { draftItems, endedBatchOf, endedRequest, helperPollMs, helperView, onlySent, sentAlone, sentMissing, type HelperView } from '@/domain/helper';
 import { batchStage } from '@/domain/helperBundle';
 import { useHelperSeen } from '@/store/helperSeen';
 import type { AssistantDraft, AssistantLatest, ChangeRequest, Contract, DocumentList, InstallmentList } from '@/types';
@@ -77,17 +77,23 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
 
   const rejectedId = latest?.draft?.status === 'REJECTED' ? latest.lastRejection?.contractId : undefined;
   const history = useChangeHistory(rejectedId);
-  const ended = endedRequest(history.data, latest?.lastRejection?.date);
   const draftId = latest?.draft?.draftId;
   // 같은 약속이 다시 거절되면 앞에 읽은 이력에는 이번 요청이 없다. 요청안마다 새로 읽은 것이 올 때까지 기다린다
-  const [historyDraftId, setHistoryDraftId] = useState<string | null>(null);
-  if (rejectedId !== undefined && draftId !== undefined && historyDraftId !== draftId && history.isFetched && !history.isFetching) setHistoryDraftId(draftId);
-  const historyRead = rejectedId === undefined || historyDraftId === draftId;
-  const foundBatchId = waiting ? (draftItems(latest.draft as AssistantDraft).map((item) => changeOf(item.contractId)?.batchId).find((id) => id != null) ?? sent?.batchId) : undefined;
+  // 새로 읽지 못했으면(fresh 거짓) 더 기다리지는 않되, 캐시에 남은 앞 이력을 이번 요청으로 보지 않는다
+  const [historyOf, setHistoryOf] = useState<{ draftId: string; fresh: boolean } | null>(null);
+  const historyKnown = historyOf?.draftId === draftId && (historyOf?.fresh || !history.isSuccess);
+  if (rejectedId !== undefined && draftId !== undefined && !historyKnown && history.isFetched && !history.isFetching) setHistoryOf({ draftId, fresh: history.isSuccess });
+  const historyRead = rejectedId === undefined || historyOf?.draftId === draftId;
+  const ended = historyOf?.fresh && historyOf.draftId === draftId ? endedRequest(history.data, latest?.lastRejection?.date) : undefined;
+  // 끝난 묶음(overIds)의 번호가 다시 못 읽은 약속 상세에 남아 있을 수 있다. 그 뒤에 보낸 요청(다른 묶음, 한 분께만)이 있으면 그것이 먼저다
+  const [overIds, setOverIds] = useState(NO_IDS);
+  const batchIds = waiting ? [...draftItems(latest.draft as AssistantDraft).map((item) => changeOf(item.contractId)?.batchId), sent?.batchId].filter((id) => id != null) : NO_IDS;
+  const alone = waiting && sentAlone(latest.draft as AssistantDraft, changeOf) !== undefined;
+  const foundBatchId = batchIds.find((id) => !overIds.includes(id)) ?? (alone ? undefined : batchIds[0]);
   // 묶음이 끝나면 약속 상세의 열린 요청이 마지막 실행보다 먼저 사라질 수 있어, 기다리는 동안 본 번호를 기억한다.
   // 거절로 바뀐 뒤에도 남겨, 이력을 다시 읽는 동안 7l 이 불러오는 중으로 돌아가지 않게 한다
   const [knownBatch, setKnownBatch] = useState<{ draftId: string; id: number } | null>(null);
-  if (knownBatch && !((waiting || rejectedId !== undefined) && knownBatch.draftId === draftId)) setKnownBatch(null);
+  if (knownBatch && (!((waiting || rejectedId !== undefined) && knownBatch.draftId === draftId) || (alone && overIds.includes(knownBatch.id)))) setKnownBatch(null);
   if (foundBatchId !== undefined && draftId !== undefined && knownBatch?.id !== foundBatchId) setKnownBatch({ draftId, id: foundBatchId });
   const waitingBatchId = foundBatchId ?? (waiting && knownBatch?.draftId === draftId ? knownBatch?.id : undefined);
   /** 거둔 것(WITHDRAWN)을 읽어서 안 묶음. 요청안이 아직 보냄이면 번호를 모를 때처럼 한 번 새로 읽고 정한다 */
@@ -119,10 +125,11 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   /** 거절된 이 요청안을 보내고 기다리는 동안 본 묶음 */
   const knownEndedId = rejectedId !== undefined && knownBatch?.draftId === draftId ? knownBatch?.id : undefined;
   // 새 이력이 오기 전의 이력에는 앞 묶음만 있을 수 있어 쓰지 않는다. 온 뒤에는 이력이 먼저다(다른 기기에서 거두고 다시 보냈으면 앞에 본 번호가 옛것)
-  const rejectedBatchId = historyRead && ended ? (ended.request.batchId ?? undefined) : knownEndedId;
+  const rejectedBatchId = ended ? (ended.request.batchId ?? undefined) : knownEndedId;
   const foundEndedId = rejectedId === undefined ? goneBatchId : rejectedBatchId;
   const batchId = waitingBatchId ?? foundEndedId;
   const batch = useChangeBatch(batchId, focused && waiting ? CONFIRMING_POLL_MS : false);
+  if (batchId !== undefined && batch.data?.status === 'CANCELLED' && !overIds.includes(batchId)) setOverIds([...overIds, batchId]);
   const waitingOver = waitingBatchId !== undefined && batch.data?.status === 'CANCELLED';
   const withdrawn = waitingOver && batch.data?.endReason === 'WITHDRAWN';
   if (withdrawn && withdrawnId !== waitingBatchId) setWithdrawnId(waitingBatchId);
