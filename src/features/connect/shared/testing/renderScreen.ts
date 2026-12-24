@@ -93,7 +93,7 @@ function fakeModule(known: Record<string, unknown> = {}) {
 }
 
 /** 시험 속 주소(usePathname). setPathname 으로 바꾸면 그 훅을 쓰는 부품이 다시 그려진다. closeScreens 가 되돌린다(탁유진 포트원 앱 창 더함) */
-const route = { pathname: '/test', listeners: new Set<() => void>() };
+const route = { pathname: '/test', segments: [] as string[], listeners: new Set<() => void>() };
 function subscribePathname(listener: () => void): () => void {
   route.listeners.add(listener);
   return () => {
@@ -104,6 +104,12 @@ function subscribePathname(listener: () => void): () => void {
 /** 주소가 바뀐 것처럼 한다(다른 화면으로 감). 화면의 run 안에서 부른다 */
 export function setPathname(pathname: string): void {
   route.pathname = pathname;
+  for (const listener of route.listeners) listener();
+}
+
+/** 보는 주소 조각(useSegments)이 바뀐 것처럼 한다. 화면을 그린 뒤면 run 안에서 부른다. closeScreens 가 되돌린다(탁유진 16번 더함) */
+export function setSegments(...segments: string[]): void {
+  route.segments = segments;
   for (const listener of route.listeners) listener();
 }
 
@@ -215,10 +221,16 @@ const FAKES: Record<string, unknown> = {
     useIsFocused: () => React.useSyncExternalStore(subscribeAddress, () => address.focused),
     // 본인인증 창 자리(TestIdentityWindow, PortOneIdentityWindow)가 주소가 바뀌면 창을 닫는다. setPathname 으로 바꾼다(탁유진 포트원 앱 창 더함)
     usePathname: () => React.useSyncExternalStore(subscribePathname, () => route.pathname),
+    // 지금 보는 주소 조각. 하단 탭과 알림함 주소가 본다. setSegments 로 바꾼다(탁유진 16번 더함)
+    useSegments: () => React.useSyncExternalStore(subscribePathname, () => route.segments),
     // 주소 값을 읽는 화면. 시험에서는 setSearchParams 로 넣지 않으면 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
     // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
     useLocalSearchParams: () => React.useSyncExternalStore(subscribeAddress, () => address.params),
-    useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
+    // 화면이 보이는 동안만 돈다. setFocused(false) 면 정리하고, 다시 true 면 새로 돈다(탁유진 16번 더함)
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      const focused = React.useSyncExternalStore(subscribeAddress, () => address.focused);
+      React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
+    },
     // 하단 탭 누름을 듣는 화면(도우미 F5d). pressTab 이 듣는 함수를 부른다(탁유진 15번 더함)
     useNavigation: () => tabNavigation,
     usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {
@@ -303,6 +315,7 @@ export async function closeScreens(): Promise<void> {
   opened.clear();
   setCanGoBack(true);
   route.pathname = '/test';
+  route.segments = [];
   address.params = {};
   address.focused = true;
   tabListeners.clear();
