@@ -16,6 +16,7 @@ import { isStoryContract } from '@/api/mock/fixtures/contract';
 import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } from '@/api/mock/fixtures/document';
 import { getOriginal, mockOriginalBytes } from '@/api/mock/fixtures/original';
 import { mockDocumentsWithRepays, mockRepayCertificate, mockRepayPayoff, mockRepayReceipt, mockRepayReceiptContracts, mockStorySigned } from '@/api/mock/fixtures/repayStory';
+import { concludedDocuments, concludedSigned, mockSignedPdf, takeExpired, withMaking } from '@/api/mock/fixtures/signedPaper';
 import type { DevFlags } from '@/store/devState';
 import type { CertificateDocumentDetail, DocumentDetail, DocumentList, OriginalDocument, PayoffDocumentDetail, SignedDocument } from '@/types';
 
@@ -32,8 +33,8 @@ export async function getContractDocuments(contractId: number): Promise<Document
     return mockCall((flags) => {
       if (mockNotParty([contractId], flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
       // 갚기 이야기 약속의 문서와 이번 세션에 앱으로 갚아 생긴 영수증을 더한다(src/api/mock/fixtures/repayStory.ts)
-      // 끝난 약속 목업(13번 F9c, F9e)의 문서 목록도 찾는다
-      const base = documentLists[contractId] ?? closedStoryDocuments(contractId) ?? undefined;
+      // 끝난 약속 목업(13번 F9c, F9e)과 서명 흐름으로 체결한 약속(F4n, fixtures/signedPaper.ts)의 문서 목록도 찾는다
+      const base = documentLists[contractId] ?? closedStoryDocuments(contractId) ?? concludedDocuments(contractId, flags) ?? undefined;
       return mockDocumentsWithRepays(contractId, base) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
     });
   }
@@ -190,13 +191,22 @@ export async function getCertificateDocument(documentId: number): Promise<Certif
   return request<CertificateDocumentDetail>(`/documents/${encodeURIComponent(String(documentId))}`);
 }
 
+function mockSigned(contractId: number, version: number, flags: DevFlags): SignedDocument {
+  return (
+    closedStorySigned(contractId, version, mockDocumentUrl) ??
+    mockStorySigned(contractId, version, mockDocumentUrl) ??
+    concludedSigned(contractId, version, mockDocumentUrl, flags) ??
+    mockFail('VERSION_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404)
+  );
+}
+
 /**
  * API-DOC-01 서명한 차용증 한 판(type=SIGNED, version). 대체된 예전 판도 같은 주소로 연다(F9e 「예전 차용증」).
  * downloadable 이 false 면(송금 전에 취소) 보기만 한다. 명세 오류 VERSION_NOT_FOUND(404), DOCUMENT_GENERATING(409)
  */
 export async function getSignedDocument(contractId: number, version: number): Promise<SignedDocument> {
   if (USE_MOCK) {
-    return mockCall(() => closedStorySigned(contractId, version, mockDocumentUrl) ?? mockStorySigned(contractId, version, mockDocumentUrl) ?? mockFail('VERSION_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404));
+    return mockCall((flags) => withMaking(mockSigned(contractId, version, flags), flags));
   }
   return request<SignedDocument>(`/contracts/${encodeURIComponent(String(contractId))}/document`, { query: { type: 'SIGNED', version } });
 }
@@ -240,4 +250,30 @@ export function useCertificateDocument(documentId: number | undefined, options: 
     refetchInterval: options.refetchInterval,
     networkMode: 'always',
   });
+}
+
+// ─── 차용증 보기 (F4n, 4.4.10) ──────────────────────────
+
+/** 차용증 보기의 쿼리 키. 끝난 약속(closedDocumentKeys.signed)과 값 모양이 달라 따로 둔다(만드는 중 409 는 null) */
+export const signedPaperKeys = {
+  detail: (contractId: number, version: number) => ['documents', 'paper', contractId, version] as const,
+  pdf: (contractId: number, version: number) => ['documents', 'paperPdf', contractId, version] as const,
+};
+
+/**
+ * 서명한 차용증 PDF 바이트를 받는다. fetchOriginalBytes 와 같은 규칙(로그인 토큰을 싣지 않음, 30초, signal).
+ * 목업은 주소를 열지 않고 목업 PDF 를 준다. 스위치 「차용증 PDF 받기 실패」, 「차용증 PDF 주소 만료」(첫 받기만 403)
+ */
+export async function fetchSignedBytes(contractId: number, version: number, url: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  throwIfAborted(signal);
+  if (USE_MOCK) {
+    const list = await mockCall((flags) => {
+      if (flags.signedPdfFail) return mockFail('NETWORK_ERROR', 'PDF를 받지 못했어요.', 0);
+      if (takeExpired(flags)) return mockFail('DOCUMENT_FETCH_FAILED', 'PDF를 받지 못했어요.', 403);
+      return Array.from(mockSignedPdf(mockSigned(contractId, version, flags)));
+    });
+    throwIfAborted(signal);
+    return Uint8Array.from(list);
+  }
+  return downloadBytes(expoFetch, url, signal);
 }
