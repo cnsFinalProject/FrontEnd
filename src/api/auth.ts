@@ -2,6 +2,7 @@
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 초안 v0.6.15 「API 목록」, 「API 상세」. 앞의 /api/v1 은 client.ts 가 붙인다.
 //   API-USR-11  POST /auth/login   아이디로 로그인(F1g). 공개 API 라 토큰을 싣지 않는다
+//   API-USR-12  POST /auth/token/refresh  토큰 재발급. 공개 API. 화면은 부르지 않고 src/lib/tokenRefresh.ts 가 부른다(4.1.4)
 //   API-USR-13  POST /auth/logout  로그아웃(F10a). 204, 본문 없음. X-Device-Id 는 client.ts 가 붙인다
 //   API-USR-16  POST /auth/identity-verifications  본인인증 확인 토큰(F1h). 공개 API
 //   API-USR-17  POST /auth/find-login-id           아이디 찾기(F1h). 공개 API
@@ -43,6 +44,7 @@ import { requestKakaoAuth } from '@/lib/kakao';
 import { oneAtATime } from '@/lib/oneAtATime';
 import { sendToSecureBase } from '@/lib/secureTransport';
 import { clearTokens, saveTokens, saveTokensIf, sessionGeneration } from '@/lib/session';
+import { whileUserEnds } from '@/lib/sessionEnd';
 import type {
   CompleteSignupRequest,
   CompleteSignupResponse,
@@ -75,7 +77,7 @@ import type {
  * - ACCOUNT_WITHDRAWN, RATE_LIMITED, SIGNUP_EXPIRED: 서버 message 를 그대로 보여 준다
  */
 export async function login(body: LoginRequest): Promise<LoginResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockLogin(flags, body));
+  if (USE_MOCK) return mockCall((flags) => mockLogin(flags, body), { auth: false });
   // X-Device-Id(필수) 헤더는 client.ts 가 붙인다(src/lib/session.ts 의 기기 번호)
   return request<LoginResponse>('/auth/login', { method: 'POST', body, auth: false });
 }
@@ -129,6 +131,15 @@ export function useLoginRunning(): boolean {
   return useIsMutating({ mutationKey: LOGIN_KEY }) > 0;
 }
 
+/**
+ * API-USR-12 토큰 재발급. 갱신 토큰도 새것이 오고 보낸 것은 바로 못 쓴다. 겹쳐 부르지 않게 src/lib/tokenRefresh.ts 만 부른다.
+ * 목업은 토큰을 보지 않아 만료되지 않으므로 목업 답이 없다.
+ * UNAUTHENTICATED(401, 명세는 REFRESH_TOKEN_INVALID), SESSION_REPLACED(401), ACCOUNT_WITHDRAWN, ACCOUNT_SUSPENDED(403), SIGNUP_EXPIRED(410), UPSTREAM_UNAVAILABLE(503)
+ */
+export async function refreshTokens(refreshToken: string): Promise<Pick<LoginResponse, 'tokens'>> {
+  return request<Pick<LoginResponse, 'tokens'>>('/auth/token/refresh', { method: 'POST', body: { refreshToken }, auth: false });
+}
+
 /** API-USR-13 로그아웃. 서버는 이 기기 세션을 끝내고 푸시 주소를 지운다(EVT-11) */
 export async function logout(): Promise<void> {
   if (USE_MOCK) return mockCall(() => undefined);
@@ -137,15 +148,16 @@ export async function logout(): Promise<void> {
 
 /**
  * 로그아웃하고 이 기기의 로그인 정보를 지운다(F-USR-03).
- * 서버 요청이 실패해도(인터넷 끊김, 토큰 만료) 앱에서는 로그아웃한다. 사용자가 나가겠다고 한 뒤라 이 기기에 토큰을 남기지 않는다.
+ * 토큰이 만료됐으면 client.ts 가 재발급한 뒤 다시 보내 서버 로그아웃까지 한다. 다른 기기 로그인으로 이미 끝난 세션이어도 그 안내를 띄우지 않는다(whileUserEnds).
+ * 서버 요청이 실패해도(인터넷 끊김, 재발급 거절) 앱에서는 로그아웃한다. 사용자가 나가겠다고 한 뒤라 이 기기에 토큰을 남기지 않는다.
  * 토큰을 지우지 못하면 실패로 던진다(로그인한 채로 시작 화면에 가지 않게)
  */
 export async function logoutAndClearTokens(): Promise<void> {
-  try {
-    await logout();
-  } catch {
-    // 서버 세션은 토큰이 끝나면 함께 끝난다. 앱 쪽 정리는 그대로 한다
-  }
+  await whileUserEnds(() =>
+    logout().catch(() => {
+      // 앱 쪽 정리는 그대로 한다. 서버 세션은 액세스 토큰이 만료돼도 남고, 갱신 토큰이 끝나거나(일반 14일) 다음에 로그인할 때 끝난다
+    }),
+  );
   try {
     await clearTokens();
   } catch {
@@ -178,7 +190,7 @@ export async function verifyIdentity(body: IdentityVerificationRequest): Promise
   if (USE_MOCK) {
     // 확인 토큰은 보낸 때 로그인한 계정에 묶는다(기다리는 사이 계정이 바뀌어도, PR #52 코드레빗)
     const sentBy = mockCurrentLoginId();
-    return mockCall(() => mockVerifyIdentity(body, undefined, sentBy));
+    return mockCall(() => mockVerifyIdentity(body, undefined, sentBy), { auth: body.purpose === 'RESET_PIN' });
   }
   // RESET_PIN 은 로그인 토큰을 싣는다. 토큰이 평문으로 나가지 않게 PIN 요청과 같은 https 문을 지난다(PR #52 코드레빗)
   if (body.purpose === 'RESET_PIN') {
@@ -189,7 +201,7 @@ export async function verifyIdentity(body: IdentityVerificationRequest): Promise
 
 /** API-USR-17 아이디 찾기. ACCOUNT_NOT_FOUND(가입한 아이디 없음), VERIFICATION_TOKEN_INVALID(토큰 끝남) */
 export async function findLoginId(body: FindLoginIdRequest): Promise<FindLoginIdResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockFindLoginId(flags, body));
+  if (USE_MOCK) return mockCall((flags) => mockFindLoginId(flags, body), { auth: false });
   return request<FindLoginIdResponse>('/auth/find-login-id', { method: 'POST', body, auth: false });
 }
 
@@ -198,7 +210,7 @@ export async function findLoginId(body: FindLoginIdRequest): Promise<FindLoginId
  * PASSWORD_POLICY, PASSWORD_CONFIRM_MISMATCH, PASSWORD_SAME_AS_BEFORE, VERIFICATION_TOKEN_INVALID
  */
 export async function resetPassword(body: PasswordResetRequest): Promise<void> {
-  if (USE_MOCK) return mockCall(() => mockResetPassword(body));
+  if (USE_MOCK) return mockCall(() => mockResetPassword(body), { auth: false });
   await request<void>('/auth/password/reset', { method: 'POST', body, auth: false });
 }
 
@@ -253,13 +265,13 @@ const signupAuth = (signupToken: string) => ({ auth: false, headers: { Authoriza
 
 /** API-USR-01 아이디 쓸 수 있는지. VALIDATION_FAILED(규칙 밖), RATE_LIMITED */
 export async function checkLoginId(loginId: string): Promise<LoginIdAvailability> {
-  if (USE_MOCK) return mockCall((flags) => mockCheckLoginId(flags, loginId));
+  if (USE_MOCK) return mockCall((flags) => mockCheckLoginId(flags, loginId), { auth: false });
   return request<LoginIdAvailability>(`/auth/login-ids/${encodeURIComponent(loginId)}/availability`, { auth: false });
 }
 
 /** API-USR-02 가입 시작(201). LOGIN_ID_TAKEN, PASSWORD_POLICY, PASSWORD_CONFIRM_MISMATCH */
 export async function startSignup(body: SignupRequest): Promise<SignupResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockStartSignup(flags, body));
+  if (USE_MOCK) return mockCall((flags) => mockStartSignup(flags, body), { auth: false });
   return request<SignupResponse>('/auth/signup', { method: 'POST', body, auth: false });
 }
 
@@ -270,7 +282,7 @@ export async function getSignupTerms(): Promise<TermsList> {
 
 /** API-USR-03 약관 목록. SIGNUP(F1b s2 3개), OPENBANKING(F1c 은행 연결 동의 2개) */
 export async function getTerms(scope: TermsScope): Promise<TermsList> {
-  if (USE_MOCK) return mockCall(() => mockTerms(scope));
+  if (USE_MOCK) return mockCall(() => mockTerms(scope), { auth: false });
   return request<TermsList>('/terms', { query: { scope }, auth: false });
 }
 
@@ -286,7 +298,7 @@ export function useSignupTerms(enabled: boolean) {
 
 /** API-USR-04 약관 동의. TERMS_REQUIRED, TERMS_VERSION_MISMATCH, SIGNUP_EXPIRED */
 export async function agreeSignupTerms(signupToken: string, body: TermsAgreementRequest): Promise<TermsAgreementResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockAgreeTerms(flags, signupToken, body));
+  if (USE_MOCK) return mockCall((flags) => mockAgreeTerms(flags, signupToken, body), { auth: false });
   return request<TermsAgreementResponse>('/me/terms-agreements', { method: 'PUT', body, ...signupAuth(signupToken) });
 }
 
@@ -295,7 +307,7 @@ export async function agreeSignupTerms(signupToken: string, body: TermsAgreement
  * (IDENTITY_NOT_VERIFIED, UNDERAGE, DUPLICATE_IDENTITY, LOGIN_ID_TAKEN, SIGNUP_EXPIRED, UPSTREAM_UNAVAILABLE, UNAUTHENTICATED)
  */
 export async function submitSignupIdentity(signupToken: string, body: SignupIdentityRequest): Promise<SignupIdentityResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockSubmitIdentity(flags, signupToken, body));
+  if (USE_MOCK) return mockCall((flags) => mockSubmitIdentity(flags, signupToken, body), { auth: false });
   return request<SignupIdentityResponse>('/me/identity', { method: 'POST', body, ...signupAuth(signupToken) });
 }
 
@@ -330,7 +342,7 @@ export function useConfirmSignupIdentity() {
 
 /** API-USR-14 카카오 로그인. KAKAO_NOT_LINKED(404, F1a a1), KAKAO_AUTH_FAILED(400) */
 export async function kakaoLogin(body: KakaoLoginRequest): Promise<LoginResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockKakaoLogin(flags, body));
+  if (USE_MOCK) return mockCall((flags) => mockKakaoLogin(flags, body), { auth: false });
   return request<LoginResponse>('/auth/kakao/login', { method: 'POST', body, auth: false });
 }
 
@@ -463,7 +475,8 @@ async function forgetThisSession(queryClient: ReturnType<typeof useQueryClient>)
 export function useChangePassword() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: changePassword,
+    // 되면 서버가 이 세션도 끝낸다. 그사이 다른 요청이 받은 401 이 「비밀번호를 바꿨어요」 전에 화면을 옮기지 않게 한다
+    mutationFn: (body: PasswordChangeRequest) => whileUserEnds(() => changePassword(body)),
     networkMode: 'always',
     onSuccess: () => forgetThisSession(queryClient),
   });
@@ -473,7 +486,7 @@ export function useChangePassword() {
 export function useWithdraw() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: withdraw,
+    mutationFn: (body: WithdrawalRequest) => whileUserEnds(() => withdraw(body)),
     networkMode: 'always',
     onSuccess: () => forgetThisSession(queryClient),
   });

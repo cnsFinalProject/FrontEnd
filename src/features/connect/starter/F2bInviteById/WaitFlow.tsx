@@ -5,7 +5,7 @@
 // 화면이 보이지 않으면 다시 읽기, 시계, 주소 옮기기를 멈춘다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
@@ -13,6 +13,7 @@ import { useCancelConnect } from '@/api/connect';
 import { contractKeys, useContract } from '@/api/contract';
 import { callName } from '@/domain/people';
 import { formatClock, formatTimeOfDay, parseDeadline } from '@/domain/remaining';
+import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { Contract } from '@/types';
 import { Button } from '@/ui/Button';

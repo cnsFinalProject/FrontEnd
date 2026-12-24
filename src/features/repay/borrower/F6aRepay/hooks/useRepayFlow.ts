@@ -36,6 +36,8 @@ import { followRepay, REPAY_FAST_LIMIT_MS, type RepayAlert, type RepayDeps, type
 import { RECEIPT_WAIT_LIMIT, RECEIPT_WAIT_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
 import { goDone, goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { newRequestKey } from '@/lib/requestKey';
+import { sessionGeneration } from '@/lib/session';
+import { isSessionEndHandled } from '@/lib/sessionEnd';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { beginRepayAttempt, openRepayAttempt } from '@/store/repayAttempts';
@@ -185,7 +187,7 @@ export function useRepayFlow(contract: Contract) {
   );
 
   const settle = useCallback(
-    (outcome: RepayOutcome) => {
+    (outcome: RepayOutcome, startedIn: number) => {
       stopSlowTimer();
       sendingRef.current = false;
       switch (outcome.kind) {
@@ -218,7 +220,8 @@ export function useRepayFlow(contract: Contract) {
           return;
         case 'login':
           if (outcome.unresolved) toast(UNRESOLVED_LOGIN_TOAST.title, { sub: UNRESOLVED_LOGIN_TOAST.sub });
-          go(() => router.replace('/(auth)/login'));
+          // 이동은 보통 공통 처리(src/lib/sessionEnd.ts)가 한다. 코드 없는 401 처럼 거기서 맡지 않은 것만 여기서 보낸다
+          if (!isSessionEndHandled(startedIn)) go(() => router.replace('/(auth)/login'));
           return;
         case 'stopped':
           return;
@@ -232,6 +235,7 @@ export function useRepayFlow(contract: Contract) {
     (start: RepayStart, send?: RepayDeps['send']) => {
       flowRun.current += 1;
       const run = flowRun.current;
+      const startedIn = sessionGeneration();
       const live = () => alive.current && flowRun.current === run;
       const deps: RepayDeps = {
         send,
@@ -249,11 +253,11 @@ export function useRepayFlow(contract: Contract) {
       };
       followRepay(deps, start).then(
         (outcome) => {
-          if (live()) settle(outcome);
+          if (live()) settle(outcome, startedIn);
         },
         () => {
           // 순서 안에서 생각하지 못한 오류: 다시 보내지 않고 약속 상세(결과를 모르는 갚기가 있으면 상세가 확인 중으로 보인다)
-          if (live()) settle({ kind: 'refresh' });
+          if (live()) settle({ kind: 'refresh' }, startedIn);
         },
       );
     },

@@ -3,7 +3,7 @@
 // 구역 s1 하나: 로고 「바로바로」 「BaroBorrow」, 악수하는 두 수달, 「타인과 맺은 돈 약속, / 같이 챙겨요」,
 //   「아이디로 로그인」 → F1g, 「카카오로 로그인」 → 연동됐으면 홈, 아니면 a1, 아래 글자 줄 「아이디 찾기 | 비밀번호 재설정」 → F1h, 「회원가입」 → F1b.
 // 알림창: a1 카카오 미연동(KAKAO_NOT_LINKED), a2 다른 기기 로그인으로 로그아웃됨.
-// a2 는 주소 값 reason=replaced 로 연다. 세션 끝(SESSION_REPLACED)을 받은 곳이 이 주소로 보낸다(로그인 상태 나누기 4.1.3 에서 잇는다).
+// a2 는 주소 값 reason=replaced 로 연다. 세션 끝(SESSION_REPLACED)을 받으면 SessionEndWatcher 가 이 주소로 보낸다(4.1.4, src/lib/sessionEnd.ts).
 // 카카오로 가입하는 경로는 없다(12.09 팀 확정). 실제 카카오 창(SDK)은 아직 없어 실제 모드는 「준비 중」 토스트(src/lib/kakao.ts).
 
 import { router, useLocalSearchParams } from 'expo-router';

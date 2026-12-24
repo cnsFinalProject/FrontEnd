@@ -1,6 +1,8 @@
 // API 호출 공통 층 · 주인: 진성민
 // 화면은 이 파일을 직접 부르지 않고 src/api/<도메인>.ts 함수만 부른다.
 // 기준: API 명세 초안 v0.6.15 「개요·공통 규칙」(주소, 인증, 기기와 세션, 실패 응답).
+// 토큰이 만료되면(TOKEN_EXPIRED) 재발급을 받아 그 요청을 한 번만 다시 보낸다(4.1.4, 탁유진, 명세 v0.6.60).
+// 재발급과 세션 셈은 여기서 하지 않고, 앱 시작 때 등록받은 것(setAuthSource, src/lib/tokenRefresh.ts)을 부르기만 한다.
 
 import type { ApiError } from '@/types';
 
@@ -14,18 +16,33 @@ export const API_PREFIX = '/api/v1';
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
-type TokenProvider = () => string | null | Promise<string | null>;
+/** 요청 하나에 쓰는 로그인: 액세스 토큰과, 그 토큰을 읽은 때의 세션 차례 번호(src/lib/session.ts) */
+export type RequestAuth = { accessToken: string; generation: number };
+
+/** 로그인 정보를 주는 곳. 실제 구현은 src/lib/tokenRefresh.ts createAuthSource */
+export type AuthSource = {
+  /** 요청을 보내기 전에 한 번 읽는다. 로그인 전이면 null */
+  read: () => RequestAuth | null | Promise<RequestAuth | null>;
+  /** 이 로그인으로 보낸 요청이 TOKEN_EXPIRED 로 막혔을 때. 다시 보낼 때 쓸 로그인을 주고, 다시 보내면 안 되면 화면에 줄 ApiError 를 던진다 */
+  renew: (used: RequestAuth) => Promise<RequestAuth>;
+  /** 이 로그인으로 보낸 요청을 서버가 끝난 세션이라고 거절했을 때(SESSION_ENDED_CODES) */
+  onSessionEnded: (used: RequestAuth, code: string) => void;
+};
+
 type DeviceIdProvider = () => string | null | Promise<string | null>;
 
-let tokenProvider: TokenProvider = () => null;
+const NO_AUTH: AuthSource = {
+  read: () => null,
+  renew: () => Promise.reject(notRenewed()),
+  onSessionEnded: () => undefined,
+};
+
+let authSource: AuthSource = NO_AUTH;
 let deviceIdProvider: DeviceIdProvider = () => null;
 
-/**
- * 로그인 토큰을 넣는 곳. 세션(src/lib/session.ts, 유진 담당)이 앱 시작 때 한 번 등록한다.
- * 예: setTokenProvider(() => useSession.getState().accessToken)
- */
-export function setTokenProvider(provider: TokenProvider): void {
-  tokenProvider = provider;
+/** 로그인 정보를 주는 곳을 앱 시작 때 한 번 등록한다(src/lib/sessionSetup.ts installSession, 유진 담당). null 이면 로그인 전으로 되돌린다(테스트) */
+export function setAuthSource(source: AuthSource | null): void {
+  authSource = source ?? NO_AUTH;
 }
 
 /**
@@ -50,13 +67,25 @@ export function isApiError(value: unknown): value is ApiError {
   );
 }
 
+/** gateway: 액세스 토큰이 만료됨(15분). 재발급하면 이어 갈 수 있는 것은 이 코드 하나다. 401 이라고 모두 재발급하지 않는다 */
+const TOKEN_EXPIRED = 'TOKEN_EXPIRED';
+/** gateway: 이 세션은 끝났다. 재발급하지 않는다. 본문 코드가 없는 401(HTTP_401)은 우리 gateway 의 답이 아닐 수 있어 넣지 않는다 */
+const SESSION_ENDED_CODES: ReadonlySet<string> = new Set(['UNAUTHENTICATED', 'SESSION_REPLACED']);
+
+const REQUEST_FAILED_TEXT = '요청을 처리하지 못했어요.';
+
+/** 토큰을 새로 받지 못해 요청이 서버에서 처리되지 않음(앱 안 코드). TOKEN_EXPIRED 의 서버 글은 「다시 로그인해 주세요」라 화면에 넘기지 않는다 */
+export function notRenewed(): ApiError {
+  return apiError('TOKEN_REFRESH_FAILED', REQUEST_FAILED_TEXT, 0);
+}
+
 export type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined>;
   headers?: Record<string, string>;
   timeoutMs?: number;
-  /** 로그인 전 API(로그인, 가입)는 false */
+  /** 로그인 전 API(로그인, 가입, 토큰 재발급)는 false. 토큰을 싣지 않고, 401 이어도 재발급하거나 세션을 끝내지 않는다 */
   auth?: boolean;
   /**
    * JSON 대신 그대로 보낼 본문(서명 그림 multipart, API-CTR-22). body 와 같이 주지 않는다.
@@ -87,13 +116,27 @@ function pickApiErrorExtras(payload: Record<string, unknown>): Partial<ApiError>
   return extras;
 }
 
+/** 한 번 만들어 두고 처음과 다시 보낼 때 똑같이 쓰는 요청. 토큰만 보낼 때 싣는다 */
+type PreparedRequest = {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: BodyInit | undefined;
+  timeoutMs: number;
+  fetcher: NonNullable<RequestOptions['fetcher']>;
+};
+
 /**
  * fetch 래퍼. 실패하면 언제나 ApiError 를 던진다.
  * - HTTP 오류: 서버 본문 Error 의 code, message(+ fieldErrors, details, traceId)를 쓰고, 없으면 HTTP_<상태>
  * - 타임아웃: TIMEOUT (status 0). 본문을 다 읽을 때까지 타이머가 돈다
  * - 네트워크 끊김·본문 읽기 실패: NETWORK_ERROR (status 0)
- * - 토큰 공급자(setTokenProvider)가 실패: TOKEN_PROVIDER_FAILED (status 0)
+ * - 로그인 정보 읽기(AuthSource.read)가 실패: TOKEN_PROVIDER_FAILED (status 0)
  * - 기기 번호 공급자(setDeviceIdProvider)가 실패: DEVICE_ID_FAILED (status 0)
+ * - 토큰 만료: 재발급 뒤 한 번 다시 보낸다. 그래도 안 되면 재발급이 던진 오류(src/lib/tokenRefresh.ts) 또는 TOKEN_REFRESH_FAILED (status 0)
+ *
+ * 다시 보내는 것은 TOKEN_EXPIRED 뿐이다. gateway 가 토큰을 보고 뒤 서비스에 넘기기 전에 끊은 것이라 돈, 서명 요청도 두 번 처리되지 않는다.
+ * TIMEOUT, 연결 끊김, 5xx 는 서버가 이미 처리했을 수 있어 다시 보내지 않는다(결과를 모르면 화면이 조회부터, AGENTS.md 4).
  */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, query, headers = {}, timeoutMs = DEFAULT_TIMEOUT_MS, auth = true, rawBody, fetcher = fetch } = options;
@@ -113,27 +156,71 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw apiError('DEVICE_ID_FAILED', '기기 정보를 읽지 못했어요. 앱을 다시 열어 주세요.', 0);
   }
   if (deviceId) finalHeaders['X-Device-Id'] = deviceId;
-  if (auth) {
-    let token: string | null;
-    try {
-      token = await tokenProvider();
-    } catch {
-      // 토큰 저장소(secure-store) 읽기 실패도 화면에는 ApiError 로만 보낸다
-      throw apiError('TOKEN_PROVIDER_FAILED', '로그인 정보를 읽지 못했어요. 다시 로그인해 주세요.', 0);
-    }
-    if (token) finalHeaders.Authorization = `Bearer ${token}`;
-  }
 
+  const prepared: PreparedRequest = {
+    url: buildUrl(path, query),
+    method,
+    headers: finalHeaders,
+    body: rawBody ? (rawBody.data as BodyInit) : body === undefined ? undefined : JSON.stringify(body),
+    timeoutMs,
+    fetcher,
+  };
+
+  const used = auth ? await readAuth() : null;
+  if (!used) return send<T>(prepared);
+  try {
+    return await sendAs<T>(prepared, used);
+  } catch (error) {
+    if (!isTokenExpired(error)) throw error;
+  }
+  const renewed = await authSource.renew(used);
+  try {
+    return await sendAs<T>(prepared, renewed);
+  } catch (error) {
+    // 새 토큰도 만료라고 하면 멈춘다(재발급을 되풀이하지 않게)
+    throw isTokenExpired(error) ? notRenewed() : error;
+  }
+}
+
+async function readAuth(): Promise<RequestAuth | null> {
+  try {
+    return await authSource.read();
+  } catch {
+    // 토큰 저장소(secure-store) 읽기 실패도 화면에는 ApiError 로만 보낸다
+    throw apiError('TOKEN_PROVIDER_FAILED', '로그인 정보를 읽지 못했어요. 다시 로그인해 주세요.', 0);
+  }
+}
+
+function isTokenExpired(error: unknown): boolean {
+  return isApiError(error) && error.status === 401 && error.code === TOKEN_EXPIRED;
+}
+
+/** 서버가 끝난 세션이라고 한 401. 로그인으로 보내는 일은 공통 처리가 하므로 화면은 이 오류의 글을 띄우지 않는다 */
+export function isSessionEndedError(error: unknown): error is ApiError {
+  return isApiError(error) && error.status === 401 && SESSION_ENDED_CODES.has(error.code);
+}
+
+/** 로그인을 실어 보낸다. 서버가 끝난 세션이라고 하면 알리고, 오류는 그대로 화면에 던진다 */
+async function sendAs<T>(prepared: PreparedRequest, auth: RequestAuth): Promise<T> {
+  try {
+    return await send<T>(prepared, auth.accessToken);
+  } catch (error) {
+    if (isSessionEndedError(error)) authSource.onSessionEnded(auth, error.code);
+    throw error;
+  }
+}
+
+async function send<T>(prepared: PreparedRequest, accessToken?: string): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), prepared.timeoutMs);
 
   let response: Pick<Response, 'ok' | 'status' | 'text'>;
   let text: string;
   try {
-    response = await fetcher(buildUrl(path, query), {
-      method,
-      headers: finalHeaders,
-      body: rawBody ? (rawBody.data as BodyInit) : body === undefined ? undefined : JSON.stringify(body),
+    response = await prepared.fetcher(prepared.url, {
+      method: prepared.method,
+      headers: accessToken ? { ...prepared.headers, Authorization: `Bearer ${accessToken}` } : prepared.headers,
+      body: prepared.body,
       signal: controller.signal,
     });
     text = await response.text();
@@ -160,7 +247,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw {
       ...apiError(
         typeof payload.code === 'string' ? payload.code : `HTTP_${response.status}`,
-        typeof payload.message === 'string' ? payload.message : '요청을 처리하지 못했어요.',
+        typeof payload.message === 'string' ? payload.message : REQUEST_FAILED_TEXT,
         response.status,
       ),
       ...pickApiErrorExtras(payload),

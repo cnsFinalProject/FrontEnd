@@ -18,6 +18,7 @@ import { useAccountCandidates } from '@/api/user';
 import { ACCOUNT_AGAIN_TOAST, accountLoadFailure, ONBOARDING_BAR, SIGNUP_LOST_TOAST } from '@/domain/signup';
 import { termsKey } from '@/domain/terms';
 import { sessionGeneration } from '@/lib/session';
+import { leaveEndedSession } from '@/lib/sessionEnd';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { AccountView } from '@/types';
@@ -85,6 +86,7 @@ export function F1cMainAccount() {
     const failure = accountLoadFailure(codeOf(loadError));
     if (failure === 'expired') leaveExpired(openedIn);
     else if (failure === 'lost') leaveLost();
+    else if (failure === 'replaced') leaveEndedSession({ generation: openedIn, replaced: true });
     else if (failure === 'toast') toast(textOf(loadError));
   }, [loadError, errorAt, openedIn]);
 

@@ -143,8 +143,8 @@ test('결과를 모르는 오류(연결 끊김, 시간 초과, 코드 없는 5xx
   assert.equal(repayErrorOutcome(new Error('모르는 오류')).kind, 'unknown');
 });
 
-test('서버에 가기 전에 앱이 멈춘 오류는 보내지 않은 게 확실해 공통 알림창(개발자용 문장은 본문에 넣지 않음)', () => {
-  for (const code of ['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE']) {
+test('서버에 가기 전에 앱이 멈췄거나 gateway 가 만료로 끊은(TOKEN_REFRESH_FAILED) 오류는 보내지 않은 게 확실해 공통 알림창(개발자용 문장은 본문에 넣지 않음)', () => {
+  for (const code of ['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE', 'TOKEN_REFRESH_FAILED']) {
     assert.deepEqual(repayErrorOutcome(apiError(code, 'EXPO_PUBLIC_API_BASE_URL 이 없습니다', 0)), { kind: 'alert', alert: 'common', message: null }, code);
   }
 });
@@ -267,6 +267,7 @@ test('다시 보낸 답 가운데 첫 결과가 아닌 답(503, 429, 코드 없�
     apiError('HTTP_502', '', 502),
     apiError('HTTP_400', '', 400),
     apiError('NO_BASE_URL', '', 0),
+    apiError('TOKEN_REFRESH_FAILED', '', 0),
     lost(),
     new Error('모르는 오류'),
   ]) {
@@ -299,6 +300,26 @@ test('서버는 처리했는데 응답을 잃고, 같은 번호로 다시 보낸
   assert.equal(outcome.kind, 'done');
   assert.deepEqual(calls.send, [KEY, KEY]);
   assert.deepEqual(calls.transfer, [7302]);
+});
+
+test('첫 갚기가 재발급을 못 해 끊기면(TOKEN_REFRESH_FAILED) 조회도 다시 보내기도 없이 공통 알림창, 시도도 끝난다', async () => {
+  const { deps, calls } = harness({ send: [apiError('TOKEN_REFRESH_FAILED', '요청을 처리하지 못했어요.', 0)] });
+  const attempt = newRepayAttempt(INSTALLMENT, KEY);
+  assert.deepEqual(await followRepay(deps, sendStart(attempt)), { kind: 'alert', alert: 'common', message: null });
+  assert.equal(calls.send.length, 1);
+  assert.equal(calls.installments, 0);
+  assert.equal(attempt.settled, true);
+});
+
+test('서버는 처리했는데 응답을 잃고, 다시 보내기가 재발급을 못 해 끊기면 「안 보냄」으로 보지 않고 조회로 그 송금을 찾는다', async () => {
+  const { deps, calls } = harness({
+    send: [lost(), apiError('TOKEN_REFRESH_FAILED', '요청을 처리하지 못했어요.', 0)],
+    installments: (call) => (call === 1 ? baseInstallmentList : { ...baseInstallmentList, pendingRepayment: { ...confirmingRepayment, transferId: 7301, installmentId: INSTALLMENT } }),
+  });
+  const outcome = await followRepay(deps, sendStart());
+  assert.equal(outcome.kind, 'done');
+  assert.deepEqual(calls.send, [KEY, KEY]);
+  assert.ok(calls.transfer.includes(7301));
 });
 
 test('같은 번호로 다시 보낸 답이 401 이면 결과를 모르는 채 로그인(시도는 끝나지 않는다)', async () => {

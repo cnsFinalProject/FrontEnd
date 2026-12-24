@@ -7,7 +7,7 @@
 // 보내는 중에는 안드로이드 뒤로, iOS 밀기로 떠나지 않는다. s4 에서 뒤로는 F1a 로 간다(로그아웃된 채 내 정보로 돌아가지 않게). 웹 브라우저 뒤로는 가로채지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { router, usePreventRemove } from 'expo-router';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 
@@ -17,6 +17,7 @@ import { contractKeys } from '@/api/contract';
 import { appToday, useHomeData } from '@/api/repay';
 import { isResultUnknown, WITHDRAW_STEPS, withdrawGuide, withdrawHeadTitle, withdrawStepIndex, type WithdrawStep } from '@/domain/accountManage';
 import { buildHomeCards, cardHref, type HomeCardView } from '@/domain/homeCards';
+import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Page } from '@/ui/Page';

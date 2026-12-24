@@ -188,6 +188,15 @@ const FakeSvg = React.forwardRef(function FakeSvg(props: Props, ref: React.Ref<u
 const anyValue: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : anyValue) });
 const stylesModule = new Proxy({}, { get: (_target, key) => (key === '__esModule' ? true : anyValue) });
 
+type RootState = { type: string; index: number; routes: { name: string; state?: RootState }[] };
+const ROOT_STATE: RootState = { type: 'stack', index: 1, routes: [{ name: '(tabs)' }, { name: 'contract' }] };
+let rootState = ROOT_STATE;
+
+/** 쌓인 화면 모습(useRootNavigationState)을 바꾼다. 화면을 그리기 전에 부른다. closeScreens 가 되돌린다(탁유진 4.1.4 더함) */
+export function setRootState(state: RootState): void {
+  rootState = state;
+}
+
 const FAKES: Record<string, unknown> = {
   'react-native': fakeModule({
     Platform: {
@@ -223,6 +232,8 @@ const FAKES: Record<string, unknown> = {
     usePathname: () => React.useSyncExternalStore(subscribePathname, () => route.pathname),
     // 지금 보는 주소 조각. 하단 탭과 알림함 주소가 본다. setSegments 로 바꾼다(탁유진 16번 더함)
     useSegments: () => React.useSyncExternalStore(subscribePathname, () => route.segments),
+    // 뿌리 이동 상태(쌓인 화면 수). 로그인이 끝났을 때 보내는 부품(SessionEndWatcher)이 본다. 시험에서는 약속 화면 하나가 홈 위에 쌓인 모습(탁유진 4.1.4 더함)
+    useRootNavigationState: () => rootState,
     // 주소 값을 읽는 화면. 시험에서는 setSearchParams 로 넣지 않으면 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
     // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
     useLocalSearchParams: () => React.useSyncExternalStore(subscribeAddress, () => address.params),
@@ -316,6 +327,7 @@ export async function closeScreens(): Promise<void> {
   setCanGoBack(true);
   route.pathname = '/test';
   route.segments = [];
+  rootState = ROOT_STATE;
   address.params = {};
   address.focused = true;
   tabListeners.clear();

@@ -7,7 +7,7 @@
 // 확인 토큰(5분, 한 번)은 화면 메모리에만 둔다(주소, 저장소, 로그에 넣지 않음).
 // 보내는 중에는 앱 뒤로 버튼, 안드로이드 뒤로, iOS 밀기로 떠나지 않는다(성공 창과 로그인 이동을 놓치지 않게). 웹 브라우저 뒤로는 가로채지 않는다.
 
-import { router, usePreventRemove } from 'expo-router';
+import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Platform, Pressable, Text, View, type TextInputInstance } from 'react-native';
 
@@ -15,6 +15,7 @@ import { useChangePassword } from '@/api/auth';
 import { isApiError } from '@/api/client';
 import { canChangePassword, changePasswordRejection, isResultUnknown, newPasswordProblem } from '@/domain/accountManage';
 import { PasswordRules } from '@/features/auth/F1hFindAccount/parts/PasswordRules';
+import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';

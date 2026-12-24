@@ -65,6 +65,13 @@ export type DevFlags = {
   // ─── 로그인 F1g (src/api/mock/fixtures/auth.ts, 탁유진) ───
   /** 다른 기기 로그인 끊음: 로그인 응답 replacedOtherDevice=true → F1g 토스트 「다른 기기의 로그인을 끊었어요」(F-USR-14) */
   loginReplacedDevice: boolean;
+  /**
+   * 다른 기기에서 로그인됨: 다음 목업 요청이 SESSION_REPLACED(401) → 토큰을 지우고 F1a 알림창 a2. 세션이 끝나면 저절로 꺼진다(mock/index.ts).
+   * 아래 것과 함께, 스위치 전체를 손으로 적는 다른 목업 시험이 이 둘까지 적지 않아도 되게 선택 값이다
+   */
+  sessionReplaced?: boolean;
+  /** 로그인 끝남: 다음 목업 요청이 UNAUTHENTICATED(401, 갱신 토큰 끝남 등) → 토큰을 지우고 F1a. 저절로 꺼지는 것은 위와 같다 */
+  sessionEnded?: boolean;
   /** 로그인 너무 많이 시도: 아이디, 비밀번호가 맞아도 RATE_LIMITED(429) → 비밀번호 칸 아래 서버 글 */
   loginRateLimited: boolean;
 
@@ -217,6 +224,8 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   insufficientBalance: '잔액 부족(F6a a3)',
   kakaoNotLinked: '카카오 미연동 로그인(F1a a1)',
   loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
+  sessionReplaced: '다른 기기에서 로그인됨(F1a a2)',
+  sessionEnded: '로그인 끝남(F1a)',
   loginRateLimited: '로그인 너무 많이 시도(F1g)',
   noMainAccount: '주계좌 없음(F2a a0)',
   qrExpired: 'QR 만료(F2a a1, F2d a1)',
@@ -284,6 +293,8 @@ const initialFlags: DevFlags = {
   insufficientBalance: false,
   kakaoNotLinked: false,
   loginReplacedDevice: false,
+  sessionReplaced: false,
+  sessionEnded: false,
   loginRateLimited: false,
   noMainAccount: false,
   qrExpired: false,
