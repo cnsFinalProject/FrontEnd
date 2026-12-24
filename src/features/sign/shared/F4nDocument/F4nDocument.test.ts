@@ -517,6 +517,49 @@ test('안드로이드: PDF 를 받지 않고 안내만, 송금 전에는 주소�
   assert.equal(bytes, 0);
 });
 
+test('휴대폰 웹: PDF 를 받지도 그리지도 않고 안내만, 송금 뒤에는 내려받을 수 있다. 데스크톱 웹은 그대로 그린다', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator') as PropertyDescriptor;
+  const browser = (userAgent: string, maxTouchPoints: number) => Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, maxTouchPoints } });
+  const read = saved.fetchSignedBytes as (...input: unknown[]) => Promise<Uint8Array>;
+  let bytes = 0;
+  api.fetchSignedBytes = (...input: unknown[]) => ((bytes += 1), read(...input));
+  try {
+    const phones: [string, number][] = [
+      ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', 5],
+      ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1', 5],
+      ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15', 5], // iPad
+    ];
+    for (const [agent, touch] of phones) {
+      browser(agent, touch);
+      bytes = 0;
+      handed = [];
+      const locked = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'web');
+      assert.ok(await locked.until(() => locked.has('휴대폰 웹에서는 PDF를 볼 수 없어요') && locked.has('송금이 끝나면 열려요')), agent);
+      assert.deepEqual([locked.parts('PdfView').length, locked.canPress('PDF 내려받기'), bytes], [0, false, 0], agent);
+      await locked.close();
+      const open = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'web');
+      assert.ok(await open.until(() => open.has('아래 버튼을 누르면 내려받아요')), agent);
+      await open.press('PDF 내려받기');
+      assert.ok(await open.until(() => handed.length === 1), agent);
+      assert.deepEqual([open.parts('PdfView').length, bytes], [0, 1], agent);
+      await open.close();
+    }
+    const desktops: [string, number][] = [
+      ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15', 0],
+      ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 10], // 손가락으로 쓰는 노트북
+    ];
+    for (const [agent, touch] of desktops) {
+      browser(agent, touch);
+      const screen = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'web');
+      assert.ok(await screen.until(() => screen.parts('PdfView').length === 1), agent);
+      assert.equal(screen.has('휴대폰 웹에서는'), false, agent);
+      await screen.close();
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', before);
+  }
+});
+
 test('화면을 떠나면 주소와 바이트가 캐시에 남지 않는다', async () => {
   const client = newClient();
   const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'web');

@@ -4,8 +4,18 @@
 
 import { Linking, Platform } from 'react-native';
 
-/** 이 기기가 앱 안에서 PDF 를 그릴 수 있는지(src/ui/PdfView). 안드로이드 웹뷰는 PDF 를 그리지 못한다 */
-export const canShowPdf = (): boolean => Platform.OS !== 'android';
+/**
+ * 휴대폰, 태블릿 브라우저인지. 안드로이드 크롬은 iframe 의 PDF 대신 여는 버튼을 넣고, iOS 사파리는 첫 쪽만 보인다.
+ * navigator.pdfViewerEnabled 는 PDF 로 바로 갈 때의 값이라 iframe 에는 쓸 수 없다. iPad 사파리는 자신을 Macintosh 라고 해 손가락 수로 가린다
+ */
+export function isMobileWeb(): boolean {
+  if (Platform.OS !== 'web' || typeof navigator === 'undefined') return false;
+  const { userAgent = '', maxTouchPoints = 0 } = navigator;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent) || (userAgent.includes('Macintosh') && maxTouchPoints > 1);
+}
+
+/** 이 기기가 앱 안에서 PDF 를 그릴 수 있는지(src/ui/PdfView). 안드로이드 웹뷰와 휴대폰 브라우저는 그리지 못한다 */
+export const canShowPdf = (): boolean => Platform.OS !== 'android' && !isMobileWeb();
 
 /** 웹: 바이트를 name 파일로 내려받는다 */
 export function savePdfOnWeb(bytes: Uint8Array<ArrayBuffer>, name: string): void {

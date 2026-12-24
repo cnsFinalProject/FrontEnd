@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useContractDocuments } from '@/api/document';
 import { isMaking, lockText, paperNote } from '@/domain/signedPaper';
-import { canShowPdf } from '@/lib/pdfFile';
+import { canShowPdf, isMobileWeb } from '@/lib/pdfFile';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { Button } from '@/ui/Button';
 import { PdfView } from '@/ui/PdfView';
@@ -87,6 +87,9 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
   const view = () => {
     if (failed) return <Notice text="PDF를 불러오지 못했어요" onRetry={reload} />;
     if (making) return <Notice busy text="PDF를 만드는 중이에요. 다 되면 여기에 보여요" />;
+    if (doc && isMobileWeb()) {
+      return <Notice text={locked ? '휴대폰 웹에서는 PDF를 볼 수 없어요' : '휴대폰 웹에서는 PDF를 볼 수 없어요. 아래 버튼을 누르면 내려받아요'} />;
+    }
     if (doc && !shows) {
       return <Notice text={locked ? '이 휴대폰에서는 앱 안에서 PDF를 볼 수 없어요' : '이 휴대폰에서는 앱 안에서 PDF를 볼 수 없어요. 아래 버튼을 누르면 다른 앱으로 열어요'} />;
     }

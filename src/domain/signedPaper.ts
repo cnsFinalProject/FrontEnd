@@ -81,7 +81,7 @@ export function hasUnsignedPaper(items: readonly DocumentItem[]): boolean {
   return items.some((item) => item.kind === 'SIGNED' && !item.superseded && item.signedAt == null);
 }
 
-/** showsPdf false(안드로이드)면 원문 PDF 를 앱에서 볼 수 없으므로 원문이라고 말하지 않는다(가안) */
+/** showsPdf false(안드로이드, 휴대폰 웹)면 원문 PDF 를 앱에서 볼 수 없으므로 원문이라고 말하지 않는다(가안) */
 export function lockText(status: ContractStatus, amount: number, showsPdf = true): LockText {
   const rest = showsPdf ? '원문과 서명 기록은 지금도 볼 수 있어요.' : '조건과 서명 기록은 지금도 볼 수 있어요.';
   if (status === 'CANCELLED') {
