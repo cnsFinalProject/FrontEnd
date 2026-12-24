@@ -95,3 +95,14 @@ test('읽는 사이 떠나면 받지 않고, 받는 사이 떠나면 다시 읽�
   );
   assert.equal(reads.length, 1);
 });
+
+test('받은 뒤라도 떠났으면 넘기지 않는다', async () => {
+  const controller = new AbortController();
+  await assert.rejects(
+    withSignedPdf({
+      read: async () => doc(1),
+      run: async (url) => (controller.abort(), url),
+      signal: controller.signal,
+    }),
+  );
+});

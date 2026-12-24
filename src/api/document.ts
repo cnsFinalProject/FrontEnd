@@ -18,7 +18,7 @@ import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } fr
 import { helperStoryDocuments } from '@/api/mock/fixtures/helper';
 import { getOriginal, mockOriginalBytes } from '@/api/mock/fixtures/original';
 import { mockDocumentsWithRepays, mockRepayCertificate, mockRepayPayoff, mockRepayReceipt, mockRepayReceiptContracts, mockStorySigned } from '@/api/mock/fixtures/repayStory';
-import { concludedDocuments, concludedSigned, mockSignedPdf, takeExpired, withMaking } from '@/api/mock/fixtures/signedPaper';
+import { concludedDocuments, concludedSigned, helperSigned, mockSignedPdf, takeExpired, withMaking } from '@/api/mock/fixtures/signedPaper';
 import type { DevFlags } from '@/store/devState';
 import type { CertificateDocumentDetail, DocumentDetail, DocumentList, OriginalDocument, PayoffDocumentDetail, SignedDocument } from '@/types';
 
@@ -140,13 +140,14 @@ export const documentKeys = {
 
 export type UseContractDocumentsOptions = Pick<
   UseQueryOptions<DocumentList, Error, DocumentList, ReturnType<typeof documentKeys.list>>,
-  'refetchInterval'
+  'refetchInterval' | 'refetchOnMount'
 >;
 
 /**
  * API-DOC-02. 차용증 판이 바뀌면(새 차용증 서명) 상세 쪽에서 이 키를 무효로 한다.
  * 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always, 아래 useDocument 도 같음).
- * options.refetchInterval: 들어옴(F5b, F6e)이 새 영수증이 목록에 생길 때까지 다시 읽는다(실시간 알림 RT-09 전). 기존 호출(인자 없음)은 그대로
+ * options.refetchInterval: 들어옴(F5b, F6e)이 새 영수증이 목록에 생길 때까지 다시 읽는다(실시간 알림 RT-09 전). 기존 호출(인자 없음)은 그대로.
+ * refetchOnMount 'always' 는 들어올 때 캐시가 새것이어도 꼭 다시 읽는다(차용증 보기 F4n 이 바뀐 새 차용증을 보게)
  */
 export function useContractDocuments(contractId: number | undefined, options: UseContractDocumentsOptions = {}) {
   return useQuery({
@@ -154,6 +155,7 @@ export function useContractDocuments(contractId: number | undefined, options: Us
     queryFn: () => getContractDocuments(contractId as number),
     enabled: contractId !== undefined,
     refetchInterval: options.refetchInterval,
+    refetchOnMount: options.refetchOnMount,
     networkMode: 'always',
   });
 }
@@ -199,6 +201,7 @@ function mockSigned(contractId: number, version: number, flags: DevFlags): Signe
   return (
     closedStorySigned(contractId, version, mockDocumentUrl) ??
     mockStorySigned(contractId, version, mockDocumentUrl) ??
+    helperSigned(contractId, version, mockDocumentUrl) ??
     concludedSigned(contractId, version, mockDocumentUrl, flags) ??
     mockFail('VERSION_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404)
   );

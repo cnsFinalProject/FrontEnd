@@ -4,16 +4,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as Change from '../../../../api/mock/fixtures/change.ts';
 import type * as Contract from '../../../../api/mock/fixtures/contract.ts';
+import type * as Helper from '../../../../api/mock/fixtures/helper.ts';
 import type * as NegotiateMock from '../../../../api/mock/fixtures/negotiate.ts';
 import type * as DevState from '../../../../store/devState.ts';
-import type { SignedDocument } from '../../../../types/index.ts';
+import type { ContractDetail, DocumentList, InstallmentList, SignedDocument } from '../../../../types/index.ts';
 import type * as ToastStore from '../../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real, setCanGoBack, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 import { watchToasts } from '../testing/signing.ts';
 
 const { BORROWER_CONTRACT_ID, MINJAE_CONTRACT_ID } = real<typeof Contract>('api/mock/fixtures/contract');
 const { NEGOTIATE_SEED_IDS, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
+const { seedMockChange, answerMockChange, resetChangeMock } = real<typeof Change>('api/mock/fixtures/change');
+const { HELPER_DOYUN_CONTRACT_ID, HELPER_YUNA_CONTRACT_ID, helperStoryDocuments } = real<typeof Helper>('api/mock/fixtures/helper');
+const { documentLists } = real<{ documentLists: Record<number, DocumentList> }>('api/mock/fixtures/document');
+const contractApi = real<{ getContract: (id: number) => Promise<ContractDetail>; getInstallments: (id: number) => Promise<InstallmentList> }>('api/contract');
 const { useDevState } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof ToastStore>('ui/toast');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => unknown }>('api/client');
@@ -35,12 +41,16 @@ const sheetTitle = (screen: Screen) => (screen.sheet() as SheetProps | undefined
 const ready = (screen: Screen) => screen.until(() => Boolean(pressable(screen, 'PDF 보기')));
 
 const saved = { ...api };
+const readSigned = saved.getSignedDocument as (id: number, version: number) => Promise<SignedDocument>;
+const readList = saved.getContractDocuments as (id: number) => Promise<DocumentList>;
+const { getContract: readContract, getInstallments: readRows } = contractApi;
 const savedFile = { ...file };
 let handed: string[] = [];
 let toasts = watchToasts();
 
 test.beforeEach(() => {
   resetNegotiateMock();
+  resetChangeMock();
   handed = [];
   file.savePdfOnWeb = (_bytes: Uint8Array, name: string) => void handed.push(name);
   file.openPdfOutside = async (url: string) => void handed.push(url);
@@ -51,8 +61,9 @@ test.afterEach(async () => {
   await closeScreens();
   toasts.stop();
   useDevState.getState().reset();
-  Object.assign(api, { getSignedDocument: saved.getSignedDocument, fetchSignedBytes: saved.fetchSignedBytes, getContractDocuments: saved.getContractDocuments });
+  Object.assign(api, { getSignedDocument: saved.getSignedDocument, fetchSignedBytes: saved.fetchSignedBytes });
   Object.assign(file, savedFile);
+  resetChangeMock();
 });
 
 test('상환 중: 문서번호, 일정, 기록이 보이고 내려받으면 파일 하나와 토스트', async () => {
@@ -85,8 +96,7 @@ test('송금 전: 잠김 글이 보이고 누르면 a1, 파일은 넘기지 않�
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
   assert.equal(sheetTitle(screen), undefined);
 
-  const read = saved.getSignedDocument as (id: number, version: number) => Promise<SignedDocument>;
-  api.getSignedDocument = async (id: number, version: number) => ({ ...(await read(id, version)), downloadable: true });
+  api.getSignedDocument = async (id: number, version: number) => ({ ...(await readSigned(id, version)), downloadable: true });
   await tap(screen, '내려받기');
   assert.ok(await screen.until(() => handed.length === 1));
   assert.equal(sheetTitle(screen), undefined);
@@ -234,4 +244,176 @@ test('뷰어: 만드는 중이었다가 준비되면 저절로 그린다', async
   assert.ok(await screen.until(() => screen.has('PDF를 만드는 중이에요')));
   useDevState.setState({ signedPdfMaking: false });
   assert.ok(await screen.until(() => screen.parts('PdfView').length === 1, 8_000));
+});
+
+test('금액과 일정은 그 차용증의 조건(terms)으로 그린다', async () => {
+  // 약속 값과 다른 조건을 줘도 조건대로
+  api.getSignedDocument = async (id: number, version: number) => ({
+    ...(await readSigned(id, version)),
+    terms: { amount: 70_000, installments: [{ label: '2-1', dueDate: '2027-02-28', amount: 70_000 }] },
+  });
+  const screen = await openScreen(PAPER, { contractId: BORROWER_CONTRACT_ID }, newClient(), 'web');
+  assert.ok(await ready(screen));
+  assert.equal(screen.parts('SumRow')[0].amount, '7만 원');
+  assert.deepEqual((screen.parts('InstallmentList')[0].items as { name: string; amount: string }[]).map((item) => [item.name, item.amount]), [['2-1회차', '7만 원']]);
+});
+
+/** 회차를 나누는 변경을 수락한 모습(새 차용증은 아직 서명 전) */
+async function acceptChange(contractId: number): Promise<void> {
+  const list = await readRows(contractId);
+  const newSchedule = list.installments.filter((row) => row.status !== 'PAID' && row.status !== 'SUPERSEDED').map(({ label, dueDate, amount }) => ({ label, dueDate, amount }));
+  const change = seedMockChange(await readContract(contractId), list, { type: 'POSTPONE', newSchedule } as Parameters<typeof seedMockChange>[2], '2027-02-21T03:00:00Z');
+  const pending = await readList(contractId);
+  assert.ok(pending.items.every((item) => item.kind !== 'SIGNED' || item.signedAt !== null), '답을 기다리는 동안은 새 차용증이 없다');
+  answerMockChange(change.changeId, 'ACCEPTED', '2027-02-21T04:00:00Z');
+}
+
+test('목록에 있는 서명한 차용증은 모두 열린다(도우미 이야기 약속도)', async () => {
+  let seen = 0;
+  for (const id of [BORROWER_CONTRACT_ID, MINJAE_CONTRACT_ID, BEFORE, CANCELLED, 1301, 1302, 1303, 1306, 1046, 1050, HELPER_DOYUN_CONTRACT_ID, HELPER_YUNA_CONTRACT_ID]) {
+    for (const item of (await readList(id)).items.filter((one) => one.kind === 'SIGNED')) {
+      const doc = await readSigned(id, item.version as number);
+      assert.equal(doc.contractNo, item.docNo, `${id} ${item.docNo}`);
+      assert.equal(doc.terms.installments.reduce((sum, row) => sum + row.amount, 0), doc.terms.amount);
+      seen += 1;
+    }
+  }
+  assert.ok(seen >= 12);
+});
+
+test('변경을 수락했지만 새 차용증 서명 전이면 원래 차용증이 지금 약속이다(F-CTR-28). 체결되면 새 차용증', async () => {
+  for (const [id, docNo] of [[HELPER_DOYUN_CONTRACT_ID, 'L-20261119-0042'], [HELPER_YUNA_CONTRACT_ID, 'L-20270209-0031'], [BORROWER_CONTRACT_ID, 'L-20261119-0042-2']] as const) {
+    await acceptChange(id);
+    const waiting = await readList(id);
+    const fresh = waiting.items.find((item) => item.kind === 'SIGNED' && item.signedAt === null);
+    assert.ok(fresh, '서명 전 새 차용증이 목록에 있다');
+    const screen = await openScreen(PAPER, { contractId: id }, newClient(), 'web');
+    assert.ok(await ready(screen), String(id));
+    const numbers = () => screen.parts('Text').map((part) => part.children).filter((text) => typeof text === 'string' && text.startsWith('L-'));
+    assert.deepEqual(numbers(), [docNo]);
+
+    // 두 사람이 서명해 새 차용증이 체결된 뒤 돌아오면 새 차용증
+    const store = helperStoryDocuments(id) ?? documentLists[id];
+    const before = store.items;
+    store.items = [...before.map((item) => (item.kind === 'SIGNED' ? { ...item, superseded: true } : item)), { ...fresh, signedAt: '2027-02-21T05:00:00Z' }];
+    resetChangeMock();
+    try {
+      await screen.run(() => setFocused(false));
+      await screen.run(() => setFocused(true));
+      assert.ok(await screen.until(() => numbers()[0] === fresh.docNo), `${id} 새 차용증`);
+      await screen.close();
+    } finally {
+      store.items = before;
+    }
+  }
+});
+
+test('들어올 때마다 약속과 문서 목록을 다시 읽고, 돌아오면 셋을 같이 다시 읽는다', async () => {
+  const client = newClient();
+  const counts = () => [['contracts', 'detail', MINJAE_CONTRACT_ID], ['documents', 'contract', MINJAE_CONTRACT_ID], ['documents', 'paper', MINJAE_CONTRACT_ID, 1]].map((key) => client.getQueryState(key)?.dataUpdateCount ?? 0);
+  const reached = (screen: Screen, want: number[]) => screen.until(() => counts().join() === want.join());
+  const first = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, client, 'web');
+  assert.ok(await ready(first));
+  assert.deepEqual(counts(), [1, 1, 1]);
+  await first.run(() => setFocused(false));
+  await first.run(() => setFocused(true));
+  assert.ok(await reached(first, [2, 2, 2]), counts().join());
+  await first.close();
+  // 30초 안에 다시 들어와도 약속과 목록을 다시 읽는다
+  const again = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, client, 'web');
+  assert.ok(await again.until(() => counts()[0] === 3 && counts()[1] === 3), counts().join());
+});
+
+test('보고 있는 사이 약속이 취소되면 「송금이 끝나면 열려요」가 남지 않는다', async () => {
+  const client = newClient();
+  const screen = await openScreen(PAPER, { contractId: BEFORE }, client, 'web');
+  assert.ok(await screen.until(() => screen.has('송금이 끝나면 열려요')));
+  await screen.run(() => client.setQueryData<ContractDetail>(['contracts', 'detail', BEFORE], (old) => old && { ...old, status: 'CANCELLED' }));
+  assert.ok(await screen.until(() => screen.has('취소돼서 내려받을 수 없어요')));
+  assert.equal(screen.has('열려요'), false);
+});
+
+test('뷰어를 연 채 송금이 끝나면 내려받기가 풀린다. 가려진 동안은 읽지 않는다', async () => {
+  let paid = false;
+  let reads = 0;
+  api.getSignedDocument = async (id: number, version: number) => {
+    reads += 1;
+    const downloadable = paid; // 물어본 때의 값
+    return { ...(await readSigned(id, version)), downloadable };
+  };
+  const screen = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'web');
+  assert.ok(await screen.until(() => screen.has('송금이 끝나면 열려요')));
+  await screen.run(() => setFocused(false));
+  const before = reads;
+  await screen.wait(5_500);
+  assert.equal(reads, before);
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => reads > before));
+  assert.equal(screen.canPress('PDF 내려받기'), false);
+  paid = true;
+  assert.ok(await screen.until(() => screen.canPress('PDF 내려받기'), 8_000));
+  assert.equal(screen.has('송금이 끝나면 열려요'), false);
+});
+
+test('뷰어: 없는 판과 아직 서명 전인 판은 차용증 보기로 보내고, 볼 수 없음은 a2', async () => {
+  const to = { how: 'replace', to: { pathname: '/contract/[id]/sign/document', params: { id: String(BORROWER_CONTRACT_ID) } } };
+  const none = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 99 }, newClient(), 'web');
+  assert.ok(await none.until(() => none.navigations.length > 0));
+  assert.deepEqual(none.navigations, [to]);
+  assert.equal(none.has('다시 불러오기'), false);
+  await none.close();
+
+  await acceptChange(BORROWER_CONTRACT_ID);
+  api.getSignedDocument = async () => readSigned(BORROWER_CONTRACT_ID, 1);
+  const unsigned = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 3 }, newClient(), 'web');
+  assert.ok(await unsigned.until(() => unsigned.navigations.length > 0));
+  assert.deepEqual(unsigned.navigations, [to]);
+  assert.equal(unsigned.parts('PdfView').length, 0);
+  await unsigned.close();
+  api.getSignedDocument = saved.getSignedDocument;
+
+  const client = newClient();
+  const denied = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 1 }, client, 'web');
+  assert.ok(await denied.until(() => denied.parts('PdfView').length === 1));
+  useDevState.setState({ notParty: true });
+  await denied.run(() => client.refetchQueries({ queryKey: ['documents', 'contract', BORROWER_CONTRACT_ID] }));
+  assert.ok(await denied.until(() => sheetTitle(denied) === '이 약속을 볼 수 없어요'));
+  assert.equal(denied.parts('PdfView').length, 0);
+});
+
+test('안드로이드: PDF 를 받지 않고 안내만, 송금 전에는 주소를 넘기지 않는다. 잠김 글은 원문이라고 하지 않는다', async () => {
+  let bytes = 0;
+  api.fetchSignedBytes = async () => ((bytes += 1), new Uint8Array(1));
+  const locked = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'android');
+  assert.ok(await locked.until(() => locked.has('앱 안에서 PDF를 볼 수 없어요')));
+  assert.equal(locked.has('다른 앱으로 열어요'), false);
+  assert.equal(locked.canPress('PDF 내려받기'), false);
+  await locked.close();
+
+  const paper = await openScreen(PAPER, { contractId: BEFORE }, newClient(), 'android');
+  assert.ok(await ready(paper));
+  await tap(paper, '내려받기');
+  assert.ok(await paper.until(() => sheetTitle(paper) === '내려받기는 잠겨 있어요'));
+  const words = (node: unknown): string => (typeof node === 'string' ? node : Array.isArray(node) ? node.map(words).join('') : words((node as { props?: { children?: unknown } } | null)?.props?.children ?? ''));
+  const body = words((paper.sheet() as unknown as { body: unknown }).body);
+  assert.ok(body.includes('조건과 서명 기록은') && !body.includes('원문'));
+  assert.deepEqual(handed, []);
+  await paper.close();
+
+  const open = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'android');
+  assert.ok(await open.until(() => open.has('다른 앱으로 열어요')));
+  await open.press('PDF 내려받기');
+  assert.ok(await open.until(() => handed.length === 1));
+  assert.equal(bytes, 0);
+});
+
+test('화면을 떠나면 주소와 바이트가 캐시에 남지 않는다', async () => {
+  const client = newClient();
+  const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'web');
+  assert.ok(await screen.until(() => screen.parts('PdfView').length === 1));
+  const left = () => client.getQueryCache().getAll().filter((one) => ['paper', 'paperPdf'].includes(String(one.queryKey[1])));
+  assert.equal(left().length, 2);
+  await screen.close();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(left(), []);
 });

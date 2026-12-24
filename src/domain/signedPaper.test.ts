@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DocumentList, SignedDocument } from '../types/index.ts';
-import { connectText, isLiveContract, isMaking, lockText, offersText, paperNote, paperVersion, scheduleItems, signatureText, signedLine } from './signedPaper.ts';
+import { awaitsMoney, connectText, isLiveContract, isMaking, lockText, offersText, paperNote, paperVersion, scheduleItems, signatureText, signedLine } from './signedPaper.ts';
 
 const item = { docNo: 'L-20261119-0042', signedAt: '2026-11-19T09:47:00Z' };
 const record = (lenderAt: string, borrowerAt: string): DocumentList['signatureRecord'] => ({
@@ -47,6 +47,11 @@ test('잠김 글: 송금 전과 취소된 약속', () => {
   assert.equal(lockText('CONCLUDED', 300_000).line, '30만 원 송금이 끝나면 열려요');
   assert.equal(lockText('DISBURSING', 300_000).strong, '30만 원 송금이 끝나면 열려요.');
   assert.ok(!lockText('CANCELLED', 300_000).line.includes('열려요'));
+  // 앱 안에서 PDF 를 볼 수 없는 기기(안드로이드)에서는 원문을 볼 수 있다고 하지 않는다
+  for (const status of ['CONCLUDED', 'CANCELLED'] as const) {
+    assert.ok(lockText(status, 300_000).rest.startsWith('원문'));
+    assert.ok(!lockText(status, 300_000, false).rest.includes('원문'));
+  }
 });
 
 test('「지금 약속」은 체결, 송금 중, 상환 중에만', () => {
@@ -72,4 +77,13 @@ test('일정, 뷰어 둘째 줄, 주소의 판 번호', () => {
   assert.equal(paperNote(undefined), '두 사람 서명');
   assert.equal(paperVersion('2'), 2);
   for (const bad of [undefined, '', '0', '-1', '1.5', 'abc', '1e3', ['1', '2']]) assert.equal(paperVersion(bad), null);
+});
+
+test('송금을 기다리는 중: 잠긴 차용증만, 취소된 약속은 아님', () => {
+  const locked = { downloadable: false } as SignedDocument;
+  assert.equal(awaitsMoney('CONCLUDED', locked), true);
+  assert.equal(awaitsMoney(undefined, locked), true);
+  assert.equal(awaitsMoney('CANCELLED', locked), false);
+  assert.equal(awaitsMoney('REPAYING', { downloadable: true } as SignedDocument), false);
+  assert.equal(awaitsMoney('CONCLUDED', null), false);
 });

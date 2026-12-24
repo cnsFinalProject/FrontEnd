@@ -73,13 +73,23 @@ export function isMaking(doc: SignedDocument | null | undefined): boolean {
 /** 내려받기 잠김 글. 켜고 끄는 것은 서버 downloadable 로만 정한다 */
 export type LockText = { line: string; strong: string; rest: string };
 
-export function lockText(status: ContractStatus, amount: number): LockText {
+/** showsPdf false(안드로이드)면 원문 PDF 를 앱에서 볼 수 없으므로 원문이라고 말하지 않는다(가안) */
+export function lockText(status: ContractStatus, amount: number, showsPdf = true): LockText {
+  const rest = showsPdf ? '원문과 서명 기록은 지금도 볼 수 있어요.' : '조건과 서명 기록은 지금도 볼 수 있어요.';
   if (status === 'CANCELLED') {
     // F9e 취소된 약속과 같은 뜻(domain/closed VIEW_ONLY_DESC)
-    return { line: '돈을 보내기 전에 취소돼서 내려받을 수 없어요', strong: '돈을 보내기 전에 취소된 약속이에요.', rest: '원문과 서명 기록은 지금도 볼 수 있어요.' };
+    return { line: '돈을 보내기 전에 취소돼서 내려받을 수 없어요', strong: '돈을 보내기 전에 취소된 약속이에요.', rest };
   }
   const line = `${moneyText(amount)} 송금이 끝나면 열려요`;
-  return { line, strong: `${line}.`, rest: '원문과 서명 기록은 지금도 볼 수 있어요.' };
+  return { line, strong: `${line}.`, rest };
+}
+
+/**
+ * 송금이 끝나 내려받기가 열리기를 기다리는 중인지. 취소된 약속은 열리지 않으므로 아니다.
+ * 약속을 아직 못 읽었으면 기다린다
+ */
+export function awaitsMoney(status: ContractStatus | undefined, doc: SignedDocument | null | undefined): boolean {
+  return Boolean(doc && !doc.downloadable) && status !== 'CANCELLED';
 }
 
 /** 뷰어 둘째 줄 「처음 차용증, 두 사람 서명」, 「회차를 나눈 새 차용증, 두 사람 서명」. 목록을 아직 못 읽었으면 「두 사람 서명」 */

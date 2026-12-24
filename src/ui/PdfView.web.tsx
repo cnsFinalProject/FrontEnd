@@ -6,8 +6,6 @@ import { createElement, useEffect, useState } from 'react';
 
 import type { PdfViewProps } from './PdfView';
 
-export const PDF_VIEW_READY = true;
-
 const FRAME = { flex: 1, width: '100%', border: 0 } as const;
 
 export function PdfView({ bytes, label, hideToolbar = false }: PdfViewProps) {

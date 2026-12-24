@@ -1,23 +1,23 @@
 // F4n 차용증 보기(두 사람 같음), 피그마 1208 프론트 F4n 1258:15446 s1 차용증 + s3 체결 기록 2027:23(12.16 A1), 주인 진성민
 // 주소 /contract/[id]/sign/document. 약속 상세(F5a, F5c)의 차용증 「보기 ›」 등에서 온다. 기능명세 F-CTR-09, 19, 20, 21.
 // 읽는 것: 약속(API-CTR-02), 문서 목록과 서명 기록(API-DOC-02), 지금 차용증(API-DOC-01 SIGNED), 오간 제안 수(API-CTR-17).
-// 지금 차용증 = 대체되지 않은 마지막 판. 갚는 중 바꾼 새 차용증도 같은 모양으로 그린다(바뀐 내용, 대체된 판은 7n 4.6.12).
+// 지금 차용증 = 두 사람이 서명한, 대체되지 않은 마지막 판. 갚는 중 바꾼 새 차용증도 같은 모양으로 그린다(바뀐 내용, 대체된 판은 7n 4.6.12).
 // 돈과 일정은 이 차용증의 조건(API-DOC-01 terms)으로만 그린다. 내려받기는 서버 downloadable 로만 연다(송금 전 잠김, 누르면 a1).
 // PDF 를 만드는 중이면 3초마다 다시 읽고, 다 되면 토스트 「차용증 PDF가 준비됐어요」 + 「PDF 보기」. 「PDF 보기」는 같은 주소에 pdf 값(판 번호)을 붙여 뷰어(F4nPdfViewer)를 연다.
-// 읽기 하나라도 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 가 먼저다. 문서 목록에 차용증이 없으면 새로 한 번 읽고, 그래도 없으면 「아직 차용증이 없어요」.
+// 읽기 하나라도 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 가 먼저다. 문서 목록을 새로 읽어도 차용증이 없으면 「아직 차용증이 없어요」.
 
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { Text, View } from 'react-native';
 
 import { apiError } from '@/api/client';
-import { useContract } from '@/api/contract';
 import { useContractDocuments } from '@/api/document';
 import { useOfferRecord } from '@/api/negotiate';
 import { firstCannotSee } from '@/domain/cannotSee';
 import { currentContractDocument } from '@/domain/contractDetail';
 import { moneyText } from '@/domain/money';
 import { connectText, isLiveContract, isMaking, lockText, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
+import { canShowPdf } from '@/lib/pdfFile';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Card } from '@/ui/Card';
@@ -31,7 +31,7 @@ import { DetailFallback } from '../../../contract/shared/DetailFallback';
 import { A1Locked, NotSignedYet, SaveFailed } from './F4nDocument.dialogs';
 import { styles } from './F4nDocument.styles';
 import { useSavePaper } from './hooks/useSavePaper';
-import { useSignedPaper } from './hooks/useSignedPaper';
+import { usePaperContract, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { PaperCard } from './parts/PaperCard';
 import { RecordCard } from './parts/RecordCard';
 
@@ -45,20 +45,15 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   const router = useRouter();
   const go = useNavigateOnce();
   const focused = useIsFocused();
-  const contract = useContract(contractId, { networkMode: 'always', refetchOnMount: 'always' });
-  const documents = useContractDocuments(contractId);
+  const contract = usePaperContract(contractId);
+  // 갓 서명했거나 새 차용증으로 바뀐 약속은 캐시의 문서 목록이 옛것일 수 있어 들어올 때 꼭 다시 읽는다
+  const documents = useContractDocuments(contractId, { refetchOnMount: 'always' });
   const item = currentContractDocument(documents.data?.items ?? []);
   const version = item?.version ?? null;
-  const paper = useSignedPaper(contractId, version);
+  const paper = useSignedPaper(contractId, version, contract.data?.status);
+  useReadOnReturn(contractId, version);
   const offers = useOfferRecord(contractId, item ? 'agreed' : null);
   const saver = useSavePaper(contractId ?? 0, version);
-
-  // 갓 서명한 약속은 캐시의 문서 목록이 옛것일 수 있다. 차용증이 없으면 이 화면에서 한 번 읽고 나서 판단한다
-  const recheck = documents.isSuccess && !item && !documents.isFetchedAfterMount && !documents.isFetching;
-  const { refetch: refetchDocuments } = documents;
-  useEffect(() => {
-    if (recheck) void refetchDocuments();
-  }, [recheck, refetchDocuments]);
 
   const params = { id: String(contractId) };
   const openPdf = () => go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { ...params, pdf: String(version) } }));
@@ -85,7 +80,8 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   const denied = firstCannotSee([contract.error, documents.error, paper.error]);
   const missing = documents.isSuccess && !item && documents.isFetchedAfterMount && !documents.isFetching;
   if (contractId === undefined || denied || !contract.data || !item || paper.data === undefined) {
-    const reads = [contract, documents, paper].filter((read) => read.data === undefined);
+    // 차용증이 없던 옛 목록만 남고 다시 읽기가 실패했으면 그것도 못 읽은 것이다
+    const reads = [contract, documents, paper].filter((read) => read.data === undefined || (read === documents && !item));
     const error = contractId === undefined ? BAD_ADDRESS : (denied ?? reads.find((read) => read.isError)?.error ?? null);
     const retry = () => reads.forEach((read) => read.isError && void read.refetch());
     return (
@@ -97,7 +93,7 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   }
 
   const doc = paper.data;
-  const lock = doc && !doc.downloadable ? lockText(contract.data.status, doc.terms.amount) : null;
+  const lock = doc && !doc.downloadable ? lockText(contract.data.status, doc.terms.amount, canShowPdf()) : null;
   return (
     <Page title={PAPER_TITLE} onBack={goBack}>
       <View style={styles.body}>
