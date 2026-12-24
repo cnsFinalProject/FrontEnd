@@ -10,7 +10,7 @@
 | 라우팅 | expo-router(파일 하나 = 화면 하나) |
 | 서버 상태 | TanStack Query. 목업에서 실제 API로 바꿔도 화면 코드는 그대로다 |
 | 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)와 토스트(`src/ui/toast.ts`)가 있다. 로그인 세션(기기 번호, 토큰)은 zustand 가 아니라 `src/lib/session.ts`(탁유진)가 들고 있다 |
-| 실행 | 화면 개발은 웹(`expo start --web`). 카카오만 개발 빌드(`expo-dev-client`)에서 확인한다. 포트원 본인인증 창은 Expo Go(`npx expo start --go`)에서도 된다(아래 「휴대폰 앱에서 포트원 창 확인」). 안드로이드 앱 안 PDF 보기(`PdfView`)도 개발 빌드가 필요하다(아래 「안드로이드 PDF 보기 확인」). 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
+| 실행 | 화면 개발은 웹(`expo start --web`). 카카오 로그인과 안드로이드 앱 안 PDF 보기(`PdfView`, 아래 「안드로이드 PDF 보기 확인」)는 개발 빌드(`expo-dev-client`)에서 확인한다. 포트원 본인인증 창은 Expo Go(`npx expo start --go`)에서도 된다(아래 「휴대폰 앱에서 포트원 창 확인」). 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
 | 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사와 Expo 웹 빌드(`npm run build:web`)를 돌린다 |
 | 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
 
@@ -534,7 +534,7 @@ type ChangeRequest = {
 - 주소 하나(`/contract/[id]/sign/document`)를 두 사람이 같이 쓴다. 주소 값 `pdf`(판 번호)가 있으면 그 판의 PDF 뷰어(s4), 없거나 잘못되면 차용증 보기.
 - 지금 차용증 = 문서 목록(API-DOC-02)에서 두 사람이 서명했고(`signedAt`) 대체되지 않은 마지막 `SIGNED`(`currentContractDocument`). 변경을 수락했어도 새 차용증 서명 전이면 원래 판이고, 말풍선 아래 「지금 약속의 차용증이에요. 새 차용증은 두 사람이 서명하면 바뀌어요」(가안, 7n 4.6.12 이 들어오면 뺀다)를 보인다. 없는 판이나 서명 전인 판 번호로 뷰어를 열면 차용증 보기로 보낸다. 금액과 일정은 그 문서의 `terms`(API-DOC-01)로만 그린다. 「지금 약속」 알약은 체결, 송금 중, 상환 중에만.
 - 내려받기는 서버 `downloadable` 로만 연다. 누를 때마다 API-DOC-01 을 새로 읽고, 아직 잠겨 있으면 a1. 송금이 끝나기를 기다리는 동안은 보일 때 5초마다 약속과 차용증을 다시 읽어 뷰어를 연 채로도 풀린다. 다른 화면에서 돌아오면 약속, 문서 목록, 차용증을 같이 다시 읽는다. 그 가운데 하나라도 볼 수 없음(403, 404)으로 끝나면 그 뒤 통신 오류가 와도 그 읽기가 새로 성공할 때까지 a2 그대로다(F9e 와 같은 `useSeenRead`).
-- PDF 주소(5분)에는 로그인 토큰을 싣지 않는다. 받기가 403 이면 주소를 새로 읽어 한 번만 더 받는다(`F4nDocument/hooks/signedPdf.ts`). 주소와 바이트는 로그와 저장소에 남기지 않는다.
+- PDF 주소(5분)에는 로그인 토큰을 싣지 않는다. 받기가 403 이면 주소를 새로 읽어 한 번만 더 받는다(`F4nDocument/hooks/signedPdf.ts`). 주소와 바이트는 로그와 저장소에 남기지 않는다. 예외는 안드로이드에서 PDF 를 그리는 동안 앱 전용 캐시에 잠깐 쓰는 임시 파일뿐이다(아래).
 - `GENERATING`, 409 `DOCUMENT_GENERATING` 은 「PDF 만드는 중」이고 화면이 보일 때 3초마다 다시 읽는다. 다 되면 토스트.
 - 앱 안 PDF 는 `PdfView`: 웹은 브라우저 PDF 보기, iOS 는 웹뷰, 안드로이드는 `react-native-pdf-renderer`(기기의 `PdfRenderer`, 보기만 되고 저장이나 공유 버튼이 없음). 세 곳 모두 송금 전에도 보인다.
 - 안드로이드는 파일만 그릴 수 있어 받은 바이트를 앱 전용 캐시(`cacheDir/pdf-view/view-번호.pdf`)에 잠깐 쓴다(`src/lib/pdfTempFile.android.ts`). 화면을 닫을 때, 로그인이나 로그아웃 때, 앱을 다시 켤 때 지운다. 다른 앱은 읽지 못하고, 파일 주소를 다른 앱에 넘기거나 로그에 남기지 않는다. 쪽 그림의 긴 변은 2048 픽셀, 확대는 4배까지다(그림이 너무 크면 안드로이드가 앱을 끈다. 낮은 기기에서 꺼지면 `MAX_PAGE_PIXELS` 를 1536 으로).
