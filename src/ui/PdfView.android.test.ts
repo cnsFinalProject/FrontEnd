@@ -56,7 +56,8 @@ class FakeDirectory extends FakePath {
 
 fakePackage('expo-file-system', { File: FakeFile, Directory: FakeDirectory, Paths: { cache: new FakePath(CACHE) } });
 let builtIn = true;
-fakePackage('react-native', { UIManager: { hasViewManagerConfig: () => builtIn } });
+/** 패키지가 안드로이드에 등록하는 부품 이름(RNPdfRendererView)일 때만 있다고 답한다 */
+fakePackage('react-native', { UIManager: { hasViewManagerConfig: (name: string) => builtIn && name === 'RNPdfRendererView' } });
 
 const VIEW = { path: 'ui/PdfView.android', name: 'PdfView' };
 const g = globalThis as { __DEV__?: boolean };
@@ -193,4 +194,11 @@ test('그리는 부품이 없는 앱(Expo Go, 옛 개발 빌드)은 파일을 �
   const screen = await open();
   assert.ok(await screen.until(() => errors === 1));
   assert.deepEqual([files.size, drawn.length, warn.mock.callCount()], [0, 0, 1]);
+  await screen.close();
+
+  // 부품이 있는 개발 빌드는 그대로 그린다(찾는 이름이 틀리면 여기서 걸린다)
+  builtIn = true;
+  const built = await open();
+  assert.ok(await built.until(() => drawn.length > 0 || errors > 1));
+  assert.deepEqual([errors, warn.mock.callCount()], [1, 1]);
 });
