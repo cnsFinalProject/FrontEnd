@@ -357,13 +357,14 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
-| F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, 구역 12개) | a1~a3 |
+| F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, s1~s5 와 상태 b1~b13) | a1~a12 |
 | 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 4개) | a1, a2 |
 | 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress.tsx` | a1~a3 |
 | 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled.tsx` | - |
 | 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개) | a1~a4 |
 
-- 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 빈 화면 `helper/shared/HelperEmpty.tsx`. **피그마에 없는 화면**이라 `ui/Empty`로 한 줄만 보여 주고, 디자인이 나오면 바꾼다.
+- 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 F5d b3 「도우미가 챙길 약속이 없어요」(`F5dHelper/B3Empty.tsx`, 12.22 피그마 b3. 따로 두려던 `helper/shared/HelperEmpty.tsx` 는 만들지 않음).
+- F5d 는 12.22 판(2444:71)으로 만들었다(15번 묶음). 화면은 `S1Pick`~`S5Sent`, `B1Consent`, `B2Fine`, `B3Empty`, `B8Sign`, 알림창은 `F5dHelper.dialogs.tsx`, 읽기와 요청은 `hooks/useHelperData`, `useHelperActions`, 들어온 주소 값은 `hooks/useHelperEntry`. 화면 고르기와 글은 `src/domain/helper.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「도우미 화면(F5d) 기준」.
 - F5d 도우미는 만든다. 근거: 기능명세 v0.25 F-AI-01~05 포함(필수), WBS 4.5.4. 정해지지 않은 것은 미정 사항 F-AI-01~04.
 - 7j~7m 묶음 조정은 만든다. 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
 - `helper/` 주인은 탁유진이다(7j~7m 포함). 12.22 조정: AI 화면은 탁유진이 디자인과 구현을 모두 맡기로 했다(12.15 조정에서는 진성민). WBS 4.5.4(F5d)와 4.6.8~4.6.11(7j~7m) 담당 칸도 12.22 에 탁유진으로 맞췄다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
@@ -470,8 +471,9 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `pin.ts` | 탁유진 | 있음(12.19). PIN 확인 API-USR-09, 다시 정하기 10, 바꾸기 23 과 훅 |
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 있음(4.5.1 탁유진이 DOC-02, 03 먼저, 4.4.3 에서 DOC-01 서명 전 원문) |
 | `negotiate.ts` | 진성민 | 있음(4.3.5). 협상 API-CTR-15~19 와 훅 |
-| `assistant.ts`(도우미 API-AI) | 탁유진 | 있음(4.5.3 약속 상세 F5c s2, s3 에서 탁유진이 먼저 만듦). 12.22 조정으로 주인도 탁유진 |
-| 서명, 송금(`fund`), 변경 | 진성민 | 아직 없음 |
+| `assistant.ts`(도우미 API-AI) | 탁유진 | 있음(4.5.3 약속 상세 F5c s2, s3 에서 탁유진이 먼저 만듦). 12.22 조정으로 주인도 탁유진. 도우미 실행 API-AI-03~08 은 15번 F5d 에서 더함. 서버에 아직 없어 목업 |
+| `change.ts`(갚는 중 변경 API-CTR-29, 30, 33, 34, 35, 37) | 진성민 | 15번 F5d 가 쓰는 만큼 탁유진이 먼저 만듦(보내기, 거두기, 이력, 묶음). 답하기와 서명은 7번대 화면에서 더한다. 서버에 아직 없어 목업 |
+| 서명, 송금(`fund`) | 진성민 | 아직 없음 |
 
 - 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일은 `document.ts` 하나, 주인은 진성민(12.15 조정).
 - 기능 폴더 안에서 `fetch`, `request`를 부르지 않는다. 늘 `src/api`의 훅을 쓴다.
@@ -693,7 +695,6 @@ src/features/
   helper/
     lender/         R7mBundleReceived/
     borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress  R7lBundleCanceled
-    shared/         HelperEmpty
   me/               F10aMe  F10bAccount  F10cKakao  F10dPassword  F10fWithdraw/  F10gPin  F10hNotifications
 
 src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  NoticeBar

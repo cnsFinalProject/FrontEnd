@@ -53,5 +53,8 @@ export const styles = StyleSheet.create({
   badgeText: { ...typography.meta, color: colors.surface },
   badgeTextStrong: { ...typography.notice },
   headerTitle: { ...typography.section, flex: 1, color: colors.inkStrong },
+  // 이름 옆 표시가 있으면 이름은 글만큼만 차지하고 「n / N」은 오른쪽 끝 그대로
+  headerTitleTight: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  headerMark: { flex: 1, flexDirection: 'row' },
   headerMeta: { ...typography.meta, color: colors.stepMeta },
 });
