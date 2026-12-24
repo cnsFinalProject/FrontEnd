@@ -61,15 +61,16 @@ test('UTF-8 바꾸기는 한글과 4바이트 글자도 Buffer 와 같다', () =
 });
 
 test('다시 협상(API-CTR-21): 차례는 누른 사람, 안전 확인과 원문은 무효, 두 번째는 INVALID_STATE', () => {
-  assert.deepEqual(reopen(id, off, T0), { status: 'NEGOTIATING', turnRole: 'LENDER' });
+  const agreed = { offerId: read().latestOffer!.offerId };
+  assert.deepEqual(reopen(id, agreed, off, T0), { status: 'NEGOTIATING', turnRole: 'LENDER' });
   const after = read();
   assert.deepEqual([after.status, after.myAction, after.mySafetyCheck, after.contractNo, after.document], ['NEGOTIATING', 'PROPOSE', 'NONE', null, null]);
-  rejects(() => reopen(id, off, T0), 'INVALID_STATE');
+  rejects(() => reopen(id, agreed, off, T0), 'INVALID_STATE');
   rejects(() => getOriginal(id, off, T0), 'VERSION_NOT_FOUND');
 });
 
 test('다시 협상 응답 못 받음: 서버는 풀고 응답만 TIMEOUT', () => {
-  rejects(() => reopen(id, { ...off, reopenReplyLost: true }, T0), 'TIMEOUT');
+  rejects(() => reopen(id, { offerId: read().latestOffer!.offerId }, { ...off, reopenReplyLost: true }, T0), 'TIMEOUT');
   assert.equal(read().status, 'NEGOTIATING');
 });
 

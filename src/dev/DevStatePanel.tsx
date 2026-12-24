@@ -7,7 +7,7 @@
 // 「상대 한 단계(연결)」는 가장 최근에 만든 연결 목업에서 상대가 할 일을 한 단계 한다(F2a: 찍음 → 맞아요 → 조건 보냄).
 // 실제 API 에는 없는 개발용이다. 끝나면 계약 쿼리를 다시 읽어 열린 화면이 바로 바뀐다.
 // 「상대 한 단계(협상)」과 그 아래 작은 버튼(합의, 거절, 거둠, 24시간)은 지금 보는(없으면 마지막으로 연) 협상 화면의 계약에서 상대가 할 일을 한다
-// (src/api/mock/fixtures/negotiate.ts simulateNegotiatePeer). 그 아래 줄(그만둠, 다시 협상, 서명)은 서명 단계(F4) 상대가 할 일이다(sign.ts simulateSignPeer).
+// (src/api/mock/fixtures/negotiate.ts simulateNegotiatePeer). 그 아래 줄(그만둠, 다시 협상, 새 합의, 서명)은 서명 단계(F4) 상대가 할 일이다(sign.ts simulateSignPeer).
 // 「협상 목업 처음으로」는 협상 목업과 시작 번호(3001~, 서명 4001~)를 처음으로 되돌린다.
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -41,6 +41,7 @@ const NEGOTIATE_ACTIONS: { action: Exclude<PeerNegotiateAction, 'auto'>; label: 
 const SIGN_ACTIONS: { action: PeerSignAction; label: string }[] = [
   { action: 'quit', label: '그만둠' },
   { action: 'reopen', label: '다시 협상' },
+  { action: 'reagree', label: '새 합의' },
   { action: 'sign', label: '서명' },
 ];
 
