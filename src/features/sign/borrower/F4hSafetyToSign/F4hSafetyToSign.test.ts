@@ -118,7 +118,7 @@ test('셋째 질문은 「네」가 통과다. 다 고르면 한 번 보내고 �
   assert.equal(stored(borrowerFirst).mySafetyCheck, 'PASS');
 });
 
-test('1, 2번 「네」는 a1 → 「멈추기」로 끝내고 도움받을 곳(F4m 자리), 「답 다시 고르기」는 그 답만 비운다', async () => {
+test('1, 2번 「네」는 a1 → 「멈추기」로 끝내고 도움받을 곳(F4m), 「답 다시 고르기」는 그 답만 비운다', async () => {
   const { screen, client } = await openSafety();
   await choose(screen, REPAY.yes);
   await choose(screen, FORWARD.yes);

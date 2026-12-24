@@ -4,7 +4,7 @@
 // 「차용증을 만들었어요」와 문서번호를 토스트로 알린다(F-CTR-19, concludedToFund).
 // 빌려주는 사람은 안전 확인 전이면 F4a, 통과했으면 F4c 원문 읽고 서명, 내 서명 뒤면 상대 서명 기다림,
 // 보는 도중 두 사람 서명이 끝나면 체결 화면(concludedHere). 이 둘은 대면 계약(QR)이 F4c s3, s4(F4cSigned), 비대면 계약(초대)이 F4e s1, s2(F4eSignProgress).
-// 내가 안전 확인에서 멈췄으면 두 역할 모두 F4b 를 그린다. F4m(4.4.9)은 피그마 글이 F4b 와 같아 만들기 전까지 이 화면이 대신한다.
+// 내가 안전 확인에서 멈췄으면 빌려주는 사람은 F4b, 빌리는 사람은 F4m(본문은 같은 SafetyStopBody).
 // 끝났거나 합의가 풀렸으면 협상 주소로, 두 사람 서명 뒤에 주소를 새로 열면 약속 상세로 보낸다(hooks/signStage.ts).
 // 합의가 풀린 것이 상대 때문일 때만 「하린님이 합의를 풀었어요」 토스트를 띄운다. 이 기기에서 보던 합의안에 F4c a3 을 보냈으면 말없이 협상 화면으로.
 // 누가 풀었는지는 차례로 가리지 않는다. 상대가 풀고 곧바로 제안까지 보내면 차례가 다시 나에게 오기 때문이다.
@@ -30,6 +30,7 @@ import { errorCode } from '../../connect/shared/connectErrors';
 import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { useEntryGate } from '../../connect/shared/useEntryGate';
 import { F4hSafetyToSign } from '../borrower/F4hSafetyToSign/F4hSafetyToSign';
+import { F4mSafetyStop } from '../borrower/F4mSafetyStop';
 import { F4aSafetyCheck } from '../lender/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
 import { F4cReadAndSign } from '../lender/F4cReadAndSign/F4cReadAndSign';
@@ -123,7 +124,10 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
       </Page>
     );
   }
-  if (stage === 'stopped') return <F4bSafetyStop peerCall={peerCall} helpLines={stoppedResult?.helpLines} onHome={goHome} />;
+  if (stage === 'stopped') {
+    const Stop = detail?.myRole === 'BORROWER' ? F4mSafetyStop : F4bSafetyStop;
+    return <Stop peerCall={peerCall} helpLines={stoppedResult?.helpLines} onHome={goHome} />;
+  }
   const noOffer = (stage === 'safety' || stage === 'sign') && !detail?.latestOffer;
   if (!detail || !stage || noOffer || (redirect && !arriving)) {
     const failed = !redirect && (noOffer || (detail ? gate === 'failed' : contract.isError));
