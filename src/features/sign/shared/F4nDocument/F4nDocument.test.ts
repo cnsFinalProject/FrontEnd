@@ -14,7 +14,7 @@ import type * as ToastStore from '../../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real, setCanGoBack, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 import { watchToasts } from '../testing/signing.ts';
 
-const { BORROWER_CONTRACT_ID, MINJAE_CONTRACT_ID } = real<typeof Contract>('api/mock/fixtures/contract');
+const { BORROWER_CONTRACT_ID, LENDER_CONTRACT_ID, MINJAE_CONTRACT_ID } = real<typeof Contract>('api/mock/fixtures/contract');
 const { NEGOTIATE_SEED_IDS, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { seedMockChange, answerMockChange, resetChangeMock } = real<typeof Change>('api/mock/fixtures/change');
 const { HELPER_DOYUN_CONTRACT_ID, HELPER_YUNA_CONTRACT_ID, helperStoryDocuments } = real<typeof Helper>('api/mock/fixtures/helper');
@@ -282,7 +282,7 @@ test('목록에 있는 서명한 차용증은 모두 열린다(도우미 이야�
 });
 
 test('변경을 수락했지만 새 차용증 서명 전이면 원래 차용증이 지금 약속이다(F-CTR-28). 체결되면 새 차용증', async () => {
-  for (const [id, docNo] of [[HELPER_DOYUN_CONTRACT_ID, 'L-20261119-0042'], [HELPER_YUNA_CONTRACT_ID, 'L-20270209-0031'], [BORROWER_CONTRACT_ID, 'L-20261119-0042-2']] as const) {
+  for (const [id, docNo] of [[HELPER_DOYUN_CONTRACT_ID, 'L-20261119-0042'], [HELPER_YUNA_CONTRACT_ID, 'L-20270209-0031'], [BORROWER_CONTRACT_ID, 'L-20261119-0042-2'], [LENDER_CONTRACT_ID, 'L-20261119-0042-2']] as const) {
     await acceptChange(id);
     const waiting = await readList(id);
     const fresh = waiting.items.find((item) => item.kind === 'SIGNED' && item.signedAt === null);
@@ -291,6 +291,7 @@ test('변경을 수락했지만 새 차용증 서명 전이면 원래 차용증�
     assert.ok(await ready(screen), String(id));
     const numbers = () => screen.parts('Text').map((part) => part.children).filter((text) => typeof text === 'string' && text.startsWith('L-'));
     assert.deepEqual(numbers(), [docNo]);
+    assert.ok(screen.has('새 차용증은 두 사람이 서명하면 바뀌어요'), `${id} 안내`);
 
     // 두 사람이 서명해 새 차용증이 체결된 뒤 돌아오면 새 차용증
     const store = helperStoryDocuments(id) ?? documentLists[id];
@@ -301,6 +302,7 @@ test('변경을 수락했지만 새 차용증 서명 전이면 원래 차용증�
       await screen.run(() => setFocused(false));
       await screen.run(() => setFocused(true));
       assert.ok(await screen.until(() => numbers()[0] === fresh.docNo), `${id} 새 차용증`);
+      assert.equal(screen.has('새 차용증은 두 사람이'), false, `${id} 체결되면 안내 없음`);
       await screen.close();
     } finally {
       store.items = before;
@@ -341,12 +343,15 @@ test('뷰어를 연 채 송금이 끝나면 내려받기가 풀린다. 가려진
     const downloadable = paid; // 물어본 때의 값
     return { ...(await readSigned(id, version)), downloadable };
   };
-  const screen = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'web');
+  const client = newClient();
+  const contractReads = () => client.getQueryState(['contracts', 'detail', BEFORE])?.dataUpdateCount ?? 0;
+  const screen = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, client, 'web');
   assert.ok(await screen.until(() => screen.has('송금이 끝나면 열려요')));
   await screen.run(() => setFocused(false));
   const before = reads;
+  const contractBefore = contractReads();
   await screen.wait(5_500);
-  assert.equal(reads, before);
+  assert.deepEqual([reads, contractReads()], [before, contractBefore]);
   await screen.run(() => setFocused(true));
   assert.ok(await screen.until(() => reads > before));
   assert.equal(screen.canPress('PDF 내려받기'), false);

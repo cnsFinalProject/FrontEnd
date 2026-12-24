@@ -243,6 +243,9 @@ test('차용증: 대체되지 않은 가장 높은 판, 설명은 변경 종류�
   // 수락했지만 서명 전인 새 차용증은 아직 효력이 없다(F-CTR-28)
   assert.equal(currentContractDocument([doc(1, true, null), doc(2, false, 'SPLIT'), doc(3, false, 'POSTPONE', null)])?.docNo, 'L-2');
   assert.equal(currentContractDocument([doc(1, false, null, null)]), null);
+  // 서버가 빈 칸을 아예 빼고 보내도 같다
+  const { signedAt: _none, ...unsigned } = doc(3, false, 'POSTPONE');
+  assert.equal(currentContractDocument([doc(2, false, 'SPLIT'), unsigned as DocumentItem])?.docNo, 'L-2');
 });
 
 test('부름말: 성을 빼고 「님」, 이름이 없으면 「상대방」', () => {

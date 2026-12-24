@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { DocumentList, SignedDocument } from '../types/index.ts';
-import { awaitsMoney, connectText, isLiveContract, isMaking, lockText, offersText, paperNote, paperVersion, scheduleItems, signatureText, signedLine } from './signedPaper.ts';
+import type { DocumentItem, DocumentList, SignedDocument } from '../types/index.ts';
+import { awaitsMoney, connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, offersText, paperNote, paperVersion, scheduleItems, signatureText, signedLine } from './signedPaper.ts';
 
 const item = { docNo: 'L-20261119-0042', signedAt: '2026-11-19T09:47:00Z' };
 const record = (lenderAt: string, borrowerAt: string): DocumentList['signatureRecord'] => ({
@@ -86,4 +86,14 @@ test('송금을 기다리는 중: 잠긴 차용증만, 취소된 약속은 아�
   assert.equal(awaitsMoney('CANCELLED', locked), false);
   assert.equal(awaitsMoney('REPAYING', { downloadable: true } as SignedDocument), false);
   assert.equal(awaitsMoney('CONCLUDED', null), false);
+});
+
+test('서명 전 새 차용증: 대체되지 않은 SIGNED 이고 서명 시각이 없을 때만', () => {
+  const doc = (over: Partial<DocumentItem>) => ({ kind: 'SIGNED', superseded: false, signedAt: null, ...over }) as DocumentItem;
+  assert.equal(hasUnsignedPaper([doc({ signedAt: item.signedAt }), doc({})]), true);
+  assert.equal(hasUnsignedPaper([doc({ signedAt: undefined })]), true);
+  assert.equal(hasUnsignedPaper([]), false);
+  assert.equal(hasUnsignedPaper([doc({ signedAt: item.signedAt })]), false);
+  assert.equal(hasUnsignedPaper([doc({ superseded: true })]), false);
+  assert.equal(hasUnsignedPaper([doc({ kind: 'REPAYMENT_RECEIPT' as DocumentItem['kind'] })]), false);
 });

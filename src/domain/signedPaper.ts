@@ -73,6 +73,14 @@ export function isMaking(doc: SignedDocument | null | undefined): boolean {
 /** 내려받기 잠김 글. 켜고 끄는 것은 서버 downloadable 로만 정한다 */
 export type LockText = { line: string; strong: string; rest: string };
 
+/** 말풍선 아래 한 줄(가안). 변경을 수락해 새 차용증이 생겼지만 아직 두 사람이 서명하지 않았을 때, 보이는 것이 원래 차용증임을 알린다 */
+export const NEW_PAPER_WAITS = '지금 약속의 차용증이에요.\n새 차용증은 두 사람이 서명하면 바뀌어요';
+
+/** 서명 전이고 대체되지 않은 차용증이 문서 목록에 있는지 */
+export function hasUnsignedPaper(items: readonly DocumentItem[]): boolean {
+  return items.some((item) => item.kind === 'SIGNED' && !item.superseded && item.signedAt == null);
+}
+
 /** showsPdf false(안드로이드)면 원문 PDF 를 앱에서 볼 수 없으므로 원문이라고 말하지 않는다(가안) */
 export function lockText(status: ContractStatus, amount: number, showsPdf = true): LockText {
   const rest = showsPdf ? '원문과 서명 기록은 지금도 볼 수 있어요.' : '조건과 서명 기록은 지금도 볼 수 있어요.';

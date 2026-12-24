@@ -432,11 +432,11 @@ export function changeQuotaText(limits: { changesUsed: number; changesMax: numbe
 }
 
 /**
- * 지금 효력이 있는 차용증(대체되지 않은 마지막 서명본). 변경을 수락해 만든 새 차용증은 두 사람이 서명할 때까지(signedAt 이 올 때까지)
+ * 지금 효력이 있는 차용증(대체되지 않은 마지막 서명본). 변경을 수락해 만든 새 차용증은 두 사람이 서명할 때까지(signedAt 이 올 때까지. 칸이 빠져 와도 서명 전으로 봄)
  * 효력이 없어 고르지 않는다(F-CTR-28)
  */
 export function currentContractDocument(items: readonly DocumentItem[]): DocumentItem | null {
-  const signed = items.filter((item) => item.kind === 'SIGNED' && !item.superseded && item.signedAt !== null);
+  const signed = items.filter((item) => item.kind === 'SIGNED' && !item.superseded && item.signedAt != null);
   return signed.reduce<DocumentItem | null>((last, item) => (last === null || (item.version ?? 0) > (last.version ?? 0) ? item : last), null);
 }
 

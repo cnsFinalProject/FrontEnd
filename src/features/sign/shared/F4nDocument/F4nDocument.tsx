@@ -16,7 +16,7 @@ import { useOfferRecord } from '@/api/negotiate';
 import { firstCannotSee } from '@/domain/cannotSee';
 import { currentContractDocument } from '@/domain/contractDetail';
 import { moneyText } from '@/domain/money';
-import { connectText, isLiveContract, isMaking, lockText, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
+import { connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, NEW_PAPER_WAITS, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
 import { canShowPdf } from '@/lib/pdfFile';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -25,6 +25,7 @@ import { InstallmentList } from '@/ui/InstallmentList';
 import { Page } from '@/ui/Page';
 import { StepCard } from '@/ui/StepCard';
 import { SumRow } from '@/ui/SumRow';
+import { hangulWord, keepAll } from '@/ui/textWrap';
 import { toast } from '@/ui/toast';
 
 import { DetailFallback } from '../../../contract/shared/DetailFallback';
@@ -98,6 +99,11 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
     <Page title={PAPER_TITLE} onBack={goBack}>
       <View style={styles.body}>
         <BubbleHeader otter="peek" lead={{ kind: 'note', text: '두 사람이 서명한 차용증이에요' }} title={'서명이 끝난\n차용증이에요'} />
+        {hasUnsignedPaper(documents.data?.items ?? []) ? (
+          <Text style={[styles.newPaper, keepAll]} {...hangulWord}>
+            {NEW_PAPER_WAITS}
+          </Text>
+        ) : null}
         <PaperCard
           docNo={item.docNo}
           signedAt={item.signedAt}

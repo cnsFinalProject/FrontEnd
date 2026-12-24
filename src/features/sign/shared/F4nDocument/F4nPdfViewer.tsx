@@ -64,7 +64,7 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
     });
 
   // 없는 판 번호이거나 아직 두 사람이 서명하지 않은 판이면 지금 차용증으로 보낸다
-  const noPaper = (paper.error as { code?: unknown } | null)?.code === 'VERSION_NOT_FOUND' || item?.signedAt === null;
+  const noPaper = (paper.error as { code?: unknown } | null)?.code === 'VERSION_NOT_FOUND' || (item !== undefined && item.signedAt == null);
   useEffect(() => {
     if (noPaper && focused) router.replace({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } });
   }, [noPaper, focused, router, contractId]);
