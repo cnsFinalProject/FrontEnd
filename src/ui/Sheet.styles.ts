@@ -41,6 +41,8 @@ export const styles = StyleSheet.create({
   },
   /** 수달이 카드 윗선에 걸친 만큼 제목을 내린다(카드 위끝에서 제목까지 42 = 36 + 제목 위 6) */
   contentOtter: { paddingTop: spacing.dialog + spacing.xs },
+  /** 버튼이 하나일 때 아래 16(12.22 F5d a3 2444:679 등). 글자 버튼이 있으면 그 누르는 높이(44)에 빈 곳이 있어 8 그대로 */
+  contentSingle: { paddingBottom: spacing.lg },
   tag: { ...typography.meta, color: colors.dueText, textAlign: 'center' },
   title: { ...typography.bubble, marginTop: spacing.sm, color: colors.ink, textAlign: 'center' },
   body: { ...typography.body, marginTop: spacing.m, color: colors.muted, textAlign: 'center' },

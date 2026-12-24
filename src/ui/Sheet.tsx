@@ -40,6 +40,7 @@ const TAG: Record<SheetTone, string | undefined> = { confirm: '확인', warn: '�
 export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, primary, secondary, tertiary, onClose, otter }: Props) {
   const tag = tagProp === undefined ? TAG[tone] : tagProp;
   const busy = Boolean(primary.busy || secondary?.busy || tertiary?.busy);
+  const single = !secondary && !tertiary;
   const pushOverlay = useToastStore((state) => state.pushOverlay);
   const popOverlay = useToastStore((state) => state.popOverlay);
   // 열려 있는 동안 토스트를 이 Modal 안에서 그리게 한다(toast.ts)
@@ -76,7 +77,7 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
           {/* 큰 글자나 작은 화면에서도 마지막 버튼까지 닿게, 내용과 버튼을 함께 스크롤(frontend.md 「시안과 접근성」) */}
           <ScrollView
             style={styles.scroll}
-            contentContainerStyle={[styles.content, otter && styles.contentOtter]}
+            contentContainerStyle={[styles.content, otter && styles.contentOtter, single && styles.contentSingle]}
             bounces={false}
             keyboardShouldPersistTaps="handled"
           >
