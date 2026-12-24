@@ -63,19 +63,12 @@ const PILL = {
   lack: { box: styles.pillLack, text: styles.pillLackText },
 } as const;
 
-/** 작은 상태 알약 30. back 을 주면 두 칸(「답 기다림 | 20시간 남음」) */
-export function SmallPill({ text, tone, back }: { text: string; tone: PillTone; back?: string | null }) {
+/** 작은 상태 알약 30 */
+export function SmallPill({ text, tone }: { text: string; tone: PillTone }) {
   const look = PILL[tone];
   return (
-    <View style={[styles.pill, look.box]} accessible accessibilityLabel={back ? `${text}, ${back}` : text}>
-      <View style={styles.pillCell}>
-        <Text style={[styles.pillText, look.text]}>{text}</Text>
-      </View>
-      {back ? (
-        <View style={[styles.pillCell, styles.pillWaitBack]}>
-          <Text style={[styles.pillText, look.text]}>{back}</Text>
-        </View>
-      ) : null}
+    <View style={[styles.pill, look.box]} accessible accessibilityLabel={text}>
+      <Text style={[styles.pillText, look.text]}>{text}</Text>
     </View>
   );
 }
