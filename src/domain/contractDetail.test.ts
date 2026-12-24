@@ -162,7 +162,7 @@ test('변경 요청 타일: 내가 보낸 요청은 답 기한, 받은 요청은
   assert.deepEqual([mine?.body, mine?.note], ['도윤님 답을 기다리고 있어요', '3/2 10:00까지 답이 없으면 원래 약속 그대로예요']);
   assert.equal(mine?.link?.to, 'sentChange');
   const received = changeTile(postponeRequest, 'lender', '이하린');
-  assert.equal(received?.link?.to, 'receivedChange');
+  assert.deepEqual(received?.link, { text: '받은 요청 보기 ›', to: 'receivedChange', requestId: postponeRequest.changeId });
   assert.equal(changeTile({ ...postponeRequest, status: 'REJECTED' } as ChangeRequest, 'lender', '이하린'), null);
   const accepted = changeTile({ ...postponeRequest, status: 'ACCEPTED' } as ChangeRequest, 'borrower', '박도윤');
   assert.deepEqual([accepted?.body, accepted?.note], ['수락했어요, 이제 서명만 남았어요', null]);

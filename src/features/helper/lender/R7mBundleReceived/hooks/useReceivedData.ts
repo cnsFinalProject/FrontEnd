@@ -3,12 +3,14 @@
 // 수락한 뒤에는 문서 목록(API-DOC-02)에서 새 차용증의 번호와 판을 읽는다. 목록에 아직 없으면 수락 응답의 값을 쓴다.
 // 요청이 열려 있고 화면이 보이는 동안 5초마다 약속을 다시 읽는다(실시간 연결 전, 7k 와 같음). 답이나 서명을 보내는 동안은 쉰다.
 // 요청이 끝났거나 까닭을 읽는 동안에는 마지막으로 그린 구역과 새 차용증 값을 그대로 둔다(버튼은 view 로 끈다).
+// 열린 요청에서 사라진 것을 보면 회차, 홈, 캘린더, 문서 목록도 새로 읽는다(여기서는 상세만 읽어, 나간 화면에 옛 회차가 남지 않게).
 // 묶음 상태(API-CTR-37)와 다른 분의 값은 읽지 않는다.
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { receivedNow, useAnswerSending, useAnswerUnread, useChangeHistory, useNewDocument } from '@/api/change';
+import { receivedNow, refreshAfterChange, useAnswerSending, useAnswerUnread, useChangeHistory, useNewDocument } from '@/api/change';
 import { useContract } from '@/api/contract';
 import { useContractDocuments } from '@/api/document';
 import { useSignSending, useSignUnread } from '@/api/sign';
@@ -41,6 +43,7 @@ export type ReceivedData = ReturnType<typeof useReceivedData>;
 /** first 와 opened 는 주소에서 이 화면을 고를 때 읽은 약속과 요청(ReceivedChangeRoute) */
 export function useReceivedData(contractId: number, first: Contract, opened: ChangeRequest) {
   const { changeId } = opened;
+  const client = useQueryClient();
   const focused = useIsFocused();
   const clock = useNow(CLOCK_MS);
   const answering = useAnswerSending(contractId);
@@ -53,6 +56,10 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
   const detail = detailQuery.data ?? first;
   const pending = detail.pendingChange;
   const open = pending?.changeId === changeId;
+  // 끝난 까닭을 읽기 전에 뒤로 나갈 수도 있어, 까닭을 기다리지 않는다
+  useEffect(() => {
+    if (!open) refreshAfterChange(client, contractId);
+  }, [client, contractId, open]);
   const history = useChangeHistory(open ? undefined : contractId);
   const pick = pickChange({ pending, wanted: changeId, history: history.data, reading: history.isFetching || detailQuery.isFetching });
 

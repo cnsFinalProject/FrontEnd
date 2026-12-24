@@ -322,7 +322,8 @@ export type StateTileView = {
   /** 마지막 줄 Medium 13 연한 글 「2/20 14:00까지 답이 없으면 원래 약속 그대로예요」. 없으면 null */
   note: string | null;
   /** 오른쪽 위 배지. 누르면 그 화면으로 */
-  link: { text: string; to: 'sentChange' | 'receivedChange' } | null;
+  /** requestId = 받은 요청의 번호(change.changeId) */
+  link: { text: string; to: 'sentChange' } | { text: string; to: 'receivedChange'; requestId: number } | null;
 };
 
 /** 갚기 확인 중 타일. 빌려준 사람 「하린님이 보낸 3만원을⏎은행이 확인하고 있어요」, 빌린 사람 「2회차 10만원 갚기를⏎확인하고 있어요」 */
@@ -365,7 +366,7 @@ export function changeTile(change: ChangeRequest | null | undefined, myRole: Rol
   const mine = change.requesterRole === (myRole === 'lender' ? 'LENDER' : 'BORROWER');
   const title = changeSummary(change);
   const deadline = shortDateTimeOf(change.expiresAt);
-  const link = mine ? ({ text: '보낸 요청 보기 ›', to: 'sentChange' } as const) : ({ text: '받은 요청 보기 ›', to: 'receivedChange' } as const);
+  const link = mine ? ({ text: '보낸 요청 보기 ›', to: 'sentChange' } as const) : ({ text: '받은 요청 보기 ›', to: 'receivedChange', requestId: change.changeId } as const);
   if (change.status === 'ACCEPTED') {
     // 「수락했어요, 이제 서명만 남았어요」는 7번 흐름 피그마 원문. 그 아래 줄은 원문에 없어 두지 않는다
     const waiting = signed && !mine && myRole === 'lender';

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type * as BundleReceivedMock from '../../../api/mock/fixtures/bundleReceived.ts';
-import type { ChangeRequest, Contract } from '../../../types/index.ts';
+import type { ChangeRequest, Contract, DocumentList, InstallmentList } from '../../../types/index.ts';
 import { closeScreens, openScreen, pressHardwareBack, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
 import { identityHost, layout, type Screen, scrollTo, SIGN, VERIFY, watchToasts } from '../../sign/shared/testing/signing.ts';
 
@@ -25,9 +25,12 @@ const changeApi = real<Record<string, Fn>>('api/change');
 const signApi = real<Record<string, Fn>>('api/sign');
 const contractApi = real<Record<string, Fn>>('api/contract');
 const { useDevState } = real<{ useDevState: { setState: (state: object) => void } }>('store/devState');
+const { contractKeys } = real<{ contractKeys: { installments: (id: number) => readonly unknown[] } }>('api/contract');
+const { documentKeys } = real<{ documentKeys: { list: (id: number) => readonly unknown[] } }>('api/document');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
 
 const ROUTE = { path: 'features/change/shared/ReceivedChangeRoute', name: 'ReceivedChangeRoute' };
+const DETAIL_ROUTE = { path: 'features/contract/shared/ContractDetailRoute', name: 'ContractDetailRoute' };
 const { RECEIVED_CONTRACT_ID: ID, RECEIVED_CHANGE_ID: CHANGE, setReceivedScenario } = receivedMock;
 const DETAIL = { pathname: '/contract/[id]', params: { id: String(ID) } };
 const LEAVE = { how: 'dismissTo', to: DETAIL };
@@ -546,11 +549,80 @@ test('캐시가 있어도 새로 읽지 못하면 옛 요청을 열지 않고 �
 
 test('요청을 못 찾으면(없는 번호, 열린 요청 없음) 약속 상세로 보낸다', async () => {
   const unknown = await openAt('7m', (one) => one.navigations.length > 0, { requestId: 999_999 });
-  assert.deepEqual(unknown.screen.navigations, [{ how: 'replace', to: DETAIL }]);
+  assert.deepEqual(unknown.screen.navigations, [LEAVE]);
   assert.equal(unknown.screen.has(PLACEHOLDER), false);
   await closeScreens();
   const none = await openAt('7m-ended', (one) => one.navigations.length > 0);
-  assert.deepEqual(none.screen.navigations, [{ how: 'replace', to: DETAIL }]);
+  assert.deepEqual(none.screen.navigations, [LEAVE]);
+});
+
+const NEW_LABELS = ['1', '2-1', '2-2', '3'];
+/** 앱처럼 약속 상세를 아래에 둔 채 7m 을 연다. 상세는 회차와 문서 목록을 이미 읽었다 */
+async function openOverDetail() {
+  setReceivedScenario('7m-signed');
+  const client = newClient();
+  const below = await openScreen(DETAIL_ROUTE, { contractId: ID }, client);
+  assert.ok(await below.until(() => labels(client).length > 0 && docNos(client).length > 0));
+  const screen = await openScreen(ROUTE, { contractId: ID, requestId: CHANGE }, client);
+  assert.ok(await screen.until(() => READY.signed(screen)));
+  return { screen, client };
+}
+const labels = (client: Client) => (client.getQueryData(contractKeys.installments(ID)) as InstallmentList | undefined)?.installments.map((item) => item.label) ?? [];
+const docNos = (client: Client) => (client.getQueryData(documentKeys.list(ID)) as DocumentList | undefined)?.items.map((item) => `${item.docNo} ${item.superseded}`) ?? [];
+
+test('새 일정으로 바뀌면 아래에 있던 약속 상세의 회차, 문서 목록과 홈, 캘린더도 새로 읽는다', async () => {
+  const { screen, client } = await openOverDetail();
+  assert.deepEqual(labels(client), ['1', '2', '3']);
+  const oldDocs = docNos(client);
+  const others = [
+    ['contracts', 'list', 'ACTIVE', {}],
+    ['contracts', 'summary', false],
+    ['contracts', 'calendar', '2027-03'],
+  ];
+  for (const key of others) client.setQueryData(key, {});
+  changeMock.editMockChange(CHANGE, { status: 'APPLIED' });
+  await reread(screen, client);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [LEAVE]);
+  assert.ok(await screen.until(() => labels(client).join() === NEW_LABELS.join()), '회차');
+  assert.deepEqual(labels(client), NEW_LABELS);
+  assert.ok(await screen.until(() => docNos(client).join() !== oldDocs.join()), '문서 목록');
+  for (const key of others) assert.equal(client.getQueryState(key)?.isInvalidated, true, key.join());
+});
+
+test('끝난 까닭을 읽기 전에 뒤로 나가도 약속 상세의 회차는 새 일정', async () => {
+  const { screen, client } = await openOverDetail();
+  failHistory();
+  changeMock.editMockChange(CHANGE, { status: 'APPLIED' });
+  await reread(screen, client);
+  assert.ok(await screen.until(() => title(screen) === '불러오지 못했어요'));
+  assert.deepEqual(screen.navigations, []);
+  assert.ok(await screen.until(() => labels(client).join() === NEW_LABELS.join()));
+});
+
+test('약속 상세를 보는 사이 끝난 요청을 「받은 요청 보기」로 열면 끝났다고 알리고, 바뀐 요청이면 회차도 새로 읽는다', async () => {
+  for (const [patch, after] of [
+    [{ status: 'EXPIRED', endReason: 'ANSWER_EXPIRED' }, '답 기한이 지났어요'],
+    [{ status: 'WITHDRAWN' }, ENDED],
+    [{ status: 'APPLIED' }, null],
+  ] as [Partial<ChangeRequest>, string | null][]) {
+    setReceivedScenario('7m');
+    const client = newClient();
+    const below = await openScreen(DETAIL_ROUTE, { contractId: ID }, client);
+    const link = () => (below.parts('Badge') as { label: string; onPress?: () => void }[]).find((part) => part.label === '받은 요청 보기 ›');
+    assert.ok(await below.until(() => link() !== undefined));
+    changeMock.editMockChange(CHANGE, patch);
+    await below.run(() => link()?.onPress?.());
+    const to = below.navigations.at(-1)?.to as { pathname: string; params: { id: string; requestId?: string } };
+    assert.equal(to.pathname, '/contract/[id]/change/review');
+    // 그 주소를 연다(app/contract/[id]/change/review.tsx 가 주소 값을 번호로 바꿔 넘긴다)
+    const screen = await openScreen(ROUTE, { contractId: Number(to.params.id), requestId: to.params.requestId === undefined ? undefined : Number(to.params.requestId) }, client);
+    assert.ok(await screen.until(() => (after ? title(screen) === after : screen.navigations.length > 0)), String(patch.status));
+    if (after) await tapSheet(screen);
+    else assert.ok(await screen.until(() => labels(client).join() === NEW_LABELS.join()));
+    assert.deepEqual(screen.navigations, [LEAVE]);
+    await closeScreens();
+  }
 });
 
 test('주소의 요청을 찾으려고 읽은 이력이 실패하면 약속 상세로 보내지 않고 다시 불러오게 한다', async () => {
@@ -564,7 +636,7 @@ test('주소의 요청을 찾으려고 읽은 이력이 실패하면 약속 상�
   history.recover();
   await tapSheet(screen);
   assert.ok(await screen.until(() => screen.navigations.length > 0));
-  assert.deepEqual(screen.navigations, [{ how: 'replace', to: DETAIL }]);
+  assert.deepEqual(screen.navigations, [LEAVE]);
 });
 
 test('요청이 끝났는데 이력을 못 읽으면 버튼은 꺼지고, 다시 불러오거나 홈으로 나갈 수 있다', async () => {
@@ -663,16 +735,55 @@ test('수락 취소 응답만 못 받음: 다시 읽어 취소돼 있으면 같�
 test('묶음이 아닌 요청은 7b 자리 표시', async () => {
   setReceivedScenario('7m');
   changeMock.putMockChange(ID, { ...changeMock.lastMockChange(ID)!, batchId: null });
-  const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, newClient());
-  assert.ok(await screen.until(() => screen.has(PLACEHOLDER)));
-  assert.equal(screen.button('수락하기'), undefined);
+  for (const requestId of [undefined, CHANGE]) {
+    const screen = await openScreen(ROUTE, { contractId: ID, requestId }, newClient());
+    assert.ok(await screen.until(() => screen.has(PLACEHOLDER)));
+    assert.equal(screen.button('수락하기'), undefined);
+    assert.deepEqual(screen.navigations, []);
+    await closeScreens();
+  }
+});
+
+test('묶음이 아닌 요청이 이미 끝났으면 7b 자리에 머물지 않고 약속 상세로 한 번만 가고, 회차도 새로 읽는다', async () => {
+  for (const patch of [{ status: 'APPLIED' }, { status: 'EXPIRED', endReason: 'ANSWER_EXPIRED' }] as Partial<ChangeRequest>[]) {
+    setReceivedScenario('7m');
+    changeMock.editMockChange(CHANGE, { batchId: null });
+    const client = newClient();
+    const below = await openScreen(DETAIL_ROUTE, { contractId: ID }, client);
+    assert.ok(await below.until(() => labels(client).length > 0));
+    const readAt = () => client.getQueryState(contractKeys.installments(ID))?.dataUpdateCount ?? 0;
+    const before = readAt();
+    changeMock.editMockChange(CHANGE, patch);
+    const screen = await openScreen(ROUTE, { contractId: ID, requestId: CHANGE }, client);
+    let placed = false;
+    assert.ok(await screen.until(() => ((placed ||= screen.has(PLACEHOLDER)), screen.navigations.length > 0)), String(patch.status));
+    await screen.wait(1_500);
+    assert.equal(placed || screen.has(PLACEHOLDER), false);
+    assert.deepEqual(screen.navigations, [LEAVE]);
+    assert.equal(readAt(), before + 1, '회차는 한 번만 새로 읽는다');
+    assert.deepEqual(labels(client), patch.status === 'APPLIED' ? NEW_LABELS : ['1', '2', '3']);
+    await closeScreens();
+  }
+});
+
+test('번호 없이 들어왔는데 열린 요청이 없으면 약속 상세로 한 번만 가고, 회차도 새로 읽는다', async () => {
+  setReceivedScenario('7m');
+  const client = newClient();
+  const below = await openScreen(DETAIL_ROUTE, { contractId: ID }, client);
+  assert.ok(await below.until(() => labels(client).length > 0));
+  changeMock.editMockChange(CHANGE, { status: 'APPLIED' });
+  const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, client);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  await screen.wait(1_500);
+  assert.deepEqual(screen.navigations, [LEAVE]);
+  assert.deepEqual(labels(client), NEW_LABELS);
 });
 
 test('묶음인데 빌린 사람이면 약속 상세로 보내고 7m 을 그리지 않는다', async () => {
   const read = receivedMock.receivedStoryContract as Fn;
   Object.assign(receivedMock, { receivedStoryContract: (...args: unknown[]) => ({ ...(read(...args) as Contract), myRole: 'BORROWER' }) });
   const { screen } = await openAt('7m', (one) => one.navigations.length > 0);
-  assert.deepEqual(screen.navigations, [{ how: 'replace', to: DETAIL }]);
+  assert.deepEqual(screen.navigations, [LEAVE]);
   assert.equal(screen.button('수락하기'), undefined);
 });
 

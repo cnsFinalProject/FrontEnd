@@ -232,6 +232,15 @@ export function useChangeAnswer(contractId: number, { onDone, onFailed }: Change
   });
 }
 
+/**
+ * 요청이 끝났거나 새 일정으로 바뀐 것을 알았을 때: 회차, 홈, 캘린더(모두 contracts 아래)와 이 약속의 문서 목록을 새로 읽는다.
+ * 상세(API-CTR-02)만 새로 읽으면 열린 요청은 사라졌는데 회차(API-TR-03)는 옛 일정으로 남는다
+ */
+export function refreshAfterChange(client: QueryClient, contractId: number): void {
+  void client.invalidateQueries({ queryKey: contractKeys.all });
+  void client.invalidateQueries({ queryKey: documentKeys.list(contractId) });
+}
+
 /** 이 약속에 보낸 답이 도는 중인지(상세를 다시 읽을 때까지) */
 export function useAnswerSending(contractId: number): boolean {
   return useIsMutating({ mutationKey: changeKeys.answer(contractId) }) > 0;
