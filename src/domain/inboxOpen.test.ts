@@ -128,7 +128,19 @@ test('들어온 돈: 30초 간격으로 두 회차를 받았으면 어느 알림
   const at = (createdAt: string) => notice('REPAID', { tab: 'LEND', createdAt });
   assert.equal(goes(at('2027-02-28T12:00:00Z'), twice), DETAIL);
   assert.equal(goes(at('2027-02-28T12:00:32Z'), twice), DETAIL);
-  assert.equal(goes(at('2027-02-28T12:05:00Z'), twice), '/contract/[id]/received', '둘 다 지난 뒤 늦게 온 알림');
+  assert.equal(goes(at('2027-02-28T12:05:00Z'), twice), DETAIL, '둘 다 지난 뒤 늦게 온 알림');
+});
+
+test('들어온 돈: 늦게 온 알림은 받은 회차가 하나뿐일 때만, 둘 이상이면 마지막 회차와 때가 맞을 때만 들어옴 화면', () => {
+  const paid = (label: string, paidAt: string, id: number) => ({ ...turn(label, 'PAID', id), paidAt });
+  const [first, second] = [paid('1', '2027-01-31T12:00:00Z', 1), paid('2', '2027-02-28T12:00:00Z', 2)];
+  const at = (createdAt: string) => notice('REPAID', { tab: 'LEND', createdAt });
+  const one = { contract: lender(), installments: list(first, turn('2', 'SCHEDULED', 2)) };
+  const two = { contract: lender(), installments: list(first, second, turn('3', 'SCHEDULED', 3)) };
+  assert.equal(goes(at('2027-01-31T12:05:00Z'), one), '/contract/[id]/received', '하나만 받았고 알림이 5분 늦음');
+  assert.equal(goes(at('2027-01-31T11:58:00Z'), one), DETAIL, '하나뿐이어도 알림보다 1분 넘게 뒤에 받음');
+  assert.equal(goes(at('2027-02-28T12:00:02Z'), two), '/contract/[id]/received', '마지막 회차와 때가 맞음');
+  assert.equal(goes(at('2027-02-28T12:05:00Z'), two), DETAIL, '둘 가운데 어느 것인지 모름');
 });
 
 test('연체와 사정 알림', () => {

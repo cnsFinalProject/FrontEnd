@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useContracts } from '@/api/contract';
 import { inboxToday, noticeKeys, useInbox, useReadAllNotices, useUnreadCount } from '@/api/notice';
 import { useMe } from '@/api/user';
-import { allRead, firstTab, inboxBubble, inboxEmpty, inboxSections, noticesOf, readAllDone, unreadIn } from '@/domain/inbox';
+import { allRead, canReadAll, firstTab, inboxBubble, inboxEmpty, inboxSections, noticesOf, readAllDone, unreadIn } from '@/domain/inbox';
 import { useToday } from '@/lib/useToday';
 import type { InboxCategory, InboxTab, Notice } from '@/types';
 import { toast } from '@/ui/toast';
@@ -26,7 +26,9 @@ export function useInboxView(nearEnd: boolean) {
   const [refreshing, setRefreshing] = useState(false);
 
   const me = useMe();
-  const { data: count, refetch: refetchCount, isFetchedAfterMount: countSettled, isError: countFailed } = useUnreadCount();
+  const { data: lastCount, refetch: refetchCount, isFetchedAfterMount: countSettled, isError: countFailed } = useUnreadCount();
+  // 다시 읽지 못하면 앞에 읽은 수가 남는다. 지금 수가 아닐 수 있어 쓰지 않고 읽어 둔 목록으로 말한다(홈 종도 같음)
+  const count = countFailed ? null : (lastCount ?? null);
   const contracts = useContracts('ACTIVE', { includeCompleted: false }); // 홈과 같은 캐시
   const { refetch: refetchContracts } = contracts;
   const lend = useInbox('LEND', 'ALL');
@@ -47,8 +49,8 @@ export function useInboxView(nearEnd: boolean) {
   const hasLists = lend.data !== undefined && borrow.data !== undefined;
   const needsCount = (lend.hasNextPage || borrow.hasNextPage) && allRead(lists);
   if (view === null && settled && hasLists && (countSettled || !needsCount)) {
-    // 다음 쪽이 없으면 목록이 전부라 수를 보지 않는다. 새로 읽지 못한 수(홈 종이 남긴 옛 수)도 쓰지 않는다
-    const tab = firstTab(lists, needsCount && !countFailed ? count : null);
+    // 다음 쪽이 없으면 목록이 전부라 수(홈 종이 남긴 옛 수일 수 있음)를 보지 않는다
+    const tab = firstTab(lists, needsCount ? count : null);
     setView({ tab, category: 'ALL', opened: tab });
   }
 
@@ -114,9 +116,9 @@ export function useInboxView(nearEnd: boolean) {
 
   const { tab } = view;
   const otherHas = lists[tab === 'LEND' ? 'BORROW' : 'LEND'].length > 0;
-  const bubble = inboxBubble({ name: me.data?.name ?? null, tab, count: count ?? null, lists });
+  const bubble = inboxBubble({ name: me.data?.name ?? null, tab, count, lists, more: lend.hasNextPage || borrow.hasNextPage });
   // 아직 안 읽은 다음 쪽에만 안 읽은 알림이 있을 수 있어 서버 수도 본다
-  const hasUnread = Boolean(notices?.some((notice) => !notice.read)) || (active.hasNextPage && Boolean(unreadIn(count, tab, category)));
+  const hasUnread = canReadAll(notices ?? NONE, active.hasNextPage, unreadIn(count, tab, category));
   return {
     ready: true,
     failed: false,

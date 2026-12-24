@@ -129,9 +129,10 @@ export type InboxBubble = { lead: string; title: string; unread: boolean };
 
 /**
  * 말풍선. 수는 두 칸을 합친 안 읽은 수(API-NTF-02)이고 큰 글은 가장 최근 안 읽은 알림의 제목 그대로(말풍선용 짧은 글은 명세에 없다).
- * 지금 칸에 안 읽은 것이 없으면 어느 칸인지 말해 준다. 수를 못 읽었으면(null) 읽어 둔 목록으로만 말한다
+ * 지금 칸에 안 읽은 것이 없으면 어느 칸인지 말해 준다. 수를 못 읽었으면(null) 읽어 둔 목록으로만 말한다.
+ * more: 아직 안 읽은 다음 쪽이 있음. 수도 모르면 거기 안 읽은 알림이 있을 수 있어 「모두 읽었어요」라고 하지 않는다
  */
-export function inboxBubble({ name, tab, count, lists }: { name: string | null; tab: InboxTab; count: UnreadCount | null; lists: ByTab }): InboxBubble {
+export function inboxBubble({ name, tab, count, lists, more }: { name: string | null; tab: InboxTab; count: UnreadCount | null; lists: ByTab; more: boolean }): InboxBubble {
   const call = name ? `${callName(name)}님, ` : '';
   const newest = latestUnread(lists);
   const total = count ? count.total : newest ? null : 0;
@@ -143,6 +144,7 @@ export function inboxBubble({ name, tab, count, lists }: { name: string | null; 
       unread: true,
     };
   }
+  if (!count && more) return { lead: `${call}반가워요`, title: '알림은 여기에\n모여요', unread: false };
   if (lists.LEND.length + lists.BORROW.length > 0) return { lead: `${call}새 알림이 없어요`, title: '알림을 모두\n읽었어요', unread: false };
   return { lead: `${call}${tab === 'LEND' ? '새 알림이 없어요' : '반가워요'}`, title: '알림은 여기에\n모여요', unread: false };
 }
@@ -202,6 +204,11 @@ const COUNT_KEY = { ALL: 'total', TODO: 'todo', REPAYMENT: 'repayment', CHANGE: 
 export function unreadIn(count: UnreadCount | null | undefined, tab: InboxTab, category: InboxCategory): number | null {
   if (!count) return null;
   return count.byTab[tab][COUNT_KEY[category]];
+}
+
+/** 「모두 읽음」을 누를 수 있는지. unread 는 unreadIn. 다음 쪽이 더 있는데 수를 모르면 거기 있을 수 있어 누를 수 있게 둔다 */
+export function canReadAll(notices: readonly Notice[], more: boolean, unread: number | null): boolean {
+  return notices.some((notice) => !notice.read) || (more && unread !== 0);
 }
 
 /**

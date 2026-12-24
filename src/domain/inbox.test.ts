@@ -9,6 +9,7 @@ import {
   bellCount,
   bellLabel,
   countAfterRead,
+  canReadAll,
   firstTab,
   inboxBubble,
   inboxEmpty,
@@ -127,7 +128,7 @@ test('처음 칸: 안 읽은 알림이 다음 쪽에만 있으면 칸별 안 읽
 
 test('말풍선: 두 칸을 합친 수와 가장 최근 안 읽은 알림 제목. 다른 칸에만 있으면 칸 이름을 말한다', () => {
   const lists = { LEND: [], BORROW: [notice({ notificationId: 2, title: '옛 알림', createdAt: '2027-01-01T00:00:00Z' }), notice()] };
-  const base = { name: '이하린', lists, count: count(0, 2) };
+  const base = { name: '이하린', lists, count: count(0, 2), more: false };
   assert.deepEqual(inboxBubble({ ...base, tab: 'BORROW' }), { lead: '하린님, 새 알림 2개', title: '2-2회차 갚는 날까지 3일 남았어요', unread: true });
   assert.equal(inboxBubble({ ...base, tab: 'LEND' }).lead, '하린님, 갚을 약속에 새 알림 2개');
   assert.equal(inboxBubble({ ...base, tab: 'BORROW', name: null }).lead, '새 알림 2개', '이름을 못 읽음');
@@ -135,13 +136,28 @@ test('말풍선: 두 칸을 합친 수와 가장 최근 안 읽은 알림 제목
 
 test('말풍선: 수를 못 읽었거나 안 읽은 알림이 다음 쪽에 있을 때', () => {
   const read = { LEND: [], BORROW: [notice({ read: true })] };
-  assert.equal(inboxBubble({ name: '이하린', tab: 'BORROW', count: null, lists: { LEND: [], BORROW: [notice()] } }).lead, '하린님, 새 알림이 있어요');
-  assert.equal(inboxBubble({ name: '이하린', tab: 'BORROW', count: count(0, 1), lists: read }).title, '안 읽은 알림이\n있어요');
-  assert.deepEqual(inboxBubble({ name: '이하린', tab: 'BORROW', count: null, lists: read }), { lead: '하린님, 새 알림이 없어요', title: '알림을 모두\n읽었어요', unread: false });
+  const base = { name: '이하린', tab: 'BORROW', count: null, lists: read, more: false } as const;
+  const allReadBubble = { lead: '하린님, 새 알림이 없어요', title: '알림을 모두\n읽었어요', unread: false };
+  for (const more of [false, true]) assert.equal(inboxBubble({ ...base, more, lists: { LEND: [], BORROW: [notice()] } }).lead, '하린님, 새 알림이 있어요');
+  assert.equal(inboxBubble({ ...base, more: true, count: count(0, 1) }).title, '안 읽은 알림이\n있어요');
+  assert.deepEqual(inboxBubble(base), allReadBubble);
+  assert.deepEqual(inboxBubble({ ...base, more: true }), { lead: '하린님, 반가워요', title: '알림은 여기에\n모여요', unread: false }, '다음 쪽을 몰라 모두 읽었다고 하지 않는다');
+  assert.deepEqual(inboxBubble({ ...base, more: true, count: count(0, 0) }), allReadBubble, '수를 읽었으면 다음 쪽이 있어도 안다');
+});
+
+test('「모두 읽음」을 누를 수 있는지: 목록에 안 읽은 것이 있거나, 다음 쪽에 있거나 있을 수 있을 때', () => {
+  const read = [notice({ read: true })];
+  assert.equal(canReadAll([notice()], false, null), true);
+  assert.equal(canReadAll([notice()], false, 0), true);
+  assert.equal(canReadAll(read, false, null), false);
+  assert.equal(canReadAll(read, false, 3), false, '다음 쪽이 없으면 목록이 전부');
+  assert.equal(canReadAll(read, true, null), true, '다음 쪽을 모름');
+  assert.equal(canReadAll(read, true, 2), true);
+  assert.equal(canReadAll(read, true, 0), false);
 });
 
 test('말풍선: 알림이 하나도 없으면 칸마다 피그마 b3, b1', () => {
-  const none = { name: '이하린', count: count(0, 0), lists: { LEND: [], BORROW: [] } };
+  const none = { name: '이하린', count: count(0, 0), lists: { LEND: [], BORROW: [] }, more: false };
   assert.deepEqual(inboxBubble({ ...none, tab: 'BORROW' }), { lead: '하린님, 반가워요', title: '알림은 여기에\n모여요', unread: false });
   assert.equal(inboxBubble({ ...none, tab: 'LEND' }).lead, '하린님, 새 알림이 없어요');
 });

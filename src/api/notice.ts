@@ -172,6 +172,7 @@ const readSent = (client: QueryClient, isRead: (notice: Notice) => boolean) => (
  * - 수를 고칠 때는 읽은 때를 그대로 두어, 같이 보낸 다른 읽음도 뺄 수 있게 한다
  * - 보낸 뒤 새로 읽은 수는 이 읽음을 이미 뺀 수인지 알 수 없어 손대지 않고 다시 읽는다. 그것도 실패하면 틀릴 수 있는 수를 버린다(화면은 목록만 보고 말한다).
  *   다음 읽음이 다시 읽기를 멈춘 것은 실패가 아니다. 그 읽음이 다시 읽고, 실패하면 버린다
+ * - 마지막으로 읽지 못한 수는 빼지 않고 다시 읽기만 한다. 값을 넣으면 성공으로 바뀌어 옛 수가 잠깐 다시 보인다
  */
 async function applyRead(client: QueryClient, sent: ReturnType<typeof readSent>, countNow: (count: UnreadCount) => UnreadCount): Promise<boolean> {
   if (sent.generation !== sessionGeneration()) return false;
@@ -187,7 +188,8 @@ async function applyRead(client: QueryClient, sent: ReturnType<typeof readSent>,
     },
   );
   const countAt = countReadAt(client);
-  if (countAt === sent.countAt) client.setQueryData<UnreadCount>(noticeKeys.unreadCount, (count) => count && countNow(count), { updatedAt: countAt });
+  const countFailed = client.getQueryState(noticeKeys.unreadCount)?.status === 'error';
+  if (countAt === sent.countAt) client.setQueryData<UnreadCount>(noticeKeys.unreadCount, (count) => (count && !countFailed ? countNow(count) : undefined), { updatedAt: countAt });
   else doubtfulCountAt.set(client, countAt);
   const failures = countFailures(client);
   void client.invalidateQueries({ queryKey: noticeKeys.inboxLists });

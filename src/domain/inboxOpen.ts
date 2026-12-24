@@ -69,17 +69,17 @@ export function needsInstallments(notice: Pick<Notice, 'type'>, contract: Pick<C
 const CLOCK_GAP_MS = 60_000;
 
 /**
- * 들어온 돈 알림(REPAID)이 마지막에 받은 회차의 것인지. 들어옴 화면(F5b, F6e)은 늘 그 회차(latestPaid)를 보여,
- * 알림 뒤에 받은 회차가 있거나, 알림 때 가까이에 받은 회차가 둘 이상이거나, 회차를 못 읽었으면 다른 돈을 보일 수 있어 열지 않는다
+ * 들어온 돈 알림(REPAID)이 마지막에 받은 회차의 것인지. 들어옴 화면(F5b, F6e)은 늘 그 회차(latestPaid)를 보여, 다른 돈을 보일 수 있으면 열지 않는다.
+ * 알림 뒤에 받은 회차가 없고, 받은 회차가 하나뿐이거나 알림 앞뒤 1분 안에 받은 것이 그 회차 하나일 때만 맞다고 본다(알림이 늦게 만들어지면 때로는 어느 회차인지 모른다)
  */
 function isLastPaid(notice: Notice, installments: InstallmentList | null): boolean {
-  const items = visibleInstallments(installments?.installments ?? []);
-  const last = latestPaid(items);
+  const paid = visibleInstallments(installments?.installments ?? []).filter((item) => item.status === 'PAID');
+  const last = latestPaid(paid);
   if (!last?.paidAt) return false;
   /** 알림보다 얼마나 뒤에 받았는지 */
   const after = (paidAt: string) => Date.parse(paidAt) - Date.parse(notice.createdAt);
-  const near = items.filter((item) => item.status === 'PAID' && item.paidAt && Math.abs(after(item.paidAt)) <= CLOCK_GAP_MS);
-  return after(last.paidAt) <= CLOCK_GAP_MS && near.length < 2;
+  const near = paid.filter((item) => item.paidAt && Math.abs(after(item.paidAt)) <= CLOCK_GAP_MS);
+  return after(last.paidAt) <= CLOCK_GAP_MS && (paid.length === 1 || (near.length === 1 && near[0] === last));
 }
 
 /** 약속이 끝났다고 알리는 알림. 「이 약속은 끝났어요」를 다시 묻지 않고 바로 끝난 약속으로 간다 */

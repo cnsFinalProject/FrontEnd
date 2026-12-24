@@ -297,14 +297,14 @@ test('모두 읽음 답을 기다리는 사이 이어 읽은 옛 쪽도 읽음�
   assert.ok(await screen.until(() => toastNow()?.message === '상환, 변경 알림을 읽었어요'));
   await screen.wait(400);
   assert.equal(unreadRows(screen), 0);
-  assert.ok(screen.has('하린님, 새 알림이 없어요'));
+  assert.ok(screen.has('하린님, 반가워요') && !screen.has('모두\n읽었어요'), '수도 다음 쪽도 몰라 모두 읽었다고 하지 않는다');
 });
 
-test('두 알림의 읽음 답이 이어서 오면 수를 다시 못 읽어도 둘 다 뺀다', async () => {
+test('두 알림의 읽음 답이 이어서 오면 수를 다시 읽는 답이 늦어도 둘 다 뺀다', async () => {
   const late = lateAnswer('mockReadNotice');
   const screen = await openHarin();
   assert.ok(await screen.until(() => screen.has('하린님, 새 알림 2개')));
-  useDevState.setState({ inboxReadFail: true });
+  lateAnswer('mockUnreadCount');
   for (const [title, sent] of [['3일 남았어요', 1], ['2-1회차 7만원을 다 갚았어요', 2]] as const) {
     await tap(screen, title);
     assert.ok(await screen.until(() => late.waiting() === sent));
@@ -350,6 +350,75 @@ for (const fails of [false, true]) {
     assert.equal(unreadRows(screen), 0);
   });
 }
+
+/** 두 칸 모두 읽음이고, 갚을 약속에는 다음 쪽이 있거나(more) 없다 */
+function allReadPages(more: boolean): void {
+  mocks.mockInbox = (ask, flags) => {
+    const page = original.mockInbox(ask, { ...flags, inboxBorrower: true });
+    return { groups: page.groups.map((group) => ({ ...group, items: group.items.map((item) => ({ ...item, read: true })) })), nextCursor: more && ask.tab === 'BORROW' ? '9301' : null };
+  };
+}
+const refreshNow = async (screen: Screen) => {
+  const control = () => (screen.parts('ScrollView')[0].refreshControl as { props: { refreshing: boolean; onRefresh: () => void } }).props;
+  await screen.run(() => void control().onRefresh());
+  assert.ok(await screen.until(() => !control().refreshing));
+};
+const failCount = () => {
+  mocks.mockUnreadCount = () => original.mockUnreadCount({ inboxReadFail: true });
+};
+
+test('목록은 새로 읽었는데 안 읽은 수만 못 읽으면 앞에 읽은 수를 쓰지 않는다. 다시 읽히면 수가 돌아온다', async () => {
+  const screen = await openHarin();
+  assert.ok(await screen.until(() => screen.has('하린님, 새 알림 2개')));
+  failCount();
+  await refreshNow(screen);
+  assert.ok(screen.has('하린님, 새 알림이 있어요') && !screen.has('새 알림 2개'), '목록에 안 읽은 알림이 있음');
+  allReadPages(false);
+  await refreshNow(screen);
+  assert.ok(screen.has('하린님, 새 알림이 없어요'), '다음 쪽이 없어 목록이 전부');
+  assert.equal(find(screen, '모두 읽음')?.disabled, true);
+  mocks.mockUnreadCount = original.mockUnreadCount;
+  mocks.mockInbox = original.mockInbox;
+  await refreshNow(screen);
+  assert.ok(screen.has('하린님, 새 알림 2개'));
+});
+
+test('안 읽은 수를 못 읽었고 다음 쪽이 더 있으면 모두 읽었다고 하지 않고 「모두 읽음」을 누를 수 있다', async () => {
+  allReadPages(true);
+  mocks.mockUnreadCount = () => original.mockUnreadCount({ inboxEmpty: true });
+  const screen = await openHarin();
+  assert.ok(screen.has('알림을 모두\n읽었어요'), '수를 읽었으면 0개인 것을 안다');
+  assert.equal(find(screen, '모두 읽음')?.disabled, true);
+  failCount();
+  await refreshNow(screen);
+  assert.ok(screen.has('하린님, 반가워요') && screen.has('알림은 여기에\n모여요') && !screen.has('모두\n읽었어요'));
+  assert.equal(find(screen, '모두 읽음')?.disabled, false);
+  await tap(screen, '모두 읽음');
+  assert.ok(await screen.until(() => toastNow()?.message === '상환, 변경 알림을 읽었어요'));
+});
+
+test('목록과 안 읽은 수를 둘 다 못 읽으면 보던 목록으로만 말한다', async () => {
+  const screen = await openHarin();
+  assert.ok(await screen.until(() => screen.has('하린님, 새 알림 2개')));
+  useDevState.setState({ inboxReadFail: true });
+  await refreshNow(screen);
+  assert.ok(screen.has('하린님, 새 알림이 있어요') && !screen.has('새 알림 2개'));
+  assert.equal(unreadRows(screen), 2);
+  assert.equal(find(screen, '모두 읽음')?.disabled, false);
+});
+
+test('못 읽은 안 읽은 수는 알림 하나를 읽은 뒤에도 잠깐이라도 되살아나지 않는다', async () => {
+  const screen = await openHarin();
+  assert.ok(await screen.until(() => screen.has('하린님, 새 알림 2개')));
+  failCount();
+  await refreshNow(screen);
+  const count = lateAnswer('mockUnreadCount', () => original.mockUnreadCount({ inboxBorrower: true }));
+  await tap(screen, '3일 남았어요');
+  assert.ok(await screen.until(() => count.waiting() === 1 && unreadRows(screen) === 1), '수를 다시 읽는 중');
+  assert.ok(screen.has('하린님, 새 알림이 있어요') && !screen.has('새 알림 1개'));
+  await screen.run(() => count.answer());
+  assert.ok(await screen.until(() => screen.has('하린님, 새 알림 1개')));
+});
 
 test('모두 읽음 답을 기다리는 사이 새로 읽은 알림은 안 읽음 그대로', async () => {
   const late = lateAnswer('mockReadAll');
@@ -537,6 +606,24 @@ test('약속 번호 없이 송금만 아는 알림: 못 읽으면 안 읽음, �
   const none = await openInbox();
   await tap(none, '시험 알림');
   assert.ok(await none.until(() => read.mock.callCount() === 2));
+});
+
+test('없는 송금이어도 약속을 읽었으면 따로 알리지 않고 지금 약속 상태의 화면을 연 뒤 읽음', async () => {
+  const read = mock.fn((_id: number) => {});
+  mocks.mockReadNotice = read;
+  const link = { screen: 'TRANSFER_RESULT', params: { transferId: 999_999 } };
+  for (const [contractId, type, pathname, sent] of [[1042, 'DISBURSED', '/contract/[id]', 1], [3104, 'ENDED', '/contract/[id]/negotiate', 2]] as const) {
+    onlyNotice({ contractId, type, read: false, link });
+    mocks.mockPastTransfer = () => {
+      throw { code: 'TRANSFER_NOT_FOUND', message: '', status: 404 };
+    };
+    const screen = await openInbox();
+    await tap(screen, '시험 알림');
+    assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [{ pathname, params: { id: String(contractId) } }]);
+    assert.ok(await screen.until(() => read.mock.callCount() === sent), type);
+    assert.equal(toastNow(), null);
+    await closeScreens();
+  }
 });
 
 test('약속은 읽었어도 송금이나 꼭 볼 회차를 서버 오류로 못 읽으면 안 읽음. 다시 누르면 원래 안내와 읽음', async () => {
@@ -872,14 +959,11 @@ test('머리줄 뒤로는 온 곳으로, 돌아갈 곳이 없으면 홈으로', 
 
 test('설명이 null 이고 모르는 분류인 알림도 그리고, 읽어도 안 읽은 수가 깨지지 않는다', async () => {
   onlyNotice({ body: null, category: 'BENEFIT' as 'TODO', read: false });
-  // 읽은 뒤에는 수를 다시 못 읽어, 앱이 줄인 수가 그대로 보인다
-  let sent = false;
-  mocks.mockReadNotice = () => {
-    sent = true;
-  };
-  mocks.mockUnreadCount = () => ({ ...original.mockUnreadCount({ inboxReadFail: sent }), total: 2, byTab: { LEND: { total: 2, todo: 0, repayment: 0, change: 0 }, BORROW: { total: 0, todo: 0, repayment: 0, change: 0 } } });
+  mocks.mockReadNotice = () => undefined;
+  mocks.mockUnreadCount = () => ({ total: 2, byTab: { LEND: { total: 2, todo: 0, repayment: 0, change: 0 }, BORROW: { total: 0, todo: 0, repayment: 0, change: 0 } } });
   const screen = await openInbox();
   assert.ok(await screen.until(() => screen.has('도윤님, 새 알림 2개')));
+  lateAnswer('mockUnreadCount'); // 수를 다시 읽는 답이 아직 안 와서 앱이 줄인 수가 보인다
   await tap(screen, '시험 알림');
   assert.ok(await screen.until(() => screen.has('도윤님, 새 알림 1개')));
 });
