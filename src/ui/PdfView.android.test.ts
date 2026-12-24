@@ -2,6 +2,7 @@
 // 가짜는 둘뿐이다: 파일 시스템(expo-file-system)은 메모리, 그리는 부품(react-native-pdf-renderer)은 받은 값만 기록. 실제 그리기는 안드로이드 기기에서 본다.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { closeScreens, fakePackage, openScreen, query, real } from '../features/connect/shared/testing/renderScreen.ts';
@@ -11,12 +12,13 @@ const CACHE = 'file:///data/user/0/app/cache';
 /** 주소 → 크기 */
 const files = new Map<string, number>();
 const folders = new Set<string>();
-/** 시험이 바꾸는 것: 쓰기를 멈춰 둘 약속, 저장 공간 부족, 일부만 써짐, 지우기 실패 */
-let disk: { hold?: Promise<void>; full?: boolean; short?: boolean; stuck?: boolean } = {};
+/** 시험이 바꾸는 것: 쓰기를 멈춰 둘 약속, 저장 공간 부족, 일부만 써짐, 지우기 실패, 경로를 만들지 못함 */
+let disk: { hold?: Promise<void>; full?: boolean; short?: boolean; stuck?: boolean; noPath?: boolean } = {};
 
 class FakePath {
   uri: string;
   constructor(...parts: (string | FakePath)[]) {
+    if (disk.noPath) throw new Error('경로 실패');
     this.uri = parts.map((part) => (typeof part === 'string' ? part : part.uri)).join('/');
   }
 }
@@ -41,7 +43,9 @@ class FakeDirectory extends FakePath {
   get exists() {
     return folders.has(this.uri);
   }
-  create() {
+  /** 실제와 같이 이미 있는 폴더는 idempotent 가 아니면 오류 */
+  create(options?: { idempotent?: boolean }) {
+    if (this.exists && !options?.idempotent) throw new Error(`이미 있음 ${this.uri}`);
     folders.add(this.uri);
   }
   delete() {
@@ -56,7 +60,7 @@ fakePackage('react-native', { UIManager: { hasViewManagerConfig: () => builtIn }
 
 const VIEW = { path: 'ui/PdfView.android', name: 'PdfView' };
 const g = globalThis as { __DEV__?: boolean };
-const temp = real<{ installPdfTempFiles: () => void; writePdfTemp: (bytes: Uint8Array) => Promise<string> }>('lib/pdfTempFile.android');
+const temp = real<{ installPdfTempFiles: () => void; writePdfTemp: (bytes: Uint8Array) => Promise<string>; removePdfTemp: (uri: string) => void; clearPdfTemps: () => void }>('lib/pdfTempFile.android');
 const { saveTokens, clearTokens } = real<typeof Session>('lib/session');
 
 /** 그리는 부품에 넘긴 값 */
@@ -156,10 +160,30 @@ test('앱을 켤 때 남은 파일을 지우고, 로그인과 로그아웃 때�
   await assert.rejects(writing);
   assert.equal(files.size, 0);
 
-  // 지우지 못해도 앱 시작과 로그아웃을 막지 않는다
-  disk = { stuck: true };
-  leave();
-  await clearTokens();
+  // 지우지 못하거나 경로를 만들지 못해도 앱 시작과 로그인, 로그아웃을 막지 않는다
+  for (const bad of [{ stuck: true }, { noPath: true }]) {
+    disk = bad;
+    leave();
+    temp.clearPdfTemps();
+    temp.removePdfTemp(`${folder}/view-900.pdf`);
+    await saveTokens({ accessToken: 'a', accessTokenExpiresAt: '', refreshToken: 'r', refreshTokenExpiresAt: '' });
+    await clearTokens();
+  }
+});
+
+test('PDF 를 닫고 다시 열어도 그린다(폴더가 이미 있음)', async () => {
+  for (const times of [1, 2]) {
+    const screen = await open();
+    assert.ok(await screen.until(() => drawn.length > 0 || errors > 0));
+    assert.equal(errors, 0, `${times}번째`);
+    await screen.close();
+    drawn.length = 0;
+  }
+});
+
+test('앱 뿌리가 시작할 때 임시 파일 지우기를 켠다', () => {
+  const layout = readFileSync(new URL('../../app/_layout.tsx', import.meta.url), 'utf8');
+  assert.match(layout, /^installPdfTempFiles\(\);$/m);
 });
 
 test('그리는 부품이 없는 앱(Expo Go, 옛 개발 빌드)은 파일을 쓰지 않고 onError', async (t) => {

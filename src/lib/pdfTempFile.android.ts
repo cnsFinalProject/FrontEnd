@@ -16,9 +16,13 @@ let installed = false;
 
 const folder = () => new Directory(Paths.cache, FOLDER);
 
-/** 있으면 지운다. 못 지워도 화면은 그대로 두고, 앱을 다시 켤 때 폴더째 다시 지운다 */
-function remove(target: File | Directory): void {
+/**
+ * 있으면 지운다. 못 지워도 화면은 그대로 두고, 앱을 다시 켤 때 폴더째 다시 지운다.
+ * 경로를 만드는 것(find)까지 여기서 해, 실패해도 앱 시작과 로그인, 로그아웃을 막지 않는다
+ */
+function remove(find: () => File | Directory): void {
   try {
+    const target = find();
     if (target.exists) target.delete();
   } catch {
     // 오류 글에 파일 주소가 실려 로그로 남기지 않는다
@@ -29,29 +33,29 @@ function remove(target: File | Directory): void {
 export async function writePdfTemp(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const round = cleared;
   made += 1;
-  let file: File | null = null;
+  const name = `view-${made}.pdf`;
   try {
     const dir = folder();
     dir.create({ intermediates: true, idempotent: true });
-    file = new File(dir, `view-${made}.pdf`);
+    const file = new File(dir, name);
     await file.write(bytes);
     if (round === cleared && file.size === bytes.byteLength) return file.uri;
   } catch {
     // 저장 공간 부족 등. 아래에서 지우고 던진다
   }
-  if (file) remove(file);
+  remove(() => new File(folder(), name));
   throw new Error('PDF_TEMP_FAILED');
 }
 
 /** writePdfTemp 가 준 파일 하나를 지운다 */
 export function removePdfTemp(uri: string): void {
-  remove(new File(uri));
+  remove(() => new File(uri));
 }
 
 /** 임시 PDF 를 모두 지운다 */
 export function clearPdfTemps(): void {
   cleared += 1;
-  remove(folder());
+  remove(folder);
 }
 
 export function installPdfTempFiles(): void {
