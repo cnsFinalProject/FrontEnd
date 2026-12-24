@@ -26,6 +26,7 @@ import { StepProgress } from '@/ui/StepProgress';
 import { colors, size } from '@/ui/theme';
 import { toast } from '@/ui/toast';
 
+import { leaveAuthTo } from '../hooks/restartAt';
 import { A1SamePassword, A2NeedIdentity } from './F1hNewPassword.dialogs';
 import { styles } from './F1hNewPassword.styles';
 import { clearResetTicket, readResetTicket } from './hooks/resetTicket';
@@ -38,8 +39,10 @@ const MISMATCH = '새 비밀번호와 달라요, 다시 입력해 주세요';
 /** 피그마 s2 만세 수달 184 */
 const OTTER_DONE_WIDTH = 184;
 
+/** 비밀번호를 바꾸면 로그인이 끝난다. 로그인한 채 들어왔을 때(F10d) 내 정보가 아래에 남지 않게 걷고, F1a 위에 F1g 를 연다. 받은 초대(F2c)에서 왔으면 초대는 남는다 */
 function goLogin() {
-  router.dismissTo('/(auth)/login-id');
+  leaveAuthTo('/(auth)/login');
+  router.push('/(auth)/login-id');
 }
 
 export function F1hNewPassword() {

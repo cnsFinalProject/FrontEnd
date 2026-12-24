@@ -1,7 +1,11 @@
-// 화면이 쌓인 스택이 몇 겹인지 세기(SessionEndWatcher 가 씀), 주인 탁유진. 이 파일은 node --test 로도 읽는다.
+// 화면이 쌓인 스택이 몇 겹인지 세기(restartAt.ts 가 씀), 주인 탁유진. 이 파일은 node --test 로도 읽는다.
+
+import { isPublicScreen } from './entry.ts';
 
 /** expo-router 이동 상태에서 쓰는 값만 */
 type StackState = { type?: string; index?: number; routes: readonly { state?: StackState }[] };
+/** useRootNavigationState 가 주는 값. 뿌리 스택(app/_layout.tsx)은 __root 한 겹 안에 있다 */
+export type RootState = Omit<StackState, 'routes'> & { routes: readonly { name: string; state?: RootState }[] };
 
 /**
  * 뿌리에서 지금 보는 화면까지 내려가며, 아래에 다른 화면이 깔린 스택의 수.
@@ -14,4 +18,15 @@ export function stackedLevels(root: StackState | undefined): number {
     if ((state.type ?? 'stack') === 'stack' && (state.index ?? 0) > 0) levels += 1;
   }
   return levels;
+}
+
+/**
+ * 로그인 묶음을 떠날 때 걷을 겹 수. 아래에 깔린 것이 로그인 없이 연 화면(받은 초대 F2c)뿐이면 그것은 남기고 묶음 안만 센다.
+ * 회원 화면이 하나라도 깔려 있으면(F10d 에서 연 비밀번호 재설정) 앞사람 것일 수 있어 모두 센다
+ */
+export function levelsAboveInvite(root: RootState | undefined): number {
+  const stack = root?.routes[0]?.state;
+  const at = stack?.index ?? 0;
+  const onlyPublic = stack?.routes.slice(0, at).every((route) => isPublicScreen(route.name));
+  return stackedLevels(onlyPublic ? stack?.routes[at]?.state : root);
 }

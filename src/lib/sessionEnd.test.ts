@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 
 import { stackedLevels } from '../features/auth/hooks/stackedLevels.ts';
 import { clearTokens, configureSessionStorage, createMemoryStorage, getAccessToken, hasSession, saveTokens, sessionGeneration, type SessionStorage } from './session.ts';
-import { hostSessionEnd, isReturningToLogin, type LoginHref, reportSessionEnd, screenHandlesSessionEnd, subscribeReturningToLogin, whileUserEnds } from './sessionEnd.ts';
+import { hostSessionEnd, isReturningToLogin, type LoginHref, reportSessionEnd, reportSignupIncomplete, returnToLogin, screenChanged, screenHandlesSessionEnd, subscribeReturningToLogin, whileUserEnds } from './sessionEnd.ts';
 
 const mine = { accessToken: 'mine', refreshToken: 'mine-r', accessTokenExpiresAt: '2027-01-01T00:00:00+09:00', refreshTokenExpiresAt: '2027-01-02T00:00:00+09:00' };
 const other = { ...mine, accessToken: 'other', refreshToken: 'other-r' };
@@ -12,7 +12,7 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
 
 let storage: SessionStorage;
 let segments: string[];
-let went: LoginHref[];
+let went: (LoginHref | '가입 단계')[];
 let unhost: () => void;
 
 beforeEach(async () => {
@@ -20,8 +20,8 @@ beforeEach(async () => {
   configureSessionStorage(storage);
   segments = ['(tabs)', 'home'];
   went = [];
-  unhost = hostSessionEnd({ segments: () => segments, goToLogin: (href) => void went.push(href) });
-  await saveTokens(mine);
+  unhost = hostSessionEnd({ segments: () => segments, goToLogin: (href) => void went.push(href), goToSignup: () => void went.push('가입 단계') });
+  await saveTokens(mine, 'ACTIVE');
 });
 afterEach(() => unhost());
 
@@ -43,6 +43,7 @@ test('여러 번 알려도 한 번만: 토큰을 지운 뒤 로그인으로. 다
       went.push(href);
       void getAccessToken().then((token) => (tokenWhenLeaving = token));
     },
+    goToSignup: () => assert.fail(),
   });
   const sentIn = sessionGeneration();
   for (let i = 0; i < 3; i += 1) report(true, sentIn);
@@ -52,7 +53,7 @@ test('여러 번 알려도 한 번만: 토큰을 지운 뒤 로그인으로. 다
   assert.deepEqual(went, [REPLACED]);
   assert.equal(tokenWhenLeaving, null);
   // 다시 로그인한 뒤 또 끝나면 그때도 한다
-  await saveTokens(mine);
+  await saveTokens(mine, 'ACTIVE');
   report();
   await settle();
   assert.deepEqual(went, [REPLACED, '/(auth)/login']);
@@ -60,7 +61,7 @@ test('여러 번 알려도 한 번만: 토큰을 지운 뒤 로그인으로. 다
 
 test('앞 세션의 늦은 401 은 지금 로그인한 계정을 건드리지 않는다', async () => {
   const before = sessionGeneration();
-  await saveTokens(other);
+  await saveTokens(other, 'ACTIVE');
   report(true, before);
   await settle();
   assert.equal(await getAccessToken(), 'other');
@@ -116,13 +117,31 @@ test('스스로 끝내는 요청이 실패하면 그동안의 401 을 그때 처
   assert.deepEqual(went, [REPLACED]);
 });
 
+test('401 을 알린 직후 스스로 끝내는 일을 시작해도 그 일이 끝날 때까지 미룬다. 되면 버리고, 실패하면 그때 처리한다', async () => {
+  report(true);
+  await whileUserEnds(settle);
+  await settle();
+  assert.deepEqual(went, []);
+  assert.equal(await getAccessToken(), 'mine', '토큰은 부른 쪽이 지운다');
+
+  report(true);
+  const failed = async () => {
+    await settle();
+    throw new Error('실패');
+  };
+  await assert.rejects(whileUserEnds(failed), { message: '실패' });
+  await settle();
+  assert.deepEqual(went, [REPLACED]);
+  assert.equal(await hasSession(), false);
+});
+
 test('로그인으로 돌아가는 중 표시: 보낼 때 켜지고 새로 로그인하면 꺼진다', async () => {
   const seen: boolean[] = [];
   const off = subscribeReturningToLogin(() => seen.push(isReturningToLogin()));
   report();
   await settle();
   assert.equal(isReturningToLogin(), true);
-  await saveTokens(mine);
+  await saveTokens(mine, 'ACTIVE');
   assert.equal(isReturningToLogin(), false);
   off();
   assert.deepEqual(seen, [true, false]);
@@ -139,4 +158,37 @@ test('쌓인 스택 수: 약속 상세 위에 연 내 정보 안의 알림 설�
   const auth = { type: 'stack', index: 0, routes: [{}] };
   assert.equal(stackedLevels({ type: 'stack', index: 1, routes: [{ state: tabs(1) }, { state: auth }] }), 1);
   assert.equal(stackedLevels({ type: 'stack', index: 3, routes: [{ state: tabs(0) }, {}, {}, { state: auth }] }), 1);
+});
+
+test('가입을 덜 마친 계정: 로그인이 끝났거나 사용자가 끝내는 중이면 가입 단계로 보내지 않는다', async () => {
+  // 로그아웃이 도는 중
+  await whileUserEnds(async () => reportSignupIncomplete(sessionGeneration()));
+  assert.deepEqual(went, []);
+  // 같은 세션이 끝난 것을 먼저 알았으면 로그인으로만
+  const sentIn = sessionGeneration();
+  report();
+  reportSignupIncomplete(sentIn);
+  await settle();
+  reportSignupIncomplete(sentIn);
+  assert.deepEqual(went, ['/(auth)/login']);
+});
+
+test('가입을 덜 마친 계정: 가는 동안만 뒤로 막던 화면을 비키게 하고, 가입 화면에 닿으면 푼다', () => {
+  reportSignupIncomplete(sessionGeneration());
+  assert.equal(isReturningToLogin(), true);
+  screenChanged(['contract', '[id]']);
+  assert.equal(isReturningToLogin(), true);
+  screenChanged(['(auth)', 'account']);
+  assert.equal(isReturningToLogin(), false);
+  assert.deepEqual(went, ['가입 단계']);
+});
+
+test('화면이 스스로 토큰을 지운 뒤 로그인으로: 뒤로 막던 화면도 비켜 주고, 로그인하면 풀린다', async () => {
+  await clearTokens();
+  returnToLogin();
+  returnToLogin({ replaced: true });
+  assert.deepEqual(went, ['/(auth)/login', REPLACED]);
+  assert.equal(isReturningToLogin(), true);
+  await saveTokens(mine, 'ACTIVE');
+  assert.equal(isReturningToLogin(), false);
 });

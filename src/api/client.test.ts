@@ -12,7 +12,7 @@ test('로그인 정보 읽기가 실패하면 fetch 전에 ApiError(TOKEN_PROVID
     fetched = true;
     return new Response('{}');
   }) as typeof fetch;
-  setAuthSource({ read: () => Promise.reject(new Error('secure-store 읽기 실패')), renew: () => assert.fail(), onSessionEnded: () => assert.fail() });
+  setAuthSource({ read: () => Promise.reject(new Error('secure-store 읽기 실패')), renew: () => assert.fail(), assertCurrent: () => assert.fail(), onSessionEnded: () => assert.fail(), onSignupIncomplete: () => assert.fail() });
   try {
     await assert.rejects(request('/contracts'), (error: unknown) => {
       assert.ok(isApiError(error));
@@ -120,6 +120,19 @@ test('바이트 본문(rawBody)은 그대로, Content-Type 은 넘긴 값, 넘�
     assert.equal(seen[0].url, 'http://localhost:0/api/v1/contracts/1/sign');
     assert.equal(seen[0].init.body, data);
     assert.equal((seen[0].init.headers as Record<string, string>)['Content-Type'], 'multipart/form-data; boundary=B');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('브라우저의 fetch 는 다른 객체의 함수로 부르면 실패하므로 그냥 부른다', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async function (this: unknown) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    return new Response('{"ok":true}');
+  } as typeof fetch;
+  try {
+    assert.deepEqual(await request('/contracts'), { ok: true });
   } finally {
     globalThis.fetch = originalFetch;
   }

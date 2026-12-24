@@ -60,7 +60,8 @@ npx expo run:android
 
 ```
 app/                          expo-router 화면 (파일 = 화면)
-  _layout.tsx                 진성민  Query, 안전 영역, 글꼴, DEV 스위치
+  _layout.tsx                 진성민  Query, 안전 영역, 글꼴, DEV 스위치, 로그인 문(4.1.3 탁유진)
+  index.tsx, +not-found.tsx   진성민, 탁유진  저장된 로그인으로 첫 화면 고르기, 없는 주소는 첫 화면으로
   (auth)/                     탁유진  F1a~F1m 로그인, 가입, PIN, 계정 찾기
   (tabs)/_layout.tsx          탁유진  하단 탭: 홈, 도우미, 캘린더, 내 정보
   (tabs)/home.tsx             탁유진  F1e, F1f
@@ -90,7 +91,7 @@ src/
   dev/                        진성민  DEV 패널, 화면 자리 표시, 부품 갤러리(/dev/ui)
   ui/                         진성민  디자인 토큰, 공통 부품
   ui/sign/                    진성민  서명 원문 SignDocument, 손서명칸 SignaturePad, 남은 횟수 ChangeQuota(아직 없음)
-  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts, 재발급 tokenRefresh.ts, 로그인 끝 sessionEnd.ts)
+  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts, 재발급 tokenRefresh.ts, 로그인 끝과 가입 덜 마침 sessionEnd.ts)
 assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
   brand/                              앱 아이콘, 파비콘, 로고(svg·png)
   otter/                              수달 그림 @2x·@3x

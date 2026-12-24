@@ -18,7 +18,7 @@ const { contractKeys } = real<{ contractKeys: { detail: (id: number) => readonly
 
 async function signIn() {
   const later = new Date(Date.now() + 3_600_000).toISOString();
-  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later });
+  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later }, 'ACTIVE');
 }
 
 type Mutation = { mutate: (variables: never) => void; isPending: boolean; status: string };

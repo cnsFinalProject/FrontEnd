@@ -25,8 +25,12 @@ export type AuthSource = {
   read: () => RequestAuth | null | Promise<RequestAuth | null>;
   /** 이 로그인으로 보낸 요청이 TOKEN_EXPIRED 로 막혔을 때. 다시 보낼 때 쓸 로그인을 주고, 다시 보내면 안 되면 화면에 줄 ApiError 를 던진다 */
   renew: (used: RequestAuth) => Promise<RequestAuth>;
+  /** 다시 보내기 직전에 부른다. 새 토큰을 기다리는 사이 로그아웃하거나 다른 계정으로 로그인했으면 ApiError 를 던져 보내지 않게 한다 */
+  assertCurrent: (auth: RequestAuth) => void;
   /** 이 로그인으로 보낸 요청을 서버가 끝난 세션이라고 거절했을 때(SESSION_ENDED_CODES) */
   onSessionEnded: (used: RequestAuth, code: string) => void;
+  /** 이 로그인으로 보낸 요청을 서버가 가입을 덜 마친 계정이라고 거절했을 때(403 ONBOARDING_INCOMPLETE) */
+  onSignupIncomplete: (used: RequestAuth) => void;
 };
 
 type DeviceIdProvider = () => string | null | Promise<string | null>;
@@ -34,7 +38,9 @@ type DeviceIdProvider = () => string | null | Promise<string | null>;
 const NO_AUTH: AuthSource = {
   read: () => null,
   renew: () => Promise.reject(notRenewed()),
+  assertCurrent: () => undefined,
   onSessionEnded: () => undefined,
+  onSignupIncomplete: () => undefined,
 };
 
 let authSource: AuthSource = NO_AUTH;
@@ -174,6 +180,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (!isTokenExpired(error)) throw error;
   }
   const renewed = await authSource.renew(used);
+  authSource.assertCurrent(renewed);
   try {
     return await sendAs<T>(prepared, renewed);
   } catch (error) {
@@ -200,12 +207,13 @@ export function isSessionEndedError(error: unknown): error is ApiError {
   return isApiError(error) && error.status === 401 && SESSION_ENDED_CODES.has(error.code);
 }
 
-/** 로그인을 실어 보낸다. 서버가 끝난 세션이라고 하면 알리고, 오류는 그대로 화면에 던진다 */
+/** 로그인을 실어 보낸다. 서버가 끝난 세션이나 가입을 덜 마친 계정이라고 하면 알리고, 오류는 그대로 화면에 던진다 */
 async function sendAs<T>(prepared: PreparedRequest, auth: RequestAuth): Promise<T> {
   try {
     return await send<T>(prepared, auth.accessToken);
   } catch (error) {
     if (isSessionEndedError(error)) authSource.onSessionEnded(auth, error.code);
+    else if (isApiError(error) && error.status === 403 && error.code === 'ONBOARDING_INCOMPLETE') authSource.onSignupIncomplete(auth);
     throw error;
   }
 }
@@ -217,7 +225,9 @@ async function send<T>(prepared: PreparedRequest, accessToken?: string): Promise
   let response: Pick<Response, 'ok' | 'status' | 'text'>;
   let text: string;
   try {
-    response = await prepared.fetcher(prepared.url, {
+    // prepared.fetcher(...) 로 부르면 브라우저의 fetch 가 「Illegal invocation」으로 실패한다(this 가 window 가 아님)
+    const { fetcher } = prepared;
+    response = await fetcher(prepared.url, {
       method: prepared.method,
       headers: accessToken ? { ...prepared.headers, Authorization: `Bearer ${accessToken}` } : prepared.headers,
       body: prepared.body,

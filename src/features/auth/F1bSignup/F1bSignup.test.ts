@@ -39,22 +39,22 @@ afterEach(async () => {
   Object.assign(mock, { mockAgreeTerms, mockSubmitIdentity });
 });
 
-/** s1 을 채우고 s2 에서 모두 동의한 데까지 */
-async function openTerms(): Promise<Screen> {
+/** s1 을 채우고 s2 에서 모두 동의한 데까지. resumed 면 앞 가입 요청을 이어 아이디 확인 창이 없다 */
+async function openTerms(resumed = false): Promise<Screen> {
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
   const screen = await openScreen({ path: 'features/auth/F1bSignup/F1bSignup', name: 'F1bSignup' }, {}, client);
   const fields = () => screen.parts('Field') as { onChangeText: (text: string) => void }[];
   await screen.run(() => fields()[0].onChangeText('hello123'));
   await screen.run(() => fields()[1].onChangeText('Test1234!'));
   await screen.run(() => fields()[2].onChangeText('Test1234!'));
-  await agreeTerms(screen);
+  await agreeTerms(screen, resumed);
   return screen;
 }
 
 /** s1 「약관 동의」부터 s2 에서 모두 동의한 데까지 */
-async function agreeTerms(screen: Screen) {
+async function agreeTerms(screen: Screen, resumed = false) {
   await screen.press('약관 동의');
-  await pressSheet(screen, '이 아이디로 정하기');
+  if (!resumed) await pressSheet(screen, '이 아이디로 정하기');
   const all = () => screen.parts('Pressable').find((part) => part.accessibilityRole === 'checkbox' && !part.accessibilityLabel) as { onPress: () => void } | undefined;
   assert.ok(await screen.until(() => all() !== undefined), 's2');
   await screen.run(() => all()?.onPress());
@@ -118,6 +118,20 @@ for (const [code, status] of [
     assert.equal(toastText(), LOST_TOAST);
   });
 }
+
+test('결과를 모르는 채(a8) 화면을 나갔다 같은 아이디로 이어도, 만료면 로그인으로 잇는다', async () => {
+  const before = await openTerms();
+  mock.mockSubmitIdentity = fail('TIMEOUT', 0);
+  await verify(before);
+  assert.ok(await before.until(() => before.sheet() !== undefined), 'a8');
+  await closeScreens();
+  const screen = await openTerms(true);
+  mock.mockAgreeTerms = expired;
+  await screen.press('본인인증하기');
+  assert.ok(await screen.until(() => screen.navigations.length > 0 || screen.button('약관 동의') !== undefined));
+  assert.deepEqual(screen.navigations, [TO_LOGIN]);
+  assert.equal(toastText(), LOST_TOAST);
+});
 
 test('결과를 모르던 가입 요청을 버리고 새로 시작한 요청이 만료되면 가입 시간 지남으로 처음부터', async () => {
   const screen = await openTerms();
