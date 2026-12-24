@@ -1,36 +1,16 @@
 // 상환 캘린더(F5f)의 달, 고른 날과 데이터(API-TR-02), 주인 탁유진
 // 규칙과 글은 src/domain/calendar.ts(시험 있음). 달마다 따로 읽어, 빨리 여러 번 넘겨도 지금 달의 값만 보인다.
 
-import { focusManager } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { appToday, useCalendar, useOneShotContracts } from '@/api/repay';
 import { monthParam, promiseDays, selectedDay } from '@/domain/calendar';
+import { useToday } from '@/lib/useToday';
 import { compareMonth, monthOf, shiftMonth, type MonthKey } from '@/ui/calendarMonth';
-import { useNow } from '@/ui/useNow';
-
-/**
- * 오늘(한국 날짜). 켜 둔 채 자정이 지나면 따라 바뀐다. 다시 읽은 값이 같으면 화면을 다시 그리지 않아 시계가 따로 있어야 한다(PR #85 리뷰).
- * 1분 시계는 앱이 뒤에 있는 동안 멈춰 돌아온 뒤 최대 1분 늦으므로, 앱이 앞으로 올 때(focusManager, app/_layout.tsx 가 AppState 를 이어 줌.
- * 웹은 브라우저 탭)와 화면이 다시 보일 때(lookAgain) 바로 맞춘다. 서버는 부르지 않는다
- */
-function useToday() {
-  const ticked = useNow(60_000);
-  const [seen, setSeen] = useState(0);
-  const lookAgain = useCallback(() => setSeen(Date.now()), []);
-  useEffect(
-    () =>
-      focusManager.subscribe((focused) => {
-        if (focused) lookAgain();
-      }),
-    [lookAgain],
-  );
-  return { today: appToday(Math.max(ticked, seen)), lookAgain };
-}
 
 export function useCalendarMonth() {
-  const { today, lookAgain } = useToday();
+  const { today, lookAgain } = useToday(appToday);
   const thisMonth = monthOf(today) as MonthKey;
   // null = 이번 달. 이번 달로 다시 넘겨 와도 null 이라 켜 둔 채 달이 바뀌면 새 달을 따라간다
   const [moved, setMoved] = useState<MonthKey | null>(null);

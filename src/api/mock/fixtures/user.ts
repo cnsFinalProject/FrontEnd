@@ -112,7 +112,9 @@ function primaryOf(state: AccountState): AccountView {
  * Me.nextStep 은 PENDING 이면 ACCOUNT, primaryAccount 는 null(F2a a0)
  */
 export function mockMe(flags: DevFlags): Me {
-  return { ...baseMe(flags), ...mockPinStatus(flags) };
+  // 「이하린 알림함」 스위치는 부르는 이름만 바꾼다(로그인한 아이디와 계좌는 그대로)
+  const name = flags.inboxBorrower ? { name: '이하린' } : null;
+  return { ...baseMe(flags), ...name, ...mockPinStatus(flags) };
 }
 
 /**

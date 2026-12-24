@@ -61,15 +61,15 @@ src/
   api/                       서버 부르기
                              지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts, sign.ts(안전 확인, 다시 협상, 진성민), document.ts(문서, 서명 전 원문 API-DOC-01 은 4.4.3),
                              user.ts(내 정보, 주계좌 바꾸기, 카카오 연동), auth.ts, findLoginIdStep.ts(아이디 찾기 API-USR-17 실패 나누기, 탁유진),
-                             repay.ts(홈 금액 요약, 갚기 API-TR-04, 송금 상태 API-TR-05, 탁유진), notice.ts(알림 설정, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
+                             repay.ts(홈 금액 요약, 갚기 API-TR-04, 송금 상태 API-TR-05, 탁유진), notice.ts(알림 설정, 알림함 API-NTF-01~04, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
-      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, repayStory.ts(갚기 이야기 약속과 갚기 처리, 10번), notice.ts, pin.ts, sign.ts, signSeeds.ts, original.ts(서명 전 원문, 4.4.3)와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서), safetyQuestions.ts, originalPaper.ts(원문 요약과 종이 표기, 4.4.3)와 각 *.test.ts)
+      fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, repayStory.ts(갚기 이야기 약속과 갚기 처리, 10번), notice.ts, inbox.ts(알림함, 16번), pin.ts, sign.ts, signSeeds.ts, original.ts(서명 전 원문, 4.4.3)와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서), inbox.ts(알림함 글과 묶음), inboxOpen.ts(알림을 누르면 갈 곳, 16번), safetyQuestions.ts, originalPaper.ts(원문 요약과 종이 표기, 4.4.3)와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 계정별로 기억, 로그아웃해도 남김, 앱을 끄면 사라짐, 10번), overdueNoteAttempts.ts(결과를 확인하지 못한 날짜 알림 보내기 기억, repayAttempts.ts 와 같은 방식, 12번). 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
-                             useNavigateOnce.ts, useSingleFlight.ts, kakao.ts(모의만, 12.17 탁유진),
+                             useNavigateOnce.ts, useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), kakao.ts(모의만, 12.17 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
                              앱 포트원 창 열고 닫기 portoneWindow.ts, 포트원 SDK 로그 끄기 quietPortOneLogs.ts(12.22),
                              PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21), 원문 지문 SHA-256 sha256.ts(12.22, 웹 crypto.subtle, 앱 expo-crypto) 있음)
@@ -194,11 +194,12 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F1e | 홈, 약속 없음 | `home/shared/F1eHomeEmpty.tsx` | 1681:807 | 탁유진 |
 | F1f | 홈, 약속 있음 | `home/shared/F1fHome.tsx` | 1649:209 | 탁유진 |
 | F5f | 상환 캘린더 | `calendar/shared/F5fCalendar.tsx` | - | 탁유진 |
-| F9a, F9b | 알림함 (받을 약속 / 갚을 약속 탭) | `inbox/shared/F9Inbox.tsx` | - | 탁유진 (위치 미정) |
+| F9a, F9b | 알림함 (받을 약속 / 갚을 약속 탭) | `inbox/shared/F9Inbox.tsx` | 2353:51, 2357:51 | 탁유진 |
 
 - 홈 주소 파일은 목록이 비면 F1e, 있으면 F1f를 그린다.
 - 홈 카드 한 장은 `home/shared/parts/ContractCard.tsx`. 카드 안 금액 색은 `roleColors`(8-2절)로 받을 돈 파랑, 갚을 돈 살구.
 - F5f(14번 묶음, 12.23): 달, 고른 날, 읽기는 `calendar/shared/hooks/useCalendarMonth.ts`, 조각은 `calendar/shared/parts/`(`MonthTile` 달력 타일, `PromiseTile` 그날 약속 한 건, `CalendarFailed` 못 불러옴, `CalendarArrow` ‹ ›). 글과 고르는 규칙은 `src/domain/calendar.ts`(테스트 있음), 한 달 칸 나누기는 공통 `src/ui/calendarMonth.ts`. 기준은 [frontend.md](frontend.md) 「상환 캘린더(F5f) 기준」.
+- F9a, F9b(16번 묶음, 12.23): 목록과 고른 칸, 칩은 `inbox/shared/hooks/useInboxView.ts`, 알림을 눌러 여는 일은 `useOpenNotice.ts`, 알림창은 `F9Inbox.dialogs.tsx`.
 - 12.16 만듦(1번 묶음): 데이터 `home/shared/useHome.ts`(계약 목록 + 금액 요약 `src/api/repay.ts`), 카드 글과 셈 `src/domain/homeCards.ts`, 목록과 요약을 한 짝으로 바꾸는 규칙 `src/domain/homePair.ts`(12.17), 홈 안 조각 `home/shared/parts/`(`HomeHeader`, `BorrowButton`, `KindFilter`, `NameSlot` + `usePillPhase`, `ContractCard`, `HomeState`, 당겨서 새로 읽기 `useHomeRefresh`(12.17)). 기준과 숫자 세는 법은 [frontend.md](frontend.md) 「홈(F1e, F1f) 기준」.
 
 ### 4-3. 연결 `connect/` (주인 진성민)
@@ -611,7 +612,7 @@ export const roleColors = {
 | `app/(tabs)/me/withdraw.tsx` | F10f |
 | `app/(tabs)/me/pin.tsx` | F10g |
 | `app/(tabs)/me/notifications.tsx` | F10h (주소 값 `contractId` = 들어온 약속 상세 F5c) |
-| `app/inbox.tsx` | F9a, F9b. **알림함 위치 팀 결정 뒤에 만든다**(README). 그 전에는 화면 파일 `F9Inbox`만 만들고 홈 종 버튼은 비워 둔다 |
+| `app/(tabs)/inbox.tsx` | F9a, F9b. 홈 종으로 연다. 하단 탭은 보이지만 칸은 없다(12.23 결정) |
 | `app/connect/qr.tsx` | F2a s2~ (starter) |
 | `app/connect/invite.tsx` | F2b |
 | `app/connect/open/[contractId].tsx` | F2c [^f2c] |
@@ -655,7 +656,8 @@ src/features/
                     F1hFindAccount/ (F1hFindAccount  F1hNewPassword)  F1jResetPin/  F1lVerify  F1mTerms
   home/shared/      F1eHomeEmpty  F1fHome  parts/ContractCard
   calendar/shared/  F5fCalendar  hooks/useCalendarMonth  parts/ (MonthTile  PromiseTile  CalendarFailed  CalendarArrow)
-  inbox/shared/     F9Inbox (F9a F9b)
+  inbox/shared/     F9Inbox (F9a F9b)  hooks/ (useInboxView  useOpenNotice  useNearEnd)
+                    parts/ (HeadOtter  InboxTabs  CategoryChips  NoticeRow  EmptyTile  TextButton  InboxSkeleton)
   connect/
     starter/        F2aChoose  F2aShowQr/  F2bInviteById/
     joiner/         F2cOpenInvite/  F2dScanQr/
