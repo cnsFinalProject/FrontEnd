@@ -176,7 +176,8 @@ export function R7jBundleSend({ data, latest, draft, nameOf, invalidKeys, busy, 
         name={names[Math.max(0, writingAt)]}
         others={names.filter((_, at) => at !== writingAt)}
         onSave={(text) => {
-          if (writing !== null) onEditMessage(messageKey(draft.draftId, option.items, writing), text);
+          // 빈칸뿐이면 말 없이 보낸다(「말 없이 보내요」)
+          if (writing !== null) onEditMessage(messageKey(draft.draftId, option.items, writing), text.trim() === '' ? '' : text);
           setWriting(null);
         }}
         onClose={() => setWriting(null)}

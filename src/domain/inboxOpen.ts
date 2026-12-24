@@ -141,7 +141,7 @@ function repayingTarget(notice: Notice, contract: ContractDetail, { installments
   const change = contract.pendingChange;
   if (notice.type.startsWith('CHANGE_') && change) {
     // 받은 쪽은 답하기부터 새 차용증 서명까지 review, 보낸 쪽은 change 주소 하나가 단계를 그린다(docs/structure.md 7번).
-    // 여러 약속을 묶어 보낸 요청은 도우미(F5d b10, 7k)가 모두의 답을 보인다. 묶음을 받은 쪽은 review 로 가고 거기서 7m 을 고른다(ReceivedChangeRoute)
+    // 여러 약속을 묶어 보낸 요청은 도우미(7k)가 모두의 답을 보인다. 묶음을 받은 쪽은 review 로 가고 거기서 7m 을 고른다(ReceivedChangeRoute)
     if (change.requesterRole !== contract.myRole) return open(page.review(id, change.changeId));
     return open(change.batchId ? page.helper(id) : page.change(id));
   }

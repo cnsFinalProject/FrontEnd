@@ -21,6 +21,7 @@ import { longDate } from './dates.ts';
 import { changeTypeOf, checkRows, contractsWord, countWord, optionKey, peopleWord, sameItem, type Bubble, type CheckRow, type HelperDialog } from './helper.ts';
 import { moneyTight } from './money.ts';
 import { formatDeadline, formatRemaining, parseDeadline } from './remaining.ts';
+import { compareInstallmentLabel } from './schedule.ts';
 
 const callsOf = (names: readonly string[]) => names.map((name) => peerCall(name)).join(', ');
 
@@ -365,28 +366,32 @@ function endedLead({ items, endReason }: Pick<ChangeBatch, 'items' | 'endReason'
   return { kind: 'note', text: '요청이 끝났어요' };
 }
 
-/** 지금 회차 목록에서 마지막으로 낸 회차, 바꾸려던 원래 회차 모두, 그다음 회차. 회차를 못 읽었으면 빈 목록 */
-function endedRows(targets: readonly ScheduleItem[], list: Pick<InstallmentList, 'installments'> | undefined): EndedRow[] {
-  const items = list ? visibleInstallments(list.installments) : [];
-  const isTarget = (item: (typeof items)[number]) => targets.some((target) => target.label === item.label);
-  const first = items.findIndex(isTarget);
-  if (first < 0) return [];
-  const last = items.findLastIndex(isTarget);
-  const paid = items.slice(0, first).filter((item) => item.status === 'PAID').at(-1);
-  const next = items.slice(last + 1).find((item) => item.status !== 'PAID');
-  const row = (item: (typeof items)[number], kind: EndedRow['kind']): EndedRow => ({
-    key: `${item.installmentId}`,
+/**
+ * 마지막으로 낸 회차, 바꾸려던 원래 회차 모두, 그다음 회차. 회차를 못 읽었으면 빈 목록.
+ * 날짜와 금액은 바꾸기 전 일정(before)의 것이다. 묶음이 끝난 뒤 따로 바꾼 약속일 수 있어, 지금 회차 목록은 냈는지와 before 에 없는 앞서 낸 회차에만 쓴다
+ */
+function endedRows(plan: Plan, list: Pick<InstallmentList, 'installments'> | undefined): EndedRow[] {
+  const before = [...plan.before].sort((a, b) => compareInstallmentLabel(a.label, b.label));
+  const targets = targetsOf({ before, after: plan.after });
+  if (!list || targets.length === 0) return [];
+  const paidItems = visibleInstallments(list.installments).filter((item) => item.status === 'PAID');
+  const isPaid = ({ label }: ScheduleItem) => paidItems.some((item) => item.label === label);
+  const lastPaid = paidItems.filter((item) => compareInstallmentLabel(item.label, targets[0].label) < 0).at(-1);
+  const paid = before.find((item) => item.label === lastPaid?.label) ?? lastPaid;
+  const next = before.slice(before.indexOf(targets[targets.length - 1]) + 1).find((item) => !isPaid(item));
+  const row = (item: ScheduleItem, kind: EndedRow['kind']): EndedRow => ({
+    key: item.label,
     date: longDate(item.dueDate),
     amount: kind === 'paid' ? '냈어요' : moneyTight(item.amount),
     kind,
   });
-  const kept = items.filter(isTarget).map((item) => row(item, item.status === 'PAID' ? 'paid' : 'kept'));
+  const kept = targets.map((item) => row(item, isPaid(item) ? 'paid' : 'kept'));
   return [...(paid ? [row(paid, 'paid')] : []), ...kept, ...(next ? [row(next, 'next')] : [])];
 }
 
 /**
  * 끝난 묶음(API-CTR-37). requestOf 는 변경 이력(API-CTR-33)에서 찾은 그 묶음의 요청(바꾸기 전 일정, 거절 이유 칩).
- * 이력을 못 읽었으면 지금 회차 목록과 견준다: 끝난 묶음은 약속을 바꾸지 않았으므로 안 낸 회차가 곧 바꾸기 전 일정이다
+ * 이력을 읽는 중이거나 못 읽었으면 원래 일정을 모르므로 회차 줄과 「바꾸려던 일정」을 비운다. 묶음이 끝난 뒤 따로 바꾼 약속일 수 있어 지금 회차로 대신하지 않는다
  */
 export function endedView(
   batch: Pick<ChangeBatch, 'items' | 'endReason' | 'endedAt'>,
@@ -395,8 +400,7 @@ export function endedView(
 ): EndedView {
   const cards = batch.items.map((item): EndedCard => {
     const request = requestOf(item.contractId);
-    const list = listOf(item.contractId);
-    const before = request?.before ?? (list ? visibleInstallments(list.installments).filter((one) => one.status !== 'PAID') : []);
+    const before = request?.before ?? [];
     const plan = { before, after: item.after };
     const rejected = item.status === 'REJECTED';
     const chip = request?.rejectReasonCode ? REJECT_REASON[request.rejectReasonCode] : null;
@@ -406,7 +410,7 @@ export function endedView(
       contractId: item.contractId,
       name: item.lenderName,
       pill: rejected ? { text: '거절했어요', tone: 'no' } : { text: silent ? '답 없음' : '함께 취소됐어요', tone: 'quiet' },
-      rows: endedRows(targetsOf(plan), list),
+      rows: endedRows(plan, listOf(item.contractId)),
       wanted: before.length > 0 ? moneyDates(changedOf(plan)) || null : null,
       refusal: rejected && (chip || text) ? { title: `${peerCall(item.lenderName)}이 남긴 거절 이유`, chip, text } : null,
     };

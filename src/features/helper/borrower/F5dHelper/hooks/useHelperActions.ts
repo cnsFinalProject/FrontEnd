@@ -25,7 +25,7 @@ import { cancelChangeBatch, changeKeys, createChange, createChangeBatch, getChan
 import { isApiError } from '@/api/client';
 import { contractKeys, getContract, getInstallments } from '@/api/contract';
 import { bundleSendDialog, cancelledToast, sentToast, type BundleDialog } from '@/domain/helperBundle';
-import { endedBy, helperOutcome, isUnknownResult, optionKey, sendItems, sendResult, totalBefore, type HelperAction, type HelperDialog, type SendTry } from '@/domain/helper';
+import { blockedContractId, endedBy, helperOutcome, isUnknownResult, optionKey, sendItems, sendResult, totalBefore, type HelperAction, type HelperDialog, type SendTry } from '@/domain/helper';
 import { newRequestKey } from '@/lib/requestKey';
 import { sessionGeneration } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
@@ -97,24 +97,27 @@ export function useHelperActions() {
 
   /**
    * 직접 읽어 캐시에 넣고 그 값을 돌려준다. 못 읽으면 null. 읽는 사이 still 이 거짓이 되면 늦은 값이라 캐시에 넣지 않는다.
-   * 먼저 하던 다시 읽기는 멈추므로, 읽는 사이 캐시에 들어온 값은 이 읽기보다 새것이다. 그때는 덮지 않고 그 값을 돌려준다
+   * 먼저 하던 읽기는 멈추므로, 읽는 사이 캐시에 들어온 값은 이 읽기보다 새것이다. 그때는 덮지 않고 그 값을 돌려준다.
+   * 처음 읽던 것을 멈췄는데 넣을 값이 없으면 화면이 불러오는 중에 머물지 않게 그 읽기를 다시 시작한다
    */
   const readInto = useCallback(
     async <T>(queryKey: readonly unknown[], read: () => Promise<T>, still: () => boolean = () => true): Promise<T | null> => {
       const generation = sessionGeneration();
+      const state = client.getQueryState(queryKey);
+      const stoppedFirst = state !== undefined && state.data === undefined && state.fetchStatus !== 'idle';
       try {
-        // 처음 읽는 중인 것은 멈추지 않는다(멈추면 안 읽은 것으로 돌아가 화면이 불러오는 중에 머문다). 그 값은 먼저 읽은 것이라 덮는다
-        const had = client.getQueryData(queryKey) !== undefined;
-        if (had) await client.cancelQueries({ queryKey, exact: true });
+        await client.cancelQueries({ queryKey, exact: true });
         const before = client.getQueryState(queryKey)?.dataUpdateCount ?? 0;
         const value = await read();
         if (generation !== sessionGeneration() || !still()) return value;
         const now = client.getQueryState<T>(queryKey);
-        if (had && now?.data !== undefined && now.dataUpdateCount > before) return now.data;
+        if (now?.data !== undefined && now.dataUpdateCount > before) return now.data;
         client.setQueryData<unknown>(queryKey, value);
         return value;
       } catch {
         return null;
+      } finally {
+        if (stoppedFirst && generation === sessionGeneration() && client.getQueryData(queryKey) === undefined) void client.refetchQueries({ queryKey, exact: true });
       }
     },
     [client],
@@ -341,10 +344,10 @@ export function useHelperActions() {
 
   /**
    * 보내기가 SCHEDULE_INVALID 로 막힘: 회차를 다시 읽어 남은 돈이 요청안의 앞 합계와 다르면 a9.
-   * 같으면 그 안만 막는다(7j 는 a3 도 띄운다). 못 읽은 약속이 있으면 어느 쪽인지 단정하지 않고 a11(보내지지 않은 것은 확실하다)
+   * 같으면 그 안만 막는다(7j 는 a3 도 띄우고, 서버가 짚은 약속 blockedId 를 고치러 간다. 모르거나 이 안에 없는 약속이면 첫 약속). 못 읽은 약속이 있으면 어느 쪽인지 단정하지 않고 a11(보내지지 않은 것은 확실하다)
    */
   const afterInvalid = useCallback(
-    async (tried: SendTry, bundle: boolean) => {
+    async (tried: SendTry, bundle: boolean, blockedId: number | null) => {
       const generation = sessionGeneration();
       const lists = await Promise.all(tried.items.map((item) => readInto<InstallmentList>(contractKeys.installments(item.contractId), () => getInstallments(item.contractId))));
       if (generation !== sessionGeneration()) return;
@@ -352,7 +355,7 @@ export function useHelperActions() {
       if (changed) throw new Raised('a9', changed.contractId);
       if (lists.includes(null)) throw new Raised();
       setInvalidKeys((keys) => [...keys, optionKey(tried.draftId, tried.items)]);
-      if (bundle) throw new Raised('7j-a3');
+      if (bundle) throw new Raised('7j-a3', tried.items.some((item) => item.contractId === blockedId) ? blockedId : null);
     },
     [readInto],
   );
@@ -398,7 +401,7 @@ export function useHelperActions() {
                 if ((await checkSent(tried)) === 'sent') return;
               }
               markUnsure(null);
-              if (isApiError(error) && error.code === 'SCHEDULE_INVALID') return afterInvalid(tried, bundle);
+              if (isApiError(error) && error.code === 'SCHEDULE_INVALID') return afterInvalid(tried, bundle, blockedContractId(error));
               throw error;
             }
             markUnsure(tried);
@@ -419,6 +422,25 @@ export function useHelperActions() {
   );
 
   /**
+   * 거둔 요청(묶음이면 그 묶음의 것)을 약속 상세 캐시의 열린 요청에서 지운다. 다시 읽기가 실패하거나 늦어도, 다음에 보낸 요청을 옛 묶음으로 보거나 옛 요청을 보고 갔다고 하지 않게 한다.
+   * 거두기 전에 떠난 읽기는 멈춘다(늦게 와 옛 요청을 다시 넣지 않게). 그사이 열린 다른 요청은 그대로 두고, 이어서 refresh 로 새로 읽는다
+   */
+  const forgetRequest = useCallback(
+    async (contractIds: readonly number[], isGone: (change: ChangeRequest) => boolean) => {
+      await Promise.all(
+        contractIds.map(async (contractId) => {
+          const queryKey = contractKeys.detail(contractId);
+          await client.cancelQueries({ queryKey, exact: true });
+          const state = client.getQueryState<Contract>(queryKey);
+          if (!state?.data?.pendingChange || !isGone(state.data.pendingChange)) return;
+          client.setQueryData<Contract>(queryKey, { ...state.data, pendingChange: null }, { updatedAt: state.dataUpdatedAt });
+        }),
+      );
+    },
+    [client],
+  );
+
+  /**
    * 거두려던 요청이 이미 끝났거나 다른 요청으로 바뀜: 그 번호의 요청에 상대가 답했으면 a5, 아니면 조용히 새로 읽는다(기한 지남은 b7 이 말해 준다).
    * 어떻게 끝났는지 못 읽었으면 a11
    */
@@ -433,9 +455,10 @@ export function useHelperActions() {
       }
       if (answered) throw new Raised('a5', contractId);
       await readLatest();
+      await forgetRequest([contractId], (change) => change.changeId === id);
       refresh();
     },
-    [readLatest, refresh],
+    [forgetRequest, readLatest, refresh],
   );
 
   /**
@@ -474,13 +497,15 @@ export function useHelperActions() {
       }
       await readLatest();
       if (gone()) return;
+      if (cancelled) await forgetRequest(before.items.map((item) => item.contractId), (change) => change.batchId === id);
+      if (gone()) return;
       refresh();
       if (cancelled) {
         const { message, sub } = cancelledToast(before.items.length);
         toast(message, { sub });
       }
     },
-    [alive, readLatest, refresh],
+    [alive, forgetRequest, readLatest, refresh],
   );
 
   const cancel = useCallback(
@@ -505,12 +530,13 @@ export function useHelperActions() {
           }
           setSent(null);
           await readLatest();
+          await forgetRequest([contractId], (change) => change.changeId === id);
           refresh();
         },
         () => cancel(target),
       );
     },
-    [afterEnded, cancelBatch, perform, readContract, readLatest, refresh],
+    [afterEnded, cancelBatch, forgetRequest, perform, readContract, readLatest, refresh],
   );
 
   /**

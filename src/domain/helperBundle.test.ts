@@ -91,7 +91,7 @@ test('회차가 둘 이상 바뀌는 안: 7j 는 하나만 말하지 않고 바�
     { installmentId: 14, label: '4', dueDate: '2027-04-30', amount: 50_000, status: 'SCHEDULED' },
   ] } as unknown as InstallmentList;
   const over = batch([batchItem(1, 'REJECTED', { after: [...twice.after, { label: '4', dueDate: '2027-04-30', amount: 50_000 }] })], { status: 'CANCELLED', endReason: 'REJECTED' });
-  assert.deepEqual(endedView(over, () => undefined, () => list).cards[0].rows.map((row) => [row.date, row.kind]), [['1월 31일', 'paid'], ['2월 28일', 'kept'], ['3월 31일', 'kept'], ['4월 30일', 'next']]);
+  assert.deepEqual(endedView(over, () => ({ before: [...before, { label: '4', dueDate: '2027-04-30', amount: 50_000 }] }), () => list).cards[0].rows.map((row) => [row.date, row.kind]), [['1월 31일', 'paid'], ['2월 28일', 'kept'], ['3월 31일', 'kept'], ['4월 30일', 'next']]);
 });
 
 test('7j 카드 제목: 둘로, 셋으로, 미루기, 같은 일정', () => {
@@ -275,6 +275,37 @@ test('7l 끝난 까닭 다섯과 모름', () => {
     assert.deepEqual(quiet.lead, { kind: 'note', text });
     assert.deepEqual(quiet.cards.map((card) => card.pill.text), ['함께 취소됐어요', '함께 취소됐어요']);
   }
+});
+
+test('7l 끝난 뒤 따로 바꾼 약속: 날짜와 금액은 바꾸기 전 일정, 지금 회차 목록은 냈는지만', () => {
+  const over = batch([batchItem(1, 'REJECTED')], { status: 'CANCELLED', endReason: 'REJECTED' });
+  const first = { installmentId: 11, label: '1', dueDate: '2027-01-31', amount: 100_000, status: 'PAID' };
+  const rowsOf = (...items: object[]) => endedView(over, () => ({ before }), () => ({ installments: [first, ...items] }) as unknown as InstallmentList).cards[0].rows.map((row) => [row.date, row.amount, row.kind]);
+  const original = [['1월 31일', '냈어요', 'paid'], ['2월 28일', '10만원', 'kept'], ['3월 31일', '10만원', 'next']];
+  // 같은 회차 이름으로 날짜와 금액만 바뀜
+  assert.deepEqual(rowsOf({ installmentId: 12, label: '2', dueDate: '2027-03-05', amount: 90_000, status: 'SCHEDULED' }, { installmentId: 13, label: '3', dueDate: '2027-04-07', amount: 110_000, status: 'SCHEDULED' }), original);
+  // 2회차를 나눠 이제 2회차가 없음
+  assert.deepEqual(
+    rowsOf(
+      { installmentId: 12, ...before[0], status: 'SUPERSEDED' },
+      { installmentId: 14, label: '2-1', dueDate: '2027-02-28', amount: 50_000, status: 'SCHEDULED' },
+      { installmentId: 15, label: '2-2', dueDate: '2027-03-05', amount: 50_000, status: 'SCHEDULED' },
+      { installmentId: 13, ...before[1], status: 'SCHEDULED' },
+    ),
+    original,
+  );
+  // 미룬 뒤 냈으면 낸 회차로, 날짜는 원래 날짜
+  assert.deepEqual(rowsOf({ installmentId: 12, label: '2', dueDate: '2027-03-05', amount: 100_000, status: 'PAID' }, { installmentId: 13, ...before[1], status: 'SCHEDULED' })[1], ['2월 28일', '냈어요', 'paid']);
+});
+
+test('7l 이력을 읽는 중이거나 못 읽음: 지금 회차를 원래 일정인 것처럼 「그대로」라고 하지 않는다. 이력이 오면 채워진다', () => {
+  const over = batch([batchItem(1, 'REJECTED', { rejectReason: '어려워요' })], { status: 'CANCELLED', endReason: 'REJECTED' });
+  // 묶음이 끝난 뒤 따로 바꾼 약속
+  const list = { installments: [{ installmentId: 12, label: '2', dueDate: '2027-03-10', amount: 90_000, status: 'SCHEDULED' }, { installmentId: 13, label: '3', dueDate: '2027-03-31', amount: 110_000, status: 'SCHEDULED' }] } as unknown as InstallmentList;
+  const [unread] = endedView(over, () => undefined, () => list).cards;
+  assert.deepEqual([unread.rows, unread.wanted, unread.refusal?.text], [[], null, '어려워요']);
+  const [read] = endedView(over, () => ({ before }), () => list).cards;
+  assert.deepEqual(read.rows.map((row) => [row.date, row.amount, row.kind]), [['2월 28일', '10만원', 'kept'], ['3월 31일', '10만원', 'next']]);
 });
 
 test('7l 못 읽은 값은 그리지 않는다', () => {

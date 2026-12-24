@@ -498,6 +498,14 @@ export const contractsWord = (count: number) => (count > 4 ? `약속 ${count}개
 
 export type CheckRow = { key: 'total' | 'last' | 'payable'; ok: boolean; text: string };
 
+/** 한 분에게만 보낸(묶음 번호가 없는) 열린 도우미 요청이 있는 약속. 없으면 undefined */
+export function sentAlone(draft: Pick<AssistantDraft, 'items' | 'options'>, changeOf: (contractId: number) => ChangeRequest | null | undefined): AssistantDraftItem | undefined {
+  return draftItems(draft).find((item) => {
+    const change = changeOf(item.contractId);
+    return change != null && fromHelper(change) && (change.batchId ?? null) === null;
+  });
+}
+
 /**
  * 보낸 요청안에서 실제로 보낸 약속만. 「다른 안」은 요청안과 약속 수가 다를 수 있어, 보내지 않은 약속은 빼고 「다른 안」에만 있던 약속은 더한다.
  * 묶음 상태를 읽었으면 거기 있는 약속, 묶음 번호 없이 보낸 내 요청이 있으면 그 하나, 아직 모르면 요청안 그대로
@@ -505,10 +513,7 @@ export type CheckRow = { key: 'total' | 'last' | 'payable'; ok: boolean; text: s
 export function onlySent(draft: Pick<AssistantDraft, 'items' | 'options'>, changeOf: (contractId: number) => ChangeRequest | null | undefined, batch: Pick<ChangeBatch, 'items'> | undefined): AssistantDraftItem[] {
   const all = draftItems(draft);
   if (batch) return all.filter((item) => batch.items.some((one) => one.contractId === item.contractId));
-  const alone = all.find((item) => {
-    const change = changeOf(item.contractId);
-    return change != null && fromHelper(change) && (change.batchId ?? null) === null;
-  });
+  const alone = sentAlone(draft, changeOf);
   return alone ? [alone] : [...draft.items];
 }
 
@@ -670,10 +675,15 @@ export function isUnknownResult(error: Pick<ApiError, 'status'>): boolean {
   return error.status === 0 || error.status === 429 || error.status >= 500;
 }
 
+/** 서버가 오류에 짚어 준 막힌 약속(details.contractId). 없으면 null */
+export function blockedContractId(error: Pick<ApiError, 'details'>): number | null {
+  const id = (error.details as { contractId?: unknown } | undefined)?.contractId;
+  return typeof id === 'number' ? id : null;
+}
+
 export function helperOutcome(error: ApiError, action: HelperAction): HelperOutcome {
   if (error.status === 401) return { kind: 'none' };
-  const detail = (error.details as { contractId?: unknown } | undefined)?.contractId;
-  const contractId = typeof detail === 'number' ? detail : null;
+  const contractId = blockedContractId(error);
   if (action === 'cancel' && error.code === 'INVALID_STATE') return { kind: 'dialog', dialog: 'a5', contractId };
   const dialog = DIALOG_OF[error.code];
   if (dialog) return { kind: 'dialog', dialog, contractId };
