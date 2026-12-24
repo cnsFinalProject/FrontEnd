@@ -18,6 +18,7 @@ const changeMock = real<{
   editMockChange: (changeId: number, patch: Partial<ChangeRequest>) => void;
   withMockChangeDocuments: Fn;
   withMockChanges: Fn;
+  mockChangeHistory: Fn;
 }>('api/mock/fixtures/change');
 const { rejectedToast } = real<{ rejectedToast: { message: string } }>('domain/bundleReceived');
 const changeApi = real<Record<string, Fn>>('api/change');
@@ -73,6 +74,18 @@ function loseReply(name: string) {
       throw apiError('NETWORK_ERROR', '', 0);
     },
   });
+}
+/** 변경 이력(API-CTR-33) 읽기가 실패한다. recover 를 부르면 다시 된다 */
+function failHistory() {
+  const { mockChangeHistory } = changeMock;
+  const state = { reads: 0, recover: () => Object.assign(changeMock, { mockChangeHistory }) };
+  Object.assign(changeMock, {
+    mockChangeHistory: () => {
+      state.reads += 1;
+      throw apiError('NETWORK_ERROR', '', 0);
+    },
+  });
+  return state;
 }
 /** 5초 다시 읽기를 기다리지 않고 약속을 새로 읽는다 */
 const reread = (screen: Screen, client: Client) => screen.run(() => client.refetchQueries({ queryKey: ['contracts', 'detail', ID] }));
@@ -538,6 +551,52 @@ test('요청을 못 찾으면(없는 번호, 열린 요청 없음) 약속 상세
   await closeScreens();
   const none = await openAt('7m-ended', (one) => one.navigations.length > 0);
   assert.deepEqual(none.screen.navigations, [{ how: 'replace', to: DETAIL }]);
+});
+
+test('주소의 요청을 찾으려고 읽은 이력이 실패하면 약속 상세로 보내지 않고 다시 불러오게 한다', async () => {
+  const history = failHistory();
+  const { screen } = await openAt('7m', (one) => title(one) === '약속을 불러오지 못했어요', { requestId: 999_999 });
+  assert.ok(history.reads > 0);
+  assert.deepEqual(screen.navigations, []);
+  assert.equal(READY.request(screen), false);
+  assert.equal(screen.has(PLACEHOLDER), false);
+  // 다시 읽히면 그제야 없는 요청인 것을 알고 약속 상세로
+  history.recover();
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [{ how: 'replace', to: DETAIL }]);
+});
+
+test('요청이 끝났는데 이력을 못 읽으면 버튼은 꺼지고, 다시 불러오거나 홈으로 나갈 수 있다', async () => {
+  const history = failHistory();
+  const { screen, client } = await openAt('7m-signed', READY.signed);
+  changeMock.editMockChange(CHANGE, { status: 'WITHDRAWN' });
+  await reread(screen, client);
+  assert.ok(await screen.until(() => title(screen) === '불러오지 못했어요'));
+  assert.ok(history.reads > 0);
+  assert.deepEqual(screen.navigations, []);
+  assert.ok(rows(screen).includes('수락하고 서명했어요'));
+  assert.equal(screen.canPress('수락 취소하기'), false);
+  // 또 실패해도 멈추지 않고 같은 안내로 남는다
+  const { reads } = history;
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => history.reads > reads && sheet(screen)?.primary.busy === false));
+  assert.equal(title(screen), '불러오지 못했어요');
+  // 다시 읽히면 끝난 것을 알린다
+  history.recover();
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => title(screen) === ENDED));
+  await closeScreens();
+
+  const again = failHistory();
+  const two = await openAt('7m-signed', READY.signed);
+  changeMock.editMockChange(CHANGE, { status: 'WITHDRAWN' });
+  await reread(two.screen, two.client);
+  assert.ok(await two.screen.until(() => title(two.screen) === '불러오지 못했어요'));
+  assert.ok(again.reads > 0);
+  assert.equal(sheet(two.screen)?.secondary?.label, '홈으로');
+  await tapSheet(two.screen, 'secondary');
+  assert.deepEqual(two.screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
 });
 
 test('새 차용증 판을 모르면 멈추지 않고 「다시 받기」로 문서 목록과 약속을 다시 읽는다', async () => {
