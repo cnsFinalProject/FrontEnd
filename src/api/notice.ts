@@ -15,7 +15,7 @@ import { mockCall } from '@/api/mock';
 import { mockInbox, mockInboxToday, mockReadAll, mockReadNotice, mockUnreadCount, type InboxQuery } from '@/api/mock/fixtures/inbox';
 import { mockAlertSettings, mockUpdateAlertSettings } from '@/api/mock/fixtures/notice';
 import { kstDateOf } from '@/domain/dates';
-import { countAfterRead } from '@/domain/inbox';
+import { countAfterRead, noticesOf } from '@/domain/inbox';
 import { sessionGeneration } from '@/lib/session';
 import { getDevFlags } from '@/store/devState';
 import type { AlertSettings, AlertSettingsUpdate, InboxCategory, InboxPage, InboxTab, Notice, ReadAllRequest, ReadAllResponse, UnreadCount } from '@/types';
@@ -68,6 +68,8 @@ export const noticeKeys = {
   inboxLists: ['notice', 'inbox', 'list'] as const,
   inboxList: (tab: InboxTab, category: InboxCategory) => ['notice', 'inbox', 'list', tab, category] as const,
   unreadCount: ['notice', 'inbox', 'unreadCount'] as const,
+  /** 알림 하나 읽음(API-NTF-03) */
+  readNotice: ['notice', 'readNotice'] as const,
   alertSettings: ['notice', 'alertSettings'] as const,
   /** 상환 알림 저장(API-NTF-06). F10a 와 F10h 가 서로의 저장 중을 안다 */
   saveAlertSettings: ['notice', 'saveAlertSettings'] as const,
@@ -156,38 +158,54 @@ export function useUnreadCount() {
   return useQuery({ queryKey: noticeKeys.unreadCount, queryFn: getUnreadCount, networkMode: 'always', refetchOnMount: 'always' });
 }
 
+const countReadAt = (client: QueryClient) => client.getQueryState(noticeKeys.unreadCount)?.dataUpdatedAt;
+
+/** 읽음을 보낼 때 적어 두는 것: 계정, 읽음이 될 알림, 그때의 안 읽은 수를 읽은 때 */
+const readSent = (client: QueryClient, ids: readonly number[]) => ({ generation: sessionGeneration(), ids: new Set(ids), countAt: countReadAt(client) });
+
 /**
  * 서버가 읽음으로 바꾼 뒤 목록의 점과 안 읽은 수를 고치고, 둘 다 다시 읽는다.
- * 읽음 전에 보낸 읽기(이어 읽기 포함)가 늦게 와서 점을 되살리지 않게 먼저 멈춘다. 그 사이 계정이 바뀌었으면 false
+ * - 읽음 전에 보낸 읽기(이어 읽기 포함)가 늦게 와서 점을 되살리지 않게 먼저 멈춘다. 그 사이 계정이 바뀌었으면 false
+ * - 점은 보낼 때 있던 알림만 지운다. 답을 기다리는 사이 온 새 알림은 안 읽음 그대로
+ * - 수는 보낸 뒤 새로 읽었으면 이미 뺀 수일 수 있어 손대지 않는다. 고칠 때는 읽은 때를 그대로 두어, 같이 보낸 다른 읽음도 뺄 수 있게 한다
  */
-async function applyRead(client: QueryClient, generation: number | undefined, isRead: (notice: Notice) => boolean, countNow: (count: UnreadCount) => UnreadCount): Promise<boolean> {
-  if (generation !== sessionGeneration()) return false;
+async function applyRead(client: QueryClient, sent: ReturnType<typeof readSent>, countNow: (count: UnreadCount) => UnreadCount): Promise<boolean> {
+  if (sent.generation !== sessionGeneration()) return false;
   await client.cancelQueries({ queryKey: noticeKeys.inbox });
-  if (generation !== sessionGeneration()) return false;
+  if (sent.generation !== sessionGeneration()) return false;
   client.setQueriesData<InfiniteData<InboxPage>>({ queryKey: noticeKeys.inboxLists }, (list) =>
     list && {
       ...list,
       pages: list.pages.map((page) => ({
         ...page,
-        groups: page.groups.map((group) => ({ ...group, items: group.items.map((notice) => (isRead(notice) ? { ...notice, read: true } : notice)) })),
+        groups: page.groups.map((group) => ({ ...group, items: group.items.map((notice) => (sent.ids.has(notice.notificationId) ? { ...notice, read: true } : notice)) })),
       })),
     },
   );
-  client.setQueryData<UnreadCount>(noticeKeys.unreadCount, (count) => count && countNow(count));
+  if (sent.countAt === countReadAt(client)) {
+    client.setQueryData<UnreadCount>(noticeKeys.unreadCount, (count) => count && countNow(count), { updatedAt: sent.countAt });
+  }
   void client.invalidateQueries({ queryKey: noticeKeys.inbox });
   return true;
 }
 
-/** 알림 하나 읽음. 화면은 결과를 기다리지 않고, 실패해도 알리지 않는다(다음에 열 때 점이 그대로 있다) */
+/**
+ * 알림 하나 읽음. 화면은 결과를 기다리지 않고, 실패해도 알리지 않는다(다음에 열 때 점이 그대로 있다). 화면을 떠나도 끝까지 보낸다.
+ * 이미 읽은 알림과 보내고 있는 알림은 다시 보내지 않는다
+ */
 export function useReadNotice() {
   const queryClient = useQueryClient();
-  return useMutation({
+  const { mutate } = useMutation({
+    mutationKey: noticeKeys.readNotice,
     mutationFn: (notice: Notice) => readNotice(notice.notificationId),
     networkMode: 'always',
-    onMutate: () => ({ generation: sessionGeneration() }),
-    onSuccess: (_done, read, sent) =>
-      applyRead(queryClient, sent?.generation, (notice) => notice.notificationId === read.notificationId, (count) => countAfterRead(count, read, 1)),
-  }).mutate;
+    onMutate: (notice) => readSent(queryClient, [notice.notificationId]),
+    onSuccess: (_done, notice, sent) => applyRead(queryClient, sent, (count) => countAfterRead(count, notice, 1)),
+  });
+  return (notice: Notice) => {
+    const sending = queryClient.isMutating({ mutationKey: noticeKeys.readNotice, predicate: ({ state }) => (state.variables as Notice | undefined)?.notificationId === notice.notificationId });
+    if (!notice.read && sending === 0) mutate(notice);
+  };
 }
 
 /** 모두 읽음. 보낸 칸과 칩만 바꾸고, 성공한 뒤에만 점을 지운다. 계정이 바뀌었으면 결과를 버린다 */
@@ -196,10 +214,13 @@ export function useReadAllNotices({ onDone, onFailed }: { onDone: (sent: ReadAll
   return useMutation({
     mutationFn: readAllNotices,
     networkMode: 'always',
-    onMutate: () => ({ generation: sessionGeneration() }),
+    onMutate: ({ tab, category }) => {
+      const lists = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: noticeKeys.inboxLists });
+      const inView = lists.flatMap(([, list]) => noticesOf(list?.pages ?? [])).filter((notice) => notice.tab === tab && (category === 'ALL' || notice.category === category));
+      return readSent(queryClient, inView.map((notice) => notice.notificationId));
+    },
     onSuccess: async (_done, body, sent) => {
-      const inView = (notice: Notice) => notice.tab === body.tab && (body.category === 'ALL' || notice.category === body.category);
-      if (await applyRead(queryClient, sent?.generation, inView, (count) => countAfterRead(count, body))) onDone(body);
+      if (await applyRead(queryClient, sent, (count) => countAfterRead(count, body))) onDone(body);
     },
     onError: (_error, _body, sent) => {
       if (sent?.generation === sessionGeneration()) onFailed();

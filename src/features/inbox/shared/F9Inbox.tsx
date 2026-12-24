@@ -89,7 +89,7 @@ type Ready = Extract<ReturnType<typeof useInboxView>, { ready: true }>;
 
 function InboxBody({ inbox }: { inbox: Ready }) {
   const { tab, category, bubble, sections, hasChips } = inbox;
-  const { open, openingId, dialog, openFromDialog, closeDialog } = useOpenNotice(inbox.loaded);
+  const { open, openingId, dialog, openFromDialog, closeDialog } = useOpenNotice();
   return (
     <>
       <View style={styles.head}>

@@ -9,6 +9,7 @@ import { detailElsewhere, isOneShot, visibleInstallments } from './contractDetai
 import { cardDestination, cardHref } from './homeCards.ts';
 import { isHelperNotice } from './inbox.ts';
 import { moneyTight } from './money.ts';
+import { latestPaid, moneyInShown } from './moneyIn.ts';
 import { repayAlertText } from './repay.ts';
 import { transferOutcome } from './repayFlow.ts';
 
@@ -54,16 +55,26 @@ export function contractIdOf(notice: Pick<Notice, 'contractId' | 'link'>, transf
   return [notice.contractId, notice.link?.params?.contractId, transfer?.contractId].find(isId) ?? null;
 }
 
-/** 회차(API-TR-03)까지 봐야 갈 곳을 아는 알림: 갚기 결과(회차 이름), 빌린 사람 연체(아직 밀렸는지) */
+/** 회차(API-TR-03)까지 봐야 갈 곳을 아는 알림: 갚기 결과(회차 이름), 빌린 사람 연체(아직 밀렸는지), 들어온 돈(마지막에 받은 회차인지) */
 export function needsInstallments(notice: Pick<Notice, 'type'>, contract: Pick<ContractDetail, 'myRole' | 'status'> | null, transfer: TransferStatus | null): boolean {
   if (transfer) return transfer.kind === 'REPAY' && (transfer.status === 'COMPLETED' || transfer.status === 'FAILED');
+  if (notice.type === 'REPAID') return contract?.myRole === 'LENDER' && moneyInShown(contract.status);
   return notice.type === 'OVERDUE' && contract?.myRole === 'BORROWER' && contract.status === 'REPAYING';
 }
 
-/** 이 알림보다 새로 들어온 돈 알림(REPAID)이 같은 약속에 없는지. 들어옴 화면은 늘 마지막에 들어온 돈을 보인다 */
-export function isNewestRepaid(notice: Notice, loaded: readonly Notice[]): boolean {
-  const at = Date.parse(notice.createdAt);
-  return !loaded.some((other) => other.type === 'REPAID' && other.tab === notice.tab && other.contractId === notice.contractId && Date.parse(other.createdAt) > at);
+/**
+ * 갚은 때(trade)와 알림 때(notification)는 다른 서버가 적어, 이만큼은 어긋나도 같은 입금으로 본다.
+ * 여유가 없으면 알림 서버 시계가 조금 늦은 것만으로 맞는 알림이 들어옴 화면을 못 연다. 갚을 때마다 PIN 을 넣어 1분 안에 두 회차가 들어오는 일은 드물다
+ */
+const CLOCK_GAP_MS = 60_000;
+
+/**
+ * 들어온 돈 알림(REPAID)이 마지막에 받은 회차의 것인지. 들어옴 화면(F5b, F6e)은 늘 그 회차(latestPaid)를 보여,
+ * 알림 뒤에 받은 회차가 있거나 회차를 못 읽었으면 다른 돈을 보일 수 있어 열지 않는다
+ */
+function isLastPaid(notice: Notice, installments: InstallmentList | null): boolean {
+  const last = latestPaid(visibleInstallments(installments?.installments ?? []));
+  return Boolean(last?.paidAt && Date.parse(last.paidAt) <= Date.parse(notice.createdAt) + CLOCK_GAP_MS);
 }
 
 /** 약속이 끝났다고 알리는 알림. 「이 약속은 끝났어요」를 다시 묻지 않고 바로 끝난 약속으로 간다 */
@@ -74,8 +85,6 @@ export type NoticeFacts = {
   contract: ContractDetail | null;
   transfer: TransferStatus | null;
   installments: InstallmentList | null;
-  /** 같은 약속의 가장 새 REPAID 인지(isNewestRepaid) */
-  newestRepaid: boolean;
 };
 
 const open = (href: NoticeHref): NoticeTarget => ({ kind: 'open', href });
@@ -107,27 +116,31 @@ function transferTarget(id: number, transfer: TransferStatus, { contract, instal
 const isOver = (contract: Pick<ContractDetail, 'status'>): boolean =>
   contract.status === 'COMPLETED' || contract.status === 'CANCELLED' || contract.status === 'ENDED';
 
-function endedTarget(notice: Notice, contract: ContractDetail, newestRepaid: boolean): NoticeTarget {
+function endedTarget(notice: Notice, contract: ContractDetail, installments: InstallmentList | null): NoticeTarget {
   const id = contract.contractId;
   if (doneScreen(undefined, contract.status, contract.endReason, undefined) === 'home') return { kind: 'disconnected' };
   const paidOff = contract.status === 'COMPLETED';
-  if (paidOff && notice.type === 'REPAID' && notice.tab === 'LEND' && newestRepaid) return open(page.received(id));
+  if (paidOff && notice.type === 'REPAID' && contract.myRole === 'LENDER' && isLastPaid(notice, installments)) return open(page.received(id));
   if (paidOff && notice.type === 'FULLY_PAID') return open(page.paidOff(id));
+  // 협상이 왜 끝났는지는 협상 종료 화면(F3c, F3d, F3f)이 보인다(F-CTR-14). 끝난 약속(done)에는 까닭이 없다
+  if (contract.status === 'ENDED' && notice.type === 'ENDED') return open(page.negotiate(id));
   if (ENDING_TYPES.has(notice.type)) return open(page.done(id));
   const why = paidOff ? '다 갚아서 끝난 약속이에요.' : '취소되거나 그만둔 약속이에요.';
   return { kind: 'ended', contractId: id, body: `${why}\n기록은 끝난 약속에서 볼 수 있어요.` };
 }
 
 /** 상환 중인 약속 */
-function repayingTarget(notice: Notice, contract: ContractDetail, { installments, newestRepaid }: NoticeFacts): NoticeTarget {
+function repayingTarget(notice: Notice, contract: ContractDetail, { installments }: NoticeFacts): NoticeTarget {
   const id = contract.contractId;
   const lender = contract.myRole === 'LENDER';
   const change = contract.pendingChange;
   if (notice.type.startsWith('CHANGE_') && change) {
-    // 받은 쪽은 답하기부터 새 차용증 서명까지 review, 보낸 쪽은 change 주소 하나가 단계를 그린다(docs/structure.md 7번)
-    return open(change.requesterRole === contract.myRole ? page.change(id) : page.review(id, change.changeId));
+    // 받은 쪽은 답하기부터 새 차용증 서명까지 review, 보낸 쪽은 change 주소 하나가 단계를 그린다(docs/structure.md 7번).
+    // 여러 약속을 묶어 보낸 요청은 도우미(F5d b10, 7k)가 모두의 답을 보인다. 묶음을 받은 쪽(7m)은 아직 주소가 없다(MISSING.md)
+    if (change.requesterRole !== contract.myRole) return open(page.review(id, change.changeId));
+    return open(change.batchId ? page.helper(id) : page.change(id));
   }
-  if (notice.type === 'REPAID' && lender && newestRepaid) return open(page.received(id));
+  if (notice.type === 'REPAID' && lender && isLastPaid(notice, installments)) return open(page.received(id));
   if (notice.type === 'OVERDUE_NOTE' && lender) return open(page.overdue(id));
   if (notice.type === 'OVERDUE' && !lender && installments && visibleInstallments(installments.installments).some((item) => item.status === 'OVERDUE')) {
     return open(page.overdue(id));
@@ -144,7 +157,7 @@ export function noticeTarget(notice: Notice, facts: NoticeFacts): NoticeTarget {
   if (result) return result;
   // 약속을 읽지 못했으면 약속 상세가 불러오지 못함, 볼 수 없음을 알린다
   if (!contract) return open(page.detail(id));
-  if (isOver(contract)) return endedTarget(notice, contract, facts.newestRepaid);
+  if (isOver(contract)) return endedTarget(notice, contract, facts.installments);
   if (contract.status === 'REPAYING') return repayingTarget(notice, contract, facts);
   const connecting = cardDestination({ ...contract, peerName: contract.peer?.name ?? null });
   if (connecting !== 'contract') return open(cardHref({ open: connecting, contractId: id }));

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import type { InboxPage, Notice, UnreadCount } from '../types/index.ts';
 import {
+  allRead,
   bellCount,
   bellLabel,
   countAfterRead,
@@ -111,6 +112,17 @@ test('처음 칸: 가장 최근 안 읽은 알림 → 가장 최근 알림 → �
   assert.equal(firstTab({ LEND: [lend({ createdAt: older })], BORROW: [notice()] }), 'BORROW');
   assert.equal(firstTab({ LEND: [lend({ read: true })], BORROW: [notice({ read: true, createdAt: older })] }), 'LEND');
   assert.equal(firstTab({ LEND: [], BORROW: [] }), 'BORROW');
+});
+
+test('처음 칸: 안 읽은 알림이 다음 쪽에만 있으면 칸별 안 읽은 수로 고른다', () => {
+  const lists = { LEND: [notice({ tab: 'LEND', read: true, createdAt: '2027-01-01T00:00:00Z' })], BORROW: [notice({ read: true })] };
+  assert.equal(allRead(lists), true);
+  assert.equal(firstTab(lists, count(1, 0)), 'LEND', '더 최근 알림은 갚을 약속이지만 모두 읽음');
+  assert.equal(firstTab(lists, count(0, 1)), 'BORROW');
+  assert.equal(firstTab(lists, count(1, 1)), 'BORROW', '어느 쪽이 더 최근인지 모름');
+  assert.equal(firstTab(lists, count(0, 0)), 'BORROW');
+  assert.equal(firstTab({ ...lists, BORROW: [notice()] }, count(5, 1)), 'BORROW', '읽어 둔 안 읽은 알림이 먼저');
+  assert.equal(allRead({ ...lists, BORROW: [notice()] }), false);
 });
 
 test('말풍선: 두 칸을 합친 수와 가장 최근 안 읽은 알림 제목. 다른 칸에만 있으면 칸 이름을 말한다', () => {

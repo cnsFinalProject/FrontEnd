@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useContracts } from '@/api/contract';
 import { inboxToday, noticeKeys, useInbox, useReadAllNotices, useUnreadCount } from '@/api/notice';
 import { useMe } from '@/api/user';
-import { firstTab, inboxBubble, inboxEmpty, inboxSections, noticesOf, readAllDone, unreadIn } from '@/domain/inbox';
+import { allRead, firstTab, inboxBubble, inboxEmpty, inboxSections, noticesOf, readAllDone, unreadIn } from '@/domain/inbox';
 import { useToday } from '@/lib/useToday';
 import type { InboxCategory, InboxTab, Notice } from '@/types';
 import { toast } from '@/ui/toast';
@@ -26,7 +26,7 @@ export function useInboxView(nearEnd: boolean) {
   const [refreshing, setRefreshing] = useState(false);
 
   const me = useMe();
-  const { data: count, refetch: refetchCount } = useUnreadCount();
+  const { data: count, refetch: refetchCount, isFetchedAfterMount: countSettled } = useUnreadCount();
   const contracts = useContracts('ACTIVE', { includeCompleted: false }); // 홈과 같은 캐시
   const { refetch: refetchContracts } = contracts;
   const lend = useInbox('LEND', 'ALL');
@@ -41,11 +41,14 @@ export function useInboxView(nearEnd: boolean) {
   );
   const notices = useMemo(() => (active.data ? noticesOf(active.data.pages) : null), [active.data]);
 
-  // 처음 칸은 두 칸을 새로 읽은 뒤 한 번만 정한다. 새로 읽지 못했으면 읽어 둔 목록으로 정하고, 그것도 없으면 a1
+  // 처음 칸은 두 칸을 새로 읽은 뒤 한 번만 정한다. 새로 읽지 못했으면 읽어 둔 목록으로 정하고, 그것도 없으면 a1.
+  // 안 읽은 알림이 아직 안 읽은 다음 쪽에만 있을 수 있으면 안 읽은 수(못 읽음 포함)까지 기다린다
   const settled = lend.isFetchedAfterMount && borrow.isFetchedAfterMount;
   const hasLists = lend.data !== undefined && borrow.data !== undefined;
-  if (view === null && settled && hasLists) {
-    const tab = firstTab(lists);
+  const needsCount = (lend.hasNextPage || borrow.hasNextPage) && allRead(lists);
+  if (view === null && settled && hasLists && (countSettled || !needsCount)) {
+    // 다음 쪽이 없으면 목록이 전부라 보지 않는다(홈 종이 남긴 옛 수일 수 있다)
+    const tab = firstTab(lists, needsCount ? count : null);
     setView({ tab, category: 'ALL', opened: tab });
   }
 
@@ -147,7 +150,5 @@ export function useInboxView(nearEnd: boolean) {
     },
     refreshing,
     refresh,
-    /** 읽어 둔 모든 알림(같은 약속에 더 새 알림이 있는지 볼 때) */
-    loaded: notices ? [...lists.LEND, ...lists.BORROW, ...notices] : [...lists.LEND, ...lists.BORROW],
   } as const;
 }

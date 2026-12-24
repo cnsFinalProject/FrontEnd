@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { ChangeRequest, ContractDetail, Installment, InstallmentList, Notice, TransferStatus } from '../types/index.ts';
-import { contractIdOf, isNewestRepaid, needsInstallments, noticeTarget, transferIdOf, type NoticeFacts } from './inboxOpen.ts';
+import { contractIdOf, needsInstallments, noticeTarget, transferIdOf, type NoticeFacts } from './inboxOpen.ts';
 
 const ID = 42;
 
@@ -26,7 +26,7 @@ const result = (type: string, more: Partial<Notice> = {}) => notice(type, { link
 const contract = (more: Partial<ContractDetail> = {}): ContractDetail =>
   ({ contractId: ID, status: 'REPAYING', endReason: null, myRole: 'BORROWER', myAction: 'NONE', peer: { name: '박도윤' }, pendingChange: null, ...more }) as ContractDetail;
 const lender = (more: Partial<ContractDetail> = {}) => contract({ myRole: 'LENDER', ...more });
-const change = (requesterRole: 'LENDER' | 'BORROWER') => ({ changeId: 31, requesterRole, status: 'PENDING' }) as ChangeRequest;
+const change = (requesterRole: 'LENDER' | 'BORROWER', batchId: number | null = null) => ({ changeId: 31, requesterRole, status: 'PENDING', batchId }) as ChangeRequest;
 
 const turn = (label: string, status: Installment['status'], installmentId = 5) => ({ installmentId, label, status, dueDate: '2027-03-05', amount: 30_000 }) as Installment;
 const list = (...installments: Installment[]) => ({ installments }) as InstallmentList;
@@ -43,7 +43,7 @@ const transfer = (more: Partial<TransferStatus> = {}): TransferStatus => ({
   ...more,
 });
 
-const facts = (more: Partial<NoticeFacts> = {}): NoticeFacts => ({ contract: contract(), transfer: null, installments: null, newestRepaid: true, ...more });
+const facts = (more: Partial<NoticeFacts> = {}): NoticeFacts => ({ contract: contract(), transfer: null, installments: null, ...more });
 /** 「/contract/[id]/receipt/[no] no=2-1」 처럼 */
 function goes(item: Notice, more: Partial<NoticeFacts> = {}): string {
   const target = noticeTarget(item, facts(more));
@@ -104,22 +104,22 @@ test('대여 송금 실패 뒤 다시 보냈으면 옛 실패 알림은 지금 �
   assert.equal(goes(result('DISBURSE_FAILED'), { ...old, contract: null }), DETAIL);
 });
 
-test('들어온 돈(REPAID, 빌려준 사람): 가장 새것만 들어옴 화면, 옛것은 약속 상세. 완납 뒤 옛것은 b4', () => {
-  const repaid = notice('REPAID', { tab: 'LEND' });
-  assert.equal(goes(repaid, { contract: lender() }), '/contract/[id]/received');
-  assert.equal(goes(repaid, { contract: lender(), newestRepaid: false }), DETAIL);
-  assert.equal(goes(repaid, { contract: lender({ status: 'COMPLETED' }) }), '/contract/[id]/received');
-  assert.equal(goes(repaid, { contract: lender({ status: 'COMPLETED' }), newestRepaid: false }), 'ended');
-  assert.equal(goes(notice('REPAID')), DETAIL, '빌린 사람인데 송금 번호가 없음');
-});
-
-test('같은 약속에 더 새 REPAID 가 있는지', () => {
-  const at = (createdAt: string, more: Partial<Notice> = {}) => notice('REPAID', { tab: 'LEND', createdAt, ...more });
-  const [old, fresh] = [at('2027-01-31T05:07:24Z'), at('2027-02-28T11:05:42Z', { notificationId: 2 })];
-  assert.equal(isNewestRepaid(old, [fresh, old]), false);
-  assert.equal(isNewestRepaid(fresh, [fresh, old]), true);
-  assert.equal(isNewestRepaid(old, [{ ...fresh, contractId: 43 }, old]), true, '다른 약속');
-  assert.equal(isNewestRepaid(old, [{ ...fresh, tab: 'BORROW' }, old]), true, '내가 갚은 알림');
+test('들어온 돈(REPAID, 빌려준 사람): 마지막에 받은 회차의 알림만 들어옴 화면. 더 나중에 받은 회차가 있거나 모르면 약속 상세, 완납 뒤면 b4', () => {
+  const paid = (label: string, paidAt: string, id: number) => ({ ...turn(label, 'PAID', id), paidAt });
+  const first = paid('1', '2027-01-31T05:07:22Z', 1);
+  const second = paid('2-1', '2027-02-28T11:05:40Z', 2);
+  const both = list(first, second, turn('2-2', 'SCHEDULED', 3));
+  const at = (createdAt: string) => notice('REPAID', { tab: 'LEND', createdAt });
+  const [old, fresh] = [at('2027-01-31T05:07:24Z'), at('2027-02-28T11:05:42Z')];
+  const over = lender({ status: 'COMPLETED' });
+  assert.equal(goes(fresh, { contract: lender(), installments: both }), '/contract/[id]/received');
+  assert.equal(goes(old, { contract: lender(), installments: list(first) }), '/contract/[id]/received', '아직 그 뒤에 받은 회차가 없음');
+  assert.equal(goes(old, { contract: lender(), installments: both }), DETAIL, '새 알림을 아직 못 읽었어도 회차로 안다');
+  assert.equal(goes(at('2027-02-28T11:05:39Z'), { contract: lender(), installments: both }), '/contract/[id]/received', '서버끼리 시계가 조금 어긋남');
+  assert.equal(goes(fresh, { contract: lender() }), DETAIL, '회차를 못 읽음');
+  assert.equal(goes(fresh, { contract: over, installments: both }), '/contract/[id]/received');
+  assert.equal(goes(old, { contract: over, installments: both }), 'ended');
+  assert.equal(goes(notice('REPAID'), { installments: both }), DETAIL, '빌린 사람인데 송금 번호가 없음');
 });
 
 test('연체와 사정 알림', () => {
@@ -155,6 +155,11 @@ test('변경: 받은 요청이면 답하는 화면과 요청 번호, 보낸 요�
   assert.equal(goes(notice('DUE_ALERT'), received), DETAIL, '변경 알림이 아님');
 });
 
+test('여러 약속을 묶은 변경 요청: 보낸 쪽은 모두의 답이 보이는 도우미, 받은 쪽(7m)은 주소가 아직 없어 답하는 화면', () => {
+  assert.equal(goes(notice('CHANGE_ACCEPTED'), { contract: contract({ pendingChange: change('BORROWER', 6501) }) }), '/(tabs)/helper contractId=42');
+  assert.equal(goes(notice('CHANGE_PROPOSED'), { contract: lender({ pendingChange: change('BORROWER', 6501) }) }), '/contract/[id]/change/review requestId=31');
+});
+
 test('도우미 알림은 약속을 읽지 못해도 그 약속의 도우미', () => {
   assert.equal(goes(notice('ASSISTANT_SHORTFALL'), { contract: null }), '/(tabs)/helper contractId=42');
   assert.equal(goes(notice('ASSISTANT_DRAFT_READY', { link: { screen: 'ASSISTANT', params: null } })), '/(tabs)/helper contractId=42');
@@ -173,7 +178,8 @@ test('끝난 약속: 지난 알림은 b4, 끝을 알리는 알림은 바로 끝�
   const past = noticeTarget(notice('OFFER_SENT'), facts(quit));
   assert.ok(past.kind === 'ended' && past.body.startsWith('취소되거나 그만둔 약속이에요.'));
   assert.equal(goes(notice('CONCLUDED'), cancelled), 'ended');
-  assert.equal(goes(notice('ENDED'), quit), '/contract/[id]/done');
+  assert.equal(goes(notice('ENDED'), quit), '/contract/[id]/negotiate', '왜 끝났는지는 협상 종료 화면에만 있다');
+  assert.equal(goes(notice('ENDED'), cancelled), '/contract/[id]/done', '협상 화면이 없는 약속');
   for (const type of ['CONTRACT_CANCELLED', 'UNSENT_24H', 'CANCEL_ANSWERED']) assert.equal(goes(notice(type), cancelled), '/contract/[id]/done', type);
   assert.equal(goes(notice('CONNECT_INVITED'), { contract: contract({ status: 'CANCELLED', endReason: 'INVITE_EXPIRED' }) }), 'disconnected');
 });
@@ -202,4 +208,7 @@ test('회차는 필요한 알림에만 읽는다', () => {
   assert.equal(needsInstallments(notice('OVERDUE'), contract(), null), true);
   assert.equal(needsInstallments(notice('OVERDUE'), lender(), null), false);
   assert.equal(needsInstallments(notice('DUE_ALERT'), contract(), null), false);
+  assert.equal(needsInstallments(notice('REPAID'), lender(), null), true);
+  assert.equal(needsInstallments(notice('REPAID'), lender({ status: 'COMPLETED' }), null), true);
+  assert.equal(needsInstallments(notice('REPAID'), contract(), null), false);
 });

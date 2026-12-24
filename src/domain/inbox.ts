@@ -109,9 +109,18 @@ type ByTab = Record<InboxTab, readonly Notice[]>;
 
 const latestUnread = (lists: ByTab): Notice | null => latest([...lists.LEND, ...lists.BORROW].filter((notice) => !notice.read));
 
-/** 처음 여는 칸: 가장 최근 안 읽은 알림이 있는 칸, 없으면 가장 최근 알림이 있는 칸, 둘 다 비면 갚을 약속 */
-export function firstTab(lists: ByTab): InboxTab {
-  return (latestUnread(lists) ?? latest([...lists.LEND, ...lists.BORROW]))?.tab ?? 'BORROW';
+/** 읽어 둔 알림에는 안 읽은 것이 없는지. 다음 쪽이 더 있으면 거기 있을 수 있어 서버 수를 본다 */
+export const allRead = (lists: ByTab): boolean => latestUnread(lists) === null;
+
+/**
+ * 처음 여는 칸: 가장 최근 안 읽은 알림이 있는 칸, 없으면 가장 최근 알림이 있는 칸, 둘 다 비면 갚을 약속.
+ * 안 읽은 알림이 다음 쪽에만 있으면 칸별 안 읽은 수(count)로 안다. 두 칸 다 그러면 어느 쪽이 더 최근인지 몰라 가장 최근 알림의 칸
+ */
+export function firstTab(lists: ByTab, count: UnreadCount | null = null): InboxTab {
+  const unread = latestUnread(lists);
+  if (unread) return unread.tab;
+  const tab = latest([...lists.LEND, ...lists.BORROW])?.tab ?? 'BORROW';
+  return !unreadIn(count, tab, 'ALL') && unreadIn(count, otherTab(tab), 'ALL') ? otherTab(tab) : tab;
 }
 
 /** unread 면 안경 수달, 아니면 편안한 수달 */
