@@ -10,7 +10,7 @@
 // 답은 이 훅 안에만 있다. 화면을 나가면 지워지고 처음부터 다시 묻는다. 보낼 때는 sealOnce 로 감싸 요청 기록에도 남지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { contractKeys } from '@/api/contract';
 import { signKeys, useQuitSigning, useReopenSigning, useSafetyCheck } from '@/api/sign';
@@ -97,6 +97,21 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
   const quitting = useQuitSigning(contractId, (error) => explain(error, 'quit'));
   const reopening = useReopenSigning(contractId, (error) => explain(error, 'reopen'));
 
+  // a1 이 떠 있는데 합의안이 바뀌어 저절로 닫히면 멈추지 않았다고 알린다(SignRoute 의 새 합의 안내보다 먼저라 그것은 다시 띄우지 않는다).
+  // 「멈추기」를 눌렀으면 explain 이 알린다
+  const stopSent = useRef(false);
+  useEffect(() => {
+    if (dialog !== 'stop') return undefined;
+    stopSent.current = false;
+    return () => {
+      if (stopSent.current) return;
+      const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
+      const stage = fresh ? signStage(fresh) : null;
+      if (stage === null || !isLiveSignStage(stage) || !fresh?.latestOffer || fresh.latestOffer.offerId === offerId) return;
+      toastNewOffer(stage === 'safety' ? 'stop' : 'stopPassed');
+    };
+  }, [dialog, contractId, offerId, queryClient]);
+
   /** 알림창의 되돌릴 수 없는 요청(약속 취소, 다시 협상). 한 번에 하나, 끝나면 알림창을 닫는다 */
   const runDialogRequest = (mutate: (options: { onSettled: () => void }) => void) => {
     if (locked) return;
@@ -112,6 +127,7 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
 
   const send = (stopping: boolean) => {
     if (locked || offerId === undefined) return;
+    stopSent.current = stopping;
     single((done) =>
       check.mutate({ offerId, answers: sealOnce(questions.length > 0 ? answerList(questions, answers) : null), stopping }, {
         onSettled: () => {

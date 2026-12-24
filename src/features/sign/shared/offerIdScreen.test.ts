@@ -170,12 +170,14 @@ test('알림창이 떠 있는 중 합의안이 바뀌면 닫는다. 바뀌기 �
     await refetch(screen, client, id);
     assert.ok(await screen.until(() => screen.sheet() === undefined && screen.button('서명하기') !== undefined));
     assert.equal(anyChecked(screen), false);
+    const closed = useToastStore.getState().current?.sub;
     await screen.run(late);
     assert.ok(await screen.until(() => bodies.check.length + bodies.reopen.length > 0 && client.isMutating() === 0));
     assert.deepEqual([...bodies.check, ...bodies.reopen].map((body) => body.offerId), [old]);
     assert.deepEqual([stored(id).status, stored(id).mySafetyCheck], ['SIGNING', 'NONE']);
-    // 합의안이 바뀐 안내 뒤, 늦게 눌린 「멈추기」만 멈추지 않았다고 다시 알린다
-    assert.deepEqual(toasts.messages, id === safetyFirst ? [CHANGED, NOT_STOPPED] : [CHANGED]);
+    // 멈춤 알림창이 저절로 닫히면 멈추지 않았다고 알리고, 늦게 눌린 「멈추기」도 같은 말로 알린다
+    assert.equal(closed, id === safetyFirst ? '그사이 내용이 바뀌었어요. 다시 확인해 주세요' : '조건을 다시 확인해 주세요');
+    assert.deepEqual(toasts.messages, id === safetyFirst ? [NOT_STOPPED, NOT_STOPPED] : [CHANGED]);
     await screen.close();
     bodies = { check: [], reopen: [] };
     toasts.messages.length = 0;
