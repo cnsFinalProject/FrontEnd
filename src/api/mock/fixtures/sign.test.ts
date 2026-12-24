@@ -193,3 +193,17 @@ test('서명: 「서명 응답 못 받음」은 저장하고 TIMEOUT', () => {
   rejects(() => sign(READY, body(), { ...off, signReplyLost: true }, T0), 'TIMEOUT');
   assert.equal(read(READY).myAction, 'WAIT_PEER_SIGN');
 });
+
+test('비대면 시작 번호: 내 서명을 마친 약속은 상대가 서명하면 체결, 서명 전에는 그만둘 수 있다', () => {
+  const { remoteWait, remoteReady } = SIGN_SEED_IDS;
+  assert.deepEqual([read(remoteWait).method, read(remoteWait).myRole, read(remoteWait).myAction], ['INVITE', 'LENDER', 'WAIT_PEER_SIGN']);
+  assert.deepEqual(read(remoteWait).document?.signatures.map((item) => item.role), ['LENDER']);
+  assert.deepEqual([read(remoteReady).method, read(remoteReady).myAction, read(remoteReady).document?.signatures.length], ['INVITE', 'SIGN', 0]);
+  assert.equal(read(READY).method, 'QR');
+  simulateSignPeer(remoteWait, 'sign', off, T0);
+  assert.deepEqual([read(remoteWait).status, read(remoteWait).myAction], ['CONCLUDED', 'SEND_MONEY']);
+  rejects(() => endNegotiation(remoteWait, { reason: 'QUIT' }, off, T0), 'INVALID_STATE');
+  resetNegotiateMock();
+  endNegotiation(remoteWait, { reason: 'QUIT' }, off, T0);
+  assert.deepEqual([read(remoteWait).status, read(remoteWait).endReason], ['ENDED', 'QUIT']);
+});
