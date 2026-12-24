@@ -95,7 +95,7 @@ const paidList = (): InstallmentList => ({
   pendingRepayment: null,
 });
 
-test('오류 코드마다 갈 화면이 정해져 있다(피그마 a3, a4, a5, a8, a9, 공통 알림창)', () => {
+test('오류 코드마다 갈 화면이 정해져 있다(피그마 a3, a4, a5, a8, 공통 알림창)', () => {
   const alertOf = (code: string, status: number) => {
     const outcome = repayErrorOutcome(apiError(code, '서버 문장', status));
     return outcome.kind === 'alert' ? outcome.alert : outcome.kind;
@@ -104,7 +104,6 @@ test('오류 코드마다 갈 화면이 정해져 있다(피그마 a3, a4, a5, a
   assert.equal(alertOf('BANK_MAINTENANCE', 503), 'a4');
   assert.equal(alertOf('REPAYMENT_IN_PROGRESS', 409), 'a5');
   assert.equal(alertOf('SAME_ACCOUNT', 422), 'a8');
-  assert.equal(alertOf('UPSTREAM_UNAVAILABLE', 503), 'a9');
   // 피그마에 없는 막힘은 공통 알림창 하나(사용자 12-21 결정)
   for (const code of ['DAILY_LIMIT_EXCEEDED', 'ACCOUNT_SUSPENDED', 'ACCOUNT_CLOSED', 'PIN_APPROVAL_INVALID', 'AMOUNT_MISMATCH', 'INSTALLMENT_NOT_DUE', 'SOMETHING_NEW']) {
     assert.equal(alertOf(code, 422), 'common', code);
@@ -255,6 +254,80 @@ test('지켜보던 송금이 사라지고 목록에도 없으면 새로 읽고 �
 test('볼 수 없는 약속이 되면 멈추고 약속 상세가 알린다', async () => {
   const { deps } = harness({ transfer: () => apiError('NOT_PARTY', '', 403) });
   assert.deepEqual(await followRepay(deps, sendStart()), { kind: 'cannotSee' });
+});
+
+// ─── 첫 요청의 UPSTREAM_UNAVAILABLE(#112): 게이트웨이가 갚기 서비스에 닿지 못한 때와 답을 못 받은 때에 같은 코드를 준다 ───
+
+const upstream = (status = 503) => apiError('UPSTREAM_UNAVAILABLE', '은행과 연결이 잠시 끊겼어요.', status);
+
+test('첫 요청의 UPSTREAM_UNAVAILABLE 은 a9 「빠져나간 돈은 없어요」가 아니라 결과를 모름', () => {
+  assert.deepEqual(repayErrorOutcome(upstream()), { kind: 'unknown' });
+  assert.deepEqual(repayErrorOutcome(upstream(504)), { kind: 'unknown' });
+  // 갚기 서비스가 스스로 준 점검은 그대로 a4
+  assert.deepEqual(repayErrorOutcome(apiError('BANK_MAINTENANCE', '', 503)), { kind: 'alert', alert: 'a4', message: null });
+});
+
+test('첫 답이 503 인데 서버는 처리하고 있었으면 다시 보내지 않고 그 송금을 따라가 s4', async () => {
+  const pending = status('CONFIRMING', { transferId: 7302, installmentId: INSTALLMENT });
+  const { deps, calls } = harness({
+    send: [upstream()],
+    installments: () => withPending(pending),
+    transfer: (elapsed) => status(elapsed >= 1_000 ? 'COMPLETED' : 'CONFIRMING', { transferId: 7302 }),
+  });
+  assert.equal((await followRepay(deps, sendStart())).kind, 'done');
+  assert.deepEqual(calls.send, [KEY]);
+});
+
+test('첫 답이 503 인데 그 회차가 이미 PAID 면 다시 보내지 않고 약속 상세로(다음 밀린 회차의 s2 로 넘어가지 않는다)', async () => {
+  const { deps, calls } = harness({ send: [upstream()], installments: paidList });
+  assert.deepEqual(await followRepay(deps, sendStart()), { kind: 'refresh' });
+  assert.deepEqual(calls.send, [KEY]);
+});
+
+test('첫 답도 다시 보낸 답도 503 이고 흔적이 없으면 같은 번호로 한 번만 더 보내고, 60초 뒤에 서버가 받지 않음', async () => {
+  const { deps, calls, elapsed } = harness({ send: [upstream()], aliveFor: 60 });
+  assert.deepEqual(await followRepay(deps, sendStart()), { kind: 'notReceived' });
+  assert.deepEqual(calls.send, [KEY, KEY]);
+  assert.equal(calls.slow, 1, '5초 뒤 a7');
+  assert.ok(elapsed() >= REPAY_NOT_RECEIVED_GRACE_MS);
+});
+
+test('첫 답이 503 이고 조회도 계속 실패하면 다시 보내지도 끝내지도 않고, 조회가 되면 이어 간다', async () => {
+  const pending = status('CONFIRMING', { transferId: 7302, installmentId: INSTALLMENT });
+  const run = harness({
+    send: [upstream()],
+    installments: () => (run.elapsed() >= 90_000 ? withPending(pending) : upstream()),
+    transfer: () => status('COMPLETED', { transferId: 7302 }),
+  });
+  assert.equal((await followRepay(run.deps, sendStart())).kind, 'done');
+  assert.ok(run.elapsed() >= 90_000, '60초가 지나도 목록을 못 읽었으면 받지 않음으로 보지 않는다');
+  assert.deepEqual(run.calls.send, [KEY]);
+});
+
+test('첫 답이 503 인 뒤 떠났다 오면, 밀린 회차가 둘이어도 s2 와 새 번호 없이 그 회차를 이어 본다', async () => {
+  clearRepayAttempts();
+  const CONTRACT = 1046;
+  const attempt = beginRepayAttempt(HARIN, CONTRACT, INSTALLMENT, () => KEY) as RepayAttempt;
+  const left = harness({ send: [upstream()], aliveFor: 0 });
+  assert.deepEqual(await followRepay(left.deps, sendStart(attempt)), { kind: 'stopped' });
+  assert.equal(attempt.settled, false);
+  // 그 회차와 다음 회차가 모두 밀려 갚을 수 있음
+  const index = baseInstallmentList.installments.findIndex((item) => item.installmentId === INSTALLMENT);
+  const late = (list: InstallmentList): InstallmentList => ({
+    ...list,
+    installments: list.installments.map((item, at) => (at === index + 1 ? { ...item, dueDate: '2027-03-06', payable: true } : item)),
+  });
+  const next = baseInstallmentList.installments[index + 1];
+  // 그 회차가 그사이 처리됐으면, 시도를 기억하지 않을 때는 다음 회차의 s2 가 열린다
+  const fresh = repayEntry(late(paidList()), '2027-03-10');
+  assert.equal(fresh.kind === 'confirm' && fresh.target.installmentId, next.installmentId);
+  // 시도가 남아 있어 그 회차를 이어 본다
+  assert.deepEqual(repayEntry(late(paidList()), '2027-03-10', openRepayAttempt(HARIN, CONTRACT)), { kind: 'resume', installmentId: INSTALLMENT });
+  assert.equal(beginRepayAttempt(HARIN, CONTRACT, next.installmentId, () => 'new'), null, '다음 회차도 새로 보낼 수 없다');
+  const back = harness({ installments: () => late(paidList()) });
+  assert.deepEqual(await followRepay(back.deps, { kind: 'resume', attempt }), { kind: 'refresh' });
+  assert.deepEqual(back.calls.send, []);
+  clearRepayAttempts();
 });
 
 // ─── PR #69 리뷰: 응답을 잃은 뒤 다시 보내기, 다시 보내기는 한 번, 화면보다 오래 사는 시도, 조회 중 401 ───

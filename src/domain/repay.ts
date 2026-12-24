@@ -290,6 +290,7 @@ export function repayAlertText(
     case 'a8':
       return { title: '보내는 계좌와 받는 계좌가 같아요', body: `내 주계좌와 ${sir} 주계좌가 같아요.\n빠져나간 돈은 없어요.\n내 정보에서 주계좌를 확인해 주세요.`, primary: '확인' };
     case 'a9':
+      // 지금은 고르는 곳이 없다: 503 UPSTREAM_UNAVAILABLE 은 돈이 나갔는지 몰라 조회부터 한다(repayFlow ERROR_ALERT, #112)
       return { title: '은행 연결이 잠시 안 돼요', body: '은행과 연결이 잠시 끊겨서 보내지 못했어요.\n빠져나간 돈은 없어요.\n잠시 뒤에 다시 갚아 주세요.', primary: '확인' };
     case 'a10':
       return { title: '이미 다 갚은 약속이에요', body: '이 약속은 이미 다 갚아서 끝났어요.\n빠져나간 돈은 없어요.', primary: '끝난 약속 보기', secondary: '홈으로' };

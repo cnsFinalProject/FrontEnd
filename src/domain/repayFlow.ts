@@ -38,6 +38,7 @@ export const REPAY_NOT_RECEIVED_GRACE_MS = 60_000;
  * 하루 이체 한도, 계좌 정지나 해지, PIN 확인 시간 지남, 이미 갚은 회차, 금액이 다름, 상환일 전, 앱이 보내지 못함, 서버가 받지 않음, 모르는 오류.
  * a10 「이미 다 갚은 약속이에요」는 F6b 에만 있다(2316:1317): 한 번에 갚는 약속에서 INSTALLMENT_NOT_PAYABLE 을 받고
  * 다시 읽은 약속이 완납(COMPLETED)일 때 화면 훅이 고른다(이 파일은 notPayable 표시만 붙인다)
+ * a9 「은행 연결이 잠시 안 돼요」는 지금 고르는 곳이 없다(아래 ERROR_ALERT, #112)
  */
 export type RepayAlert = 'a3' | 'a4' | 'a5' | 'a6' | 'a8' | 'a9' | 'a10' | 'common';
 
@@ -106,13 +107,16 @@ function isFinal(outcome: RepayOutcome): boolean {
   return outcome.kind !== 'login' || !outcome.unresolved;
 }
 
-/** 서버 오류 코드 → 알림창(TR-04 오류 표). 여기 없는 코드는 아래 규칙으로 고른다 */
+/**
+ * 서버 오류 코드 → 알림창(TR-04 오류 표). 여기 없는 코드는 아래 규칙으로 고른다.
+ * UPSTREAM_UNAVAILABLE 은 넣지 않는다: 게이트웨이가 갚기 서비스에 닿지 못한 때와 닿았는데 답을 못 받은 때에 같은 코드를 줘서
+ * 돈이 나갔는지 알 수 없다. 다른 5xx 처럼 결과를 모름(unknown)으로 두고 조회부터 한다(#112)
+ */
 const ERROR_ALERT: Readonly<Record<string, RepayAlert>> = {
   INSUFFICIENT_BALANCE: 'a3',
   BANK_MAINTENANCE: 'a4',
   REPAYMENT_IN_PROGRESS: 'a5',
   SAME_ACCOUNT: 'a8',
-  UPSTREAM_UNAVAILABLE: 'a9',
 };
 
 /** 이미 갚은 회차. 공통 알림창(사용자 12-21 결정), 한 번에 갚는 약속이 완납이면 a10(11번 결정) */
@@ -143,7 +147,7 @@ function asApiError(error: unknown): ApiError | null {
 
 /**
  * 첫 갚기 요청(TR-04)이 오류로 끝났을 때 할 일. unknown 은 결과를 모름(서버가 받았는지 모름): 다시 보내지 말고 조회부터.
- * - 연결 끊김, 시간 초과(status 0), 본문 코드를 모르는 5xx, REQUEST_IN_PROGRESS, 모양을 모르는 오류 → unknown
+ * - 연결 끊김, 시간 초과(status 0), UPSTREAM_UNAVAILABLE, 본문 코드를 모르는 5xx, REQUEST_IN_PROGRESS, 모양을 모르는 오류 → unknown
  * - 보내기 전에 앱이 멈춘 오류 → 공통 알림창(서버에 가지 않음). 본문은 기본 글(message null)
  * - 401 → 로그인(첫 요청이 거절됐으니 결과를 모르는 갚기는 없다)
  */

@@ -42,11 +42,11 @@ const pageTitle = (screen: Screen) => (screen.parts('Page')[0] as { title?: stri
 const swipeBack = (screen: Screen) => screen.parts('StackScreen').map((part) => (part as { options?: { gestureEnabled?: boolean } }).options?.gestureEnabled);
 
 /** s2 에서 「3만원 보내기」를 누르고 PIN 을 누른다 */
-async function sendWithPin(screen: Screen, pin = MOCK_PIN) {
-  assert.ok(await screen.until(() => screen.canPress('3만원 보내기')), 's2 보낼 돈 확인');
+async function sendWithPin(screen: Screen, pin = MOCK_PIN, send = '3만원 보내기') {
+  assert.ok(await screen.until(() => screen.canPress(send)), 's2 보낼 돈 확인');
   assert.equal(pageTitle(screen), '갚을 약속 상세', 's2 앱바 제목(피그마 2308:42, 2308:1272)');
   assert.deepEqual(swipeBack(screen), [true], 's2 는 iOS 밀어서 뒤로가 켜져 있다(약속 상세로)');
-  await screen.press('3만원 보내기');
+  await screen.press(send);
   assert.ok(await screen.until(() => pinPad(screen) !== undefined), 's3 PIN');
   assert.ok(plate(screen, 'PIN 입력'), '갚기 모양 판 「PIN 입력」');
   for (const digit of pin) await screen.run(() => pinPad(screen)?.input.press(digit));
@@ -204,6 +204,31 @@ test('응답을 잃어도 다시 보내지 않고 조회로 이어 가 s4', asyn
   await sendWithPin(screen);
   assert.ok(await screen.until(() => plate(screen, '다 갚았어요'), 8_000));
   assert.throws(() => repayMock.mockTransfer(useDevState.getState(), 7302), '송금은 하나');
+});
+
+for (const [contractId, name] of [[1046, 'F6a'], [1047, 'F6g'], [1050, 'F6b']] as const) {
+  test(`${name}: 첫 답이 503 이어도 서버가 처리했으면 알림창 없이 조회로 이어 가 s4(#112)`, async () => {
+    repayMock.setMockRepayScenario('lost-503');
+    const screen = await openScreen(ROUTE, { contractId }, newClient());
+    const send = contractId === 1046 ? '3만원 보내기' : contractId === 1047 ? '10만원 보내기' : '5만원 보내기';
+    await sendWithPin(screen, MOCK_PIN, send);
+    assert.ok(await screen.until(() => sheetTitle(screen) !== undefined || plate(screen, '다 갚았어요'), 8_000));
+    assert.equal(sheetTitle(screen), undefined, '「빠져나간 돈은 없어요」를 띄우지 않는다');
+    assert.throws(() => repayMock.mockTransfer(useDevState.getState(), 7302), '송금은 하나');
+  });
+}
+
+test('503 이 되풀이되면 a9 대신 a7, 떠났다 다시 들어와도 s2 가 아니라 a7(#112)', async () => {
+  repayMock.setMockRepayScenario('a9');
+  const screen = await openScreen(ROUTE, { contractId: 1046 }, newClient());
+  await sendWithPin(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) !== undefined || plate(screen, '진행 상황'), 8_000));
+  assert.equal(sheetTitle(screen), undefined);
+  await screen.press('약속 상세로');
+  await closeScreens();
+  const back = await openScreen(ROUTE, { contractId: 1046 }, newClient());
+  assert.ok(await back.until(() => plate(back, '진행 상황') || back.canPress('3만원 보내기')));
+  assert.equal(back.button('3만원 보내기'), undefined, '새 PIN, 새 번호로 보낼 수 없다');
 });
 
 test('들어올 때 결과 모르는 갚기가 있으면 s2 대신 a7 부터, 확인이 끝나면 s1', async () => {
