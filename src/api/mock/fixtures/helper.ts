@@ -29,6 +29,7 @@ import type {
   AssistantRunAccepted,
   AssistantWarning,
   ChangeEndReason,
+  ChangeRequest,
   ChangeType,
   ContractDetail,
   CreateChangeRequest,
@@ -857,13 +858,22 @@ function prepareBundle(pair: number[], source: HelperSource, now: number): void 
     if (scenario !== '7k' && scenario !== '7k-live') accept(first);
     if (['7k-wait-sign', '7k-all', '7k-a3', '7k-a4'].includes(scenario)) accept(second);
     if (scenario === '7k-a3') state.confirmingId = first;
-    if (scenario === '7k-a4') state.events = [{ at: now + 6_000, run: () => answerMockChange(changeOf(first), 'EXPIRED', mockHelperNow(), { endReason: 'SCHEDULE_CHANGED' }) }];
+    // 저절로 일어날 일은 지금 보낸 요청에만. 그사이 거두거나 다시 보냈으면 아무 일도 하지 않는다
+    const sent = new Map(pair.map((id) => [id, changeOf(id)]));
+    const later = (id: number, from: readonly ChangeRequest['status'][], work: (changeId: number) => void) => {
+      const change = lastMockChange(id);
+      if (change && change.changeId === sent.get(id) && from.includes(change.status)) work(change.changeId);
+    };
+    const acceptLater = (id: number) => later(id, ['PENDING'], () => accept(id));
+    if (scenario === '7k-a4') {
+      state.events = [{ at: now + 6_000, run: () => later(first, ['PENDING', 'ACCEPTED'], (changeId) => answerMockChange(changeId, 'EXPIRED', mockHelperNow(), { endReason: 'SCHEDULE_CHANGED' })) }];
+    }
     // 보는 동안 첫 분이 수락했다가 취소하고, 다시 두 분 모두 수락한다
     if (scenario === '7k-live') {
       state.events = [
-        { at: now + 8_000, run: () => accept(first) },
-        { at: now + 20_000, run: () => undoMockAccept(changeOf(first)) },
-        { at: now + 32_000, run: () => pair.forEach(accept) },
+        { at: now + 8_000, run: () => acceptLater(first) },
+        { at: now + 20_000, run: () => later(first, ['ACCEPTED'], undoMockAccept) },
+        { at: now + 32_000, run: () => pair.forEach(acceptLater) },
       ];
     }
     return;

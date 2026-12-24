@@ -287,20 +287,21 @@ export function newPaper(list: Pick<DocumentList, 'items'> | undefined, changeId
 
 export type BatchNews = { message: string; sub?: string };
 
-/** 보는 동안 새로 온 답 하나를 토스트로. 바뀐 것이 없거나 묶음이 끝났으면 null(끝난 것은 7l 이 말한다) */
+/** 보는 동안 새로 온 답을 토스트 하나로. 그사이 한 분은 수락, 한 분은 수락 취소면 큰 글은 수락, 작은 글은 수락 취소. 바뀐 것이 없거나 묶음이 끝났으면 null(끝난 것은 7l 이 말한다) */
 export function batchNews(before: Pick<ChangeBatch, 'items'>, after: Pick<ChangeBatch, 'items' | 'status'>): BatchNews | null {
   if (after.status !== 'OPEN') return null;
   const was = (contractId: number) => before.items.find((item) => item.contractId === contractId)?.status;
   const accepted = after.items.filter((item) => item.status === 'ACCEPTED' && was(item.contractId) === 'PENDING');
   const waiting = after.items.filter((item) => item.status === 'PENDING');
+  const undone = waiting.filter((item) => was(item.contractId) === 'ACCEPTED');
+  const undoneText = `${callsOf(undone.map((item) => item.lenderName))}이 수락을 취소했어요`;
   if (accepted.length > 0) {
     const message = `${callsOf(accepted.map((item) => item.lenderName))}이 수락했어요`;
+    if (undone.length > 0) return { message, sub: undoneText };
     return waiting.length > 0 ? { message, sub: `${callsOf(waiting.map((item) => item.lenderName))} 답을 기다려요` } : { message };
   }
-  const undone = waiting.filter((item) => was(item.contractId) === 'ACCEPTED');
   if (undone.length === 0) return null;
-  const message = `${callsOf(undone.map((item) => item.lenderName))}이 수락을 취소했어요`;
-  return parseDeadline(undone[0].expiresAt) === null ? { message } : { message, sub: `${formatDeadline(undone[0].expiresAt)}까지 다시 답할 수 있어요` };
+  return parseDeadline(undone[0].expiresAt) === null ? { message: undoneText } : { message: undoneText, sub: `${formatDeadline(undone[0].expiresAt)}까지 다시 답할 수 있어요` };
 }
 
 /** 묶음을 거둔 뒤 토스트 */

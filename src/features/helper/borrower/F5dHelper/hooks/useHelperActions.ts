@@ -95,31 +95,36 @@ export function useHelperActions() {
   /** 이 화면에서 만들거나 다시 부탁한 마지막 실행 */
   const [startedRunId, setStartedRunId] = useState<string | null>(null);
 
-  /** 마지막 실행을 새로 읽어 캐시에 넣는다. 못 읽으면 null. 읽는 사이 still 이 거짓이 되면 늦은 값이라 캐시에 넣지 않는다 */
-  const readLatest = useCallback(async (still: () => boolean = () => true): Promise<AssistantLatest | null> => {
-    const generation = sessionGeneration();
-    try {
-      await client.cancelQueries({ queryKey: assistantKeys.latest });
-      const latest = await getAssistantLatest();
-      if (generation === sessionGeneration() && still()) client.setQueryData(assistantKeys.latest, latest);
-      return latest;
-    } catch {
-      return null;
-    }
-  }, [client]);
-
-  const readContract = useCallback(
-    async (contractId: number, still: () => boolean = () => true): Promise<Contract | null> => {
+  /**
+   * 직접 읽어 캐시에 넣고 그 값을 돌려준다. 못 읽으면 null. 읽는 사이 still 이 거짓이 되면 늦은 값이라 캐시에 넣지 않는다.
+   * 먼저 하던 다시 읽기는 멈추므로, 읽는 사이 캐시에 들어온 값은 이 읽기보다 새것이다. 그때는 덮지 않고 그 값을 돌려준다
+   */
+  const readInto = useCallback(
+    async <T>(queryKey: readonly unknown[], read: () => Promise<T>, still: () => boolean = () => true): Promise<T | null> => {
       const generation = sessionGeneration();
       try {
-        const contract = await getContract(contractId);
-        if (generation === sessionGeneration() && still()) client.setQueryData(contractKeys.detail(contractId), contract);
-        return contract;
+        // 처음 읽는 중인 것은 멈추지 않는다(멈추면 안 읽은 것으로 돌아가 화면이 불러오는 중에 머문다). 그 값은 먼저 읽은 것이라 덮는다
+        const had = client.getQueryData(queryKey) !== undefined;
+        if (had) await client.cancelQueries({ queryKey, exact: true });
+        const before = client.getQueryState(queryKey)?.dataUpdateCount ?? 0;
+        const value = await read();
+        if (generation !== sessionGeneration() || !still()) return value;
+        const now = client.getQueryState<T>(queryKey);
+        if (had && now?.data !== undefined && now.dataUpdateCount > before) return now.data;
+        client.setQueryData<unknown>(queryKey, value);
+        return value;
       } catch {
         return null;
       }
     },
     [client],
+  );
+
+  const readLatest = useCallback((still?: () => boolean): Promise<AssistantLatest | null> => readInto(assistantKeys.latest, getAssistantLatest, still), [readInto]);
+
+  const readContract = useCallback(
+    (contractId: number, still?: () => boolean): Promise<Contract | null> => readInto<Contract>(contractKeys.detail(contractId), () => getContract(contractId), still),
+    [readInto],
   );
 
   /**
@@ -341,18 +346,15 @@ export function useHelperActions() {
   const afterInvalid = useCallback(
     async (tried: SendTry, bundle: boolean) => {
       const generation = sessionGeneration();
-      const lists = await Promise.all(tried.items.map((item) => getInstallments(item.contractId).catch(() => null)));
+      const lists = await Promise.all(tried.items.map((item) => readInto<InstallmentList>(contractKeys.installments(item.contractId), () => getInstallments(item.contractId))));
       if (generation !== sessionGeneration()) return;
-      tried.items.forEach((item, index) => {
-        if (lists[index]) client.setQueryData<InstallmentList>(contractKeys.installments(item.contractId), lists[index]);
-      });
       const changed = tried.items.find((item, index) => lists[index] && lists[index].remaining !== totalBefore(item));
       if (changed) throw new Raised('a9', changed.contractId);
       if (lists.includes(null)) throw new Raised();
       setInvalidKeys((keys) => [...keys, optionKey(tried.draftId, tried.items)]);
       if (bundle) throw new Raised('7j-a3');
     },
-    [client],
+    [readInto],
   );
 
   const send = useCallback(
@@ -513,6 +515,7 @@ export function useHelperActions() {
 
   /**
    * 묶음의 새 차용증에 서명하러 가기 전에 한 번 새로 읽는다: 결과를 기다리는 갚기가 있으면 7k a3, 묶음이 끝났거나 내 차례가 아니면 가지 않고 화면을 새로 맞춘다.
+   * 다 읽는 동안 5초마다 읽기가 더 새 값을 넣었을 수 있어, 묶음과 내 차례는 캐시에 있는 가장 새 값으로 본다.
    * 하나라도 못 읽었으면 a11(서명은 아직 시작하지 않았다)
    */
   const checkSign = useCallback(
@@ -523,14 +526,15 @@ export function useHelperActions() {
         async () => {
           const generation = sessionGeneration();
           const [batch, contracts, lists] = await Promise.all([
-            getChangeBatch(batchId).catch(() => null),
+            readInto<ChangeBatch>(changeKeys.batch(batchId), () => getChangeBatch(batchId)),
             Promise.all(contractIds.map((id) => readContract(id))),
             Promise.all(contractIds.map((id) => getInstallments(id).catch(() => null))),
           ]);
           if (!alive.current || generation !== sessionGeneration()) return;
+          const newest = client.getQueryData<ChangeBatch>(changeKeys.batch(batchId)) ?? batch;
+          if (newest && newest.status !== 'OPEN') return refresh();
           if (!batch || contracts.includes(null) || lists.includes(null)) throw new Raised();
-          client.setQueryData<ChangeBatch>(changeKeys.batch(batchId), batch);
-          if (batch.status !== 'OPEN' || contracts.some((contract) => contract?.myAction !== 'SIGN_CHANGE')) return refresh();
+          if (contractIds.some((id) => client.getQueryData<Contract>(contractKeys.detail(id))?.myAction !== 'SIGN_CHANGE')) return refresh();
           const confirming = lists.findIndex((list) => list?.pendingRepayment);
           if (confirming >= 0) throw new Raised('7k-a3', contractIds[confirming]);
           onReady();
@@ -538,7 +542,7 @@ export function useHelperActions() {
         () => checkSign(batchId, contractIds, onReady),
       );
     },
-    [alive, client, perform, readContract, refresh],
+    [alive, client, perform, readContract, readInto, refresh],
   );
 
   return {

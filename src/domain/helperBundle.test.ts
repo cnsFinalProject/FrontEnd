@@ -226,6 +226,13 @@ test('7k 토스트: 새 수락과 수락 취소만, 끝난 묶음은 말하지 �
   assert.deepEqual(cancelledToast(2), { message: '요청을 취소했어요', sub: '두 약속 모두 지금 일정 그대로예요' });
 });
 
+test('7k 토스트: 한 번 읽은 사이 한 분은 수락, 한 분은 수락 취소면 둘 다 말한다', () => {
+  const old = batch([batchItem(1, 'PENDING'), batchItem(2, 'ACCEPTED')]);
+  const now = batch([batchItem(1, 'ACCEPTED'), batchItem(2, 'PENDING')]);
+  assert.deepEqual(batchNews(old, now), { message: '도윤님이 수락했어요', sub: '유나님이 수락을 취소했어요' });
+  assert.equal(batchNews(now, now), null, '같은 응답을 다시 읽으면 말하지 않는다');
+});
+
 test('7k 취소 확인: 아무도 a1, 일부 a2, 모두 a6. 서명한 분이 없으면 서명을 말하지 않는다', () => {
   const wait = [batchItem(1, 'PENDING'), batchItem(2, 'PENDING')];
   const some = [batchItem(1, 'ACCEPTED'), batchItem(2, 'PENDING')];

@@ -3,6 +3,7 @@
 // 필요한 약속(만드는 중, 요청안, 고를 수 없는 약속)만 상세(API-CTR-02)를 읽는다.
 // 거절됐으면 변경 이력(API-CTR-33), 여러 장을 보냈으면 묶음(API-CTR-37), 서명할 차례면 문서 목록(API-DOC-02)도 읽는다.
 // 보냄인데 열린 요청이 없으면(앱을 새로 켠 사이 끝남) 한 번 더 새로 읽고, 이력에서 끝난 묶음을 찾아 7l, 없으면 s1.
+// 묶음이 끝난 것을 마지막 실행보다 먼저 알았으면 보냄이어도 바로 7l. 내가 거둔 것이면 7j 로 돌아오기를 기다리되, 한 번 새로 읽어도 보냄이면 s1.
 // 끝난 묶음(7l)은 이력의 그 요청에 있는 묶음 번호로 다시 읽는다. 못 읽으면 약속 고르기(b7)로 두어 화면이 막히지 않는다.
 // 다시 읽기: 만드는 중 2초, 답 기다림과 보냈는지 모르는 동안 5초(다른 기다림 화면과 같음). 화면이 보일 때만 하고, 다시 보이면 한 번 새로 읽는다.
 // 약속 하나의 읽기가 실패해도 그 줄만 값 없이 그린다. 마지막 실행을 못 읽으면 화면 전체가 실패(a11).
@@ -78,15 +79,22 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   const history = useChangeHistory(rejectedId);
   const ended = endedRequest(history.data, latest?.lastRejection?.date);
   const draftId = latest?.draft?.draftId;
+  // 같은 약속이 다시 거절되면 앞에 읽은 이력에는 이번 요청이 없다. 요청안마다 새로 읽은 것이 올 때까지 기다린다
+  const [historyDraftId, setHistoryDraftId] = useState<string | null>(null);
+  if (rejectedId !== undefined && draftId !== undefined && historyDraftId !== draftId && history.isFetched && !history.isFetching) setHistoryDraftId(draftId);
+  const historyRead = rejectedId === undefined || historyDraftId === draftId;
   const foundBatchId = waiting ? (draftItems(latest.draft as AssistantDraft).map((item) => changeOf(item.contractId)?.batchId).find((id) => id != null) ?? sent?.batchId) : undefined;
-  // 묶음이 끝나면 약속 상세의 열린 요청이 마지막 실행보다 먼저 사라질 수 있어, 기다리는 동안 본 번호를 기억한다
+  // 묶음이 끝나면 약속 상세의 열린 요청이 마지막 실행보다 먼저 사라질 수 있어, 기다리는 동안 본 번호를 기억한다.
+  // 거절로 바뀐 뒤에도 남겨, 이력을 다시 읽는 동안 7l 이 불러오는 중으로 돌아가지 않게 한다
   const [knownBatch, setKnownBatch] = useState<{ draftId: string; id: number } | null>(null);
-  if (!waiting && knownBatch) setKnownBatch(null);
+  if (knownBatch && !((waiting || rejectedId !== undefined) && knownBatch.draftId === draftId)) setKnownBatch(null);
   if (foundBatchId !== undefined && draftId !== undefined && knownBatch?.id !== foundBatchId) setKnownBatch({ draftId, id: foundBatchId });
   const waitingBatchId = foundBatchId ?? (waiting && knownBatch?.draftId === draftId ? knownBatch?.id : undefined);
+  /** 거둔 것(WITHDRAWN)을 읽어서 안 묶음. 요청안이 아직 보냄이면 번호를 모를 때처럼 한 번 새로 읽고 정한다 */
+  const [withdrawnId, setWithdrawnId] = useState<number | null>(null);
   // 보냄인데 열린 요청이 하나도 없으면(응답도 앞에 본 묶음도 없이 새로 켬) 방금 보내 아직 안 보이는 것일 수 있다.
   // 그것을 안 뒤에(missingAt) 마지막 실행과 약속 상세를 모두 새로 읽고도 없을 때만 끝난 것으로 본다(sentGone)
-  const missing = waiting && waitingBatchId === undefined && sentMissing(latest.draft as AssistantDraft, changeOf);
+  const missing = waiting && (waitingBatchId === undefined || waitingBatchId === withdrawnId) && sentMissing(latest.draft as AssistantDraft, changeOf);
   const missingIds = useMemo(() => (missing ? draftItems(latest.draft as AssistantDraft).map((item) => item.contractId) : NO_IDS), [missing, latest]);
   const missingReads = [latestQuery, ...missingIds.map((id) => details[detailIds.indexOf(id)])];
   const [missingAt, setMissingAt] = useState<number | null>(null);
@@ -108,10 +116,20 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   const goneRead = !missing || (sentGone && goneKnown);
   /** 새로 읽지 못해(마지막 실행, 약속 상세, 이력) 아직 모름. 다시 읽히면 저절로 풀린다 */
   const missingFailed = !goneRead && (sentGone ? goneHistories : missingReads).some((query) => query.isError);
-  /** 거절되거나 기한이 지나 끝난 묶음 */
-  const endedBatchId = rejectedId === undefined ? goneBatchId : (ended?.request.batchId ?? undefined);
-  const batchId = waitingBatchId ?? endedBatchId;
+  /** 거절된 이 요청안을 보내고 기다리는 동안 본 묶음 */
+  const knownEndedId = rejectedId !== undefined && knownBatch?.draftId === draftId ? knownBatch?.id : undefined;
+  // 새 이력이 오기 전의 이력에는 앞 묶음만 있을 수 있어 쓰지 않는다. 온 뒤에는 이력이 먼저다(다른 기기에서 거두고 다시 보냈으면 앞에 본 번호가 옛것)
+  const rejectedBatchId = historyRead && ended ? (ended.request.batchId ?? undefined) : knownEndedId;
+  const foundEndedId = rejectedId === undefined ? goneBatchId : rejectedBatchId;
+  const batchId = waitingBatchId ?? foundEndedId;
   const batch = useChangeBatch(batchId, focused && waiting ? CONFIRMING_POLL_MS : false);
+  const waitingOver = waitingBatchId !== undefined && batch.data?.status === 'CANCELLED';
+  const withdrawn = waitingOver && batch.data?.endReason === 'WITHDRAWN';
+  if (withdrawn && withdrawnId !== waitingBatchId) setWithdrawnId(waitingBatchId);
+  /** 요청안은 아직 보냄인데 묶음이 거절이나 기한 때문에 끝났음 */
+  const sentOver = waitingOver && !withdrawn;
+  /** 거절되거나 기한이 지나 끝난 묶음 */
+  const endedBatchId = sentOver ? waitingBatchId : foundEndedId;
   // 마지막 실행이 먼저 끝난 것을 알려 주면 앞에 읽은 묶음은 아직 OPEN 이다. 한 번 더 읽는다
   const [rereadBatchId, setRereadBatchId] = useState<number | null>(null);
   const oldBatch = endedBatchId !== undefined && batch.data?.status === 'OPEN' && rereadBatchId !== endedBatchId;
@@ -148,16 +166,12 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   // 데이터 없이 실패한 읽기는 다시 할 때마다 isPending 으로 돌아가서, 그걸로 기다리면 화면이 불러오는 중으로 돌아가 체크와 고른 답이 사라진다
   const running = latest?.run?.status === 'RUNNING' || latest?.run?.status === 'NEEDS_USER';
   const listsRead = lists.every((query) => query.isFetched);
-  // 같은 약속이 다시 거절되면 앞에 읽은 이력에는 이번 요청이 없다. 요청안마다 새로 읽은 것이 올 때까지 기다린다
-  const [historyDraftId, setHistoryDraftId] = useState<string | null>(null);
-  if (rejectedId !== undefined && draftId !== undefined && historyDraftId !== draftId && history.isFetched && !history.isFetching) setHistoryDraftId(draftId);
-  const historyRead = rejectedId === undefined || historyDraftId === draftId;
   const [opened, setOpened] = useState(false);
   if (!opened && latest && listsRead && historyRead && (running || details.every((query) => query.isFetched))) setOpened(true);
   // 요청안이 한 장이면 「다른 안」 두 장을 보냈는지까지 상세로 안다
   const sentIds = waiting && latest.draft?.items.length === 1 ? draftItems(latest.draft).map((item) => item.contractId) : NO_IDS;
   const sentRead = sentIds.every((id) => details[detailIds.indexOf(id)]?.isFetched);
-  const settling = !opened || !historyRead || !batchRead || !sentRead || !goneRead || (Boolean(latest?.run?.noShortfall) && !listsRead);
+  const settling = !opened || !(historyRead || (batchEnded && knownEndedId !== undefined)) || !batchRead || !sentRead || !goneRead || (Boolean(latest?.run?.noShortfall) && !listsRead);
   const view: HelperView | null =
     latest && !settling
       ? helperView({
@@ -165,7 +179,7 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
           changeOf: (id) => changeOf(id) ?? null,
           batchId: waitingBatchId ?? null,
           batchEnded,
-          sentGone,
+          sentGone: sentGone || sentOver,
           isLate,
           hasEntry,
           reproposeUntil: ended?.reproposeUntil ?? null,
@@ -180,8 +194,10 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
     queries: signIds.map((id) => ({ queryKey: documentKeys.list(id), queryFn: () => getContractDocuments(id), networkMode: 'always' as const })),
   });
 
+  /** 거둔 묶음인데 요청안이 아직 보냄이라 약속 상세를 새로 읽어야 정하는데 못 읽음 */
+  const withdrawnFailed = view?.kind === 'batch' && withdrawn && details.some((query) => query.isError);
   /** 보낸 묶음을 한 번 읽어 봤지만 보여 줄 것이 없음(7k). 묶음 번호를 모르면 약속 상세를 못 읽은 것 */
-  const batchFailed = view?.kind === 'batch' && batch.data === undefined && (batchId === undefined ? details.some((query) => query.isFetched && query.data === undefined) : batch.isFetched);
+  const batchFailed = withdrawnFailed || (view?.kind === 'batch' && batch.data === undefined && (batchId === undefined ? details.some((query) => query.isFetched && query.data === undefined) : batch.isFetched));
   const { refetch: rereadLatest } = latestQuery;
   const retry = useCallback(() => {
     if (!batchFailed && !missingFailed) return void rereadLatest();
