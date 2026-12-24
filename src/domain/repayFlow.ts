@@ -130,10 +130,11 @@ const FAILURE_ALERT: Readonly<Record<string, RepayAlert>> = {
 };
 
 /**
- * 요청을 보내기 전에 앱이 멈춘 오류(api/client, lib/secureTransport). 서버에 가지 않았으니 보내지 않은 것이 확실하다.
+ * 요청을 보내기 전에 앱이 멈춘 오류(api/client, lib/secureTransport)와, gateway 가 토큰 만료로 끊었는데 재발급을 못 한 오류(TOKEN_REFRESH_FAILED).
+ * 갚기 서비스에 가지 않았으니 그 요청은 처리되지 않은 것이 확실하다. 다시 보내기에서는 앞 요청의 결과를 몰라 이것을 쓰지 않는다(resendErrorOutcome).
  * 이 오류의 message 는 개발자용 문장이라 알림창에 넣지 않는다(공통 알림창은 기본 본문 「잠시 뒤에 다시 갚아 주세요.」)
  */
-const NOT_SENT_CODES: ReadonlySet<string> = new Set(['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE']);
+const NOT_SENT_CODES: ReadonlySet<string> = new Set(['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE', 'TOKEN_REFRESH_FAILED']);
 
 function asApiError(error: unknown): ApiError | null {
   if (typeof error !== 'object' || error === null) return null;

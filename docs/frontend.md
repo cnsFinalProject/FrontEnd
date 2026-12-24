@@ -45,7 +45,7 @@ src/
   ui/                         공통 부품
   ui/sign/                    서명 원문 종이 SignDocument, 손서명칸 SignaturePad, 남은 횟수 표시 ChangeQuota(아직 없음). 회차 편집표 InstallmentEditor 는 F3a 가 먼저 써서 ui/ 에 있음
   types/                      도메인 타입
-  api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
+  api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류, 토큰이 만료되면 재발급 뒤 한 번 다시 보내기)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
   api/<기능>.ts               contract, connect(있음), negotiate(협상 API-CTR-15~19 있음, 진성민), sign(안전 확인 API-CTR-20, 서명 전 그만두기 있음, 진성민), user(내 정보 API-USR-19, 주계좌 후보와 바꾸기 API-USR-06, 07, 카카오 연동 API-USR-15 있음, 진성민). auth(로그인, 로그아웃, 계정 찾기 API-USR-16~18, 비밀번호 확인과 바꾸기, 탈퇴 API-USR-24, 21, 22 있음, 탁유진). repay(홈 금액 요약 getSummary, useHomeData API-TR-01, 갚기 repayInstallment API-TR-04, 송금 상태 getTransfer API-TR-05 있음, 탁유진). notice(상환 알림 설정 API-NTF-05, 06만 있음, 탁유진). change, helper, fund, account는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
@@ -54,6 +54,9 @@ src/
   lib/kakao.ts                카카오 인증 받기 (모의만, 실제 SDK 는 아직)
   lib/session.ts              기기 번호(X-Device-Id)와 로그인 토큰을 들고 있음(저장소는 바꿔 끼움, node 테스트 있음)
   lib/sessionSetup.ts         저장소 고르기(휴대폰 expo-secure-store, 웹은 기기 번호만 localStorage, 토큰은 메모리. 브라우저가 저장소를 막으면 메모리)와 앱 시작 연결(installSession)
+  lib/tokenRefresh.ts         토큰 재발급(API-USR-12, 한 번에 하나, node 테스트 있음)
+  lib/sessionEnd.ts           로그인이 끝났을 때 할 일 한 곳(node 테스트 있음). 화면 쪽은 features/auth/parts/SessionEndWatcher.tsx
+  lib/usePreventRemove.ts     뒤로 가기 가로채기. expo-router 것 대신 이것을 쓴다(로그인이 끝나 돌아갈 때는 막지 않음)
   lib/oneAtATime.ts           같은 일을 앱 전체에서 한 번에 하나만(로그인이 요청부터 토큰 저장까지 씀, node 테스트 있음)
   lib/webSessionStorage.ts    웹 미리 보기 저장소(기기 번호만 localStorage, 막히면 메모리, node 테스트 있음)
   lib/useNavigateOnce.ts      화면 이동 한 번만(카드, 버튼 연타로 같은 화면이 두 번 쌓이지 않게. 화면에 돌아오면 풀림)
@@ -671,10 +674,23 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 1. 백엔드 담당자와 이슈에서 메서드·Gateway 경로·인증·요청 필드·응답 예시·실패 코드·재조회 방법을 확인한다. 송금·갚기는 요청번호의 범위와 재사용 규칙을, 계약은 문서 버전과 충돌 응답을 함께 확인한다. 기준 문서와 확인 날짜를 PR에 남긴다.
 2. `src/api/<기능>.ts`의 실제 호출부만 채운다. 화면 코드는 바꾸지 않는다. 연결한 항목은 `MISSING.md`에서 지운다.
 3. 사용자 명령은 REST로 보내고, 서버가 확정한 금액·일정·상태를 표시한다. 실시간 신호(WebSocket)를 받으면 그 약속과 관련 목록을 다시 조회한다. 재연결·앱 복귀 때도 같다. 지금 버전과 맞지 않는 늦은 응답으로 새 상태를 덮어쓰지 않는다.
-4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다. 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
+4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다(4.1.4, 아래 「토큰 재발급과 로그인 끝」). 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
 5. 첫 조회, 0건, 처리 중, 접근 거부, 재시도 가능한 실패, 결과 확인 중을 구분한다. 버튼을 잠그는 것만으로 서버 쪽 중복 방지를 확인한 것으로 보지 않는다.
 6. 실연동 PR에는 가상 계정 두 개의 사전 조건, 재현 순서, 양쪽 최종 상태, 명령 결과를 남긴다. 목업에서만 확인했으면 남은 실제 API 검증을 적는다.
-7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고(저장에 실패하면 그 요청을 멈추고 다음 요청에서 다시 만든다), `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급(API-USR-12)과 `SESSION_REPLACED` 처리는 아직 없다.
+7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고(저장에 실패하면 그 요청을 멈추고 다음 요청에서 다시 만든다), `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급과 `SESSION_REPLACED` 처리는 바로 아래.
+
+### 토큰 재발급과 로그인 끝 (4.1.4, 탁유진, 명세 v0.6.60)
+
+화면은 할 일이 없다. `request`(실제)와 `mockCall`(목업)이 맡는다.
+
+- **재발급**(`src/api/client.ts`, `src/lib/tokenRefresh.ts`): 401 `TOKEN_EXPIRED` 일 때만 API-USR-12 를 부르고, 막힌 요청을 같은 본문, 같은 `Idempotency-Key` 로 한 번만 다시 보낸다. gateway 가 뒤 서비스에 넘기기 전에 막은 것이라 두 번 처리되지 않는다. 시간 초과, 연결 끊김, 5xx 는 다시 보내지 않는다. 여러 요청이 같이 막혀도 재발급은 한 번이고, `auth: false` 요청에는 걸지 않는다.
+- **재발급이 안 될 때**: 401, 403(탈퇴, 이용 제한), 410 이면 로그인이 끝난 것이다. 그 밖(5xx, 429, 시간 초과, 연결 끊김)은 로그인을 그대로 두고 그 요청만 실패한다. 화면은 `TOKEN_EXPIRED` 를 받지 않고, 대신 앱 안 코드 `TOKEN_REFRESH_FAILED`(재발급을 못 함), `SESSION_CHANGED`(그사이 로그아웃이나 다른 계정 로그인)를 받을 수 있다. 둘 다 상태 0 이고 요청은 서버에서 처리되지 않았다. 갚기는 첫 요청의 `TOKEN_REFRESH_FAILED` 를 「보내지 않음」으로 보지만, 앞 요청의 결과를 모른 채 다시 보낸 것이면 결과 모름으로 두고 조회한다(`src/domain/repayFlow.ts`).
+- **가입 요청 토큰**(API-USR-04, 05 에 직접 싣는 30분짜리)은 재발급하지 않는다. 갱신 토큰도 가입 요청 기한과 같이 끝나기 때문이다. `TOKEN_EXPIRED` 면 「가입 시간 지남」(`SIGNUP_EXPIRED`)과 같게 다룬다. 다만 본인인증 확인(API-USR-05) 결과를 모르는 채(a8) 만료되면 가입 대기 계정이 이미 생겼을 수 있어 로그인(F1g)으로 잇는다(`src/domain/signup.ts`). 본인인증 뒤의 가입 전용 토큰(7일)은 위 재발급을 쓴다.
+- **세션 차례 번호**: 재발급은 같은 세션이라 `sessionGeneration` 을 올리지 않는다. 기기에 새 토큰을 못 적어도 메모리의 새 토큰으로 이어 간다.
+- **로그인 끝**(`src/lib/sessionEnd.ts`): `UNAUTHENTICATED`, `SESSION_REPLACED` 를 받으면 보낸 세션이 아직 그대로일 때 한 번만 토큰, 불러온 값, 쌓인 화면을 지우고 F1a 로 간다. 다른 기기 로그인이면 `reason=replaced` 로 a2 를 띄운다. 화면이 제 401 처리를 먼저 한다.
+- **끼어들지 않는 곳**: 제 안내가 있는 로그인, 가입 화면(`(auth)`)과 F2c 초대 열기(`screenHandlesSessionEnd`), 사용자가 누른 로그아웃, 비밀번호 바꾸기, 탈퇴가 도는 동안(`whileUserEnds`). F1j 새 PIN 설정(`/(auth)/reset-pin`)은 로그인한 채 쓰므로 빼지 않는다. F1c 는 다른 기기 로그인만 `leaveEndedSession` 으로 공통 처리에 넘긴다(그 밖은 가입을 잇는 제 안내). 갚기는 공통 처리가 맡지 않은 401 일 때만 스스로 로그인으로 간다(`isSessionEndHandled`).
+- **뒤로 가기를 막는 화면**은 expo-router 의 `usePreventRemove` 대신 `@/lib/usePreventRemove` 를 쓴다. expo-router 는 막은 화면이 있으면 로그인으로 보내는 이동까지 막는다.
+- **목업에서 보기**: DEV 패널 「다른 기기에서 로그인됨(F1a a2)」, 「로그인 끝남(F1a)」을 켜면 다음 목업 요청부터 401 이 오고, 로그인 화면으로 가면 저절로 꺼진다. 로그인 전에 부르는 목업은 `mockCall(..., { auth: false })` 로 둔다.
 
 ## 화면 규칙
 
@@ -720,7 +736,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 
 한 계정은 기기 한 대에서만 로그인된다(제안, 12.09 `중복로그인방지_제안`). 담당은 user · notification 손수연, gateway 이우진, Redis · 인프라 곽호윤이다.
 
-- 앱: `SESSION_REPLACED`(가안)를 받으면 진행 중 요청 결과를 버리고, 알림창을 띄운 뒤 세션을 정리하고(위 「실제 API로 바꿀 때」 4번) 로그인 화면으로 간다. 재발급은 시도하지 않는다(`api/client.ts` 진성민, `lib/session.ts` 탁유진).
+- 앱: `SESSION_REPLACED` 를 받으면 세션을 정리하고 F1a 로 가서 알림창 a2 를 띄운다. 재발급은 시도하지 않는다(위 「토큰 재발급과 로그인 끝」, `lib/sessionEnd.ts` 탁유진).
 - 로그인 응답 `replacedOtherDevice`가 true면 토스트 「다른 기기의 로그인을 끊었어요」(탁유진).
 - 웹소켓 끊김(ERROR 프레임의 `SESSION_REPLACED`) 처리 담당은 확인 필요.
 

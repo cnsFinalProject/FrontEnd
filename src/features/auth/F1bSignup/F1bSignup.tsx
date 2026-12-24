@@ -110,6 +110,8 @@ export function F1bSignup() {
   const verified = verifiedBy !== null;
   const [maskedLoginId, setMaskedLoginId] = useState<string | undefined>(undefined);
   const confirmIdentity = useConfirmSignupIdentity();
+  /** 본인인증 확인(API-USR-05) 결과를 모르는 가입 요청의 토큰. 그 토큰이 만료되면 처음부터가 아니라 로그인으로 잇는다(domain/signup.ts expiredTicket) */
+  const unsureTicket = useRef<string | null>(null);
 
   // s5
   const [result, setResult] = useState<SignupIdentityResponse | null>(null);
@@ -307,7 +309,7 @@ export function F1bSignup() {
           setStep('guide');
         })
         .catch((error: unknown) => {
-          const next = termsFailure(codeOf(error));
+          const next = termsFailure(codeOf(error), unsureTicket.current === ticket.token);
           if (next === 'expired') restart();
           else if (next === 'lost') leaveToLogin(error);
           else {
@@ -354,7 +356,9 @@ export function F1bSignup() {
           }
         },
         onError: (error) => {
-          const failure = identityFailure(codeOf(error));
+          const failure = identityFailure(codeOf(error), unsureTicket.current === ticket.token);
+          // 한 번 모르게 된 결과는 그 뒤 다른 실패(429, 500 등)로 알게 되지 않는다. 새 가입 요청은 토큰이 달라 저절로 풀린다
+          if (failure === 'a8') unsureTicket.current = ticket.token;
           if (failure === 'a4') {
             const details = isApiError(error) ? error.details : undefined;
             setMaskedLoginId(typeof details?.maskedLoginId === 'string' ? details.maskedLoginId : undefined);

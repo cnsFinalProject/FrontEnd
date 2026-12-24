@@ -65,10 +65,21 @@ export function signupStartFailure(code: string | undefined): SignupStartFailure
   return 'toast';
 }
 
+/**
+ * 가입 요청 토큰(API-USR-04, 05 에 직접 싣는 것)이 만료됨(gateway 401 TOKEN_EXPIRED). 재발급하지 않는다:
+ * 서버가 이 토큰의 액세스와 갱신 만료를 가입 요청 기한과 같은 30분으로 준다(user-service issueSignupTokens). 그래서 가입 기한 지남과 같다.
+ * identityUnsure = 이 가입 요청의 본인인증 확인(API-USR-05)이 결과 모름(a8)으로 끝난 적이 있음. 가입 대기 계정이 이미 생겼을 수 있어
+ * 처음부터 시키지 않고 로그인으로 잇는다
+ */
+function expiredTicket(identityUnsure: boolean): 'expired' | 'lost' {
+  return identityUnsure ? 'lost' : 'expired';
+}
+
 /** API-USR-04 약관 동의 실패 → 할 일 */
 export type TermsFailure = 'expired' | 'lost' | 'reload' | 'toast';
 
-export function termsFailure(code: string | undefined): TermsFailure {
+export function termsFailure(code: string | undefined, identityUnsure = false): TermsFailure {
+  if (code === 'TOKEN_EXPIRED') return expiredTicket(identityUnsure);
   if (code === 'SIGNUP_EXPIRED') return 'expired';
   // 401 은 이미 끝난 가입 요청 토큰(명세): 앞 본인인증이 서버에서는 성공했을 수 있어 API-USR-05 처럼 로그인으로 잇는다(PR #36 승인 글)
   if (code === 'UNAUTHENTICATED') return 'lost';
@@ -87,8 +98,9 @@ export type IdentityFailure = 'a2' | 'a3' | 'a4' | 'a5' | 'a8' | 'expired' | 'lo
 
 const RESULT_UNKNOWN = new Set(['UPSTREAM_UNAVAILABLE', 'NETWORK_ERROR', 'TIMEOUT', 'HTTP_502', 'HTTP_503', 'HTTP_504']);
 
-export function identityFailure(code: string | undefined): IdentityFailure {
+export function identityFailure(code: string | undefined, identityUnsure = false): IdentityFailure {
   if (code === undefined) return 'toast';
+  if (code === 'TOKEN_EXPIRED') return expiredTicket(identityUnsure);
   if (RESULT_UNKNOWN.has(code)) return 'a8';
   if (code === 'IDENTITY_NOT_VERIFIED') return 'a2';
   if (code === 'UNDERAGE') return 'a3';
@@ -130,12 +142,14 @@ export const CONSENT_AGAIN_TOAST = '약관이 바뀌었어요, 다시 동의해 
 
 /**
  * F1c 주계좌 후보(API-USR-06)를 못 받았을 때.
- * a2 = 은행 답이 늦음(503, 연결 끊김, 시간 초과), expired = 가입 기한 지남, lost = 로그인부터, toast = 그 밖(서버 글)
+ * a2 = 은행 답이 늦음(503, 연결 끊김, 시간 초과), expired = 가입 기한 지남, lost = 로그인부터,
+ * replaced = 다른 기기에서 로그인해 끊김(F1a a2), toast = 그 밖(서버 글)
  */
-export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' | 'lost' | 'toast' {
+export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' | 'lost' | 'replaced' | 'toast' {
   if (!code || RESULT_UNKNOWN.has(code)) return 'a2';
   if (code === 'SIGNUP_EXPIRED') return 'expired';
   if (code === 'UNAUTHENTICATED') return 'lost';
+  if (code === 'SESSION_REPLACED') return 'replaced';
   return 'toast';
 }
 

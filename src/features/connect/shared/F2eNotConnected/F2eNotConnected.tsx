@@ -5,12 +5,13 @@
 // 앱 뒤로 = 홈으로(끝난 연결 화면으로 돌아가지 않게): 앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기 모두(usePreventRemove). 웹 브라우저 뒤로는 가로채지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
 import { contractKeys } from '@/api/contract';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
+import { usePreventRemove } from '@/lib/usePreventRemove';
 import type { Contract } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';

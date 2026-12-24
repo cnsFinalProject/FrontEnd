@@ -13,7 +13,7 @@
 // 웹 새로고침은 화면이 사라지는 것이 아니라서 닫지 않는다(3분 뒤 서버가 끝냄).
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
@@ -23,6 +23,7 @@ import { contractKeys, getContract, useContract } from '@/api/contract';
 import { useMe } from '@/api/user';
 import { callName } from '@/domain/people';
 import { formatClock, formatTimeOfDay, parseDeadline } from '@/domain/remaining';
+import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { Button } from '@/ui/Button';
 import { NoticeBar } from '@/ui/NoticeBar';

@@ -68,6 +68,7 @@ src/
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 계정별로 기억, 로그아웃해도 남김, 앱을 끄면 사라짐, 10번), overdueNoteAttempts.ts(결과를 확인하지 못한 날짜 알림 보내기 기억, repayAttempts.ts 와 같은 방식, 12번). 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
+                             토큰 재발급 tokenRefresh.ts, 로그인이 끝났을 때 할 일 sessionEnd.ts, 뒤로 가기 가로채기 usePreventRemove.ts(4.1.4, 탁유진),
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
                              useNavigateOnce.ts, useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), kakao.ts(모의만, 12.17 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
@@ -464,7 +465,7 @@ export function A2DailyLimit(props: DialogProps) { … }
 
 | 파일 | 주인 | 지금 |
 |---|---|---|
-| `client.ts`, `contract.ts` | 진성민 | 있음 |
+| `client.ts`, `contract.ts` | 진성민 | 있음. `client.ts` 의 토큰 만료 뒤 다시 보내기는 탁유진(4.1.4) |
 | `connect.ts` | 진성민 | 있음(#13). 연결 API-CTR-04~14 |
 | `connectRefresh.ts` | 진성민 | 있음(#13). 연결 훅이 요청을 마친 뒤 다시 읽을 것과 받거나 거절한 초대 표시 |
 | `user.ts` | 진성민 | getMe(API-USR-19), 주계좌 후보와 바꾸기(API-USR-06, 07), 카카오 연동(API-USR-15). 06, 07, 15 는 12.17 내 정보 묶음에서 탁유진이 더함 |

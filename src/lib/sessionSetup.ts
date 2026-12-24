@@ -7,8 +7,10 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-import { setDeviceIdProvider, setTokenProvider } from '@/api/client';
-import { configureSessionStorage, getAccessToken, getDeviceId, type SessionStorage } from '@/lib/session';
+import { refreshTokens } from '@/api/auth';
+import { setAuthSource, setDeviceIdProvider } from '@/api/client';
+import { configureSessionStorage, getDeviceId, type SessionStorage } from '@/lib/session';
+import { createAuthSource } from '@/lib/tokenRefresh';
 import { createWebStorage } from '@/lib/webSessionStorage';
 
 const secureOptions: SecureStore.SecureStoreOptions = {
@@ -23,11 +25,11 @@ const nativeStorage: SessionStorage = {
 
 let installed = false;
 
-/** 저장소를 고르고, API 호출 층(client.ts)에 토큰과 기기 번호를 넘기는 곳을 등록한다. 여러 번 불러도 한 번만 한다 */
+/** 저장소를 고르고, API 호출 층(client.ts)에 로그인 정보(토큰, 재발급)와 기기 번호를 넘기는 곳을 등록한다. 여러 번 불러도 한 번만 한다 */
 export function installSession(): void {
   if (installed) return;
   configureSessionStorage(Platform.OS === 'web' ? createWebStorage() : nativeStorage);
-  setTokenProvider(getAccessToken);
+  setAuthSource(createAuthSource(refreshTokens));
   setDeviceIdProvider(getDeviceId);
   // 다 등록한 뒤에 표시한다. 중간에 실패하면 다음 호출에서 다시 한다
   installed = true;
