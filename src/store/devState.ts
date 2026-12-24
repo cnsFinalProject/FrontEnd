@@ -154,6 +154,16 @@ export type DevFlags = {
   /** 상환 알림 날 없음: API-NTF-05 daysBefore 가 빈 목록 → F10h 「이렇게 알려요」 카드 없음 */
   alertNoDays?: boolean;
 
+  // ─── 알림함 F9a, F9b (src/api/mock/fixtures/inbox.ts, 탁유진). 상환 알림 셋과 같은 까닭으로 선택 값이다 ───
+  /** 이하린(빌린 사람) 알림함: 갚을 약속 42 의 피그마 F9a s1. 말풍선 이름을 이하린으로, 알림함의 오늘을 2027-03-02 로 바꾼다. 꺼져 있으면 박도윤 F9b */
+  inboxBorrower?: boolean;
+  /** 알림 하나도 없음: 알림함(API-NTF-01) groups 가 빈 목록, 안 읽은 수 0 → F9a b3, F9b b1 */
+  inboxEmpty?: boolean;
+  /** 알림함 못 읽음: 알림함과 안 읽은 수(API-NTF-01, 02)가 UPSTREAM_UNAVAILABLE(503) → F9a a1, 홈 종 숫자 없음 */
+  inboxReadFail?: boolean;
+  /** 모두 읽음 못 함: API-NTF-04 가 UPSTREAM_UNAVAILABLE(503) → 토스트, 점은 그대로 */
+  inboxReadAllFail?: boolean;
+
   // ─── 본인인증, 계정 찾기 F1h (src/lib/identity.ts, src/api/mock/fixtures/auth.ts, 탁유진) ───
   /** 본인인증 창 실패: 목업 포트원 창이 실패나 취소로 끝남 → F1b 알림창 a2, F1h 토스트 */
   identityFailed: boolean;
@@ -240,6 +250,10 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   alertReadFail: '상환 알림 못 읽음(F10a, F10h)',
   alertSaveFail: '상환 알림 저장 못 함(F10a, F10h)',
   alertNoDays: '상환 알림 날 없음(F10h)',
+  inboxBorrower: '이하린 알림함(F9a)',
+  inboxEmpty: '알림 하나도 없음(F9a b3, F9b b1)',
+  inboxReadFail: '알림함 못 읽음(F9a a1)',
+  inboxReadAllFail: '모두 읽음 못 함(F9a, F9b)',
   identityFailed: '본인인증 창 실패(F1b a2, F1h)',
   accountNotFound: '가입한 아이디 없음(F1h a3)',
   loginIdTaken: '이미 쓰는 아이디(F1b a5)',
@@ -303,6 +317,10 @@ const initialFlags: DevFlags = {
   alertReadFail: false,
   alertSaveFail: false,
   alertNoDays: false,
+  inboxBorrower: false,
+  inboxEmpty: false,
+  inboxReadFail: false,
+  inboxReadAllFail: false,
   identityFailed: false,
   accountNotFound: false,
   loginIdTaken: false,

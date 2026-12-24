@@ -217,6 +217,55 @@ export type AlertSettingsUpdate = {
   repaymentAlertEnabled: boolean;
 };
 
+/** 알림함 칸. LEND 받을 약속(내가 빌려줌, F9b), BORROW 갚을 약속(내가 빌림, F9a) */
+export type InboxTab = 'LEND' | 'BORROW';
+
+/** 알림 분류. 할 일, 상환, 변경 */
+export type NoticeCategory = 'TODO' | 'REPAYMENT' | 'CHANGE';
+
+/** 알림함 칩. ALL 이면 그 칸 전체 */
+export type InboxCategory = 'ALL' | NoticeCategory;
+
+/** 알림 한 건(명세 Notification). 제목과 설명은 서버 글을 그대로 보인다 */
+export type Notice = {
+  notificationId: number;
+  tab: InboxTab;
+  category: NoticeCategory;
+  /** RealtimeSignalType 의 값. 앱이 모르는 새 종류도 올 수 있어 넓게 둔다 */
+  type: string;
+  title: string;
+  /** 명세는 글이지만 null 로 와도 줄을 비워 그린다 */
+  body: string | null;
+  /** 약속과 상관없는 알림이면 null */
+  contractId: number | null;
+  /** 누르면 갈 화면. 보낸 사람의 송금 결과는 TRANSFER_RESULT {transferId}, 그 밖은 CONTRACT_DETAIL {contractId}. 앱이 모르는 값은 쓰지 않는다 */
+  link: { screen: string; params?: { transferId?: number; contractId?: number } | null } | null;
+  read: boolean;
+  createdAt: string;
+};
+
+/** API-NTF-01 GET /me/inbox 응답. 날짜 묶음(한국 날짜)은 새것부터 */
+export type InboxPage = {
+  groups: { date: string; items: Notice[] }[];
+  /** 마지막 쪽이면 null */
+  nextCursor: string | null;
+};
+
+type UnreadByCategory = { total: number; todo: number; repayment: number; change: number };
+
+/** API-NTF-02 GET /me/inbox/unread-count 응답 */
+export type UnreadCount = {
+  /** 두 칸을 합친 수 */
+  total: number;
+  byTab: Record<InboxTab, UnreadByCategory>;
+};
+
+/** API-NTF-04 POST /me/inbox/read-all 요청. 지금 보고 있는 칸과 칩만 읽음으로 바꾼다 */
+export type ReadAllRequest = { tab: InboxTab; category: InboxCategory };
+
+/** API-NTF-04 응답. 실제로 바뀐 수 */
+export type ReadAllResponse = { updated: number };
+
 /**
  * 상대. 이름은 상대 확인에서는 실명 전체, 초대 찾기와 초대를 보낸 뒤 상대가 받기 전(WAITING_PEER, INVITE)에는 일부(이하*).
  * 명세에 필수 여부가 없어 이름 말고는 선택으로 둔다.

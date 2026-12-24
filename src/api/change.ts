@@ -93,7 +93,7 @@ export async function createChangeBatch(body: CreateChangeBatchRequest): Promise
   return request<CreateChangeBatchResponse>('/change-batches', { method: 'POST', body });
 }
 
-/** API-CTR-35 묶음 거두기. 이미 끝났거나 모두 답했으면 INVALID_STATE */
+/** API-CTR-35 묶음 거두기. 확정 전이면 언제든 묶음 전체를 거둔다. 이미 확정됐거나 끝났으면 INVALID_STATE */
 export async function cancelChangeBatch(batchId: number): Promise<void> {
   if (USE_MOCK) {
     return mockCall(() => {
