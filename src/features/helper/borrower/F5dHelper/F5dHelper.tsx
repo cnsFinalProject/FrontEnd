@@ -88,8 +88,8 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
   if (openBatchId !== undefined && openBatchId !== watchedBatch) setWatchedBatch(openBatchId);
   if (!data.focused && watchedBatch !== null) setWatchedBatch(null);
   const scheduleChanged = watchedBatch !== null && watchedBatch === batchId && batch?.status === 'CANCELLED' && batch.endReason === 'SCHEDULE_CHANGED';
-  // 묶음이 끝난 것을 마지막 실행보다 먼저 봤으면 바로 새로 읽는다: 내가 거뒀으면 다음 화면을 고르고, 7l 이면 약속과 회차를 지금 값으로
-  const batchOver = (view?.kind === 'batch' || (view?.kind === 'batchEnded' && draft?.status === 'SENT')) && batch !== undefined && batch.status !== 'OPEN';
+  // 묶음이 끝난 것을 마지막 실행보다 먼저 봤으면 바로 새로 읽는다: 내가 거뒀으면 다음 화면을 고르고, 7l 이거나 확정됐으면(s1) 약속과 회차를 지금 값으로
+  const batchOver = (data.confirmed || view?.kind === 'batch' || (view?.kind === 'batchEnded' && draft?.status === 'SENT')) && batch !== undefined && batch.status !== 'OPEN';
   useEffect(() => {
     if (batchOver) refresh();
   }, [batchOver, refresh]);
