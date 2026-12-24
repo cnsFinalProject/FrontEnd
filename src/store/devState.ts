@@ -116,7 +116,7 @@ export type DevFlags = {
   counterUsedUp: boolean;
 
   // ─── 서명 F4 (src/api/mock/fixtures/sign.ts) ───
-  /** 안전 확인 응답 못 받음: 안전 확인(API-CTR-20)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 원문(F4c)이나 멈춤(F4b) */
+  /** 안전 확인 응답 못 받음: 안전 확인(API-CTR-20)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 원문(F4c)이나 멈춤(F4b, F4m) */
   safetyReplyLost: boolean;
   /** 이미 안전 확인에 답함: 다른 기기에서 먼저 통과한 것으로 보고 SAFETY_ALREADY_ANSWERED(409) → 다시 읽은 상세로 */
   safetyAnswered: boolean;
