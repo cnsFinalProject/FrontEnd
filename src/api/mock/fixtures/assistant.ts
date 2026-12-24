@@ -49,3 +49,10 @@ export function mockDeleteAssistantMemory(memoryId: number): boolean {
   memories = memories.filter((memory) => memory.memoryId !== memoryId);
   return memories.length < before;
 }
+
+/** 「이 답 기억하기」(API-AI-05 remember). 같은 사람, 같은 질문이면 고쳐 적는다 */
+export function mockRememberAnswer(lenderName: string, question: string, value: string, updatedAt: string): void {
+  const same = memories.find((memory) => memory.lenderName === lenderName && memory.question === question);
+  if (same) memories = memories.map((memory) => (memory === same ? { ...memory, value, updatedAt } : memory));
+  else memories = [...memories, { memoryId: 500 + memories.reduce((max, memory) => Math.max(max, memory.memoryId - 500), 0) + 1, lenderName, question, value, updatedAt }];
+}

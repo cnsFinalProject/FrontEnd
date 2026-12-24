@@ -182,7 +182,7 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
                 <LinkTile
                   icon="calendar"
                   title="상환 일정 도우미"
-                  mark="AI 추천"
+                  mark="AI 도우미"
                   lines={['갚는 날이 빠듯하면', '미리 챙겨 드려요']}
                   action="열기 ›"
                   actionLabel="상환 일정 도우미 열기"
