@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type { Contract } from '../../../types/index.ts';
-import { closeScreens, openScreen, pressHardwareBack, query, real, setCanGoBack, setFocused } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real, setCanGoBack, setFocused, setSearchParams } from '../../connect/shared/testing/renderScreen.ts';
 
 const mock = real<{ -readonly [K in keyof typeof NegotiateMock]: (typeof NegotiateMock)[K] }>('api/mock/fixtures/negotiate');
 const { NEGOTIATE_SEED_IDS: SEED, resetNegotiateMock, getNegotiateContract, simulateNegotiatePeer, withdrawOffer } = mock;
@@ -194,6 +194,18 @@ test('알림함에서 연 협상 종료에서 F3e 에 다녀와도 뒤로는 알
   await screen.run(() => setFocused(true));
   assert.equal(await pressAndroidBack(screen), true);
   assert.deepEqual(screen.navigations.map(({ how }) => how), ['push', 'back']);
+});
+
+test('주소의 from 은 inbox 만 받는다(app/contract/[id]/negotiate)', async () => {
+  const PAGE = { path: '../app/contract/[id]/negotiate/index', name: 'default' };
+  for (const [from, to] of [['inbox', { how: 'back' }], ['abc', HOME], [undefined, HOME]] as const) {
+    setSearchParams({ id: String(SEED.endedRejectedByPeer), from });
+    const screen = await openScreen(PAGE, {}, newClient());
+    assert.ok(await screen.until(() => screen.has('마지막 조건 보기')));
+    await pressAppBarBack(screen);
+    assert.deepEqual(screen.navigations, [to], String(from));
+    await closeScreens();
+  }
 });
 
 test('지우는 때가 지났으면 「협상 기록이 지워졌어요」이고 「마지막 조건 보기」와 보낸 역제안 줄이 없다. 이유는 남는다', async () => {

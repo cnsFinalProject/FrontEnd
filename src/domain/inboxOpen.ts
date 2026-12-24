@@ -16,7 +16,7 @@ import { transferOutcome } from './repayFlow.ts';
 const page = {
   detail: (id: number) => ({ pathname: '/contract/[id]', params: { id: String(id) } }) as const,
   negotiate: (id: number) => ({ pathname: '/contract/[id]/negotiate', params: { id: String(id) } }) as const,
-  /** 끝난 협상(F3c, F3d, F3f). from 이 있으면 그 화면의 뒤로가 알림함이다 */
+  /** 끝난 협상(F3c, F3d, F3f, 내가 멈췄으면 F4b, F4m). from 이 있으면 그 화면의 뒤로가 알림함이다 */
   negotiateEnded: (id: number) => ({ pathname: '/contract/[id]/negotiate', params: { id: String(id), from: 'inbox' } }) as const,
   sign: (id: number) => ({ pathname: '/contract/[id]/sign', params: { id: String(id) } }) as const,
   fund: (id: number) => ({ pathname: '/contract/[id]/fund', params: { id: String(id) } }) as const,

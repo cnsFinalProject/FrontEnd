@@ -3,10 +3,12 @@
 // 변형 「하린님이 그만뒀어요」(2029:159)는 그리지 않는다. 상대의 안전 멈춤과 구분되지 않아야 해서 F3d d1 로 보인다(hooks/endedView.ts).
 // 같은 주소 안 끝남 상태. F3c, F3d 와 같은 틀에 이유 타일을 더한 것이고 글은 hooks/endedView.ts 표가 고른다. s3(역제안 거둠)은 끝난 것이 아니라 F3fWithdrawn.tsx.
 
-import type { EndedView } from './hooks/endedView';
-import { EndedFrame, type EndedFrom } from './parts/EndedFrame';
+import type { InboxFrom } from '@/lib/useInboxBack';
 
-type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined; from?: EndedFrom };
+import type { EndedView } from './hooks/endedView';
+import { EndedFrame } from './parts/EndedFrame';
+
+type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined; from?: InboxFrom };
 
 export function F3fEndedReason(props: Props) {
   return <EndedFrame {...props} />;

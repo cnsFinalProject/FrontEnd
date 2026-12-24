@@ -5,6 +5,7 @@
 // 빌려주는 사람은 안전 확인 전이면 F4a, 통과했으면 F4c 원문 읽고 서명, 내 서명 뒤면 상대 서명 기다림,
 // 보는 도중 두 사람 서명이 끝나면 체결 화면(concludedHere). 이 둘은 대면 계약(QR)이 F4c s3, s4(F4cSigned), 비대면 계약(초대)이 F4e s1, s2(F4eSignProgress).
 // 내가 안전 확인에서 멈췄으면 빌려주는 사람은 F4b, 빌리는 사람은 F4m(본문은 같은 SafetyStopBody).
+// 멈춘 약속을 알림함에서 열었으면(?from=inbox) 멈춤 화면의 앱바 뒤로와 안드로이드 뒤로만 알림함이다. 이 주소에서 안전 확인을 하다 멈췄으면 홈.
 // 끝났거나 합의가 풀렸으면 협상 주소로, 두 사람 서명 뒤에 주소를 새로 열면 약속 상세로 보낸다(hooks/signStage.ts).
 // 합의가 풀린 것이 상대 때문일 때만 「하린님이 합의를 풀었어요」 토스트를 띄운다. 이 기기에서 보던 합의안에 F4c a3 을 보냈으면 말없이 협상 화면으로.
 // 누가 풀었는지는 차례로 가리지 않는다. 상대가 풀고 곧바로 제안까지 보내면 차례가 다시 나에게 오기 때문이다.
@@ -18,6 +19,7 @@ import { Text, View } from 'react-native';
 import { useContract } from '@/api/contract';
 import { useReopenSent, useSignSending, useSignUnread, useStoppedResult } from '@/api/sign';
 import { callName } from '@/domain/people';
+import { type InboxFrom, useInboxBack } from '@/lib/useInboxBack';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
@@ -45,7 +47,13 @@ const SIGN_TITLE = '서명 전 안전 확인';
 
 const REDIRECT_PATH = { negotiate: '/contract/[id]/negotiate', contract: '/contract/[id]', fund: '/contract/[id]/fund' } as const;
 
-export function SignRoute({ contractId }: { contractId: number | undefined }) {
+type Props = {
+  contractId: number | undefined;
+  /** 알림함에서 열었으면 inbox. 멈춤 화면(F4b, F4m)의 뒤로만 바뀐다 */
+  from?: InboxFrom;
+};
+
+export function SignRoute({ contractId, from }: Props) {
   const router = useRouter();
   const go = useNavigateOnce();
   const focused = useIsFocused();
@@ -101,6 +109,8 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   }, [focused, redirect, arriving, reopened, peerCall, contractNo, contractId, router]);
 
   const goHome = () => router.dismissTo('/(tabs)/home');
+  const stoppedFromInbox = stage === 'stopped' && !missing && !watching && from === 'inbox';
+  const toInbox = useInboxBack(stoppedFromInbox, go);
   const progress = <StepProgress steps={CONNECT_STEPS} current={2} />;
 
   if (missing) {
@@ -115,7 +125,7 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   }
   if (stage === 'stopped') {
     const Stop = detail?.myRole === 'BORROWER' ? F4mSafetyStop : F4bSafetyStop;
-    return <Stop peerCall={peerCall} helpLines={stoppedResult?.helpLines} onHome={goHome} />;
+    return <Stop peerCall={peerCall} helpLines={stoppedResult?.helpLines} onHome={goHome} onBack={stoppedFromInbox ? toInbox : goHome} />;
   }
   if (!detail || !stage || (redirect && !arriving)) {
     const failed = !redirect && (detail ? gate === 'failed' : contract.isError);
