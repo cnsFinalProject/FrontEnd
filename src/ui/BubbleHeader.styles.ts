@@ -34,6 +34,10 @@ export const styles = StyleSheet.create({
     backgroundImage: linearGradient(gradients.bubble),
     boxShadow: shadow.bubble,
   },
+  // 말풍선 아래에 알약이 있을 때(12.16 7m): 폭은 말풍선과 같고 알약은 오른쪽 끝, 사이 8
+  column: { width: size.bubble, maxWidth: '62%', alignSelf: 'flex-start', alignItems: 'flex-end', gap: spacing.s },
+  columnRight: { alignItems: 'flex-start' },
+  bubbleFull: { width: '100%', maxWidth: '100%', alignSelf: 'stretch' },
   // 수달이 오른쪽이면 꼬리(6)도 아래 오른쪽(12.10 F10d 말풍선 18/18/6/18)
   bubbleRight: { borderBottomLeftRadius: bubbleCorners.borderBottomRightRadius, borderBottomRightRadius: bubbleCorners.borderBottomLeftRadius },
   note: { ...typography.label, color: colors.action },

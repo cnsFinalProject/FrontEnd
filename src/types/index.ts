@@ -668,6 +668,15 @@ export type CreateChangeRequest = {
 
 export type CreateChangeResponse = { change: ChangeRequest; limits: ChangeLimits };
 
+/** 수락하면 만들어지는 새 차용증(서명 전). signOrder 는 수락한 사람, 요청한 사람 순서 */
+export type NewContractDocument = { contractNo: string; version: number; signOrder: PartyRole[] };
+
+/** API-CTR-31 POST /changes/{changeId}/accept 응답 */
+export type AcceptChangeResponse = { change: ChangeRequest; newDocument: NewContractDocument };
+
+/** API-CTR-32 POST /changes/{changeId}/reject 본문. 둘 다 골라 보낸다(없으면 칸을 뺀다) */
+export type RejectChangeRequest = { reasonCode?: ChangeRejectReason; message?: string };
+
 /** API-CTR-33 GET /contracts/{contractId}/changes. 변경 하나(요청 최대 3번) */
 export type ChangeGroup = {
   changeGroupId: number;
@@ -1235,10 +1244,22 @@ export type OriginalContent = {
   preamble: string;
   /** 제1~5조. 제2조 아래에는 terms 의 회차 표를 그린다 */
   articles: { no: number; title: string; body: string }[];
+  /** 변경 새 차용증만: 「대체」 상자의 글(어느 차용증을 대체하는지). 없으면 상자를 그리지 않는다 */
+  replaces?: string | null;
+  /** 변경 새 차용증만: 「바뀐 내용」 조항의 표. 없으면 그리지 않는다 */
+  changes?: OriginalChanges | null;
   /** 조항 아래 안내 세 줄 */
   notes: string[];
   /** 「계약일 두 사람 서명이 모두 끝난 날」. 원문에는 날짜를 미리 적지 않는다(F-CTR-17) */
   contractDateLine: string;
+};
+
+/** 변경 새 차용증 「바뀐 내용」 표. article 조항 아래에 그린다. before 가 null 이면 「없음」(새로 생긴 회차) */
+export type OriginalChanges = {
+  article: number;
+  rows: { label: string; before: string | null; after: string }[];
+  /** 표 아래 글. 예: 그대로인 회차 */
+  note: string | null;
 };
 
 /** API-DOC-01 GET /contracts/{contractId}/document?type=ORIGINAL. PDF 를 만드는 중이면 status GENERATING 이고 url 은 null */
@@ -1279,9 +1300,9 @@ export type SignRequest = {
   identityVerificationId: string;
 };
 
-/** API-CTR-22 응답. 첫 서명이면 SIGNING, 둘째 서명이면 CONCLUDED(차용증 PDF 까지 만들어짐, 송금 기한 +24시간) */
+/** API-CTR-22 응답. 첫 서명이면 SIGNING, 둘째 서명이면 CONCLUDED(차용증 PDF 까지 만들어짐, 송금 기한 +24시간). 변경 새 차용증 서명은 REPAYING */
 export type SignResult = {
-  status: 'SIGNING' | 'CONCLUDED';
+  status: 'SIGNING' | 'CONCLUDED' | 'REPAYING';
   contractNo: string;
   signatures: DocumentSignature[];
   disburseDueAt?: string | null;

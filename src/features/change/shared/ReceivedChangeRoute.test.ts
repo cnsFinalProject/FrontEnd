@@ -1,0 +1,462 @@
+// 받은 변경 요청 주소와 7m 묶음 조정 요청 받기를 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진(18번)
+// 수락, 거절, 서명은 되돌리기 어려워 몇 번 보내는지, 결과를 모를 때 다시 보내지 않는지, 무엇을 보내는지를 본다.
+// 글과 상태 고르기는 domain/bundleReceived.test.ts, 목업 처리는 fixtures/bundleReceived.test.ts 가 본다.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type * as BundleReceivedMock from '../../../api/mock/fixtures/bundleReceived.ts';
+import type { ChangeRequest, Contract } from '../../../types/index.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
+import { identityHost, layout, type Screen, scrollTo, SIGN, VERIFY, watchToasts } from '../../sign/shared/testing/signing.ts';
+
+type Fn = (...args: unknown[]) => unknown;
+const receivedMock = real<typeof BundleReceivedMock & Record<string, Fn>>('api/mock/fixtures/bundleReceived');
+const changeMock = real<{ lastMockChange: (contractId: number) => ChangeRequest | null; putMockChange: (contractId: number, change: ChangeRequest) => void }>('api/mock/fixtures/change');
+const changeApi = real<Record<string, Fn>>('api/change');
+const signApi = real<Record<string, Fn>>('api/sign');
+const contractApi = real<Record<string, Fn>>('api/contract');
+const { useDevState } = real<{ useDevState: { setState: (state: object) => void } }>('store/devState');
+const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
+
+const ROUTE = { path: 'features/change/shared/ReceivedChangeRoute', name: 'ReceivedChangeRoute' };
+const { RECEIVED_CONTRACT_ID: ID, RECEIVED_CHANGE_ID: CHANGE, setReceivedScenario } = receivedMock;
+const DETAIL = { pathname: '/contract/[id]', params: { id: String(ID) } };
+const LEAVE = { how: 'dismissTo', to: DETAIL };
+const FLAGS_OFF = { identityFailed: false, signUnavailable: false, signHashMismatch: false, signIdentityMismatch: false, signReplyLost: false, signRequestLost: false, originalGenerating: false, originalHashMismatch: false };
+
+const originals = [receivedMock, changeApi, signApi, contractApi].map((module) => [module, { ...module }] as const);
+type Client = InstanceType<typeof query.QueryClient>;
+let clients: Client[] = [];
+let stops: (() => void)[] = [];
+const newClient = () => {
+  const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  clients.push(client);
+  return client;
+};
+/** 목업 함수를 몇 번, 무엇으로 불렀는지 */
+function spy(name: string): unknown[][] {
+  const calls: unknown[][] = [];
+  const before = receivedMock[name] as Fn;
+  Object.assign(receivedMock, {
+    [name]: (...args: unknown[]) => {
+      calls.push(args);
+      return before(...args);
+    },
+  });
+  return calls;
+}
+const toasts = () => {
+  const watching = watchToasts();
+  stops.push(watching.stop);
+  return watching.messages;
+};
+const identity = (answer = true) => {
+  const { host, stop } = identityHost(answer);
+  stops.push(stop);
+  return host;
+};
+
+type Action = { label: string; onPress: () => void; busy?: boolean };
+type SheetProps = { tag: string | null; title: string; body: unknown; primary: Action; secondary?: Action; onClose: () => void };
+const textOf = (part: unknown): string => {
+  if (typeof part === 'string' || typeof part === 'number') return String(part);
+  if (Array.isArray(part)) return part.map(textOf).join(' ');
+  return typeof part === 'object' && part !== null && 'props' in part ? textOf((part as { props: { children?: unknown } }).props.children) : '';
+};
+const sheet = (screen: Screen) => screen.sheet() as SheetProps | undefined;
+const title = (screen: Screen) => sheet(screen)?.title;
+const tapSheet = (screen: Screen, which: 'primary' | 'secondary' = 'primary') => screen.run(() => sheet(screen)?.[which]?.onPress());
+const bubble = (screen: Screen) => (screen.parts('BubbleHeader')[0] as { title: string } | undefined)?.title;
+const rows = (screen: Screen) => (screen.parts('Row') as { title: string; sub?: string }[]).map((row) => row.title);
+const step = (screen: Screen) => (screen.parts('StepProgress')[0] as { current: number }).current;
+
+/** 그려진 원문 종이의 글 */
+const PAPER = '제1조 (차용일과 지급)';
+
+const READY: Record<string, (screen: Screen) => boolean> = {
+  request: (screen) => Boolean(screen.button('수락하기')),
+  sign: (screen) => Boolean(screen.button('원문 보고 서명하기')),
+  signed: (screen) => Boolean(screen.button('수락 취소하기')),
+};
+async function openAt(scenario: Parameters<typeof setReceivedScenario>[0], ready: (screen: Screen) => boolean = READY.request, props: object = {}, client = newClient()) {
+  setReceivedScenario(scenario);
+  const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined, ...props }, client);
+  assert.ok(await screen.until(() => ready(screen)), scenario);
+  return { screen, client };
+}
+/** s4 에서 원문을 펼치고 끝까지 내려 s4c 까지 */
+async function toVerify(screen: Screen) {
+  await screen.press('원문 보고 서명하기');
+  assert.ok(await screen.until(() => screen.has(PAPER)));
+  await layout(screen);
+  assert.equal(screen.canPress(SIGN), false);
+  assert.ok(screen.has('원문을 끝까지 보면 켜져요'));
+  await scrollTo(screen, 300);
+  assert.equal(screen.canPress(SIGN), false);
+  await scrollTo(screen, 2_000);
+  assert.equal(screen.canPress(SIGN), true);
+  assert.equal(screen.has('원문을 끝까지 보면 켜져요'), false);
+  await screen.press(SIGN);
+  assert.ok(await screen.until(() => screen.has('서명 저장 전에 본인 확인해요')));
+}
+
+test.afterEach(async () => {
+  for (let i = 0; i < 100 && clients.some((client) => client.isMutating() > 0); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  clients = [];
+  await closeScreens();
+  for (const stop of stops) stop();
+  stops = [];
+  for (const [module, original] of originals) Object.assign(module, original);
+  useDevState.setState(FLAGS_OFF);
+  setCanGoBack(true);
+});
+
+test('수락 → 새 차용증 서명 → 본인 확인 → 기다림 → 홈. 수락과 서명은 두 번 눌러도 한 번만 보낸다', async () => {
+  const accepts = spy('mockAcceptChange');
+  const signs = spy('mockSignChangePaper');
+  const host = identity();
+  const { screen } = await openAt('7m');
+  assert.equal(bubble(screen), '3월 9일 회차를\n둘로 나눠 보내겠대요');
+  assert.equal(step(screen), 0);
+  assert.equal((screen.parts('InstallmentList')[0] as { items: unknown[] }).items.length, 2);
+
+  await screen.press('수락하기');
+  assert.equal(accepts.length, 0);
+  assert.equal(sheet(screen)?.tag, '확인');
+  const accept = sheet(screen)!.primary.onPress;
+  await screen.run(() => {
+    accept();
+    accept();
+  });
+  assert.ok(await screen.until(() => READY.sign(screen)));
+  assert.equal(accepts.length, 1);
+  assert.equal(sheet(screen), undefined);
+  assert.equal(bubble(screen), '새 차용증에\n서명해 주세요');
+  assert.equal(step(screen), 2);
+
+  await toVerify(screen);
+  const verify = (screen.button(VERIFY) as { onPress: () => void }).onPress;
+  await screen.run(() => {
+    verify();
+    verify();
+  });
+  assert.ok(await screen.until(() => READY.signed(screen)));
+  assert.equal(host.opened, 1);
+  assert.equal(signs.length, 1);
+  assert.equal(signs[0][0], ID);
+  // 새 차용증에는 판, 지문, 인증 번호 세 칸만 보낸다(손서명과 필수 확인 없음)
+  assert.deepEqual(Object.keys(signs[0][1] as object).sort(), ['docHash', 'identityVerificationId', 'version']);
+  assert.equal((signs[0][1] as { version: number }).version, 2);
+  assert.ok(title(screen), 'a2');
+  assert.equal(sheet(screen)?.tag, null);
+  await tapSheet(screen);
+  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/home' });
+});
+
+test('다른 분의 이름, 수, 답은 어디에도 없고, 묶음 상태(API-CTR-37)도 읽지 않는다', async () => {
+  let reads = 0;
+  changeApi.getChangeBatch = () => {
+    reads += 1;
+    return Promise.reject(new Error('읽으면 안 됨'));
+  };
+  for (const [scenario, ready] of [['7m', READY.request], ['7m-sign', READY.sign], ['7m-signed', READY.signed]] as const) {
+    const { screen } = await openAt(scenario, ready);
+    const drawn = JSON.stringify(['Text', 'Row', 'BubbleHeader', 'InstallmentList', 'SumRow'].flatMap((type) => screen.parts(type)), (key, value) => (key === '_owner' || key === '_store' ? undefined : value));
+    assert.doesNotMatch(drawn, /유나|두 분|다른 분|\d ?명|두 명/, scenario);
+  }
+  assert.equal(reads, 0);
+});
+
+test('수락 취소: 물어본 뒤 한 번 보내고, 답하기 화면으로 돌아온다', async () => {
+  const undos = spy('mockCancelAcceptChange');
+  const messages = toasts();
+  const { screen } = await openAt('7m-signed', READY.signed);
+  assert.ok(rows(screen).includes('수락하고 서명했어요'));
+  await screen.press('수락 취소하기');
+  assert.equal(undos.length, 0);
+  await tapSheet(screen, 'secondary');
+  assert.equal(sheet(screen), undefined);
+  await screen.press('수락 취소하기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => READY.request(screen)));
+  assert.equal(undos.length, 1);
+  assert.equal(messages.length, 1);
+  assert.equal(sheet(screen), undefined);
+  assert.equal(screen.canPress('수락하기'), true);
+  assert.equal(screen.navigations.length, 0);
+});
+
+test('답 기한이 지난 뒤 수락을 취소하면 「취소했어요」 대신 기한이 지났다고 알린다', async () => {
+  const messages = toasts();
+  const { screen } = await openAt('7m-late', READY.signed);
+  await screen.press('수락 취소하기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => sheet(screen)?.primary.label === '약속 보기'));
+  assert.deepEqual(messages, []);
+  await tapSheet(screen);
+  assert.deepEqual(screen.navigations.at(-1), LEAVE);
+});
+
+test('거절: 이유와 말은 안 골라도 되고, 고른 것만 보낸 뒤 약속 상세로', async () => {
+  const rejects = spy('mockRejectChange');
+  const messages = toasts();
+  const { screen, client } = await openAt('7m');
+  await screen.press('거절하기');
+  assert.equal(step(screen), 1);
+  assert.equal(screen.canPress('거절 보내기'), true);
+  const choice = () => screen.parts('Choice')[0] as { selected: string[]; onChange: (next: string[]) => void };
+  const field = () => screen.parts('Field')[0] as { value: string; maxLength: number; onChangeText: (text: string) => void };
+  await screen.run(() => choice().onChange(['DATE']));
+  await screen.run(() => field().onChangeText('  시험 글  '));
+  assert.deepEqual(choice().selected, ['DATE']);
+  assert.equal(field().maxLength, 100);
+  await screen.press('거절 보내기');
+  assert.equal(rejects.length, 0);
+  assert.equal(sheet(screen)?.tag, '확인');
+  // 돌아가도 쓰던 말이 남는다
+  await tapSheet(screen, 'secondary');
+  assert.equal(field().value, '  시험 글  ');
+  await screen.press('거절 보내기');
+  const send = sheet(screen)!.primary.onPress;
+  await screen.run(() => {
+    send();
+    send();
+  });
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(rejects, [[CHANGE, { reasonCode: 'DATE', message: '시험 글' }]]);
+  assert.deepEqual(screen.navigations, [LEAVE]);
+  assert.equal(messages.length, 1);
+  // 요청 기록에 거절 이유와 말이 남지 않는다
+  assert.equal(JSON.stringify(client.getMutationCache().getAll().map((one) => one.state.variables)).includes('시험 글'), false);
+});
+
+test('거절 이유를 하나도 안 적으면 빈 값으로 보낸다', async () => {
+  const rejects = spy('mockRejectChange');
+  const { screen } = await openAt('7m');
+  await screen.press('거절하기');
+  await screen.press('거절 보내기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(rejects, [[CHANGE, {}]]);
+});
+
+test('수락 응답만 못 받음: 다시 읽어 수락됐으면 그대로 서명으로 간다(다시 보내지 않음)', async () => {
+  const accepts = spy('mockAcceptChange');
+  const { screen } = await openAt('7m-lost');
+  await screen.press('수락하기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => READY.sign(screen)));
+  assert.equal(accepts.length, 1);
+  assert.equal(sheet(screen), undefined);
+  // 수락 응답이 없어도 새 차용증 번호와 판을 문서 목록에서 읽어 서명할 수 있다
+  await toVerify(screen);
+});
+
+test('수락이 닿지 않음: 저절로 다시 보내지 않고 알린 뒤, 사람이 다시 누르면 된다', async () => {
+  const accepts = spy('mockAcceptChange');
+  const { screen } = await openAt('7m-lost-none');
+  await screen.press('수락하기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => title(screen) !== undefined && sheet(screen)?.primary.label === '확인'));
+  assert.equal(accepts.length, 1);
+  await tapSheet(screen);
+  assert.equal(sheet(screen), undefined);
+  await screen.press('수락하기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => READY.sign(screen)));
+  assert.equal(accepts.length, 2);
+});
+
+test('답한 뒤 약속을 다시 못 읽으면 버튼을 막고, 다시 읽히면 바로 그 결과로', async () => {
+  const { screen } = await openAt('7m');
+  const { getContract } = contractApi;
+  contractApi.getContract = () => Promise.reject(apiError('NETWORK_ERROR', '', 0));
+  const contractRead = receivedMock.receivedStoryContract;
+  Object.assign(receivedMock, {
+    receivedStoryContract: () => {
+      throw apiError('NETWORK_ERROR', '', 0);
+    },
+  });
+  await screen.press('수락하기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => title(screen) === '불러오지 못했어요', 6_000));
+  assert.equal(screen.canPress('수락하기'), false);
+  contractApi.getContract = getContract;
+  Object.assign(receivedMock, { receivedStoryContract: contractRead });
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => READY.sign(screen)));
+  assert.equal(sheet(screen), undefined);
+});
+
+for (const [scenario, sheetTitle, after] of [
+  ['7m-a5', /기한/, 'leave'],
+  ['7m-a6', /./, 'stay'],
+  ['7m-a7', /남은 돈/, 'leave'],
+] as const)
+  test(`${scenario}: 수락이 막히면 까닭을 알리고 ${after === 'leave' ? '약속 상세로' : '그대로 둔다'}`, async () => {
+    const accepts = spy('mockAcceptChange');
+    const { screen } = await openAt(scenario);
+    await screen.press('수락하기');
+    const asked = title(screen);
+    await tapSheet(screen);
+    assert.ok(await screen.until(() => title(screen) !== undefined && title(screen) !== asked));
+    assert.match(title(screen)!, sheetTitle);
+    assert.equal(accepts.length, 1);
+    await tapSheet(screen);
+    if (after === 'leave') assert.deepEqual(screen.navigations, [LEAVE]);
+    else {
+      assert.equal(screen.navigations.length, 0);
+      assert.equal(screen.canPress('수락하기'), true);
+    }
+  });
+
+for (const scenario of ['7m-sign-a6', '7m-sign-a7'] as const)
+  test(`${scenario}: 서명이 막히면 저장되지 않고 까닭을 알린다`, async () => {
+    const signs = spy('mockSignChangePaper');
+    identity();
+    const { screen } = await openAt(scenario, READY.sign);
+    await toVerify(screen);
+    await screen.press(VERIFY);
+    assert.ok(await screen.until(() => sheet(screen)?.tag === '예외'));
+    assert.equal(signs.length, 1);
+    await tapSheet(screen);
+    if (scenario === '7m-sign-a7') assert.deepEqual(screen.navigations, [LEAVE]);
+    else assert.equal(screen.navigations.length, 0);
+  });
+
+test('서명 응답만 못 받음: 다시 읽어 서명됐으면 기다림으로, 다시 보내지 않는다', async () => {
+  const signs = spy('mockSignChangePaper');
+  identity();
+  const { screen } = await openAt('7m-sign', READY.sign);
+  await toVerify(screen);
+  useDevState.setState({ signReplyLost: true });
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => READY.signed(screen), 8_000));
+  assert.equal(signs.length, 1);
+  assert.equal(sheet(screen), undefined);
+});
+
+test('서명이 저장되지 않음: 「다시 시도」는 같은 인증으로 한 번 더, 새 인증 창을 열지 않는다', async () => {
+  const signs = spy('mockSignChangePaper');
+  const host = identity();
+  const { screen } = await openAt('7m-sign', READY.sign);
+  await toVerify(screen);
+  useDevState.setState({ signUnavailable: true });
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => title(screen) === '지금 서명을 마치지 못했어요', 8_000));
+  useDevState.setState({ signUnavailable: false });
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => READY.signed(screen)));
+  assert.equal(host.opened, 1);
+  assert.equal(signs.length, 2);
+  assert.deepEqual(signs[1][1], signs[0][1]);
+});
+
+test('본인 확인이 안 되면 서명을 보내지 않는다', async () => {
+  const signs = spy('mockSignChangePaper');
+  const host = identity(false);
+  const { screen } = await openAt('7m-sign', READY.sign);
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => title(screen) === '본인 확인이 안 됐어요'));
+  assert.equal(signs.length, 0);
+  await tapSheet(screen);
+  host.answer = true;
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => READY.signed(screen)));
+  assert.equal(host.opened, 2);
+});
+
+test('원문 지문이 서버와 다르면 종이를 그리지 않고 서명할 수 없다', async () => {
+  useDevState.setState({ originalHashMismatch: true });
+  const { screen } = await openAt('7m-sign', READY.sign);
+  await screen.press('원문 보고 서명하기');
+  assert.ok(await screen.until(() => screen.has('받은 원문이 서버 원문과 달라요')));
+  await layout(screen);
+  await scrollTo(screen, 2_000);
+  assert.equal(screen.has(PAPER), false);
+  assert.equal(screen.canPress(SIGN), false);
+  useDevState.setState({ originalHashMismatch: false });
+  await screen.press('다시 받기');
+  assert.ok(await screen.until(() => screen.has(PAPER)));
+});
+
+test('서버가 원문이 바뀌었다고 물리치면 새로 받아 처음부터 다시 읽게 한다', async () => {
+  identity();
+  const messages = toasts();
+  const { screen } = await openAt('7m-sign', READY.sign);
+  await toVerify(screen);
+  useDevState.setState({ signHashMismatch: true });
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => messages.includes('원문이 바뀌었어요')));
+  assert.equal(messages.length, 1);
+  assert.ok(await screen.until(() => Boolean(screen.button(SIGN))));
+  assert.equal(screen.canPress(SIGN), false);
+});
+
+test('뒤로: 본인 확인 → 원문 → 서명 첫 화면 → 들어온 곳. 읽은 것은 남는다', async () => {
+  const { screen } = await openAt('7m-sign', READY.sign);
+  await toVerify(screen);
+  await screen.run(() => void pressHardwareBack());
+  assert.equal(screen.canPress(SIGN), true);
+  assert.equal(screen.navigations.length, 0);
+  await screen.back();
+  assert.equal(screen.button(SIGN), undefined);
+  assert.equal(screen.navigations.length, 0);
+  await screen.back();
+  assert.deepEqual(screen.navigations.map(({ how }) => how), ['back']);
+});
+
+test('돌아갈 곳이 없으면 뒤로는 약속 상세', async () => {
+  const { screen } = await openAt('7m');
+  setCanGoBack(false);
+  await screen.back();
+  assert.deepEqual(screen.navigations, [LEAVE]);
+});
+
+for (const scenario of ['7m-expired', '7m-ended'] as const)
+  test(`${scenario}: 끝난 요청은 버튼이 꺼지고, 알림창에서 약속 상세로`, async () => {
+    const { screen } = await openAt(scenario, (one) => title(one) !== undefined, { requestId: CHANGE });
+    assert.equal(screen.canPress('수락하기'), false);
+    assert.equal(screen.canPress('거절하기'), false);
+    assert.equal(sheet(screen)?.primary.label, '약속 보기');
+    // 누구 때문인지 말하지 않는다
+    assert.doesNotMatch(`${title(screen)} ${textOf(sheet(screen)?.body)}`, /거절|유나/);
+    await tapSheet(screen);
+    assert.deepEqual(screen.navigations, [LEAVE]);
+  });
+
+test('모두 바뀐 요청은 한 번 알리고 약속 상세로', async () => {
+  const messages = toasts();
+  const { screen } = await openAt('7m-applied', (one) => one.navigations.length > 0, { requestId: CHANGE });
+  assert.equal(messages.length, 1);
+  assert.deepEqual(screen.navigations, [LEAVE]);
+});
+
+test('보는 동안 끝나면 5초 다시 읽기로 안다', async () => {
+  const { screen } = await openAt('7m-live-ended');
+  assert.ok(await screen.until(() => sheet(screen)?.primary.label === '약속 보기', 16_000));
+  assert.equal(screen.canPress('수락하기'), false);
+});
+
+test('묶음이 아닌 요청은 7b 자리 표시', async () => {
+  setReceivedScenario('7m');
+  changeMock.putMockChange(ID, { ...changeMock.lastMockChange(ID)!, batchId: null });
+  const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, newClient());
+  assert.ok(await screen.until(() => screen.has('아직 만들지 않은 화면')));
+  assert.equal(screen.button('수락하기'), undefined);
+});
+
+test('묶음인데 빌린 사람이면 약속 상세로 보내고 7m 을 그리지 않는다', async () => {
+  const read = receivedMock.receivedStoryContract as Fn;
+  Object.assign(receivedMock, { receivedStoryContract: (...args: unknown[]) => ({ ...(read(...args) as Contract), myRole: 'BORROWER' }) });
+  const { screen } = await openAt('7m', (one) => one.navigations.length > 0);
+  assert.deepEqual(screen.navigations, [{ how: 'replace', to: DETAIL }]);
+  assert.equal(screen.button('수락하기'), undefined);
+});
+
+test('약속 번호가 잘못된 주소는 「이 약속을 볼 수 없어요」', async () => {
+  const screen = await openScreen(ROUTE, { contractId: undefined, requestId: undefined }, newClient());
+  assert.equal(title(screen), '이 약속을 볼 수 없어요');
+});

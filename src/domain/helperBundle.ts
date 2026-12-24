@@ -51,6 +51,8 @@ const targetsOf = ({ before, after }: Plan) => before.filter((old) => !after.som
 const changedOf = ({ before, after }: Plan) => after.filter((next) => !before.some((old) => sameItem(old, next)));
 
 const PIECES = ['', '', '둘로', '셋으로', '넷으로'];
+/** 나뉜 수의 말: 2 「둘로」, 3 「셋으로」, 5 「5번으로」 */
+export const piecesWord = (count: number): string => PIECES[count] ?? `${count}번으로`;
 
 /** 약속 카드 제목 「2월 28일 10만원을 둘로 나눠요」. 회차 수가 그대로면 「2월 28일 10만원을 3월 5일로 미뤄요」. 바꾸려는 회차가 둘 이상이면 하나만 말하지 않는다 */
 export function planTitle(plan: Plan): string {
@@ -59,7 +61,7 @@ export function planTitle(plan: Plan): string {
   const what = `${longDate(target.dueDate)} ${moneyTight(target.amount)}`;
   if (changeTypeOf(plan) === 'SPLIT') {
     const count = plan.after.length - plan.before.length + 1;
-    return `${what}을 ${PIECES[count] ?? `${count}번으로`} 나눠요`;
+    return `${what}을 ${piecesWord(count)} 나눠요`;
   }
   const moved = changedOf(plan).find((item) => item.dueDate !== target.dueDate);
   return moved ? `${what}을 ${longDate(moved.dueDate)}로 미뤄요` : `${what}을 바꿔요`;
@@ -239,24 +241,35 @@ export type SwapView = {
   rows: { key: string; date: string; amount: string }[];
 };
 
+/** 바꾸려는 원래 회차 하나와 거기서 나온 새 줄들 */
+export type SwapGroup = { target: ScheduleItem; rows: ScheduleItem[] };
+
 /**
- * 회차 칸: 바꾸려는 원래 회차마다(금액 줄 긋기) 하나. 바뀐 것이 없으면 빈 목록.
+ * 바꾸려는 원래 회차마다 하나. 바뀐 것이 없으면 빈 목록.
  * 새 줄은 회차 이름이 같거나(미루기 「2」 → 「2」) 거기서 나온(나누기 「2」 → 「2-1」) 원래 회차 아래에 둔다.
  * 이름으로 짝을 모르는 줄이 하나라도 있으면 어느 회차에서 왔다고 하지 않고, 원래 회차들 뒤에 새 줄을 모두 모은다
  */
-export function swapViews(plan: Plan): SwapView[] {
+export function swapGroups(plan: Plan): SwapGroup[] {
   const targets = targetsOf(plan);
-  const rows = changedOf(plan).map((item) => ({
-    from: targets.findIndex(({ label }) => item.label === label || item.label.startsWith(`${label}-`)),
-    row: { key: `${item.label}-${item.dueDate}`, date: longDate(item.dueDate), amount: moneyTight(item.amount) },
+  const rows = changedOf(plan).map((row) => ({
+    from: targets.findIndex(({ label }) => row.label === label || row.label.startsWith(`${label}-`)),
+    row,
   }));
   const known = rows.every(({ from }) => from >= 0);
-  return targets.map((item, index) => ({
-    key: `${item.label}-${item.dueDate}`,
-    name: installmentName(item.label),
-    date: longDate(item.dueDate),
-    amount: moneyTight(item.amount),
+  return targets.map((target, index) => ({
+    target,
     rows: rows.filter(({ from }) => (known ? from === index : index === targets.length - 1)).map(({ row }) => row),
+  }));
+}
+
+/** 회차 칸의 글: 바꾸려는 원래 회차마다(금액 줄 긋기) 하나 */
+export function swapViews(plan: Plan): SwapView[] {
+  return swapGroups(plan).map(({ target, rows }) => ({
+    key: `${target.label}-${target.dueDate}`,
+    name: installmentName(target.label),
+    date: longDate(target.dueDate),
+    amount: moneyTight(target.amount),
+    rows: rows.map((row) => ({ key: `${row.label}-${row.dueDate}`, date: longDate(row.dueDate), amount: moneyTight(row.amount) })),
   }));
 }
 
