@@ -6,25 +6,35 @@ import { toast, useToastStore } from '@/ui/toast';
 
 const NEW_OFFER = '그사이 내용이 바뀌었어요';
 const NEW_OFFER_SUB = '조건을 다시 확인해 주세요';
-/** 되지 않은 요청의 첫 줄과, 합의안이 바뀐 때의 둘째 줄 */
+/**
+ * 되지 않았거나 결과를 모르는 요청의 첫 줄과, 합의안이 바뀐 때의 둘째 줄.
+ * 그만두기(API-CTR-19)에는 합의안 번호가 없어, 응답을 못 받은 요청이 늦게 처리되면 새 합의도 끝날 수 있다. 그래서 취소하지 못했다고 말하지 않는다.
+ * 멈추기(API-CTR-20)는 번호가 실려 있어 합의안이 바뀐 뒤에는 늦게 닿아도 거절되므로, 결과를 몰라도 멈추지 않은 것이 맞다
+ */
 const UNDONE = {
   stop: ['아직 멈추지 않았어요', `${NEW_OFFER}. 다시 확인해 주세요`],
   quit: ['약속을 취소하지 못했어요', NEW_OFFER],
+  quitUnknown: ['응답을 받지 못했어요', NEW_OFFER],
 } as const;
+export type Undone = keyof typeof UNDONE;
 
 const reopenedBy = (peerCall: string) => `${peerCall}님이 합의를 풀었어요`;
-const undoneShown = () => Object.values(UNDONE).some(([message]) => message === useToastStore.getState().current?.message);
+/** 이미 떠 있는지. 첫 줄이 같아도 둘째 줄이 다르면(「지금 상태를 다시 불러왔어요」) 다른 안내다 */
+const isShown = (message: string, sub: string) => {
+  const { current } = useToastStore.getState();
+  return current?.message === message && current.sub === sub;
+};
 
-/** 합의안이 새로 바뀜. undone = 그래서 되지 않은 요청(a1 「멈추기」, a2 「약속 취소」) */
-export function toastNewOffer(undone?: keyof typeof UNDONE): void {
+/** 합의안이 새로 바뀜. undone = 되지 않았거나 결과를 모르는 요청(a1 「멈추기」, a2 「약속 취소」) */
+export function toastNewOffer(undone?: Undone): void {
   if (undone) return toast(UNDONE[undone][0], { sub: UNDONE[undone][1] });
-  const current = useToastStore.getState().current;
-  if (undoneShown() || (current?.message === NEW_OFFER && current.sub === NEW_OFFER_SUB)) return;
+  if (isShown(NEW_OFFER, NEW_OFFER_SUB) || Object.values(UNDONE).some(([message, sub]) => isShown(message, sub))) return;
   toast(NEW_OFFER, { sub: NEW_OFFER_SUB });
 }
 
 /** 상대가 합의를 풂. 다음 화면은 협상 */
-export function toastReopened(peerCall: string, undone?: keyof typeof UNDONE): void {
-  if (undone) return toast(UNDONE[undone][0], { sub: reopenedBy(peerCall) });
-  if (!undoneShown()) toast(reopenedBy(peerCall), { sub: '조건을 다시 정한 뒤 서명해요' });
+export function toastReopened(peerCall: string, undone?: Undone): void {
+  const reopened = reopenedBy(peerCall);
+  if (undone) return toast(UNDONE[undone][0], { sub: reopened });
+  if (!Object.values(UNDONE).some(([message]) => isShown(message, reopened))) toast(reopened, { sub: '조건을 다시 정한 뒤 서명해요' });
 }

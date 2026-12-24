@@ -49,7 +49,7 @@ const REOPEN = '고칠 곳이 있어요, 다시 협상';
 
 /** 서버에 닿은 요청 본문 */
 let bodies: { check: SafetyCheckRequest[]; reopen: ReopenRequest[] };
-const originals = { safetyCheck: signMock.safetyCheck, reopen: signMock.reopen, getNegotiateContract };
+const originals = { safetyCheck: signMock.safetyCheck, reopen: signMock.reopen, getNegotiateContract, endNegotiation: negotiateMock.endNegotiation };
 let toasts: ReturnType<typeof watchToasts>;
 let clients: Client[] = [];
 
@@ -83,7 +83,7 @@ test.afterEach(async () => {
   await closeScreens();
   toasts.stop();
   Object.assign(signMock, { safetyCheck: originals.safetyCheck, reopen: originals.reopen });
-  Object.assign(negotiateMock, { getNegotiateContract: originals.getNegotiateContract });
+  Object.assign(negotiateMock, { getNegotiateContract: originals.getNegotiateContract, endNegotiation: originals.endNegotiation });
   useDevState.setState({ networkError: false, signOfferChanged: false });
 });
 
@@ -287,9 +287,23 @@ test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내�
   });
 });
 
-test('「약속 취소」가 연결 문제로 실패한 사이 합의안이 바뀌거나 풀리면 취소하지 못했다고 한 번 알린다', async () => {
-  const { endNegotiation } = negotiateMock;
-  try {
+/** 「약속 취소」가 서버에 닿으면 reply 를 한다. 알림창까지 눌러 요청이 끝나고 안내가 뜰 때까지 기다린다 */
+async function quitWith(reply: () => never) {
+  Object.assign(negotiateMock, { endNegotiation: reply });
+  const { screen, client } = await open(safetyFirst, '서명하기');
+  await screen.press('약속 취소');
+  await screen.run(primary(screen).onPress);
+  assert.ok(await screen.until(() => client.isMutating() === 0 && toasts.messages.length > 0));
+  return { screen, client };
+}
+const timeout = { code: 'TIMEOUT', message: '응답이 늦어요', status: 0 };
+
+test('「약속 취소」가 되지 않은 사이 합의안이 바뀌거나 풀리면 한 번 알린다: 서버가 거절하면 취소하지 못했다고, 결과를 모르면 응답을 받지 못했다고', async () => {
+  for (const [error, message] of [
+    [{ code: 'INVALID_STATE', message: '서버 글', status: 409 }, '약속을 취소하지 못했어요'],
+    [timeout, '응답을 받지 못했어요'],
+    [{ code: 'NETWORK_ERROR', message: '연결할 수 없어요', status: 0 }, '응답을 받지 못했어요'],
+  ] as const) {
     for (const [action, sub] of [
       ['reagree', CHANGED],
       ['reopen', '하린님이 합의를 풀었어요'],
@@ -297,24 +311,40 @@ test('「약속 취소」가 연결 문제로 실패한 사이 합의안이 바�
       resetNegotiateMock();
       toasts.messages.length = 0;
       useToastStore.setState({ current: null });
-      Object.assign(negotiateMock, {
-        endNegotiation: () => {
-          simulateSignPeer(safetyFirst, action, getDevFlags());
-          throw { code: 'NETWORK_ERROR', message: '연결할 수 없어요', status: 0 };
-        },
+      const { screen } = await quitWith(() => {
+        simulateSignPeer(safetyFirst, action, getDevFlags());
+        throw error;
       });
-      const { screen, client } = await open(safetyFirst, '서명하기');
-      await screen.press('약속 취소');
-      await screen.run(primary(screen).onPress);
-      assert.ok(await screen.until(() => client.isMutating() === 0 && toasts.messages.length > 0));
       if (action === 'reopen') assert.ok(await screen.until(() => screen.navigations.length > 0));
-      assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [['약속을 취소하지 못했어요'], sub]);
+      await screen.wait(100);
+      assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [[message], sub], `${error.code} ${action}`);
       assert.equal(stored(safetyFirst).endReason ?? null, null);
       await screen.close();
     }
-  } finally {
-    Object.assign(negotiateMock, { endNegotiation });
   }
+});
+
+test('응답을 받지 못한 「약속 취소」가 새 합의 뒤에 늦게 처리되면, 취소하지 못했다는 말 없이 협상 주소로', async () => {
+  const { screen, client } = await quitWith(() => {
+    reagree(safetyFirst);
+    throw timeout;
+  });
+  originals.endNegotiation(safetyFirst, { reason: 'QUIT' }, getDevFlags());
+  await refetch(screen, client, safetyFirst);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual([stored(safetyFirst).status, stored(safetyFirst).endReason], ['ENDED', 'QUIT']);
+  assert.deepEqual(toasts.messages, ['응답을 받지 못했어요']);
+});
+
+test('응답을 받지 못했다는 안내가 떠 있는 동안 합의안이 바뀌면 새 합의 안내로 바꾼다', async () => {
+  const { screen, client } = await quitWith(() => {
+    throw timeout;
+  });
+  assert.equal(useToastStore.getState().current?.sub, '지금 상태를 다시 불러왔어요');
+  reagree(safetyFirst);
+  await refetch(screen, client, safetyFirst);
+  assert.ok(await screen.until(() => toasts.messages.length > 1));
+  assert.deepEqual(toasts.messages, ['응답을 받지 못했어요', CHANGED]);
 });
 
 test('상대가 서명만 하면 합의안은 그대로라 고른 답과 알림창이 남고 안내도 없다(version 은 바뀜)', async () => {

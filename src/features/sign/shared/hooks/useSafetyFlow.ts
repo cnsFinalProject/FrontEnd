@@ -32,7 +32,7 @@ import type { Contract, SafetyAnswerValue } from '@/types';
 import { toast } from '@/ui/toast';
 
 import { toastConnectError } from '../../../connect/shared/connectErrors';
-import { toastNewOffer, toastReopened } from './newOfferToast';
+import { toastNewOffer, toastReopened, type Undone } from './newOfferToast';
 import { signFailure } from './signErrors';
 import { isLiveSignStage, signStage } from './signStage';
 
@@ -64,9 +64,12 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
     const failure = signFailure(error);
     const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
     const stage = fresh ? signStage(fresh) : null;
-    // 다시 읽은 상세가 아직 끝나지 않았을 때만 「멈추지 않았다」, 「취소하지 못했다」고 말한다. 끝났으면 그 화면이 답이다
+    // 다시 읽은 상세가 아직 끝나지 않았을 때만 「멈추지 않았다」, 「취소하지 못했다」고 말한다. 끝났으면 그 화면이 답이다.
+    // 취소는 서버가 거절했을 때만 그렇게 말하고, 결과를 모르면 「응답을 받지 못했어요」(newOfferToast.ts)
     const reread = queryClient.getQueryData<number | null>(signKeys.unread(contractId)) == null;
-    const undone = reread && (request === 'stop' || request === 'quit') ? request : undefined;
+    let undone: Undone | undefined;
+    if (reread && request === 'stop') undone = 'stop';
+    if (reread && request === 'quit') undone = failure === 'unknown' ? 'quitUnknown' : 'quit';
     // 합의안이 바뀜(VERSION_CONFLICT 등): 답은 이미 지워졌고 새 조건을 보고 있다
     if (stage !== null && isLiveSignStage(stage) && fresh?.latestOffer && fresh.latestOffer.offerId !== offerId) return toastNewOffer(undone);
     if (stage === 'negotiating' && undone) return toastReopened(callName(fresh?.peer?.name ?? '상대'), undone);
