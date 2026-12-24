@@ -17,7 +17,7 @@ import type * as ToastStore from '../../../ui/toast.ts';
 import { closeScreens, fakeSvg, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
 import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, replaceOriginal, rereadOriginal, type Screen, scrollTo, SIGN, toVerify, VERIFY, watchToasts } from './testing/signing.ts';
 
-const { changeStoredContract, getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
+const { getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
 const { simulateSignPeer } = signMock;
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
@@ -262,20 +262,6 @@ test('인증 창이 열린 동안 상세가 NOT_PARTY 로 바뀌면 이 화면�
   assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요')));
   assert.equal(getTestIdentityOpenId(), 0);
   assert.equal(signRequests(client), 0);
-});
-
-test('비대면 계약(초대)은 보는 도중 체결돼도 체결 화면이 아직 없어(F4e 4.4.4) 약속 상세로', async () => {
-  hostStop = identityHost().stop;
-  changeStoredContract(id, getDevFlags(), Date.now(), (detail) => ({ ...detail, method: 'INVITE' }) as typeof detail);
-  const { screen } = await openSigning();
-  await toVerify(screen);
-  await screen.press(VERIFY);
-  assert.ok(await screen.until(() => screen.has('F4e 서명 진행')));
-  assert.equal(screen.navigations.length, 0);
-  simulateSignPeer(id, 'sign', getDevFlags());
-  assert.ok(await screen.until(() => screen.navigations.length > 0, 8_000));
-  assert.equal(stored().status, 'CONCLUDED');
-  assert.deepEqual(screen.navigations.at(-1), { how: 'replace', to: { pathname: '/contract/[id]', params: { id: String(id) } } });
 });
 
 test('체결 뒤에 서명 주소를 새로 열면 약속 상세로', async () => {

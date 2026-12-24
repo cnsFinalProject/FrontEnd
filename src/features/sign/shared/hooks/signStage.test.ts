@@ -51,12 +51,10 @@ test('보는 도중 서명이 끝난 빌리는 사람은 대면, 비대면 모�
   assert.equal(signRedirect('after', { watching: false, endedByMe: false, concluded: false, toFund: true }), 'contract');
 });
 
-test('체결 화면은 대면 계약 빌려주는 사람(F4c s4)만. 비대면(F4e)은 아직 없고, 빌리는 사람은 돈 기다림으로 넘어간다', () => {
-  assert.equal(concludedHere({ status: 'CONCLUDED', method: 'QR', myRole: 'LENDER' }), true);
-  assert.equal(concludedHere({ status: 'CONCLUDED', method: 'INVITE', myRole: 'LENDER' }), false);
-  assert.equal(concludedHere({ status: 'CONCLUDED', method: 'INVITE', myRole: 'BORROWER' }), false);
-  assert.equal(concludedHere({ status: 'CONCLUDED', method: 'QR', myRole: 'BORROWER' }), false);
-  assert.equal(concludedHere({ status: 'SIGNING', method: 'QR', myRole: 'LENDER' }), false);
+test('체결 화면은 빌려주는 사람(대면 F4c s4, 비대면 F4e s2)만. 빌리는 사람은 돈 기다림으로 넘어간다', () => {
+  assert.equal(concludedHere({ status: 'CONCLUDED', myRole: 'LENDER' }), true);
+  assert.equal(concludedHere({ status: 'CONCLUDED', myRole: 'BORROWER' }), false);
+  for (const status of ['SIGNING', 'DISBURSING', 'REPAYING', 'CANCELLED'] as const) assert.equal(concludedHere({ status, myRole: 'LENDER' }), false, status);
   assert.equal(concludedHere(undefined), false);
 });
 
