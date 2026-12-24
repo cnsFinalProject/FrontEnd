@@ -327,6 +327,53 @@ test('멈춤 알림창(a1)이 떠 있는 채 새 합의가 되고 다른 기기�
   assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [[NOT_STOPPED], '멈추려면 약속을 취소해 주세요']);
 });
 
+test('멈춤 알림창(a1)이 떠 있는 사이 상대가 합의를 풀면 멈추지 않았다는 말과 함께 한 번 알리고 협상으로. 이 기기가 보낸 다시 협상의 기록이 있으면 상대가 풀었다고 하지 않는다', async () => {
+  for (const [id, yes, peer] of [
+    [safetyFirst, LENDER_QUESTIONS[0].yes, '하린'],
+    [borrowerFirst, ASKED.yes, '도윤'],
+  ] as const) {
+    for (const mine of [false, true]) {
+      resetNegotiateMock();
+      toasts.messages.length = 0;
+      useToastStore.setState({ current: null });
+      const { screen, client } = await open(id, '서명하기');
+      if (mine) await screen.run(() => void client.setQueryData(signKeys.reopenSent(id), offerOf(id)));
+      await choose(screen, yes);
+      assert.ok(screen.sheet());
+      simulateSignPeer(id, 'reopen', getDevFlags());
+      await refetch(screen, client, id);
+      assert.ok(await screen.until(() => screen.navigations.length > 0));
+      await screen.wait(100);
+      assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [[NOT_STOPPED], mine ? '지금 상태를 다시 불러왔어요' : `${peer}님이 합의를 풀었어요`], `${id} ${mine}`);
+      assert.deepEqual(screen.navigations.map((move) => (move.to as { pathname: string }).pathname), ['/contract/[id]/negotiate']);
+      await screen.close();
+    }
+  }
+});
+
+test('멈춤 알림창(a1)을 직접 닫은 뒤 합의가 풀림, 띄운 채 화면을 떠난 뒤 풀림, 띄운 채 상대가 협상을 끝냄: 멈추지 않았다고 하지 않는다', async () => {
+  const outcomes: Record<string, unknown> = {};
+  for (const how of ['직접 닫음', '떠남', '끝남']) {
+    resetNegotiateMock();
+    toasts.messages.length = 0;
+    useToastStore.setState({ current: null });
+    const { screen, client } = await open(safetyFirst, '서명하기');
+    await choose(screen, LENDER_QUESTIONS[0].yes);
+    if (how === '직접 닫음') await screen.run((screen.sheet() as unknown as { onClose: () => void }).onClose);
+    if (how === '떠남') await screen.close();
+    simulateSignPeer(safetyFirst, how === '끝남' ? 'quit' : 'reopen', getDevFlags());
+    await refetch(screen, client, safetyFirst);
+    const status = () => client.getQueryData<{ status: string }>(contractKeys.detail(safetyFirst))?.status;
+    assert.ok(await screen.until(() => status() === (how === '끝남' ? 'ENDED' : 'NEGOTIATING')), how);
+    if (how === '직접 닫음') assert.ok(await screen.until(() => screen.navigations.length > 0));
+    await screen.wait(100);
+    if (how === '끝남') await screen.close();
+    outcomes[how] = [...toasts.messages];
+    if (how === '직접 닫음') await screen.close();
+  }
+  assert.deepEqual(outcomes, { '직접 닫음': ['하린님이 합의를 풀었어요'], 떠남: [], 끝남: [] });
+});
+
 test('「멈추기」가 한 번 실패한 뒤 다시 띄운 멈춤 알림창(a1)도, 새 합의로 저절로 닫히면 멈추지 않았다고 알린다', async () => {
   const { screen, client } = await open(safetyFirst, '서명하기');
   // 답을 다 골라야 「서명하기」가 켜져 있어 다시 띄울 수 있다

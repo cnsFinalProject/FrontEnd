@@ -9,7 +9,7 @@
 // 지워지므로, 한 화면의 답과 번호는 늘 같은 합의안의 것이다. 보내기 직전에 저장소의 새 상세에서 번호를 읽지 않는다(옛 답이 새 합의에 적용됨).
 // 답은 이 훅 안에만 있다. 화면을 나가면 지워지고 처음부터 다시 묻는다. 보낼 때는 sealOnce 로 감싸 요청 기록에도 남지 않는다.
 
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { contractKeys } from '@/api/contract';
@@ -54,6 +54,13 @@ type Options = {
   onQuitFailed?: (found: QuitFailure) => void;
 };
 
+/** 되지 않은 요청이 있는데 합의가 풀림. 이 기기가 그 합의안에 보낸 다시 협상의 기록이 남아 있으면 상대가 풀었다고 하지 않는다 */
+function toastUndoneReopened(queryClient: QueryClient, contractId: number, offerId: number | undefined, undone: Undone): void {
+  const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
+  const byMe = offerId !== undefined && queryClient.getQueryData<number>(signKeys.reopenSent(contractId)) === offerId;
+  toastReopened(callName(fresh?.peer?.name ?? '상대'), undone, byMe);
+}
+
 export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBlocked = false, onNext, onQuitFailed }: Options) {
   const queryClient = useQueryClient();
   const single = useSingleFlight();
@@ -78,10 +85,7 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
     if (stage !== null && isLiveSignStage(stage) && fresh?.latestOffer && fresh.latestOffer.offerId !== offerId) {
       return toastNewOffer(undone === 'stop' && stage !== 'safety' ? 'stopPassed' : undone);
     }
-    if (stage === 'negotiating' && undone) {
-      const reopenedByMe = offerId !== undefined && queryClient.getQueryData<number>(signKeys.reopenSent(contractId)) === offerId;
-      return toastReopened(callName(fresh?.peer?.name ?? '상대'), undone, reopenedByMe);
-    }
+    if (stage === 'negotiating' && undone) return toastUndoneReopened(queryClient, contractId, offerId, undone);
     if (failure === 'answered' && stage === 'sign') {
       // 다른 기기에서 먼저 통과함. 멈추려던 사람을 말없이 서명 화면으로 보내지 않는다
       if (request === 'stop') toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });
@@ -100,7 +104,7 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
   const quitting = useQuitSigning(contractId, (error) => explain(error, 'quit'));
   const reopening = useReopenSigning(contractId, (error) => explain(error, 'reopen'));
 
-  // a1 이 떠 있는데 합의안이 바뀌어 저절로 닫히면 멈추지 않았다고 알린다(SignRoute 의 새 합의 안내보다 먼저라 그것은 다시 띄우지 않는다).
+  // a1 이 떠 있는데 합의안이 바뀌거나 합의가 풀려 저절로 닫히면 멈추지 않았다고 알린다(SignRoute 의 안내보다 먼저라 그것은 다시 띄우지 않는다).
   // 「멈추기」를 눌렀으면 explain 이 알린다
   const stopSent = useRef(false);
   useEffect(() => {
@@ -110,6 +114,7 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
       if (stopSent.current) return;
       const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
       const stage = fresh ? signStage(fresh) : null;
+      if (stage === 'negotiating') return toastUndoneReopened(queryClient, contractId, offerId, 'stop');
       if (stage === null || !isLiveSignStage(stage) || !fresh?.latestOffer || fresh.latestOffer.offerId === offerId) return;
       toastNewOffer(stage === 'safety' ? 'stop' : 'stopPassed');
     };
