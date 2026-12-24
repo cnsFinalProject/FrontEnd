@@ -17,7 +17,6 @@ import { firstCannotSee } from '@/domain/cannotSee';
 import { currentContractDocument } from '@/domain/contractDetail';
 import { moneyText } from '@/domain/money';
 import { connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, NEW_PAPER_WAITS, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
-import { canShowPdf } from '@/lib/pdfFile';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Card } from '@/ui/Card';
@@ -94,7 +93,7 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   }
 
   const doc = paper.data;
-  const lock = doc && !doc.downloadable ? lockText(contract.data.status, doc.terms.amount, canShowPdf()) : null;
+  const lock = doc && !doc.downloadable ? lockText(contract.data.status, doc.terms.amount) : null;
   return (
     <Page title={PAPER_TITLE} onBack={goBack}>
       <View style={styles.body}>

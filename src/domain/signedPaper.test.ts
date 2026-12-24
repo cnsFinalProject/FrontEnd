@@ -47,10 +47,8 @@ test('잠김 글: 송금 전과 취소된 약속', () => {
   assert.equal(lockText('CONCLUDED', 300_000).line, '30만 원 송금이 끝나면 열려요');
   assert.equal(lockText('DISBURSING', 300_000).strong, '30만 원 송금이 끝나면 열려요.');
   assert.ok(!lockText('CANCELLED', 300_000).line.includes('열려요'));
-  // 앱 안에서 PDF 를 볼 수 없는 기기(안드로이드)에서는 원문을 볼 수 있다고 하지 않는다
   for (const status of ['CONCLUDED', 'CANCELLED'] as const) {
     assert.ok(lockText(status, 300_000).rest.startsWith('원문'));
-    assert.ok(!lockText(status, 300_000, false).rest.includes('원문'));
   }
 });
 

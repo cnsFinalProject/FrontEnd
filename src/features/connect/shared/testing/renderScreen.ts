@@ -236,6 +236,11 @@ const FAKES: Record<string, unknown> = {
   'react-native-safe-area-context': fakeModule({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }),
 };
 
+/** 네이티브 패키지의 가짜에 값을 끼운다(안드로이드 PDF 보기 시험의 expo-file-system 등, 4.4.10 더함). 그 패키지를 쓰는 파일을 읽기 전에 부른다 */
+export function fakePackage(name: string, known: Record<string, unknown>): void {
+  Object.assign((FAKES[name] ??= fakeModule()) as object, known);
+}
+
 /** 그대로 쓰는 패키지. 나머지(그림, 네이티브)는 가짜 */
 const REAL_PACKAGES = /^(react|react\/jsx-runtime|@tanstack\/react-query|zustand)$/;
 

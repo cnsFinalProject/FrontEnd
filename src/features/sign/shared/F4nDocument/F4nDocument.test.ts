@@ -386,30 +386,31 @@ test('뷰어: 없는 판과 아직 서명 전인 판은 차용증 보기로 보�
   assert.equal(denied.parts('PdfView').length, 0);
 });
 
-test('안드로이드: PDF 를 받지 않고 안내만, 송금 전에는 주소를 넘기지 않는다. 잠김 글은 원문이라고 하지 않는다', async () => {
-  let bytes = 0;
-  api.fetchSignedBytes = async () => ((bytes += 1), new Uint8Array(1));
+test('안드로이드도 송금 전에 앱 안에서 PDF 를 그리고, 주소는 다른 앱에 넘기지 않는다', async () => {
   const locked = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'android');
-  assert.ok(await locked.until(() => locked.has('앱 안에서 PDF를 볼 수 없어요')));
-  assert.equal(locked.has('다른 앱으로 열어요'), false);
+  assert.ok(await locked.until(() => locked.parts('PdfView').length === 1));
+  assert.ok(locked.has('송금이 끝나면 열려요'));
   assert.equal(locked.canPress('PDF 내려받기'), false);
+  assert.deepEqual(handed, []);
   await locked.close();
 
-  const paper = await openScreen(PAPER, { contractId: BEFORE }, newClient(), 'android');
-  assert.ok(await ready(paper));
-  await tap(paper, '내려받기');
-  assert.ok(await paper.until(() => sheetTitle(paper) === '내려받기는 잠겨 있어요'));
-  const words = (node: unknown): string => (typeof node === 'string' ? node : Array.isArray(node) ? node.map(words).join('') : words((node as { props?: { children?: unknown } } | null)?.props?.children ?? ''));
-  const body = words((paper.sheet() as unknown as { body: unknown }).body);
-  assert.ok(body.includes('조건과 서명 기록은') && !body.includes('원문'));
-  assert.deepEqual(handed, []);
-  await paper.close();
-
   const open = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'android');
-  assert.ok(await open.until(() => open.has('다른 앱으로 열어요')));
+  assert.ok(await open.until(() => open.canPress('PDF 내려받기') && open.parts('PdfView').length === 1));
   await open.press('PDF 내려받기');
   assert.ok(await open.until(() => handed.length === 1));
-  assert.equal(bytes, 0);
+});
+
+test('뷰어: 깨진 PDF 를 다시 불러오는 동안 깨진 것을 다시 그리지 않고, 새로 받은 것을 그린다', async () => {
+  const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'android');
+  assert.ok(await screen.until(() => screen.parts('PdfView').length === 1));
+  const first = screen.parts('PdfView')[0].bytes;
+  await screen.run(() => (screen.parts('PdfView')[0].onError as () => void)());
+  assert.ok(screen.has('PDF를 불러오지 못했어요'));
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.has('PDF를 불러오는 중이에요')));
+  assert.equal(screen.parts('PdfView').length, 0);
+  assert.ok(await screen.until(() => screen.parts('PdfView').length === 1));
+  assert.notEqual(screen.parts('PdfView')[0].bytes, first);
 });
 
 test('화면을 떠나면 주소와 바이트가 캐시에 남지 않는다', async () => {
