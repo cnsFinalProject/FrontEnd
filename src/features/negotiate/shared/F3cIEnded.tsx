@@ -4,9 +4,9 @@
 // 「마지막 조건 보기 ›」 → F3e /contract/[id]/negotiate/history, 「홈으로」 → 홈.
 
 import type { EndedView } from './hooks/endedView';
-import { EndedFrame } from './parts/EndedFrame';
+import { EndedFrame, type EndedFrom } from './parts/EndedFrame';
 
-type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined };
+type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined; from?: EndedFrom };
 
 export function F3cIEnded(props: Props) {
   return <EndedFrame {...props} />;

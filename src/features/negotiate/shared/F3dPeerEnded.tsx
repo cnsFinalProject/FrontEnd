@@ -4,9 +4,9 @@
 // 같은 주소 안 끝남 상태. 틀은 parts/EndedFrame, 글은 hooks/endedView.ts 표(F3c 와 같은 틀, 12.17 결정 4). 버튼은 F3c 와 같다.
 
 import type { EndedView } from './hooks/endedView';
-import { EndedFrame } from './parts/EndedFrame';
+import { EndedFrame, type EndedFrom } from './parts/EndedFrame';
 
-type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined };
+type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined; from?: EndedFrom };
 
 export function F3dPeerEnded(props: Props) {
   return <EndedFrame {...props} />;

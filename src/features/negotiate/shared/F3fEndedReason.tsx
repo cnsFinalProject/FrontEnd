@@ -4,9 +4,9 @@
 // 같은 주소 안 끝남 상태. F3c, F3d 와 같은 틀에 이유 타일을 더한 것이고 글은 hooks/endedView.ts 표가 고른다. s3(역제안 거둠)은 끝난 것이 아니라 F3fWithdrawn.tsx.
 
 import type { EndedView } from './hooks/endedView';
-import { EndedFrame } from './parts/EndedFrame';
+import { EndedFrame, type EndedFrom } from './parts/EndedFrame';
 
-type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined };
+type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined; from?: EndedFrom };
 
 export function F3fEndedReason(props: Props) {
   return <EndedFrame {...props} />;

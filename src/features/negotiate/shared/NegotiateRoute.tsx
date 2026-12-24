@@ -27,6 +27,7 @@ import { F3fEndedReason } from './F3fEndedReason';
 import { endedView } from './hooks/endedView';
 import { negotiateRefetchInterval, negotiateStage } from './hooks/negotiateStage';
 import { styles } from './NegotiateRoute.styles';
+import type { EndedFrom } from './parts/EndedFrame';
 
 const NOT_FOUND = new Set(['CONTRACT_NOT_FOUND', 'NOT_PARTY']);
 
@@ -35,7 +36,13 @@ type Mode = 'live' | 'ended';
 /** 끝남 틀의 진입 파일. 어느 것인지는 endedView 표가 고른다 */
 const ENDED = { F3c: F3cIEnded, F3d: F3dPeerEnded, F3f: F3fEndedReason };
 
-export function NegotiateRoute({ contractId }: { contractId: number | undefined }) {
+type Props = {
+  contractId: number | undefined;
+  /** 알림함에서 열었으면 inbox. 협상 종료의 뒤로만 바뀐다(EndedFrame) */
+  from?: EndedFrom;
+};
+
+export function NegotiateRoute({ contractId, from }: Props) {
   const router = useRouter();
   const focused = useIsFocused();
   // 들어온 순간 캐시 상세가 마지막 읽기에 실패했거나 무효화된 값인지(다시 읽기가 시작되기 전에 붙잡음)
@@ -135,7 +142,7 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
     });
     if (view) {
       const Ended = ENDED[view.screen];
-      return <Ended contractId={contractId} view={view} offersPurgeAt={detail.offersPurgeAt} />;
+      return <Ended contractId={contractId} view={view} offersPurgeAt={detail.offersPurgeAt} from={from} />;
     }
   }
   const role = detail.myRole === 'BORROWER' ? F3aPropose : F3bRespond;

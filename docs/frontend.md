@@ -316,7 +316,7 @@ type ChangeRequest = {
 | F3f 협상 종료, 이유별(같은 주소 안 끝남 상태) | 「마지막 조건 보기 ›」 / 「홈으로」, 앱 뒤로 | F3c, F3d 와 같음(아래 줄). 지우는 때(`offersPurgeAt`)가 지나면 「협상 기록이 지워졌어요」로 바뀌고 「마지막 조건 보기 ›」와 이유 타일의 「…에 보낸 역제안」이 없어짐(F3c, F3d 도 같음) | `id` / 없음 |
 | F3a s2, s5, F3b s3 답 기다림 | 상대가 답하면 자동(띠 「도윤님이 역제안을 보냈어요」, 「하린님이 다시 제안했어요」, 「도윤님이 합의했어요」 + 「바로 보기」, 3초) | 받은 제안 구역 / 합의면 `/contract/[id]/sign`(F4h, F4a) | `id` |
 | F3a, F3b 보는 중 협상이 끝남 | a8 「끝난 이유 보기」 / 「홈으로」 | 같은 주소의 협상 종료 / `/(tabs)/home` | 없음 |
-| F3c, F3d 협상 종료(같은 주소 안 끝남 상태) | 「마지막 조건 보기 ›」 / 「홈으로」, 앱 뒤로 | `/contract/[id]/negotiate/history` (F3e) / `/(tabs)/home`. 「다시 연결하기」는 없음(F-CTR-14) | `id` / 없음 |
+| F3c, F3d 협상 종료(같은 주소 안 끝남 상태) | 「마지막 조건 보기 ›」 / 「홈으로」, 앱 뒤로 | `/contract/[id]/negotiate/history` (F3e) / `/(tabs)/home`. 알림함에서 연 것(`?from=inbox`)은 앱 뒤로와 안드로이드 뒤로가 알림함(쌓인 알림함으로 돌아가고, 주소로 바로 열었으면 알림함을 엶. 12.24 결정), 「홈으로」는 그대로 홈. 「다시 연결하기」는 없음(F-CTR-14) | `id` / 없음 |
 | F3e 협상 기록, 끝난 협상 | 「홈으로」 / 앱 뒤로 | `/(tabs)/home` / 열었던 협상 종료(주소로 바로 열었으면 `/contract/[id]/negotiate`) | 없음 / `id` |
 | F3e 협상 기록, 맺은 약속(F4n 에서 엶, 4.4.10 에서 잇는다) | 「차용증으로 돌아가기」, 앱 뒤로 | 열었던 화면(주소로 바로 열었으면 `/contract/[id]`) | `id` |
 | F3e a1 협상 기록이 지워졌어요 | 「홈으로」 / 창 밖, 뒤로 | `/(tabs)/home` / 열었던 화면 | 없음 |
@@ -441,7 +441,7 @@ type ChangeRequest = {
 | `CHANGE_*` | 열린 요청을 받았으면 `/contract/[id]/change/review?requestId=`, 보냈으면 `/contract/[id]/change`(여러 약속을 묶은 요청 `batchId` 면 `/(tabs)/helper?contractId=`), 열린 요청이 없으면 약속 상세 |
 | `ASSISTANT_*` | `/(tabs)/helper?contractId=` |
 | `FULLY_PAID` | `/contract/[id]/done?view=paid`(F9c) |
-| `ENDED`(협상 종료) | `/contract/[id]/negotiate`. 왜 끝났는지는 협상 종료 화면(F3c, F3d, F3f)에만 있다(F-CTR-14) |
+| `ENDED`(협상 종료) | `/contract/[id]/negotiate?from=inbox`. 뒤로는 알림함. 왜 끝났는지는 협상 종료 화면(F3c, F3d, F3f)에만 있다(F-CTR-14) |
 | `CONTRACT_CANCELLED`, `CANCEL_ANSWERED`, `UNSENT_24H` | `/contract/[id]/done` |
 | 이미 끝난 약속의 그 밖의 알림 | b4 알림창 「이 약속은 끝났어요」 → `/contract/[id]/done` |
 | 연결에서 끊긴 약속 | 열지 않고 토스트(끝난 약속에도 없는 약속) |

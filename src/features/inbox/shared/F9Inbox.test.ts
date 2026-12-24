@@ -612,14 +612,14 @@ test('없는 송금이어도 약속을 읽었으면 따로 알리지 않고 지�
   const read = mock.fn((_id: number) => {});
   mocks.mockReadNotice = read;
   const link = { screen: 'TRANSFER_RESULT', params: { transferId: 999_999 } };
-  for (const [contractId, type, pathname, sent] of [[1042, 'DISBURSED', '/contract/[id]', 1], [3104, 'ENDED', '/contract/[id]/negotiate', 2]] as const) {
+  for (const [contractId, type, href, sent] of [[1042, 'DISBURSED', { pathname: '/contract/[id]', params: { id: '1042' } }, 1], [3104, 'ENDED', { pathname: '/contract/[id]/negotiate', params: { id: '3104', from: 'inbox' } }, 2]] as const) {
     onlyNotice({ contractId, type, read: false, link });
     mocks.mockPastTransfer = () => {
       throw { code: 'TRANSFER_NOT_FOUND', message: '', status: 404 };
     };
     const screen = await openInbox();
     await tap(screen, '시험 알림');
-    assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [{ pathname, params: { id: String(contractId) } }]);
+    assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [href]);
     assert.ok(await screen.until(() => read.mock.callCount() === sent), type);
     assert.equal(toastNow(), null);
     await closeScreens();
@@ -716,7 +716,7 @@ test('협상 종료 알림은 왜 끝났는지 보이는 협상 종료 화면', 
   onlyNotice({ type: 'ENDED', category: 'TODO', contractId: 3104 });
   const screen = await openInbox();
   await tap(screen, '시험 알림');
-  assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [{ pathname: '/contract/[id]/negotiate', params: { id: '3104' } }]);
+  assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [{ pathname: '/contract/[id]/negotiate', params: { id: '3104', from: 'inbox' } }]);
 });
 
 test('보내지 못한 갚기: 이유 알림창과 「약속 보기」', async () => {
