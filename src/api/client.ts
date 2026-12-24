@@ -217,7 +217,9 @@ async function send<T>(prepared: PreparedRequest, accessToken?: string): Promise
   let response: Pick<Response, 'ok' | 'status' | 'text'>;
   let text: string;
   try {
-    response = await prepared.fetcher(prepared.url, {
+    // prepared.fetcher(...) 로 부르면 브라우저의 fetch 가 「Illegal invocation」으로 실패한다(this 가 window 가 아님)
+    const { fetcher } = prepared;
+    response = await fetcher(prepared.url, {
       method: prepared.method,
       headers: accessToken ? { ...prepared.headers, Authorization: `Bearer ${accessToken}` } : prepared.headers,
       body: prepared.body,

@@ -124,3 +124,16 @@ test('바이트 본문(rawBody)은 그대로, Content-Type 은 넘긴 값, 넘�
     globalThis.fetch = originalFetch;
   }
 });
+
+test('브라우저의 fetch 는 다른 객체의 함수로 부르면 실패하므로 그냥 부른다', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async function (this: unknown) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    return new Response('{"ok":true}');
+  } as typeof fetch;
+  try {
+    assert.deepEqual(await request('/contracts'), { ok: true });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
