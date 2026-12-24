@@ -389,6 +389,19 @@ test('뷰어: 캐시의 문서 목록이 서명 전이어도 새로 읽은 목�
   assert.equal(screen.parts('PdfView').length, 1);
 });
 
+test('뷰어: 방금 읽은 캐시가 있어도 문서 목록을 다시 읽어, 서명 전인 판이면 차용증 보기로 보낸다', async () => {
+  await acceptChange(BORROWER_CONTRACT_ID);
+  const client = newClient();
+  const list = await readList(BORROWER_CONTRACT_ID);
+  assert.equal(list.items.find((item) => item.kind === 'SIGNED' && item.version === 3)?.signedAt, null);
+  client.setQueryData<DocumentList>(['documents', 'contract', BORROWER_CONTRACT_ID], list);
+  // 서버가 서명 전 판도 내준다고 놓는다(목업은 VERSION_NOT_FOUND 라 목록을 보지 않아도 넘어간다)
+  api.getSignedDocument = async () => readSigned(BORROWER_CONTRACT_ID, 1);
+  const screen = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 3 }, client, 'web');
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/sign/document', params: { id: String(BORROWER_CONTRACT_ID) } } }]);
+});
+
 test('뷰어를 연 채 송금이 끝나면 내려받기가 풀린다. 가려진 동안은 읽지 않는다', async () => {
   let paid = false;
   let reads = 0;
