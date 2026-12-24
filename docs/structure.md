@@ -259,8 +259,9 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 빌린 사람은 안전 확인부터 서명, 상대 서명 기다림까지가 **한 흐름(F4h)** 이고 바로 F4i(돈 받기)로 간다. 빌려준 사람은 **대면과 비대면 모두 안전 확인(F4a) → 원문 읽고 서명(F4c, 본인인증 포함)** 이다. 그 뒤 대면은 F4c s3(상대 서명 기다림)과 s4(체결), 비대면은 **F4e에서 상대 서명을 기다리고** 송금(F4f)으로 간다. F4e는 「내 서명을 마쳤어요」에서 시작하므로 원문 읽기와 서명은 늘 F4c에서 한다(12.12 피그마 연결 고침, F4c 제목 「대면, 비대면」).
 - F4a는 12.15에 새 모양이 됐다(본문 1848:1650). s1~s3 질문 3개, s4 앱이 확인한 것, s5 서명 전에 알아둘 것. s3의 「앱이 확인한 것 ›」, 「알아둘 것 3가지 ›」 링크가 s4, s5로 간다. 수달은 없다.
 - F4b는 12.15에 새 모양이 됐다(본문 1856:2007). 수달, 두 줄 제목 「서명을 멈추고 협상을 끝냈어요」, 「하린님에게는 이유를 알리지 않아요」, 경찰 112와 금융감독원 1332 번호 행, 「홈으로」. 법률 조항 자리는 뺐다. F4m은 아직 옛 모양이다.
-- F4a, F4b(4.4.1, 4.4.2)로 만든 것: 주소 파일은 `shared/SignRoute.tsx` 하나를 부른다(상세로 F4a, F4b, F4c, F4h, 다른 주소를 고름. 비대면 계약의 서명 뒤 F4e 는 `ScreenPlaceholder`). `shared/SafetyCheck/`(s1~s5 한 긴 화면. `lender/F4aSafetyCheck.tsx` 가 질문과 글을 넘김), `lender/F4bSafetyStop.tsx`, (4.4.3(1/2, PR #75) 에서 `lender/F4cPlaceholder.tsx` 를 지우고 `lender/F4cReadAndSign/` 로 바꿈. 4.4.6 에서 본문을 `shared/ReadAndSign/ReadAndSign.tsx` 로 옮김: s1 요약, s2 원문, 서명 전 「약속 취소」. a2 글은 F4a 것을 씀. 4.4.3(2/2) 에서 s2 손서명과 필수 체크(`shared/parts/SignPlate.tsx`, 손서명칸 `src/ui/sign/SignaturePad.tsx`), s5 본인 확인(같은 파일, 판은 `shared/parts/SignSteps.tsx` `VerifyPlate`), 서명 저장 흐름 `shared/hooks/useSignSubmit.ts`(판단은 `signSubmit.ts`, 화면이 사라질 때 연 인증 창 닫기는 `identityWindowHold.ts`), `shared/ReadAndSign/SignWait.tsx` s3 상대 서명 기다림, `F4cSigned.tsx` s4 체결(판은 `SignSteps.tsx` `SignWaitBody`, `SignDonePlate`. F4e 가 같은 판을 씀), `shared/parts/SignDialogs.tsx` 멈춤, 약속 취소, 다시 협상, 본인 확인 알림창, `shared/parts/SignSaveFailed.tsx` 서명 저장 실패(F4h 도 씀), 서명 기록 글 `src/domain/signRecord.ts`, multipart 본문 `src/lib/multipart.ts` 를 더함. 원문과 지문은 `shared/hooks/useOriginalDocument.ts`, `originalState.ts`, 요약은 `shared/parts/SummaryCard.tsx`, 원문 종이는 `src/ui/sign/SignDocument.tsx`, 원문 표기는 `src/domain/originalPaper.ts`, 지문 계산은 `src/lib/sha256.ts`). 같이 쓰는 것 `shared/`: `hooks/signStage.ts`(상세 → 화면, 다시 읽기 간격, 넘길 곳), `hooks/useSafetyFlow.ts`(고른 답, 알림창, 요청과 실패 안내), `hooks/signErrors.ts`, `parts/SafetyQuestionPlate.tsx`(질문 판), `parts/SafetyFacts.tsx`(앱이 확인한 것, 알아둘 것), `parts/SafetyStopBody.tsx`, `parts/PeerEnded.tsx`(서명 단계를 보는 도중 상대가 끝냄, `SignRoute` 가 띄움), `parts/SignIcons.tsx`. 질문 문장과 답 규칙은 `src/domain/safetyQuestions.ts`. 
-- F4h(4.4.6)로 만든 것: `borrower/F4hSafetyToSign/`(`F4hSafetyToSign.tsx` 가 구역마다 `shared/SafetyCheck`, `shared/ReadAndSign` 에 빌리는 사람의 질문과 글을 넘김, `.copy.ts` a1, a2 글), `shared/hooks/repayPlanText.ts`(질문 3 아래 갚는 일정 한 줄), `shared/signScreen.ts`(서명 화면들이 같이 받는 값), 시험 도우미 `shared/testing/signing.ts`. 빌리는 사람의 멈춤은 F4m(4.4.9)을 만들기 전까지 `F4bSafetyStop` 이 그린다(피그마 F4m 글이 같음).
+- F4a, F4b(4.4.1, 4.4.2)로 만든 것: 주소 파일은 `shared/SignRoute.tsx` 하나를 부른다(상세로 F4a, F4b, F4c, F4e, F4h, 다른 주소를 고름). `shared/SafetyCheck/`(s1~s5 한 긴 화면. `lender/F4aSafetyCheck.tsx` 가 질문과 글을 넘김), `lender/F4bSafetyStop.tsx`, (4.4.3(1/2, PR #75) 에서 `lender/F4cPlaceholder.tsx` 를 지우고 `lender/F4cReadAndSign/` 로 바꿈. 4.4.6 에서 본문을 `shared/ReadAndSign/ReadAndSign.tsx` 로 옮김: s1 요약, s2 원문, 서명 전 「약속 취소」. a2 글은 F4a 것을 씀. 4.4.3(2/2) 에서 s2 손서명과 필수 체크(`shared/parts/SignPlate.tsx`, 손서명칸 `src/ui/sign/SignaturePad.tsx`), s5 본인 확인(같은 파일, 판은 `shared/parts/SignSteps.tsx` `VerifyPlate`), 서명 저장 흐름 `shared/hooks/useSignSubmit.ts`(판단은 `signSubmit.ts`, 화면이 사라질 때 연 인증 창 닫기는 `identityWindowHold.ts`), `shared/ReadAndSign/SignWait.tsx` s3 상대 서명 기다림, `F4cSigned.tsx` s4 체결(판은 `SignSteps.tsx` `SignWaitBody`, `SignDonePlate`. F4e 가 같은 판을 씀), `shared/parts/SignDialogs.tsx` 멈춤, 약속 취소, 다시 협상, 본인 확인 알림창, `shared/parts/SignSaveFailed.tsx` 서명 저장 실패(F4h 도 씀), 서명 기록 글 `src/domain/signRecord.ts`, multipart 본문 `src/lib/multipart.ts` 를 더함. 원문과 지문은 `shared/hooks/useOriginalDocument.ts`, `originalState.ts`, 요약은 `shared/parts/SummaryCard.tsx`, 원문 종이는 `src/ui/sign/SignDocument.tsx`, 원문 표기는 `src/domain/originalPaper.ts`, 지문 계산은 `src/lib/sha256.ts`). 같이 쓰는 것 `shared/`: `hooks/signStage.ts`(상세 → 화면, 다시 읽기 간격, 넘길 곳), `hooks/useSafetyFlow.ts`(고른 답, 알림창, 요청과 실패 안내), `hooks/signErrors.ts`, `parts/SafetyQuestionPlate.tsx`(질문 판), `parts/SafetyFacts.tsx`(앱이 확인한 것, 알아둘 것), `parts/SafetyStopBody.tsx`, `parts/PeerEnded.tsx`(서명 단계를 보는 도중 상대가 끝냄, `SignRoute` 가 띄움), `parts/SignIcons.tsx`. 질문 문장과 답 규칙은 `src/domain/safetyQuestions.ts`. 
+- F4e(4.4.4)로 만든 것: `lender/F4eSignProgress.tsx` 가 `lender/F4cReadAndSign/F4cSigned.tsx`(s3 기다림, s4 체결)에 앱바 제목 「서명 진행」, a1 글, 늦은 취소 안내를 넘긴다. a1 글은 F4h a2(s6)와 같아 `shared/parts/SignDialogs.tsx` `cancelAfterSignCopy` 를 같이 쓴다. 시험은 `lender/F4eSignProgress.test.ts`.
+- F4h(4.4.6)로 만든 것: `borrower/F4hSafetyToSign/`(`F4hSafetyToSign.tsx` 가 구역마다 `shared/SafetyCheck`, `shared/ReadAndSign` 에 빌리는 사람의 질문과 글을 넘김, `.copy.ts` a1, 서명 전 a2 글), `shared/hooks/repayPlanText.ts`(질문 3 아래 갚는 일정 한 줄), `shared/signScreen.ts`(서명 화면들이 같이 받는 값), 시험 도우미 `shared/testing/signing.ts`. 빌리는 사람의 멈춤은 F4m(4.4.9)을 만들기 전까지 `F4bSafetyStop` 이 그린다(피그마 F4m 글이 같음).
 - F4n(4.4.10)으로 만든 것: `shared/F4nDocument/`(`F4nDocument.tsx` 차용증 보기, `F4nPdfViewer.tsx` 뷰어 s4, `.dialogs.tsx` a1 과 내려받기 실패, 아직 서명 전), `parts/PaperCard.tsx`, `parts/RecordCard.tsx`, `parts/PaperButton.tsx`, `hooks/signedPdf.ts`(받는 순서), `useSignedPaper`, `usePaperPdf`, `useSavePaper`, 글 `src/domain/signedPaper.ts`, 앱 안 PDF `src/ui/PdfView.tsx`(`.web.tsx`), 파일로 넘기기 `src/lib/pdfFile.ts`. 「송금 기록 ›」 줄은 F4o(4.4.11)와 함께 더한다. 새 차용증(7n, 4.6.12)도 이 폴더를 이어 쓴다.
 - 같이 쓰는 조각: 요약본 카드 `sign/shared/parts/SummaryCard.tsx`, 멈춤 화면 본문 `sign/shared/parts/SafetyStopBody.tsx`(F4b, F4m). F4m을 F4b 새 모양으로 맞출지는 팀 확인이고, 맞추기 전까지는 F4b 기준으로 만든다. 원문과 서명칸은 이미 정해진 `ui/sign/SignDocument`.
 
@@ -356,13 +357,14 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
-| F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, 구역 12개) | a1~a3 |
+| F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, s1~s5 와 상태 b1~b13) | a1~a12 |
 | 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 4개) | a1, a2 |
 | 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress.tsx` | a1~a3 |
 | 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled.tsx` | - |
 | 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개) | a1~a4 |
 
-- 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 빈 화면 `helper/shared/HelperEmpty.tsx`. **피그마에 없는 화면**이라 `ui/Empty`로 한 줄만 보여 주고, 디자인이 나오면 바꾼다.
+- 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 F5d b3 「도우미가 챙길 약속이 없어요」(`F5dHelper/B3Empty.tsx`, 12.22 피그마 b3. 따로 두려던 `helper/shared/HelperEmpty.tsx` 는 만들지 않음).
+- F5d 는 12.22 판(2444:71)으로 만들었다(15번 묶음). 화면은 `S1Pick`~`S5Sent`, `B1Consent`, `B2Fine`, `B3Empty`, `B8Sign`, 알림창은 `F5dHelper.dialogs.tsx`, 읽기와 요청은 `hooks/useHelperData`, `useHelperActions`, 들어온 주소 값은 `hooks/useHelperEntry`. 화면 고르기와 글은 `src/domain/helper.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「도우미 화면(F5d) 기준」.
 - F5d 도우미는 만든다. 근거: 기능명세 v0.25 F-AI-01~05 포함(필수), WBS 4.5.4. 정해지지 않은 것은 미정 사항 F-AI-01~04.
 - 7j~7m 묶음 조정은 만든다. 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
 - `helper/` 주인은 탁유진이다(7j~7m 포함). 12.22 조정: AI 화면은 탁유진이 디자인과 구현을 모두 맡기로 했다(12.15 조정에서는 진성민). WBS 4.5.4(F5d)와 4.6.8~4.6.11(7j~7m) 담당 칸도 12.22 에 탁유진으로 맞췄다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
@@ -469,8 +471,9 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `pin.ts` | 탁유진 | 있음(12.19). PIN 확인 API-USR-09, 다시 정하기 10, 바꾸기 23 과 훅 |
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 있음(4.5.1 탁유진이 DOC-02, 03 먼저, 4.4.3 에서 DOC-01 서명 전 원문) |
 | `negotiate.ts` | 진성민 | 있음(4.3.5). 협상 API-CTR-15~19 와 훅 |
-| `assistant.ts`(도우미 API-AI) | 탁유진 | 있음(4.5.3 약속 상세 F5c s2, s3 에서 탁유진이 먼저 만듦). 12.22 조정으로 주인도 탁유진 |
-| 서명, 송금(`fund`), 변경 | 진성민 | 아직 없음 |
+| `assistant.ts`(도우미 API-AI) | 탁유진 | 있음(4.5.3 약속 상세 F5c s2, s3 에서 탁유진이 먼저 만듦). 12.22 조정으로 주인도 탁유진. 도우미 실행 API-AI-03~08 은 15번 F5d 에서 더함. 서버에 아직 없어 목업 |
+| `change.ts`(갚는 중 변경 API-CTR-29, 30, 33, 34, 35, 37) | 진성민 | 15번 F5d 가 쓰는 만큼 탁유진이 먼저 만듦(보내기, 거두기, 이력, 묶음). 답하기와 서명은 7번대 화면에서 더한다. 서버에 아직 없어 목업 |
+| 서명, 송금(`fund`) | 진성민 | 아직 없음 |
 
 - 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일은 `document.ts` 하나, 주인은 진성민(12.15 조정).
 - 기능 폴더 안에서 `fetch`, `request`를 부르지 않는다. 늘 `src/api`의 훅을 쓴다.
@@ -692,7 +695,6 @@ src/features/
   helper/
     lender/         R7mBundleReceived/
     borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress  R7lBundleCanceled
-    shared/         HelperEmpty
   me/               F10aMe  F10bAccount  F10cKakao  F10dPassword  F10fWithdraw/  F10gPin  F10hNotifications
 
 src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  NoticeBar

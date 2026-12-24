@@ -51,7 +51,7 @@
 | `bell` | `otter-bell` | 종 울리는 수달, 전신 | (시안 참고) | @3x 업스케일 |
 | `bellHalf` | `otter-bell-half` | 종과 수달 상반신(알림함) | F9a, F9b | @2x, @3x 업스케일 |
 | `calendar` | `otter-calendar` | 달력 28일 → 9일 | 7j |  |
-| `calendarMoney` | `otter-calendar-money` | 달력을 보며 돈다발을 든 수달 | F5f | 피그마 2301:206, 140x140 안 가운데. 오른쪽과 아래가 캔버스 끝, 탁유진 12.23 더함 |
+| `calendarMoney` | `otter-calendar-money` | 달력을 보며 돈다발을 든 수달 | F5f, F5d | 피그마 2301:206, 140x140 안 가운데. 오른쪽과 아래가 캔버스 끝, 탁유진 12.23 더함 |
 | `dash` | `otter-dash` | 엎드려 나는 전신, 가로로 긴 그림 | F4c, F4h |  |
 | `kakao` | `otter-kakao` | 카카오톡 폰 들고 윙크 | F10c |  |
 | `profile` | `otter-profile` | 프로필 배지와 연필 | F10a |  |

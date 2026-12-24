@@ -1,5 +1,5 @@
 // LinkTile 모양, 12.18 F5a 2204:120: 흰 타일, 아이콘 원 40 #F3F4EC → 12 → 제목 Bold 15 + 설명 Medium 13 #5B6150 → 배지.
-// 「AI 추천」 표시 #FFF1C2 r12 Bold 12 #5B6150(12.19 F5c 2243:2210).
+// 「AI 도우미」 표시 #FFF1C2 r12 Bold 12 #5B6150(12.19 F5c 2243:2210).
 
 import { StyleSheet } from 'react-native';
 
@@ -18,7 +18,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   texts: { flex: 1, gap: spacing.xxs },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // 좁은 화면에서는 표시가 제목 아래 줄로 내려가 제목이 한 줄로 남는다
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: spacing.xxs },
   title: { ...typography.ledgerName, color: colors.ink },
   mark: { borderRadius: radius.md, backgroundColor: colors.noticeBg, paddingHorizontal: 9, paddingVertical: spacing.xxs },
   markText: { ...typography.label, color: colors.muted },

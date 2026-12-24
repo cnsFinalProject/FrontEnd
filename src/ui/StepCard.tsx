@@ -19,6 +19,8 @@ export type StepCardHeader = {
   done?: boolean;
   /** 번호 배지를 올리브 면 + Bold 13 으로(12.18 F1m 2176:3223). 기본은 카키 + Bold 11(12.10 틀) */
   strong?: boolean;
+  /** 구역 이름 바로 옆 표시. 예: 「AI 도우미」(12.22 F5d 2444:163, 탁유진 더함). 없으면 그리지 않는다 */
+  mark?: ReactNode;
 };
 
 type Props = {
@@ -51,7 +53,8 @@ export function StepCard({ children, label, title, checked, header }: Props) {
               )}
             </View>
           ) : null}
-          <Text style={styles.headerTitle}>{header.title}</Text>
+          <Text style={[styles.headerTitle, header.mark ? styles.headerTitleTight : null]}>{header.title}</Text>
+          {header.mark ? <View style={styles.headerMark}>{header.mark}</View> : null}
           {header.total && header.index !== undefined ? <Text style={styles.headerMeta}>{`${header.index} / ${header.total}`}</Text> : null}
         </View>
       ) : null}

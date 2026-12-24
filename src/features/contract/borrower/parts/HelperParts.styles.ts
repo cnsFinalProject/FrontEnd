@@ -1,4 +1,4 @@
-// F5c s2, s3 모양, 12.19 F5c 2243:1668, 2243:1718: 판 안 제목 Jua 22 + 「AI 추천」 #FFF1C2 r12 Bold 12,
+// F5c s2, s3 모양, 12.19 F5c 2243:1668, 2243:1718: 판 안 제목 Jua 22 + 「AI 도우미」 #FFF1C2 r12 Bold 12,
 // 흰 타일(제목 Bold 15 + 설명 Medium 13), 동의 줄 60(체크 원 22 올리브 + Bold 15), 안내 Medium 13 #5B6150,
 // 기억한 답 타일(답 Bold 17 + 물은 것 Medium 14 + 배지 둘), 「도우미 끄기」 Bold 15 빨강.
 
@@ -11,7 +11,8 @@ import { tileBase } from '../../shared/parts/tile.styles';
 export const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.s, paddingHorizontal: spacing.xs, paddingBottom: spacing.xxs },
   title: { ...typography.display, color: colors.ink, flexShrink: 1 },
-  mark: { borderRadius: radius.md, backgroundColor: colors.noticeBg, paddingHorizontal: 9, paddingVertical: spacing.xxs, marginBottom: spacing.xs },
+  mark: { borderRadius: radius.md, backgroundColor: colors.noticeBg, paddingHorizontal: 9, paddingVertical: spacing.xxs },
+  titleMark: { marginBottom: spacing.xs },
   markText: { ...typography.label, color: colors.muted },
   tile: { ...tileBase, gap: spacing.s },
   tileTitle: { ...typography.ledgerName, color: colors.ink },
@@ -27,7 +28,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkOn: { backgroundColor: colors.action, borderColor: colors.action },
-  consentText: { ...typography.toastTitle, color: colors.ink, flex: 1 },
+  consentTexts: { flex: 1, gap: spacing.xs },
+  consentText: { ...typography.toastTitle, color: colors.ink },
   notes: { gap: spacing.sm, paddingHorizontal: spacing.xs },
   noteText: { ...typography.note, color: colors.muted },
   memory: { flexDirection: 'row', alignItems: 'center' },

@@ -2,8 +2,8 @@
 // 계약 상세(API-CTR-02)를 읽어 고른다. 빌리는 사람은 안전 확인부터 상대 서명 기다림까지 F4h 하나이고, 보는 도중 두 사람 서명이 끝나면
 // (s6 에서 기다리던 중이면 「도윤님이 서명했어요」 띠를 3초 보인 뒤) 돈 기다림 /contract/[id]/fund(F4i)로 보내고
 // 「차용증을 만들었어요」와 문서번호를 토스트로 알린다(F-CTR-19, concludedToFund).
-// 빌려주는 사람은 안전 확인 전이면 F4a, 통과했으면 F4c 원문 읽고 서명, 내 서명 뒤면 대면 계약(QR)은 F4c s3 상대 서명 기다림,
-// 보는 도중 두 사람 서명이 끝나면 F4c s4 체결(F4cSigned). 비대면 계약(초대)의 서명 뒤(F4e 4.4.4)는 아직 자리 표시이고 체결되면 약속 상세로(concludedHere).
+// 빌려주는 사람은 안전 확인 전이면 F4a, 통과했으면 F4c 원문 읽고 서명, 내 서명 뒤면 상대 서명 기다림,
+// 보는 도중 두 사람 서명이 끝나면 체결 화면(concludedHere). 이 둘은 대면 계약(QR)이 F4c s3, s4(F4cSigned), 비대면 계약(초대)이 F4e s1, s2(F4eSignProgress).
 // 내가 안전 확인에서 멈췄으면 두 역할 모두 F4b 를 그린다. F4m(4.4.9)은 피그마 글이 F4b 와 같아 만들기 전까지 이 화면이 대신한다.
 // 끝났거나 합의가 풀렸으면 협상 주소로, 두 사람 서명 뒤에 주소를 새로 열면 약속 상세로 보낸다(hooks/signStage.ts).
 // 합의가 풀린 것이 상대 때문일 때만 「하린님이 합의를 풀었어요」 토스트를 띄운다. 이 기기에서 보던 합의안에 F4c a3 을 보냈으면 말없이 협상 화면으로.
@@ -17,7 +17,6 @@ import { Text, View } from 'react-native';
 
 import { useContract } from '@/api/contract';
 import { useReopenSent, useSignSending, useSignUnread, useStoppedResult } from '@/api/sign';
-import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 import { callName } from '@/domain/people';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { Button } from '@/ui/Button';
@@ -33,6 +32,7 @@ import { F4aSafetyCheck } from '../lender/F4aSafetyCheck';
 import { F4bSafetyStop } from '../lender/F4bSafetyStop';
 import { F4cReadAndSign } from '../lender/F4cReadAndSign/F4cReadAndSign';
 import { F4cSigned } from '../lender/F4cReadAndSign/F4cSigned';
+import { F4eSignProgress } from '../lender/F4eSignProgress';
 import { concludedHere, concludedToFund, isLiveSignStage, type LiveSignStage, signRedirect, signRefetchInterval, signStage } from './hooks/signStage';
 import { PeerEnded } from './parts/PeerEnded';
 import type { SignScreenProps } from './signScreen';
@@ -79,7 +79,7 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   if (liveOffer !== null && liveOffer !== seenOffer) setSeenOffer(liveOffer);
 
   const endedByMe = detail?.endedByRole != null && detail.endedByRole === detail.myRole;
-  // 서명 단계를 보는 도중 두 사람 서명이 끝남(내가 둘째로 서명했거나 기다리는 동안 상대가 서명). 체결 화면이 있는 쪽(F4c s4)만 그리고, 빌리는 사람은 돈 기다림으로
+  // 서명 단계를 보는 도중 두 사람 서명이 끝남(내가 둘째로 서명했거나 기다리는 동안 상대가 서명). 체결 화면이 있는 빌려주는 사람(F4c s4, F4e s2)만 그리고, 빌리는 사람은 돈 기다림으로
   const concluded = concludedHere(detail);
   const redirect = stage && !missing ? signRedirect(stage, { watching, endedByMe, concluded, toFund: concludedToFund(detail) }) : null;
   const peerName = detail?.peer?.name ?? '상대';
@@ -147,9 +147,10 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   let screen: ReactNode;
   if (detail.myRole === 'BORROWER') screen = <F4hSafetyToSign key={offerKey} {...props} stage={shown === 'sign' || shown === 'waitPeer' ? shown : 'safety'} onArrived={arriving ? endArrival : undefined} />;
   else if (shown === 'sign') screen = <F4cReadAndSign key={offerKey} {...props} />;
-  else if (shown === 'waitPeer' && detail.method !== 'QR') screen = <ScreenPlaceholder title="F4e 서명 진행" owner="진성민" />;
-  else if (shown === 'waitPeer' || shown === 'after') screen = <F4cSigned {...props} phase={shown === 'after' ? 'done' : 'wait'} />;
-  else screen = <F4aSafetyCheck key={offerKey} {...props} />;
+  else if (shown === 'waitPeer' || shown === 'after') {
+    const Signed = detail.method === 'QR' ? F4cSigned : F4eSignProgress;
+    screen = <Signed {...props} phase={shown === 'after' ? 'done' : 'wait'} />;
+  } else screen = <F4aSafetyCheck key={offerKey} {...props} />;
   return (
     <>
       {screen}

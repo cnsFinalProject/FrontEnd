@@ -153,7 +153,7 @@ test('부름말: 내 이름을 모르거나 상대와 같으면 빼고', () => {
   assert.equal(greeting('박도윤', '박도윤'), '');
 });
 
-test('s2 다섯 방법 글(피그마 그대로), 도우미 배지는 「AI 추천」', () => {
+test('s2 다섯 방법 글(피그마 그대로), 도우미 배지는 「AI 도우미」', () => {
   const view = overdueView(late);
   assert.ok(view);
   const options = optionViews(view, '박도윤');
@@ -167,7 +167,7 @@ test('s2 다섯 방법 글(피그마 그대로), 도우미 배지는 「AI 추�
       ['날짜만 알리기', '조건은 그대로 두고, 갚을 날만 도윤님께 알려요'],
     ],
   );
-  assert.equal(options[3].mark, 'AI 추천');
+  assert.equal(options[3].mark, 'AI 도우미');
 });
 
 test('갚을 날은 오늘부터 30일(가안), 범위 밖은 못 고름', () => {
