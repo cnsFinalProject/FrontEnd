@@ -14,11 +14,14 @@ export const styles = StyleSheet.create({
   cell2: { flexBasis: '47%', flexGrow: 1 },
   cell1: { flexBasis: '100%' },
   chip: {
-    height: size.choice,
+    // 글이 두 줄이 되면(좁은 화면, 큰 글자) 칩이 커지고, 옆 칩도 같은 높이가 된다
+    minHeight: size.choice,
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
+    paddingVertical: spacing.xxs,
     paddingHorizontal: spacing.md,
     borderRadius: radius.lg,
     backgroundColor: colors.field,
@@ -30,6 +33,6 @@ export const styles = StyleSheet.create({
     boxShadow: shadow.choiceOn,
   },
   chipOff: { opacity: 0.5 },
-  label: { ...typography.toastTitle, color: colors.labelStrong },
+  label: { ...typography.toastTitle, flexShrink: 1, textAlign: 'center', color: colors.labelStrong },
   labelOn: { color: colors.surface },
 });

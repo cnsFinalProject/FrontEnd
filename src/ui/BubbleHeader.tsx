@@ -13,6 +13,7 @@
 // 피그마 그림자 DROP_SHADOW(0,6 b6 #4E5738@0.28)는 그리지 않는다(Otter 는 그림자가 없다, design-tokens 「수달 자리」).
 // 넘기지 않으면 지금 그대로다(수달 128 전체, 아래 판까지 16).
 
+import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 import { callName } from '@/domain/people';
@@ -50,6 +51,10 @@ type Props = {
   otterCrop?: OtterCrop;
   /** 수달 위끝을 말풍선 위끝보다 이만큼 아래에(12.16 7k, 7l 은 8: 말풍선 10, 수달 18). 기본 0(탁유진 12.24 더함) */
   otterTop?: number;
+  /** 수달을 왼쪽에서 이만큼 띄워(12.16 7m 은 폭 98 수달을 128 자리 가운데에). 기본 0(탁유진 12.24 더함) */
+  otterLeft?: number;
+  /** 말풍선 바로 아래 오른쪽에 놓는 것(12.16 7m 「변경 3번 남음」 알약, 사이 8). 없으면 지금 그대로(탁유진 12.24 더함) */
+  under?: ReactNode;
 };
 
 /**
@@ -66,10 +71,36 @@ function splitAccent(title: string, accent: string | undefined): [string, string
   return [title.slice(0, at), accent, title.slice(at + accent.length)];
 }
 
-export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left', accent, otterCrop, otterTop = 0 }: Props) {
+export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left', accent, otterCrop, otterTop = 0, otterLeft = 0, under }: Props) {
   const right = otterSide === 'right';
   const parts = splitAccent(title, accent);
   const crop = otterCrop ?? null;
+  const bubble = (
+    <View style={[styles.bubble, right && styles.bubbleRight, crop && styles.bubbleCrop, under != null && styles.bubbleFull]}>
+      {lead?.kind === 'note' ? <Text style={[styles.note, keepAll]}>{lead.text}</Text> : null}
+      {lead?.kind === 'person' ? (
+        <View style={styles.person} accessible accessibilityLabel={`${lead.name} ${lead.text}`}>
+          <View style={styles.personAvatar} aria-hidden>
+            <Text style={styles.personInitial}>{initialOf(callName(lead.name))}</Text>
+          </View>
+          <Text style={styles.personName}>{lead.name}</Text>
+          <Text style={styles.personText}>{lead.text}</Text>
+        </View>
+      ) : null}
+      <Text style={[titleSize === 'sm' ? styles.titleSm : styles.title, keepAll]} {...hangulWord} accessibilityRole="header">
+        {parts ? (
+          <>
+            {parts[0]}
+            <Text style={styles.accent}>{parts[1]}</Text>
+            {parts[2]}
+          </>
+        ) : (
+          title
+        )}
+      </Text>
+      {foot ? <Text style={[styles.foot, keepAll]}>{foot}</Text> : null}
+    </View>
+  );
   return (
     <View style={[styles.root, right && styles.rootRight, overlap && styles.overlap, crop && (right ? styles.cropRight : styles.crop)]}>
       {crop ? (
@@ -79,34 +110,19 @@ export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize =
           </View>
         </View>
       ) : (
-        <View style={[styles.otter, overlap && styles.otterOverlap, otterTop > 0 && { marginTop: otterTop }]}>
+        <View style={[styles.otter, overlap && styles.otterOverlap, under != null && styles.otterUnder, otterTop > 0 && { marginTop: otterTop }, otterLeft > 0 && { marginLeft: otterLeft }]}>
           <Otter pose={otter} place="center" width={otterWidth ?? styles.otterSize.width} />
         </View>
       )}
-      <View style={[styles.bubble, right && styles.bubbleRight, crop && styles.bubbleCrop]}>
-        {lead?.kind === 'note' ? <Text style={[styles.note, keepAll]}>{lead.text}</Text> : null}
-        {lead?.kind === 'person' ? (
-          <View style={styles.person} accessible accessibilityLabel={`${lead.name} ${lead.text}`}>
-            <View style={styles.personAvatar} aria-hidden>
-              <Text style={styles.personInitial}>{initialOf(callName(lead.name))}</Text>
-            </View>
-            <Text style={styles.personName}>{lead.name}</Text>
-            <Text style={styles.personText}>{lead.text}</Text>
-          </View>
-        ) : null}
-        <Text style={[titleSize === 'sm' ? styles.titleSm : styles.title, keepAll]} {...hangulWord} accessibilityRole="header">
-          {parts ? (
-            <>
-              {parts[0]}
-              <Text style={styles.accent}>{parts[1]}</Text>
-              {parts[2]}
-            </>
-          ) : (
-            title
-          )}
-        </Text>
-        {foot ? <Text style={[styles.foot, keepAll]}>{foot}</Text> : null}
-      </View>
+      {under == null ? (
+        bubble
+      ) : (
+        <View style={[styles.column, right && styles.columnRight]}>
+          {bubble}
+          {/* 알약이 제 정렬(왼쪽)을 갖고 있어도 말풍선 끝에 맞게 한 겹 감싼다 */}
+          <View>{under}</View>
+        </View>
+      )}
     </View>
   );
 }

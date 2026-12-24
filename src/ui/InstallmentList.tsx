@@ -20,6 +20,8 @@ export type ScheduleLine = {
   amount: string;
   /** 낸(받은) 회차면 금액 자리에 이 글을 꼬리표 없는 회색 글자로. 예: 「냈어요」, 「받았어요」 */
   paid?: string;
+  /** 그대로인 회차면 금액 자리에 이 글을 진한 회색 글자로(7m). 예: 「그대로예요」 */
+  same?: string;
 };
 
 export type ScheduleItem = ScheduleLine & {
@@ -48,11 +50,18 @@ function Badge({ label, tone }: { label: string; tone: ScheduleBadgeTone }) {
 
 /** 읽기 도구 글. 지운 금액과 거절된 안은 말로 알려 준다 */
 function lineLabel(line: ScheduleLine, extra: { struck?: boolean; rejected?: boolean } = {}): string {
-  const money = line.paid ?? (extra.struck ? `${line.amount}, 지운 금액` : line.amount);
+  const money = line.paid ?? line.same ?? (extra.struck ? `${line.amount}, 지운 금액` : line.amount);
   return [line.name, line.date, money, extra.rejected ? '거절된 안' : undefined].filter(Boolean).join(', ');
 }
 
-export function InstallmentList({ items }: { items: readonly ScheduleItem[] }) {
+type Props = {
+  items: readonly ScheduleItem[];
+  /** 'change' = 받은 변경 요청(7m): 회차 이름 15, 지운 금액 14. 기본은 이름 15.5, 지운 금액 15 */
+  look?: 'default' | 'change';
+};
+
+export function InstallmentList({ items, look = 'default' }: Props) {
+  const small = look === 'change';
   return (
     <View style={styles.list}>
       {items.map((item) => {
@@ -68,15 +77,17 @@ export function InstallmentList({ items }: { items: readonly ScheduleItem[] }) {
             >
               <View style={styles.left}>
                 <View style={styles.nameCol}>
-                  <Text style={[styles.name, changeName && styles.nameChange, item.paid ? styles.paidText : null]}>{item.name}</Text>
+                  <Text style={[styles.name, small && styles.nameSmall, changeName && styles.nameChange, item.paid ? styles.paidText : null]}>{item.name}</Text>
                   <Text style={[styles.date, item.paid ? styles.paidText : null]}>{item.date}</Text>
                 </View>
                 {item.badge ? <Badge label={item.badge.label} tone={item.badge.tone} /> : null}
               </View>
               {item.paid ? (
                 <Text style={styles.paidLabel}>{item.paid}</Text>
+              ) : item.same ? (
+                <Text style={styles.sameLabel}>{item.same}</Text>
               ) : (
-                <Text style={item.strike ? styles.strike : styles.amount}>{item.amount}</Text>
+                <Text style={item.strike ? [styles.strike, small && styles.strikeSmall] : styles.amount}>{item.amount}</Text>
               )}
             </View>
             {kids.map((kid, index) => (

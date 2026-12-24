@@ -16,6 +16,11 @@
 - 앱으로 갚기(12.21 10번 묶음, 12.20 피그마 F6a, F6g, 탁유진이 더하고 주인 검토): `Sheet` 의 `otter`(카드 위로 고개 내민 수달 124x120, 카드 윗선에 18 걸침, 제목은 카드 위끝에서 42, 토큰 `size.otterDialog`, `otterDialogOverlap`), `Otter` 포즈 `handMoney`(돈 건네는 수달, 토큰 `size.otterHand` 140). 넘기지 않으면 모두 예전 모양 그대로다. 보내는 돈 카드의 받는 사람 알약은 그 카드만의 모양이라 `ProfilePill` 을 고치지 않고 `features/auth/F1iConfirmPin/parts/SendMoneyCard` 안에서 그린다
 - 갚은 돈 들어옴(12.21 4.5.2, 12.19~12.20 피그마 F5b, F6e, 탁유진이 더하고 주인 검토): `InstallmentBar` 의 `notes`(막대 아래 「2-1회 7만원」, 나눈 회차가 있을 때만, 토큰 `typography.barNote`), `StepCard` 의 `header.index` 없음(배지 없이 이름만 「받은 돈」), `BubbleHeader` 의 `accent`(큰 문장 안 금액만 올리브)와 `otterCrop`(수달을 칸 122×120 에 잘라 그림, 칸 위끝은 말풍선보다 8 위, 아래 판까지 띄우지 않음, 토큰 `size.otterCropWidth`, `otterCropHeight`, `otterCropImage`). 판 안 두 줄 안내 토큰 `typography.noteLoose`. 넘기지 않으면 모두 예전 모양 그대로다
 - 협상 조건 쓰기(12.17 F3a 4.3.5): `InstallmentEditor`(회차 고치기 타일, 7o 도 씀, 숫자 칸 규칙 `installmentDraft.ts`), `CountStepper`(수 고르기 줄), `DateSheet`(날짜 고르기 알림창, 달 계산 `calendarMonth.ts`)
+- 묶음 조정 요청 받기(12.24 18번 묶음, 12.16 피그마 7m, 탁유진이 더하고 주인 검토). 안 넘기면 모두 예전 모양 그대로다:
+  - `InstallmentList` 의 `look="change"`: 이름 Bold 15, 지운 금액 Bold 14. 줄의 `same` 은 금액 자리에 「그대로예요」
+  - `BubbleHeader` 의 `under`: 말풍선 아래 오른쪽 끝에 맞춘 알약 자리(사이 8). 이때 수달은 말풍선 위끝에서 `otterTop` 아래에 둔다. `otterLeft` 는 수달 왼쪽 여백
+  - `Field` 의 `large`: 여러 줄 입력 글 15, 칸 최소 50, 안쪽 위아래 14
+  - `SumRow` 는 폭 375 미만이나 큰 글자에서 글 폭에 맞춰 나누고, `Choice` 칩은 낱말 단위로 줄을 바꾸며 커진다(넉넉하면 피그마 그대로)
 - 글과 그림: `Highlight`(형광 밑줄), `Otter`(수달 자리), `BubbleHeader`(머리 말풍선, 4.3.1 #21), 작은 표시 `Marks.tsx`(체크, 엑스, 시계, 자물쇠), 한국어 줄바꿈 `textWrap.ts`(낱말 중간에서 끊지 않기, `keepUnits` 는 「2만 8천원」, 「3월 5일」이 둘로 갈리지 않게)
 
 개발 모드에서 `/dev/ui`로 모두 본다.

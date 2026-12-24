@@ -22,10 +22,14 @@ export const styles = StyleSheet.create({
   // 배지는 이름과 날짜 묶음 오른쪽, 세로 가운데(피그마 F7a s2, F7c)
   nameCol: { flexShrink: 1 },
   name: { ...typography.scheduleName, color: colors.ink },
+  // 7m 받은 일정: 이름 Bold 15, 지운 금액 Bold 14, 「그대로예요」 Bold 14 #7A806C (1971:97, 1971:103, 1971:127)
+  nameSmall: { ...typography.toastTitle },
   nameChange: { color: colors.repay },
   date: { ...typography.note, color: colors.dateText },
   amount: { ...typography.scheduleAmount, color: colors.ink },
   strike: { ...typography.toastTitle, color: colors.faint, textDecorationLine: 'line-through' },
+  strikeSmall: { ...typography.bodyStrong },
+  sameLabel: { ...typography.bodyStrong, color: colors.dateText },
   paidText: { color: colors.faint },
   // 낸(받은) 회차: 금액 자리에 꼬리표 없는 회색 글자 (F7a .sr.paid .a 14 Bold #A3A792)
   paidLabel: { ...typography.bodyStrong, color: colors.faint },

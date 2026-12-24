@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native';
 import { toggleChoice } from './choiceState';
 import { styles } from './Choice.styles';
 import { CheckMark } from './Marks';
+import { hangulWord, keepAll } from './textWrap';
 import { colors, size } from './theme';
 
 export type ChoiceOption<T extends string> = { value: T; label: string; disabled?: boolean };
@@ -54,7 +55,7 @@ export function Choice<T extends string>({ options, selected, onChange, multiple
                 style={[styles.chip, on && styles.chipOn, option.disabled && styles.chipOff]}
               >
                 {on ? <CheckMark size={size.checkIcon} color={colors.surface} /> : null}
-                <Text style={[styles.label, on && styles.labelOn]}>{option.label}</Text>
+                <Text style={[styles.label, on && styles.labelOn, keepAll]} {...hangulWord}>{option.label}</Text>
               </Pressable>
             </View>
           );

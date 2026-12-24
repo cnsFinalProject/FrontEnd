@@ -14,6 +14,7 @@ import { contractKeys, useInstallments } from '@/api/contract';
 import { documentKeys, useContractDocuments } from '@/api/document';
 import { appToday } from '@/api/repay';
 import { cannotSeeError } from '@/domain/cannotSee';
+import { signedByMe } from '@/domain/changeSigned';
 import {
   changeQuotaText,
   changeTile,
@@ -138,9 +139,11 @@ export function useDetailData(contract: Contract) {
     if (arrived) void queryClient.invalidateQueries({ queryKey: documentKeys.list(contractId) });
   }, [list, contractId, queryClient]);
 
+  // 새 차용증 판 번호를 여기서는 몰라 서버의 할 일(myAction)로만 안다
+  const signed = signedByMe(contract, null);
   const view = useMemo(() => {
     if (!list) return null;
-    const tiles = [confirmingTile(list, role, peerName), changeTile(contract.pendingChange, role, peerName)].filter(
+    const tiles = [confirmingTile(list, role, peerName), changeTile(contract.pendingChange, role, peerName, signed)].filter(
       (tile): tile is StateTileView => tile !== null,
     );
     const document = currentContractDocument(documents.data?.items ?? []);
@@ -159,7 +162,7 @@ export function useDetailData(contract: Contract) {
       documentNo: document?.docNo ?? contract.contractNo,
       late: list.installments.some((item) => item.status === 'OVERDUE'),
     };
-  }, [list, role, peerName, today, contract.pendingChange, contract.changeLimits, contract.contractNo, documents.data]);
+  }, [list, role, peerName, today, signed, contract.pendingChange, contract.changeLimits, contract.contractNo, documents.data]);
 
   return {
     installments,
