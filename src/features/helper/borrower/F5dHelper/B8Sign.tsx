@@ -7,6 +7,7 @@ import { View } from 'react-native';
 
 import { peerCall } from '@/domain/contractDetail';
 import { hoursLeft, scheduleRows, sentItem } from '@/domain/helper';
+import { newPaper } from '@/domain/helperBundle';
 import { LinkTile } from '@/features/contract/shared/parts/LinkTile';
 import type { AssistantDraft } from '@/types';
 import { Button } from '@/ui/Button';
@@ -27,9 +28,9 @@ export function B8Sign({ data, draft, nameOf, tabSpace, onHome, onSign }: Props)
   const call = peerCall(name);
   const contract = data.detailOf(planned.contractId);
   const change = data.changeOf(planned.contractId);
-  const item = sentItem(planned, change, undefined);
+  const item = sentItem(change);
   const myTurn = contract?.myAction === 'SIGN_CHANGE';
-  const paper = data.documents?.items.find((one) => one.kind === 'SIGNED' && one.changeId !== null && one.changeId === change?.changeId);
+  const paper = newPaper(data.documentsOf(planned.contractId), change?.changeId);
   const open = () => onSign(planned.contractId);
   return (
     <HelperFrame
@@ -57,7 +58,7 @@ export function B8Sign({ data, draft, nameOf, tabSpace, onHome, onSign }: Props)
           {item ? (
             <Tile label="바뀌는 회차">
               <View style={styles.gap8}>
-                <ScheduleLines rows={scheduleRows(item.before, item.after)} badges ring />
+                <ScheduleLines rows={scheduleRows(item.before, item.after)} badges />
               </View>
             </Tile>
           ) : null}
