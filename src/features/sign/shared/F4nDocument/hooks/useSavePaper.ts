@@ -1,24 +1,46 @@
 // 차용증 「내려받기」(F4n s1, s4), 주인 진성민
 // 누를 때마다 차용증을 새로 읽는다: 송금이 끝났으면 열고, 아직이면 잠김 안내(a1), 만드는 중이면 화면이 「PDF 만드는 중」으로 바뀐다.
 // 웹은 바이트를 받아 파일로 내려받고, 앱은 새 주소를 다른 앱으로 연다. 앱은 저장됐는지 알 수 없어 토스트가 「열었어요」다(영수증 12-21 결정과 같음).
-// 화면을 떠나거나 가려지면 끊는다. 늦게 온 답으로 파일을 받거나 토스트, 알림창을 띄우지 않는다. 받는 사이 약속을 볼 수 없게 되면(a2) 넘기지 않는다.
+// 화면을 떠나거나 가려지면 끊는다. 늦게 온 답으로 파일을 받거나 토스트, 알림창을 띄우지 않는다. 받는 사이 약속이나 고른 판을 볼 수 없게 되면(a2) 넘기지 않는다.
 
-import { useQueryClient } from '@tanstack/react-query';
+import { hashKey, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { fetchSignedBytes, signedPaperKeys } from '@/api/document';
+import { cannotSeeError } from '@/domain/cannotSee';
 import { openPdfOutside, savePdfOnWeb } from '@/lib/pdfFile';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { toast } from '@/ui/toast';
 
-import { watchDenied } from '../../../../repay/shared/hooks/watchDenied';
+import { type DeniedWatch, watchDenied } from '../../../../repay/shared/hooks/watchDenied';
 import { withSignedPdf } from './signedPdf';
 import { readSignedPaper } from './useSignedPaper';
 
 export const PAPER_SAVED = '차용증 PDF를 내려받았어요';
 export const PAPER_OPENED = '차용증 PDF를 열었어요';
+
+/**
+ * 약속 전체(watchDenied)에 더해 고른 판 하나만 볼 수 없게 된 것(404 DOCUMENT_NOT_FOUND 등)도 지켜본다. watchDenied 는 문서 하나만 없는 것을 거부로 보지 않지만
+ * 이 화면은 그 문서가 전부라 a2 가 된다(usePaperDenied). 화면과 같이, 다른 오류가 뒤따라도 새로 읽어 성공할 때까지 거부다
+ */
+function watchPaper(client: QueryClient, contractId: number, version: number): DeniedWatch {
+  const whole = watchDenied(client, contractId, []);
+  const cache = client.getQueryCache();
+  const hash = hashKey(signedPaperKeys.detail(contractId, version));
+  let refused = false;
+  const look = () => {
+    const state = cache.get(hash)?.state;
+    if (cannotSeeError(state?.error)) refused = true;
+    else if (state?.status === 'success') refused = false;
+  };
+  look();
+  const stop = cache.subscribe((event) => {
+    if (event.type === 'updated' && event.query.queryHash === hash) look();
+  });
+  return { denied: () => refused || whole.denied(), stop: () => (stop(), whole.stop()) };
+}
 
 export function useSavePaper(contractId: number, version: number | null) {
   const client = useQueryClient();
@@ -43,7 +65,7 @@ export function useSavePaper(contractId: number, version: number | null) {
       setSaving(true);
       setFailed(false);
       setLocked(false);
-      const watch = watchDenied(client, contractId, [signedPaperKeys.detail(contractId, version)]);
+      const watch = watchPaper(client, contractId, version);
       const web = Platform.OS === 'web';
       withSignedPdf({
         read: (fresh) => readSignedPaper(client, contractId, version, fresh),

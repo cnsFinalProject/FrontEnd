@@ -86,7 +86,7 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
 
   const view = () => {
     if (failed) return <Notice text="PDF를 불러오지 못했어요" onRetry={reload} />;
-    if (making) return <Notice busy text="PDF를 만드는 중이에요. 다 되면 여기에 보여요" />;
+    if (making) return <Notice busy text={shows ? 'PDF를 만드는 중이에요. 다 되면 여기에 보여요' : 'PDF를 만드는 중이에요'} />;
     if (doc && isMobileWeb()) {
       return <Notice text={locked ? '휴대폰 웹에서는 PDF를 볼 수 없어요' : '휴대폰 웹에서는 PDF를 볼 수 없어요. 아래 버튼을 누르면 내려받아요'} />;
     }

@@ -178,6 +178,51 @@ test('볼 수 없음은 예전 값이 있어도 a2, 받는 사이 볼 수 없게
   assert.deepEqual([handed, toasts.messages], [[], []]);
 });
 
+test('받는 사이 그 차용증만 볼 수 없게 되어도(404) 넘기지 않는다. 통신 오류가 뒤따라도 같고, 새로 읽어 성공하면 넘긴다', async () => {
+  const fetchBytes = saved.fetchSignedBytes as (...input: unknown[]) => Promise<Uint8Array>;
+  const key = ['documents', 'paper', MINJAE_CONTRACT_ID, 1];
+  for (const file of [PAPER, VIEWER]) {
+    for (const [code, then] of [['DOCUMENT_NOT_FOUND', null], ['HTTP_404', 'network'], ['DOCUMENT_NOT_FOUND', 'success']] as const) {
+      const name = `${file.name} ${code} ${then ?? ''}`;
+      const client = newClient();
+      const screen = await openScreen(file, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'web');
+      const shown = () => screen.parts('PdfView').length === 1 || Boolean(pressable(screen, 'PDF 보기'));
+      assert.ok(await screen.until(shown), name);
+      let release = () => undefined as void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let fetching = false;
+      let finished = false;
+      api.fetchSignedBytes = async (...input: unknown[]) => {
+        fetching = true;
+        await held;
+        return fetchBytes(...input).finally(() => (finished = true));
+      };
+      await (file === PAPER ? tap(screen, '내려받기') : screen.press('PDF 내려받기'));
+      assert.ok(await screen.until(() => fetching), name);
+      const reread = (answer: unknown) => {
+        api.getSignedDocument = answer;
+        return screen.run(() => client.refetchQueries({ queryKey: key, exact: true }));
+      };
+      await reread(async () => Promise.reject(apiError(code, '', 404)));
+      assert.ok(await screen.until(() => sheetTitle(screen) === '이 약속을 볼 수 없어요' && !shown()), `${name} a2`);
+      if (then === 'network') await reread(async () => Promise.reject(apiError('NETWORK_ERROR', '', 0)));
+      if (then === 'success') {
+        await reread(saved.getSignedDocument);
+        assert.ok(await screen.until(shown), `${name} 다시 보임`);
+      }
+      await screen.run(release);
+      assert.ok(await screen.until(() => finished), name);
+      await screen.wait(50);
+      assert.deepEqual([handed, toasts.messages], then === 'success' ? [['L-20261207-0043.pdf'], ['차용증 PDF를 내려받았어요']] : [[], []], name);
+      await screen.close();
+      Object.assign(api, { getSignedDocument: saved.getSignedDocument, fetchSignedBytes: saved.fetchSignedBytes });
+      handed = [];
+      toasts.stop();
+      toasts = watchToasts();
+    }
+  }
+});
+
 test('못 읽으면 a1 에서 다시 불러오고, 잘못된 번호는 a2, 서명 전이면 「아직 차용증이 없어요」', async () => {
   useDevState.setState({ networkError: true });
   const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, newClient(), 'web');
@@ -286,6 +331,22 @@ test('뷰어: 만드는 중이었다가 준비되면 저절로 그린다', async
   assert.ok(await screen.until(() => screen.has('PDF를 만드는 중이에요')));
   useDevState.setState({ signedPdfMaking: false });
   assert.ok(await screen.until(() => screen.parts('PdfView').length === 1, 8_000));
+});
+
+test('뷰어: PDF 를 앱 안에서 못 보는 기기에는 만드는 중에 「여기에 보여요」라고 하지 않는다', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator') as PropertyDescriptor;
+  useDevState.setState({ signedPdfMaking: true });
+  try {
+    for (const [platform, userAgent, here] of [['web', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', true], ['ios', '', true], ['web', 'Mozilla/5.0 (Linux; Android 10; K) Mobile', false], ['android', '', false]] as const) {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, maxTouchPoints: 0 } });
+      const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), platform);
+      assert.ok(await screen.until(() => screen.has('PDF를 만드는 중이에요')), platform);
+      assert.equal(screen.has('다 되면 여기에 보여요'), here, `${platform} ${userAgent}`);
+      await screen.close();
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', before);
+  }
 });
 
 test('금액과 일정은 그 차용증의 조건(terms)으로 그린다', async () => {
