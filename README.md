@@ -28,7 +28,7 @@ npx expo run:android
 
 로컬 빌드(`npx expo run:android`)와 EAS 둘 다 된다. `eas.json` 은 카카오 설정 때 만든다.
 
-안드로이드 패키지명은 `com.baroborrow.app` 이다(`app.json` `android.package`, 영문 이름 BaroBorrow 에 맞춤, 12.24 결정). 앱을 가르는 이름이라 바꾸면 다른 앱으로 설치된다. iOS 번들 ID 는 아직 `app.json` 에 없다.
+안드로이드 패키지명은 `com.baroborrow.app` 이다(`app.json` `android.package`, 영문 이름 BaroBorrow 에 맞춤, 12.23 결정). 앱을 가르는 이름이라 바꾸면 다른 앱으로 설치된다. iOS 번들 ID 도 같은 이름으로 정해져 있고 `app.json` 에는 4.1.8 에서 넣는다.
 
 `android/`, `ios/` 는 이때 생기는 산출물이라 커밋하지 않는다.
 

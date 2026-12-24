@@ -692,7 +692,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - `src/lib/kakao.ts`에는 SDK 호출 하나(`getKakaoAccessToken()`)만 두고, 로그인과 연동이 같이 쓴다. 웹·목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려주게 한다(auth 목업을 만들 때 연결).
 - `expired`, `insufficientBalance` 스위치는 정의만 있고 읽는 목업이 아직 없다(각 화면, API 작업 때 연결, `expired`는 변경 PR). `helperOff` 는 도우미 목업(`src/api/mock/fixtures/assistant.ts`, API-AI-01, 09)이 읽는다. `kakaoNotLinked` 는 카카오 로그인 목업(`src/api/mock/fixtures/signup.ts`)이 읽는다. `noMainAccount`는 연결 목업과 내 정보 목업(`getMe`)이 읽는다. 패널 레이블 끝의 「(목업 없음)」은 연결하는 PR 에서 뗀다.
 - 로그인·연동 API에는 카카오 액세스 토큰만 보낸다(요청 값은 백엔드와 맞추는 중). 리프레시 토큰과 프로필은 보내지 않는다. 토큰은 로그와 오류 리포트에 남기지 않는다.
-- Android 패키지명(`com.baroborrow.app`, `app.json`)과 서명 키의 키 해시, iOS 번들 ID를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
+- Android 패키지명(`com.baroborrow.app`, `app.json`)과 서명 키의 키 해시, iOS 번들 ID(같은 이름, `app.json` 에는 4.1.8 에서 넣음)를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
 - 백엔드와 맞출 것: 환경별 API 주소. API-USR-14(로그인)·15(연동) 요청 값. v0.6.15는 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 명세에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).
 - 완료 확인: Android/iOS 개발 빌드에서 카카오 로그인 뒤 앱으로 돌아온다. 카카오톡 설치·미설치 기기 모두 된다. 로그인 취소·토큰 만료·네트워크 오류에서 원래 화면으로 돌아온다. F10c로 연동한 뒤 그 카카오로 로그인된다.
 
