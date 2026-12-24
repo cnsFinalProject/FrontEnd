@@ -53,7 +53,7 @@ export function noticeTime(at: string): string {
 
 /**
  * F8b s1 연체 알림 시각. 서버는 상환일 다음 날 00:05 에 연체로 바꾸고 09:00 에 알린다(명세 RT-13, 14).
- * 알림 시각을 주는 API 가 아직 없어(알림함 15번) 가장 오래된 밀린 회차의 상환일 다음 날 09:00 으로 보인다(src/api/MISSING.md)
+ * 연체 알림의 만든 시각은 알림함 목록(API-NTF-01)에만 있고 약속으로 찾는 API 가 없어, 가장 오래된 밀린 회차의 상환일 다음 날 09:00 으로 보인다(src/api/MISSING.md)
  */
 export function overdueAlertAt(dueDate: string): string {
   const next = addDays(dueDate, 1);

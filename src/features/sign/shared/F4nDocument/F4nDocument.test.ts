@@ -335,6 +335,73 @@ test('보고 있는 사이 약속이 취소되면 「송금이 끝나면 열려�
   assert.equal(screen.has('열려요'), false);
 });
 
+test('볼 수 없음이 온 뒤 다시 읽기가 통신 오류로 끝나도 새로 읽어 성공할 때까지 a2 그대로다. 나갔다 와도 예전 내용을 그리지 않는다', async () => {
+  const id = BORROWER_CONTRACT_ID;
+  const shown = (screen: Screen) => screen.parts('PdfView').length === 1 || Boolean(pressable(screen, 'PDF 보기'));
+  const hidden = (screen: Screen) => sheetTitle(screen) === '이 약속을 볼 수 없어요' && !shown(screen);
+  for (const file of [PAPER, VIEWER]) {
+    // 약속, 문서 목록, 차용증 가운데 어느 읽기가 거부돼도 같다. 지금 판은 2, 뷰어도 2 를 연다
+    for (const key of [['contracts', 'detail', id], ['documents', 'contract', id], ['documents', 'paper', id, 2]]) {
+      const name = `${file.name} ${key.join('/')}`;
+      const client = newClient();
+      const screen = await openScreen(file, { contractId: id, version: 2 }, client, 'web');
+      assert.ok(await screen.until(() => shown(screen)), name);
+      const reread = () => screen.run(() => client.refetchQueries({ queryKey: key, exact: true }));
+      const code = () => (client.getQueryState(key)?.error as { code?: string } | null)?.code;
+
+      // 차용증 목업은 notParty 스위치를 보지 않아 직접 거부한다
+      if (key[1] === 'paper') api.getSignedDocument = async () => Promise.reject(apiError('NOT_PARTY', '', 403));
+      else useDevState.setState({ notParty: true });
+      await reread();
+      assert.ok(await screen.until(() => hidden(screen)), `${name} 거부`);
+      api.getSignedDocument = saved.getSignedDocument;
+      useDevState.setState({ notParty: false, networkError: true });
+      await reread();
+      assert.ok(await screen.until(() => code() === 'NETWORK_ERROR'), name);
+      await screen.wait(100);
+      assert.ok(hidden(screen), `${name} 거부 뒤 통신 오류`);
+
+      if (key[0] === 'contracts') {
+        await screen.close();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const again = await openScreen(file, { contractId: id, version: 2 }, client, 'web');
+        await again.wait(600);
+        assert.equal(shown(again), false, `${name} 나갔다 옴`);
+        await again.close();
+      } else {
+        useDevState.setState({ networkError: false });
+        await reread();
+        assert.ok(await screen.until(() => shown(screen)), `${name} 새로 읽으면 다시 보임`);
+        await screen.close();
+      }
+      useDevState.getState().reset();
+    }
+  }
+});
+
+test('뷰어: 캐시의 문서 목록이 서명 전이어도 새로 읽은 목록이 서명 완료면 닫지 않고 그린다', async () => {
+  const client = newClient();
+  const list = await readList(BORROWER_CONTRACT_ID);
+  client.setQueryData<DocumentList>(['documents', 'contract', BORROWER_CONTRACT_ID], { ...list, items: list.items.map((item) => (item.kind === 'SIGNED' && item.version === 2 ? { ...item, signedAt: null } : item)) });
+  const screen = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 2 }, client, 'web');
+  assert.ok(await screen.until(() => screen.parts('PdfView').length === 1 || screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, []);
+  assert.equal(screen.parts('PdfView').length, 1);
+});
+
+test('뷰어: 방금 읽은 캐시가 있어도 문서 목록을 다시 읽어, 서명 전인 판이면 차용증 보기로 보낸다', async () => {
+  await acceptChange(BORROWER_CONTRACT_ID);
+  const client = newClient();
+  const list = await readList(BORROWER_CONTRACT_ID);
+  assert.equal(list.items.find((item) => item.kind === 'SIGNED' && item.version === 3)?.signedAt, null);
+  client.setQueryData<DocumentList>(['documents', 'contract', BORROWER_CONTRACT_ID], list);
+  // 서버가 서명 전 판도 내준다고 놓는다(목업은 VERSION_NOT_FOUND 라 목록을 보지 않아도 넘어간다)
+  api.getSignedDocument = async () => readSigned(BORROWER_CONTRACT_ID, 1);
+  const screen = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 3 }, client, 'web');
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/sign/document', params: { id: String(BORROWER_CONTRACT_ID) } } }]);
+});
+
 test('뷰어를 연 채 송금이 끝나면 내려받기가 풀린다. 가려진 동안은 읽지 않는다', async () => {
   let paid = false;
   let reads = 0;

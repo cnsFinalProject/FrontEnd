@@ -15,8 +15,8 @@ import { TabIcon, type TabIconName } from './TabIcons';
 import { colors, layout, size } from './theme';
 import { isTabDetailOpen } from './tabBarVisibility';
 
-/** 탭 주소 이름 → 아이콘. 선택된 칸은 선이 올리브(action), 나머지는 tabIcon */
-const ICONS: Record<string, TabIconName> = { home: 'home', helper: 'helper', calendar: 'calendar', me: 'me' };
+/** 탭 주소 이름 → 아이콘. 선택된 칸은 선이 올리브(action), 나머지는 tabIcon. 여기 없는 주소(알림함 inbox)는 칸을 그리지 않는다 */
+const ICONS: Record<string, TabIconName | undefined> = { home: 'home', helper: 'helper', calendar: 'calendar', me: 'me' };
 
 /** 판 아래 여백. 피그마 844 안의 홈 표시줄(34)보다 안전 영역이 크면 그만큼 더 올린다 */
 export function tabBarBottom(insetBottom: number): number {
@@ -41,6 +41,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
           const { options } = descriptors[route.key];
           const label = typeof options.title === 'string' ? options.title : route.name;
           const icon = ICONS[route.name];
+          if (!icon) return null;
           const onPress = () => {
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!focused && !event.defaultPrevented) navigateToTab(route.key);
@@ -56,7 +57,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               style={styles.cell}
             >
               <View style={[styles.pill, focused && styles.pillOn]}>
-                {icon ? <TabIcon name={icon} size={size.tabIcon} color={focused ? colors.action : colors.tabIcon} /> : null}
+                <TabIcon name={icon} size={size.tabIcon} color={focused ? colors.action : colors.tabIcon} />
               </View>
               <Text style={[styles.label, focused && styles.labelOn]} numberOfLines={1}>
                 {label}
