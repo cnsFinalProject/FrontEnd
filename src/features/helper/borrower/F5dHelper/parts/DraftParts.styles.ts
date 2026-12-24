@@ -15,6 +15,8 @@ export const styles = StyleSheet.create({
   time: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   timeValue: { ...typography.amountCard, color: colors.ink, fontVariant: ['tabular-nums'] },
   timeUnit: { ...typography.unit, color: colors.unit },
+  // 보내기 버튼 글 칸: 버튼 폭을 다 쓰고 가운데. 모자라면 FitText 가 글자를 줄인다(F5c BorrowerFooter 와 같은 방법)
+  sendLabel: { flex: 1, justifyContent: 'center' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.s, marginLeft: -spacing.xs },
   pillNote: { ...typography.note, color: colors.muted, flexShrink: 1, marginLeft: spacing.xs },
   batchRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.s, paddingVertical: spacing.m, marginLeft: -spacing.xs },

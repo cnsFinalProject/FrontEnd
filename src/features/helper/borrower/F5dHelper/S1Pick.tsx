@@ -1,6 +1,6 @@
 // F5d s1 약속 고르기(12.22 2444:74)와 같은 틀의 b4 고를 수 없음, b7 거절된 뒤, b13 연체 중. 주인 탁유진
 // 체크한 약속 가운데 하나(밀린 약속 > 모자란 약속 > 처음 고른 약속)를 카드로 보인다. 체크가 없으면 목록부터 보인다.
-// 처음 체크는 firstPicked 가 정하고, 화면이 새로 시작할 때(key)만 다시 읽는다. 그사이 고를 수 없게 된 약속은 체크에서 뺀다.
+// 손대기 전의 체크는 firstPicked 를 따라간다(새로 들어온 직후 옛 값으로 그렸어도 새로 읽으면 맞는다). 손으로 고른 뒤에는 다시 읽어도 그대로 둔다. 그사이 고를 수 없게 된 약속은 체크에서 뺀다.
 
 import { useState } from 'react';
 import { Text } from 'react-native';
@@ -35,9 +35,10 @@ const NOTHING: Bubble = { lead: '약속 고르기', title: '어떤 약속을\n�
 const NO_CHOICE: Bubble = { lead: '약속 고르기', title: '지금은 고를 수 있는\n약속이 없어요' };
 
 export function S1Pick({ data, latest, rejected, first, tabSpace, busy, locked, onStart, onClose }: Props) {
-  const [checked, setChecked] = useState<readonly number[]>(first);
+  /** 손으로 고른 약속. 아직 누르지 않았으면 null */
+  const [chosen, setChosen] = useState<readonly number[] | null>(null);
   const { contracts, lastRejection } = latest;
-  const picked = checked.filter((id) => contracts.some((item) => item.contractId === id && item.selectable));
+  const picked = (chosen ?? first).filter((id) => contracts.some((item) => item.contractId === id && item.selectable));
   const rows = contracts.map((item) => pickRow(item, data.listOf(item.contractId), data.detailOf(item.contractId)));
   const none = contracts.every((item) => !item.selectable);
   const focus = focusContract(contracts, picked, data.isLate);
@@ -53,7 +54,11 @@ export function S1Pick({ data, latest, rejected, first, tabSpace, busy, locked, 
         ? NO_CHOICE
         : (view?.bubble ?? NOTHING);
   const pose: HelperPose = rejection ? 'peek' : none || view?.kind === 'late' ? 'scratchSweat' : 'calendarMoney';
-  const toggle = (id: number) => setChecked((now) => (now.includes(id) ? now.filter((one) => one !== id) : [...now, id]));
+  const toggle = (id: number) =>
+    setChosen((now) => {
+      const ids = now ?? first;
+      return ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id];
+    });
   const reason = none ? '고를 수 있는 약속이 없어요' : picked.length === 0 ? '약속을 골라 주세요' : null;
 
   return (

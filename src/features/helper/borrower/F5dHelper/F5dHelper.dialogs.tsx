@@ -1,4 +1,4 @@
-// F5d 알림창 a1~a12(12.22 2444:423 ~ 2444:1588, 글은 피그마 그대로), 주인 탁유진. 모두 아쉬움 수달, 머리 글 없음.
+// F5d 알림창 a1~a12(12.22 2444:423 ~ 2444:1588, 글은 피그마 그대로), 주인 탁유진. 새로 지은 글: a11-send, 묶음에서 이름을 넣은 a6, a12. 모두 아쉬움 수달, 머리 글 없음.
 // 한 번에 하나만 뜨므로 Sheet 하나에 글과 버튼만 바꿔 넣는다(닫히는 동안에는 앞 글을 그대로 보인다).
 // 어떤 오류가 어느 알림창인지는 domain helperOutcome, 버튼이 하는 일은 F5dHelper 가 정한다.
 
@@ -26,7 +26,7 @@ export type DialogActs = {
 
 type Copy = { title: string; body: string; primary: SheetAction; secondary?: SheetAction };
 
-function copyOf(dialog: HelperDialog, call: string, many: boolean, acts: DialogActs): Copy {
+function copyOf(dialog: HelperDialog, call: string, named: boolean, acts: DialogActs): Copy {
   const close = { label: '닫기', onPress: acts.close };
   switch (dialog) {
     case 'a1':
@@ -55,11 +55,11 @@ function copyOf(dialog: HelperDialog, call: string, many: boolean, acts: DialogA
     case 'a5':
       return { title: `${call}이 먼저 답했어요`, body: '그래서 요청을 취소하지 못했어요.', primary: { label: '결과 보기', onPress: acts.result } };
     case 'a6':
-      return { title: '일정을 3번 다 바꿨어요', body: '일정은 약속마다 3번까지 바꿀 수 있어요.\n원래 일정대로 갚아 주세요.', primary: { label: '확인', onPress: acts.giveUp } };
+      return { title: named ? `${call} 약속은\n일정을 3번 다 바꿨어요` : '일정을 3번 다 바꿨어요', body: '일정은 약속마다 3번까지 바꿀 수 있어요.\n원래 일정대로 갚아 주세요.', primary: { label: '확인', onPress: acts.giveUp } };
     case 'a7':
       return {
         title: '이미 답을 기다리는 요청이 있어요',
-        body: many ? `${call} 약속에 답을 기다리는 요청이\n끝나면 새 요청을 보낼 수 있어요.` : '답을 기다리는 요청이 끝나면\n새 요청을 보낼 수 있어요.',
+        body: named ? `${call} 약속에 답을 기다리는 요청이\n끝나면 새 요청을 보낼 수 있어요.` : '답을 기다리는 요청이 끝나면\n새 요청을 보낼 수 있어요.',
         primary: { label: '요청 보기', onPress: acts.showRequest },
         secondary: close,
       };
@@ -76,8 +76,11 @@ function copyOf(dialog: HelperDialog, call: string, many: boolean, acts: DialogA
       };
     case 'a11':
       return { title: '연결이 잠시 끊겼어요', body: '약속은 그대로예요.\n잠시 뒤 다시 해 주세요.', primary: { label: '다시 해 보기', onPress: acts.retry }, secondary: close };
+    case 'a11-send':
+      // 이미 갔을 수 있어 「약속은 그대로예요」라고 하지 않는다
+      return { title: '연결이 잠시 끊겼어요', body: '요청이 갔는지 확인하고 있어요.\n갔으면 답 기다림 화면으로 바뀌어요.', primary: { label: '다시 해 보기', onPress: acts.retry }, secondary: close };
     case 'a12':
-      return { title: '이번 변경은 요청을 3번 다 보냈어요', body: '이번 변경은 더 보낼 수 없어요.\n원래 약속은 그대로예요.', primary: { label: '확인', onPress: acts.giveUp } };
+      return { title: named ? `${call} 약속은\n요청을 3번 다 보냈어요` : '이번 변경은 요청을 3번 다 보냈어요', body: '이번 변경은 더 보낼 수 없어요.\n원래 약속은 그대로예요.', primary: { label: '확인', onPress: acts.giveUp } };
   }
 }
 
@@ -88,17 +91,17 @@ type Props = {
   dialog: HelperDialog | null;
   /** 상대 부름말 「도윤님」 */
   call: string;
-  /** 여러 장을 보내다 걸렸으면 어느 약속인지 이름을 넣는다(a7) */
-  many: boolean;
+  /** 여러 장을 보내다 한 약속이 걸렸으면 그 이름을 넣는다(a6, a7, a12) */
+  named: boolean;
   busy: boolean;
   acts: DialogActs;
 };
 
-export function HelperDialogs({ dialog, call, many, busy, acts }: Props) {
-  const [last, setLast] = useState<{ dialog: HelperDialog; call: string; many: boolean }>({ dialog: 'a11', call, many });
-  if (dialog && (last.dialog !== dialog || last.call !== call || last.many !== many)) setLast({ dialog, call, many });
-  const shown = dialog ? { dialog, call, many } : last;
-  const copy = copyOf(shown.dialog, shown.call, shown.many, acts);
+export function HelperDialogs({ dialog, call, named, busy, acts }: Props) {
+  const [last, setLast] = useState<{ dialog: HelperDialog; call: string; named: boolean }>({ dialog: 'a11', call, named });
+  if (dialog && (last.dialog !== dialog || last.call !== call || last.named !== named)) setLast({ dialog, call, named });
+  const shown = dialog ? { dialog, call, named } : last;
+  const copy = copyOf(shown.dialog, shown.call, shown.named, acts);
   const closeAs = CLOSE_AS[shown.dialog];
   return (
     <Sheet

@@ -1,11 +1,11 @@
 // F5d s3 도우미 질문(12.22 2444:200)과 b12 두 번째 질문(2445:388). 주인 탁유진
-// 칩은 고른 것 없이 시작하고 고르기 전에는 「답하기」가 흐리다. 「직접 쓸게요」 칩을 누르면 바로 아래에 입력칸(200자)을 연다(피그마에 없어 새로 지음).
+// 칩은 고른 것 없이 시작하고 고르기 전에는 「답하기」가 흐리다. 「직접 쓸게요」 칩은 서버가 주지 않아도 늘 끝에 있고(answerChips), 누르면 바로 아래에 입력칸(200자)을 연다(피그마에 없어 새로 지음).
 // 「이 답 기억하기」는 꺼진 채 시작하고 첫 질문에만 있다. 답은 서버로만 보내고 앱 저장소와 기록에는 남기지 않는다.
 
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { answerSentence, HELPER_TEXT_MAX, incomeView, twoLines, WRITE_CHIP } from '@/domain/helper';
+import { answerChips, answerSentence, HELPER_TEXT_MAX, incomeView, twoLines, WRITE_CHIP } from '@/domain/helper';
 import { HelperMark } from '@/features/contract/borrower/parts/HelperConsent';
 import type { AssistantAnswer, AssistantQuestion } from '@/types';
 import { Button } from '@/ui/Button';
@@ -91,7 +91,7 @@ export function S3Question({ question, previousAnswer, note, tabSpace, sending, 
               </Text>
             ) : null}
             <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={question.text}>
-              {question.chips.map((text) => {
+              {answerChips(question.chips).map((text) => {
                 const on = chip === text;
                 return (
                   <Pressable

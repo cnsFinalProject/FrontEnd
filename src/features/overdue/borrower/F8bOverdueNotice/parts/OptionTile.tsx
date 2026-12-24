@@ -28,7 +28,9 @@ export function OptionTile({ view, onPress, faded }: Props) {
     >
       <View style={styles.texts}>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>{view.title}</Text>
+          <Text style={[styles.title, keepAll]} {...hangulWord}>
+            {view.title}
+          </Text>
           {view.mark ? (
             <View style={styles.mark}>
               <Text style={styles.markText}>{view.mark}</Text>

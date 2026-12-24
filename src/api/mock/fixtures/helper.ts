@@ -117,14 +117,21 @@ export function helperStoryContract(contractId: number): ContractDetail | null {
   return STORIES[contractId]?.detail ?? null;
 }
 
+/** 다음 회차를 낸 모습(a9: 요청안을 보는 사이 다른 기기에서 갚음) */
+function payNext(items: readonly Installment[]): Installment[] {
+  const next = items.findIndex((item) => item.status === 'SCHEDULED');
+  return items.map((item, index) => (index === next ? { ...item, status: 'PAID', paidAt: mockHelperNow() } : item));
+}
+
 /** 도우미 이야기 약속의 회차. 아니면 null */
 export function helperStoryList(contractId: number): InstallmentList | null {
   const story = STORIES[contractId];
   if (!story) return null;
+  const items = state.paidId === contractId ? payNext(story.items) : story.items;
   const sum = (items: readonly Installment[]) => items.reduce((total, item) => total + item.amount, 0);
-  const principal = sum(story.items);
-  const paid = sum(story.items.filter((item) => item.status === 'PAID'));
-  return { principal, paid, remaining: principal - paid, installments: story.items, pendingRepayment: null, disbursedAt: story.disbursedAt };
+  const principal = sum(items);
+  const paid = sum(items.filter((item) => item.status === 'PAID'));
+  return { principal, paid, remaining: principal - paid, installments: items, pendingRepayment: null, disbursedAt: story.disbursedAt };
 }
 
 /** 도우미 이야기 약속의 문서 목록. 아니면 undefined */
@@ -136,9 +143,9 @@ export function helperStoryDocuments(contractId: number): DocumentList | undefin
 
 /** 처음 화면이 정해진 상황(s2~b13)과 다음 요청이 그 오류로 끝나는 상황(a3, a5~a12, lost) */
 export const HELPER_SCENARIOS = [
-  's1', 's2', 's3', 's4', 's5',
-  'a1', 'a1-revise', 'a1-again', 'a2', 'a3', 'a4', 'a5', 'a5-expired', 'a6', 'a7', 'a7-batch', 'a8', 'a9', 'a10', 'a11', 'a11-lost', 'a12',
-  'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b6-invalid', 'b7', 'b7-expired', 'b7-sign', 'b7-changed', 'b7-ended', 'b8', 'b8-wait', 'b9', 'b9-added', 'b10', 'b10-accepted', 'b11', 'b12', 'b13',
+  's1', 's1-fine', 's2', 's3', 's4', 's5',
+  'a1', 'a1-revise', 'a1-again', 'a2', 'a3', 'a4', 'a5', 'a5-expired', 'a6', 'a6-batch', 'a7', 'a7-batch', 'a8', 'a9', 'a10', 'a11', 'a11-lost', 'a12', 'a12-batch',
+  'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b6-invalid', 'b7', 'b7-expired', 'b7-sign', 'b7-changed', 'b7-ended', 'b8', 'b8-wait', 'b9', 'b9-added', 'b9-one', 'b10', 'b10-accepted', 'b10-sign', 'b11', 'b12', 'b13',
 ] as const;
 export type HelperScenario = (typeof HELPER_SCENARIOS)[number];
 
@@ -187,6 +194,8 @@ const fresh = () => ({
   entryId: HELPER_DOYUN_CONTRACT_ID as number,
   today: null as string | null,
   balance: BALANCE,
+  /** 요청안을 보는 사이 다음 회차를 갚은 약속(a9). 없으면 null */
+  paidId: null as number | null,
   noContracts: false,
   /** 보낸 때가 지금부터 몇 분 전인지. b10 은 답 기한이 20시간 남게 더 앞 */
   sentAgo: 1,
@@ -353,15 +362,17 @@ function makeOptions(ids: readonly number[], plan: Plan, source: HelperSource, a
   const item = live(list)[0];
   const payday = nextIncome(mockHelperToday());
   const name = `${item.label}회차`;
-  if (isLate(list)) {
-    // 밀린 회차는 나눌 첫날이 이미 지나 날짜만 미룬다. 어려운 날이 있으면 닷새 뒤(3/10)
-    const date = plan === 'later' ? `${payday.slice(0, 8)}10` : payday;
-    return [option(`${name} 날짜를 미뤄요`, 'POSTPONE', [postponeItem(detail, list, date)])];
-  }
-  if (plan === 'postpone') return [option(`${name} 날짜를 미뤄요`, 'POSTPONE', [postponeItem(detail, list, payday)])];
   /** 같이 바꾸는 둘째 약속(정유나). 하나만 골랐으면 없음 */
   const together = () =>
     ids.slice(1, 2).map((id) => splitItem(source.detail(id) as ContractDetail, source.list(id) as InstallmentList, 22_000, '2027-04-06', WHY_TOGETHER, !added.includes(id)));
+  if (isLate(list)) {
+    // 밀린 회차는 나눌 첫날이 이미 지나 날짜만 미룬다. 어려운 날이 있으면 닷새 뒤(3/10)
+    const date = plan === 'later' ? `${payday.slice(0, 8)}10` : payday;
+    const items = [postponeItem(detail, list, date), ...together()];
+    if (items.length > 1 && added.length === 0 && plan !== 'later') items[0].why = WHY_TOGETHER;
+    return [option(items.length > 1 ? `요청안 ${items.length}장` : `${name} 날짜를 미뤄요`, 'POSTPONE', items)];
+  }
+  if (plan === 'postpone') return [option(`${name} 날짜를 미뤄요`, 'POSTPONE', [postponeItem(detail, list, payday)])];
   if (plan === 'tooMuch') {
     const first = 80_000;
     const checks = { ...okChecks, payable: false, payableReason: `${shortDate(item.dueDate)}에 있는 돈보다 ${moneyTight(first - BALANCE)} 많아요` };
@@ -592,7 +603,9 @@ export function mockStartRun(forceOff: boolean, contractIdList: readonly number[
     const ordered = [...contractIdList].sort((a, b) => Number(needs(b)) - Number(needs(a)));
     const fails = takeOnce('a1-again');
     const run = newRun(ordered, now, fails ? { fails, asking: null, answeredAt: now } : { noShortfall: !ordered.some(needs) });
-    return { runId: run.runId, status: 'RUNNING' };
+    // s1-fine: 모자라지 않으면 만드는 중을 거치지 않고 바로 끝난다(명세 API-AI-04)
+    if (state.scenario === 's1-fine' && run.noShortfall) run.startedAt = now - 3 * HELPER_STEP_MS;
+    return { runId: run.runId, status: runStatus(run, now) };
   });
 }
 
@@ -677,7 +690,8 @@ function beforeSend(first: ContractDetail, list: InstallmentList): void {
     fail('CHANGE_ALREADY_OPEN', '이미 답을 기다리는 요청이 있어요.');
   }
   if (takeOnce('a8')) fail('REPAYMENT_IN_PROGRESS', '갚은 돈을 확인하고 있어요.', 409, { transferId: 7212 });
-  if (takeOnce('a9')) fail('SCHEDULE_CHANGED', '그사이 남은 돈이 바뀌었어요.');
+  // 남은 돈이 바뀌면 이어지는 검사(합계)가 SCHEDULE_INVALID 로 막는다
+  if (takeOnce('a9')) state.paidId = first.contractId;
   if (takeOnce('a10')) fail('SAME_AS_REJECTED', '거절된 것과 같은 안이에요.', 422);
 }
 
@@ -687,7 +701,7 @@ export function mockSendChange(contractId: number, body: CreateChangeRequest, so
   const list = source.list(contractId);
   if (!detail || !list) throw apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
   if (body.source === 'AI') beforeSend(detail, list);
-  const saved = mockCreateChange({ detail, list }, body, sentAt(), mockHelperToday());
+  const saved = mockCreateChange({ detail, list: source.list(contractId) ?? list }, body, sentAt(), mockHelperToday());
   markSent(body.assistantDraftId, [{ contractId, changeId: saved.change.changeId }]);
   if (takeOnce('a11-lost')) throw lostConnection();
   return saved;
@@ -757,7 +771,12 @@ function prepare(source: HelperSource, now: number): void {
   if (['s4', 's5', 'a1-revise', 'a4', 'a5', 'a5-expired', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a11-lost', 'a12', 'b6-invalid', 'b8', 'b8-wait'].includes(scenario)) readyDraft([id], source, now);
   if (scenario === 'b5') readyDraft([id], source, now, { warnings: [{ contractId: HELPER_YUNA_CONTRACT_ID, lenderName: '정유나' }] });
   if (scenario === 'b6') readyDraft([id], source, now, { plan: 'tooMuch' });
-  if (['b9', 'b10', 'b10-accepted', 'a7-batch'].includes(scenario)) readyDraft(pair, source, now);
+  if (['b9', 'b10', 'b10-accepted', 'b10-sign', 'a7-batch', 'a6-batch', 'a12-batch'].includes(scenario)) readyDraft(pair, source, now);
+  // 두 장짜리 안에 둘째 약속(정유나)만 바꾸는 한 장짜리 「다른 안」이 있다
+  if (scenario === 'b9-one') {
+    readyDraft(pair, source, now);
+    if (state.draft) state.draft.options = [option('1회차를 둘로 나눠요', 'SPLIT', [{ ...state.draft.items[1], why: '유나님 약속만 바꿔요' }])];
+  }
   if (scenario === 'b9-added') readyDraft([id], source, now, { added: [HELPER_YUNA_CONTRACT_ID] });
   // 묶음 가운데 정유나 약속에만 상대가 보낸 요청이 있다: 보내면 a7 에 그 이름이 보인다
   if (scenario === 'a7-batch') {
@@ -768,8 +787,11 @@ function prepare(source: HelperSource, now: number): void {
   // 요청안을 만든 뒤 횟수가 다 찬 모습: 보내면 a6, a12
   if (scenario === 'a6') setMockChangeLimits(id, { changesUsed: 3 });
   if (scenario === 'a12') setMockChangeLimits(id, { requestsInCurrent: 3 });
-  if (['b8', 'b8-wait', 'b10', 'b10-accepted'].includes(scenario)) state.sentAgo = 210;
-  if (['s5', 'a4', 'a5', 'a5-expired', 'b8', 'b8-wait', 'b10', 'b10-accepted'].includes(scenario)) sendReady(source);
+  // 묶음 가운데 정유나 약속만 횟수를 다 씀
+  if (scenario === 'a6-batch') setMockChangeLimits(HELPER_YUNA_CONTRACT_ID, { changesUsed: 3 });
+  if (scenario === 'a12-batch') setMockChangeLimits(HELPER_YUNA_CONTRACT_ID, { requestsInCurrent: 3 });
+  if (['b8', 'b8-wait', 'b10', 'b10-accepted', 'b10-sign'].includes(scenario)) state.sentAgo = 210;
+  if (['s5', 'a4', 'a5', 'a5-expired', 'b8', 'b8-wait', 'b10', 'b10-accepted', 'b10-sign'].includes(scenario)) sendReady(source);
   if (scenario.startsWith('b7') || scenario === 'b11' || scenario === 'a1-again') {
     readyDraft([id], source, now);
     sendReady(source);
@@ -785,9 +807,12 @@ function prepare(source: HelperSource, now: number): void {
   // 답 기한과 서명 기한이 피그마와 같게(b8 21시간, b10 20시간) 시각을 뒤로 둔다
   if (scenario === 'b8' || scenario === 'b8-wait') answerMockChange(change(), 'ACCEPTED', agoFrom(mockHelperNow(), 150));
   if (scenario === 'b8-wait') setMockLenderUnsigned(id);
-  if (scenario === 'b10' || scenario === 'b10-accepted') {
+  if (['b10', 'b10-accepted', 'b10-sign'].includes(scenario)) {
     answerMockChange(change(), 'ACCEPTED', agoFrom(mockHelperNow(), 150));
-    if (scenario === 'b10-accepted') answerMockChange(lastMockChange(HELPER_YUNA_CONTRACT_ID)?.changeId ?? 0, 'ACCEPTED', agoFrom(mockHelperNow(), 150));
+    if (scenario !== 'b10') answerMockChange(lastMockChange(HELPER_YUNA_CONTRACT_ID)?.changeId ?? 0, 'ACCEPTED', agoFrom(mockHelperNow(), 150));
+    // b10-accepted 는 두 분 모두 서명 전, b10-sign 은 정유나만 서명해 그 약속이 내 차례
+    setMockLenderUnsigned(id);
+    if (scenario === 'b10-accepted') setMockLenderUnsigned(HELPER_YUNA_CONTRACT_ID);
   }
   if (['a1-revise', 'a1-again', 'a3', 'a5', 'a5-expired', 'b6-invalid', 'a7', 'a8', 'a9', 'a10', 'a11', 'a11-lost'].includes(scenario)) state.once = scenario;
 }

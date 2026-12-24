@@ -94,6 +94,9 @@ export function HelperFrame({ bubble, pose, tabSpace, children, footer, topKey }
   );
 }
 
+/** 아직 읽는 중일 때의 말풍선 */
+export const LOADING_BUBBLE = { lead: '상환 일정 도우미', title: '불러오는 중' };
+
 /** 처음 불러오는 동안의 빈 판. 읽기 도구에는 불러오는 중으로 */
 export function LoadingPlate({ spinning }: { spinning: boolean }) {
   return <View style={styles.emptyPlate}>{spinning ? <ActivityIndicator color={colors.action} accessibilityLabel="불러오는 중이에요" /> : null}</View>;

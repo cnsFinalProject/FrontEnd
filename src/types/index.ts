@@ -671,7 +671,8 @@ export type CreateChangeResponse = { change: ChangeRequest; limits: ChangeLimits
 /** API-CTR-33 GET /contracts/{contractId}/changes. 변경 하나(요청 최대 3번) */
 export type ChangeGroup = {
   changeGroupId: number;
-  status: string;
+  /** 진행 중(답 기다림, 거절되거나 거둔 뒤 다시 제안할 수 있는 동안), 수락됨, 끝남 */
+  status: 'OPEN' | 'ACCEPTED' | 'ENDED';
   /** 다시 제안할 수 있는 마지막 날 'YYYY-MM-DD'. 거절이나 철회 뒤 요청이 남았을 때만 */
   reproposeUntil: string | null;
   requests: ChangeRequest[];

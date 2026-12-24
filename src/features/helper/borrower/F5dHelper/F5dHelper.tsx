@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { peerCall } from '@/domain/contractDetail';
-import { firstPicked, myPicks, otherContractNote } from '@/domain/helper';
+import { firstPicked, myPicks, otherContractNote, sendResult } from '@/domain/helper';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { sessionGeneration } from '@/lib/session';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
@@ -22,7 +22,7 @@ import { HelperDialogs, type DialogActs } from './F5dHelper.dialogs';
 import { useHelperActions } from './hooks/useHelperActions';
 import { useHelperData } from './hooks/useHelperData';
 import { useHelperEntry, type HelperParams } from './hooks/useHelperEntry';
-import { HelperFrame, LoadingPlate } from './parts/HelperFrame';
+import { HelperFrame, LOADING_BUBBLE, LoadingPlate } from './parts/HelperFrame';
 import { ReviseSheet } from './parts/ReviseSheet';
 import { S1Pick } from './S1Pick';
 import { S2Running } from './S2Running';
@@ -51,8 +51,8 @@ function backTo(contractId: number, overdue: boolean): void {
 
 export function F5dHelper({ tabSpace, ...params }: Props) {
   const { entry, consume } = useHelperEntry(params);
-  const data = useHelperData(entry.contractId !== null && !entry.used);
-  const actions = useHelperActions(data.refresh);
+  const actions = useHelperActions();
+  const data = useHelperData(entry.contractId !== null && !entry.used, actions);
   const go = useNavigateOnce();
   const seenRunId = useHelperSeen((state) => state.failedRunId);
   const see = useHelperSeen((state) => state.see);
@@ -68,23 +68,36 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
 
   const nameOf = (id: number) => latest?.contracts.find((item) => item.contractId === id)?.lenderName ?? data.detailOf(id)?.peer?.name ?? '';
 
-  // 다 살펴봤는데 고른 약속은 모자라지 않음: b2 가 아니라 고르기로 돌아오는 경우(다른 약속이 밀려 있음)에만 한 줄로 알린다
+  // 다 살펴봤는데 고른 약속은 모자라지 않음: b2 가 아니라 고르기로 돌아오는 경우(다른 약속이 밀려 있음)에만 한 줄로 알린다.
+  // 만드는 중을 본 실행(watched)과 여기서 만든 실행(startedRunId, 만드는 중을 거치지 않고 바로 끝나기도 한다)만, 실행마다 한 번
   const watched = useRef<string | null>(null);
+  const told = useRef<string | null>(null);
+  const { startedRunId } = actions;
   const runningId = run?.status === 'RUNNING' ? run.runId : null;
   const fineRunId = run?.status === 'SUCCEEDED' && run.noShortfall ? run.runId : null;
   const kind = view?.kind;
   useEffect(() => {
     if (runningId) watched.current = runningId;
-    else if (fineRunId && watched.current === fineRunId && kind) {
-      watched.current = null;
+    else if (fineRunId && kind && told.current !== fineRunId && (watched.current === fineRunId || startedRunId === fineRunId)) {
+      told.current = fineRunId;
       if (kind === 'pick') toast('지금 일정으로 갚을 수 있어요');
     }
-  }, [runningId, fineRunId, kind]);
+  }, [runningId, fineRunId, kind, startedRunId]);
+
+  // 보냈는지 모르던 요청이 다시 읽기에서 보이면 답 기다림(s5)으로
+  const { unsure, settle } = actions;
+  const arrived = unsure !== null && sendResult(unsure, latest, unsure.items.map((item) => data.changeOf(item.contractId))) === 'sent';
+  useEffect(() => {
+    if (arrived) settle();
+  }, [arrived, settle]);
 
   const failedRunId = view?.kind === 'pick' || view?.kind === 'draft' ? view.failedRunId : null;
   const showsFailed = failedRunId !== null && failedRunId !== seenRunId;
   const dialog = actions.dialog?.dialog ?? (data.failed ? 'a11' : showsFailed ? 'a1' : null);
   const target = actions.dialog?.contractId ?? draft?.items[0]?.contractId ?? run?.contractIds[0] ?? null;
+
+  /** 여러 장을 보내다 한 약속이 걸림. 그 이름을 말한다 */
+  const named = (draft?.items.length ?? 0) > 1 && Boolean(actions.dialog?.named);
 
   const markSeen = () => {
     if (failedRunId) see(failedRunId);
@@ -101,9 +114,10 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
     asked.current = { draftId: draft.draftId, text };
     actions.revise(draft.draftId, text, run?.runId ?? null);
   };
-  const discard = () => {
+  /** 이 안을 버리고 고르기로. 횟수를 다 쓴 약속(without)은 체크에서 뺀다 */
+  const discard = (without: number | null = null) => {
     if (!draft || !latest) return;
-    setKept({ key: entry.key, ids: myPicks(latest) });
+    setKept({ key: entry.key, ids: myPicks(latest).filter((id) => id !== without) });
     actions.discard(draft.draftId);
   };
   const leave = () =>
@@ -162,12 +176,12 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
     },
     watch: closeAndRefresh,
     cancel: () => {
-      const contractId = draft?.items[0]?.contractId;
-      if (contractId !== undefined) actions.cancel(contractId, data.batchId);
+      if (actions.dialog?.cancel) actions.cancel(actions.dialog.cancel);
     },
     result: closeAndRefresh,
+    // 요청안은 통째로만 버릴 수 있다(API-AI-06). 묶음에서 한 약속만 걸렸으면 나머지 약속은 체크해 두어 바로 다시 만들 수 있게 한다
     giveUp: () => {
-      if (view?.kind === 'draft') discard();
+      if (view?.kind === 'draft') discard(named ? target : null);
       else actions.close();
     },
     showRequest: () => void showRequest(),
@@ -192,7 +206,7 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
       <HelperDialogs
         dialog={data.focused ? dialog : null}
         call={peerCall(target === null ? null : nameOf(target))}
-        many={(draft?.items.length ?? 0) > 1 && actions.dialog?.contractId != null}
+        named={named}
         busy={actions.busy !== null || (data.failed && data.retrying)}
         acts={acts}
       />
@@ -202,7 +216,7 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
   function renderView() {
     if (!latest || !view) {
       return (
-        <HelperFrame bubble={{ lead: '상환 일정 도우미', title: '불러오는 중' }} pose="peek" tabSpace={tabSpace}>
+        <HelperFrame bubble={LOADING_BUBBLE} pose="peek" tabSpace={tabSpace}>
           <LoadingPlate spinning={!data.failed} />
         </HelperFrame>
       );
@@ -247,18 +261,18 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
           // TODO(결정필요): 회차 직접 고치기(7o, 진성민)가 생기면 요청안을 들고 그 화면으로. 지금은 일정 바꾸기 주소로만 보낸다
           onEdit={(contractId) => go(() => openChange(contractId))}
           onRevise={() => setRevising(true)}
-          onDiscard={discard}
+          onDiscard={() => discard()}
         />
       );
     }
-    if ((view.kind === 'sent' || view.kind === 'batch') && draft) {
+    if ((view.kind === 'sent' || view.kind === 'batch') && data.sentDraft) {
       return (
-        <S5Sent data={data} draft={draft} nameOf={nameOf} tabSpace={tabSpace} locked={locked} onHome={() => go(goHome)} onCancel={(id) => actions.open('a4', id)} onSign={openSign} />
+        <S5Sent data={data} draft={data.sentDraft} nameOf={nameOf} tabSpace={tabSpace} locked={locked} onHome={() => go(goHome)} onCancel={(target) => actions.open('a4', target)} onSign={openSign} />
       );
     }
-    if (view.kind === 'sign' && draft) return <B8Sign data={data} draft={draft} nameOf={nameOf} tabSpace={tabSpace} onHome={() => go(goHome)} onSign={openSign} />;
+    if (view.kind === 'sign' && data.sentDraft) return <B8Sign data={data} draft={data.sentDraft} nameOf={nameOf} tabSpace={tabSpace} onHome={() => go(goHome)} onSign={openSign} />;
     const rejected = view.kind === 'pick' && view.rejected;
-    const first = firstPicked(latest, entry.contractId, view);
+    const first = firstPicked(data.sentDraft ? { ...latest, draft: data.sentDraft } : latest, entry.contractId, view);
     const remembered = kept.key === entry.key ? kept.ids : [];
     return (
       <S1Pick

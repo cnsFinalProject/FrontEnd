@@ -25,6 +25,7 @@ import {
 } from '@/domain/helper';
 import { peerCall } from '@/domain/contractDetail';
 import { HelperMark, SectionTitle } from '@/features/contract/borrower/parts/HelperConsent';
+import { FitText } from '@/features/contract/shared/parts/FitText';
 import type { AssistantDraft, AssistantDraftItem, AssistantLatest } from '@/types';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
@@ -65,9 +66,8 @@ export function S4Draft({ data, latest, draft, nameOf, invalidKeys, tabSpace, bu
   const blocked = blockedReason(option) ?? (invalidKeys.includes(optionKey(draft.draftId, items)) ? '이대로는 보낼 수 없어요' : null);
   const refused = rejectedLine(latest, items);
   const warning = warningView(latest.run?.warnings, latest.contracts, names);
-  const lefts = items.map((item) => data.detailOf(item.contractId)?.changeLimits).map((limits) => (limits ? Math.max(0, limits.changesMax - limits.changesUsed) : null));
-  // 약속마다 남은 횟수가 다르면 적은 쪽. 하나라도 모르면 줄을 그리지 않는다
-  const left = lefts.every((value): value is number => value !== null) ? Math.min(...lefts) : null;
+  const left = many ? leftOfMany(items, data) : draft.changeRequestsLeft;
+  const sendLabel = many ? `${peopleWord(items.length)}께 한 번에 요청 보내기` : `${calls[0]}께 요청 보내기`;
   const list = many ? undefined : data.listOf(items[0].contractId);
   const locked = busy !== null;
   const top = bundleTop(items);
@@ -81,11 +81,17 @@ export function S4Draft({ data, latest, draft, nameOf, invalidKeys, tabSpace, bu
       footer={
         <Footer reason={blocked}>
           <Button
-            label={many ? `${peopleWord(items.length)}께 한 번에 요청 보내기` : `${calls[0]}께 요청 보내기`}
+            label={sendLabel}
             onPress={() => onSend(items)}
             busy={busy === 'send'}
             faded={blocked !== null || (locked && busy !== 'send')}
             accessibilityHint={blocked ?? undefined}
+            // 좁은 화면이나 큰 글자에서 두 줄이 되면 높이가 정해진 버튼에서 위아래가 잘린다
+            renderLabel={(style) => (
+              <FitText style={style} boxStyle={styles.sendLabel}>
+                {sendLabel}
+              </FitText>
+            )}
           />
           <SmallButton label="고치기" onPress={() => onEdit(items[0].contractId)} disabled={locked} />
           <View>
@@ -146,6 +152,12 @@ export function S4Draft({ data, latest, draft, nameOf, invalidKeys, tabSpace, bu
       </StepCard>
     </HelperFrame>
   );
+}
+
+/** 여러 장의 남은 횟수. 요청안의 changeRequestsLeft 가 약속마다인지 명세에 없어 약속 상세 값을 쓴다. 다르면 적은 쪽, 하나라도 모르면 null */
+function leftOfMany(items: readonly AssistantDraftItem[], data: HelperData): number | null {
+  const lefts = items.map((item) => data.detailOf(item.contractId)?.changeLimits).map((limits) => (limits ? Math.max(0, limits.changesMax - limits.changesUsed) : null));
+  return lefts.every((value): value is number => value !== null) ? Math.min(...lefts) : null;
 }
 
 function Why({ text }: { text: string }) {

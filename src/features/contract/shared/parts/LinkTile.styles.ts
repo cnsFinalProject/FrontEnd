@@ -18,7 +18,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   texts: { flex: 1, gap: spacing.xxs },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // 좁은 화면에서는 표시가 제목 아래 줄로 내려가 제목이 한 줄로 남는다
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: spacing.xxs },
   title: { ...typography.ledgerName, color: colors.ink },
   mark: { borderRadius: radius.md, backgroundColor: colors.noticeBg, paddingHorizontal: 9, paddingVertical: spacing.xxs },
   markText: { ...typography.label, color: colors.muted },

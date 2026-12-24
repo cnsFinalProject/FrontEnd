@@ -253,7 +253,7 @@ test('거절: 이유와 다시 요청 기한, 같은 안은 다시 못 보내고
 test('서버 검사: 횟수, 합계, 지난 날짜', () => {
   const { draft } = at('s4');
   const body: CreateChangeRequest = { type: 'SPLIT', newSchedule: draft?.items[0].after ?? [], message: '' };
-  fails('SCHEDULE_CHANGED', () => mockSendChange(DOYUN, { ...body, newSchedule: body.newSchedule.slice(1) }, source));
+  fails('SCHEDULE_INVALID', () => mockSendChange(DOYUN, { ...body, newSchedule: body.newSchedule.slice(1) }, source));
   fails('SCHEDULE_INVALID', () => mockSendChange(DOYUN, { ...body, newSchedule: [{ ...body.newSchedule[0], dueDate: '2027-02-20' }, ...body.newSchedule.slice(1)] }, source));
   setMockChangeLimits(DOYUN, { requestsInCurrent: 3 });
   fails('REQUEST_LIMIT_EXCEEDED', () => mockSendChange(DOYUN, body, source));
@@ -292,10 +292,14 @@ test('묶음: 하나가 안 되면 하나도 안 나가고, 거두면 모두, �
 });
 
 test('보내기 상황: 한 번만 그 오류로 끝나고, a11-lost 는 저장된 채 응답을 잃는다', () => {
-  for (const [scenario, code] of [['a7', 'CHANGE_ALREADY_OPEN'], ['a8', 'REPAYMENT_IN_PROGRESS'], ['a9', 'SCHEDULE_CHANGED'], ['a10', 'SAME_AS_REJECTED'], ['a11', 'NETWORK_ERROR'], ['a6', 'CHANGE_LIMIT_EXCEEDED'], ['a12', 'REQUEST_LIMIT_EXCEEDED']] as const) {
+  for (const [scenario, code] of [['a7', 'CHANGE_ALREADY_OPEN'], ['a8', 'REPAYMENT_IN_PROGRESS'], ['a9', 'SCHEDULE_INVALID'], ['a10', 'SAME_AS_REJECTED'], ['a11', 'NETWORK_ERROR'], ['a6', 'CHANGE_LIMIT_EXCEEDED'], ['a12', 'REQUEST_LIMIT_EXCEEDED']] as const) {
     at(scenario);
     fails(code, sendNow);
   }
+  at('a9');
+  assert.equal(source.list(DOYUN)?.remaining, 200_000);
+  fails('SCHEDULE_INVALID', sendNow);
+  assert.equal(source.list(DOYUN)?.remaining, 100_000, '그사이 2회차를 갚아 남은 돈이 바뀌었다');
   at('a11');
   fails('NETWORK_ERROR', sendNow);
   sendNow();
@@ -329,6 +333,39 @@ test('연체 약속(b13): 오늘은 그 약속의 오늘, 밀린 회차는 날�
   const draft = latest().draft;
   assert.equal(draft?.kind, 'POSTPONE');
   assert.ok((draft?.items[0].after[0].dueDate ?? '') > mockHelperToday());
+});
+
+test('연체 약속도 같이 고르면 두 장: 밀린 약속은 미루고 다른 약속도 빠지지 않는다', () => {
+  at('b13');
+  start([F6G_LATE_CONTRACT_ID, YUNA]);
+  step(3);
+  answer('3/5 월급');
+  step(1);
+  answer('같이 미뤄도 돼요');
+  step(2);
+  const { draft } = latest();
+  assert.deepEqual(draft?.items.map((item) => [item.contractId, item.checked]), [[F6G_LATE_CONTRACT_ID, true], [YUNA, true]]);
+  assert.equal(draft?.title, '요청안 2장');
+  sendNow();
+  assert.ok(lastMockChange(YUNA)?.batchId, '묶음으로 나간다');
+});
+
+test('묶음 서명 차례: 모두 수락하고 상대가 서명한 약속만 SIGN_CHANGE', () => {
+  const actions = () => [source.detail(DOYUN)?.myAction, source.detail(YUNA)?.myAction];
+  at('b10');
+  assert.deepEqual(actions(), ['WAIT_CHANGE', 'WAIT_CHANGE']);
+  at('b10-accepted');
+  assert.deepEqual(actions(), ['WAIT_CHANGE', 'WAIT_CHANGE']);
+  at('b10-sign');
+  assert.deepEqual(actions(), ['WAIT_CHANGE', 'SIGN_CHANGE']);
+});
+
+test('변경 이력의 상태는 명세의 셋: 진행 중, 수락됨, 끝남', () => {
+  const status = (scenario: string) => {
+    at(scenario);
+    return mockChangeHistory(source.detail(DOYUN) as ContractDetail).groups[0].status;
+  };
+  assert.deepEqual(['s5', 'b7', 'b8', 'b7-expired'].map(status), ['OPEN', 'OPEN', 'ACCEPTED', 'ENDED']);
 });
 
 test('들어온 약속 맞추기: 내가 빌린 상환 중 약속만, 다른 값은 그대로 둔다', () => {

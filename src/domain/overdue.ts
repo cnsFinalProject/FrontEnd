@@ -151,7 +151,7 @@ export function optionViews(view: OverdueView, peerName: string | null | undefin
     { key: 'pay', title: '지금 갚기', desc: `${view.pay.name} ${view.pay.amount}을 바로 보내요` },
     { key: 'split', title: '회차 나누기 요청', desc: `${view.names}를 둘로 나눠요.\n${peer}이 수락하고 서명하면 바뀌어요` },
     { key: 'postpone', title: '날짜 미루기 요청', desc: `${view.names} 날짜를 미뤄요.\n${peer}이 수락하고 서명하면 바뀌어요` },
-    // 배지는 피그마대로 「AI 도우미」. 도우미 코드를 만들 때 「AI 도우미」로 같이 바꾼다(12-22 총괄 결정 7)
+    // 배지는 피그마대로 「AI 도우미」(F5c, F5d 와 같은 글)
     { key: 'helper', title: '상환 일정 도우미', desc: '갚을 일정을 같이 짜 드려요', mark: 'AI 도우미' },
     { key: 'notify', title: '날짜만 알리기', desc: `조건은 그대로 두고, 갚을 날만 ${peer}께 알려요` },
   ];

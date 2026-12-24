@@ -2,8 +2,10 @@
 // 한 번에 하나만(useSingleFlight) 하고 저절로 다시 보내지 않는다. 오류마다 어떤 알림창인지는 domain helperOutcome 이 정한다.
 // 결과를 모를 때(연결 끊김, 시간 초과, 429, 5xx):
 //   만들기와 다시 부탁은 요청번호(Idempotency-Key)가 있어, 마지막 실행을 읽어 새 실행이 없으면 a11. 「다시 해 보기」는 같은 번호, 같은 본문.
-//   보내기(API-CTR-29, 34)에는 요청번호가 없다(src/api/MISSING.md). 마지막 실행과 약속 상세를 읽어 보낸 것이 확인되면 답 기다림(s5)으로,
-//   확인되지 않으면 a11. 「다시 해 보기」나 다시 누른 보내기도 늘 읽기부터 하고, 못 읽으면 보내지 않는다.
+//   보내기(API-CTR-29, 34)에는 요청번호가 없다(src/api/MISSING.md). 마지막 실행과 약속 상세를 읽어 보낸 것이 확인되면(domain sendResult) 답 기다림(s5)으로,
+//   확인되지 않으면 a11(보내기 글). 「다시 해 보기」나 다시 누른 보내기도 늘 읽기부터 하고, 못 읽으면 보내지 않는다.
+//   모르는 동안(unsure)에는 useHelperData 가 5초마다 다시 읽고, 간 것이 보이면 F5dHelper 가 settle 을 부른다.
+// 취소는 「요청 취소하기」를 누를 때 보던 요청 번호(CancelTarget)로만 한다. 다시 읽은 요청이 그 번호가 아니면 거두지 않고 화면을 새로 맞춘다.
 // 로그아웃하거나 다른 계정으로 바뀐 뒤 온 결과는 화면과 캐시를 바꾸지 않는다(sessionGeneration). 답과 부탁 글, 금액은 기록에 남기지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,22 +22,34 @@ import {
 } from '@/api/assistant';
 import { cancelChangeBatch, createChange, createChangeBatch, getChangeBatch, getChangeHistory, withdrawChange } from '@/api/change';
 import { isApiError } from '@/api/client';
-import { contractKeys, getContract } from '@/api/contract';
-import { endedBy, helperOutcome, isUnknownResult, optionKey, sendItems, wasSent, type HelperAction, type HelperDialog } from '@/domain/helper';
+import { contractKeys, getContract, getInstallments } from '@/api/contract';
+import { endedBy, helperOutcome, isUnknownResult, optionKey, sendItems, sendResult, totalBefore, type HelperAction, type HelperDialog, type SendTry } from '@/domain/helper';
 import { newRequestKey } from '@/lib/requestKey';
 import { sessionGeneration } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useSingleFlight } from '@/lib/useSingleFlight';
-import type { AssistantAnswer, AssistantDraft, AssistantDraftItem, AssistantLatest, ChangeRequest, Contract } from '@/types';
+import type { AssistantAnswer, AssistantDraft, AssistantDraftItem, AssistantLatest, AssistantRunAccepted, ChangeRequest, Contract, InstallmentList } from '@/types';
 import { toast } from '@/ui/toast';
 
 export type OpenDialog = {
   dialog: HelperDialog;
   /** 알림창 글과 버튼이 가리키는 약속. 모르면 null */
   contractId: number | null;
+  /** 서버나 앱이 그 약속이라고 짚어 준 것. 아니면 요청한 첫 약속이라 이름을 말하지 않는다 */
+  named: boolean;
   /** a11 「다시 해 보기」 */
   retry: (() => void) | null;
+  /** a4 가 거두려는 요청 */
+  cancel: CancelTarget | null;
 };
+
+/** 거둘 요청 하나. 묶음(batch)이면 id 는 묶음 번호, 아니면 변경 요청 번호 */
+export type CancelTarget = { contractId: number; batch: boolean; id: number };
+
+const isTarget = ({ batch, id }: CancelTarget, change: ChangeRequest | null) => change !== null && (batch ? change.batchId : change.changeId) === id;
+
+/** 보내기 응답으로 안 것. 약속 상세를 아직 못 읽었을 때 s5 가 쓴다(화면 기억에만 둔다) */
+export type SentAnswer = { draftId: string; contractId: number; change: ChangeRequest | null; batchId: number | undefined };
 
 type Attempt = { body: string; key: string };
 
@@ -51,8 +65,13 @@ class Raised extends Error {
   }
 }
 
-export function useHelperActions(refresh: () => void) {
+export function useHelperActions() {
   const client = useQueryClient();
+  /** 도우미와 약속을 모두 새로 읽는다(보내기, 취소처럼 약속이 바뀐 뒤) */
+  const refresh = useCallback(() => {
+    void client.invalidateQueries({ queryKey: assistantKeys.latest });
+    void client.invalidateQueries({ queryKey: contractKeys.all });
+  }, [client]);
   const once = useSingleFlight();
   const alive = useAliveRef();
   const [busy, setBusy] = useState<HelperAction | null>(null);
@@ -61,16 +80,24 @@ export function useHelperActions(refresh: () => void) {
   const [invalidKeys, setInvalidKeys] = useState<readonly string[]>([]);
   const startTry = useRef<Attempt | null>(null);
   const reviseTry = useRef<Attempt | null>(null);
-  /** 보냈는지 모르는 요청안 번호 */
-  const unsureDraft = useRef<string | null>(null);
+  /** 보냈는지 모르는 안. 다시 누른 보내기가 바로 읽도록 ref 에도 둔다 */
+  const [unsure, setUnsure] = useState<SendTry | null>(null);
+  const unsureTry = useRef<SendTry | null>(null);
+  const markUnsure = useCallback((value: SendTry | null) => {
+    unsureTry.current = value;
+    setUnsure(value);
+  }, []);
+  const [sent, setSent] = useState<SentAnswer | null>(null);
+  /** 이 화면에서 만들거나 다시 부탁한 마지막 실행 */
+  const [startedRunId, setStartedRunId] = useState<string | null>(null);
 
-  /** 마지막 실행을 새로 읽어 캐시에 넣는다. 못 읽으면 null */
-  const readLatest = useCallback(async (): Promise<AssistantLatest | null> => {
+  /** 마지막 실행을 새로 읽어 캐시에 넣는다. 못 읽으면 null. 읽는 사이 still 이 거짓이 되면 늦은 값이라 캐시에 넣지 않는다 */
+  const readLatest = useCallback(async (still: () => boolean = () => true): Promise<AssistantLatest | null> => {
     const generation = sessionGeneration();
     try {
       await client.cancelQueries({ queryKey: assistantKeys.latest });
       const latest = await getAssistantLatest();
-      if (generation === sessionGeneration()) client.setQueryData(assistantKeys.latest, latest);
+      if (generation === sessionGeneration() && still()) client.setQueryData(assistantKeys.latest, latest);
       return latest;
     } catch {
       return null;
@@ -78,11 +105,11 @@ export function useHelperActions(refresh: () => void) {
   }, [client]);
 
   const readContract = useCallback(
-    async (contractId: number): Promise<Contract | null> => {
+    async (contractId: number, still: () => boolean = () => true): Promise<Contract | null> => {
       const generation = sessionGeneration();
       try {
         const contract = await getContract(contractId);
-        if (generation === sessionGeneration()) client.setQueryData(contractKeys.detail(contractId), contract);
+        if (generation === sessionGeneration() && still()) client.setQueryData(contractKeys.detail(contractId), contract);
         return contract;
       } catch {
         return null;
@@ -107,7 +134,10 @@ export function useHelperActions(refresh: () => void) {
             const outcome = isApiError(error)
               ? helperOutcome(error, action)
               : ({ kind: 'dialog', dialog: error instanceof Raised ? error.dialog : 'a11', contractId: error instanceof Raised ? error.contractId : null } as const);
-            if (outcome.kind === 'dialog') next = { dialog: outcome.dialog, contractId: outcome.contractId ?? contractId, retry: outcome.dialog === 'a11' ? retry : null };
+            if (outcome.kind === 'dialog') {
+              const again = outcome.dialog === 'a11' || outcome.dialog === 'a11-send';
+              next = { dialog: outcome.dialog, contractId: outcome.contractId ?? contractId, named: outcome.contractId !== null, retry: again ? retry : null, cancel: null };
+            }
             if (outcome.kind === 'reload') {
               refresh();
               if (outcome.toast) toast(outcome.toast);
@@ -124,13 +154,14 @@ export function useHelperActions(refresh: () => void) {
     [alive, once, refresh],
   );
 
-  /** 새 실행을 만드는 두 요청(만들기, 다시 부탁)의 공통 길 */
+  /** 새 실행을 만드는 두 요청(만들기, 다시 부탁)의 공통 길. 돌려주는 값은 새 실행 번호 */
   const beginRun = useCallback(
-    async (tries: { current: Attempt | null }, body: string, before: string | null, send: (key: string) => Promise<unknown>) => {
+    async (tries: { current: Attempt | null }, body: string, before: string | null, send: (key: string) => Promise<AssistantRunAccepted>): Promise<string> => {
       const attempt = tries.current?.body === body ? tries.current : { body, key: newRequestKey() };
       tries.current = attempt;
+      let runId: string;
       try {
-        await send(attempt.key);
+        ({ runId } = await send(attempt.key));
       } catch (error) {
         if (!isApiError(error) || !isUnknownResult(error)) {
           tries.current = null;
@@ -139,12 +170,13 @@ export function useHelperActions(refresh: () => void) {
         const latest = await readLatest();
         if (latest?.run && latest.run.runId !== before) {
           tries.current = null;
-          return;
+          return latest.run.runId;
         }
         throw new Raised();
       }
       tries.current = null;
       if (!(await readLatest())) refresh();
+      return runId;
     },
     [readLatest, refresh],
   );
@@ -155,8 +187,10 @@ export function useHelperActions(refresh: () => void) {
         'start',
         contractIds[0] ?? null,
         async () => {
-          await beginRun(startTry, contractIds.join(','), beforeRunId, (key) => startAssistantRun(contractIds, key));
-          if (alive.current) onStarted?.();
+          const runId = await beginRun(startTry, contractIds.join(','), beforeRunId, (key) => startAssistantRun(contractIds, key));
+          if (!alive.current) return;
+          setStartedRunId(runId);
+          onStarted?.();
         },
         () => start(contractIds, beforeRunId, onStarted),
       );
@@ -169,11 +203,14 @@ export function useHelperActions(refresh: () => void) {
       perform(
         'revise',
         null,
-        () => beginRun(reviseTry, `${draftId}|${text}`, beforeRunId, (key) => reviseAssistantDraft(draftId, text, key)),
+        async () => {
+          const runId = await beginRun(reviseTry, `${draftId}|${text}`, beforeRunId, (key) => reviseAssistantDraft(draftId, text, key));
+          if (alive.current) setStartedRunId(runId);
+        },
         () => revise(draftId, text, beforeRunId),
       );
     },
-    [beginRun, perform],
+    [alive, beginRun, perform],
   );
 
   /** 다시 해도 괜찮은 요청: 결과를 모르면 읽어서 이미 됐는지(settled) 보고, 아니면 a11 */
@@ -243,32 +280,66 @@ export function useHelperActions(refresh: () => void) {
     [perform, runThenRead],
   );
 
-  /** 보낸 것으로 화면을 바꾼다: 요청안 SENT, 약속 상세의 열린 요청. 이어서 새로 읽어 서버 값으로 맞춘다 */
+  /** 보낸 것으로 화면을 바꾼다: 요청안 SENT(그사이 답이 와 끝난 상태는 덮지 않는다). 이어서 새로 읽어 서버 값으로 맞춘다 */
   const markSent = useCallback(
-    (draftId: string, changes: { contractId: number; change: ChangeRequest }[]) => {
-      unsureDraft.current = null;
-      client.setQueryData<AssistantLatest>(assistantKeys.latest, (old) => (old?.draft?.draftId === draftId ? { ...old, draft: { ...old.draft, status: 'SENT' } } : old));
-      for (const { contractId, change } of changes) {
-        client.setQueryData<Contract>(contractKeys.detail(contractId), (old) => (old ? { ...old, pendingChange: change } : old));
-      }
+    (draftId: string) => {
+      markUnsure(null);
+      client.setQueryData<AssistantLatest>(assistantKeys.latest, (old) => (old?.draft?.draftId === draftId && old.draft.status === 'READY' ? { ...old, draft: { ...old.draft, status: 'SENT' } } : old));
       refresh();
     },
-    [client, refresh],
+    [client, markUnsure, refresh],
   );
 
-  /** 보냈는지 서버에서 확인한다. sent 면 화면도 바꾼다. 하나라도 못 읽어 확실하지 않으면 unknown */
-  const confirmSent = useCallback(
-    async (draftId: string, items: readonly AssistantDraftItem[]): Promise<'sent' | 'not' | 'unknown'> => {
-      const latest = await readLatest();
-      const contracts = await Promise.all(items.map((item) => readContract(item.contractId)));
-      if (wasSent(draftId, latest, contracts.map((contract) => contract?.pendingChange))) {
-        if (latest?.draft?.status === 'READY') markSent(draftId, []);
-        unsureDraft.current = null;
+  /** 모르던 보내기가 간 것이 다시 읽기에서 보임: s5 로 바꾸고, 결과를 모른다는 알림창은 닫는다 */
+  const settle = useCallback(() => {
+    if (unsureTry.current) markSent(unsureTry.current.draftId);
+    setDialog((now) => (now?.dialog === 'a11-send' ? null : now));
+  }, [markSent]);
+
+  /**
+   * 보냈는지 서버에서 확인한다. 갔으면(sent) 화면도 바꾼다. not 확실히 안 감, unknown 하나라도 못 읽어 모름.
+   * 다른 요청이 열려 있으면 이 안은 갈 수 없으므로 a7.
+   * tried 는 지금의 unsureTry. 확인하는 사이 5초마다 읽기가 먼저 간 것을 봤으면(settle) 늦은 결과는 버리고 sent 다
+   */
+  const checkSent = useCallback(
+    async (tried: SendTry): Promise<'sent' | 'not' | 'unknown'> => {
+      const still = () => unsureTry.current === tried;
+      const latest = await readLatest(still);
+      const contracts = await Promise.all(tried.items.map((item) => readContract(item.contractId, still)));
+      if (!still()) return 'sent';
+      const changes = contracts.map((contract) => contract?.pendingChange);
+      const result = sendResult(tried, latest, changes);
+      if (result === 'sent') {
+        markSent(tried.draftId);
         return 'sent';
       }
-      return latest === null || contracts.some((contract) => contract === null) ? 'unknown' : 'not';
+      if (result === 'other') {
+        markUnsure(null);
+        throw new Raised('a7', tried.items[changes.findIndex(Boolean)].contractId);
+      }
+      return result === 'part' || latest === null || contracts.includes(null) ? 'unknown' : 'not';
     },
-    [markSent, readContract, readLatest],
+    [markSent, markUnsure, readContract, readLatest],
+  );
+
+  /**
+   * 보내기가 SCHEDULE_INVALID 로 막힘: 회차를 다시 읽어 남은 돈이 요청안의 앞 합계와 다르면 a9.
+   * 같으면 그 안만 막는다. 못 읽은 약속이 있으면 어느 쪽인지 단정하지 않고 a11(보내지지 않은 것은 확실하다)
+   */
+  const afterInvalid = useCallback(
+    async (tried: SendTry) => {
+      const generation = sessionGeneration();
+      const lists = await Promise.all(tried.items.map((item) => getInstallments(item.contractId).catch(() => null)));
+      if (generation !== sessionGeneration()) return;
+      tried.items.forEach((item, index) => {
+        if (lists[index]) client.setQueryData<InstallmentList>(contractKeys.installments(item.contractId), lists[index]);
+      });
+      const changed = tried.items.find((item, index) => lists[index] && lists[index].remaining !== totalBefore(item));
+      if (changed) throw new Raised('a9', changed.contractId);
+      if (lists.includes(null)) throw new Raised();
+      setInvalidKeys((keys) => [...keys, optionKey(tried.draftId, tried.items)]);
+    },
+    [client],
   );
 
   const send = useCallback(
@@ -279,57 +350,70 @@ export function useHelperActions(refresh: () => void) {
         items[0]?.contractId ?? null,
         async () => {
           const generation = sessionGeneration();
-          if (unsureDraft.current === draftId) {
-            const before = await confirmSent(draftId, items);
+          // 앞에 보낸 안(지금 보는 안과 다를 수 있다)이 갔는지부터 본다
+          if (unsureTry.current?.draftId === draftId) {
+            const before = await checkSent(unsureTry.current);
             if (before === 'sent') return;
-            if (before === 'unknown' || generation !== sessionGeneration()) throw new Raised();
+            if (before === 'unknown') throw new Raised('a11-send');
           }
+          if (generation !== sessionGeneration()) return;
+          setSent(null);
           const bodies = sendItems(draftId, items);
-          let changes: ChangeRequest[];
+          let answer: SentAnswer;
           try {
             if (bodies.length === 1) {
               const { contractId, ...body } = bodies[0];
-              changes = [(await createChange(contractId, body)).change];
+              answer = { draftId, contractId, change: (await createChange(contractId, body)).change, batchId: undefined };
             } else {
               const list = bodies.map(({ contractId, type, newSchedule, message }) => ({ contractId, type, newSchedule, message }));
-              changes = (await createChangeBatch({ items: list, assistantDraftId: draftId })).changes;
+              // 응답 changes 에는 약속 번호가 없어 짝짓지 않는다. 묶음 번호로 상태(API-CTR-37)를 읽으면 약속마다의 일정이 온다
+              const { batchId } = await createChangeBatch({ items: list, assistantDraftId: draftId });
+              answer = { draftId, contractId: bodies[0].contractId, change: null, batchId };
             }
           } catch (error) {
+            if (generation !== sessionGeneration()) return;
+            const tried = { draftId, items };
             if (!isApiError(error) || !isUnknownResult(error)) {
-              unsureDraft.current = null;
-              if (isApiError(error) && error.code === 'SCHEDULE_INVALID' && generation === sessionGeneration()) setInvalidKeys((keys) => [...keys, optionKey(draftId, items)]);
+              // 이미 보낸 요청안이면 답 기다림(s5)으로. 아니면 다시 읽어 화면을 고른다(helperOutcome)
+              if (isApiError(error) && error.code === 'INVALID_STATE') {
+                markUnsure(tried);
+                if ((await checkSent(tried)) === 'sent') return;
+              }
+              markUnsure(null);
+              if (isApiError(error) && error.code === 'SCHEDULE_INVALID') return afterInvalid(tried);
               throw error;
             }
-            unsureDraft.current = draftId;
-            if (generation !== sessionGeneration()) return;
-            if ((await confirmSent(draftId, items)) === 'sent') return;
-            throw new Raised();
+            markUnsure(tried);
+            if ((await checkSent(tried)) === 'sent') return;
+            throw new Raised('a11-send');
           }
           if (generation !== sessionGeneration()) return;
-          markSent(draftId, changes.map((change, index) => ({ contractId: bodies[index].contractId, change })));
+          const { change } = answer;
+          setSent(answer);
+          if (change) client.setQueryData<Contract>(contractKeys.detail(answer.contractId), (old) => (old ? { ...old, pendingChange: change } : old));
+          markSent(draftId);
         },
         () => send(draft, items),
       );
     },
-    [confirmSent, markSent, perform],
+    [afterInvalid, checkSent, client, markSent, markUnsure, perform],
   );
 
   /**
-   * 거두려는 사이 이미 끝난 요청: 상대가 답했으면 a5, 기한이 지났거나 다르게 끝났으면 조용히 새로 읽는다(b7 이 말해 준다).
+   * 거두려던 요청이 이미 끝났거나 다른 요청으로 바뀜: 그 번호의 요청에 상대가 답했으면 a5, 아니면 조용히 새로 읽는다(기한 지남은 b7 이 말해 준다).
    * 어떻게 끝났는지 못 읽었으면 a11
    */
   const afterEnded = useCallback(
-    async (contractId: number, batchId: number | undefined, changeId: number | undefined) => {
+    async ({ contractId, batch, id }: CancelTarget) => {
       let answeredId: number | null = null;
       try {
-        if (batchId !== undefined) {
-          const batch = await getChangeBatch(batchId);
-          const answered = batch.items.find((item) => item.status === 'REJECTED') ?? (batch.endReason ? undefined : batch.items.find((item) => endedBy(item.status) === 'answered'));
+        if (batch) {
+          const { items, endReason } = await getChangeBatch(id);
+          const answered = items.find((item) => item.status === 'REJECTED') ?? (endReason ? undefined : items.find((item) => endedBy(item.status) === 'answered'));
           answeredId = answered?.contractId ?? null;
         } else {
-          const requests = (await getChangeHistory(contractId)).groups.at(-1)?.requests ?? [];
-          const mine = requests.find((change) => change.changeId === changeId) ?? requests.at(-1);
-          answeredId = endedBy(mine?.status) === 'answered' ? contractId : null;
+          const requests = (await getChangeHistory(contractId)).groups.flatMap((group) => group.requests);
+          answeredId = endedBy(requests.find((change) => change.changeId === id)?.status) === 'answered' ? contractId : null;
         }
       } catch {
         throw new Raised();
@@ -342,29 +426,29 @@ export function useHelperActions(refresh: () => void) {
   );
 
   const cancel = useCallback(
-    function cancel(contractId: number, batchId: number | undefined) {
+    function cancel(target: CancelTarget) {
+      const { contractId, batch, id } = target;
       perform(
         'cancel',
         contractId,
         async () => {
-          // 거둘 요청 번호는 늘 새로 읽은 상세에서(그사이 답이 왔을 수 있다)
           const contract = await readContract(contractId);
           if (!contract) throw new Raised();
-          const change = contract.pendingChange;
-          const batch = change?.batchId ?? batchId;
-          if (batch === undefined && !change) return afterEnded(contractId, undefined, undefined);
+          if (!isTarget(target, contract.pendingChange)) return afterEnded(target);
           try {
-            await (batch !== undefined ? cancelChangeBatch(batch) : withdrawChange((change as ChangeRequest).changeId));
+            await (batch ? cancelChangeBatch(id) : withdrawChange(id));
           } catch (error) {
-            if (isApiError(error) && error.code === 'INVALID_STATE') return afterEnded(contractId, batch, change?.changeId);
+            if (isApiError(error) && error.code === 'INVALID_STATE') return afterEnded(target);
             if (!isApiError(error) || !isUnknownResult(error)) throw error;
             const after = await readContract(contractId);
-            if (!after || after.pendingChange) throw new Raised();
+            if (!after || isTarget(target, after.pendingChange)) throw new Raised();
+            return afterEnded(target);
           }
+          setSent(null);
           await readLatest();
           refresh();
         },
-        () => cancel(contractId, batchId),
+        () => cancel(target),
       );
     },
     [afterEnded, perform, readContract, readLatest, refresh],
@@ -374,9 +458,14 @@ export function useHelperActions(refresh: () => void) {
     busy,
     dialog,
     /** 알림창을 연다(a2, a4 처럼 누르기 전에 묻는 것) */
-    open: useCallback((name: HelperDialog, contractId: number | null = null) => setDialog({ dialog: name, contractId, retry: null }), []),
+    open: useCallback((name: HelperDialog, target: CancelTarget | null = null) => setDialog({ dialog: name, contractId: target?.contractId ?? null, named: false, retry: null, cancel: target }), []),
     close: useCallback(() => setDialog(null), []),
     invalidKeys,
+    unsure,
+    settle,
+    sent,
+    startedRunId,
+    refresh,
     readContract,
     readLatest,
     start,

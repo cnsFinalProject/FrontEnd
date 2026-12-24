@@ -12,7 +12,8 @@ export const styles = StyleSheet.create({
   faded: { opacity: opacity.faded },
   pressed: { transform: [{ translateY: 1 }] },
   texts: { flex: 1, gap: spacing.sm },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
+  // 좁은 화면에서는 배지가 제목 아래 줄로 내려가 제목이 한 줄로 남는다(LinkTile 과 같게)
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.s, rowGap: spacing.xxs },
   title: { ...typography.value, color: colors.ink },
   mark: { borderRadius: radius.md, backgroundColor: colors.noticeBg, paddingHorizontal: 9, paddingVertical: spacing.xxs },
   markText: { ...typography.label, color: colors.muted },

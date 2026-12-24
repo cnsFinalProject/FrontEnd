@@ -2,21 +2,23 @@
 // 마지막 실행(API-AI-03)으로 화면을 고르고(domain helperView), 고르기 목록의 약속마다 회차(API-TR-03)를,
 // 필요한 약속(만드는 중, 요청안, 고를 수 없는 약속)만 상세(API-CTR-02)를 읽는다.
 // 거절됐으면 변경 이력(API-CTR-33), 여러 장을 보냈으면 묶음(API-CTR-37), 서명할 차례면 문서 목록(API-DOC-02)도 읽는다.
-// 다시 읽기: 만드는 중 2초, 답 기다림 5초(다른 기다림 화면과 같음). 화면이 보일 때만 하고, 다시 보이면 한 번 새로 읽는다.
+// 다시 읽기: 만드는 중 2초, 답 기다림과 보냈는지 모르는 동안 5초(다른 기다림 화면과 같음). 화면이 보일 때만 하고, 다시 보이면 한 번 새로 읽는다.
 // 약속 하나의 읽기가 실패해도 그 줄만 값 없이 그린다. 마지막 실행을 못 읽으면 화면 전체가 실패(a11).
 
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { assistantKeys, helperNow, helperToday, useAssistantLatest } from '@/api/assistant';
+import { helperNow, helperToday, useAssistantLatest } from '@/api/assistant';
 import { useChangeBatch, useChangeHistory } from '@/api/change';
 import { contractKeys, getContract, getInstallments } from '@/api/contract';
 import { useContractDocuments } from '@/api/document';
 import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
-import { endedRequest, helperPollMs, helperView, type HelperView } from '@/domain/helper';
-import type { AssistantLatest, Contract, InstallmentList } from '@/types';
+import { endedRequest, helperPollMs, helperView, onlySent, type HelperView } from '@/domain/helper';
+import type { AssistantLatest, ChangeRequest, Contract, InstallmentList } from '@/types';
 import { useNow } from '@/ui/useNow';
+
+import type { HelperActions } from './useHelperActions';
 
 /** 남은 시간은 분까지만 보여 30초마다 다시 그린다 */
 const CLOCK_MS = 30_000;
@@ -29,11 +31,14 @@ function detailIdsOf(latest: AssistantLatest | undefined): number[] {
   return [...new Set([...(latest.run?.contractIds ?? []), ...(latest.draft?.items.map((item) => item.contractId) ?? []), ...blocked])];
 }
 
-export function useHelperData(hasEntry: boolean) {
-  const client = useQueryClient();
+export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure }: Pick<HelperActions, 'refresh' | 'sent' | 'unsure'>) {
   const focused = useIsFocused();
   const clock = useNow(CLOCK_MS);
-  const latestQuery = useAssistantLatest({ refetchInterval: (query) => (focused ? helperPollMs(query.state.data, CONFIRMING_POLL_MS) : false) });
+  /** 이 요청안을 보냈는지 모르는 동안(보낸 것이 보이면 SENT 가 된다) */
+  const isUnsure = (value: AssistantLatest | undefined) => value?.draft?.status === 'READY' && value.draft.draftId === unsure?.draftId;
+  const latestQuery = useAssistantLatest({
+    refetchInterval: (query) => focused && (helperPollMs(query.state.data, CONFIRMING_POLL_MS) || (isUnsure(query.state.data) && CONFIRMING_POLL_MS)),
+  });
   const latest = latestQuery.data;
 
   const listIds = useMemo(() => latest?.contracts.map((item) => item.contractId) ?? NO_IDS, [latest]);
@@ -42,22 +47,35 @@ export function useHelperData(hasEntry: boolean) {
   });
   const detailIds = useMemo(() => detailIdsOf(latest), [latest]);
   const waiting = latest?.draft?.status === 'SENT';
+  const pollMs = focused && (waiting || isUnsure(latest)) ? CONFIRMING_POLL_MS : false;
   const details = useQueries({
     queries: detailIds.map((id) => ({
       queryKey: contractKeys.detail(id),
       queryFn: () => getContract(id),
       networkMode: 'always' as const,
-      refetchInterval: focused && waiting ? CONFIRMING_POLL_MS : (false as const),
+      refetchInterval: pollMs,
     })),
   });
   const listOf = useCallback((id: number): InstallmentList | undefined => lists[listIds.indexOf(id)]?.data, [lists, listIds]);
   const detailOf = useCallback((id: number): Contract | undefined => details[detailIds.indexOf(id)]?.data, [details, detailIds]);
+  /** 이 요청안을 보낸 응답. 다른 요청안 것이면 없음 */
+  const sent = waiting && answer?.draftId === latest.draft?.draftId ? answer : null;
+  /** 그 약속의 열린 요청. 상세를 못 읽었으면 보내기 응답, 그것도 없으면 undefined(모름) */
+  const changeOf = useCallback(
+    (id: number): ChangeRequest | null | undefined => {
+      const detail = detailOf(id);
+      return detail ? detail.pendingChange : sent?.contractId === id ? (sent.change ?? undefined) : undefined;
+    },
+    [detailOf, sent],
+  );
 
   const rejectedId = latest?.draft?.status === 'REJECTED' ? latest.lastRejection?.contractId : undefined;
   const history = useChangeHistory(rejectedId);
   const ended = endedRequest(history.data, latest?.lastRejection?.date);
-  const batchId = latest?.draft?.items.map((item) => detailOf(item.contractId)?.pendingChange?.batchId).find((id) => id != null) ?? undefined;
+  const batchId = latest?.draft?.items.map((item) => changeOf(item.contractId)?.batchId).find((id) => id != null) ?? sent?.batchId;
   const batch = useChangeBatch(waiting ? batchId : undefined, focused ? CONFIRMING_POLL_MS : false);
+  /** 보낸 뒤 화면(s5, b8, b10)과 거절 뒤 고르기(b7)의 요청안: 실제로 보낸 약속만. 거절됐으면 이력의 끝난 요청으로 안다 */
+  const sentDraft = latest?.draft && (waiting || rejectedId !== undefined) ? { ...latest.draft, items: onlySent(latest.draft.items, waiting ? changeOf : (id) => (id === rejectedId ? ended?.request : null), waiting ? batch.data : undefined) } : null;
 
   const today = helperToday(clock);
   const now = helperNow(clock);
@@ -77,21 +95,15 @@ export function useHelperData(hasEntry: boolean) {
     latest && !settling
       ? helperView({
           latest,
-          changeOf: (id) => detailOf(id)?.pendingChange ?? null,
+          changeOf: (id) => changeOf(id) ?? null,
           isLate,
           hasEntry,
           reproposeUntil: ended?.reproposeUntil ?? null,
           today,
         })
       : null;
-  const signId = view?.kind === 'sign' ? latest?.draft?.items[0].contractId : undefined;
+  const signId = view?.kind === 'sign' ? sentDraft?.items[0].contractId : undefined;
   const documents = useContractDocuments(signId);
-
-  /** 도우미와 약속을 모두 새로 읽는다(보내기, 취소처럼 약속이 바뀐 뒤) */
-  const refresh = useCallback(() => {
-    void client.invalidateQueries({ queryKey: assistantKeys.latest });
-    void client.invalidateQueries({ queryKey: contractKeys.all });
-  }, [client]);
 
   // 다른 탭이나 화면에 다녀오면 새로 읽는다(처음 열 때는 위 읽기가 이미 돈다)
   const visited = useRef(false);
@@ -113,9 +125,11 @@ export function useHelperData(hasEntry: boolean) {
     refresh,
     listOf,
     detailOf,
+    changeOf,
     isLate,
     today,
     now,
+    sentDraft,
     batch: batch.data,
     batchId,
     documents: documents.data,

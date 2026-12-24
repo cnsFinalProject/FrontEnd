@@ -26,11 +26,11 @@ export function B8Sign({ data, draft, nameOf, tabSpace, onHome, onSign }: Props)
   const name = nameOf(planned.contractId);
   const call = peerCall(name);
   const contract = data.detailOf(planned.contractId);
-  const change = contract?.pendingChange;
+  const change = data.changeOf(planned.contractId);
   const item = sentItem(planned, change, undefined);
   const myTurn = contract?.myAction === 'SIGN_CHANGE';
   const paper = data.documents?.items.find((one) => one.kind === 'SIGNED' && one.changeId !== null && one.changeId === change?.changeId);
-  const open = () => onSign(item.contractId);
+  const open = () => onSign(planned.contractId);
   return (
     <HelperFrame
       bubble={{ lead: `${call}이 수락했어요`, title: myTurn ? '새 차용증에\n서명해 주세요' : `${call} 서명을\n기다리고 있어요` }}
@@ -54,11 +54,13 @@ export function B8Sign({ data, draft, nameOf, tabSpace, onHome, onSign }: Props)
               <SmallPill text="수락했어요" tone="olive" />
             )}
           </TimeTile>
-          <Tile label="바뀌는 회차">
-            <View style={styles.gap8}>
-              <ScheduleLines rows={scheduleRows(item.before, item.after)} badges ring />
-            </View>
-          </Tile>
+          {item ? (
+            <Tile label="바뀌는 회차">
+              <View style={styles.gap8}>
+                <ScheduleLines rows={scheduleRows(item.before, item.after)} badges ring />
+              </View>
+            </Tile>
+          ) : null}
           <LinkTile
             icon="document"
             title="새 차용증"

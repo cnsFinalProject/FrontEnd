@@ -3,7 +3,7 @@
 // 배지만 누를 수 있다(누르는 자리를 피그마와 같게).
 // 문서 번호(code, 「L-20261119-0042-2」, 「R-20270228-0002」)는 한 줄로 두고 칸이 모자라면 글자를 줄인다(FitText).
 // 11(CODE_MIN_FONT) 아래로는 줄이지 않고, 11 로도 안 들어가면 하이픈 바로 뒤에서만 두 줄로 나눈다(「R-20270228-」 / 「0002」).
-// 설명 줄은 낱말 중간에서 끊지 않는다(keepAll, hangulWord). 390 폭에서는 둘 다 피그마 그대로 한 줄이다.
+// 제목과 설명 줄은 낱말 중간에서 끊지 않는다(keepAll, hangulWord). 자리가 모자라면 제목 옆 표시가 아래 줄로 내려간다. 390 폭에서는 피그마 그대로 한 줄이다.
 
 import { Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -38,7 +38,9 @@ export function LinkTile({ icon, title, mark, code, lines = [], action, onPress,
       <View style={styles.icon}>{icon === 'document' ? <DocumentIcon /> : <TabIcon name="calendar" size={size.icon} color={colors.action} />}</View>
       <View style={styles.texts} accessible accessibilityLabel={[title, mark, code, ...text].filter(Boolean).join(', ')}>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={[styles.title, keepAll]} {...hangulWord}>
+            {title}
+          </Text>
           {mark ? (
             <View style={styles.mark}>
               <Text style={styles.markText}>{mark}</Text>

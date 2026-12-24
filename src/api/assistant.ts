@@ -202,7 +202,7 @@ export function useAssistantLatest(options: UseAssistantLatestOptions = {}) {
 
 /** RT-18 도우미 신호(가안): 모자람 미리 알림, 요청안 다 됨, 만들지 못함 */
 const HELPER_SIGNAL_TYPES: ReadonlySet<string> = new Set(['ASSISTANT_SHORTFALL', 'ASSISTANT_DRAFT_READY', 'ASSISTANT_DRAFT_FAILED']);
-/** 도우미 화면이 같이 다시 읽을 변경 요청 신호(RT-15): 답, 기한 지남, 확정 */
+/** 도우미 화면이 같이 다시 읽을 변경 요청 신호(RT-15, 이름은 가안): 답, 기한 지남, 확정, 서명 때 끝남, 수락 취소, 묶음 끝남 */
 const HELPER_CHANGE_SIGNAL_TYPES: ReadonlySet<string> = new Set([
   'CHANGE_PROPOSED',
   'CHANGE_WITHDRAWN',
@@ -210,6 +210,10 @@ const HELPER_CHANGE_SIGNAL_TYPES: ReadonlySet<string> = new Set([
   'CHANGE_EXPIRED',
   'CHANGE_ACCEPTED',
   'CHANGE_APPLIED',
+  'CHANGE_SIGN_EXPIRED',
+  'CHANGE_VOIDED',
+  'CHANGE_ACCEPT_CANCELLED',
+  'CHANGE_BATCH_ENDED',
 ]);
 
 /** 실시간 신호를 받으면 새로 읽을 쿼리 열쇠(도우미 탭). 앱에 아직 실시간 연결이 없어 지금은 다시 읽기로만 새로 본다 */

@@ -24,7 +24,8 @@ const idOf = (id: number) => encodeURIComponent(String(id));
 
 /**
  * API-CTR-29 변경 요청 보내기. 오류: CHANGE_ALREADY_OPEN, REPAYMENT_IN_PROGRESS(details.transferId), CHANGE_LIMIT_EXCEEDED, SPLIT_LIMIT_EXCEEDED,
- * REQUEST_LIMIT_EXCEEDED, SCHEDULE_CHANGED(409), SCHEDULE_INVALID, SAME_AS_REJECTED(422)
+ * REQUEST_LIMIT_EXCEEDED(409), SCHEDULE_INVALID, SAME_AS_REJECTED(422). 그사이 남은 돈이 바뀐 것도 SCHEDULE_INVALID 로 온다
+ * (SCHEDULE_CHANGED 는 수락 API-CTR-31 과 서명 API-CTR-22 의 오류). 회차를 다시 읽어야 까닭을 안다
  */
 export async function createChange(contractId: number, body: CreateChangeRequest): Promise<CreateChangeResponse> {
   if (USE_MOCK) return mockCall((flags) => mockSendChange(contractId, body, mockHelperSource(flags)));
@@ -54,7 +55,7 @@ export async function getChangeHistory(contractId: number): Promise<ChangeHistor
   return request<ChangeHistory>(`/contracts/${idOf(contractId)}/changes`);
 }
 
-/** API-CTR-34 여러 사람에게 한 번에. 한 약속이라도 안 되면 하나도 보내지 않는다(오류 details.contractId) */
+/** API-CTR-34 여러 사람에게 한 번에. 한 약속이라도 안 되면 하나도 보내지 않는다(오류 details.contractId). 응답 changes 에는 약속 번호가 없다(src/api/MISSING.md) */
 export async function createChangeBatch(body: CreateChangeBatchRequest): Promise<CreateChangeBatchResponse> {
   if (USE_MOCK) return mockCall((flags) => mockSendBatch(body.items, body.assistantDraftId, mockHelperSource(flags)));
   return request<CreateChangeBatchResponse>('/change-batches', { method: 'POST', body });

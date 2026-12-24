@@ -8,6 +8,7 @@ import { apiError } from '../../client.ts';
 import type {
   ChangeBatch,
   ChangeEndReason,
+  ChangeGroup,
   ChangeHistory,
   ChangeLimits,
   ChangeRequest,
@@ -21,6 +22,8 @@ import type {
 } from '../../../types/index.ts';
 
 const DAY_MS = 86_400_000;
+/** 변경 하나 안에서 보낼 수 있는 요청 수 */
+const REQUESTS_MAX = 3;
 
 type Batch = { contractIds: number[]; changeIds: number[]; endedAt: string | null; endReason: ChangeBatch['endReason'] };
 
@@ -86,7 +89,10 @@ export function withMockChanges(detail: ContractDetail): ContractDetail {
   const base = detail.changeLimits;
   const changeLimits = base ? { ...base, requestsInCurrent: Math.max(base.requestsInCurrent, changes.length), ...limits } : base;
   if (!open) return { ...detail, changeLimits };
-  const signing = changeMock.unsigned.has(detail.contractId) ? 'WAIT_CHANGE' : 'SIGN_CHANGE';
+  // 묶음은 모두 수락한 뒤에야 서명한다. 상대가 먼저 서명해야 내 차례다
+  const mates = (open.batchId === null ? undefined : changeMock.batches.get(open.batchId)?.changeIds) ?? [open.changeId];
+  const canSign = !changeMock.unsigned.has(detail.contractId) && mates.every((id) => findChange(id)?.status === 'ACCEPTED');
+  const signing = canSign ? 'SIGN_CHANGE' : 'WAIT_CHANGE';
   const myAction = open.status === 'ACCEPTED' ? signing : open.requesterRole === detail.myRole ? 'WAIT_CHANGE' : 'RESPOND_CHANGE';
   return { ...detail, changeLimits, pendingChange: open, myAction };
 }
@@ -132,7 +138,8 @@ function check(detail: ContractDetail, list: InstallmentList, body: CreateChange
   if (limits && body.type === 'SPLIT' && limits.splitsUsed >= limits.splitsMax) reject(id, 'SPLIT_LIMIT_EXCEEDED', '회차를 3번 다 나눴어요.');
   if (limits && limits.requestsInCurrent >= limits.requestsMax) reject(id, 'REQUEST_LIMIT_EXCEEDED', '이번 변경은 요청을 3번 다 보냈어요.');
   const total = body.newSchedule.reduce((sum, item) => sum + item.amount, 0);
-  if (total !== list.remaining) reject(id, 'SCHEDULE_CHANGED', '그사이 남은 돈이 바뀌었어요.');
+  // 그사이 갚아 남은 돈이 바뀐 것도 보내기에서는 이 오류로 온다(SCHEDULE_CHANGED 는 수락과 서명의 오류)
+  if (total !== list.remaining) reject(id, 'SCHEDULE_INVALID', '새 일정의 합계가 남은 돈과 달라요.', 422);
   if (body.newSchedule.some((item) => item.dueDate < today)) reject(id, 'SCHEDULE_INVALID', '지난 날짜로는 바꿀 수 없어요.', 422);
   const last = lastMockChange(id);
   if (last && (last.status === 'REJECTED' || last.status === 'EXPIRED') && sameSchedule(last.after, body.newSchedule)) {
@@ -244,13 +251,20 @@ export function mockWithdrawChange(changeId: number, now: string): ChangeRequest
   return edit(changeId, { status: 'WITHDRAWN', answeredAt: now }) as ChangeRequest;
 }
 
+/** 변경 하나의 상태: 수락됨, 답을 기다리거나 다시 제안할 수 있음, 끝남 */
+function groupStatus(requests: readonly ChangeRequest[]): ChangeGroup['status'] {
+  const last = requests.at(-1)?.status;
+  if (last === 'ACCEPTED' || last === 'APPLIED') return 'ACCEPTED';
+  const again = (last === 'REJECTED' || last === 'WITHDRAWN') && requests.length < REQUESTS_MAX;
+  return last === 'PENDING' || again ? 'OPEN' : 'ENDED';
+}
+
 /** API-CTR-33 변경 이력(이번 세션에 보낸 것만). 다시 요청 기한은 목업 상황이 정한 날 */
 export function mockChangeHistory(detail: ContractDetail): ChangeHistory {
   const requests = listOf(detail.contractId);
   const limits = limitsOf(detail);
   if (requests.length === 0) return { groups: [], limits };
-  const status = requests.some(isOpen) ? 'OPEN' : 'WAITING';
-  return { groups: [{ changeGroupId: requests[0].changeGroupId, status, reproposeUntil: changeMock.repropose.get(detail.contractId) ?? null, requests }], limits };
+  return { groups: [{ changeGroupId: requests[0].changeGroupId, status: groupStatus(requests), reproposeUntil: changeMock.repropose.get(detail.contractId) ?? null, requests }], limits };
 }
 
 /** API-CTR-35 묶음 거두기. 확정 전이면 두 분이 모두 수락한 뒤에도 거둘 수 있다(새 차용증도 함께 없던 것으로) */
