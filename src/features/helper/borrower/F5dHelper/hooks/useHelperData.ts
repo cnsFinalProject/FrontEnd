@@ -3,7 +3,7 @@
 // 필요한 약속(만드는 중, 요청안, 고를 수 없는 약속)만 상세(API-CTR-02)를 읽는다.
 // 거절됐으면 변경 이력(API-CTR-33), 여러 장을 보냈으면 묶음(API-CTR-37), 서명할 차례면 문서 목록(API-DOC-02)도 읽는다.
 // 보냄인데 열린 요청이 없으면(앱을 새로 켠 사이 끝남) 한 번 더 새로 읽고, 이력에서 끝난 묶음을 찾아 7l, 없으면 s1.
-// 묶음이 끝난 것을 마지막 실행보다 먼저 알았으면 보냄이어도 바로 7l. 내가 거둔 것이면 7j 로 돌아오기를 기다리되, 한 번 새로 읽어도 보냄이면 s1.
+// 묶음이 끝난 것을 마지막 실행보다 먼저 알았으면 보냄이어도 바로 7l, 확정(CONFIRMED)된 것이면 요청안이 DONE 일 때와 같은 s1. 내가 거둔 것이면 7j 로 돌아오기를 기다리되, 한 번 새로 읽어도 보냄이면 s1.
 // 끝난 묶음(7l)은 이력의 그 요청에 있는 묶음 번호로 다시 읽는다. 못 읽으면 약속 고르기(b7)로 두어 화면이 막히지 않는다.
 // 다시 읽기: 만드는 중 2초, 답 기다림과 보냈는지 모르는 동안 5초(다른 기다림 화면과 같음). 화면이 보일 때만 하고, 다시 보이면 한 번 새로 읽는다.
 // 약속 하나의 읽기가 실패해도 그 줄만 값 없이 그린다. 마지막 실행을 못 읽으면 화면 전체가 실패(a11).
@@ -81,8 +81,22 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   // 같은 약속이 다시 거절되면 앞에 읽은 이력에는 이번 요청이 없다. 요청안마다 새로 읽은 것이 올 때까지 기다린다
   // 새로 읽지 못했으면(fresh 거짓) 더 기다리지는 않되, 캐시에 남은 앞 이력을 이번 요청으로 보지 않는다
   const [historyOf, setHistoryOf] = useState<{ draftId: string; fresh: boolean } | null>(null);
-  const historyKnown = historyOf?.draftId === draftId && (historyOf?.fresh || !history.isSuccess);
-  if (rejectedId !== undefined && draftId !== undefined && !historyKnown && history.isFetched && !history.isFetching) setHistoryOf({ draftId, fresh: history.isSuccess });
+  if (rejectedId === undefined && historyOf) setHistoryOf(null);
+  // 거절된 요청안을 본 채 다른 요청안의 거절로 바뀌면 약속이 같아 저절로 새로 읽지 않는다. 바뀐 뒤에 한 번 읽은 것만 이번 이력으로 본다(실패해도 거기서 끝)
+  const historyOld = rejectedId !== undefined && historyOf !== null && historyOf.draftId !== draftId;
+  const { refetch: rereadHistory } = history;
+  useEffect(() => {
+    if (!historyOld || draftId === undefined) return;
+    let current = true;
+    void rereadHistory().then(({ isSuccess }) => {
+      if (current) setHistoryOf({ draftId, fresh: isSuccess });
+    });
+    return () => {
+      current = false;
+    };
+  }, [historyOld, draftId, rereadHistory]);
+  const historyKnown = historyOf !== null && (historyOf.fresh || !history.isSuccess);
+  if (rejectedId !== undefined && draftId !== undefined && !historyOld && !historyKnown && history.isFetched && !history.isFetching) setHistoryOf({ draftId, fresh: history.isSuccess });
   const historyRead = rejectedId === undefined || historyOf?.draftId === draftId;
   const ended = historyOf?.fresh && historyOf.draftId === draftId ? endedRequest(history.data, latest?.lastRejection?.date) : undefined;
   // 끝난 묶음(overIds)의 번호가 다시 못 읽은 약속 상세에 남아 있을 수 있다. 그 뒤에 보낸 요청(다른 묶음, 한 분께만)이 있으면 그것이 먼저다
@@ -129,12 +143,14 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   const foundEndedId = rejectedId === undefined ? goneBatchId : rejectedBatchId;
   const batchId = waitingBatchId ?? foundEndedId;
   const batch = useChangeBatch(batchId, focused && waiting ? CONFIRMING_POLL_MS : false);
-  if (batchId !== undefined && batch.data?.status === 'CANCELLED' && !overIds.includes(batchId)) setOverIds([...overIds, batchId]);
+  if (batchId !== undefined && batch.data && batch.data.status !== 'OPEN' && !overIds.includes(batchId)) setOverIds([...overIds, batchId]);
   const waitingOver = waitingBatchId !== undefined && batch.data?.status === 'CANCELLED';
   const withdrawn = waitingOver && batch.data?.endReason === 'WITHDRAWN';
   if (withdrawn && withdrawnId !== waitingBatchId) setWithdrawnId(waitingBatchId);
   /** 요청안은 아직 보냄인데 묶음이 거절이나 기한 때문에 끝났음 */
   const sentOver = waitingOver && !withdrawn;
+  /** 요청안은 아직 보냄인데 묶음이 확정됨. 보여 줄 진행 상황이 없어 요청안이 DONE 일 때와 같은 s1 */
+  const confirmed = waitingBatchId !== undefined && batch.data?.status === 'CONFIRMED';
   /** 거절되거나 기한이 지나 끝난 묶음 */
   const endedBatchId = sentOver ? waitingBatchId : foundEndedId;
   // 마지막 실행이 먼저 끝난 것을 알려 주면 앞에 읽은 묶음은 아직 OPEN 이다. 한 번 더 읽는다
@@ -186,7 +202,7 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
           changeOf: (id) => changeOf(id) ?? null,
           batchId: waitingBatchId ?? null,
           batchEnded,
-          sentGone: sentGone || sentOver,
+          sentGone: sentGone || sentOver || confirmed,
           isLate,
           hasEntry,
           reproposeUntil: ended?.reproposeUntil ?? null,
@@ -248,6 +264,7 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
     /** 화면이 보이고, 보이기 시작한 뒤에 묶음을 새로 읽었음. 거짓이면 다녀오기 전에 읽은 값이라 그사이 끝났을 수 있다 */
     batchFresh: focused && shownAt !== null && batch.dataUpdatedAt >= shownAt,
     batchId,
+    confirmed,
     myTurn,
     endedRequestOf,
     /** 서명할 차례인 약속의 문서 목록. 못 읽었으면 undefined */

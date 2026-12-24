@@ -26,6 +26,7 @@ const changeApi = real<Record<'createChangeBatch' | 'cancelChangeBatch' | 'getCh
 const assistantApi = real<{ getAssistantLatest: () => Promise<unknown>; reviseAssistantDraft: (draftId: string, text: string, key: string) => Promise<unknown> }>('api/assistant');
 const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (...args: unknown[]) => Promise<unknown> }>('api/contract');
 const mockApi = real<{ mockCall: (work: (flags: unknown) => unknown) => Promise<unknown> }>('api/mock');
+const { assistantKeys } = real<{ assistantKeys: { latest: readonly unknown[] } }>('api/assistant');
 const { contractKeys } = real<{ contractKeys: { detail: (contractId: number) => readonly unknown[] } }>('api/contract');
 const { changeKeys } = real<{ changeKeys: { history: (contractId: number) => readonly unknown[] } }>('api/change');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
@@ -1179,6 +1180,104 @@ test('7l 이력을 못 읽음: 회차 줄 없이 이름과 답 상태만 보이�
   await screen.run(() => setFocused(false));
   await screen.run(() => setFocused(true));
   assert.ok(await screen.until(() => screen.has('그대로') && screen.has('바꾸려던 일정')));
+});
+
+for (const how of ['다시 읽힘', '다시 읽기가 실패함'] as const) {
+  test(`7l 을 보는 채 같은 약속의 다른 요청안 거절로 바뀜(이력은 저절로 새로 읽지 않음), ${how}: 앞 묶음의 일정과 이유를 보이지 않고 이력을 한 번만 더 읽는다`, async () => {
+    const client = newClient();
+    const screen = await openAt('7l', (now) => now.has('한 번에 받고 싶어요') && now.has('그대로'), {}, client);
+    assert.ok(await screen.until(() => client.isFetching() === 0));
+    await sendElsewhere('other-draft', 1);
+    changeMock.answerMockChange(changeId(DOYUN), 'REJECTED', AT, { reason: '이번에는 어려워요' });
+    const latest = draftMock.mockAssistantLatest;
+    draftMock.mockAssistantLatest = (...args) => {
+      const value = latest(...args);
+      return { ...value, draft: value.draft && { ...value.draft, draftId: 'other-draft' }, lastRejection: { ...(value.lastRejection as object), reason: '이번에는 어려워요' } };
+    };
+    const history = changeMock.mockChangeHistory;
+    let reads = 0;
+    changeMock.mockChangeHistory = (...args) => {
+      reads += 1;
+      if (how === '다시 읽기가 실패함') throw lost();
+      return history(...args);
+    };
+    // 마지막 실행만 다시 읽힘
+    await screen.run(() => void client.refetchQueries({ queryKey: assistantKeys.latest, exact: true }));
+    const isNew = () => screen.has('이번에는 어려워요') && (how === '다시 읽힘' ? screen.has('도우미가 다시 짜지 않아요') : onPick(screen));
+    assert.ok(await screen.until(isNew));
+    // 다시 읽힘: 이번 이력 하나와 7l 카드 두 장의 이력. 실패: 하나로 끝
+    const seen: boolean[] = [];
+    await screen.until(() => {
+      seen.push(isNew() && !screen.has('한 번에 받고 싶어요'));
+      return false;
+    }, 1_500);
+    assert.ok(!seen.includes(false));
+    assert.ok(reads >= 1 && reads <= (how === '다시 읽힘' ? 3 : 1), `${reads}번`);
+    if (how === '다시 읽힘') return;
+    changeMock.mockChangeHistory = history;
+    await screen.run(() => setFocused(false));
+    await screen.run(() => setFocused(true));
+    assert.ok(await screen.until(() => screen.has('도우미가 다시 짜지 않아요') && screen.has('이번에는 어려워요')));
+  });
+}
+
+/** 두 약속 모두 서명이 끝나 묶음이 확정됨(CONFIRMED). 요청안은 lag 를 풀 때까지 보냄 */
+const confirmBatch = () => {
+  for (const id of [DOYUN, YUNA]) Object.assign(changeMock.lastMockChange(id) as object, { status: 'APPLIED' });
+  const latest = draftMock.mockAssistantLatest;
+  const lag = { on: true };
+  draftMock.mockAssistantLatest = (...args) => {
+    const value = latest(...args);
+    return lag.on && value.draft?.status === 'DONE' ? { ...value, draft: { ...value.draft, status: 'SENT' } } : value;
+  };
+  return lag;
+};
+
+test('7k 를 보는 동안 묶음이 확정됐는데 요청안은 아직 보냄: 불러오는 중에 머물지 않고 s1, 취소와 서명 버튼이 없다', async () => {
+  const screen = await open7k('7k-all', '새 차용증에\n서명해 주세요');
+  const batchId = changeMock.lastMockChange(DOYUN)?.batchId ?? 0;
+  let cancels = 0;
+  changeApi.cancelChangeBatch = () => {
+    cancels += 1;
+    return Promise.reject(lost());
+  };
+  // 취소 확인을 띄워 둔 채 확정돼도 그 버튼이 남지 않는다
+  await screen.press('요청 취소하기');
+  assert.equal(sheet(screen)?.title, '요청을 취소할까요?');
+  const lag = confirmBatch();
+  assert.equal(((await changeApi.getChangeBatch(batchId)) as ChangeBatch).status, 'CONFIRMED');
+  assert.ok(await screen.until(() => onPick(screen), 10_000));
+  const wrong: boolean[] = [];
+  const watch = (ms: number) =>
+    screen.until(() => {
+      wrong.push(!onPick(screen) || Boolean(sheet(screen)) || Boolean(screen.button('요청 취소하기')) || Boolean(screen.button('원문 보고 두 장 서명하기')) || Boolean(screen.button(SEND)));
+      return false;
+    }, ms);
+  await watch(1_500);
+  // 요청안이 확정(DONE)으로 바뀌어도 그대로
+  lag.on = false;
+  await watch(6_000);
+  assert.ok(!wrong.includes(true));
+  assert.equal(hidden(), false);
+  assert.equal(cancels, 0);
+});
+
+test('확정된 묶음 번호가 다시 못 읽은 약속에 남아도, 새 요청안을 한 분께만 보내면 s5', async () => {
+  const client = newClient();
+  const screen = await openAt('7k-all', (now) => bubble(now) === '새 차용증에\n서명해 주세요', {}, client);
+  const batchId = changeMock.lastMockChange(DOYUN)?.batchId ?? 0;
+  failYuna();
+  confirmBatch();
+  assert.ok(await screen.until(() => onPick(screen), 10_000));
+  assert.equal(detailIn(client, YUNA)?.pendingChange?.batchId, batchId);
+  const latest = draftMock.mockAssistantLatest;
+  draftMock.mockAssistantLatest = (...args) => {
+    const value = latest(...args);
+    return { ...value, draft: value.draft && { ...value.draft, draftId: 'next-draft', status: changeMock.lastMockChange(DOYUN)?.status === 'PENDING' ? 'SENT' : 'READY' } };
+  };
+  assert.ok(await screen.until(() => on7j(screen), 10_000));
+  await sendDoyunOnly(screen);
+  assert.ok(await screen.until(() => waitsDoyun(screen)));
 });
 
 test('같은 요청안을 다른 기기에서 거두고 다시 보냈다가 거절됨: 앞에 본 묶음이 아니라 이력의 새 묶음으로 7l', async () => {

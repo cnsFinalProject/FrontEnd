@@ -62,7 +62,7 @@ export type HelperViewInput = {
   batchId: number | null;
   /** 거절되거나 기한이 지나 끝난 묶음을 읽었고 아직 7l 에서 「다시 짜기」를 누르지 않음 */
   batchEnded: boolean;
-  /** 보냄(SENT)인데 묶음이 거절이나 기한 때문에 끝났거나, 새로 읽어도 이 요청안의 열린 요청이 없음. 끝난 묶음을 찾았으면 7l, 못 찾았거나 이미 봤으면 처음 화면(s1) */
+  /** 보냄(SENT)인데 묶음이 거절이나 기한 때문에 끝났거나, 확정됐거나, 새로 읽어도 이 요청안의 열린 요청이 없음. 끝난 묶음을 찾았으면 7l, 확정됐거나 못 찾았거나 이미 봤으면 처음 화면(s1) */
   sentGone: boolean;
   /** 연체 회차가 있는 약속(API-TR-03) */
   isLate: (contractId: number) => boolean;
