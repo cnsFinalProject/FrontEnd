@@ -137,9 +137,15 @@ export function inboxBubble({ name, tab, count, lists }: { name: string | null; 
   return { lead: `${call}${tab === 'LEND' ? '새 알림이 없어요' : '반가워요'}`, title: '알림은 여기에\n모여요', unread: false };
 }
 
-/** 홈 종의 읽기 이름. 수를 모르면(못 읽음) 이름만 */
+/** 홈 종의 읽기 이름. 숫자가 안 보일 때(bellCount)는 이름만 */
 export function bellLabel(unread: number | undefined): string {
-  return unread ? `알림함, 안 읽은 알림 ${unread}개` : '알림함';
+  return bellCount(unread) ? `알림함, 안 읽은 알림 ${unread}개` : '알림함';
+}
+
+/** 홈 종의 빨간 동그라미 숫자(피그마 「알림 alert」 2549:65). 1 보다 작거나 수를 모르면 null(안 보임). 100 부터 「99+」 는 피그마에 없어 앱에서 정함 */
+export function bellCount(unread: number | undefined): string | null {
+  if (unread === undefined || !(unread >= 1)) return null;
+  return unread > 99 ? '99+' : String(unread);
 }
 
 // ─── 빈 상태, 모두 읽음 ─────────────────────────────────
@@ -190,7 +196,7 @@ export function unreadIn(count: UnreadCount | null | undefined, tab: InboxTab, c
 
 /**
  * 읽음으로 바꾼 직후의 안 읽은 수: 그 칸과 칩에서 n 개(없으면 모두)를 뺀다.
- * 서버 수를 다시 읽을 때까지만 보여, 점과 말풍선이 같이 바뀌게 한다. 앱이 모르는 분류의 알림이면 칸 전체에서만 뺀다
+ * 서버 수를 다시 읽을 때까지만 보여, 알림 줄의 점, 홈 종의 숫자, 말풍선이 같이 바뀌게 한다. 앱이 모르는 분류의 알림이면 칸 전체에서만 뺀다
  */
 export function countAfterRead(count: UnreadCount, { tab, category }: { tab: InboxTab; category: InboxCategory }, n = Infinity): UnreadCount {
   const row = count.byTab[tab];

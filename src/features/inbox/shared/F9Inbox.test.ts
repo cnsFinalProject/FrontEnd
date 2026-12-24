@@ -558,16 +558,36 @@ test('주소: 약속 화면을 위에 연 동안은 그대로 두고, 다른 탭
 
 const HOME = { path: 'features/home/shared/parts/HomeHeader', name: 'HomeHeader' };
 
+/** 종의 빨간 숫자(글자 크기를 묶은 글) */
+const badge = (screen: Screen) => screen.parts('Text').find((part) => part.maxFontSizeMultiplier === 1)?.children;
+
 test('홈 종: 안 읽은 수를 읽어 주고 누르면 알림함. 돌아오면 다시 읽는다', async () => {
   const screen = await openScreen(HOME, {}, newClient());
   assert.equal(presses(screen)[0].accessibilityLabel, '알림함', '아직 모름');
+  assert.equal(badge(screen), undefined);
   assert.ok(await screen.until(() => presses(screen)[0].accessibilityLabel === '알림함, 안 읽은 알림 1개'));
+  assert.equal(badge(screen), '1');
+  const circle = screen.parts('View').find((part) => (part.children as { props?: { children?: unknown } } | undefined)?.props?.children === '1');
+  assert.equal(circle?.['aria-hidden'], true, '수는 버튼 이름만 읽는다');
   await tap(screen, '알림함', 2);
   assert.deepEqual(screen.navigations, [{ how: 'push', to: '/(tabs)/inbox' }]);
   mocks.mockReadAll({ tab: 'LEND', category: 'ALL' });
   await screen.run(() => setFocused(false));
   await screen.run(() => setFocused(true));
   assert.ok(await screen.until(() => presses(screen)[0].accessibilityLabel === '알림함'));
+  assert.equal(badge(screen), undefined, '0개');
+});
+
+test('홈 종: 2개에서 하나를 읽고 돌아오면 숫자도 1로 줄어든다', async () => {
+  const flags = { inboxBorrower: true };
+  useDevState.setState(flags);
+  const screen = await openScreen(HOME, {}, newClient());
+  assert.ok(await screen.until(() => badge(screen) === '2'));
+  await screen.run(() => setFocused(false));
+  mocks.mockReadNotice(9306, flags);
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => badge(screen) === '1'));
+  assert.equal(presses(screen)[0].accessibilityLabel, '알림함, 안 읽은 알림 1개');
 });
 
 test('홈 종: 홈을 당겨서 새로 읽으면 안 읽은 수도 다시 읽는다', async () => {
@@ -584,6 +604,7 @@ test('홈 종: 수를 못 읽어도 눌린다', async () => {
   const screen = await openScreen(HOME, {}, newClient());
   await screen.wait(500);
   assert.equal(presses(screen)[0].accessibilityLabel, '알림함');
+  assert.equal(badge(screen), undefined);
   await tap(screen, '알림함');
   assert.equal(screen.navigations.length, 1);
 });

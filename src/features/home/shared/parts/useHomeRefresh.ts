@@ -13,7 +13,7 @@ export function useHomeRefresh(onRefresh: () => Promise<boolean>) {
   const [refreshing, setRefreshing] = useState(false);
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    // 종의 점도 같이. 못 읽어도 홈 숫자는 새것이라 알리지 않는다
+    // 종의 안 읽은 수도 같이. 못 읽어도 홈 숫자는 새것이라 알리지 않는다
     void queryClient.invalidateQueries({ queryKey: noticeKeys.unreadCount });
     try {
       if (!(await onRefresh())) toast('새로 불러오지 못했어요', { sub: '잠시 뒤 다시 당겨 주세요' });

@@ -159,7 +159,7 @@ export type DevFlags = {
   inboxBorrower?: boolean;
   /** 알림 하나도 없음: 알림함(API-NTF-01) groups 가 빈 목록, 안 읽은 수 0 → F9a b3, F9b b1 */
   inboxEmpty?: boolean;
-  /** 알림함 못 읽음: 알림함과 안 읽은 수(API-NTF-01, 02)가 UPSTREAM_UNAVAILABLE(503) → F9a a1, 홈 종 점 없음 */
+  /** 알림함 못 읽음: 알림함과 안 읽은 수(API-NTF-01, 02)가 UPSTREAM_UNAVAILABLE(503) → F9a a1, 홈 종 숫자 없음 */
   inboxReadFail?: boolean;
   /** 모두 읽음 못 함: API-NTF-04 가 UPSTREAM_UNAVAILABLE(503) → 토스트, 점은 그대로 */
   inboxReadAllFail?: boolean;

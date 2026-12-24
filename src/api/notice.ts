@@ -2,7 +2,7 @@
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 v0.6(12-15 사본) 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다.
 //   API-NTF-01 GET   /me/inbox                          알림함 한 쪽(칸, 칩, 다음 쪽). F9a, F9b
-//   API-NTF-02 GET   /me/inbox/unread-count             안 읽은 수. 홈 종의 점, 알림함 말풍선
+//   API-NTF-02 GET   /me/inbox/unread-count             안 읽은 수. 홈 종의 숫자, 알림함 말풍선
 //   API-NTF-03 PATCH /me/inbox/{notificationId}/read    알림 하나 읽음
 //   API-NTF-04 POST  /me/inbox/read-all                 지금 칸과 칩 모두 읽음
 //   API-NTF-05 GET   /me/alert-settings                 상환 알림 설정(켜짐 여부, 며칠 전 알릴지). F10a 「상환 알림」, F10h 알림 설정(두 화면이 같은 값)
@@ -151,7 +151,7 @@ export function useInbox(tab: InboxTab, category: InboxCategory, enabled = true)
   });
 }
 
-/** 안 읽은 수(홈 종, 알림함 말풍선). 못 읽으면 data 가 없고, 종은 점만 빠진다 */
+/** 안 읽은 수(홈 종, 알림함 말풍선). 못 읽으면 data 가 없고, 종은 숫자만 빠진다 */
 export function useUnreadCount() {
   return useQuery({ queryKey: noticeKeys.unreadCount, queryFn: getUnreadCount, networkMode: 'always', refetchOnMount: 'always' });
 }

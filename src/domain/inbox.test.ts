@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import type { InboxPage, Notice, UnreadCount } from '../types/index.ts';
 import {
+  bellCount,
   bellLabel,
   countAfterRead,
   firstTab,
@@ -160,10 +161,13 @@ test('모두 읽음 토스트와 안 읽은 수', () => {
   );
 });
 
-test('홈 종 이름, 다른 탭으로 옮겼는지', () => {
+test('홈 종 이름과 숫자, 다른 탭으로 옮겼는지', () => {
   assert.equal(bellLabel(2), '알림함, 안 읽은 알림 2개');
   assert.equal(bellLabel(0), '알림함');
   assert.equal(bellLabel(undefined), '알림함');
+  assert.equal(bellLabel(120), '알림함, 안 읽은 알림 120개', '읽기 도구는 정확한 수');
+  assert.deepEqual([undefined, 0, 1, 99, 100, 1200].map(bellCount), [null, null, '1', '99', '99+', '99+']);
+  for (const odd of [-1, 0.5, NaN]) assert.deepEqual([bellCount(odd), bellLabel(odd)], [null, '알림함'], `이상한 수 ${odd}`);
   assert.equal(leftInbox(['(tabs)', 'inbox']), false);
   assert.equal(leftInbox(['(tabs)', 'home']), true);
   assert.equal(leftInbox(['(tabs)', 'helper']), true);
