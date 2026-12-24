@@ -129,6 +129,7 @@ test('2번 「네」로 멈추면 같은 주소에서 F4m: 상대 이름, 두 �
 test('번호는 글로만 보인다. 누를 수 있는 것은 「홈으로」 하나', async () => {
   const { screen } = await openStopped();
   for (const row of screen.parts('Row')) assert.equal(row.onPress, undefined);
+  for (const text of screen.parts('Text')) assert.equal(text.onPress, undefined);
   assert.equal(screen.parts('Pressable').length, 0);
   assert.deepEqual(screen.parts('Button').map((part) => part.label), ['홈으로']);
 });
