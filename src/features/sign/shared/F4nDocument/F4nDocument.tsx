@@ -1,0 +1,146 @@
+// F4n 차용증 보기(두 사람 같음), 피그마 1208 프론트 F4n 1258:15446 s1 차용증 + s3 체결 기록 2027:23(12.16 A1), 주인 진성민
+// 주소 /contract/[id]/sign/document. 약속 상세(F5a, F5c)의 차용증 「보기 ›」 등에서 온다. 기능명세 F-CTR-09, 19, 20, 21.
+// 읽는 것: 약속(API-CTR-02), 문서 목록과 서명 기록(API-DOC-02), 지금 차용증(API-DOC-01 SIGNED), 오간 제안 수(API-CTR-17).
+// 지금 차용증 = 대체되지 않은 마지막 판. 갚는 중 바꾼 새 차용증도 같은 모양으로 그린다(바뀐 내용, 대체된 판은 7n 4.6.12).
+// 돈과 일정은 이 차용증의 조건(API-DOC-01 terms)으로만 그린다. 내려받기는 서버 downloadable 로만 연다(송금 전 잠김, 누르면 a1).
+// PDF 를 만드는 중이면 3초마다 다시 읽고, 다 되면 토스트 「차용증 PDF가 준비됐어요」 + 「PDF 보기」. 「PDF 보기」는 같은 주소에 pdf 값(판 번호)을 붙여 뷰어(F4nPdfViewer)를 연다.
+// 읽기 하나라도 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 가 먼저다. 문서 목록에 차용증이 없으면 새로 한 번 읽고, 그래도 없으면 「아직 차용증이 없어요」.
+
+import { useIsFocused, useRouter } from 'expo-router';
+import { useEffect, useEffectEvent, useRef } from 'react';
+import { Text, View } from 'react-native';
+
+import { apiError } from '@/api/client';
+import { useContract } from '@/api/contract';
+import { useContractDocuments } from '@/api/document';
+import { useOfferRecord } from '@/api/negotiate';
+import { firstCannotSee } from '@/domain/cannotSee';
+import { currentContractDocument } from '@/domain/contractDetail';
+import { moneyText } from '@/domain/money';
+import { connectText, isLiveContract, isMaking, lockText, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
+import { useNavigateOnce } from '@/lib/useNavigateOnce';
+import { BubbleHeader } from '@/ui/BubbleHeader';
+import { Card } from '@/ui/Card';
+import { InstallmentList } from '@/ui/InstallmentList';
+import { Page } from '@/ui/Page';
+import { StepCard } from '@/ui/StepCard';
+import { SumRow } from '@/ui/SumRow';
+import { toast } from '@/ui/toast';
+
+import { DetailFallback } from '../../../contract/shared/DetailFallback';
+import { A1Locked, NotSignedYet, SaveFailed } from './F4nDocument.dialogs';
+import { styles } from './F4nDocument.styles';
+import { useSavePaper } from './hooks/useSavePaper';
+import { useSignedPaper } from './hooks/useSignedPaper';
+import { PaperCard } from './parts/PaperCard';
+import { RecordCard } from './parts/RecordCard';
+
+export const PAPER_TITLE = '차용증 보기';
+export const PAPER_READY = '차용증 PDF가 준비됐어요';
+
+/** 주소의 약속 번호가 잘못됨: 없는 약속과 같이 a2 */
+const BAD_ADDRESS = apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+
+export function F4nDocument({ contractId }: { contractId: number | undefined }) {
+  const router = useRouter();
+  const go = useNavigateOnce();
+  const focused = useIsFocused();
+  const contract = useContract(contractId, { networkMode: 'always', refetchOnMount: 'always' });
+  const documents = useContractDocuments(contractId);
+  const item = currentContractDocument(documents.data?.items ?? []);
+  const version = item?.version ?? null;
+  const paper = useSignedPaper(contractId, version);
+  const offers = useOfferRecord(contractId, item ? 'agreed' : null);
+  const saver = useSavePaper(contractId ?? 0, version);
+
+  // 갓 서명한 약속은 캐시의 문서 목록이 옛것일 수 있다. 차용증이 없으면 이 화면에서 한 번 읽고 나서 판단한다
+  const recheck = documents.isSuccess && !item && !documents.isFetchedAfterMount && !documents.isFetching;
+  const { refetch: refetchDocuments } = documents;
+  useEffect(() => {
+    if (recheck) void refetchDocuments();
+  }, [recheck, refetchDocuments]);
+
+  const params = { id: String(contractId) };
+  const openPdf = () => go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { ...params, pdf: String(version) } }));
+  const toDetail = () => go(() => router.dismissTo({ pathname: '/contract/[id]', params }));
+  const goBack = () =>
+    go(() => {
+      if (router.canGoBack()) router.back();
+      else if (contractId === undefined) router.dismissTo('/(tabs)/home');
+      else router.replace({ pathname: '/contract/[id]', params });
+    });
+
+  // 이 화면이 보일 때 만드는 중을 본 뒤 준비되면 한 번 알린다. 뷰어 등 다른 화면에서 준비된 것을 이미 봤으면 알리지 않는다
+  const making = isMaking(paper.data);
+  const ready = paper.data !== undefined && !making;
+  const sawMaking = useRef(false);
+  const announce = useEffectEvent(() => toast(PAPER_READY, { action: { label: 'PDF 보기', onPress: openPdf } }));
+  useEffect(() => {
+    if (making && focused) sawMaking.current = true;
+    if (!ready || !sawMaking.current) return;
+    sawMaking.current = false;
+    if (focused) announce();
+  }, [making, ready, focused]);
+
+  const denied = firstCannotSee([contract.error, documents.error, paper.error]);
+  const missing = documents.isSuccess && !item && documents.isFetchedAfterMount && !documents.isFetching;
+  if (contractId === undefined || denied || !contract.data || !item || paper.data === undefined) {
+    const reads = [contract, documents, paper].filter((read) => read.data === undefined);
+    const error = contractId === undefined ? BAD_ADDRESS : (denied ?? reads.find((read) => read.isError)?.error ?? null);
+    const retry = () => reads.forEach((read) => read.isError && void read.refetch());
+    return (
+      <>
+        <DetailFallback title={PAPER_TITLE} error={error} onRetry={retry} retrying={reads.some((read) => read.isFetching)} onBack={goBack} />
+        <NotSignedYet visible={missing && !error} onDetail={toDetail} />
+      </>
+    );
+  }
+
+  const doc = paper.data;
+  const lock = doc && !doc.downloadable ? lockText(contract.data.status, doc.terms.amount) : null;
+  return (
+    <Page title={PAPER_TITLE} onBack={goBack}>
+      <View style={styles.body}>
+        <BubbleHeader otter="peek" lead={{ kind: 'note', text: '두 사람이 서명한 차용증이에요' }} title={'서명이 끝난\n차용증이에요'} />
+        <PaperCard
+          docNo={item.docNo}
+          signedAt={item.signedAt}
+          live={isLiveContract(contract.data.status)}
+          download={making ? { kind: 'making' } : lock ? { kind: 'locked', line: lock.line } : { kind: 'open' }}
+          saving={saver.saving}
+          onView={openPdf}
+          // 잠겨 있어도 새로 읽어 본다. 그사이 송금이 끝났으면 바로 내려받는다
+          onDownload={saver.save}
+        />
+        {doc ? (
+          <>
+            <Text style={styles.heading} accessibilityRole="header">
+              이 차용증의 일정
+            </Text>
+            <StepCard>
+              <Card>
+                <SumRow label="빌린 돈" amount={moneyText(doc.terms.amount)} ok okText="이자 없음" />
+              </Card>
+              <InstallmentList items={scheduleItems(doc.terms)} />
+            </StepCard>
+          </>
+        ) : null}
+        <Text style={styles.heading} accessibilityRole="header">
+          체결 기록
+        </Text>
+        <RecordCard
+          connect={connectText(contract.data)}
+          signatures={signatureText(documents.data?.signatureRecord ?? null, item)}
+          offers={offersText(offers.data?.items, contract.data.myRole)}
+          onHistory={() => go(() => router.push({ pathname: '/contract/[id]/negotiate/history', params }))}
+        />
+      </View>
+      {lock ? (
+        // 잠긴 채 다시 읽지 못했으면(인터넷 끊김 등) 실패가 아니라 잠김 안내를 보인다
+        <A1Locked visible={focused && (saver.locked || saver.failed)} text={lock} onClose={saver.close} />
+      ) : (
+        <SaveFailed visible={focused && saver.failed} busy={saver.saving} onRetry={saver.save} onClose={saver.close} />
+      )}
+    </Page>
+  );
+}

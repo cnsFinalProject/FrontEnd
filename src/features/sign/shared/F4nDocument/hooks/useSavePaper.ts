@@ -1,0 +1,82 @@
+// 차용증 「내려받기」(F4n s1, s4), 주인 진성민
+// 누를 때마다 차용증을 새로 읽는다: 송금이 끝났으면 열고, 아직이면 잠김 안내(a1), 만드는 중이면 화면이 「PDF 만드는 중」으로 바뀐다.
+// 웹은 바이트를 받아 파일로 내려받고, 앱은 새 주소를 다른 앱으로 연다. 앱은 저장됐는지 알 수 없어 토스트가 「열었어요」다(영수증 12-21 결정과 같음).
+// 화면을 떠나거나 가려지면 끊는다. 늦게 온 답으로 파일을 받거나 토스트, 알림창을 띄우지 않는다. 받는 사이 약속을 볼 수 없게 되면(a2) 넘기지 않는다.
+
+import { useQueryClient } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+
+import { fetchSignedBytes, signedPaperKeys } from '@/api/document';
+import { openPdfOutside, savePdfOnWeb } from '@/lib/pdfFile';
+import { useSingleFlight } from '@/lib/useSingleFlight';
+import { toast } from '@/ui/toast';
+
+import { watchDenied } from '../../../../repay/shared/hooks/watchDenied';
+import { withSignedPdf } from './signedPdf';
+import { readSignedPaper } from './useSignedPaper';
+
+export const PAPER_SAVED = '차용증 PDF를 내려받았어요';
+export const PAPER_OPENED = '차용증 PDF를 열었어요';
+
+export function useSavePaper(contractId: number, version: number | null) {
+  const client = useQueryClient();
+  const focused = useIsFocused();
+  const once = useSingleFlight();
+  const running = useRef<AbortController | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [locked, setLocked] = useState(false);
+
+  useEffect(() => {
+    if (!focused) running.current?.abort();
+    return () => running.current?.abort();
+  }, [focused]);
+
+  const save = () => {
+    if (version === null) return;
+    once((done) => {
+      const controller = new AbortController();
+      running.current = controller;
+      const { signal } = controller;
+      setSaving(true);
+      setFailed(false);
+      setLocked(false);
+      const watch = watchDenied(client, contractId, [signedPaperKeys.detail(contractId, version)]);
+      const web = Platform.OS === 'web';
+      withSignedPdf({
+        read: (fresh) => readSignedPaper(client, contractId, version, fresh),
+        run: async (url) => {
+          if (web) return fetchSignedBytes(contractId, version, url, signal);
+          if (!watch.denied()) await openPdfOutside(url);
+          return null;
+        },
+        signal,
+        download: true,
+      })
+        .then((result) => {
+          if (watch.denied()) return;
+          if (result.kind === 'locked') setLocked(true);
+          if (result.kind !== 'done') return;
+          if (result.value) savePdfOnWeb(result.value, `${result.doc.contractNo}.pdf`);
+          toast(web ? PAPER_SAVED : PAPER_OPENED);
+        })
+        .catch(() => {
+          if (!signal.aborted && !watch.denied()) setFailed(true);
+        })
+        .finally(() => {
+          watch.stop();
+          if (running.current === controller) running.current = null;
+          setSaving(false);
+          done();
+        });
+    });
+  };
+
+  const close = () => {
+    setFailed(false);
+    setLocked(false);
+  };
+  return { save, saving, failed, locked, close };
+}
