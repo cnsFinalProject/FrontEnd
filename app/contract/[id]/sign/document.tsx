@@ -1,8 +1,17 @@
-// 차용증 보기, 주인 진성민, F4n(갚는 중 새 차용증이면 7n). 약속 상세(F5a, F5c)의 차용증 「보기 ›」가 여기로 온다
-// 4.5.1 에서 주소만 먼저 만듦(탁유진). 화면은 진성민 작업.
+// 차용증 보기 F4n, 주인 진성민. 약속 상세(F5a, F5c)의 차용증 「보기 ›」가 여기로 온다. 갚는 중 새 차용증 7n(4.6.12)도 이 주소를 쓴다.
+// 주소 값 pdf(판 번호)가 있으면 그 판의 PDF 뷰어(s4), 없거나 잘못되면 차용증 보기.
 
-import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
+import { useLocalSearchParams } from 'expo-router';
+
+import { parseContractId } from '@/api/contract';
+import { paperVersion } from '@/domain/signedPaper';
+import { F4nDocument } from '@/features/sign/shared/F4nDocument/F4nDocument';
+import { F4nPdfViewer } from '@/features/sign/shared/F4nDocument/F4nPdfViewer';
 
 export default function SignDocumentScreen() {
-  return <ScreenPlaceholder title="F4n 차용증 보기" owner="진성민" />;
+  const { id, pdf } = useLocalSearchParams<{ id?: string; pdf?: string }>();
+  const contractId = parseContractId(id);
+  const version = paperVersion(pdf);
+  if (contractId !== undefined && version !== null) return <F4nPdfViewer key={`${contractId}-${version}`} contractId={contractId} version={version} />;
+  return <F4nDocument key={contractId ?? 'none'} contractId={contractId} />;
 }

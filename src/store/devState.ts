@@ -138,6 +138,13 @@ export type DevFlags = {
   signReplyLost: boolean;
   /** 서명 요청 사라짐: 서명이 서버에 닿지 않고 TIMEOUT(저장 안 됨) → 다시 읽어도 내 서명이 없어 「지금 서명을 마치지 못했어요」, 「다시 시도」 */
   signRequestLost: boolean;
+  // 아래 셋은 차용증 보기 목업(fixtures/signedPaper.ts)만 읽어 선택 값이다
+  /** 차용증 PDF 만드는 중: 서명한 차용증(API-DOC-01 SIGNED)이 GENERATING, url 없음 → F4n 「PDF 만드는 중」. 끄면 다음 다시 읽기에서 「준비됐어요」 */
+  signedPdfMaking?: boolean;
+  /** 차용증 PDF 받기 실패: PDF 바이트 받기가 NETWORK_ERROR → F4n 뷰어 「PDF를 불러오지 못했어요」, 내려받기 실패 알림창 */
+  signedPdfFail?: boolean;
+  /** 차용증 PDF 주소 만료: 첫 받기가 403 → 주소를 다시 읽어 한 번 더 받는다(화면은 그대로 열림) */
+  signedPdfExpired?: boolean;
 
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
@@ -244,6 +251,9 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   signIdentityMismatch: '서명 본인 아님(F4c a1, F4h a3)',
   signReplyLost: '서명 응답 못 받음(F4c s5, F4h s4)',
   signRequestLost: '서명 요청 사라짐(F4c s5, F4h s4)',
+  signedPdfMaking: '차용증 PDF 만드는 중(F4n)',
+  signedPdfFail: '차용증 PDF 받기 실패(F4n)',
+  signedPdfExpired: '차용증 PDF 주소 만료(F4n)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
@@ -311,6 +321,9 @@ const initialFlags: DevFlags = {
   signIdentityMismatch: false,
   signReplyLost: false,
   signRequestLost: false,
+  signedPdfMaking: false,
+  signedPdfFail: false,
+  signedPdfExpired: false,
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,

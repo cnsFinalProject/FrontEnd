@@ -26,12 +26,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DevStatePanel } from '@/dev/DevStatePanel';
 import { PortOneIdentityWindow } from '@/features/auth/parts/PortOneIdentityWindow';
 import { TestIdentityWindow } from '@/features/auth/parts/TestIdentityWindow';
+import { installPdfTempFiles } from '@/lib/pdfTempFile';
 import { installSession } from '@/lib/sessionSetup';
 import { colors } from '@/ui/theme';
 import { ToastHost } from '@/ui/ToastHost';
 
 // 로그인 세션 저장소와 API 호출 층(토큰, X-Device-Id)을 앱 시작 때 한 번 잇는다(src/lib/sessionSetup.ts, 탁유진)
 installSession();
+// 안드로이드 PDF 보기가 쓰는 임시 파일을 앱 시작과 계정이 바뀔 때 지운다(src/lib/pdfTempFile.android.ts, 웹과 iOS 는 하는 일 없음)
+installPdfTempFiles();
 
 export default function RootLayout() {
   const [queryClient] = useState(
