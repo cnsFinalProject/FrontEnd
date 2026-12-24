@@ -5,10 +5,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
+import type * as OriginalMock from '../../../api/mock/fixtures/original.ts';
 import type * as SignMock from '../../../api/mock/fixtures/sign.ts';
 import type * as SignSeeds from '../../../api/mock/fixtures/signSeeds.ts';
 import type * as SignApi from '../../../api/sign.ts';
 import type * as Questions from '../../../domain/safetyQuestions.ts';
+import type * as Sha256 from '../../../lib/sha256.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type { ReopenRequest, SafetyCheckRequest } from '../../../types/index.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
@@ -19,6 +21,8 @@ const negotiateMock = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { getNegotiateContract, resetNegotiateMock } = negotiateMock;
 const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
 const { simulateSignPeer } = signMock;
+const { mockOriginalBytes } = real<typeof OriginalMock>('api/mock/fixtures/original');
+const { sha256Hex } = real<typeof Sha256>('lib/sha256');
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
 const { BORROWER_QUESTIONS, LENDER_QUESTIONS } = real<typeof Questions>('domain/safetyQuestions');
@@ -27,13 +31,20 @@ const { useToastStore } = real<typeof ToastStore>('ui/toast');
 const { contractKeys } = real<{ contractKeys: { detail: (id: number) => readonly unknown[] } }>('api/contract');
 
 const ROUTE = { path: 'features/sign/shared/SignRoute', name: 'SignRoute' };
-const { safetyFirst, safetyAgain, signReady, borrowerFirst }: Record<string, number> = SIGN_SEED_IDS;
+const { safetyFirst, safetyAgain, signReady, remoteWait, borrowerFirst, borrowerReady }: Record<string, number> = SIGN_SEED_IDS;
 type Client = InstanceType<typeof query.QueryClient>;
 
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { gcTime: 3_000 } } });
 const stored = (id: number) => getNegotiateContract(id, getDevFlags())!;
 const offerOf = (id: number) => stored(id).latestOffer!.offerId;
 const reagree = (id: number) => simulateSignPeer(id, 'reagree', getDevFlags());
+/** 다른 기기에서 내 서명까지 마친 것처럼 */
+const signAsMe = (id: number) =>
+  signMock.sign(
+    id,
+    { version: 1, signImageBytes: 1, docHash: sha256Hex(mockOriginalBytes(id, getDevFlags(), Date.now())), consents: { readAll: true, eSignAgree: true }, identityVerificationId: `offer-${id}-${Math.random()}` },
+    getDevFlags(),
+  );
 const refetch = (screen: Screen, client: Client, id: number) => screen.run(() => client.refetchQueries({ queryKey: contractKeys.detail(id) }));
 const primary = (screen: Screen) => screen.sheet()?.primary as { label: string; onPress: () => void };
 const radio = (screen: Screen, label: string) => screen.parts('Pressable').find((part) => part.accessibilityLabel === label)!;
@@ -301,6 +312,8 @@ const timeout = { code: 'TIMEOUT', message: '응답이 늦어요', status: 0 };
 test('「약속 취소」가 되지 않은 사이 합의안이 바뀌거나 풀리면 한 번 알린다: 서버가 거절하면 취소하지 못했다고, 결과를 모르면 응답을 받지 못했다고', async () => {
   for (const [error, message] of [
     [{ code: 'INVALID_STATE', message: '서버 글', status: 409 }, '약속을 취소하지 못했어요'],
+    [{ code: 'INTERNAL_ERROR', message: '서버 글', status: 500 }, '약속을 취소하지 못했어요'],
+    [{ code: 'HTTP_502', message: '요청을 처리하지 못했어요.', status: 502 }, '응답을 받지 못했어요'],
     [timeout, '응답을 받지 못했어요'],
     [{ code: 'NETWORK_ERROR', message: '연결할 수 없어요', status: 0 }, '응답을 받지 못했어요'],
   ] as const) {
@@ -345,6 +358,51 @@ test('응답을 받지 못했다는 안내가 떠 있는 동안 합의안이 바
   await refetch(screen, client, safetyFirst);
   assert.ok(await screen.until(() => toasts.messages.length > 1));
   assert.deepEqual(toasts.messages, ['응답을 받지 못했어요', CHANGED]);
+});
+
+test('다시 협상(a3)을 띄운 채 새 합의가 되고 다른 기기에서 그 안전 확인까지 통과해도(같은 원문 화면) 알림창을 닫는다. 늦게 눌려도 옛 번호로 나가 새 합의는 그대로', async () => {
+  const old = offerOf(signReady);
+  const { screen, client } = await open(signReady, REOPEN);
+  await screen.press(REOPEN);
+  const late = primary(screen).onPress;
+  reagree(signReady);
+  originals.safetyCheck(signReady, { offerId: offerOf(signReady), answers: LENDER_QUESTIONS.map(({ code }) => ({ questionCode: code, answer: 'NO' })) }, getDevFlags());
+  await refetch(screen, client, signReady);
+  assert.ok(await screen.until(() => toasts.messages.length > 0));
+  assert.ok(screen.button(REOPEN));
+  assert.equal(screen.sheet(), undefined);
+  await screen.run(late);
+  assert.ok(await screen.until(() => bodies.reopen.length > 0 && client.isMutating() === 0));
+  assert.deepEqual(bodies.reopen, [{ offerId: old }]);
+  assert.deepEqual([stored(signReady).status, stored(signReady).mySafetyCheck], ['SIGNING', 'PASS']);
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('상대 서명을 기다리는 화면(F4e, F4h s6)의 「약속 취소」: 합의안이 그대로면 바뀌었다고 하지 않고, 바뀌었으면 안전 확인부터', async () => {
+  const reply = { changed: false };
+  const lost = (id: number) => () => {
+    if (reply.changed) reagree(id);
+    throw timeout;
+  };
+  for (const id of [remoteWait, borrowerReady]) {
+    for (const changed of [false, true]) {
+      resetNegotiateMock();
+      toasts.messages.length = 0;
+      useToastStore.setState({ current: null });
+      reply.changed = changed;
+      if (id === borrowerReady) signAsMe(id);
+      Object.assign(negotiateMock, { endNegotiation: lost(id) });
+      const { screen, client } = await open(id, '약속 취소');
+      assert.equal(screen.button('서명하기'), undefined);
+      await screen.press('약속 취소');
+      await screen.run(primary(screen).onPress);
+      assert.ok(await screen.until(() => client.isMutating() === 0 && toasts.messages.length > 0));
+      if (changed) assert.ok(await screen.until(() => screen.button('서명하기') !== undefined));
+      await screen.wait(100);
+      assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [['응답을 받지 못했어요'], changed ? CHANGED : '지금 상태를 다시 불러왔어요'], `${id} ${changed}`);
+      await screen.close();
+    }
+  }
 });
 
 test('상대가 서명만 하면 합의안은 그대로라 고른 답과 알림창이 남고 안내도 없다(version 은 바뀜)', async () => {

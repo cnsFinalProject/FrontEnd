@@ -70,6 +70,10 @@ test('실패 나누기: 응답을 못 받은 것은 모두 결과 모름', () =>
   assert.equal(signFailure(error('NETWORK_ERROR', 0)), 'unknown');
   assert.equal(signFailure(error('GATEWAY_TIMEOUT', 504)), 'unknown');
   assert.equal(signFailure(new Error('x')), 'unknown');
+  // 본문 코드 없는 5xx 는 게이트웨이가 만든 답이라 서비스가 처리했는지 모른다. 코드가 있는 500 은 서비스의 답
+  for (const status of [500, 502, 503]) assert.equal(signFailure(error(`HTTP_${status}`, status)), 'unknown');
+  assert.equal(signFailure(error('INTERNAL_ERROR', 500)), 'other');
+  assert.equal(signFailure(error('HTTP_404', 404)), 'other');
   assert.equal(signFailure(error('SAFETY_ALREADY_ANSWERED', 409)), 'answered');
   assert.equal(signFailure(error('INVALID_STATE', 409)), 'changed');
   assert.equal(signFailure(error('VALIDATION_FAILED', 400)), 'other');
