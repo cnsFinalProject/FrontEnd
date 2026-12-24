@@ -8,7 +8,7 @@
 
 import { summaryLines } from '../../../domain/originalPaper.ts';
 import { moneyText } from '../../../domain/money.ts';
-import type { DevFlags } from '../../../store/devState.ts';
+import { type DevFlags, useDevState } from '../../../store/devState.ts';
 import type { ContractDetail, ContractStatus, DocumentItem, DocumentList, PartyRole, SignedDocument } from '../../../types/index.ts';
 import { helperStoryDocuments, helperStoryList } from './helper.ts';
 import { getNegotiateContract } from './negotiate.ts';
@@ -101,14 +101,13 @@ export function withMaking(doc: SignedDocument, flags: DevFlags): SignedDocument
   return flags.signedPdfMaking ? { ...doc, status: 'GENERATING', url: null, urlExpiresAt: null } : doc;
 }
 
-/** 「차용증 PDF 주소 만료」 스위치: 같은 켜짐 동안 첫 받기만 403(만료된 주소). 다시 읽은 주소로는 받아진다 */
+/** 「차용증 PDF 주소 만료」 스위치: 같은 켜짐 동안 첫 받기만 403(만료된 주소). 다시 읽은 주소로는 받아진다. 스위치를 끄거나 초기화하면 되돌린다 */
 let expiredOnce = false;
+useDevState.subscribe((state) => {
+  if (!state.signedPdfExpired) expiredOnce = false;
+});
 export function takeExpired(flags: DevFlags): boolean {
-  if (!flags.signedPdfExpired) {
-    expiredOnce = false;
-    return false;
-  }
-  if (expiredOnce) return false;
+  if (!flags.signedPdfExpired || expiredOnce) return false;
   expiredOnce = true;
   return true;
 }

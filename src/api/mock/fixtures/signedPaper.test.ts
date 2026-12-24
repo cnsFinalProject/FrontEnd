@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { useDevState } from '../../../store/devState.ts';
+import { getDevFlags, useDevState } from '../../../store/devState.ts';
 import { NEGOTIATE_SEED_IDS } from './negotiate.ts';
 import { concludedDocuments, concludedSigned, mockSignedPdf, takeExpired, withMaking } from './signedPaper.ts';
 import { SIGN_SEED_IDS } from './signSeeds.ts';
@@ -26,10 +26,22 @@ test('체결한 약속(송금 전)은 차용증이 한 판 있고 내려받기�
 test('스위치: 만드는 중이면 주소가 없고, 주소 만료는 첫 받기만 403', () => {
   const doc = concludedSigned(ID, 1, url, flags)!;
   assert.deepEqual([withMaking(doc, flags).status, withMaking(doc, { ...flags, signedPdfMaking: true }).url], ['READY', null]);
-  const expired = { ...flags, signedPdfExpired: true };
-  assert.deepEqual([takeExpired(expired), takeExpired(expired), takeExpired(expired)], [true, false, false]);
-  // 껐다 켜면 다시 한 번
-  assert.deepEqual([takeExpired(flags), takeExpired(expired), takeExpired(expired), takeExpired(flags)], [false, true, false, false]);
+  const take = () => takeExpired(getDevFlags());
+  const { toggle, reset } = useDevState.getState();
+  assert.equal(take(), false);
+  toggle('signedPdfExpired');
+  assert.deepEqual([take(), take(), take()], [true, false, false]);
+  // 끈 동안 받지 않아도, 껐다 켜거나 목업 스위치를 초기화하면 다시 첫 받기만. 다른 스위치를 바꾸는 것은 상관없다
+  toggle('signedPdfFail');
+  assert.equal(take(), false);
+  toggle('signedPdfExpired');
+  toggle('signedPdfExpired');
+  assert.deepEqual([take(), take()], [true, false]);
+  reset();
+  toggle('signedPdfExpired');
+  assert.deepEqual([take(), take()], [true, false]);
+  reset();
+  assert.equal(take(), false);
 });
 
 test('목업 PDF: 모든 물건 위치(xref)가 맞고 ASCII 만 쓴다', () => {

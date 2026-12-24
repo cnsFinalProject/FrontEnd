@@ -245,8 +245,6 @@ for (const [who, contractId, version, file] of [
 ] as const) {
   test(`뷰어(${who}): PDF 보기와 내려받기가 겹치고 주소가 만료돼도 하나만 403 이고, 둘 다 끝까지 된다`, async () => {
     const read = saved.fetchSignedBytes as (id: number, version: number, url: string, signal?: AbortSignal) => Promise<Uint8Array>;
-    // 스위치를 끈 채 한 번 받아 앞 시험이 쓴 「첫 받기만 만료」를 되돌린다. 앞 시험이 남긴 받기도 이 사이에 끝난다
-    await read(contractId, version, 'https://example.invalid/paper.pdf');
     useDevState.setState({ signedPdfExpired: true });
     const results: string[] = [];
     let running = 0;
