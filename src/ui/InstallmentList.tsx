@@ -14,7 +14,7 @@ export type ScheduleLine = {
   key: string;
   /** 「2-1회차」 */
   name: string;
-  /** 「2월 28일」 */
+  /** 「2월 28일」. 나뉜 회차는 빈 글이면 그리지 않는다(7k 는 이름 자리에 날짜) */
   date: string;
   /** 「7만 2천 원」 */
   amount: string;
@@ -85,7 +85,7 @@ export function InstallmentList({ items }: { items: readonly ScheduleItem[] }) {
                 {index < kids.length - 1 ? <View style={[styles.stemDown, rejected && styles.stemRejected]} /> : null}
                 <View style={styles.kidLeft}>
                   <Text style={[styles.kidName, rejected && styles.kidNameRejected]}>{kid.name}</Text>
-                  <Text style={[styles.date, rejected && styles.paidText]}>{kid.date}</Text>
+                  {kid.date ? <Text style={[styles.date, rejected && styles.paidText]}>{kid.date}</Text> : null}
                 </View>
                 {kid.paid ? (
                   <Text style={styles.paidLabel}>{kid.paid}</Text>

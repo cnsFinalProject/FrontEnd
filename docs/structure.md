@@ -359,14 +359,15 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
-| F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, s1~s5 와 상태 b1~b13) | a1~a12 |
-| 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 4개) | a1, a2 |
-| 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress.tsx` | a1~a3 |
-| 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled.tsx` | - |
+| F5d | 상환 일정 도우미 | borrower | `helper/borrower/F5dHelper/` (큰 화면, s1~s5 와 상태 b1~b8, b11~b13. 약속 하나일 때) | a1~a12 |
+| 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 3개: s1, s2 보낼 말 시트, s6 다른 안 시트) | a1~a7 |
+| 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress/` (구역 3개) | a1~a4, a6 |
+| 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled/` (구역 3개) | - |
 | 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개) | a1~a4 |
 
 - 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 F5d b3 「도우미가 챙길 약속이 없어요」(`F5dHelper/B3Empty.tsx`, 12.22 피그마 b3. 따로 두려던 `helper/shared/HelperEmpty.tsx` 는 만들지 않음).
 - F5d 는 12.22 판(2444:71)으로 만들었다(15번 묶음). 화면은 `S1Pick`~`S5Sent`, `B1Consent`, `B2Fine`, `B3Empty`, `B8Sign`, 알림창은 `F5dHelper.dialogs.tsx`, 읽기와 요청은 `hooks/useHelperData`, `useHelperActions`, 들어온 주소 값은 `hooks/useHelperEntry`. 화면 고르기와 글은 `src/domain/helper.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「도우미 화면(F5d) 기준」.
+- 7j, 7k, 7l 은 12.16 판(1258:43296, 1258:43809, 1258:44258)으로 만들었다(17번 묶음). 새 주소는 없고 `/(tabs)/helper` 안에서 `F5dHelper.tsx` 가 고른다. 약속이 두 개 이상이면 늘 이 셋이고, F5d 의 b9, b10 은 앱에 없다(12.24 결정). 같이 쓰는 것은 `helper/borrower/parts/`(`BundlePage` 앱바 틀과 머리 말풍선, `BundleParts` 사람 알약과 상태 칩, 회차 줄기, `BottomSheet` 아래 시트, `bundleDialogCopy` 알림창 글), 글과 상태는 `src/domain/helperBundle.ts`(테스트 있음), 하단 탭 숨기기는 `src/ui/tabBarHidden.ts`. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정(7j, 7k, 7l) 기준」.
 - F5d 도우미는 만든다. 근거: 기능명세 v0.25 F-AI-01~05 포함(필수), WBS 4.5.4. 정해지지 않은 것은 미정 사항 F-AI-01~04.
 - 7j~7m 묶음 조정은 만든다. 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
 - `helper/` 주인은 탁유진이다(7j~7m 포함). 12.22 조정: AI 화면은 탁유진이 디자인과 구현을 모두 맡기로 했다(12.15 조정에서는 진성민). WBS 4.5.4(F5d)와 4.6.8~4.6.11(7j~7m) 담당 칸도 12.22 에 탁유진으로 맞췄다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
@@ -627,7 +628,7 @@ export const roleColors = {
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d, `/(tabs)/me` F10a, `/(tabs)/me/notifications` F10h, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d 또는 7j, 7k, 7l(약속이 두 개 이상인 요청안), `/(tabs)/me` F10a, `/(tabs)/me/notifications` F10h, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
 
 ---
 
@@ -697,7 +698,7 @@ src/features/
     shared/         R7dChanged  R7nNewDocument  parts/BeforeAfter
   helper/
     lender/         R7mBundleReceived/
-    borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress  R7lBundleCanceled
+    borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress/  R7lBundleCanceled/  parts/
   me/               F10aMe  F10bAccount  F10cKakao  F10dPassword  F10fWithdraw/  F10gPin  F10hNotifications
 
 src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  NoticeBar

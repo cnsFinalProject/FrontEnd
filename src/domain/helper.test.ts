@@ -7,11 +7,8 @@ import type { ApiError, AssistantContract, AssistantDraft, AssistantDraftItem, A
 import {
   answerChips,
   answerSentence,
-  batchBubble,
-  batchRow,
   beforeLine,
   blockedReason,
-  bundleTop,
   changedRows,
   changesLeftText,
   changeTypeOf,
@@ -19,7 +16,9 @@ import {
   draftBubble,
   draftCard,
   draftOptionAt,
+  draftItems,
   dueItem,
+  endedBatchOf,
   endedBy,
   endedRequest,
   firstPicked,
@@ -31,8 +30,8 @@ import {
   helperView,
   hoursLeft,
   incomeView,
+  isBundle,
   isUnknownResult,
-  itemTitle,
   myPicks,
   nextOptionIndex,
   nextPayLead,
@@ -48,6 +47,7 @@ import {
   sendItems,
   sendResult,
   sentItem,
+  sentMissing,
   stepViews,
   twoLines,
   warningView,
@@ -84,7 +84,7 @@ const latest = (extra: Partial<AssistantLatest> = {}): AssistantLatest =>
   ({ assistantEnabled: true, contracts: [doyun, yuna], run: null, question: null, draft: null, lastRejection: null, ...extra }) as AssistantLatest;
 
 const view = (value: AssistantLatest, extra: Partial<Parameters<typeof helperView>[0]> = {}) =>
-  helperView({ latest: value, changeOf: () => null, isLate: () => false, hasEntry: false, reproposeUntil: null, today: TODAY, ...extra });
+  helperView({ latest: value, changeOf: () => null, batchId: null, batchEnded: false, sentGone: false, isLate: () => false, hasEntry: false, reproposeUntil: null, today: TODAY, ...extra });
 const change = (status: ChangeRequest['status'], extra: Partial<ChangeRequest> = {}) => ({ changeId: 9, status, requesterRole: 'BORROWER', source: 'AI', ...extra }) as ChangeRequest;
 const rejection = { contractId: 1, date: '2027-02-22', reason: '3/5는 어려워요' };
 
@@ -97,10 +97,49 @@ test('화면 고르기: 꺼짐 > 약속 없음 > 만드는 중 > 질문 > 요청
   assert.equal(view(latest({ run: run('SUCCEEDED'), draft: draft('READY') })).kind, 'draft');
   assert.equal(view(latest({ draft: draft('SENT') })).kind, 'sent');
   assert.equal(view(latest({ draft: draft('SENT') }), { changeOf: () => change('ACCEPTED') }).kind, 'sign');
-  assert.equal(view(latest({ draft: draft('SENT', [split, { ...split, contractId: 2 }]) }), { changeOf: () => change('ACCEPTED', { batchId: 7 }) }).kind, 'batch');
   assert.deepEqual(view(latest()), { kind: 'pick', rejected: false, failedRunId: null });
   assert.equal(view(latest({ draft: draft('DISCARDED'), run: run('SUCCEEDED') })).kind, 'pick');
   assert.equal(view(latest({ draft: draft('READY', []) })).kind, 'pick', '빈 요청안은 그리지 않는다');
+});
+
+test('화면 고르기: 약속이 두 개 이상이면 7j → 7k → 7l, 취소하면 다시 7j', () => {
+  const second = { ...split, contractId: 2 };
+  const only = (items: AssistantDraftItem[]) => ({ title: '한 장', kind: 'SPLIT', items, checks: okChecks }) as AssistantDraft['options'][number];
+  const failed = run('FAILED', { errorCode: 'UPSTREAM_UNAVAILABLE' });
+  assert.deepEqual(view(latest({ draft: draft('READY', [split, second]) })), { kind: 'bundle', failedRunId: null });
+  assert.equal(view(latest({ draft: draft('READY', [split], [only([split, second])]) })).kind, 'bundle', '다른 안에만 두 장이 있어도');
+  assert.equal(view(latest({ draft: draft('READY', [split], [only([postpone])]) })).kind, 'draft');
+  assert.deepEqual(view(latest({ run: failed, draft: draft('READY', [split, second]) })), { kind: 'bundle', failedRunId: 'r1' });
+  const sent = latest({ draft: draft('SENT', [split, second]) });
+  assert.equal(view(sent).kind, 'batch', '아직 무엇을 보냈는지 몰라도 두 장짜리 요청안이면');
+  assert.equal(view(sent, { batchId: 7, changeOf: () => change('ACCEPTED', { batchId: 7 }) }).kind, 'batch', '모두 수락해도 b8 이 아니다');
+  assert.equal(view(latest({ draft: draft('SENT', [split], [only([split, second])]) }), { batchId: 7 }).kind, 'batch', '요청안은 한 장, 보낸 안은 두 장');
+  const over = latest({ draft: draft('REJECTED', [split, second]), lastRejection: rejection });
+  assert.equal(view(over, { batchEnded: true }).kind, 'batchEnded');
+  assert.equal(view(over, { batchEnded: true, reproposeUntil: '2027-02-20' }).kind, 'batchEnded', '다시 요청 기한이 지나도 끝난 것은 보여 준다');
+  assert.deepEqual(view(over), { kind: 'pick', rejected: true, failedRunId: null }, '묶음을 못 읽었거나 이미 봤으면 b7');
+  assert.deepEqual(view({ ...over, run: failed }, { batchEnded: true }), { kind: 'pick', rejected: true, failedRunId: 'r1' }, '다시 짜다 실패했으면 고르기 위에 a1');
+  assert.deepEqual([isBundle(draft('READY')), isBundle(draft('READY', [split, second]))], [false, true]);
+  assert.deepEqual(draftItems(draft('READY', [split], [only([postpone, second])])).map((item) => item.contractId), [1, 2]);
+});
+
+test('보냄인데 열린 요청이 없는 두 장: 끝난 묶음을 이력에서 찾으면 7l, 없으면 s1. 하나라도 못 읽었으면 단정하지 않는다', () => {
+  const second = { ...split, contractId: 2 };
+  const sent = draft('SENT', [split, second]);
+  assert.equal(view(latest({ draft: sent }), { sentGone: true, batchEnded: true }).kind, 'batchEnded');
+  assert.deepEqual(view(latest({ draft: sent }), { sentGone: true }), { kind: 'pick', rejected: false, failedRunId: null });
+  assert.equal(sentMissing(sent, () => null), true);
+  assert.equal(sentMissing(sent, () => change('PENDING', { requesterRole: 'LENDER' })), true, '상대가 새로 보낸 요청은 이 요청안이 아니다');
+  assert.equal(sentMissing(sent, (id) => (id === 1 ? null : undefined)), false);
+  assert.equal(sentMissing(sent, (id) => (id === 1 ? null : change('PENDING'))), false);
+  assert.equal(sentMissing(draft('SENT'), () => null), false, '약속 하나는 F5d 그대로');
+  assert.equal(sentMissing(draft('READY', [split, second]), () => null), false);
+  const ended = (batchId: number, createdAt: string, extra: Partial<ChangeRequest> = {}) => change('REJECTED', { batchId, createdAt, after: split.after, ...extra });
+  const history = (requests: ChangeRequest[]) => ({ groups: [{ requests } as ChangeGroup] });
+  const found = history([ended(8, '2027-02-21T01:00:00Z'), ended(7, '2027-02-20T01:00:00Z'), ended(9, '2027-02-21T02:00:00Z', { status: 'PENDING' })]);
+  assert.equal(endedBatchOf(sent, (id) => (id === 1 ? found : undefined)), 8, '끝난 것 가운데 마지막');
+  assert.equal(endedBatchOf(sent, () => history([ended(8, '2027-02-21T01:00:00Z', { after: postpone.after })])), undefined, '다른 안이면 이 묶음이 아니다');
+  assert.equal(endedBatchOf(sent, () => undefined), undefined);
 });
 
 test('화면 고르기: 거절은 다시 요청 기한까지만 b7, 지나면 보통 고르기', () => {
@@ -297,7 +336,6 @@ test('바뀌는 회차: 배지, 바뀐 줄만, 지금 줄, 종류와 제목', ()
   assert.equal(beforeLine(before, split.after), '2회차 2/28(일) 10만원');
   assert.equal(beforeLine([], split.after), null);
   assert.deepEqual([changeTypeOf(split), changeTypeOf(postpone)], ['SPLIT', 'POSTPONE']);
-  assert.deepEqual([itemTitle(split), itemTitle(postpone)], ['2회차를 둘로', '2회차 날짜 미루기']);
 });
 
 test('요청안 카드: 총액과 남은 돈은 서버 값, 막대는 낸 회차 + 바꾼 뒤 일정', () => {
@@ -314,28 +352,17 @@ test('보내기 전 확인: 되고 안 되고는 서버 값, 이유 글', () => 
   assert.equal(blockedReason({ items: [split], checks: { ...okChecks, payable: false } }), '갚는 날 있는 돈으로 낼 수 없어요');
   assert.equal(blockedReason({ items: [split], checks: { ...okChecks, totalSame: false } }), '남은 돈과 합계가 달라요');
   assert.equal(blockedReason({ items: [split], checks: { ...okChecks, lastDateSame: false } }), '마지막 갚는 날이 3/31로 바뀌어요');
-  assert.equal(checkRows({ items: [split, postpone], checks: okChecks })[0].text, '두 약속 모두 남은 돈 그대로');
-  assert.equal(changesLeftText(3, 1), '변경 3번 남음');
-  assert.equal(changesLeftText(3, 2), '두 약속 모두 변경 3번 남음');
+  assert.equal(changesLeftText(3), '변경 3번 남음');
   assert.deepEqual([peopleWord(2), peopleWord(3), peopleWord(5)], ['두 분', '세 분', '5분']);
 });
 
-test('보낸 것: 열린 요청과 묶음의 값만 쓰고, 모르면 초안으로 채우지 않는다', () => {
+test('보낸 것: 열린 요청의 값만 쓰고, 모르면 초안으로 채우지 않는다', () => {
   const real = change('PENDING', { before, after: postpone.after, message: '3/5에 한 번에 보낼게요.' });
-  assert.deepEqual(sentItem(split, real, undefined), { contractId: 1, before, after: postpone.after, message: '3/5에 한 번에 보낼게요.' });
-  assert.equal(sentItem(split, { ...real, message: undefined }, undefined)?.message, '', '말 없이 보냈으면 초안 말을 보이지 않는다');
-  const batch = { items: [{ contractId: 1, after: postpone.after }] } as never;
-  assert.deepEqual(sentItem(split, null, batch), { contractId: 1, before, after: postpone.after, message: '' }, '묶음 상태에는 말이 없어 말 줄을 뺀다');
-  assert.equal(sentItem(split, null, undefined), null);
-  assert.equal(sentItem(split, undefined, undefined), null);
-  assert.equal(sentItem(split, change('PENDING', { requesterRole: 'LENDER', after: [] }), undefined), null, '상대가 보낸 요청은 내가 보낸 것이 아니다');
-});
-
-test('b9 타일: 모두 고른 약속이면 그대로, 같이 바꾼 약속이 있으면 글을 바꾸고 그 이유는 카드로', () => {
-  const second = { ...split, contractId: 2, why: '둘' };
-  assert.deepEqual(bundleTop([split, second]), { label: '직접 고른 약속 2개', whys: ['왜', '둘'] });
-  assert.deepEqual(bundleTop([split, { ...second, why: '왜' }]).whys, ['왜'], '같은 이유는 한 번만');
-  assert.deepEqual(bundleTop([split, { ...second, checked: false }]), { label: '같이 바꾸는 약속 2개', whys: ['왜'] });
+  assert.deepEqual(sentItem(real), { before, after: postpone.after, message: '3/5에 한 번에 보낼게요.' });
+  assert.equal(sentItem({ ...real, message: undefined })?.message, '', '말 없이 보냈으면 말이 없다');
+  assert.equal(sentItem(null), null);
+  assert.equal(sentItem(undefined), null);
+  assert.equal(sentItem(change('PENDING', { requesterRole: 'LENDER', after: [] })), null, '상대가 보낸 요청은 내가 보낸 것이 아니다');
 });
 
 test('막힌 안은 그 안만, 거두려는 사이 끝난 요청은 답했는지로 나눈다', () => {
@@ -354,11 +381,10 @@ test('다른 안 보기: 끝까지 보면 처음 안으로', () => {
   assert.deepEqual([nextOptionIndex(1, 0), nextOptionIndex(1, 1), nextOptionIndex(0, 0)], [1, 0, 0]);
 });
 
-test('요청안 말풍선: b6 보낼 수 없음이 b11, s4 보다 먼저, 여러 장은 두 분께', () => {
-  assert.deepEqual(draftBubble(['박도윤'], false, false), { lead: '도윤님께 보낼 요청안', title: '요청안을\n만들었어요' });
-  assert.equal(draftBubble(['박도윤'], true, true).title, '이대로는\n보낼 수 없어요');
-  assert.deepEqual(draftBubble(['박도윤'], false, true), { lead: '도윤님 이유를 넣었어요', title: '다시 짠\n요청안이에요' });
-  assert.deepEqual(draftBubble(['박도윤', '정유나'], false, false), { lead: '두 약속을 같이 봤어요', title: '두 분께 보낼\n요청안이에요' });
+test('요청안 말풍선: b6 보낼 수 없음이 b11, s4 보다 먼저', () => {
+  assert.deepEqual(draftBubble('박도윤', false, false), { lead: '도윤님께 보낼 요청안', title: '요청안을\n만들었어요' });
+  assert.equal(draftBubble('박도윤', true, true).title, '이대로는\n보낼 수 없어요');
+  assert.deepEqual(draftBubble('박도윤', false, true), { lead: '도윤님 이유를 넣었어요', title: '다시 짠\n요청안이에요' });
 });
 
 test('b5 안내: 문자열 이름, 약속 번호, 문장(이름 모름)', () => {
@@ -396,7 +422,7 @@ test('질문 칩: 「직접 쓸게요」는 서버가 주지 않아도 끝에 �
 
 test('보낸 약속만: 두 장 가운데 한 장짜리 안을 보냈으면 보내지 않은 약속을 뺀다', () => {
   const items = [split, { ...split, contractId: 2 }];
-  const ids = (changes: Record<number, ChangeRequest | null>, batch?: Parameters<typeof onlySent>[2]) => onlySent(items, (id) => changes[id], batch).map((item) => item.contractId);
+  const ids = (changes: Record<number, ChangeRequest | null>, batch?: Parameters<typeof onlySent>[2]) => onlySent({ items, options: [] }, (id) => changes[id], batch).map((item) => item.contractId);
   assert.deepEqual(ids({ 1: change('PENDING', { batchId: null }), 2: null }), [1]);
   assert.deepEqual(ids({ 2: change('PENDING', { batchId: null }) }), [2]);
   assert.deepEqual(ids({ 1: change('PENDING', { batchId: 7 }) }), [1, 2], '묶음이면 둘 다. 하나를 아직 못 읽었어도');
@@ -406,24 +432,7 @@ test('보낸 약속만: 두 장 가운데 한 장짜리 안을 보냈으면 보�
   const two = latest({ draft: { ...draft('SENT'), items } });
   assert.equal(view(two, { changeOf: (id) => (id === 1 ? change('PENDING', { batchId: null }) : null) }).kind, 'sent');
   assert.equal(view(two, { changeOf: (id) => (id === 1 ? change('ACCEPTED', { batchId: null }) : null) }).kind, 'sign');
-  assert.equal(view(two, { changeOf: () => change('PENDING', { batchId: 7 }) }).kind, 'batch');
-});
-
-test('b10 받는 사람 줄: 답을 기다릴 때만 남은 시간, 끝난 것과 아직 모르는 것은 「답 기다림」이 아니다', () => {
-  const now = Date.parse('2027-02-21T00:00:00Z');
-  const row = (status: ChangeRequest['status']) => batchRow(2, '정유나', { status, expiresAt: '2027-02-21T20:10:00Z' }, now);
-  assert.deepEqual(row('PENDING'), { contractId: 2, name: '정유나', pill: '답 기다림', tone: 'wait', left: '20시간 남음', over: false });
-  assert.deepEqual(
-    (['ACCEPTED', 'APPLIED', 'REJECTED', 'EXPIRED', 'WITHDRAWN'] as const).map((status) => [row(status).pill, row(status).tone, row(status).left, row(status).over]),
-    [['수락했어요', 'olive', null, false], ['수락했어요', 'olive', null, false], ['거절했어요', 'quiet', null, true], ['끝났어요', 'quiet', null, true], ['끝났어요', 'quiet', null, true]],
-  );
-  assert.deepEqual([batchRow(2, '정유나', undefined, now).pill, batchRow(2, '정유나', null, now).pill], ['확인 중', '확인 중']);
-});
-
-test('b10 말풍선: 답 기다림, 모두 수락(내 차례 아님), 내 서명 차례', () => {
-  assert.deepEqual(batchBubble(2, false, false), { lead: '요청 2장을 보냈어요', title: '두 분 답을\n기다리고 있어요' });
-  assert.deepEqual(batchBubble(2, true, false), { lead: '요청 2장을 보냈어요', title: '두 분이 모두\n수락했어요' });
-  assert.deepEqual(batchBubble(2, true, true), { lead: '두 분이 모두 수락했어요', title: '새 차용증에\n서명해 주세요' });
+  assert.equal(view(two, { batchId: 7, changeOf: () => change('PENDING', { batchId: 7 }) }).kind, 'batch');
 });
 
 test('보낼 값: after 를 고치지 않고 그대로', () => {

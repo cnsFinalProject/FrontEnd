@@ -2,7 +2,7 @@
 // 홈, 도우미, 캘린더, 내 정보. 흰 판 358x64 가 화면 아래에 떠 있고, 칸 86x54 안에 선택 알약 54x28 + 아이콘 24 + 라벨.
 // expo-router Tabs 의 tabBar 로 쓴다(app/(tabs)/_layout.tsx). 판이 화면 위에 떠서 탭 화면은 아래를 useTabBarSpace() 만큼 비운다.
 // 누름은 기본 탭 막대와 같은 순서: tabPress 알림(useScrollToTop 등이 받음) → 막지 않았고 다른 탭이면 옮김.
-// 탭 안 세부 화면(내 정보 아래 F10b 등)에서는 판을 그리지 않는다(tabBarVisibility.ts, 12.17).
+// 탭 안 세부 화면(내 정보 아래 F10b 등)과 앱바가 있는 탭 화면(7j, 7k, 7l)에서는 판을 그리지 않는다(tabBarVisibility.ts, tabBarHidden.ts).
 // 선택 표시는 aria-selected 로 준다. accessibilityState 는 웹(react-native-web)에서 aria 로 그려지지 않는다.
 
 import { useSegments } from 'expo-router';
@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { styles } from './TabBar.styles';
 import { TabIcon, type TabIconName } from './TabIcons';
 import { colors, layout, size } from './theme';
+import { useTabBarHidden } from './tabBarHidden';
 import { isTabDetailOpen } from './tabBarVisibility';
 
 /** 탭 주소 이름 → 아이콘. 선택된 칸은 선이 올리브(action), 나머지는 tabIcon. 여기 없는 주소(알림함 inbox)는 칸을 그리지 않는다 */
@@ -30,9 +31,9 @@ export function useTabBarSpace(): number {
 }
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
-  // 탭 안 세부 화면(F10b 등)에서는 숨긴다(tabBarVisibility.ts)
   const segments = useSegments();
-  if (isTabDetailOpen(segments)) return null;
+  const hidden = useTabBarHidden((state) => state.count > 0);
+  if (hidden || isTabDetailOpen(segments)) return null;
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: tabBarBottom(insets.bottom) }]}>
       <View role="tablist" style={styles.plate}>

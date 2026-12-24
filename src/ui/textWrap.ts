@@ -9,3 +9,9 @@ export const keepAll: TextStyle = Platform.OS === 'web' ? ({ wordBreak: 'keep-al
 
 /** <Text {...hangulWord}> 로 쓴다 */
 export const hangulWord: Pick<TextProps, 'lineBreakStrategyIOS'> = { lineBreakStrategyIOS: 'hangul-word' };
+
+/**
+ * 화면에 그리는 글에서 금액과 날짜 안의 빈칸을 줄이 바뀌지 않는 빈칸으로 바꾼다: 「2만 8천원」, 「3월 5일」이 둘로 갈리지 않는다(탁유진 12.24 더함).
+ * 그리는 글에만 쓰고, 읽기 도구 이름(accessibilityLabel)에는 원래 글을 준다
+ */
+export const keepUnits = (text: string): string => text.replace(/(\d[억만월]) (?=\d)/g, '$1\u00a0');

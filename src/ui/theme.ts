@@ -270,6 +270,36 @@ export const colors = {
   alertDash: '#B9BEA3',
   /** 알림 미리 보기 둘째 줄 (2188:3449) */
   previewText: '#4A5243',
+  // ─── 묶음 조정 7j, 7k, 7l (12.16, 탁유진 17번 더함) ───
+  /** 답 상태 칩 「답 기다림」 면, 그 아래 남은 시간 글자 (7k s1). 테두리는 newLine, 글자는 dueBadgeText */
+  answerWaitBg: '#FFF3CC',
+  answerLeft: '#8A6A35',
+  /** 답 상태 칩 「수락했어요」, 「내 서명」 끝난 칸 글자와 칩 테두리 (7k s2, s3). 면은 okSoft */
+  answerOkText: '#3F5A1E',
+  answerOkLine: '#BFCDA2',
+  /** 답 상태 칩 「거절했어요」 면, 테두리, 글자 (7l s1) */
+  answerNoBg: '#FBE9E6',
+  answerNoLine: '#EDC4BD',
+  answerNoText: '#9A2E22',
+  /** 사람 알약 38, 조용한 칩 테두리 (7k, 7l) */
+  personLine: '#DDE0CF',
+  /** 흰 카드 위 사람 알약 40 면 흰 75% (7j) */
+  personVeil: 'rgba(255,255,255,0.75)',
+  /** 회차 줄기에서 안 바뀐 회차의 빈 점 테두리와 줄 (7j, 7l) */
+  railDot: '#B9BDA8',
+  railLine: '#D9DCCB',
+  /** 「바꾸려던 일정」 칸 면과 테두리 (7l) */
+  wantedBg: '#FAFAF6',
+  wantedLine: '#ECEDE3',
+  /** 아래 시트 닫기 원, 「이 말과 함께 가는 일정」 칸 면 (7j s2) */
+  sheetSoft: '#ECEDE4',
+  /** 글자 수를 넘긴 입력칸 면 (7j 상태 「100자 넘음」) */
+  inputOver: '#FFF8F6',
+  /** 한 분에게만 가는 안 꼬리표 면과 글자 (7j s6) */
+  onlyBg: '#EEF3FC',
+  onlyText: '#3F5FA0',
+  /** 아래 시트 덮개 (7j s2, s6) */
+  sheetDim: 'rgba(43,47,34,0.45)',
 } as const;
 
 /** 그라데이션. 모두 위 → 아래(180deg). [위, 아래] */
@@ -328,6 +358,8 @@ export const gradients = {
   kindOn: ['#FFFFFF', '#F4F4EE'],
   /** 노란 상태 타일 「변경 요청 중」, 「확인 중」 (12.18 F5a 2204:541) */
   stateTile: ['#FFF8DC', '#FCEFC2'],
+  /** 「도윤님께 보낼 말」 줄 (12.16 7j s1) */
+  messageRow: ['#EFF1E3', '#E5E8D5'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 /**
@@ -551,6 +583,30 @@ export const typography = {
   noteSmLoose: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 20 },
   /** 완납 확인서 회차 표 영수증 번호, 좁은 화면(폭 380 미만)만. 390 은 count (12.20 F9c 2362:221) */
   countSm: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15 },
+  /** 묶음 조정 말풍선 큰 줄, 약속 카드 제목 Jua 19.5 (12.16 7j s1) */
+  planTitle: { fontFamily: fonts.jua, fontSize: 19.5, lineHeight: 26.9, letterSpacing: -0.2 },
+  /** 묶음 조정 확인 판 겹친 이름 원 Jua 19 (12.16 7j s1) */
+  avatarPair: { fontFamily: fonts.jua, fontSize: 19 },
+  /** 회차 줄기 금액 Bold 20 (12.16 7j s1) */
+  railAmount: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 24, letterSpacing: -0.3 },
+  /** 보낼 말 줄 「›」, 시트 닫기 「×」 Regular 26 (12.16 7j s1, s2) */
+  markLg: { fontFamily: fonts.regular, fontSize: 26, lineHeight: 31 },
+  /** 아래 시트 제목 Jua 23 (12.16 7j s2, s6) */
+  sheetTitle: { fontFamily: fonts.jua, fontSize: 23, lineHeight: 29.9 },
+  /** 보낼 말 입력 Regular 16 (12.16 7j s2) */
+  messageInput: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24.8 },
+  /** 「지금 안」 꼬리표 Bold 11.5 (12.16 7j s6) */
+  optionNow: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15 },
+  /** 안내 글, 「바꾸려던 일정」 값, 다른 안 상세 Medium 13.5 (12.16 7j s6, 7k, 7l) */
+  noteMd: { fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19.5 },
+  /** 끝난 묶음 아래 안내 14.5 (12.16 7l). 첫 줄은 Bold */
+  noteLg: { fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 21.8 },
+  noteLgStrong: { fontFamily: fonts.bold, fontSize: 14.5, lineHeight: 21.8 },
+  /** 거절하면서 남긴 말 Medium 15.5 (12.16 7l s1) */
+  refusalText: { fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 23 },
+  /** 끝난 시각, 그대로인 회차 날짜 Bold 16.5 와 금액 Black 18 (12.16 7l) */
+  endedDate: { fontFamily: fonts.bold, fontSize: 16.5, lineHeight: 22 },
+  endedAmount: { fontFamily: fonts.black, fontSize: 18, lineHeight: 24 },
 } as const satisfies Record<string, TextToken>;
 
 /** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */
@@ -785,6 +841,19 @@ export const shadow = {
   stateTile: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #E8D49A, 0 8px 14px rgba(78,87,56,0.1)',
   /** 작은 배지, 칩 두께 2 「영수증 ›」, 「내 주계좌」 (12.18 F5a 2204:93, 2204:83) */
   badge: '0 2px 0 rgba(78,87,56,0.1)',
+  /** 묶음 조정 말풍선 (12.16 7j s1) */
+  bundleBubble: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D7BF, 0 10px 16px rgba(78,87,56,0.13)',
+  /** 묶음 조정 약속 카드와 확인 판 (12.16 7j s1). 확인 판은 퍼짐만 1~2 넓어 같은 값을 쓴다 */
+  bundleCard: 'inset 0 2px 0 #FFFFFF, 0 5px 0 #C9CDB4, 0 9px 14px rgba(78,87,56,0.12)',
+  /** 「2월 28일에 모자랄 돈」 살구 칸 (12.16 7j s1) */
+  lackTile: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #E0B98F',
+  /** 「도윤님께 보낼 말」 줄 (12.16 7j s1) */
+  messageRow: 'inset 0 2px 0 rgba(255,255,255,0.7), 0 3px 0 #CDD1B8',
+  /** 흰 카드 위 사람 알약 40 (12.16 7j s1) */
+  personPill: '0 2px 0 #E2E4D4',
+  /** 아래에서 올라온 시트와 그 안 흰 칸 (12.16 7j s2, s6) */
+  sheetUp: '0 -8px 24px rgba(43,47,34,0.2)',
+  sheetTile: '0 4px 0 #C9CDB4',
 } as const;
 
 /** 간격. 피그마에 자동 레이아웃이 거의 없어 좌표로 잰 값 */

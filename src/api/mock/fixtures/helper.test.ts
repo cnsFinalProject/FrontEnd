@@ -188,7 +188,7 @@ test('다시 부탁: 새 안이 나올 때까지 앞의 안이 남고, 그만두
 });
 
 test('두 장에서 다시 부탁하면 두 약속 모두로 다시 만든다', () => {
-  for (const [scenario, checked] of [['b9', [true, true]], ['b9-added', [true, false]]] as const) {
+  for (const [scenario, checked] of [['7j', [true, true]], ['7j-added', [true, false]]] as const) {
     for (const [text, payable] of [['3/5는 어려워요', true], ['8만원으로', false]] as const) {
       const id = at(scenario).draft?.draftId ?? '';
       mockReviseDraft(id, text, `${scenario}-${text}`, source, clock);
@@ -265,11 +265,11 @@ test('서버 검사: 횟수, 합계, 지난 날짜', () => {
 });
 
 test('묶음: 하나가 안 되면 하나도 안 나가고, 거두면 모두, 한 분이 거절하면 끝', () => {
-  at('b9');
+  at('7j');
   setMockChangeLimits(YUNA, { changesUsed: 3 });
   fails('CHANGE_LIMIT_EXCEEDED', sendNow);
   assert.equal(lastMockChange(DOYUN), null);
-  at('b9');
+  at('7j');
   const { batchId } = sendNow() as { batchId: number };
   const nameOf = (id: number) => source.detail(id)?.peer?.name ?? '';
   assert.deepEqual(mockChangeBatch(batchId, nameOf).items.map((item) => [item.lenderName, item.status]), [['박도윤', 'PENDING'], ['정유나', 'PENDING']]);
@@ -278,17 +278,71 @@ test('묶음: 하나가 안 되면 하나도 안 나가고, 거두면 모두, �
   assert.equal(latest().draft?.status, 'READY');
   fails('INVALID_STATE', () => mockCancelBatch(batchId, mockHelperNow()));
   fails('BATCH_NOT_FOUND', () => mockCancelBatch(1, mockHelperNow()));
-  at('b10');
+  at('7k');
   const change = lastMockChange(YUNA);
   answerMockChange(change?.changeId ?? 0, 'REJECTED', mockHelperNow(), { reason: '어려워요' });
   assert.equal(mockChangeBatch(change?.batchId ?? 0, nameOf).endReason, 'REJECTED');
   assert.equal(latest().draft?.status, 'REJECTED');
-  at('b10-accepted');
+  at('7k-all');
   const accepted = lastMockChange(YUNA)?.batchId ?? 0;
   assert.ok(mockChangeBatch(accepted, nameOf).signDueAt, '모두 수락하면 서명 기한');
   mockCancelBatch(accepted, mockHelperNow());
   assert.deepEqual([lastMockChange(DOYUN)?.status, lastMockChange(YUNA)?.status], ['WITHDRAWN', 'WITHDRAWN'], '확정 전이면 모두 수락한 뒤에도 거둔다');
   assert.equal(latest().draft?.status, 'READY');
+});
+
+test('저절로 일어날 일(7k-live, 7k-a4)은 예약할 때의 요청에만: 취소하거나 다시 보낸 요청은 바꾸지 않는다', () => {
+  const statuses = () => [lastMockChange(DOYUN)?.status, lastMockChange(YUNA)?.status];
+  const after = (ms: number) => {
+    clock += ms;
+    return latest().draft?.status;
+  };
+  for (const scenario of ['7k-live', '7k-a4']) {
+    at(scenario);
+    mockCancelBatch(lastMockChange(DOYUN)?.batchId ?? 0, mockHelperNow());
+    assert.equal(after(8_000), 'READY', scenario);
+    assert.deepEqual(statuses(), ['WITHDRAWN', 'WITHDRAWN'], scenario);
+    at(scenario);
+    mockCancelBatch(lastMockChange(DOYUN)?.batchId ?? 0, mockHelperNow());
+    sendNow();
+    for (const ms of [8_000, 12_000, 12_000]) {
+      assert.equal(after(ms), 'SENT', scenario);
+      assert.deepEqual(statuses(), ['PENDING', 'PENDING'], scenario);
+    }
+  }
+  // 그대로 두면 예약한 대로 바뀐다
+  at('7k-live');
+  after(8_000);
+  assert.deepEqual(statuses(), ['ACCEPTED', 'PENDING']);
+  after(12_000);
+  assert.deepEqual(statuses(), ['PENDING', 'PENDING']);
+  after(12_000);
+  assert.deepEqual(statuses(), ['ACCEPTED', 'ACCEPTED']);
+  at('7k-a4');
+  assert.equal(after(6_000), 'REJECTED');
+});
+
+test('묶음이 끝난 까닭: 거절(이유 있음, 없음), 답 기한, 서명 기한, 남은 돈이 바뀜', () => {
+  const nameOf = (id: number) => source.detail(id)?.peer?.name ?? '';
+  for (const [scenario, reason, status] of [['7l', 'REJECTED', 'REJECTED'], ['7l-noreason', 'REJECTED', 'REJECTED'], ['7l-expired', 'EXPIRED', 'EXPIRED'], ['7l-sign', 'SIGN_EXPIRED', 'EXPIRED'], ['7l-changed', 'SCHEDULE_CHANGED', 'EXPIRED']] as const) {
+    assert.equal(at(scenario).draft?.status, 'REJECTED', scenario);
+    const changes = [lastMockChange(DOYUN), lastMockChange(YUNA)];
+    const batch = mockChangeBatch(changes[0]?.batchId ?? 0, nameOf);
+    assert.deepEqual([batch.status, batch.endReason], ['CANCELLED', reason], scenario);
+    assert.ok(batch.endedAt, scenario);
+    assert.ok(changes.some((change) => change?.status === status), scenario);
+  }
+});
+
+test('묶음 보내기 상황: 오류마다 하나도 안 나가고, 7j-lost 는 저장된 채 응답을 잃는다', () => {
+  for (const [scenario, code] of [['7j-a1', 'REPAYMENT_IN_PROGRESS'], ['7j-a2', 'CHANGE_ALREADY_OPEN'], ['7j-a3', 'SCHEDULE_INVALID'], ['7j-a4', 'REQUEST_LIMIT_EXCEEDED'], ['7j-limit', 'CHANGE_LIMIT_EXCEEDED'], ['7j-a5', 'VALIDATION_FAILED']] as const) {
+    at(scenario);
+    fails(code, sendNow);
+    assert.equal(lastMockChange(DOYUN)?.requesterRole === 'BORROWER' || lastMockChange(YUNA) !== null, false, scenario);
+  }
+  at('7j-lost');
+  assert.throws(sendNow);
+  assert.ok(lastMockChange(DOYUN)?.batchId);
 });
 
 test('보내기 상황: 한 번만 그 오류로 끝나고, a11-lost 는 저장된 채 응답을 잃는다', () => {
@@ -352,12 +406,14 @@ test('연체 약속도 같이 고르면 두 장: 밀린 약속은 미루고 다�
 
 test('묶음 서명 차례: 모두 수락하고 상대가 서명한 약속만 SIGN_CHANGE', () => {
   const actions = () => [source.detail(DOYUN)?.myAction, source.detail(YUNA)?.myAction];
-  at('b10');
+  at('7k');
   assert.deepEqual(actions(), ['WAIT_CHANGE', 'WAIT_CHANGE']);
-  at('b10-accepted');
+  at('7k-one');
   assert.deepEqual(actions(), ['WAIT_CHANGE', 'WAIT_CHANGE']);
-  at('b10-sign');
-  assert.deepEqual(actions(), ['WAIT_CHANGE', 'SIGN_CHANGE']);
+  at('7k-wait-sign');
+  assert.deepEqual(actions(), ['SIGN_CHANGE', 'WAIT_CHANGE']);
+  at('7k-all');
+  assert.deepEqual(actions(), ['SIGN_CHANGE', 'SIGN_CHANGE']);
 });
 
 test('변경 이력의 상태는 명세의 셋: 진행 중, 수락됨, 끝남', () => {

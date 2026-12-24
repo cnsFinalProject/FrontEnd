@@ -1,4 +1,5 @@
 // 상환 일정 도우미(F5d) 화면 고르기, 글, 오류 → 알림창 표. 주인 탁유진(15번)
+// 약속이 두 개 이상인 안의 글과 줄(7j, 7k, 7l)은 helperBundle.ts, 화면 고르기와 보내기 확인은 여기서 함께 한다(17번).
 // 순수 함수만 둔다. 화면은 GET /assistant/runs/latest(API-AI-03)와 약속 상세, 회차를 그대로 넣고 돌려받은 값만 그린다.
 // 금액, 회차, 남은 횟수, 자동 확인은 모두 서버 값이다. 앱은 글로 바꾸고 바뀐 줄을 가려낼 뿐 새로 셈해 서버로 보내지 않는다.
 // 서버가 주지 않은 값의 줄은 null 로 두어 화면이 그리지 않는다(지어내지 않음, src/api/MISSING.md).
@@ -7,6 +8,7 @@
 import type {
   ApiError,
   AssistantContract,
+  AssistantDraft,
   AssistantDraftItem,
   AssistantDraftOption,
   AssistantLatest,
@@ -16,7 +18,6 @@ import type {
   ChangeHistory,
   ChangeLimits,
   ChangeRequest,
-  ChangeRequestStatus,
   ChangeType,
   CreateChangeRequest,
   Installment,
@@ -44,19 +45,25 @@ export function answerChips(chips: readonly string[]): string[] {
 // ─── 화면 고르기 ───────────────────────────────────────
 
 /**
- * b1 켜기 동의 consent, b3 빌린 약속 없음 empty, s2 running, s3 와 b12 question, s4, b5, b6, b9, b11 draft, s5 sent, b10 batch, b8 sign,
- * b2 fine, 나머지 pick(s1, b4, b7, b13 과 a1 이 뜨는 바탕)
+ * b1 켜기 동의 consent, b3 빌린 약속 없음 empty, s2 running, s3 와 b12 question, s4, b5, b6, b11 draft, s5 sent, b8 sign,
+ * 약속 두 개 이상: 7j bundle, 7k batch, 7l batchEnded. b2 fine, 나머지 pick(s1, b4, b7, b13 과 a1 이 뜨는 바탕)
  */
 export type HelperView =
-  | { kind: 'consent' | 'empty' | 'running' | 'question' | 'sent' | 'batch' | 'sign' | 'fine' }
+  | { kind: 'consent' | 'empty' | 'running' | 'question' | 'sent' | 'batch' | 'batchEnded' | 'sign' | 'fine' }
   /** failedRunId 는 다시 부탁이나 다시 만들기가 안 된 실행(a1 을 한 번 띄운다). 앞의 요청안은 그대로 있다 */
-  | { kind: 'draft'; failedRunId: string | null }
+  | { kind: 'draft' | 'bundle'; failedRunId: string | null }
   | { kind: 'pick'; rejected: boolean; failedRunId: string | null };
 
 export type HelperViewInput = {
   latest: AssistantLatest;
   /** 요청안 약속의 열린 변경 요청(API-CTR-02 pendingChange). 아직 모르면 null */
   changeOf: (contractId: number) => ChangeRequest | null;
+  /** 이 요청안을 보낸 묶음 번호. 묶음이 아니거나 아직 모르면 null */
+  batchId: number | null;
+  /** 거절되거나 기한이 지나 끝난 묶음을 읽었고 아직 7l 에서 「다시 짜기」를 누르지 않음 */
+  batchEnded: boolean;
+  /** 보냄(SENT)인데 묶음이 거절이나 기한 때문에 끝났거나, 확정됐거나, 새로 읽어도 이 요청안의 열린 요청이 없음. 끝난 묶음을 찾았으면 7l, 확정됐거나 못 찾았거나 이미 봤으면 처음 화면(s1) */
+  sentGone: boolean;
   /** 연체 회차가 있는 약속(API-TR-03) */
   isLate: (contractId: number) => boolean;
   /** 주소로 고른 약속이 있으면 true(모자라지 않아도 고르기를 보인다) */
@@ -67,7 +74,7 @@ export type HelperViewInput = {
 };
 
 /** 총괄 결정의 화면 고르기 표. 위에서부터 먼저 맞는 줄 */
-export function helperView({ latest, changeOf, isLate, hasEntry, reproposeUntil, today }: HelperViewInput): HelperView {
+export function helperView({ latest, changeOf, batchId, batchEnded, sentGone, isLate, hasEntry, reproposeUntil, today }: HelperViewInput): HelperView {
   const { run, question, draft, contracts } = latest;
   if (!latest.assistantEnabled) return { kind: 'consent' };
   if (contracts.length === 0) return { kind: 'empty' };
@@ -75,13 +82,15 @@ export function helperView({ latest, changeOf, isLate, hasEntry, reproposeUntil,
   if (run?.status === 'NEEDS_USER' && question) return { kind: 'question' };
   // 마지막 실행이 실패했으면 그 앞의 요청안(READY, REJECTED)은 그대로 있고, 그 화면 위에 a1 을 띄운다
   const failedRunId = run?.status === 'FAILED' && run.errorCode !== 'STOPPED_BY_USER' ? run.runId : null;
-  if (draft?.status === 'READY' && draft.items.length > 0) return { kind: 'draft', failedRunId };
+  if (draft?.status === 'READY' && draft.items.length > 0) return { kind: isBundle(draft) ? 'bundle' : 'draft', failedRunId };
   if (draft?.status === 'SENT' && draft.items.length > 0) {
-    const items = onlySent(draft.items, changeOf, undefined);
-    if (items.length > 1) return { kind: 'batch' };
+    if (sentGone) return batchEnded ? { kind: 'batchEnded' } : { kind: 'pick', rejected: false, failedRunId };
+    const items = onlySent(draft, changeOf, undefined);
+    if (batchId !== null || items.length > 1) return { kind: 'batch' };
     return { kind: changeOf(items[0].contractId)?.status === 'ACCEPTED' ? 'sign' : 'sent' };
   }
   if (draft?.status === 'REJECTED') {
+    if (batchEnded && failedRunId === null) return { kind: 'batchEnded' };
     const passed = reproposeUntil !== null && reproposeUntil < today;
     return { kind: 'pick', rejected: !passed && latest.lastRejection !== null, failedRunId };
   }
@@ -89,6 +98,42 @@ export function helperView({ latest, changeOf, isLate, hasEntry, reproposeUntil,
   const needsHelp = contracts.some((item) => item.shortfall !== null || isLate(item.contractId));
   if (run?.status === 'SUCCEEDED' && run.noShortfall && !needsHelp && !hasEntry) return { kind: 'fine' };
   return { kind: 'pick', rejected: false, failedRunId: null };
+}
+
+/** 약속이 두 개 이상인 안이 하나라도 있는 요청안(7j) */
+export const isBundle = (draft: Pick<AssistantDraft, 'items' | 'options'>): boolean => [draft, ...draft.options].some((option) => option.items.length > 1);
+
+/** 내가 도우미로 보낸 요청 */
+const fromHelper = (change: Pick<ChangeRequest, 'requesterRole' | 'source'>) => change.requesterRole === 'BORROWER' && change.source === 'AI';
+
+/**
+ * 보냄(SENT)인 묶음 요청안인데 약속 상세를 모두 읽어도 도우미로 보낸 열린 요청이 하나도 없음.
+ * 방금 보내서 아직 안 보이는 것일 수 있으니 이것만으로 정하지 않고 한 번 더 새로 읽는다(useHelperData). 못 읽은 약속(undefined)이 있으면 모름
+ */
+export function sentMissing(draft: Pick<AssistantDraft, 'status' | 'items' | 'options'>, changeOf: (contractId: number) => ChangeRequest | null | undefined): boolean {
+  if (draft.status !== 'SENT' || !isBundle(draft)) return false;
+  return draftItems(draft).every(({ contractId }) => {
+    const change = changeOf(contractId);
+    return change === null || (change !== undefined && !fromHelper(change));
+  });
+}
+
+/** 약속마다의 변경 이력에서 이 요청안을 보냈다가 끝난 마지막 묶음 번호. 이력에는 요청안 번호가 없어 새 일정이 같은지로 본다. 없으면 undefined */
+export function endedBatchOf(draft: Pick<AssistantDraft, 'items' | 'options'>, historyOf: (contractId: number) => Pick<ChangeHistory, 'groups'> | undefined): number | undefined {
+  const found = [draft, ...draft.options].flatMap((option) =>
+    option.items.flatMap((item) =>
+      (historyOf(item.contractId)?.groups.flatMap((group) => group.requests) ?? []).filter(
+        (request) => fromHelper(request) && request.batchId !== null && request.status !== 'PENDING' && request.status !== 'ACCEPTED' && sameSchedule(request.after, item.after),
+      ),
+    ),
+  );
+  return found.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)?.batchId ?? undefined;
+}
+
+/** 요청안과 「다른 안」에 나오는 약속 모두. 약속마다 하나씩, 요청안 것이 먼저 */
+export function draftItems(draft: Pick<AssistantDraft, 'items' | 'options'>): AssistantDraftItem[] {
+  const all = [draft, ...draft.options].flatMap((option) => option.items);
+  return all.filter((item, index) => all.findIndex((one) => one.contractId === item.contractId) === index);
 }
 
 /** 다시 읽는 간격: 만드는 동안 2초(s2). 보낸 뒤 답을 기다리는 동안은 다른 기다림 화면과 같은 간격(waitMs). 그 밖은 읽지 않는다 */
@@ -364,29 +409,17 @@ export function otherContractNote(name: string, items: readonly DueSource[] | un
   return next ? `${peerCall(name)} 약속도 ${shortDateWithDay(next.dueDate)}에 ${moneyTight(next.amount)} 갚을 날이에요` : null;
 }
 
-// ─── 요청안(s4, b5, b6, b9, b11)과 보낸 요청(s5, b8, b10) ────────
+// ─── 요청안(s4, b5, b6, b11)과 보낸 요청(s5, b8) ────────
 
-export type SentItem = Pick<AssistantDraftItem, 'contractId' | 'before' | 'after' | 'message'>;
+export type SentItem = Pick<AssistantDraftItem, 'before' | 'after' | 'message'>;
 
 /**
- * 실제로 보낸 일정과 말: 보낸 요청(약속 상세의 pendingChange 나 보내기 응답), 묶음이면 묶음 상태(API-CTR-37)의 after.
- * 「다른 안」을 보냈으면 초안과 다르므로, 보낸 것을 모르면 초안으로 채우지 않고 null 이다(화면은 불러오는 중으로)
+ * 실제로 보낸 일정과 말(약속 상세의 pendingChange 나 보내기 응답).
+ * 「다른 안」이나 고쳐 쓴 말을 보냈으면 초안과 다르므로, 보낸 것을 모르면 초안으로 채우지 않고 null 이다(화면은 불러오는 중으로)
  */
-export function sentItem(item: AssistantDraftItem, change: ChangeRequest | null | undefined, batch: Pick<ChangeBatch, 'items'> | undefined): SentItem | null {
-  const mine = change?.requesterRole === 'BORROWER' ? change : null;
-  const inBatch = batch?.items.find((one) => one.contractId === item.contractId)?.after;
-  const after = inBatch && inBatch.length > 0 ? inBatch : mine?.after;
-  if (!after) return null;
-  return { contractId: item.contractId, before: mine?.before ?? item.before, after, message: mine?.message ?? '' };
-}
-
-/** b9 맨 위 타일. 모두 내가 고른 약속이면 그 수, 도우미가 같이 바꾼 약속이 있으면 「같이 바꾸는 약속」. 이유는 겹치지 않게(같이 바꾼 약속의 이유는 그 약속 카드에) */
-export function bundleTop(items: readonly AssistantDraftItem[]): { label: string; whys: string[] } {
-  const mine = items.filter((item) => item.checked);
-  return {
-    label: mine.length === items.length ? `직접 고른 약속 ${items.length}개` : `같이 바꾸는 약속 ${items.length}개`,
-    whys: [...new Set(mine.map((item) => item.why.trim()))].filter(Boolean),
-  };
+export function sentItem(change: ChangeRequest | null | undefined): SentItem | null {
+  if (change?.requesterRole !== 'BORROWER') return null;
+  return { before: change.before, after: change.after, message: change.message ?? '' };
 }
 
 /** 안 하나를 가리키는 글: 요청안 번호와 약속마다 새 일정. 서버가 막은 안(SCHEDULE_INVALID)을 기억하는 데 쓴다(「다른 안」에는 번호가 없음) */
@@ -405,7 +438,7 @@ export type ScheduleRow = {
   changed: boolean;
 };
 
-const sameItem = (a: ScheduleItem, b: ScheduleItem) => a.label === b.label && a.dueDate === b.dueDate && a.amount === b.amount;
+export const sameItem = (a: ScheduleItem, b: ScheduleItem) => a.label === b.label && a.dueDate === b.dueDate && a.amount === b.amount;
 
 /** 바꾼 뒤 회차 줄. 원래 일정에 똑같은 줄이 있으면 그대로 */
 export function scheduleRows(before: readonly ScheduleItem[], after: readonly ScheduleItem[]): ScheduleRow[] {
@@ -423,7 +456,7 @@ export function scheduleRows(before: readonly ScheduleItem[], after: readonly Sc
   });
 }
 
-/** 바뀐 줄만(보낸 요청, 여러 약속 요약). 견줄 원래 일정이 없으면 모두 */
+/** 바뀐 줄만(보낸 요청). 견줄 원래 일정이 없으면 모두 */
 export function changedRows(before: readonly ScheduleItem[], after: readonly ScheduleItem[]): ScheduleRow[] {
   const rows = scheduleRows(before, after);
   const changed = rows.filter((row) => row.changed);
@@ -438,13 +471,6 @@ export function beforeLine(before: readonly ScheduleItem[], after: readonly Sche
 
 /** 회차가 늘면 나누기, 아니면 날짜 미루기(약속마다의 종류가 명세에 없어 회차 수로 본다) */
 export const changeTypeOf = (item: Pick<AssistantDraftItem, 'before' | 'after'>): ChangeType => (item.after.length > item.before.length ? 'SPLIT' : 'POSTPONE');
-
-/** 사람마다 칸 오른쪽 제목 「2회차를 둘로」, 「2회차 날짜 미루기」 */
-export function itemTitle(item: Pick<AssistantDraftItem, 'before' | 'after'>): string {
-  const target = item.before.find((old) => !item.after.some((next) => sameItem(old, next))) ?? item.before[0];
-  const name = target ? installmentName(target.label) : '회차';
-  return changeTypeOf(item) === 'SPLIT' ? `${name}를 둘로` : `${name} 날짜 미루기`;
-}
 
 export type DraftCard = { total: string; name: string; remaining: string; bars: BarView[]; note: string };
 
@@ -463,26 +489,32 @@ export function draftCard(name: string, list: InstallmentList, after: readonly S
 }
 
 const COUNT_WORDS = ['', '한', '두', '세', '네'];
-const countWord = (count: number) => COUNT_WORDS[count] ?? String(count);
+export const countWord = (count: number) => COUNT_WORDS[count] ?? String(count);
 
 /** 「두 분」, 「세 분」 */
 export const peopleWord = (count: number) => `${countWord(count)}${count > 4 ? '' : ' '}분`;
 /** 「두 약속」 */
-const contractsWord = (count: number) => (count > 4 ? `약속 ${count}개` : `${countWord(count)} 약속`);
+export const contractsWord = (count: number) => (count > 4 ? `약속 ${count}개` : `${countWord(count)} 약속`);
 
 export type CheckRow = { key: 'total' | 'last' | 'payable'; ok: boolean; text: string };
 
+/** 한 분에게만 보낸(묶음 번호가 없는) 열린 도우미 요청이 있는 약속. 없으면 undefined */
+export function sentAlone(draft: Pick<AssistantDraft, 'items' | 'options'>, changeOf: (contractId: number) => ChangeRequest | null | undefined): AssistantDraftItem | undefined {
+  return draftItems(draft).find((item) => {
+    const change = changeOf(item.contractId);
+    return change != null && fromHelper(change) && (change.batchId ?? null) === null;
+  });
+}
+
 /**
- * 보낸 요청안에서 실제로 보낸 약속만. 요청안은 두 장인데 한 장짜리 「다른 안」을 보냈으면 보내지 않은 약속을 뺀다.
+ * 보낸 요청안에서 실제로 보낸 약속만. 「다른 안」은 요청안과 약속 수가 다를 수 있어, 보내지 않은 약속은 빼고 「다른 안」에만 있던 약속은 더한다.
  * 묶음 상태를 읽었으면 거기 있는 약속, 묶음 번호 없이 보낸 내 요청이 있으면 그 하나, 아직 모르면 요청안 그대로
  */
-export function onlySent(items: readonly AssistantDraftItem[], changeOf: (contractId: number) => ChangeRequest | null | undefined, batch: Pick<ChangeBatch, 'items'> | undefined): AssistantDraftItem[] {
-  if (batch) return items.filter((item) => batch.items.some((one) => one.contractId === item.contractId));
-  const alone = items.find((item) => {
-    const change = changeOf(item.contractId);
-    return change?.requesterRole === 'BORROWER' && change.source === 'AI' && (change.batchId ?? null) === null;
-  });
-  return alone ? [alone] : [...items];
+export function onlySent(draft: Pick<AssistantDraft, 'items' | 'options'>, changeOf: (contractId: number) => ChangeRequest | null | undefined, batch: Pick<ChangeBatch, 'items'> | undefined): AssistantDraftItem[] {
+  const all = draftItems(draft);
+  if (batch) return all.filter((item) => batch.items.some((one) => one.contractId === item.contractId));
+  const alone = sentAlone(draft, changeOf);
+  return alone ? [alone] : [...draft.items];
 }
 
 /** 바꾸기 전 회차의 합 = 요청안을 만들 때의 남은 돈 */
@@ -492,14 +524,13 @@ const lastDate = (items: readonly ScheduleItem[]) => items.reduce((last, item) =
 
 /** 보내기 전 확인 세 줄. 되고 안 되고는 서버 checks 그대로, 글만 만든다 */
 export function checkRows({ items, checks }: Pick<AssistantDraftOption, 'items' | 'checks'>): CheckRow[] {
-  const many = items.length > 1;
   const total = totalBefore(items[0]);
   const dates = items.map((item) => shortDate(lastDate(checks.lastDateSame ? item.before : item.after))).join(', ');
   return [
     {
       key: 'total',
       ok: checks.totalSame,
-      text: checks.totalSame ? (many ? `${contractsWord(items.length)} 모두 남은 돈 그대로` : `남은 돈 ${moneyTight(total)} 그대로`) : '남은 돈과 합계가 달라요',
+      text: checks.totalSame ? `남은 돈 ${moneyTight(total)} 그대로` : '남은 돈과 합계가 달라요',
     },
     { key: 'last', ok: checks.lastDateSame, text: checks.lastDateSame ? `마지막 갚는 날 ${dates} 그대로` : `마지막 갚는 날이 ${dates}로 바뀌어요` },
     { key: 'payable', ok: checks.payable, text: checks.payable ? '갚는 날마다 있는 돈으로 낼 수 있어요' : checks.payableReason?.trim() || '갚는 날 있는 돈으로 낼 수 없어요' },
@@ -511,10 +542,8 @@ export function blockedReason(draft: Pick<AssistantDraftOption, 'items' | 'check
   return checkRows(draft).find((row) => !row.ok)?.text ?? null;
 }
 
-/** 파인 줄 「남은 횟수」 값 */
-export function changesLeftText(left: number, contractCount: number): string {
-  return contractCount > 1 ? `${contractsWord(contractCount)} 모두 변경 ${left}번 남음` : `변경 ${left}번 남음`;
-}
+/** 남은 횟수 「변경 3번 남음」(s4 파인 줄, 7j 약속 카드) */
+export const changesLeftText = (left: number): string => `변경 ${left}번 남음`;
 
 /** 지금 보이는 안: 0 은 요청안, 1부터 「다른 안」. 끝까지 보면 처음 안으로 */
 export function draftOptionAt(draft: AssistantDraftOption & { options: AssistantDraftOption[] }, index: number): AssistantDraftOption {
@@ -523,10 +552,9 @@ export function draftOptionAt(draft: AssistantDraftOption & { options: Assistant
 
 export const nextOptionIndex = (optionCount: number, index: number): number => (index >= optionCount ? 0 : index + 1);
 
-/** 요청안 말풍선: 거절 뒤 다시 짠 안(b11) > 보낼 수 없음(b6) > 여러 장(b9) > 하나(s4) */
-export function draftBubble(names: readonly string[], blocked: boolean, afterReject: boolean): Bubble {
-  if (names.length > 1) return blocked ? { lead: `${contractsWord(names.length)}을 같이 봤어요`, title: '이대로는\n보낼 수 없어요' } : { lead: `${contractsWord(names.length)}을 같이 봤어요`, title: `${peopleWord(names.length)}께 보낼\n요청안이에요` };
-  const call = peerCall(names[0]);
+/** 요청안 말풍선: 보낼 수 없음(b6) > 거절 뒤 다시 짠 안(b11) > 그냥(s4) */
+export function draftBubble(name: string, blocked: boolean, afterReject: boolean): Bubble {
+  const call = peerCall(name);
   if (blocked) return { lead: `${call}께 보낼 요청안`, title: '이대로는\n보낼 수 없어요' };
   if (afterReject) return { lead: `${call} 이유를 넣었어요`, title: '다시 짠\n요청안이에요' };
   return { lead: `${call}께 보낼 요청안`, title: '요청안을\n만들었어요' };
@@ -565,32 +593,6 @@ export function hoursLeft(deadline: string | null | undefined, now: number): str
   return minutes >= 60 ? `${Math.floor(minutes / 60)}시간` : `${minutes}분`;
 }
 
-export type BatchRow = { contractId: number; name: string; pill: string; tone: 'olive' | 'wait' | 'quiet'; left: string | null; over: boolean };
-
-/** 끝난 까닭은 b7 이 말해 준다. 묶음 상태만으로는 만료가 답 기한인지 남은 돈이 바뀐 것인지 모르므로 끝난 것만 알린다 */
-const BATCH_PILL: Readonly<Record<ChangeRequestStatus, Pick<BatchRow, 'pill' | 'tone' | 'over'>>> = {
-  PENDING: { pill: '답 기다림', tone: 'wait', over: false },
-  ACCEPTED: { pill: '수락했어요', tone: 'olive', over: false },
-  APPLIED: { pill: '수락했어요', tone: 'olive', over: false },
-  REJECTED: { pill: '거절했어요', tone: 'quiet', over: true },
-  EXPIRED: { pill: '끝났어요', tone: 'quiet', over: true },
-  WITHDRAWN: { pill: '끝났어요', tone: 'quiet', over: true },
-};
-
-/** b10 받는 사람 한 줄. over 는 거절이나 기한 지남으로 끝남(한 분이라도 그러면 묶음이 끝난다). 남은 시간은 답을 기다릴 때만. 아직 상태를 못 읽었으면 「확인 중」 */
-export function batchRow(contractId: number, name: string, change: Pick<ChangeRequest, 'status' | 'expiresAt'> | null | undefined, now: number): BatchRow {
-  const look = change ? BATCH_PILL[change.status] : ({ pill: '확인 중', tone: 'quiet', over: false } as const);
-  const left = change?.status === 'PENDING' ? hoursLeft(change.expiresAt, now) : null;
-  return { contractId, name, ...look, left: left ? `${left} 남음` : null };
-}
-
-/** b10 말풍선. 모두 수락했지만 내 서명 차례가 아닌 때는 피그마에 없어 b8 의 말투로 새로 지었다 */
-export function batchBubble(count: number, allAccepted: boolean, myTurn: boolean): Bubble {
-  const people = peopleWord(count);
-  if (myTurn) return { lead: `${people}이 모두 수락했어요`, title: '새 차용증에\n서명해 주세요' };
-  return { lead: `요청 ${count}장을 보냈어요`, title: allAccepted ? `${people}이 모두\n수락했어요` : `${people} 답을\n기다리고 있어요` };
-}
-
 // ─── 보내기 ────────────────────────────────────────────
 
 /** 보낼 값: 약속마다 새 일정은 안 끝난 회차 전부(after 그대로, 앱이 고치지 않는다) */
@@ -621,7 +623,7 @@ export function sendResult({ draftId, items }: SendTry, latest: AssistantLatest 
   const batchId = open[0].batchId ?? null;
   const mine = items.every((item, index) => {
     const change = changes[index];
-    return !change || (change.requesterRole === 'BORROWER' && change.source === 'AI' && (change.batchId ?? null) === batchId && sameSchedule(change.after, item.after));
+    return !change || (fromHelper(change) && (change.batchId ?? null) === batchId && sameSchedule(change.after, item.after));
   });
   if (!mine || (batchId !== null) !== items.length > 1) return 'other';
   return open.length === items.length ? 'sent' : 'part';
@@ -636,7 +638,7 @@ export function endedBy(status: ChangeRequest['status'] | undefined): 'answered'
 
 /** a11-send 는 보내기의 결과를 모를 때의 a11(이미 갔을 수 있어 글이 다르다) */
 export type HelperDialog = 'a1' | 'a2' | 'a3' | 'a4' | 'a5' | 'a6' | 'a7' | 'a8' | 'a9' | 'a10' | 'a11' | 'a11-send' | 'a12';
-export type HelperAction = 'start' | 'answer' | 'send' | 'cancel' | 'stop' | 'discard' | 'revise';
+export type HelperAction = 'start' | 'answer' | 'send' | 'cancel' | 'stop' | 'discard' | 'revise' | 'sign';
 
 /** reload 조용히 다시 읽기(toast 가 있으면 한 줄 안내), invalid 이 안은 보낼 수 없음(b6 모양), none 앱 공통 처리(401) */
 export type HelperOutcome =
@@ -673,10 +675,15 @@ export function isUnknownResult(error: Pick<ApiError, 'status'>): boolean {
   return error.status === 0 || error.status === 429 || error.status >= 500;
 }
 
+/** 서버가 오류에 짚어 준 막힌 약속(details.contractId). 없으면 null */
+export function blockedContractId(error: Pick<ApiError, 'details'>): number | null {
+  const id = (error.details as { contractId?: unknown } | undefined)?.contractId;
+  return typeof id === 'number' ? id : null;
+}
+
 export function helperOutcome(error: ApiError, action: HelperAction): HelperOutcome {
   if (error.status === 401) return { kind: 'none' };
-  const detail = (error.details as { contractId?: unknown } | undefined)?.contractId;
-  const contractId = typeof detail === 'number' ? detail : null;
+  const contractId = blockedContractId(error);
   if (action === 'cancel' && error.code === 'INVALID_STATE') return { kind: 'dialog', dialog: 'a5', contractId };
   const dialog = DIALOG_OF[error.code];
   if (dialog) return { kind: 'dialog', dialog, contractId };

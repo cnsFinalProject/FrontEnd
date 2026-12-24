@@ -48,6 +48,8 @@ type Props = {
   accent?: string;
   /** 수달을 칸에 맞춰 잘라 그림(12.19 F5b). 없으면 지금 그대로. 위 머리 주석 참고 */
   otterCrop?: OtterCrop;
+  /** 수달 위끝을 말풍선 위끝보다 이만큼 아래에(12.16 7k, 7l 은 8: 말풍선 10, 수달 18). 기본 0(탁유진 12.24 더함) */
+  otterTop?: number;
 };
 
 /**
@@ -64,7 +66,7 @@ function splitAccent(title: string, accent: string | undefined): [string, string
   return [title.slice(0, at), accent, title.slice(at + accent.length)];
 }
 
-export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left', accent, otterCrop }: Props) {
+export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize = 'md', overlap = false, otterSide = 'left', accent, otterCrop, otterTop = 0 }: Props) {
   const right = otterSide === 'right';
   const parts = splitAccent(title, accent);
   const crop = otterCrop ?? null;
@@ -77,7 +79,7 @@ export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize =
           </View>
         </View>
       ) : (
-        <View style={[styles.otter, overlap && styles.otterOverlap]}>
+        <View style={[styles.otter, overlap && styles.otterOverlap, otterTop > 0 && { marginTop: otterTop }]}>
           <Otter pose={otter} place="center" width={otterWidth ?? styles.otterSize.width} />
         </View>
       )}
