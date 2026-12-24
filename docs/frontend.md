@@ -514,7 +514,7 @@ type ChangeRequest = {
 - `GENERATING`, 409 `DOCUMENT_GENERATING` 은 「PDF 만드는 중」이고 화면이 보일 때 3초마다 다시 읽는다. 다 되면 토스트.
 - 앱 안 PDF 는 `PdfView`: 웹은 브라우저 PDF 보기, iOS 는 웹뷰, 안드로이드는 `react-native-pdf-renderer`(기기의 `PdfRenderer`, 보기만 되고 저장이나 공유 버튼이 없음). 세 곳 모두 송금 전에도 보인다.
 - 안드로이드는 파일만 그릴 수 있어 받은 바이트를 앱 전용 캐시(`cacheDir/pdf-view/view-번호.pdf`)에 잠깐 쓴다(`src/lib/pdfTempFile.android.ts`). 화면을 닫을 때, 로그인이나 로그아웃 때, 앱을 다시 켤 때 지운다. 다른 앱은 읽지 못하고, 파일 주소를 다른 앱에 넘기거나 로그에 남기지 않는다. 쪽 그림의 긴 변은 2048 픽셀, 확대는 4배까지다(그림이 너무 크면 안드로이드가 앱을 끈다. 낮은 기기에서 꺼지면 `MAX_PAGE_PIXELS` 를 1536 으로).
-- **안드로이드 PDF 보기 확인**: `react-native-pdf-renderer` 는 Expo Go 에 없고 이미 만든 개발 빌드에도 없으므로 `npx expo run:android`(또는 EAS)로 **다시 만들어야** 한다. 만들지 않은 앱에서는 멈추지 않고 「PDF를 불러오지 못했어요」가 뜬다(개발 모드 로그에 까닭). iOS 에는 이 패키지를 넣지 않는다(`react-native.config.js`). 실기기에서 볼 것: 두 쪽짜리 한글 차용증의 글자와 쪽 넘기기, 4배까지 확대하고 옮겨도 꺼지지 않는지, 송금 전에도 보이는지, 기기 뒤로, 닫은 뒤 `adb shell run-as <패키지 이름> ls cache/pdf-view` 가 비는지, 앱을 강제로 끈 뒤 다시 켜면 남은 파일이 지워지는지. 배포용(release) 빌드에서도 한 번 연다.
+- **안드로이드 PDF 보기 확인**: `react-native-pdf-renderer` 는 Expo Go 에 없고 이미 만든 개발 빌드에도 없으므로 `npx expo run:android`(또는 EAS)로 **다시 만들어야** 한다. 만들지 않은 앱에서는 멈추지 않고 「PDF를 불러오지 못했어요」가 뜬다(개발 모드 로그에 까닭). iOS 에는 이 패키지를 넣지 않는다(`react-native.config.js`). 실기기에서 볼 것: 두 쪽짜리 한글 차용증의 글자와 쪽 넘기기, 4배까지 확대하고 옮겨도 꺼지지 않는지, 송금 전에도 보이는지, 기기 뒤로, 닫은 뒤 `adb shell run-as <패키지 이름> ls cache/pdf-view` 가 비는지, 앱을 강제로 끈 뒤 다시 켜면 남은 파일이 지워지는지. 배포용(release) 빌드에서도 한 번 연다. 목업 PDF 는 한 쪽이고 글꼴을 넣지 않아 기기에 따라 한글이 다르게 보이거나 빠질 수 있다. 두 쪽과 한글은 실제 서버 PDF 로 본다. 윈도우에서 로컬로 만들 때는 저장소를 한글이 없는 경로에 둔다(Gradle 이 한글 경로의 `node_modules` 를 찾지 못함).
 
 ## 송금 · 갚기 연동
 
