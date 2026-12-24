@@ -75,7 +75,9 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
     if (reread && request === 'stop') undone = 'stop';
     if (reread && request === 'quit') undone = failure === 'unknown' ? 'quitUnknown' : 'quit';
     // 합의안이 바뀜(VERSION_CONFLICT 등): 답은 이미 지워졌고 새 조건을 보고 있다
-    if (stage !== null && isLiveSignStage(stage) && fresh?.latestOffer && fresh.latestOffer.offerId !== offerId) return toastNewOffer(undone);
+    if (stage !== null && isLiveSignStage(stage) && fresh?.latestOffer && fresh.latestOffer.offerId !== offerId) {
+      return toastNewOffer(undone === 'stop' && stage !== 'safety' ? 'stopPassed' : undone);
+    }
     if (stage === 'negotiating' && undone) return toastReopened(callName(fresh?.peer?.name ?? '상대'), undone);
     if (failure === 'answered' && stage === 'sign') {
       // 다른 기기에서 먼저 통과함. 멈추려던 사람을 말없이 서명 화면으로 보내지 않는다

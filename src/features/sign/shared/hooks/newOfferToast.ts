@@ -13,6 +13,8 @@ const NEW_OFFER_SUB = '조건을 다시 확인해 주세요';
  */
 const UNDONE = {
   stop: ['아직 멈추지 않았어요', `${NEW_OFFER}. 다시 확인해 주세요`],
+  /** 새 합의안의 안전 확인을 다른 기기에서 이미 마친 뒤. 원문과 기다림 화면에는 「멈추기」가 없어 할 수 있는 일을 알린다 */
+  stopPassed: ['아직 멈추지 않았어요', '멈추려면 약속을 취소해 주세요'],
   quit: ['약속을 취소하지 못했어요', NEW_OFFER],
   quitUnknown: ['응답을 받지 못했어요', NEW_OFFER],
 } as const;

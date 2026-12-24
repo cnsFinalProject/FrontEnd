@@ -253,9 +253,9 @@ test('상대가 이미 합의를 푼 뒤면 INVALID_STATE 와 VERSION_CONFLICT �
   assert.deepEqual(outcomes, [...expected, ...expected]);
 });
 
-test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내가 한 번이고 사실과 같다: 원문 화면, 협상, 협상 끝, 요청 중 먼저 바뀌거나 풀림', async () => {
+test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내가 한 번이고 사실과 같다: 원문 화면, 서명까지 마침, 협상, 협상 끝, 요청 중 먼저 바뀌거나 풀림', async () => {
   const outcomes: Record<string, unknown> = {};
-  for (const state of ['원문', '협상', '끝', '먼저 바뀜', '먼저 풀림']) {
+  for (const state of ['원문', '서명 뒤', '협상', '끝', '먼저 바뀜', '먼저 풀림']) {
     resetNegotiateMock();
     toasts.messages.length = 0;
     useToastStore.setState({ current: null });
@@ -263,11 +263,12 @@ test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내�
     await choose(screen, LENDER_QUESTIONS[0].yes);
     if (state === '협상') simulateSignPeer(safetyFirst, 'reopen', getDevFlags());
     if (state === '끝') simulateSignPeer(safetyFirst, 'quit', getDevFlags());
-    if (state === '원문') {
-      // 다른 기기에서 새 합의안의 안전 확인까지 통과함
+    if (state === '원문' || state === '서명 뒤') {
+      // 다른 기기에서 새 합의안의 안전 확인까지(서명 뒤 = 서명까지) 마침
       reagree(safetyFirst);
       originals.safetyCheck(safetyFirst, { offerId: offerOf(safetyFirst), answers: LENDER_QUESTIONS.map(({ code }) => ({ questionCode: code, answer: 'NO' })) }, getDevFlags());
     }
+    if (state === '서명 뒤') signAsMe(safetyFirst);
     await screen.run(primary(screen).onPress);
     if (state === '먼저 바뀜') {
       reagree(safetyFirst);
@@ -284,13 +285,17 @@ test('「멈추기」가 되지 않았을 때 다시 읽은 상태마다 안내�
     assert.ok(await screen.until(() => client.isMutating() === 0));
     if (state === '협상' || state === '먼저 풀림') assert.ok(await screen.until(() => screen.navigations.length > 0));
     if (state === '원문') assert.ok(await screen.until(() => screen.button(REOPEN) !== undefined));
+    if (state === '서명 뒤') assert.equal(stored(safetyFirst).myAction, 'WAIT_PEER_SIGN');
+    // 「멈추기」가 없는 화면이라, 안내한 「약속 취소」가 그 화면에 있어야 한다
+    if (state === '원문' || state === '서명 뒤') assert.ok(await screen.until(() => screen.canPress('약속 취소')));
     if (state === '끝') assert.ok(await screen.until(() => screen.sheet() !== undefined));
     outcomes[state] = [[...toasts.messages], useToastStore.getState().current?.sub, screen.navigations.length];
     await screen.close();
   }
   const changed = '그사이 내용이 바뀌었어요. 다시 확인해 주세요';
   assert.deepEqual(outcomes, {
-    원문: [[NOT_STOPPED], changed, 0],
+    원문: [[NOT_STOPPED], '멈추려면 약속을 취소해 주세요', 0],
+    '서명 뒤': [[NOT_STOPPED], '멈추려면 약속을 취소해 주세요', 0],
     협상: [[NOT_STOPPED], '하린님이 합의를 풀었어요', 1],
     끝: [[], undefined, 0],
     '먼저 바뀜': [[NOT_STOPPED], changed, 0],
