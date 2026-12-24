@@ -27,6 +27,7 @@ import {
   overdueScenarioOf,
   setMockOverdueScenario,
 } from '@/api/mock/fixtures/overdue';
+import { mockPastTransfer } from '@/api/mock/fixtures/inbox';
 import { buildSummary, type SummarySource } from '@/api/mock/fixtures/repay';
 import { mockRepay, mockTransfer, repayStoryToday, setMockRepayScenario, withMockRepays } from '@/api/mock/fixtures/repayStory';
 import { kstDateOf } from '@/domain/dates';
@@ -126,7 +127,7 @@ export function setRepayDevState(value: string | undefined): void {
 
 /** API-TR-05 송금 상태(대여 송금과 갚기 한 건). TRANSFER_NOT_FOUND(404), NOT_PARTY(403) */
 export async function getTransfer(transferId: number): Promise<TransferStatus> {
-  if (USE_MOCK) return mockCall((flags) => mockTransfer(flags, transferId));
+  if (USE_MOCK) return mockCall((flags) => mockPastTransfer(transferId) ?? mockTransfer(flags, transferId));
   return request<TransferStatus>(`/transfers/${encodeURIComponent(String(transferId))}`);
 }
 
@@ -259,7 +260,7 @@ const OVERDUE_SIGNAL_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * 실시간 신호를 받으면 새로 읽을 쿼리 열쇠(연체 화면 F8b, F8d 가 보는 상세, 회차, 날짜 알림).
- * 앱에 아직 실시간 연결이 없어(15번 알림 묶음) 지금은 화면이 다시 보일 때 새로 읽고, 연결이 생기면 이 함수로 무효화한다
+ * 앱에 아직 실시간 연결이 없어 지금은 화면이 다시 보일 때 새로 읽고, 연결이 생기면 이 함수로 무효화한다
  */
 export function overdueSignalKeys(signal: RealtimeSignal): readonly (readonly unknown[])[] {
   if (!('contractId' in signal) || !OVERDUE_SIGNAL_TYPES.has(signal.type)) return [];
