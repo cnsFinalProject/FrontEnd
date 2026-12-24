@@ -4,9 +4,10 @@
 // 쪽을 그림으로 그려 글자 고르기와 읽기 도구로 본문 읽기는 안 된다. 같은 내용은 차용증 보기 화면에 글로 있다.
 
 import { useEffect, useRef, useState } from 'react';
-import { UIManager, View } from 'react-native';
+import { View } from 'react-native';
 import PdfRendererView from 'react-native-pdf-renderer';
 
+import { missingPdfPart } from '@/lib/pdfFile';
 import { removePdfTemp, writePdfTemp } from '@/lib/pdfTempFile.android';
 
 import type { PdfViewProps } from './PdfView';
@@ -21,9 +22,6 @@ const MAX_PAGE_PIXELS = 2048;
 /** 두 손가락, 두 번 누르기로 커지는 한도. 그림 한도 때문에 더 키워도 또렷해지지 않는다 */
 const MAX_ZOOM = 4;
 
-/** Expo Go 와 이 패키지를 넣기 전에 만든 개발 빌드에는 그리는 부품이 없다. 그대로 그리면 앱이 멈춰 개발 모드에서만 먼저 본다 */
-const missingInThisBuild = () => __DEV__ && !UIManager.hasViewManagerConfig('RNPdfRendererView');
-
 export function PdfView({ bytes, label, onError }: PdfViewProps) {
   const [file, setFile] = useState<{ bytes: PdfViewProps['bytes']; uri: string } | null>(null);
   const fail = useRef(onError);
@@ -34,7 +32,8 @@ export function PdfView({ bytes, label, onError }: PdfViewProps) {
   useEffect(() => {
     let gone = false;
     let made: string | null = null;
-    if (missingInThisBuild()) {
+    // 화면이 canShowPdf() 로 먼저 거르지만, 거르지 않고 써도 앱이 멈추지 않게 한 번 더 본다
+    if (missingPdfPart()) {
       console.warn('이 앱에는 PDF 보기 부품이 없어요. 개발 빌드를 다시 만들어 주세요(docs/frontend.md).');
       fail.current();
       return;

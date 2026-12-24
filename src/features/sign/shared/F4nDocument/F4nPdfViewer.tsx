@@ -1,6 +1,6 @@
 // F4n s4 PDF 뷰어, 피그마 1208 프론트 2027:134(12.16 A1. 7n, 7d s2 가 같이 쓰는 부품), 주인 진성민
 // 주소 /contract/[id]/sign/document?pdf=판번호. 지금 판과 대체된 판을 모두 연다(F-CTR-20). ✕ 와 뒤로는 연 화면으로, 없으면 차용증 보기로.
-// PDF 는 받은 바이트로 그린다(src/ui/PdfView).
+// PDF 는 받은 바이트로 그린다(src/ui/PdfView). 그릴 수 없는 곳(휴대폰 웹, 그리는 부품이 없는 안드로이드 앱)은 받지 않고 안내만 보인다(src/lib/pdfFile.ts).
 // 아래 「PDF 내려받기」는 차용증 보기의 「내려받기」와 같다(송금 전 잠김). 이유 글을 버튼 아래에 두고, 보고 있는 동안 송금이 끝나면 풀린다.
 
 import { useIsFocused, useRouter } from 'expo-router';
@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useContractDocuments } from '@/api/document';
 import { isMaking, lockText, paperNote } from '@/domain/signedPaper';
+import { canShowPdf, isMobileWeb } from '@/lib/pdfFile';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { Button } from '@/ui/Button';
 import { PdfView } from '@/ui/PdfView';
@@ -24,7 +25,7 @@ import { useSavePaper } from './hooks/useSavePaper';
 import { usePaperContract, usePaperDenied, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { CloseMark, DownloadMark } from './parts/PaperIcons';
 
-/** 문서 자리 가운데 글(불러오는 중, 만드는 중, 못 불러옴) */
+/** 문서 자리 가운데 글(불러오는 중, 만드는 중, 못 불러옴, 그릴 수 없는 기기) */
 function Notice({ text, busy, onRetry }: { text: string; busy?: boolean; onRetry?: () => void }) {
   return (
     <View style={styles.notice} accessibilityLiveRegion="polite">
@@ -49,9 +50,10 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
   const paper = useSignedPaper(contractId, version, contract.data?.status);
   useReadOnReturn(contractId, version);
   const denied = usePaperDenied(contractId, version, { contract, documents, paper });
+  const shows = canShowPdf();
   const doc = paper.data;
   const making = isMaking(doc);
-  const pdf = usePaperPdf(contractId, version, doc !== undefined && !making);
+  const pdf = usePaperPdf(contractId, version, shows && doc !== undefined && !making);
   const saver = useSavePaper(contractId, version);
   /** 받았지만 그리지 못한 바이트(앱). 다시 받은 것은 새 바이트라 다시 그려 본다 */
   const [brokenBytes, setBrokenBytes] = useState<typeof pdf.data>(undefined);
@@ -79,12 +81,18 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
   };
   const failed = !making && ((paper.isError && doc === undefined && !paper.isFetching) || (pdf.isError && !pdf.isFetching) || (broken && !pdf.isFetching));
   const locked = Boolean(doc && !doc.downloadable);
-  const lock = doc && locked && contract.data ? lockText(contract.data.status, doc.terms.amount) : null;
+  const lock = doc && locked && contract.data ? lockText(contract.data.status, doc.terms.amount, shows) : null;
   const docNo = doc?.contractNo ?? item?.docNo;
 
   const view = () => {
     if (failed) return <Notice text="PDF를 불러오지 못했어요" onRetry={reload} />;
-    if (making) return <Notice busy text="PDF를 만드는 중이에요. 다 되면 여기에 보여요" />;
+    if (making) return <Notice busy text={shows ? 'PDF를 만드는 중이에요. 다 되면 여기에 보여요' : 'PDF를 만드는 중이에요'} />;
+    if (doc && isMobileWeb()) {
+      return <Notice text={locked ? '휴대폰 웹에서는 PDF를 볼 수 없어요' : '휴대폰 웹에서는 PDF를 볼 수 없어요. 아래 버튼을 누르면 내려받아요'} />;
+    }
+    if (doc && !shows) {
+      return <Notice text={locked ? '이 휴대폰에서는 앱 안에서 PDF를 볼 수 없어요' : '이 휴대폰에서는 앱 안에서 PDF를 볼 수 없어요. 아래 버튼을 누르면 다른 앱으로 열어요'} />;
+    }
     if (!pdf.data || broken) return <Notice busy text="PDF를 불러오는 중이에요" />;
     return <PdfView bytes={pdf.data} label="차용증 PDF" hideToolbar={locked} onError={() => setBrokenBytes(pdf.data)} />;
   };

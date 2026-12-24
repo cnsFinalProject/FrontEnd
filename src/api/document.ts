@@ -275,6 +275,7 @@ export async function fetchSignedBytes(contractId: number, version: number, url:
   throwIfAborted(signal);
   if (USE_MOCK) {
     const list = await mockCall((flags) => {
+      throwIfAborted(signal); // 끊긴 받기가 「첫 받기만 403」을 쓰지 않게
       if (flags.signedPdfFail) return mockFail('NETWORK_ERROR', 'PDF를 받지 못했어요.', 0);
       if (takeExpired(flags)) return mockFail('DOCUMENT_FETCH_FAILED', 'PDF를 받지 못했어요.', 403);
       return Array.from(mockSignedPdf(mockSigned(contractId, version, flags)));
