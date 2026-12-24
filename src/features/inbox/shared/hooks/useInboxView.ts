@@ -26,7 +26,7 @@ export function useInboxView(nearEnd: boolean) {
   const [refreshing, setRefreshing] = useState(false);
 
   const me = useMe();
-  const { data: count, refetch: refetchCount, isFetchedAfterMount: countSettled } = useUnreadCount();
+  const { data: count, refetch: refetchCount, isFetchedAfterMount: countSettled, isError: countFailed } = useUnreadCount();
   const contracts = useContracts('ACTIVE', { includeCompleted: false }); // 홈과 같은 캐시
   const { refetch: refetchContracts } = contracts;
   const lend = useInbox('LEND', 'ALL');
@@ -47,8 +47,8 @@ export function useInboxView(nearEnd: boolean) {
   const hasLists = lend.data !== undefined && borrow.data !== undefined;
   const needsCount = (lend.hasNextPage || borrow.hasNextPage) && allRead(lists);
   if (view === null && settled && hasLists && (countSettled || !needsCount)) {
-    // 다음 쪽이 없으면 목록이 전부라 보지 않는다(홈 종이 남긴 옛 수일 수 있다)
-    const tab = firstTab(lists, needsCount ? count : null);
+    // 다음 쪽이 없으면 목록이 전부라 수를 보지 않는다. 새로 읽지 못한 수(홈 종이 남긴 옛 수)도 쓰지 않는다
+    const tab = firstTab(lists, needsCount && !countFailed ? count : null);
     setView({ tab, category: 'ALL', opened: tab });
   }
 

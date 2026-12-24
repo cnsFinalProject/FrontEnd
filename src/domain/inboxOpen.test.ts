@@ -122,6 +122,15 @@ test('들어온 돈(REPAID, 빌려준 사람): 마지막에 받은 회차의 알
   assert.equal(goes(notice('REPAID'), { installments: both }), DETAIL, '빌린 사람인데 송금 번호가 없음');
 });
 
+test('들어온 돈: 30초 간격으로 두 회차를 받았으면 어느 알림이든 약속 상세(어느 회차인지 모름)', () => {
+  const paid = (label: string, paidAt: string, id: number) => ({ ...turn(label, 'PAID', id), paidAt });
+  const twice = { contract: lender(), installments: list(paid('1', '2027-02-28T12:00:00Z', 1), paid('2', '2027-02-28T12:00:30Z', 2)) };
+  const at = (createdAt: string) => notice('REPAID', { tab: 'LEND', createdAt });
+  assert.equal(goes(at('2027-02-28T12:00:00Z'), twice), DETAIL);
+  assert.equal(goes(at('2027-02-28T12:00:32Z'), twice), DETAIL);
+  assert.equal(goes(at('2027-02-28T12:05:00Z'), twice), '/contract/[id]/received', '둘 다 지난 뒤 늦게 온 알림');
+});
+
 test('연체와 사정 알림', () => {
   const late = list(turn('2', 'OVERDUE'));
   assert.equal(goes(notice('OVERDUE', { tab: 'LEND' }), { contract: lender(), installments: late }), DETAIL);

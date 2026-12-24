@@ -159,15 +159,19 @@ export function useUnreadCount() {
 }
 
 const countReadAt = (client: QueryClient) => client.getQueryState(noticeKeys.unreadCount)?.dataUpdatedAt;
+const countFailures = (client: QueryClient) => client.getQueryState(noticeKeys.unreadCount)?.errorUpdateCount ?? 0;
+/** 틀릴 수 있는 안 읽은 수를 읽은 때. 다시 읽던 것을 다음 읽음이 멈춰도, 그 읽음이 이어서 알 수 있게 둔다 */
+const doubtfulCountAt = new WeakMap<QueryClient, number | undefined>();
 
-/** 읽음을 보낼 때 적어 두는 것: 계정, 읽음이 될 알림, 그때의 안 읽은 수를 읽은 때 */
-const readSent = (client: QueryClient, ids: readonly number[]) => ({ generation: sessionGeneration(), ids: new Set(ids), countAt: countReadAt(client) });
+/** 읽음을 보낼 때 적어 두는 것: 계정, 서버가 읽음으로 바꿀 알림인지, 그때의 안 읽은 수를 읽은 때 */
+const readSent = (client: QueryClient, isRead: (notice: Notice) => boolean) => ({ generation: sessionGeneration(), isRead, countAt: countReadAt(client) });
 
 /**
  * 서버가 읽음으로 바꾼 뒤 목록의 점과 안 읽은 수를 고치고, 둘 다 다시 읽는다.
  * - 읽음 전에 보낸 읽기(이어 읽기 포함)가 늦게 와서 점을 되살리지 않게 먼저 멈춘다. 그 사이 계정이 바뀌었으면 false
- * - 점은 보낼 때 있던 알림만 지운다. 답을 기다리는 사이 온 새 알림은 안 읽음 그대로
- * - 수는 보낸 뒤 새로 읽었으면 이미 뺀 수일 수 있어 손대지 않는다. 고칠 때는 읽은 때를 그대로 두어, 같이 보낸 다른 읽음도 뺄 수 있게 한다
+ * - 수를 고칠 때는 읽은 때를 그대로 두어, 같이 보낸 다른 읽음도 뺄 수 있게 한다
+ * - 보낸 뒤 새로 읽은 수는 이 읽음을 이미 뺀 수인지 알 수 없어 손대지 않고 다시 읽는다. 그것도 실패하면 틀릴 수 있는 수를 버린다(화면은 목록만 보고 말한다).
+ *   다음 읽음이 다시 읽기를 멈춘 것은 실패가 아니다. 그 읽음이 다시 읽고, 실패하면 버린다
  */
 async function applyRead(client: QueryClient, sent: ReturnType<typeof readSent>, countNow: (count: UnreadCount) => UnreadCount): Promise<boolean> {
   if (sent.generation !== sessionGeneration()) return false;
@@ -178,14 +182,19 @@ async function applyRead(client: QueryClient, sent: ReturnType<typeof readSent>,
       ...list,
       pages: list.pages.map((page) => ({
         ...page,
-        groups: page.groups.map((group) => ({ ...group, items: group.items.map((notice) => (sent.ids.has(notice.notificationId) ? { ...notice, read: true } : notice)) })),
+        groups: page.groups.map((group) => ({ ...group, items: group.items.map((notice) => (sent.isRead(notice) ? { ...notice, read: true } : notice)) })),
       })),
     },
   );
-  if (sent.countAt === countReadAt(client)) {
-    client.setQueryData<UnreadCount>(noticeKeys.unreadCount, (count) => count && countNow(count), { updatedAt: sent.countAt });
-  }
-  void client.invalidateQueries({ queryKey: noticeKeys.inbox });
+  const countAt = countReadAt(client);
+  if (countAt === sent.countAt) client.setQueryData<UnreadCount>(noticeKeys.unreadCount, (count) => count && countNow(count), { updatedAt: countAt });
+  else doubtfulCountAt.set(client, countAt);
+  const failures = countFailures(client);
+  void client.invalidateQueries({ queryKey: noticeKeys.inboxLists });
+  void client.invalidateQueries({ queryKey: noticeKeys.unreadCount }).then(() => {
+    if (sent.generation !== sessionGeneration() || countFailures(client) === failures) return;
+    if (countReadAt(client) === countAt && doubtfulCountAt.get(client) === countAt) void client.resetQueries({ queryKey: noticeKeys.unreadCount });
+  });
   return true;
 }
 
@@ -199,7 +208,7 @@ export function useReadNotice() {
     mutationKey: noticeKeys.readNotice,
     mutationFn: (notice: Notice) => readNotice(notice.notificationId),
     networkMode: 'always',
-    onMutate: (notice) => readSent(queryClient, [notice.notificationId]),
+    onMutate: ({ notificationId }) => readSent(queryClient, (notice) => notice.notificationId === notificationId),
     onSuccess: (_done, notice, sent) => applyRead(queryClient, sent, (count) => countAfterRead(count, notice, 1)),
   });
   return (notice: Notice) => {
@@ -216,8 +225,12 @@ export function useReadAllNotices({ onDone, onFailed }: { onDone: (sent: ReadAll
     networkMode: 'always',
     onMutate: ({ tab, category }) => {
       const lists = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: noticeKeys.inboxLists });
-      const inView = lists.flatMap(([, list]) => noticesOf(list?.pages ?? [])).filter((notice) => notice.tab === tab && (category === 'ALL' || notice.category === category));
-      return readSent(queryClient, inView.map((notice) => notice.notificationId));
+      const inView = (notice: Notice) => notice.tab === tab && (category === 'ALL' || notice.category === category);
+      const seen = lists.flatMap(([, list]) => noticesOf(list?.pages ?? [])).filter(inView);
+      const ids = new Set(seen.map((notice) => notice.notificationId));
+      // 그 사이 이어 읽은 옛 쪽도 읽음이 된다. 보낼 때 본 가장 최근 알림보다 뒤에 온 것만 새 알림으로 보고 안 읽음으로 둔다
+      const newestAt = Math.max(...seen.map((notice) => Date.parse(notice.createdAt)));
+      return readSent(queryClient, (notice) => inView(notice) && (ids.has(notice.notificationId) || Date.parse(notice.createdAt) <= newestAt));
     },
     onSuccess: async (_done, body, sent) => {
       if (await applyRead(queryClient, sent, (count) => countAfterRead(count, body))) onDone(body);

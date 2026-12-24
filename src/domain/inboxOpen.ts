@@ -64,17 +64,22 @@ export function needsInstallments(notice: Pick<Notice, 'type'>, contract: Pick<C
 
 /**
  * 갚은 때(trade)와 알림 때(notification)는 다른 서버가 적어, 이만큼은 어긋나도 같은 입금으로 본다.
- * 여유가 없으면 알림 서버 시계가 조금 늦은 것만으로 맞는 알림이 들어옴 화면을 못 연다. 갚을 때마다 PIN 을 넣어 1분 안에 두 회차가 들어오는 일은 드물다
+ * 여유가 없으면 알림 서버 시계가 조금 늦은 것만으로 맞는 알림이 들어옴 화면을 못 연다
  */
 const CLOCK_GAP_MS = 60_000;
 
 /**
  * 들어온 돈 알림(REPAID)이 마지막에 받은 회차의 것인지. 들어옴 화면(F5b, F6e)은 늘 그 회차(latestPaid)를 보여,
- * 알림 뒤에 받은 회차가 있거나 회차를 못 읽었으면 다른 돈을 보일 수 있어 열지 않는다
+ * 알림 뒤에 받은 회차가 있거나, 알림 때 가까이에 받은 회차가 둘 이상이거나, 회차를 못 읽었으면 다른 돈을 보일 수 있어 열지 않는다
  */
 function isLastPaid(notice: Notice, installments: InstallmentList | null): boolean {
-  const last = latestPaid(visibleInstallments(installments?.installments ?? []));
-  return Boolean(last?.paidAt && Date.parse(last.paidAt) <= Date.parse(notice.createdAt) + CLOCK_GAP_MS);
+  const items = visibleInstallments(installments?.installments ?? []);
+  const last = latestPaid(items);
+  if (!last?.paidAt) return false;
+  /** 알림보다 얼마나 뒤에 받았는지 */
+  const after = (paidAt: string) => Date.parse(paidAt) - Date.parse(notice.createdAt);
+  const near = items.filter((item) => item.status === 'PAID' && item.paidAt && Math.abs(after(item.paidAt)) <= CLOCK_GAP_MS);
+  return after(last.paidAt) <= CLOCK_GAP_MS && near.length < 2;
 }
 
 /** 약속이 끝났다고 알리는 알림. 「이 약속은 끝났어요」를 다시 묻지 않고 바로 끝난 약속으로 간다 */

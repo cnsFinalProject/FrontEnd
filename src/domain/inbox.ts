@@ -114,7 +114,8 @@ export const allRead = (lists: ByTab): boolean => latestUnread(lists) === null;
 
 /**
  * 처음 여는 칸: 가장 최근 안 읽은 알림이 있는 칸, 없으면 가장 최근 알림이 있는 칸, 둘 다 비면 갚을 약속.
- * 안 읽은 알림이 다음 쪽에만 있으면 칸별 안 읽은 수(count)로 안다. 두 칸 다 그러면 어느 쪽이 더 최근인지 몰라 가장 최근 알림의 칸
+ * 읽어 둔 첫 쪽 안에서 고른다. 첫 쪽이 모두 읽음이면 칸별 안 읽은 수(count)로 다음 쪽을 짐작하고, 두 칸 다 있으면 가장 최근 알림의 칸.
+ * 다음 쪽의 안 읽은 알림이 언제 것인지는 모른다. 찾으려고 여러 쪽을 읽으면 처음 화면이 늦어져 하지 않는다(MISSING.md)
  */
 export function firstTab(lists: ByTab, count: UnreadCount | null = null): InboxTab {
   const unread = latestUnread(lists);

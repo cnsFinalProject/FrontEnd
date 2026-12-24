@@ -20,17 +20,18 @@ import { toast } from '@/ui/toast';
 /** 다시 읽어도 같은 답인지: 볼 수 없는 약속(약속 상세가 「이 약속을 볼 수 없어요」를 띄우는 코드와 같다), 없는 송금 */
 const isGone = (error: unknown): boolean => cannotSeeError(error) || (isApiError(error) && error.code === 'TRANSFER_NOT_FOUND');
 
-type Read<T> = { data: T | null; gone: boolean };
-const NOT_ASKED = { data: null, gone: false };
+/** failed: 연결이나 서버 오류라 다시 하면 읽힐 수 있음. 볼 수 없는 것, 없는 것은 data 만 null */
+type Read<T> = { data: T | null; failed: boolean };
+const NOT_ASKED = { data: null, failed: false };
 
 /** 읽지 못한 것은 null(noticeTarget 이 약속 상세로 보낸다) */
 const settle = <T>(reading: Promise<T>): Promise<Read<T>> =>
   reading.then(
-    (data) => ({ data, gone: false }),
-    (error: unknown) => ({ data: null, gone: isGone(error) }),
+    (data) => ({ data, failed: false }),
+    (error: unknown) => ({ data: null, failed: !isGone(error) }),
   );
 
-/** missed: 약속(번호를 모르면 송금)을 연결이나 서버 오류로 못 읽음. 볼 수 없는 것은 그렇게 알려 주므로 읽음이 된다 */
+/** missed: 약속, 송금, 꼭 볼 회차 가운데 하나를 연결이나 서버 오류로 못 읽어, 알림이 말하는 것을 못 보여 줬을 수 있음 */
 type Found = { target: NoticeTarget; missed: boolean };
 
 /** 누른 순간의 약속, 송금, 회차를 읽어 갈 곳을 정한다. 약속과 회차는 캐시에도 담아 여는 화면이 바로 그린다 */
@@ -47,9 +48,11 @@ async function findTarget(client: QueryClient, notice: Notice): Promise<Found> {
   const id = contractIdOf(notice, transfer);
   const found = known === null && id !== null ? await readContract(id) : first;
   const contract = found.data;
-  const installments = id !== null && needsInstallments(notice, contract, transfer) ? (await readInstallments(id)).data : null;
-  const missed = id !== null ? contract === null && !found.gone : transferId !== null && !sent.gone;
-  return { target: noticeTarget(notice, { contract, transfer, installments }), missed };
+  const turns = id !== null && needsInstallments(notice, contract, transfer) ? await readInstallments(id) : NOT_ASKED;
+  // 볼 수 없는 약속이면 여는 화면이 그렇게 알려 주므로 다른 읽기가 실패했어도 읽음이 된다
+  const cannotSee = id !== null && contract === null && !found.failed;
+  const missed = !cannotSee && (found.failed || sent.failed || turns.failed);
+  return { target: noticeTarget(notice, { contract, transfer, installments: turns.data }), missed };
 }
 
 export type NoticeDialog = Extract<NoticeTarget, { kind: 'ended' | 'failed' }>;

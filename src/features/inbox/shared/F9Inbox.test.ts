@@ -24,21 +24,25 @@ const { mockCall } = api;
 // 기본 목업에 없는 약속 번호를 읽을 때(API-CTR-02) 맨 먼저 부르는 것
 const contracts = real<{ overdueStoryContract: (...args: unknown[]) => unknown }>('api/mock/fixtures/overdue');
 const { overdueStoryContract } = contracts;
+// 회차 읽기(API-TR-03) 목업이 부르는 것
+const turns = real<{ withMockRepays: (...args: unknown[]) => unknown }>('api/mock/fixtures/repayStory');
+const { withMockRepays } = turns;
+const helperMock = real<{ setMockHelperEntry: (contractId: number, source: unknown) => void; resetHelperMock: () => void }>('api/mock/fixtures/helper');
 
-/** 이 요청은 서버가 바로 처리하고 답만 늦는다. answer 를 부르면 가장 먼저 보낸 것의 답이 온다 */
-function lateAnswer(name: 'mockReadNotice' | 'mockReadAll' | 'mockUnreadCount') {
+/** 이 요청은 서버가 바로 처리하고(run) 답만 늦는다. answer 를 부르면 가장 먼저 보낸 것의 답이 온다 */
+function lateAnswer(name: 'mockReadNotice' | 'mockReadAll' | 'mockUnreadCount', run = original[name] as (...args: unknown[]) => unknown) {
   const held: (() => void)[] = [];
   let hit = false;
-  const run = original[name] as (...args: unknown[]) => unknown;
   Object.assign(mocks, {
     [name]: (...args: unknown[]) => {
       hit = true;
       return run(...args);
     },
   });
+  const call = api.mockCall; // 두 요청을 함께 늦출 수 있게 앞의 것 위에 얹는다
   api.mockCall = async (resolve) => {
     let late = false;
-    const value = await mockCall((flags) => {
+    const value = await call((flags) => {
       hit = false;
       const made = resolve(flags);
       late = hit;
@@ -98,7 +102,9 @@ afterEach(async () => {
   Object.assign(mocks, original);
   api.mockCall = mockCall;
   contracts.overdueStoryContract = overdueStoryContract;
+  turns.withMockRepays = withMockRepays;
   mocks.resetInboxMock();
+  helperMock.resetHelperMock();
   mock.restoreAll();
   mock.timers.reset();
   useDevState.getState().reset();
@@ -245,9 +251,53 @@ test('읽음 답보다 새로 읽기가 먼저 끝나면 안 읽은 수를 두 �
   assert.ok(await screen.until(() => screen.has('하린님, 새 알림 1개') && unreadRows(screen) === 1), '새로 읽은 수');
   useDevState.setState({ inboxReadFail: true }); // 뒤의 다시 읽기가 바로잡아 주지 못한다
   await screen.run(() => late.answer());
-  await screen.wait(900);
-  assert.ok(screen.has('하린님, 새 알림 1개'));
+  await screen.wait(1_200);
+  assert.ok(screen.has('하린님, 새 알림이 있어요'), '이미 뺀 수인지 몰라 수 없이 말한다');
   assert.equal(unreadRows(screen), 1);
+});
+
+test('읽음이 처리되기 전에 읽은 옛 안 읽은 수를 확정된 수로 남기지 않는다', async () => {
+  const flags = { inboxBorrower: true };
+  const late = lateAnswer('mockReadNotice', () => undefined); // 서버가 아직 처리하지 않음
+  const screen = await openHarin();
+  await tap(screen, '3일 남았어요');
+  assert.ok(await screen.until(() => late.waiting() === 1));
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  await screen.wait(700);
+  assert.ok(screen.has('하린님, 새 알림 2개'), '처리 전의 수');
+  original.mockReadNotice(9306, flags);
+  useDevState.setState({ inboxReadFail: true });
+  await screen.run(() => late.answer());
+  assert.ok(await screen.until(() => screen.has('하린님, 새 알림이 있어요')));
+  await screen.wait(400);
+  assert.equal(unreadRows(screen), 1);
+  assert.ok(!screen.has('새 알림 2개'));
+  useDevState.setState({ inboxReadFail: false });
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => screen.has('하린님, 새 알림 1개')), '다시 읽으면 수가 돌아온다');
+});
+
+test('모두 읽음 답을 기다리는 사이 이어 읽은 옛 쪽도 읽음이 된다', async () => {
+  const flags = { inboxBorrower: true };
+  const body = { tab: 'BORROW', category: 'ALL' } as const;
+  mocks.mockInbox = (ask, now) => original.mockInbox({ ...ask, size: 1 }, now);
+  const late = lateAnswer('mockReadAll', () => ({ updated: 2 })); // 서버가 아직 처리하지 않음
+  const screen = await openHarin();
+  assert.equal(rows(screen).length, 1);
+  await tap(screen, '모두 읽음');
+  assert.ok(await screen.until(() => late.waiting() === 1));
+  await reachEnd(screen);
+  assert.ok(await screen.until(() => rows(screen).length === 2));
+  assert.equal(unreadRows(screen), 2, '처리 전에 읽은 다음 쪽');
+  original.mockReadAll(body, flags);
+  useDevState.setState({ inboxReadFail: true });
+  await screen.run(() => late.answer());
+  assert.ok(await screen.until(() => toastNow()?.message === '상환, 변경 알림을 읽었어요'));
+  await screen.wait(400);
+  assert.equal(unreadRows(screen), 0);
+  assert.ok(screen.has('하린님, 새 알림이 없어요'));
 });
 
 test('두 알림의 읽음 답이 이어서 오면 수를 다시 못 읽어도 둘 다 뺀다', async () => {
@@ -270,6 +320,37 @@ test('두 알림의 읽음 답이 이어서 오면 수를 다시 못 읽어도 �
   assert.equal(unreadRows(screen), 0);
 });
 
+for (const fails of [false, true]) {
+  test(`틀릴 수 있는 수를 다시 읽는 사이 다음 읽음이 멈춰도 수를 버리지 않고 이어서 다시 읽는다. ${fails ? '그것도 실패하면 버린다' : '읽히면 맞는 수'}`, async () => {
+    const flags = { inboxBorrower: true };
+    const late = lateAnswer('mockReadNotice', () => undefined); // 서버가 아직 처리하지 않음
+    const screen = await openHarin();
+    await tap(screen, '3일 남았어요');
+    assert.ok(await screen.until(() => late.waiting() === 1));
+    await screen.run(() => setFocused(false));
+    await screen.run(() => setFocused(true));
+    await screen.wait(700); // 첫 읽음이 빠지지 않은 수 2를 새로 읽었다
+    await tap(screen, '2-1회차 7만원을 다 갚았어요');
+    assert.ok(await screen.until(() => late.waiting() === 2));
+    for (const id of [9306, 9305]) original.mockReadNotice(id, flags);
+    const count = lateAnswer('mockUnreadCount');
+    await screen.run(() => late.answer());
+    assert.ok(await screen.until(() => count.waiting() === 1), '첫 읽음이 수를 다시 읽는 중');
+    useDevState.setState({ inboxReadFail: fails });
+    await screen.run(() => late.answer());
+    if (!fails) {
+      assert.ok(await screen.until(() => count.waiting() === 2), '둘째 읽음이 다시 읽는 중');
+      assert.ok(screen.has('하린님, 새 알림 1개'), '멈춘 것은 실패가 아니라 수가 그대로 있다');
+      await screen.run(() => count.answer());
+      await screen.run(() => count.answer());
+    }
+    assert.ok(await screen.until(() => screen.has('하린님, 새 알림이 없어요')));
+    await screen.wait(400);
+    assert.ok(screen.has('하린님, 새 알림이 없어요'));
+    assert.equal(unreadRows(screen), 0);
+  });
+}
+
 test('모두 읽음 답을 기다리는 사이 새로 읽은 알림은 안 읽음 그대로', async () => {
   const late = lateAnswer('mockReadAll');
   const screen = await openHarin();
@@ -290,7 +371,7 @@ test('모두 읽음 답을 기다리는 사이 새로 읽은 알림은 안 읽�
   await screen.run(() => late.answer());
   await screen.wait(900);
   assert.equal(unreadRows(screen), 1);
-  assert.ok(find(screen, '새로 온 알림')?.accessibilityLabel?.startsWith('안 읽음') && screen.has('하린님, 새 알림 1개'));
+  assert.ok(find(screen, '새로 온 알림')?.accessibilityLabel?.startsWith('안 읽음') && screen.has('하린님, 새 알림이 있어요'));
   assert.equal(find(screen, '모두 읽음')?.disabled, false);
 });
 
@@ -458,6 +539,71 @@ test('약속 번호 없이 송금만 아는 알림: 못 읽으면 안 읽음, �
   assert.ok(await none.until(() => read.mock.callCount() === 2));
 });
 
+test('약속은 읽었어도 송금이나 꼭 볼 회차를 서버 오류로 못 읽으면 안 읽음. 다시 누르면 원래 안내와 읽음', async () => {
+  const read = mock.fn((_id: number) => {});
+  mocks.mockReadNotice = read;
+  const reopen = async (screen: Screen) => {
+    assert.deepEqual((await wentTo(screen)).map(({ to }) => (to as { pathname: string }).pathname), ['/contract/[id]']);
+    await screen.wait(400);
+    assert.equal(read.mock.callCount(), 0);
+    await screen.run(() => setFocused(false));
+    await screen.run(() => setFocused(true));
+    await tap(screen, '안 읽음');
+  };
+  onlyNotice({ tab: 'BORROW', type: 'REPAY_FAILED', contractId: 1044, read: false, link: { screen: 'TRANSFER_RESULT', params: { transferId: 7999 } } });
+  failWith('UPSTREAM_UNAVAILABLE', 503);
+  const failed = await openInbox();
+  await tap(failed, '시험 알림');
+  await wentTo(failed);
+  const past = original.mockPastTransfer(7214);
+  assert.ok(past);
+  mocks.mockPastTransfer = () => ({ ...past, transferId: 7999, contractId: 1044, installmentId: 4401, status: 'FAILED', failureCode: 'BANK_MAINTENANCE' });
+  await reopen(failed);
+  assert.ok(await failed.until(() => failed.sheet()?.title === '은행 점검 중이에요'));
+  assert.ok(await failed.until(() => read.mock.callCount() === 1));
+  await closeScreens();
+  read.mock.resetCalls();
+  onlyNotice({ type: 'REPAID', contractId: 1042, read: false, createdAt: '2027-02-28T11:05:42Z' });
+  turns.withMockRepays = () => {
+    throw { code: 'UPSTREAM_UNAVAILABLE', message: '', status: 503 };
+  };
+  const paid = await openInbox();
+  await tap(paid, '시험 알림');
+  await wentTo(paid);
+  turns.withMockRepays = withMockRepays;
+  await reopen(paid);
+  assert.ok(await paid.until(() => paid.navigations.length === 2));
+  assert.equal((paid.navigations[1].to as { pathname: string }).pathname, '/contract/[id]/received');
+  assert.ok(await paid.until(() => read.mock.callCount() === 1));
+});
+
+test('볼 수 없는 약속이면 송금을 못 읽었어도 읽음', async () => {
+  const read = mock.fn((_id: number) => {});
+  mocks.mockReadNotice = read;
+  onlyNotice({ contractId: 999_999, read: false, link: { screen: 'TRANSFER_RESULT', params: { transferId: 7999 } } });
+  mocks.mockPastTransfer = () => {
+    throw { code: 'UPSTREAM_UNAVAILABLE', message: '', status: 503 };
+  };
+  const screen = await openInbox();
+  await tap(screen, '시험 알림');
+  assert.ok(await screen.until(() => read.mock.callCount() === 1));
+});
+
+test('도우미 알림은 그 약속이 미리 체크된 도우미를 연다', async () => {
+  const inbox = await openHarin();
+  await tap(inbox, '모자라요');
+  const { pathname, params } = (await wentTo(inbox))[0].to as { pathname: string; params: { contractId: string } };
+  assert.equal(pathname, '/(tabs)/helper');
+  await closeScreens();
+  // 개발 모드가 아닌 시험에서는 도우미 목업에 이 약속(42)을 직접 알려 준다
+  const { mockHelperSource } = real<{ mockHelperSource: (flags: object) => unknown }>('api/assistant');
+  helperMock.setMockHelperEntry(Number(params.contractId), mockHelperSource({}));
+  const helper = await openScreen({ path: 'features/helper/borrower/F5dHelper/F5dHelper', name: 'F5dHelper' }, { tabSpace: 0, contractId: Number(params.contractId) }, newClient());
+  const checked = () => (helper.parts('Pressable') as { accessibilityState?: { checked?: boolean }; accessibilityLabel?: string }[]).filter((part) => part.accessibilityState?.checked).map((part) => part.accessibilityLabel);
+  assert.ok(await helper.until(() => checked().length === 1));
+  assert.match(checked()[0] ?? '', /박도윤/);
+});
+
 test('읽음을 보내는 사이 다시 눌러도 한 번만 보낸다', async () => {
   const read = mock.fn((_id: number) => {});
   mocks.mockReadNotice = read;
@@ -597,7 +743,9 @@ test('안 읽은 알림이 다음 쪽에만 있으면 칸별 안 읽은 수로 �
   await closeScreens();
   api.mockCall = mockCall;
   mocks.mockUnreadCount = () => original.mockUnreadCount({ inboxReadFail: true });
-  assert.equal(header(await openInbox()).title, '갚을 약속 알림');
+  const stale = newClient();
+  stale.setQueryData(['notice', 'inbox', 'unreadCount'], original.mockUnreadCount());
+  assert.equal(header(await openInbox(stale)).title, '갚을 약속 알림', '홈 종이 남긴 옛 수도 쓰지 않는다');
 });
 
 test('다음 쪽이 없으면 홈 종이 남긴 옛 안 읽은 수로 처음 칸을 바꾸지 않는다', async () => {
