@@ -737,6 +737,8 @@ export const shadow = {
   nonFaceRing: 'inset 0 0 0 2px #A9BCE3',
   /** 꺼진 주 버튼 (12.15 결 F4a `.btn.off`, 1208 은 0 4 0 #A9AD9A) */
   disabled: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D6C4',
+  /** 도우미 질문 칩, 48 흰 버튼 「고치기」 (12.22 F5d s3 2444:215, s4 2444:328). 탁유진 15번 더함 */
+  chipWhite: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #C9CDB4, 0 8px 14px rgba(78,87,56,0.14)',
   /** 숫자판 키 108x58 (12.10 F1d 키 7 1681:123). 1208 옛 키는 key */
   pinKey: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #C9CDB4, 0 8px 14px rgba(78,87,56,0.1)',
   /** 숫자판 키 누르는 동안(두께를 줄여 눌린 모양, 흰 입체 버튼과 같은 결) */
