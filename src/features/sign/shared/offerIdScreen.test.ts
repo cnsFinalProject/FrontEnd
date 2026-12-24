@@ -412,6 +412,52 @@ test('상대 서명을 기다리는 화면(F4e, F4h s6)의 「약속 취소」: 
   }
 });
 
+test('상대 서명을 기다리며 「약속 취소」 알림창을 띄운 채 새 합의가 되고 다른 기기에서 그 서명까지 마치면(같은 기다림 화면) 알림창을 닫고 알린다', async () => {
+  for (const id of [signReady, remoteWait, borrowerReady]) {
+    resetNegotiateMock();
+    toasts.messages.length = 0;
+    useToastStore.setState({ current: null });
+    if (id !== remoteWait) signAsMe(id);
+    const { screen, client } = await open(id, '약속 취소');
+    await screen.press('약속 취소');
+    assert.ok(screen.sheet());
+    const old = offerOf(id);
+    reagree(id);
+    const questions = id === borrowerReady ? BORROWER_QUESTIONS.map(({ code }, index) => ({ questionCode: code, answer: index === 2 ? ('YES' as const) : ('NO' as const) })) : LENDER_QUESTIONS.map(({ code }) => ({ questionCode: code, answer: 'NO' as const }));
+    originals.safetyCheck(id, { offerId: offerOf(id), answers: questions }, getDevFlags());
+    signAsMe(id);
+    assert.deepEqual([stored(id).myAction, offerOf(id) !== old], ['WAIT_PEER_SIGN', true]);
+    await refetch(screen, client, id);
+    assert.ok(await screen.until(() => toasts.messages.length > 0));
+    assert.equal(screen.sheet(), undefined, `${id}`);
+    assert.ok(screen.button('홈에서 기다리기'));
+    assert.deepEqual(toasts.messages, [CHANGED]);
+    await screen.close();
+  }
+});
+
+test('이 기기가 보낸 다시 협상의 기록이 남아 있으면, 되지 않은 「약속 취소」 뒤 합의가 풀려 있어도 상대가 풀었다고 하지 않는다', async () => {
+  for (const mine of [true, false]) {
+    resetNegotiateMock();
+    toasts.messages.length = 0;
+    useToastStore.setState({ current: null });
+    Object.assign(negotiateMock, {
+      endNegotiation: () => {
+        simulateSignPeer(signReady, 'reopen', getDevFlags());
+        throw timeout;
+      },
+    });
+    const { screen, client } = await open(signReady, REOPEN);
+    // 다시 협상과 그 뒤 상세 읽기가 모두 응답을 못 받으면 이 기록이 남는다(src/api/sign.ts)
+    if (mine) await screen.run(() => void client.setQueryData(signKeys.reopenSent(signReady), offerOf(signReady)));
+    await screen.press('약속 취소');
+    await screen.run(primary(screen).onPress);
+    assert.ok(await screen.until(() => client.isMutating() === 0 && screen.navigations.length > 0));
+    assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [['응답을 받지 못했어요'], mine ? '지금 상태를 다시 불러왔어요' : '하린님이 합의를 풀었어요']);
+    await screen.close();
+  }
+});
+
 test('상대가 서명만 하면 합의안은 그대로라 고른 답과 알림창이 남고 안내도 없다(version 은 바뀜)', async () => {
   const { screen, client } = await open(borrowerFirst, '서명하기');
   await choose(screen, ASKED.no);

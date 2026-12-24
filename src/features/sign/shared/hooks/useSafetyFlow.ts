@@ -78,7 +78,10 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
     if (stage !== null && isLiveSignStage(stage) && fresh?.latestOffer && fresh.latestOffer.offerId !== offerId) {
       return toastNewOffer(undone === 'stop' && stage !== 'safety' ? 'stopPassed' : undone);
     }
-    if (stage === 'negotiating' && undone) return toastReopened(callName(fresh?.peer?.name ?? '상대'), undone);
+    if (stage === 'negotiating' && undone) {
+      const reopenedByMe = offerId !== undefined && queryClient.getQueryData<number>(signKeys.reopenSent(contractId)) === offerId;
+      return toastReopened(callName(fresh?.peer?.name ?? '상대'), undone, reopenedByMe);
+    }
     if (failure === 'answered' && stage === 'sign') {
       // 다른 기기에서 먼저 통과함. 멈추려던 사람을 말없이 서명 화면으로 보내지 않는다
       if (request === 'stop') toast('이미 안전 확인을 마쳤어요', { sub: '멈추려면 약속을 취소해 주세요' });

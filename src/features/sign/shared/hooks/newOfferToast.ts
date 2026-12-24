@@ -34,9 +34,9 @@ export function toastNewOffer(undone?: Undone): void {
   toast(NEW_OFFER, { sub: NEW_OFFER_SUB });
 }
 
-/** 상대가 합의를 풂. 다음 화면은 협상 */
-export function toastReopened(peerCall: string, undone?: Undone): void {
-  const reopened = reopenedBy(peerCall);
+/** 합의가 풀림. 다음 화면은 협상. byMe = 이 기기가 보낸 다시 협상의 기록이 남아 있음(내가 푼 것일 수 있어 상대가 풀었다고 하지 않는다) */
+export function toastReopened(peerCall: string, undone?: Undone, byMe = false): void {
+  const reopened = byMe ? '지금 상태를 다시 불러왔어요' : reopenedBy(peerCall);
   if (undone) return toast(UNDONE[undone][0], { sub: reopened });
   if (!Object.values(UNDONE).some(([message]) => isShown(message, reopened))) toast(reopened, { sub: '조건을 다시 정한 뒤 서명해요' });
 }

@@ -165,7 +165,7 @@ export function SignRoute({ contractId }: { contractId: number | undefined }) {
   else if (shown === 'sign') screen = <F4cReadAndSign key={offerKey} {...props} />;
   else if (shown === 'waitPeer' || shown === 'after') {
     const Signed = detail.method === 'QR' ? F4cSigned : F4eSignProgress;
-    screen = <Signed {...props} phase={shown === 'after' ? 'done' : 'wait'} />;
+    screen = <Signed key={offerKey} {...props} phase={shown === 'after' ? 'done' : 'wait'} />;
   } else screen = <F4aSafetyCheck key={offerKey} {...props} />;
   return (
     <>
