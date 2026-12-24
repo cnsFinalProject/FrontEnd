@@ -11,6 +11,7 @@ import type {
   ChangeGroup,
   ChangeHistory,
   ChangeLimits,
+  ChangeRejectReason,
   ChangeRequest,
   ContractDetail,
   CreateChangeRequest,
@@ -214,14 +215,22 @@ function edit(changeId: number, patch: Partial<ChangeRequest>): ChangeRequest | 
 
 const findChange = (changeId: number) => [...changeMock.changes.values()].flat().find((change) => change.changeId === changeId) ?? null;
 
+type AnswerExtra = {
+  reason?: string;
+  /** 이유 칩. 안 주면 기타, null 이면 고르지 않음 */
+  code?: ChangeRejectReason | null;
+  reproposeUntil?: string | null;
+  endReason?: ChangeEndReason | null;
+};
+
 /** 상대의 답(목업 상황): 수락이면 서명 기한 24시간, 거절이면 이유와 다시 요청할 수 있는 날, 기한 지남이면 끝난 이유(안 주면 답 기한) */
-export function answerMockChange(changeId: number, answer: 'ACCEPTED' | 'REJECTED' | 'EXPIRED', at: string, extra: { reason?: string; reproposeUntil?: string | null; endReason?: ChangeEndReason | null } = {}): void {
+export function answerMockChange(changeId: number, answer: 'ACCEPTED' | 'REJECTED' | 'EXPIRED', at: string, extra: AnswerExtra = {}): void {
   const change = edit(changeId, {
     status: answer,
     answeredAt: at,
     ...(answer === 'ACCEPTED' ? { signDueAt: plusDay(at) } : null),
     ...(answer === 'EXPIRED' ? { endReason: extra.endReason === undefined ? ('ANSWER_EXPIRED' as const) : extra.endReason } : null),
-    ...(answer === 'REJECTED' ? { rejectReasonCode: 'OTHER' as const, rejectMessage: extra.reason ?? null } : null),
+    ...(answer === 'REJECTED' ? { rejectReasonCode: extra.code === undefined ? ('OTHER' as const) : extra.code, rejectMessage: extra.reason ?? null } : null),
   });
   if (!change) return;
   for (const [contractId, changes] of changeMock.changes) {
@@ -231,6 +240,11 @@ export function answerMockChange(changeId: number, answer: 'ACCEPTED' | 'REJECTE
     const late = change.endReason === 'ANSWER_EXPIRED' || !change.endReason ? 'EXPIRED' : change.endReason;
     endBatch(change.batchId, at, answer === 'REJECTED' ? 'REJECTED' : late);
   }
+}
+
+/** 상대가 수락을 취소함(API-CTR-36, 목업 상황): 다시 답 기다림 */
+export function undoMockAccept(changeId: number): void {
+  edit(changeId, { status: 'PENDING', answeredAt: null, signDueAt: null });
 }
 
 function endBatch(batchId: number, at: string, endReason: ChangeBatch['endReason']): void {
@@ -292,10 +306,11 @@ export function mockChangeBatch(batchId: number, nameOf: (contractId: number) =>
       status: change.status,
       expiresAt: change.expiresAt,
       after: change.after,
-      signed: false,
+      // 상대가 새 차용증에 서명했는지. 수락한 사람이 먼저 서명한다
+      signed: change.status === 'APPLIED' || (change.status === 'ACCEPTED' && !changeMock.unsigned.has(batch.contractIds[index])),
       rejectReason: change.rejectMessage ?? null,
     })),
-    status: batch.endedAt ? 'CANCELLED' : 'OPEN',
+    status: batch.endedAt ? 'CANCELLED' : changes.every((change) => change.status === 'APPLIED') ? 'CONFIRMED' : 'OPEN',
     endedAt: batch.endedAt,
     endReason: batch.endReason,
     signDueAt: allAccepted && last ? last : null,

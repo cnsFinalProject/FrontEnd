@@ -43,8 +43,7 @@ export const styles = StyleSheet.create({
   },
   personName: { ...typography.value, color: colors.ink, flexShrink: 1 },
 
-  pill: { minHeight: size.smallPill, borderRadius: radius.pill, borderWidth: borderWidth.pill, flexDirection: 'row', overflow: 'hidden', alignSelf: 'flex-start', flexShrink: 0 },
-  pillCell: { justifyContent: 'center', paddingHorizontal: spacing.m },
+  pill: { minHeight: size.smallPill, borderRadius: radius.pill, borderWidth: borderWidth.pill, justifyContent: 'center', paddingHorizontal: spacing.m, alignSelf: 'flex-start', flexShrink: 0 },
   pillText: { ...typography.rowPill },
   pillOlive: { backgroundColor: colors.soft, borderColor: colors.line },
   pillOliveText: { color: colors.labelStrong },
@@ -52,7 +51,6 @@ export const styles = StyleSheet.create({
   pillQuietText: { color: colors.muted },
   pillWait: { backgroundColor: colors.dueBadgeSoft, borderColor: colors.stateLine },
   pillWaitText: { color: colors.dueBadgeText },
-  pillWaitBack: { backgroundColor: gradients.stateTile[0] },
   pillLack: { backgroundColor: statusPill.borrower.repaying.front, borderColor: statusPill.borrower.repaying.line },
   pillLackText: { color: statusPill.borrower.repaying.frontText },
 
@@ -81,7 +79,6 @@ export const styles = StyleSheet.create({
   checkBadText: { color: statusPill.borrower.overdue.line },
 
   footer: { gap: spacing.m },
-  footerTight: { gap: spacing.s },
   reason: { ...typography.rowPill, color: colors.muted, textAlign: 'center' },
   small: {
     minHeight: 48,
