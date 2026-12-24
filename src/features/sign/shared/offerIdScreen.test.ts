@@ -364,7 +364,8 @@ const timeout = { code: 'TIMEOUT', message: '응답이 늦어요', status: 0 };
 test('「약속 취소」가 되지 않은 사이 합의안이 바뀌거나 풀리면 한 번 알린다: 서버가 거절하면 취소하지 못했다고, 결과를 모르면 응답을 받지 못했다고', async () => {
   for (const [error, message] of [
     [{ code: 'INVALID_STATE', message: '서버 글', status: 409 }, '약속을 취소하지 못했어요'],
-    [{ code: 'INTERNAL_ERROR', message: '서버 글', status: 500 }, '약속을 취소하지 못했어요'],
+    [{ code: 'INTERNAL_ERROR', message: '서버 글', status: 500 }, '응답을 받지 못했어요'],
+    [{ code: 'UPSTREAM_UNAVAILABLE', message: '서버 글', status: 503 }, '응답을 받지 못했어요'],
     [{ code: 'HTTP_502', message: '요청을 처리하지 못했어요.', status: 502 }, '응답을 받지 못했어요'],
     [timeout, '응답을 받지 못했어요'],
     [{ code: 'NETWORK_ERROR', message: '연결할 수 없어요', status: 0 }, '응답을 받지 못했어요'],
@@ -384,6 +385,49 @@ test('「약속 취소」가 되지 않은 사이 합의안이 바뀌거나 풀�
       await screen.wait(100);
       assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub], [[message], sub], `${error.code} ${action}`);
       assert.equal(stored(safetyFirst).endReason ?? null, null);
+      await screen.close();
+    }
+  }
+});
+
+test('「약속 취소」가 INTERNAL_ERROR, UPSTREAM_UNAVAILABLE 로 끝나고 상태가 그대로면 서버 글 대신 응답을 받지 못했다고 한 번 알리고, 다시 보내지 않는다', async () => {
+  for (const [code, status] of [['INTERNAL_ERROR', 500], ['UPSTREAM_UNAVAILABLE', 503]] as const) {
+    resetNegotiateMock();
+    toasts.messages.length = 0;
+    useToastStore.setState({ current: null });
+    let sent = 0;
+    const { screen } = await quitWith(() => {
+      sent += 1;
+      throw { code, message: '서버 글', status };
+    });
+    await screen.wait(500);
+    assert.deepEqual([toasts.messages, useToastStore.getState().current?.sub, sent], [['응답을 받지 못했어요'], '지금 상태를 다시 불러왔어요', 1], code);
+    assert.deepEqual([screen.sheet(), screen.navigations, screen.canPress('약속 취소')], [undefined, [], true]);
+    await screen.close();
+  }
+});
+
+test('안전 확인, 멈추기, 다시 협상이 같은 코드로 끝나고 상태가 그대로면 전처럼 서버 글이다', async () => {
+  for (const [code, status] of [['INTERNAL_ERROR', 500], ['UPSTREAM_UNAVAILABLE', 503]] as const) {
+    for (const request of ['안전 확인', '멈추기', '다시 협상']) {
+      resetNegotiateMock();
+      toasts.messages.length = 0;
+      useToastStore.setState({ current: null });
+      const reject = () => {
+        throw { code, message: '서버 글', status };
+      };
+      Object.assign(signMock, { safetyCheck: reject, reopen: reject });
+      const { screen, client } = await open(request === '다시 협상' ? signReady : safetyFirst, request === '다시 협상' ? REOPEN : '서명하기');
+      if (request === '안전 확인') {
+        await passLender(screen);
+        await screen.press('서명하기');
+      } else {
+        if (request === '멈추기') await choose(screen, LENDER_QUESTIONS[0].yes);
+        else await screen.press(REOPEN);
+        await screen.run(primary(screen).onPress);
+      }
+      assert.ok(await screen.until(() => client.isMutating() === 0 && toasts.messages.length > 0));
+      assert.deepEqual(toasts.messages, ['서버 글'], `${code} ${request}`);
       await screen.close();
     }
   }

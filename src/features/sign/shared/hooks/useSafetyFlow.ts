@@ -33,7 +33,7 @@ import { toast } from '@/ui/toast';
 
 import { toastConnectError } from '../../../connect/shared/connectErrors';
 import { toastNewOffer, toastReopened, type Undone } from './newOfferToast';
-import { signFailure } from './signErrors';
+import { quitFailure, signFailure } from './signErrors';
 import { isLiveSignStage, signStage } from './signStage';
 
 export type QuitFailure = 'concluded' | 'unread';
@@ -65,7 +65,7 @@ export function useSafetyFlow({ contractId, offerId, questions, locked, reopenBl
    * 화면이 바뀌었으면 그 화면이 답이고, 못 읽었으면 「불러오지 못했어요」가 뜬다
    */
   const explain = (error: unknown, request: 'check' | 'stop' | 'quit' | 'reopen') => {
-    const failure = signFailure(error);
+    const failure = request === 'quit' ? quitFailure(error) : signFailure(error);
     const fresh = queryClient.getQueryData<Contract>(contractKeys.detail(contractId));
     const stage = fresh ? signStage(fresh) : null;
     // 다시 읽은 상세가 아직 끝나지 않았을 때만 「멈추지 않았다」, 「취소하지 못했다」고 말한다. 끝났으면 그 화면이 답이다.
