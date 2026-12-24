@@ -77,7 +77,7 @@ export function SignNewPaper({ data, sign, onHome, onBack }: Props) {
   // 그릴 때마다 돌지만 지문이 바뀐 때 한 번만 일한다. 새 지문을 앱이 계산하기 전에 서버 지문만 보고 바로 비운다
   useEffect(() => {
     const before = readHash.current;
-    if (before && doc.serverHash && doc.serverHash !== before) {
+    if (!data.closed && before && doc.serverHash && doc.serverHash !== before) {
       readHash.current = null;
       sign.originalChanged(readToEnd || (opened && before !== sign.rejectedHash));
     }
@@ -133,21 +133,21 @@ export function SignNewPaper({ data, sign, onHome, onBack }: Props) {
   });
   const goBack = useCallback(() => latestBack.current(), []);
 
-  const locked = data.sending || data.unread || sign.busy;
+  const locked = data.closed || data.sending || data.unread || sign.busy;
   const noVersion = paperVersion === null;
   const state = noVersion ? { kind: data.papersFailed ? ('failed' as const) : ('loading' as const) } : doc.state;
 
   if (verifying)
     return (
       <ReceivedPage step={RECEIVED_STEP.paper} onBack={goBack} scrollRef={scrollRef}>
-        <S4cVerify busy={sign.busy} disabled={data.sending || data.unread} onVerify={sign.verify} onBack={backToRead} />
+        <S4cVerify busy={sign.busy} disabled={data.closed || data.sending || data.unread} onVerify={sign.verify} onBack={backToRead} />
       </ReceivedPage>
     );
   return (
     <ReceivedPage step={RECEIVED_STEP.paper} onBack={goBack} scrollRef={scrollRef} onScroll={onScroll}>
       <S4Paper
         data={data}
-        disabled={data.unread}
+        disabled={data.closed || data.unread}
         onRead={() => {
           setOpened(true);
           scrollToPaper(true);
@@ -161,7 +161,7 @@ export function SignNewPaper({ data, sign, onHome, onBack }: Props) {
             original={doc.original}
             state={state}
             busy={noVersion ? data.papersReading : doc.busy}
-            onReload={() => void (noVersion ? data.rereadPapers() : doc.reload())}
+            onReload={noVersion ? data.rereadPapers : () => void doc.reload()}
             onPaperEnd={placeEnd}
             mobileWeb={isMobileWebPortOne()}
             ready={verifiedHash !== null && readToEnd}

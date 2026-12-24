@@ -176,7 +176,7 @@ test('변경: 받은 요청이면 답하는 화면과 요청 번호, 보낸 요�
   assert.equal(goes(notice('DUE_ALERT'), received), DETAIL, '변경 알림이 아님');
 });
 
-test('여러 약속을 묶은 변경 요청: 보낸 쪽은 모두의 답이 보이는 도우미, 받은 쪽(7m)은 주소가 아직 없어 답하는 화면', () => {
+test('여러 약속을 묶은 변경 요청: 보낸 쪽은 모두의 답이 보이는 도우미, 받은 쪽은 답하는 화면(그 주소가 7m 을 고른다)', () => {
   assert.equal(goes(notice('CHANGE_ACCEPTED'), { contract: contract({ pendingChange: change('BORROWER', 6501) }) }), '/(tabs)/helper contractId=42');
   assert.equal(goes(notice('CHANGE_PROPOSED'), { contract: lender({ pendingChange: change('BORROWER', 6501) }) }), '/contract/[id]/change/review requestId=31');
 });

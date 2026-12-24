@@ -2,6 +2,7 @@
 // 약속 상세(API-CTR-02)의 열린 요청이 먼저다. 열린 요청에서 사라지면 변경 이력(API-CTR-33)에서 끝난 요청을 찾는다.
 // 수락한 뒤에는 문서 목록(API-DOC-02)에서 새 차용증의 번호와 판을 읽는다. 목록에 아직 없으면 수락 응답의 값을 쓴다.
 // 요청이 열려 있고 화면이 보이는 동안 5초마다 약속을 다시 읽는다(실시간 연결 전, 7k 와 같음). 답이나 서명을 보내는 동안은 쉰다.
+// 요청이 끝났거나 까닭을 읽는 동안에는 마지막으로 그린 구역과 새 차용증 값을 그대로 둔다(버튼은 view 로 끈다).
 // 묶음 상태(API-CTR-37)와 다른 분의 값은 읽지 않는다.
 
 import { useFocusEffect, useIsFocused } from 'expo-router';
@@ -11,7 +12,8 @@ import { receivedNow, useAnswerSending, useAnswerUnread, useChangeHistory, useNe
 import { useContract } from '@/api/contract';
 import { useContractDocuments } from '@/api/document';
 import { useSignSending, useSignUnread } from '@/api/sign';
-import { paperOf, paperVersionOf, pickChange, receivedView, signedByMe } from '@/domain/bundleReceived';
+import { isOver, paperOf, paperVersionOf, pickChange, receivedView, type NewPaper, type ReceivedView } from '@/domain/bundleReceived';
+import { signedByMe } from '@/domain/changeSigned';
 import { peerCall } from '@/domain/contractDetail';
 import { parseDeadline } from '@/domain/remaining';
 import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
@@ -20,6 +22,19 @@ import { useNow } from '@/ui/useNow';
 
 /** 남은 시간은 분까지만 보인다. 기한이 지난 것은 이 간격 안에 안다 */
 const CLOCK_MS = 10_000;
+
+/** 그리는 구역(s1, s4 묶음, 서명함)과 거기 적힌 새 차용증 값 */
+type Drawn = {
+  section: Extract<ReceivedView, 'respond' | 'sign' | 'signed'>;
+  paper: NewPaper | null;
+  paperVersion: number | null;
+  signedAt: string | undefined;
+};
+/** 처음부터 끝난 요청으로 들어오면 s1 을 뒤에 둔다 */
+const FIRST: Drawn = { section: 'respond', paper: null, paperVersion: null, signedAt: undefined };
+
+const sameDrawn = (a: Drawn, b: Drawn) =>
+  a.section === b.section && a.paperVersion === b.paperVersion && a.signedAt === b.signedAt && a.paper?.docNo === b.paper?.docNo && a.paper?.replaces === b.paper?.replaces;
 
 export type ReceivedData = ReturnType<typeof useReceivedData>;
 
@@ -45,7 +60,7 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
   const [seen, setSeen] = useState(opened);
   if (pick.state === 'ready' && pick.change !== seen) setSeen(pick.change);
   const change = pick.state === 'ready' ? pick.change : seen;
-  // 열린 요청에서 마지막에 본 상태. 수락했다가 취소한 것은 수락한 것이 아니다
+  // 열린 요청에서 마지막에 본 상태. 수락을 취소해 PENDING 으로 돌아온 것을 봤으면 수락해 둔 것이 아니다
   const [lastOpen, setLastOpen] = useState<ChangeRequest['status'] | null>(null);
   if (open && pending && pending.status !== lastOpen) setLastOpen(pending.status);
   const accepted = open ? pending?.status === 'ACCEPTED' : lastOpen === null ? change.signDueAt != null : lastOpen === 'ACCEPTED';
@@ -57,6 +72,11 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
   const signed = signedByMe(detail, paperVersion);
   const view = pick.state === 'ready' ? receivedView(change, { signed, accepted }) : null;
   const signedAt = detail.document?.version === paperVersion ? detail.document?.signatures.find((one) => one.role === detail.myRole)?.signedAt : undefined;
+
+  const live: Drawn | null = view === 'respond' || view === 'sign' || view === 'signed' ? { section: view, paper, paperVersion, signedAt } : null;
+  const [kept, setKept] = useState(FIRST);
+  if (live && !sameDrawn(live, kept)) setKept(live);
+  const drawn = live ?? kept;
 
   const answerUnread = useAnswerUnread(contractId, detailQuery.dataUpdatedAt);
   const signUnread = useSignUnread(contractId, detailQuery.dataUpdatedAt);
@@ -71,7 +91,7 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
 
   const { refetch: rereadDetail } = detailQuery;
   const { refetch: rereadHistory } = history;
-  const { refetch: rereadPapers } = documents;
+  const { refetch: rereadList } = documents;
   useEffect(() => {
     if (late) void rereadDetail();
   }, [late, rereadDetail]);
@@ -83,6 +103,11 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
       visited.current = true;
     }, [rereadDetail]),
   );
+  /** 새 차용증 판 번호를 모를 때: 문서 목록과 약속을 다시 읽는다 */
+  const rereadPapers = useCallback(() => {
+    void rereadList();
+    void rereadDetail();
+  }, [rereadDetail, rereadList]);
   const reread = useCallback(() => {
     void rereadDetail();
     if (historyFailed) void rereadHistory();
@@ -94,13 +119,17 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
     change,
     /** 그릴 화면. 끝난 까닭을 읽는 중이거나 요청을 못 찾았으면 null */
     view,
+    /** 구역. 끝났거나 까닭을 읽는 중이면 마지막으로 그린 것 */
+    section: drawn.section,
+    /** 요청이 끝났거나 까닭을 읽는 중이라 더 누를 수 없음 */
+    closed: view === null || isOver(view),
     /** 요청을 어디서도 못 찾음(약속 상세로 나간다) */
     missing: pick.state === 'none' && !historyFailed,
-    accepted,
-    paper,
-    paperVersion,
-    signedAt,
-    papersFailed: paperVersion === null && documents.isError,
+    paper: drawn.paper,
+    paperVersion: drawn.paperVersion,
+    signedAt: drawn.signedAt,
+    /** 다 읽었는데도 새 차용증 판 번호를 모름 */
+    papersFailed: drawn.paperVersion === null && !documents.isFetching && (documents.isError || documents.data !== undefined),
     papersReading: documents.isFetching,
     rereadPapers,
     limits: detail.changeLimits ?? null,

@@ -28,7 +28,6 @@ import {
   requestRows,
   shownDialog,
   signDueTitle,
-  signedByMe,
   signedCopy,
   signedSub,
   undoCopy,
@@ -36,6 +35,7 @@ import {
   unsureCopy,
   type DialogCopy,
 } from './bundleReceived.ts';
+import { signedByMe } from './changeSigned.ts';
 
 const item = (label: string, dueDate: string, amount: number): ScheduleItem => ({ label, dueDate, amount });
 const second = item('2', '2027-03-09', 40_000);

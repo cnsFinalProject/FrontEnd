@@ -1,8 +1,10 @@
 // 7m 의 답: 수락(API-CTR-31), 거절(32), 수락 취소(36). 주인 탁유진(18번)
 // 요청번호가 없어 저절로 다시 보내지 않는다. 결과를 모르면 다시 읽은 약속으로 판단하고(domain answerFailure), 그대로면 사용자가 다시 누른다.
+// 응답만 잃었고 다시 읽으니 보낸 대로 돼 있으면 성공했을 때와 똑같이 알린다. 다른 까닭으로 끝났으면 알리지 않는다.
 // 답을 다시 읽은 뒤에 결과를 알린다(src/api/change.ts useChangeAnswer). 거절 이유와 말은 sealOnce 로 감싸 요청 기록에 남기지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 
 import { changeKeys, useChangeAnswer, type ChangeAnswer } from '@/api/change';
 import {
@@ -40,11 +42,14 @@ type Options = {
 };
 
 export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onRejectFailed }: Options) {
-  const { contractId, change, paperVersion } = data;
+  const { contractId, change, paperVersion, view } = data;
   const { changeId } = change;
   const client = useQueryClient();
   const alive = useAliveRef();
   const single = useSingleFlight();
+  /** 결과를 모른 채 끝난 답. 다시 보내면 비운다 */
+  const [lost, setLost] = useState<{ kind: AnswerKind } | null>(null);
+  const told = useRef(lost);
 
   const answer = useChangeAnswer(contractId, {
     onDone: (kind, next) => {
@@ -60,8 +65,10 @@ export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onReje
       const unread = client.getQueryData<number | null>(changeKeys.answerUnread(contractId)) != null;
       const fresh = freshView(client, contractId, changeId, paperVersion);
       const next = answerFailure(kind, error, fresh, unread);
+      const unknown = answerFailure(kind, error, null, false) === 'unsure';
+      if (unknown) setLost({ kind });
       // 약속도 못 읽었으면 다시 읽힌 뒤에 말한다(그사이 화면이 바뀌면 뜨지 않는다)
-      const unsure = next === 'unsure' || (next === 'unread' && answerFailure(kind, error, null, false) === 'unsure');
+      const unsure = next === 'unsure' || (next === 'unread' && unknown);
       open(unsure ? UNSURE[kind] : (BLOCKED[next] ?? null));
       if (next !== 'other') return;
       if (kind === 'reject') onRejectFailed();
@@ -69,8 +76,20 @@ export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onReje
     },
   });
 
+  // 응답을 잃은 거절과 수락 취소가 저장돼 있는 것을 봄. 끝난 까닭은 이력을 읽은 뒤에 알 수 있어 화면이 바뀔 때마다 본다
+  const saved = (lost?.kind === 'reject' && view === 'rejected') || (lost?.kind === 'undo' && view === 'respond');
+  const { expiresAt } = change;
+  useEffect(() => {
+    if (!saved || told.current === lost) return;
+    told.current = lost;
+    if (lost?.kind === 'undo') return show(undoneToast(expiresAt));
+    show(rejectedToast);
+    onRejected();
+  }, [expiresAt, lost, onRejected, saved]);
+
   const send = (value: ChangeAnswer) => {
     if (data.sending || data.unread) return;
+    setLost(null);
     single((done) => answer.mutate(value, { onSettled: done }));
   };
   return {

@@ -29,7 +29,10 @@ import { sumAmount } from './schedule.ts';
  */
 export type ReceivedView = 'respond' | 'sign' | 'signed' | 'applied' | 'rejected' | 'expired' | 'ended';
 
-/** 서버 상태로만 고른다. accepted = 내가 수락한 적이 있음(수락 취소는 뺌) */
+/**
+ * 서버 상태로만 고른다. accepted = 끝나기 바로 전까지 수락해 둔 채였음. 수락을 취소해 다시 답하기 전(PENDING)으로 돌아온 뒤 끝났으면 거짓이다.
+ * 답 기한이 이미 지난 뒤에 수락을 취소하면 PENDING 을 거치지 않고 바로 끝나므로 참이고, a5 가 아니라 a8 이다(12.24 결정)
+ */
 export function receivedView(change: Pick<ChangeRequest, 'status' | 'endReason'>, my: { signed: boolean; accepted: boolean }): ReceivedView {
   switch (change.status) {
     case 'PENDING':
@@ -50,16 +53,6 @@ export function receivedView(change: Pick<ChangeRequest, 'status' | 'endReason'>
 
 /** 요청이 끝나 더 답하거나 서명할 수 없는 화면 */
 export const isOver = (view: ReceivedView): boolean => view !== 'respond' && view !== 'sign' && view !== 'signed';
-
-/**
- * 내가 새 차용증에 서명했는지. 상세의 document 가 새 판을 가리킬 때만 서명 목록을 믿는다(옛 차용증 서명을 새 서명으로 보지 않게).
- * 새 판을 모르거나 아직 옛 판이면 할 일로 본다: WAIT_CHANGE 면 서명함, 그 밖(SIGN_CHANGE 등)은 아직(src/api/MISSING.md)
- */
-export function signedByMe(detail: Pick<ContractDetail, 'myRole' | 'myAction' | 'document'>, paperVersion: number | null): boolean {
-  const { document } = detail;
-  if (document && paperVersion !== null && document.version === paperVersion) return document.signatures.some((one) => one.role === detail.myRole);
-  return detail.myAction === 'WAIT_CHANGE';
-}
 
 export type ChangePick = { state: 'ready'; change: ChangeRequest } | { state: 'loading' } | { state: 'none' };
 

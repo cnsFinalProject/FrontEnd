@@ -47,11 +47,14 @@ export function ReceivedPage({ step, onBack, children, ...scroll }: PageProps) {
   );
 }
 
-/** 수달 폭, 왼쪽(128 자리 가운데), 말풍선 위끝보다 아래로(피그마 1971:72, 1971:216, 1971:824) */
+/**
+ * 수달 폭, 왼쪽, 말풍선 위끝보다 아래로(피그마 1971:72, 1971:216, 1971:824).
+ * 종이 수달은 자리(128x117)보다 그림이 작다. 피그마 그림에서 잰 보이는 크기 102x106, 자리 안 왼쪽 13 위 4
+ */
 const OTTER = {
   phone: { otter: 'phone', otterWidth: 98, otterLeft: 15, otterTop: 19 },
-  paper: { otter: 'paper', otterWidth: 113, otterLeft: 7, otterTop: 26 },
-  paperOnly: { otter: 'paper', otterWidth: 113, otterLeft: 7, otterTop: 8 },
+  paper: { otter: 'paper', otterWidth: 102, otterLeft: 13, otterTop: 30 },
+  paperOnly: { otter: 'paper', otterWidth: 102, otterLeft: 13, otterTop: 12 },
 } as const;
 
 type HeadProps = {

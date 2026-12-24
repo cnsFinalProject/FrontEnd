@@ -91,6 +91,7 @@ function afterOf(scenario: ReceivedScenario): ScheduleItem[] {
 const messageFor = (scenario: ReceivedScenario): string | undefined => {
   if (scenario === '7m-nomessage') return undefined;
   if (scenario === '7m-postpone') return '3월 9일에 보내기가 어려워요. 4월 6일에 모두 보낼게요. 이해해 주셔서 고마워요.';
+  if (scenario === '7m-three') return '3월 9일에 2만원 먼저 보내고, 3월 20일과 4월 6일에 1만원씩 보낼게요. 이해해 주셔서 고마워요.';
   return '3월 9일에 2만 2천원 먼저 보내고, 나머지는 4월 6일에 보낼게요. 이해해 주셔서 고마워요.';
 };
 

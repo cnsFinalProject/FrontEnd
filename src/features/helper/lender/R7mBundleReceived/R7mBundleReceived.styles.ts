@@ -12,7 +12,8 @@ export const styles = StyleSheet.create({
   under: { paddingTop: spacing.xs },
 
   // s4
-  paperHead: { marginBottom: spacing.base },
+  // 수달 자리(117)가 보이는 그림보다 아래로 7 더 길다: 판까지 14 + 7
+  paperHead: { marginBottom: 21 },
   signPlate: {
     marginHorizontal: layout.plateX,
     paddingVertical: spacing.lg,

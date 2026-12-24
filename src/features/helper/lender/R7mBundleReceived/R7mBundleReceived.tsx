@@ -1,4 +1,5 @@
 // 7m 묶음 조정 요청 받기, 피그마 1208 프론트 1258:13851(12.16), 빌려준 사람 화면, 주인 탁유진(18번)
+// 끝난 뒤와 끝난 까닭을 읽는 동안에는 마지막으로 그린 구역을 버튼만 끈 채 뒤에 둔다.
 // 받은 요청(s1) → 수락(a1) → 새 차용증 서명(s4, s4b, s4c) → 서명함(s1 변형), 또는 거절(s2, a3). 구역은 서버 상태로만 고른다(domain receivedView).
 // 끝난 요청은 a5(답 기한), a8(그 밖, 누구 때문인지와 까닭은 말하지 않음)로 알리고 약속 상세로 보낸다. 모두 바뀌었으면 토스트 뒤 약속 상세.
 // 다른 분의 이름, 수, 답은 읽지도 보이지도 않는다. 주소는 /contract/[id]/change/review, 이 화면을 고르는 곳은 change/shared/ReceivedChangeRoute.
@@ -6,7 +7,7 @@
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 
-import { appliedToast, isOver, rejectBody, shownDialog, type ReceivedDialog } from '@/domain/bundleReceived';
+import { appliedToast, rejectBody, shownDialog, type ReceivedDialog } from '@/domain/bundleReceived';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import type { ChangeRequest, Contract } from '@/types';
@@ -34,13 +35,13 @@ export function R7mBundleReceived({ contractId, detail, change }: Props) {
   const focused = useIsFocused();
   const go = useNavigateOnce();
   const data = useReceivedData(contractId, detail, change);
-  const { view, missing, call } = data;
+  const { view, section, closed, missing, call } = data;
   const [opened, setOpened] = useState<ReceivedDialog | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
 
   // 거절을 쓰는 사이 다른 기기에서 수락함: 시트를 닫아, 수락을 취소하고 돌아왔을 때 저절로 열리지 않게
-  if (sheetOpen && (view === 'sign' || view === 'signed')) setSheetOpen(false);
+  if (sheetOpen && section !== 'respond') setSheetOpen(false);
 
   /** 약속 상세로. 이미 아래에 열려 있으면 거기로 돌아간다 */
   const leave = useCallback(() => go(() => router.dismissTo({ pathname: '/contract/[id]', params: { id: String(contractId) } })), [contractId, go]);
@@ -92,7 +93,7 @@ export function R7mBundleReceived({ contractId, detail, change }: Props) {
         leave,
         afterBalance: () => {
           close();
-          if (view === null || isOver(view)) leave();
+          if (closed) leave();
         },
         reread: data.reread,
         closeSign: sign.closeDialog,
@@ -101,14 +102,14 @@ export function R7mBundleReceived({ contractId, detail, change }: Props) {
     />
   );
 
-  if (view === 'signed')
+  if (section === 'signed')
     return (
       <>
         <S1Signed data={data} onHome={home} onUndo={() => setOpened('undo')} onBack={back} />
         {dialogs}
       </>
     );
-  if (view === 'sign')
+  if (section === 'sign')
     return (
       <>
         <SignNewPaper data={data} sign={sign} onHome={home} onBack={back} />

@@ -110,7 +110,7 @@ export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize =
           </View>
         </View>
       ) : (
-        <View style={[styles.otter, overlap && styles.otterOverlap, otterTop > 0 && { marginTop: otterTop }, otterLeft > 0 && { marginLeft: otterLeft }]}>
+        <View style={[styles.otter, overlap && styles.otterOverlap, under != null && styles.otterUnder, otterTop > 0 && { marginTop: otterTop }, otterLeft > 0 && { marginLeft: otterLeft }]}>
           <Otter pose={otter} place="center" width={otterWidth ?? styles.otterSize.width} />
         </View>
       )}
@@ -119,7 +119,8 @@ export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize =
       ) : (
         <View style={[styles.column, right && styles.columnRight]}>
           {bubble}
-          {under}
+          {/* 알약이 제 정렬(왼쪽)을 갖고 있어도 말풍선 끝에 맞게 한 겹 감싼다 */}
+          <View>{under}</View>
         </View>
       )}
     </View>

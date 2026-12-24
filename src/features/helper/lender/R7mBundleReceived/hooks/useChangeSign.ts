@@ -3,7 +3,7 @@
 // - 손서명과 필수 확인이 없다(F297). 서버에는 판 번호, 지문, 인증 ID 세 칸만 간다(src/api/sign.ts signRequestBody 가 2판부터 나머지를 뺀다).
 // - 약속은 서명 뒤에도 REPAYING 이라, 저장됐는지는 요청 상태와 내 서명으로 본다(domain changeSignFailure). 막힘 a6, a7 이 있다.
 // 결과를 모르면 다시 보내지 않고 약속을 먼저 읽는다. 「다시 시도」는 같은 인증 ID 로 보내고, 새 인증은 지문이 바뀌었거나 본인이 아닐 때만 한다.
-// 서명할 수 없는 화면으로 바뀌거나 화면이 사라지면 이 화면이 연 인증 창을 닫고 결과를 버린다. 인증 ID 와 지문은 화면이 열려 있는 동안 메모리에만 둔다.
+// 서명할 수 없게 되거나 화면이 사라지면 이 화면이 연 인증 창을 닫고 결과를 버린다. 요청이 끝난 것이면 구역은 그대로 둔다(알림창이 위에 뜬다). 인증 ID 와 지문은 화면이 열려 있는 동안 메모리에만 둔다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -75,7 +75,7 @@ export function useChangeSign(data: ReceivedData, open: (dialog: ReceivedDialog 
 
   /** 서명할 수 있는 화면. 약속을 못 읽는 동안은 마지막 화면 그대로 본다 */
   const active = view === 'sign';
-  if (!active && step === 'verify') setStep('read');
+  if (!active && !data.closed && step === 'verify') setStep('read');
   if (!active && dialog !== null) setDialog(null);
   useEffect(() => {
     if (active) return;
@@ -194,7 +194,9 @@ export function useChangeSign(data: ReceivedData, open: (dialog: ReceivedDialog 
     /** s4c 「본인 확인하기」: 새 포트원 인증 → 서명 저장 */
     verify: () => {
       const ready = draft.current;
-      if (blocked || !ready) return;
+      if (blocked) return;
+      // 잠깐 서명할 수 없던 사이 읽은 원문을 버렸으면 원문부터
+      if (!ready) return setStep('read');
       setDialog(null);
       single((done) => {
         setIdentityOpen(true);

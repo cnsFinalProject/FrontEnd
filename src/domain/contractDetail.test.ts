@@ -166,6 +166,11 @@ test('변경 요청 타일: 내가 보낸 요청은 답 기한, 받은 요청은
   assert.equal(changeTile({ ...postponeRequest, status: 'REJECTED' } as ChangeRequest, 'lender', '이하린'), null);
   const accepted = changeTile({ ...postponeRequest, status: 'ACCEPTED' } as ChangeRequest, 'borrower', '박도윤');
   assert.deepEqual([accepted?.body, accepted?.note], ['수락했어요, 이제 서명만 남았어요', null]);
+  // 빌려준 사람이 받은 요청에 수락하고 서명까지 했으면 7m 과 같은 말. 빌린 사람 글은 서명 여부와 상관없이 그대로
+  const answered = { ...postponeRequest, status: 'ACCEPTED' } as ChangeRequest;
+  assert.equal(changeTile(answered, 'lender', '이하린', true)?.body, '수락하고 서명했어요');
+  assert.equal(changeTile(answered, 'lender', '이하린', false)?.body, '수락했어요, 이제 서명만 남았어요');
+  assert.equal(changeTile(answered, 'borrower', '박도윤', true)?.body, '수락했어요, 이제 서명만 남았어요');
 });
 
 test('변경 요청 타일 「바꾸기 전」 날짜는 회차 원장과 같다(오늘 갚는 날, 갚기 확인 중, 연체를 같이 켰을 때)', () => {

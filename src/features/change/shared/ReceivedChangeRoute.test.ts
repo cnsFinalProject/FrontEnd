@@ -12,7 +12,14 @@ import { identityHost, layout, type Screen, scrollTo, SIGN, VERIFY, watchToasts 
 
 type Fn = (...args: unknown[]) => unknown;
 const receivedMock = real<typeof BundleReceivedMock & Record<string, Fn>>('api/mock/fixtures/bundleReceived');
-const changeMock = real<{ lastMockChange: (contractId: number) => ChangeRequest | null; putMockChange: (contractId: number, change: ChangeRequest) => void }>('api/mock/fixtures/change');
+const changeMock = real<{
+  lastMockChange: (contractId: number) => ChangeRequest | null;
+  putMockChange: (contractId: number, change: ChangeRequest) => void;
+  editMockChange: (changeId: number, patch: Partial<ChangeRequest>) => void;
+  withMockChangeDocuments: Fn;
+  withMockChanges: Fn;
+}>('api/mock/fixtures/change');
+const { rejectedToast } = real<{ rejectedToast: { message: string } }>('domain/bundleReceived');
 const changeApi = real<Record<string, Fn>>('api/change');
 const signApi = real<Record<string, Fn>>('api/sign');
 const contractApi = real<Record<string, Fn>>('api/contract');
@@ -25,7 +32,7 @@ const DETAIL = { pathname: '/contract/[id]', params: { id: String(ID) } };
 const LEAVE = { how: 'dismissTo', to: DETAIL };
 const FLAGS_OFF = { identityFailed: false, signUnavailable: false, signHashMismatch: false, signIdentityMismatch: false, signReplyLost: false, signRequestLost: false, originalGenerating: false, originalHashMismatch: false };
 
-const originals = [receivedMock, changeApi, signApi, contractApi].map((module) => [module, { ...module }] as const);
+const originals = [receivedMock, changeMock, changeApi, signApi, contractApi].map((module) => [module, { ...module }] as const);
 type Client = InstanceType<typeof query.QueryClient>;
 let clients: Client[] = [];
 let stops: (() => void)[] = [];
@@ -57,6 +64,19 @@ const identity = (answer = true) => {
   return host;
 };
 
+/** 다음 답은 저장되고 응답만 사라진다 */
+function loseReply(name: string) {
+  const before = receivedMock[name] as Fn;
+  Object.assign(receivedMock, {
+    [name]: (...args: unknown[]) => {
+      before(...args);
+      throw apiError('NETWORK_ERROR', '', 0);
+    },
+  });
+}
+/** 5초 다시 읽기를 기다리지 않고 약속을 새로 읽는다 */
+const reread = (screen: Screen, client: Client) => screen.run(() => client.refetchQueries({ queryKey: ['contracts', 'detail', ID] }));
+
 type Action = { label: string; onPress: () => void; busy?: boolean };
 type SheetProps = { tag: string | null; title: string; body: unknown; primary: Action; secondary?: Action; onClose: () => void };
 const textOf = (part: unknown): string => {
@@ -71,6 +91,10 @@ const bubble = (screen: Screen) => (screen.parts('BubbleHeader')[0] as { title: 
 const rows = (screen: Screen) => (screen.parts('Row') as { title: string; sub?: string }[]).map((row) => row.title);
 const step = (screen: Screen) => (screen.parts('StepProgress')[0] as { current: number }).current;
 
+/** a8 */
+const ENDED = '하린님 요청이 원래대로 끝났어요';
+/** 7b 자리 */
+const PLACEHOLDER = '아직 만들지 않은 화면';
 /** 그려진 원문 종이의 글 */
 const PAPER = '제1조 (차용일과 지급)';
 
@@ -84,6 +108,17 @@ async function openAt(scenario: Parameters<typeof setReceivedScenario>[0], ready
   const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined, ...props }, client);
   assert.ok(await screen.until(() => ready(screen)), scenario);
   return { screen, client };
+}
+/** 이 약속을 전에 읽어 캐시에 남은 저장소(닫으면 저장소가 비워져 값만 옮긴다) */
+async function clientWithCache() {
+  const { client: before } = await openAt('7m');
+  const key = ['contracts', 'detail', ID];
+  const cached = before.getQueryData(key);
+  assert.ok(cached);
+  await closeScreens();
+  const client = newClient();
+  client.setQueryData(key, cached, { updatedAt: Date.now() - 1_000 });
+  return client;
 }
 /** s4 에서 원문을 펼치고 끝까지 내려 s4c 까지 */
 async function toVerify(screen: Screen) {
@@ -187,12 +222,12 @@ test('수락 취소: 물어본 뒤 한 번 보내고, 답하기 화면으로 돌
   assert.equal(screen.navigations.length, 0);
 });
 
-test('답 기한이 지난 뒤 수락을 취소하면 「취소했어요」 대신 기한이 지났다고 알린다', async () => {
+test('답 기한이 지난 뒤 수락을 취소하면 요청이 끝난 것이라 「취소했어요」 대신 a8 로 알린다', async () => {
   const messages = toasts();
   const { screen } = await openAt('7m-late', READY.signed);
   await screen.press('수락 취소하기');
   await tapSheet(screen);
-  assert.ok(await screen.until(() => sheet(screen)?.primary.label === '약속 보기'));
+  assert.ok(await screen.until(() => title(screen) === ENDED));
   assert.deepEqual(messages, []);
   await tapSheet(screen);
   assert.deepEqual(screen.navigations.at(-1), LEAVE);
@@ -440,11 +475,137 @@ test('보는 동안 끝나면 5초 다시 읽기로 안다', async () => {
   assert.equal(screen.canPress('수락하기'), false);
 });
 
+test('서명한 뒤 끝나거나 바뀌면 서명함을 버튼만 끈 채 뒤에 둔다. 이력을 읽는 동안에도 s1 으로 되돌아가지 않는다', async () => {
+  for (const patch of [{ status: 'WITHDRAWN' }, { status: 'APPLIED' }] as Partial<ChangeRequest>[]) {
+    const { screen, client } = await openAt('7m-signed', READY.signed);
+    changeMock.editMockChange(CHANGE, patch);
+    let slipped = false;
+    let locked = false;
+    await reread(screen, client);
+    assert.ok(
+      await screen.until(() => {
+        slipped ||= READY.request(screen) || !rows(screen).includes('수락하고 서명했어요');
+        locked ||= !screen.canPress('수락 취소하기') && title(screen) === undefined;
+        return patch.status === 'APPLIED' ? screen.navigations.length > 0 : title(screen) === ENDED;
+      }),
+    );
+    assert.equal(slipped, false, `${patch.status} s1 으로 되돌아감`);
+    assert.ok(locked, `${patch.status} 이력을 읽는 동안 버튼이 꺼짐`);
+    assert.equal(screen.canPress('수락 취소하기'), false);
+  }
+});
+
+test('새 차용증을 읽거나 본인 확인 중에 끝나면 그 구역을 버튼만 끈 채 둔다', async () => {
+  const { screen, client } = await openAt('7m-sign', READY.sign);
+  await toVerify(screen);
+  changeMock.editMockChange(CHANGE, { status: 'WITHDRAWN' });
+  await reread(screen, client);
+  assert.ok(await screen.until(() => title(screen) === ENDED));
+  assert.ok(screen.has('서명 저장 전에 본인 확인해요'));
+  assert.equal(screen.canPress(VERIFY), false);
+});
+
+test('캐시의 옛 요청으로 붙잡지 않는다: 새로 읽은 뒤에 고른다', async () => {
+  const client = await clientWithCache();
+  // 그사이 요청이 묶음이 아닌 것으로 바뀜
+  changeMock.putMockChange(ID, { ...changeMock.lastMockChange(ID)!, changeId: CHANGE + 1, batchId: null });
+  const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, client);
+  let opened = false;
+  assert.ok(await screen.until(() => ((opened ||= READY.request(screen)), screen.has(PLACEHOLDER) || opened)));
+  assert.equal(opened, false);
+  assert.ok(screen.has(PLACEHOLDER));
+});
+
+test('캐시가 있어도 새로 읽지 못하면 옛 요청을 열지 않고 다시 불러오게 한다', async () => {
+  const client = await clientWithCache();
+  const read = receivedMock.receivedStoryContract as Fn;
+  Object.assign(receivedMock, {
+    receivedStoryContract: () => {
+      throw apiError('NETWORK_ERROR', '', 0);
+    },
+  });
+  const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, client);
+  assert.ok(await screen.until(() => title(screen) === '약속을 불러오지 못했어요', 6_000));
+  Object.assign(receivedMock, { receivedStoryContract: read });
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => READY.request(screen)));
+});
+
+test('요청을 못 찾으면(없는 번호, 열린 요청 없음) 약속 상세로 보낸다', async () => {
+  const unknown = await openAt('7m', (one) => one.navigations.length > 0, { requestId: 999_999 });
+  assert.deepEqual(unknown.screen.navigations, [{ how: 'replace', to: DETAIL }]);
+  assert.equal(unknown.screen.has(PLACEHOLDER), false);
+  await closeScreens();
+  const none = await openAt('7m-ended', (one) => one.navigations.length > 0);
+  assert.deepEqual(none.screen.navigations, [{ how: 'replace', to: DETAIL }]);
+});
+
+test('새 차용증 판을 모르면 멈추지 않고 「다시 받기」로 문서 목록과 약속을 다시 읽는다', async () => {
+  const { withMockChangeDocuments: documents, withMockChanges: detail } = changeMock;
+  let hidden = true;
+  let reads = 0;
+  Object.assign(changeMock, {
+    withMockChangeDocuments: (...args: unknown[]) => {
+      reads += 1;
+      return hidden ? args[1] : documents(...args);
+    },
+    // 약속 상세의 document 도 아직 옛 차용증
+    withMockChanges: (base: Contract) => ({ ...(detail(base) as Contract), ...(hidden ? { document: base.document } : null) }),
+  });
+  const { screen } = await openAt('7m-sign', READY.sign);
+  await screen.press('원문 보고 서명하기');
+  assert.ok(await screen.until(() => screen.has('원문을 받지 못했어요')));
+  assert.equal(screen.canPress(SIGN), false);
+  hidden = false;
+  const before = reads;
+  const contracts = spy('receivedStoryContract');
+  await screen.press('다시 받기');
+  assert.ok(await screen.until(() => screen.has(PAPER)));
+  assert.ok(reads > before && contracts.length > 0);
+});
+
+test('거절 응답만 못 받음: 다시 읽어 거절돼 있으면 성공했을 때와 같은 토스트', async () => {
+  const rejects = spy('mockRejectChange');
+  const messages = toasts();
+  const { screen } = await openAt('7m');
+  loseReply('mockRejectChange');
+  await screen.press('거절하기');
+  await screen.press('거절 보내기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(screen.navigations, [LEAVE]);
+  assert.deepEqual(messages, [rejectedToast.message]);
+  assert.equal(rejects.length, 1);
+});
+
+test('수락 취소 응답만 못 받음: 다시 읽어 취소돼 있으면 같은 토스트, 다른 까닭으로 끝났으면 띄우지 않는다', async () => {
+  const messages = toasts();
+  const one = await openAt('7m-signed', READY.signed);
+  loseReply('mockCancelAcceptChange');
+  await one.screen.press('수락 취소하기');
+  await tapSheet(one.screen);
+  assert.ok(await one.screen.until(() => READY.request(one.screen)));
+  assert.ok(await one.screen.until(() => messages.length > 0));
+  assert.equal(messages.length, 1);
+  await closeScreens();
+  const two = await openAt('7m-signed', READY.signed);
+  Object.assign(receivedMock, {
+    mockCancelAcceptChange: () => {
+      changeMock.editMockChange(CHANGE, { status: 'WITHDRAWN' });
+      throw apiError('NETWORK_ERROR', '', 0);
+    },
+  });
+  await two.screen.press('수락 취소하기');
+  await tapSheet(two.screen);
+  assert.ok(await two.screen.until(() => title(two.screen) === ENDED));
+  assert.equal(messages.length, 1);
+});
+
 test('묶음이 아닌 요청은 7b 자리 표시', async () => {
   setReceivedScenario('7m');
   changeMock.putMockChange(ID, { ...changeMock.lastMockChange(ID)!, batchId: null });
   const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, newClient());
-  assert.ok(await screen.until(() => screen.has('아직 만들지 않은 화면')));
+  assert.ok(await screen.until(() => screen.has(PLACEHOLDER)));
   assert.equal(screen.button('수락하기'), undefined);
 });
 

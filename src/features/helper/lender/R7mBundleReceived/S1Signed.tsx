@@ -41,7 +41,7 @@ export function S1Signed({ data, onHome, onUndo, onBack }: Props) {
       <BundleButtons>
         <Button label="홈으로" kind="white" onPress={onHome} />
         <View style={styles.under}>
-          <Button label="수락 취소하기" kind="text" danger onPress={onUndo} disabled={data.sending || data.unread} />
+          <Button label="수락 취소하기" kind="text" danger onPress={onUndo} disabled={data.closed || data.sending || data.unread} />
         </View>
       </BundleButtons>
     </ReceivedPage>
