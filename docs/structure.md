@@ -69,7 +69,7 @@ src/
   store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 계정별로 기억, 로그아웃해도 남김, 앱을 끄면 사라짐, 10번), overdueNoteAttempts.ts(결과를 확인하지 못한 날짜 알림 보내기 기억, repayAttempts.ts 와 같은 방식, 12번). 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
-                             useNavigateOnce.ts, useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), kakao.ts(모의만, 12.17 탁유진),
+                             useNavigateOnce.ts, 알림함에서 연 화면의 뒤로 useInboxBack.ts(12.24), useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), kakao.ts(모의만, 12.17 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
                              앱 포트원 창 열고 닫기 portoneWindow.ts, 포트원 SDK 로그 끄기 quietPortOneLogs.ts(12.22),
                              PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21), 원문 지문 SHA-256 sha256.ts(12.22, 웹 crypto.subtle, 앱 expo-crypto) 있음)
@@ -292,7 +292,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F5c 아래 고정 버튼 둘과 못 누르는 이유 글은 `borrower/parts/BorrowerFooter`(갚기 확인 중이면 가운데 한 줄, 아니면 갚기 이유는 오른쪽 버튼 위). F5c s2(도우미 켜기 동의), s3(기억한 답)는 같은 화면 안 구역이다(`borrower/parts/HelperConsent`, `HelperMemory`). s3 은 주소 값 `section=memory` 로 연다(`/contract/42?section=memory`). 알림창 a3, a4 는 `F5cBorrowerDetail.dialogs.tsx`. 갚기 버튼 글은 늘 한 줄이고 좁은 화면(360, 375)이나 긴 금액이면 글자만 줄인다(`Button` 의 `renderLabel` + `shared/parts/FitText`, 배율 셈 `shared/fitScale.ts`, 테스트 있음. 약속 카드 큰 금액과 문서 번호도 같은 부품, 4.5.2 들어옴에서 가져옴). s3 은 이 약속 상대(빌려준 사람)의 기억한 답만 보인다(`domain/contractDetail` `peerMemories`). 지우기 대기열(요청마다 실패 처리, 이미 지워진 답, 도우미를 끄면 취소)은 `borrower/hooks/memoryDeleteQueue.ts`(테스트 있음), 훅은 `useMemoryDelete`(s3 구역이나 화면을 떠나면 바로 보냄, 시험용 부품 `hooks/testing/MemoryDeleteProbe` 로 돌려 보는 테스트 있음). 상세 다시 읽기(갚기 확인 중 5초, 확인 뒤 영수증 번호 기다림 3초 10번)는 `shared/hooks/detailPoll.ts`(테스트 있음). 영수증 번호가 오거나 한도에 닿거나 읽기가 실패하면 기다리던 회차를 놓아 같은 화면에서 이어 낸 다음 회차도 기다리고, 한도 뒤 늦게 온 번호도 문서 목록을 한 번 다시 읽는다(`receiptWaitOver`, `receiptArrived`, 시험용 부품 `hooks/testing/DetailProbe` 로 돌려 보는 테스트 있음). 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 를 먼저 그린다(`src/domain/cannotSee.ts`, `RoleRoute`, `useDetailData` 의 `blocked`).
 - F5a s2~s4는 회차별 영수증 예시다. 앱에서는 영수증 주소(`/contract/[id]/receipt/[no]`, F6f 와 같은 화면)로 연다. 그래서 F5a 파일은 s1 만 그린다. 빌려준 사람 영수증은 피그마 F5a 대로 앱바 「받을 약속」에 말풍선이 없고, 갚은 사람(F6f)만 앱바 「영수증」과 말풍선이 있다(12.21 결정).
 - 연체 날짜 빨강: 빌려준 사람(F5a b1)은 막대, 「다음 받을 날」, 회차 원장 세 곳, 빌린 사람도 세 곳(12.20 F6g b2 피그마, `LATE_DATE_RED_IN_TILES`). 「지남」은 회색. 12.19 F5c b2 의 막대 날짜만 빨강(12.21 결정)은 F6g b2 로 바꿨다.
-- 약속 상세와 영수증은 알림이나 주소로 바로 들어와도 앱바 뒤로 버튼이 있다. 돌아갈 곳이 없으면 상세는 홈, 영수증은 그 약속 상세로 간다.
+- 약속 상세와 영수증은 알림이나 주소로 바로 들어와도 앱바 뒤로 버튼이 있다. 돌아갈 곳이 없으면 상세는 홈, 영수증은 그 약속 상세로 간다. 알림함에서 연 영수증, 협상 종료, 안전 확인 멈춤(`?from=inbox`)은 알림함으로 간다(뒤의 둘은 `src/lib/useInboxBack.ts`).
 
 ### 4-8. 갚기, 들어옴, 영수증 `repay/` (주인 탁유진)
 

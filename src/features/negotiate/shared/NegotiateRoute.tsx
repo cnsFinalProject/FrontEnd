@@ -12,6 +12,7 @@ import { Text, View } from 'react-native';
 
 import { contractKeys, useContract } from '@/api/contract';
 import { callName } from '@/domain/people';
+import type { InboxFrom } from '@/lib/useInboxBack';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
@@ -35,7 +36,13 @@ type Mode = 'live' | 'ended';
 /** 끝남 틀의 진입 파일. 어느 것인지는 endedView 표가 고른다 */
 const ENDED = { F3c: F3cIEnded, F3d: F3dPeerEnded, F3f: F3fEndedReason };
 
-export function NegotiateRoute({ contractId }: { contractId: number | undefined }) {
+type Props = {
+  contractId: number | undefined;
+  /** 알림함에서 열었으면 inbox. 협상 종료(EndedFrame)와 내 안전 멈춤(F4b, F4m)의 뒤로만 바뀐다 */
+  from?: InboxFrom;
+};
+
+export function NegotiateRoute({ contractId, from }: Props) {
   const router = useRouter();
   const focused = useIsFocused();
   // 들어온 순간 캐시 상세가 마지막 읽기에 실패했거나 무효화된 값인지(다시 읽기가 시작되기 전에 붙잡음)
@@ -81,15 +88,17 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
         : stage?.kind === 'ended' && stage.mySafetyStop
           ? 'sign'
           : null;
+  // 멈춘 약속만 알림함에서 열었다는 값을 서명 주소로 넘긴다(그 화면의 뒤로가 알림함)
+  const stopped = stage?.kind === 'ended' && stage.mySafetyStop;
   useEffect(() => {
     if (!focused || !redirect || contractId === undefined) return;
     const id = String(contractId);
     if (redirect === 'qr') router.replace({ pathname: '/connect/qr', params: { contractId: id } });
     else if (redirect === 'scan') router.replace({ pathname: '/connect/scan', params: { contractId: id } });
     else if (redirect === 'invite') router.replace({ pathname: '/connect/invite', params: { contractId: id } });
-    else if (redirect === 'sign') router.replace({ pathname: '/contract/[id]/sign', params: { id } });
+    else if (redirect === 'sign') router.replace({ pathname: '/contract/[id]/sign', params: stopped && from ? { id, from } : { id } });
     else router.replace({ pathname: '/contract/[id]', params: { id } });
-  }, [focused, redirect, contractId, router]);
+  }, [focused, redirect, contractId, stopped, from, router]);
 
   const goHome = () => router.dismissTo('/(tabs)/home');
   const progress = <StepProgress steps={CONNECT_STEPS} current={1} />;
@@ -135,7 +144,7 @@ export function NegotiateRoute({ contractId }: { contractId: number | undefined 
     });
     if (view) {
       const Ended = ENDED[view.screen];
-      return <Ended contractId={contractId} view={view} offersPurgeAt={detail.offersPurgeAt} />;
+      return <Ended contractId={contractId} view={view} offersPurgeAt={detail.offersPurgeAt} from={from} />;
     }
   }
   const role = detail.myRole === 'BORROWER' ? F3aPropose : F3bRespond;

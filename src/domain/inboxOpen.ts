@@ -16,6 +16,8 @@ import { transferOutcome } from './repayFlow.ts';
 const page = {
   detail: (id: number) => ({ pathname: '/contract/[id]', params: { id: String(id) } }) as const,
   negotiate: (id: number) => ({ pathname: '/contract/[id]/negotiate', params: { id: String(id) } }) as const,
+  /** 끝난 협상(F3c, F3d, F3f, 내가 멈췄으면 F4b, F4m). from 이 있으면 그 화면의 뒤로가 알림함이다 */
+  negotiateEnded: (id: number) => ({ pathname: '/contract/[id]/negotiate', params: { id: String(id), from: 'inbox' } }) as const,
   sign: (id: number) => ({ pathname: '/contract/[id]/sign', params: { id: String(id) } }) as const,
   fund: (id: number) => ({ pathname: '/contract/[id]/fund', params: { id: String(id) } }) as const,
   done: (id: number) => ({ pathname: '/contract/[id]/done', params: { id: String(id) } }) as const,
@@ -128,7 +130,7 @@ function endedTarget(notice: Notice, contract: ContractDetail, installments: Ins
   if (paidOff && notice.type === 'REPAID' && contract.myRole === 'LENDER' && isLastPaid(notice, installments)) return open(page.received(id));
   if (paidOff && notice.type === 'FULLY_PAID') return open(page.paidOff(id));
   // 협상이 왜 끝났는지는 협상 종료 화면(F3c, F3d, F3f)이 보인다(F-CTR-14). 끝난 약속(done)에는 까닭이 없다
-  if (contract.status === 'ENDED' && notice.type === 'ENDED') return open(page.negotiate(id));
+  if (contract.status === 'ENDED' && notice.type === 'ENDED') return open(page.negotiateEnded(id));
   if (ENDING_TYPES.has(notice.type)) return open(page.done(id));
   const why = paidOff ? '다 갚아서 끝난 약속이에요.' : '취소되거나 그만둔 약속이에요.';
   return { kind: 'ended', contractId: id, body: `${why}\n기록은 끝난 약속에서 볼 수 있어요.` };

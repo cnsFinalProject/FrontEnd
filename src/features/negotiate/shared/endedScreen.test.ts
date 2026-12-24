@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type { Contract } from '../../../types/index.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real, setCanGoBack, setFocused, setSearchParams } from '../../connect/shared/testing/renderScreen.ts';
 
 const mock = real<{ -readonly [K in keyof typeof NegotiateMock]: (typeof NegotiateMock)[K] }>('api/mock/fixtures/negotiate');
 const { NEGOTIATE_SEED_IDS: SEED, resetNegotiateMock, getNegotiateContract, simulateNegotiatePeer, withdrawOffer } = mock;
@@ -134,6 +134,78 @@ test('「마지막 조건 보기」와 「홈으로」는 두 번 눌러도 한 
   await again.press('홈으로');
   await again.press('홈으로');
   assert.deepEqual(again.navigations, [HOME]);
+});
+
+// ─── 알림함에서 연 협상 종료의 뒤로(12.24 결정) ──────────────
+
+/** F3c, F3d, F3f 하나씩 */
+const ENDED_SEEDS = [SEED.endedRejectedByMe, SEED.endedQuitByPeer, SEED.endedRejectedByPeer];
+const pressAppBarBack = (screen: Screen) => screen.run(() => (screen.parts('Page')[0] as { onBack: () => void }).onBack());
+/** 안드로이드 뒤로 키. 화면이 맡지 않으면(기기 기본 동작) false */
+async function pressAndroidBack(screen: Screen): Promise<boolean> {
+  let handled = false;
+  await screen.run(() => {
+    handled = pressHardwareBack();
+  });
+  return handled;
+}
+async function openEnded(contractId: number, from?: 'inbox') {
+  const screen = await openScreen(ROUTE, { contractId, from }, newClient(), 'android');
+  assert.ok(await screen.until(() => screen.has('마지막 조건 보기')));
+  return screen;
+}
+
+test('알림함에서 연 협상 종료: 앱바 뒤로와 안드로이드 뒤로는 쌓인 알림함, 바로 열었으면 알림함을 연다. 두 번 눌러도 한 번, 「홈으로」는 홈', async () => {
+  for (const contractId of ENDED_SEEDS) {
+    for (const stacked of [true, false]) {
+      const expected = [stacked ? { how: 'back' } : { how: 'replace', to: '/(tabs)/inbox' }];
+      for (const press of [pressAppBarBack, pressAndroidBack]) {
+        setCanGoBack(stacked);
+        const screen = await openEnded(contractId, 'inbox');
+        await press(screen);
+        assert.notEqual(await press(screen), false);
+        assert.deepEqual(screen.navigations, expected, `${contractId} ${stacked} ${press.name}`);
+        await closeScreens();
+      }
+    }
+    const screen = await openEnded(contractId, 'inbox');
+    await screen.press('홈으로');
+    assert.deepEqual(screen.navigations, [HOME]);
+    await closeScreens();
+  }
+});
+
+test('알림함이 아닌 길로 연 협상 종료: 앱바 뒤로는 홈, 안드로이드 뒤로 키는 맡지 않는다', async () => {
+  for (const contractId of ENDED_SEEDS) {
+    const screen = await openEnded(contractId);
+    assert.equal(await pressAndroidBack(screen), false);
+    await pressAppBarBack(screen);
+    assert.deepEqual(screen.navigations, [HOME]);
+    await closeScreens();
+  }
+});
+
+test('알림함에서 연 협상 종료에서 F3e 에 다녀와도 뒤로는 알림함. F3e 가 위에 있는 동안은 안드로이드 뒤로를 맡지 않는다', async () => {
+  const screen = await openEnded(SEED.endedRejectedByPeer, 'inbox');
+  const link = screen.parts('Pressable').find((part) => part.accessibilityLabel === '마지막 조건 보기') as { onPress: () => void };
+  await screen.run(link.onPress);
+  await screen.run(() => setFocused(false));
+  assert.equal(await pressAndroidBack(screen), false);
+  await screen.run(() => setFocused(true));
+  assert.equal(await pressAndroidBack(screen), true);
+  assert.deepEqual(screen.navigations.map(({ how }) => how), ['push', 'back']);
+});
+
+test('주소의 from 은 inbox 만 받는다(app/contract/[id]/negotiate)', async () => {
+  const PAGE = { path: '../app/contract/[id]/negotiate/index', name: 'default' };
+  for (const [from, to] of [['inbox', { how: 'back' }], ['abc', HOME], [undefined, HOME]] as const) {
+    setSearchParams({ id: String(SEED.endedRejectedByPeer), from });
+    const screen = await openScreen(PAGE, {}, newClient());
+    assert.ok(await screen.until(() => screen.has('마지막 조건 보기')));
+    await pressAppBarBack(screen);
+    assert.deepEqual(screen.navigations, [to], String(from));
+    await closeScreens();
+  }
 });
 
 test('지우는 때가 지났으면 「협상 기록이 지워졌어요」이고 「마지막 조건 보기」와 보낸 역제안 줄이 없다. 이유는 남는다', async () => {

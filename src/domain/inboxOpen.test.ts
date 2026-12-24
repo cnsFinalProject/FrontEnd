@@ -199,7 +199,7 @@ test('끝난 약속: 지난 알림은 b4, 끝을 알리는 알림은 바로 끝�
   const past = noticeTarget(notice('OFFER_SENT'), facts(quit));
   assert.ok(past.kind === 'ended' && past.body.startsWith('취소되거나 그만둔 약속이에요.'));
   assert.equal(goes(notice('CONCLUDED'), cancelled), 'ended');
-  assert.equal(goes(notice('ENDED'), quit), '/contract/[id]/negotiate', '왜 끝났는지는 협상 종료 화면에만 있다');
+  assert.equal(goes(notice('ENDED'), quit), '/contract/[id]/negotiate from=inbox', '왜 끝났는지는 협상 종료 화면에만 있다. 뒤로는 알림함');
   assert.equal(goes(notice('ENDED'), cancelled), '/contract/[id]/done', '협상 화면이 없는 약속');
   for (const type of ['CONTRACT_CANCELLED', 'UNSENT_24H', 'CANCEL_ANSWERED']) assert.equal(goes(notice(type), cancelled), '/contract/[id]/done', type);
   assert.equal(goes(notice('CONNECT_INVITED'), { contract: contract({ status: 'CANCELLED', endReason: 'INVITE_EXPIRED' }) }), 'disconnected');

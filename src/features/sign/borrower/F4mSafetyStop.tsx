@@ -9,11 +9,11 @@ import { StepProgress } from '@/ui/StepProgress';
 import { CONNECT_STEPS } from '../../connect/shared/connectSteps';
 import { SafetyStopBody } from '../shared/parts/SafetyStopBody';
 
-type Props = { peerCall: string; helpLines?: HelpLine[] | null; onHome: () => void };
+type Props = { peerCall: string; helpLines?: HelpLine[] | null; onHome: () => void; /** 앱바 뒤로: 홈, 알림함에서 열었으면 알림함 */ onBack: () => void };
 
-export function F4mSafetyStop({ peerCall, helpLines, onHome }: Props) {
+export function F4mSafetyStop({ peerCall, helpLines, onHome, onBack }: Props) {
   return (
-    <Page title="서명 전 안전 확인" progress={<StepProgress steps={CONNECT_STEPS} current={2} />} onBack={onHome}>
+    <Page title="서명 전 안전 확인" progress={<StepProgress steps={CONNECT_STEPS} current={2} />} onBack={onBack}>
       <SafetyStopBody peerCall={peerCall} helpLines={helpLines} onHome={onHome} />
     </Page>
   );
