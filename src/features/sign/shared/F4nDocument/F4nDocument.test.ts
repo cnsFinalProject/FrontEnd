@@ -238,43 +238,49 @@ test('뷰어: 대체된 판도 열고, 만료된 주소는 새로 받고, 실패
   assert.ok(await screen.until(() => screen.parts('PdfView').length === 1));
 });
 
-test('뷰어: PDF 보기와 내려받기가 겹치고 주소가 만료돼도 하나만 403 이고, 둘 다 끝까지 된다', async () => {
-  const read = saved.fetchSignedBytes as (id: number, version: number, url: string, signal?: AbortSignal) => Promise<Uint8Array>;
-  // 스위치를 끈 채 한 번 받아 앞 시험이 쓴 「첫 받기만 만료」를 되돌린다. 앞 시험이 남긴 받기도 이 사이에 끝난다
-  await read(MINJAE_CONTRACT_ID, 1, 'https://example.invalid/paper.pdf');
-  useDevState.setState({ signedPdfExpired: true });
-  const results: string[] = [];
-  let running = 0;
-  let most = 0;
-  let both = () => undefined as void;
-  const started = new Promise<void>((resolve) => (both = resolve));
-  api.fetchSignedBytes = async (...input: Parameters<typeof read>) => {
-    running += 1;
-    most = Math.max(most, running);
-    if (running === 2) both();
-    await started; // 보기와 내려받기가 모두 받기를 시작할 때까지 첫 받기를 붙들어 겹치게 한다
-    try {
-      const bytes = await read(...input);
-      results.push('ok');
-      return bytes;
-    } catch (error) {
-      results.push(String((error as { status?: number }).status));
-      throw error;
-    } finally {
-      running -= 1;
-    }
-  };
-  const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'web');
-  assert.ok(await screen.until(() => running === 1 && screen.canPress('PDF 내려받기')));
-  assert.equal(screen.parts('PdfView').length, 0);
-  await screen.press('PDF 내려받기');
-  assert.ok(await screen.until(() => screen.parts('PdfView').length === 1 && handed.length === 1));
-  assert.equal(most, 2);
-  assert.deepEqual([...results].sort(), ['403', 'ok', 'ok']);
-  assert.deepEqual(handed, ['L-20261207-0043.pdf']);
-  assert.deepEqual(toasts.messages, ['차용증 PDF를 내려받았어요']);
-  assert.equal(screen.has('PDF를 불러오지 못했어요'), false);
-});
+// 상환 중인 약속을 빌려준 쪽과 빌린 쪽에서
+for (const [who, contractId, version, file] of [
+  ['빌려준 쪽', MINJAE_CONTRACT_ID, 1, 'L-20261207-0043.pdf'],
+  ['빌린 쪽', BORROWER_CONTRACT_ID, 2, 'L-20261119-0042-2.pdf'],
+] as const) {
+  test(`뷰어(${who}): PDF 보기와 내려받기가 겹치고 주소가 만료돼도 하나만 403 이고, 둘 다 끝까지 된다`, async () => {
+    const read = saved.fetchSignedBytes as (id: number, version: number, url: string, signal?: AbortSignal) => Promise<Uint8Array>;
+    // 스위치를 끈 채 한 번 받아 앞 시험이 쓴 「첫 받기만 만료」를 되돌린다. 앞 시험이 남긴 받기도 이 사이에 끝난다
+    await read(contractId, version, 'https://example.invalid/paper.pdf');
+    useDevState.setState({ signedPdfExpired: true });
+    const results: string[] = [];
+    let running = 0;
+    let most = 0;
+    let both = () => undefined as void;
+    const started = new Promise<void>((resolve) => (both = resolve));
+    api.fetchSignedBytes = async (...input: Parameters<typeof read>) => {
+      running += 1;
+      most = Math.max(most, running);
+      if (running === 2) both();
+      await started; // 보기와 내려받기가 모두 받기를 시작할 때까지 첫 받기를 붙들어 겹치게 한다
+      try {
+        const bytes = await read(...input);
+        results.push('ok');
+        return bytes;
+      } catch (error) {
+        results.push(String((error as { status?: number }).status));
+        throw error;
+      } finally {
+        running -= 1;
+      }
+    };
+    const screen = await openScreen(VIEWER, { contractId, version }, newClient(), 'web');
+    assert.ok(await screen.until(() => running === 1 && screen.canPress('PDF 내려받기')));
+    assert.equal(screen.parts('PdfView').length, 0);
+    await screen.press('PDF 내려받기');
+    assert.ok(await screen.until(() => screen.parts('PdfView').length === 1 && handed.length === 1));
+    assert.equal(most, 2);
+    assert.deepEqual([...results].sort(), ['403', 'ok', 'ok']);
+    assert.deepEqual(handed, [file]);
+    assert.deepEqual(toasts.messages, ['차용증 PDF를 내려받았어요']);
+    assert.equal(screen.has('PDF를 불러오지 못했어요'), false);
+  });
+}
 
 test('뷰어: 만드는 중이었다가 준비되면 저절로 그린다', async () => {
   useDevState.setState({ signedPdfMaking: true });
