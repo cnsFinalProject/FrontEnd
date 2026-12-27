@@ -16,6 +16,7 @@
 - 앱으로 갚기(12.21 10번 묶음, 12.20 피그마 F6a, F6g, 탁유진이 더하고 주인 검토): `Sheet` 의 `otter`(카드 위로 고개 내민 수달 124x120, 카드 윗선에 18 걸침, 제목은 카드 위끝에서 42, 토큰 `size.otterDialog`, `otterDialogOverlap`), `Otter` 포즈 `handMoney`(돈 건네는 수달, 토큰 `size.otterHand` 140). 넘기지 않으면 모두 예전 모양 그대로다. 보내는 돈 카드의 받는 사람 알약은 그 카드만의 모양이라 `ProfilePill` 을 고치지 않고 `features/auth/F1iConfirmPin/parts/SendMoneyCard` 안에서 그린다
 - 갚은 돈 들어옴(12.21 4.5.2, 12.19~12.20 피그마 F5b, F6e, 탁유진이 더하고 주인 검토): `InstallmentBar` 의 `notes`(막대 아래 「2-1회 7만원」, 나눈 회차가 있을 때만, 토큰 `typography.barNote`), `StepCard` 의 `header.index` 없음(배지 없이 이름만 「받은 돈」), `BubbleHeader` 의 `accent`(큰 문장 안 금액만 올리브)와 `otterCrop`(수달을 칸 122×120 에 잘라 그림, 칸 위끝은 말풍선보다 8 위, 아래 판까지 띄우지 않음, 토큰 `size.otterCropWidth`, `otterCropHeight`, `otterCropImage`). 판 안 두 줄 안내 토큰 `typography.noteLoose`. 넘기지 않으면 모두 예전 모양 그대로다
 - 협상 조건 쓰기(12.17 F3a 4.3.5): `InstallmentEditor`(회차 고치기 타일, 7o 도 씀, 숫자 칸 규칙 `installmentDraft.ts`), `CountStepper`(수 고르기 줄), `DateSheet`(날짜 고르기 알림창, 달 계산 `calendarMonth.ts`)
+- 앱 안 PDF(4.4.10 F4n): `PdfView`(웹 `PdfView.web.tsx`). 화면 전체를 쓰는 부품이라 갤러리에는 없고 `/contract/3201/sign/document?pdf=1` 에서 본다
 - 묶음 조정 요청 받기(12.24 18번 묶음, 12.16 피그마 7m, 탁유진이 더하고 주인 검토). 안 넘기면 모두 예전 모양 그대로다:
   - `InstallmentList` 의 `look="change"`: 이름 Bold 15, 지운 금액 Bold 14. 줄의 `same` 은 금액 자리에 「그대로예요」
   - `BubbleHeader` 의 `under`: 말풍선 아래 오른쪽 끝에 맞춘 알약 자리(사이 8). 이때 수달은 말풍선 위끝에서 `otterTop` 아래에 둔다. `otterLeft` 는 수달 왼쪽 여백
