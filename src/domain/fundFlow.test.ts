@@ -602,3 +602,42 @@ test('결과 조회가 그 송금을 끝내 모르고(404) 약속도 보내기 �
   assert.ok(beginFundAttempt(1, 7, () => 'key-2', LAPSE * 2, w.clock.now));
   clearFundAttempts();
 });
+
+test('토큰이 끝난 뒤 결과 조회가 번호를 한 번 모른 것(404)으로는 돌아왔다고 하지 않는다. 다른 답이 끼면 다시 센다', async () => {
+  const failed = transfer({ status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED', failureMessage: '돌려드렸어요' });
+  const told = { kind: 'alert', alert: 'a6', message: '돌려드렸어요' };
+  // 토큰이 끝난 뒤 읽은 차례마다의 답. u: 404, d: 503, s: 404 인데 약속이 DISBURSING, x: 404 인데 약속도 못 읽음, f: 실패가 읽힘
+  for (const [answers, outcome] of [
+    ['uf', told],
+    ['uduf', told],
+    ['usuf', told],
+    ['uxuf', told],
+    ['uu', { kind: 'returned' }],
+    ['uduu', { kind: 'returned' }],
+  ] as const) {
+    for (const leaves of [false, true]) {
+      // 남아 있으면 토큰이 끝날 때까지 5xx, 나갔으면 210초에 다시 들어옴
+      clearFundAttempts();
+      const attempt = beginFundAttempt(1, 7, () => 'key-1', LAPSE, 0)!;
+      let turn = -1;
+      const w = world({
+        send: accepted,
+        transfer: () => {
+          if (w.clock.now < LAPSE) return down();
+          turn += 1;
+          return answers[turn] === 'f' ? failed : answers[turn] === 'd' ? down() : unknown();
+        },
+        status: () => (answers[turn] === 's' ? 'DISBURSING' : answers[turn] === 'x' ? down() : 'CONCLUDED'),
+      });
+      if (leaves) {
+        attempt.requestNo = 'T-1';
+        w.clock.now = 210_000;
+      }
+      const label = answers + ' ' + leaves;
+      assert.deepEqual(await w.run({ kind: leaves ? 'watch' : 'send', attempt } as FundStart), outcome, label);
+      assert.equal(turn, answers.length - 1, label);
+      assert.equal(w.calls.send.length, leaves ? 0 : 1, label);
+    }
+  }
+  clearFundAttempts();
+});

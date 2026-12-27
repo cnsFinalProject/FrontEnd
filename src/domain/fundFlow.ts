@@ -6,7 +6,7 @@
 //   2. 202 를 받으면 requestNo 로 결과를 본다. TRANSFER_NOT_FOUND 는 아직 만들어지기 전이라 처리 중으로 본다.
 //      서버는 DISBURSING 으로 바꾼 뒤 202 를 주고, trade 가 송금을 실패로 끝낸 뒤에만 CONCLUDED 로 되돌린다(API-CTR-23 처리 순서, EVT-03).
 //      그래서 CONCLUDED 면 번호로 까닭을 볼 수 있다. 결과 조회가 잠깐 안 되면 CONCLUDED 만으로 끝내지 않고 확인 중으로 두고, 도착과 취소만 약속 상태로 안다.
-//      결과 조회가 그 번호를 끝내 모르면(명세에 없는 어긋남) 승인 토큰이 끝난 뒤에 돌아온 것으로 본다.
+//      결과 조회가 그 번호를 끝내 모르면(명세에 없는 어긋남) 승인 토큰이 끝난 뒤 404 와 CONCLUDED 를 이어서 두 번 볼 때 돌아온 것으로 본다.
 //   3. 답을 못 받았거나(연결 끊김, 시간 초과, 코드 모르는 5xx) 503 UPSTREAM_UNAVAILABLE(Gateway 가 끊긴 답도 이 코드로 줌), INVALID_STATE 면
 //      약속 상태를 먼저 읽는다. DISBURSING 이면 접수된 것, REPAYING 이면 도착.
 //   4. 답을 못 받았거나 503 인데 아직 CONCLUDED 면 같은 번호, 같은 승인 토큰으로 한 번만 다시 보낸다(갚기와 같음). 토큰이 곧 끝나면 보내지 않는다.
@@ -254,6 +254,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
   let slow = start.kind === 'watch';
   /** DISBURSING 을 본 적이 있음. 앞 화면이 본 것도 잇는다 */
   let seenSending = attempt?.sawSending ?? false;
+  /** 토큰이 끝난 뒤 404 와 CONCLUDED 를 이어서 본 횟수. 다른 답이 끼면 다시 센다 */
+  let goneTimes = 0;
   // 답이 5초 안에 안 오면 기다리지 않고 확인 중으로 넘어간다. 보내기는 계속 가서 시도에 적는다
   if (start.kind === 'send') await Promise.race([sendOnce(deps, start.attempt), deps.sleep(REPAY_FAST_LIMIT_MS)]);
 
@@ -270,6 +272,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
     let askContract = !attempt?.inFlight;
     /** 결과 조회가 받은 번호를 모른다고 답함(404) */
     let unknownNo = false;
+    const goneBefore = goneTimes;
+    goneTimes = 0;
     if (attempt?.requestNo) {
       const read = await readOnce(() => deps.transfer(attempt.requestNo as string), TRANSFER_MISSING);
       if (!deps.alive()) return { kind: 'stopped' };
@@ -295,8 +299,9 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
       else if (status === 'CANCELLED') return { kind: 'cancelled' };
       else if (status === 'CONCLUDED') {
         if (attempt?.requestNo) {
-          // 결과는 번호로 안다. 조회가 잠깐 안 되는 동안은 돌아왔다고 하지 않는다. 끝내 그 번호를 모르면(404) 토큰이 끝난 뒤 놓아 새 송금이 영영 막히지 않게 한다
-          if (unknownNo && readAt >= attempt.lapsesAt) return { kind: 'returned' };
+          // 결과는 번호로 안다. 조회가 잠깐 안 되는 동안은 돌아왔다고 하지 않는다. 토큰이 끝난 뒤에도 그 번호를 이어서 두 번 모르면(404) 놓아 새 송금이 영영 막히지 않게 한다
+          if (unknownNo && readAt >= attempt.lapsesAt) goneTimes = goneBefore + 1;
+          if (goneTimes >= 2) return { kind: 'returned' };
         } else if (seenSending || !attempt) return { kind: 'returned' };
         else if (failure) return failure;
         else if (attempt.refused?.kind === 'refresh') return attempt.refused;
