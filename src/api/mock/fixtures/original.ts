@@ -40,6 +40,22 @@ export function mockMyParty(myRole: PartyRole): { name: string; birthDate: strin
   return { name: harinAsPeer.name, birthDate: HARIN_BIRTH, phoneMasked: harinAsPeer.phoneMasked ?? '010-****-0000' };
 }
 
+/** 처음 차용증과 변경 새 차용증(fixtures/bundleReceived.ts)이 같이 쓰는 글: 전문, 제3조와 제4조, 아래 안내 */
+export const ORIGINAL_PREAMBLE = '채무자는 채권자로부터 아래와 같이 금전을 차용하였음을 확인하고, 다음 조건에 따라 변제할 것을 약정한다.';
+export const ORIGINAL_COMMON_ARTICLES: OriginalContent['articles'] = [
+  {
+    no: 3,
+    title: '미리 갚기',
+    body: '채무자는 변제일 전에 미리 갚을 수 없다. 변제 일정은 앱의 변경 요청(회차 나누기, 날짜 미루기)으로 상대의 동의를 받아서만 바꾸며, 변경은 이 계약에서 3번까지 할 수 있고 수수료는 없다.',
+  },
+  {
+    no: 4,
+    title: '전자문서와 전자서명',
+    body: '이 계약은 「전자문서 및 전자거래 기본법」에 따른 전자문서로 작성하며, 당사자는 「전자서명법」에 따른 전자서명으로 기명날인을 갈음한다. 서명 완료 시점의 문서 지문(SHA-256)과 일치하는 문서만 원본으로 본다.',
+  },
+];
+export const ORIGINAL_NOTES: OriginalContent['notes'] = ['갚는 날을 넘기면 지연손해금은 법이 정한 바에 따른다.', '영수증과 증명서는 앱에서 무료로 바로 받을 수 있다.', '이 차용증만으로는 강제집행을 할 수 없다.'];
+
 function contentOf(detail: ContractDetail): OriginalContent {
   const mine = mockMyParty(detail.myRole);
   const me = party(detail.myRole, mine.name, mine.birthDate, mine.phoneMasked);
@@ -48,7 +64,7 @@ function contentOf(detail: ContractDetail): OriginalContent {
   const count = detail.latestOffer?.terms.installments.length ?? 1;
   return {
     parties: [me, peer].sort((a, b) => (a.role === 'LENDER' ? -1 : b.role === 'LENDER' ? 1 : 0)),
-    preamble: '채무자는 채권자로부터 아래와 같이 금전을 차용하였음을 확인하고, 다음 조건에 따라 변제할 것을 약정한다.',
+    preamble: ORIGINAL_PREAMBLE,
     articles: [
       {
         no: 1,
@@ -56,16 +72,7 @@ function contentOf(detail: ContractDetail): OriginalContent {
         body: '차용일은 두 사람 서명이 모두 끝난 뒤 채권자가 위 금액을 이체한 날로 하며, 채권자는 채무자에게 위 금액을 이체하여 지급한다. 이체가 확인된 때 대여가 실행된 것으로 본다.',
       },
       { no: 2, title: '변제 방법', body: `채무자는 다음과 같이 ${count}회에 나누어 채권자에게 변제한다.` },
-      {
-        no: 3,
-        title: '미리 갚기',
-        body: '채무자는 변제일 전에 미리 갚을 수 없다. 변제 일정은 앱의 변경 요청(회차 나누기, 날짜 미루기)으로 상대의 동의를 받아서만 바꾸며, 변경은 이 계약에서 3번까지 할 수 있고 수수료는 없다.',
-      },
-      {
-        no: 4,
-        title: '전자문서와 전자서명',
-        body: '이 계약은 「전자문서 및 전자거래 기본법」에 따른 전자문서로 작성하며, 당사자는 「전자서명법」에 따른 전자서명으로 기명날인을 갈음한다. 서명 완료 시점의 문서 지문(SHA-256)과 일치하는 문서만 원본으로 본다.',
-      },
+      ...ORIGINAL_COMMON_ARTICLES,
       {
         no: 5,
         title: '체결 방식',
@@ -75,7 +82,7 @@ function contentOf(detail: ContractDetail): OriginalContent {
             : '이 계약은 당사자가 아이디로 초대하고 상대 확인을 거친 뒤 각자의 기기에서 전자서명하는 방식으로 체결하였다. 연결 기록(초대 열람, 상대 확인 시각), 협상 기록 및 제1조에 따른 이체 기록은 부속서류로서 이 계약과 하나의 문서번호로 보관한다.',
       },
     ],
-    notes: ['갚는 날을 넘기면 지연손해금은 법이 정한 바에 따른다.', '영수증과 증명서는 앱에서 무료로 바로 받을 수 있다.', '이 차용증만으로는 강제집행을 할 수 없다.'],
+    notes: [...ORIGINAL_NOTES],
     contractDateLine: '계약일 두 사람 서명이 모두 끝난 날',
   };
 }

@@ -676,6 +676,22 @@ test('볼 수 없는 약속이면 송금을 못 읽었어도 읽음', async () =
   assert.ok(await screen.until(() => read.mock.callCount() === 1));
 });
 
+test('새 일정으로 바뀐 알림은 약속만이 아니라 회차, 문서 목록, 홈, 캘린더도 새로 읽게 하고 연다', async () => {
+  onlyNotice({ category: 'CHANGE', type: 'CHANGE_APPLIED' });
+  const client = newClient();
+  const old = [
+    ['contracts', 'installments', 1042],
+    ['documents', 'contract', 1042],
+    ['contracts', 'list', 'ACTIVE', {}],
+    ['contracts', 'calendar', '2027-03'],
+  ];
+  for (const key of old) client.setQueryData(key, {});
+  const screen = await openInbox(client);
+  await tap(screen, '시험 알림');
+  assert.deepEqual(await wentTo(screen), [{ how: 'push', to: { pathname: '/contract/[id]', params: { id: '1042' } } }]);
+  for (const key of old) assert.equal(client.getQueryState(key)?.isInvalidated, true, key.join());
+});
+
 test('도우미 알림은 그 약속이 미리 체크된 도우미를 연다', async () => {
   const inbox = await openHarin();
   await tap(inbox, '모자라요');

@@ -1,6 +1,7 @@
 // 차용증 원문 종이(서명 전 원문), 피그마 「1208 프론트」 F4c s2 1860:2153(12.15 A3), 주인 진성민
 // 판 안 흰 종이 한 장을 잘림 없이 길게: 「차 용 증」, 문서번호, 채권자와 채무자 칸(이름, 생년월일, 휴대폰 가림, 본인인증 완료),
 // 머리 문장, 차용 금액 상자(한글과 숫자, 이자 없음), 제1~5조(제2조 아래 회차 표), 안내 세 줄, 계약일 줄, 서명 상태 두 줄.
+// 변경 새 차용증(7m s4b, 1971:829)이면 문서번호 아래 「대체」 상자와 「바뀐 내용」 표(회차, 전, 후)를 더 그린다. 서버가 그 칸을 주지 않으면 처음 차용증과 똑같다.
 // 조항 글은 앱이 짓지 않고 서버가 준 원문 글(content, src/api/MISSING.md 「원문 글」)을 그대로 그린다. 계좌번호는 원문에 없다(F-CTR-17).
 // 이 부품은 종이만 그린다. 손서명칸은 SignaturePad.tsx, 필수 체크 2개와 「인증하고 서명하기」는 화면 쪽(src/features/sign/shared/parts/SignPlate.tsx, F4cReadAndSign)에 둔다.
 
@@ -8,7 +9,7 @@ import { Fragment } from 'react';
 import { Text, View } from 'react-native';
 
 import { paperAmount, paperBirth, paperDate, paperWon, ROLE_TITLE, type SignerLine } from '@/domain/originalPaper';
-import type { OriginalContent, OriginalTerms } from '@/types';
+import type { OriginalChanges, OriginalContent, OriginalTerms } from '@/types';
 
 import { Card } from '../Card';
 import { StepCard } from '../StepCard';
@@ -35,6 +36,12 @@ export function SignDocument({ contractNo, terms, content, signers }: Props) {
           </Text>
           <Text style={styles.docNo}>{`문서번호 ${contractNo}`}</Text>
         </View>
+        {content.replaces ? (
+          <View style={[styles.amountBox, styles.replaces]}>
+            <Text style={styles.replacesLabel}>대체</Text>
+            <Text style={[styles.text, keepAll]}>{content.replaces}</Text>
+          </View>
+        ) : null}
 
         {content.parties.map((party) => (
           <View key={party.role} style={styles.party}>
@@ -60,9 +67,10 @@ export function SignDocument({ contractNo, terms, content, signers }: Props) {
           <Fragment key={article.no}>
             <View style={styles.article}>
               <Text style={styles.articleTitle} accessibilityRole="header">{`제${article.no}조 (${article.title})`}</Text>
-              <Text style={[styles.text, keepAll]}>{article.body}</Text>
+              {article.body ? <Text style={[styles.text, keepAll]}>{article.body}</Text> : null}
             </View>
             {article.no === SCHEDULE_ARTICLE ? <ScheduleTable terms={terms} /> : null}
+            {article.no === content.changes?.article ? <ChangesTable changes={content.changes} /> : null}
           </Fragment>
         ))}
 
@@ -109,5 +117,28 @@ function ScheduleTable({ terms }: { terms: OriginalTerms }) {
         </View>
       ))}
     </View>
+  );
+}
+
+/** 「바뀐 내용」 표와 그 아래 글. 전에 없던 회차는 「없음」 */
+function ChangesTable({ changes }: { changes: OriginalChanges }) {
+  return (
+    <>
+      <View style={styles.table}>
+        <View style={[styles.tableRow, styles.tableHead]}>
+          <Text style={[styles.tableHeadText, styles.colNo]}>회차</Text>
+          <Text style={[styles.tableHeadText, styles.colDate]}>전</Text>
+          <Text style={[styles.tableHeadText, styles.colAmount]}>후</Text>
+        </View>
+        {changes.rows.map(({ label, before, after }) => (
+          <View key={label} style={styles.tableRow} accessible accessibilityLabel={`${label}회차, 전 ${before ?? '없음'}, 후 ${after}`}>
+            <Text style={[styles.text, styles.colNo]}>{label}</Text>
+            <Text style={[styles.text, styles.colDate]}>{before ?? '없음'}</Text>
+            <Text style={[styles.text, styles.colAmount]}>{after}</Text>
+          </View>
+        ))}
+      </View>
+      {changes.note ? <Text style={[styles.text, styles.changesNote, keepAll]}>{changes.note}</Text> : null}
+    </>
   );
 }

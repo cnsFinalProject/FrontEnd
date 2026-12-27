@@ -12,6 +12,7 @@ import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
 import { getNegotiateContract, isNegotiateContract, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
+import { receivedStoryContract, receivedStoryList } from '@/api/mock/fixtures/bundleReceived';
 import { withMockChanges } from '@/api/mock/fixtures/change';
 import { helperStoryContract, helperStoryList } from '@/api/mock/fixtures/helper';
 import { overdueStoryContract, overdueStoryList } from '@/api/mock/fixtures/overdue';
@@ -116,6 +117,9 @@ function baseMockContract(contractId: number, flags: DevFlags): ContractDetail |
   // 도우미 이야기 약속(F5d 1071, 1072, 탁유진 15번). 홈 목록에는 없고 도우미 탭이나 주소로만 연다
   const helperStory = helperStoryContract(contractId);
   if (helperStory) return helperStory;
+  // 묶음 조정 요청을 받은 약속(7m 1081, 탁유진 18번). 홈 목록에는 없고 주소로만 연다
+  const receivedStory = receivedStoryContract(contractId);
+  if (receivedStory) return receivedStory;
   // 끝난 약속 목업(F9c, F9d, F9e 1301~1307, 탁유진 13번). 홈 목록에는 없고 끝난 약속 목록과 주소로 연다
   const closed = closedStoryContract(contractId);
   if (closed) return closed;
@@ -228,6 +232,8 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
   if (repayStory) return repayStory;
   const helperStory = helperStoryList(contractId);
   if (helperStory) return helperStory;
+  const receivedStory = receivedStoryList(contractId);
+  if (receivedStory) return receivedStory;
   const home = homeInstallmentLists[contractId];
   if (home) return home;
   // 끝난 약속 목업(F9c, F9e, 13번)

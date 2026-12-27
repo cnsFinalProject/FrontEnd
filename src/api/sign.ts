@@ -17,6 +17,7 @@ import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import { mockMyParty } from '@/api/mock/fixtures/original';
 import * as store from '@/api/mock/fixtures/sign';
+import { mockSignChangePaper, RECEIVED_CONTRACT_ID } from '@/api/mock/fixtures/bundleReceived';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
 import { useMe } from '@/api/user';
 import { buildMultipart } from '@/lib/multipart';
@@ -65,6 +66,11 @@ export function signRequestBody(input: SignRequest): { data: Uint8Array; content
  */
 export async function submitSignature(contractId: number, input: SignRequest): Promise<SignResult> {
   if (USE_MOCK) {
+    // 묶음 조정 요청을 받아 만든 새 차용증(7m)은 그 목업이 맡는다. 실제와 같이 세 칸만 넘긴다
+    if (contractId === RECEIVED_CONTRACT_ID) {
+      const { version, docHash, identityVerificationId } = input;
+      return mockCall((flags) => mockSignChangePaper(contractId, { version, docHash, identityVerificationId }, flags));
+    }
     return mockCall((flags) =>
       store.sign(
         contractId,
@@ -136,9 +142,9 @@ function useSignMutation<TVariables, TResult>(
 
 /**
  * 상세, 목록, 협상 기록을 다시 읽되 이 약속의 상세만 기다린다. 화면 아래에 떠 있는 홈 목록이 늦어도 잠금과 안내가 늦지 않게.
- * 목록을 무효화할 때 상세는 뺀다. 겹쳐 무효화하면 먼저 시작한 상세 읽기를 취소하고 다시 불러 요청이 한 번 더 나간다
+ * 변경 요청의 답(src/api/change.ts useChangeAnswer)도 같이 쓴다. 목록을 무효화할 때 상세는 뺀다. 겹쳐 무효화하면 먼저 시작한 상세 읽기를 취소하고 다시 불러 요청이 한 번 더 나간다
  */
-async function refreshDetailAfterSign(queryClient: QueryClient, contractId: number): Promise<void> {
+export async function refreshDetailAfterSign(queryClient: QueryClient, contractId: number): Promise<void> {
   const detailKey = contractKeys.detail(contractId);
   const detailHash = hashKey(detailKey);
   // 받아 둔 값이 없는 조회는 하던 요청을 그대로 기다리므로 먼저 멈춘다(connectRefresh.ts refreshAfterConnectChange 와 같음)
