@@ -304,6 +304,52 @@ test('첫 답이 503 이고 조회도 계속 실패하면 다시 보내지도 �
   assert.deepEqual(run.calls.send, [KEY]);
 });
 
+/** 같은 번호는 한 번만 출금하는 서버. 요청이 닿으면(reach) 출금하고 목록에 결과 모르는 갚기로 보인다 */
+function repayServer() {
+  const debits = new Set<string>();
+  const keys: string[] = [];
+  const found = status('CONFIRMING', { transferId: 7302, installmentId: INSTALLMENT });
+  const reach = (key: string) => {
+    debits.add(key);
+    return { transferId: 7302 };
+  };
+  return { debits, keys, reach, installments: () => (debits.size > 0 ? withPending(found) : baseInstallmentList), transfer: () => status('COMPLETED', { transferId: 7302 }) };
+}
+
+for (const [name, failure] of [['503', upstream], ['연결 끊김', lost]] as const) {
+  test(`첫 답이 ${name}: 닿았는데 답만 끊겼으면 한 번, 서버에 닿지 못했으면 같은 번호로 두 번 보내고, 어느 쪽도 출금은 한 번`, async () => {
+    for (const reached of [true, false]) {
+      const server = repayServer();
+      const { deps } = harness({ installments: server.installments, transfer: server.transfer });
+      deps.send = async (key) => {
+        server.keys.push(key);
+        const first = server.keys.length === 1;
+        if (reached || !first) server.reach(key);
+        if (first) throw failure();
+        return { transferId: 7302 };
+      };
+      assert.equal((await followRepay(deps, sendStart())).kind, 'done');
+      assert.deepEqual(server.keys, reached ? [KEY] : [KEY, KEY]);
+      assert.equal(server.debits.size, 1);
+    }
+  });
+}
+
+test('첫 답도 다시 보낸 답도 503 인 뒤 40초에 늦게 닿으면 더 보내지 않고 그 송금을 따라가 s4, 출금은 한 번', async () => {
+  const server = repayServer();
+  const run = harness({
+    installments: () => {
+      if (run.elapsed() >= 40_000) server.reach(KEY);
+      return server.installments();
+    },
+    transfer: server.transfer,
+    send: [upstream()],
+  });
+  assert.equal((await followRepay(run.deps, sendStart())).kind, 'done');
+  assert.deepEqual(run.calls.send, [KEY, KEY]);
+  assert.equal(server.debits.size, 1);
+});
+
 test('첫 답이 503 인 뒤 떠났다 오면, 밀린 회차가 둘이어도 s2 와 새 번호 없이 그 회차를 이어 본다', async () => {
   clearRepayAttempts();
   const CONTRACT = 1046;

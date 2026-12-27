@@ -3,10 +3,10 @@
 // 보내기와 결과 확인 순서는 domain/repayFlow.test.ts, 목업 갚기 처리는 fixtures/repayStory.test.ts 가 따로 본다.
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 import type * as DevState from '../../../../store/devState.ts';
-import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen as openRealClock, query, real } from '../../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
 const repayMock = real<{
@@ -21,7 +21,7 @@ const { getSummary } = real<{ getSummary: () => Promise<{ contracts: { contractI
 const ROUTE = { path: 'features/repay/borrower/F6aRepay/F6aRepay', name: 'F6aRepay' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
 
-type Screen = Awaited<ReturnType<typeof openScreen>>;
+type Screen = Awaited<ReturnType<typeof openRealClock>>;
 type SheetProps = {
   title: string;
   body: unknown;
@@ -52,8 +52,54 @@ async function sendWithPin(screen: Screen, pin = MOCK_PIN, send = '3만원 보�
   for (const digit of pin) await screen.run(() => pinPad(screen)?.input.press(digit));
 }
 
+// ─── 가짜 시계: 목업 지연, 조회 간격, 은행 답 시간은 제품 값 그대로 두고 시계만 돌려 실제로 기다리지 않는다 ───
+
+/** 한 번에 돌리는 시간. 사이사이 약속(promise)이 끝나게 두어 이어서 거는 타이머가 제때 걸린다 */
+const TICK_MS = 10;
+const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+async function pass(ms: number): Promise<void> {
+  await settled();
+  for (let left = ms; left > 0; left -= TICK_MS) {
+    mock.timers.tick(Math.min(TICK_MS, left));
+    await settled();
+  }
+}
+
+/** 화면 밖에서 부른 목업 답이 올 때까지 시계를 돌린다 */
+async function answered<T>(call: Promise<T>): Promise<T> {
+  let done = false;
+  const mark = () => {
+    done = true;
+  };
+  call.then(mark, mark);
+  for (let passed = 0; passed < 5_000 && !done; passed += TICK_MS) await pass(TICK_MS);
+  assert.ok(done, '목업 답이 오지 않는다');
+  return call;
+}
+
+/** openScreen 과 같고, wait 와 until 이 가짜 시계를 돌린다 */
+async function openScreen(...args: Parameters<typeof openRealClock>): Promise<Screen> {
+  const screen = await openRealClock(...args);
+  const wait = async (ms: number) => {
+    const waited = screen.wait(ms);
+    await pass(ms);
+    await waited;
+  };
+  const until = async (done: () => boolean, ms = 5_000) => {
+    for (let passed = 0; passed < ms && !done(); passed += 50) await wait(50);
+    return done();
+  };
+  return { ...screen, wait, until };
+}
+
+test.beforeEach(() => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+});
+
 test.afterEach(async () => {
   await closeScreens();
+  mock.timers.reset();
   useDevState.getState().reset();
   repayMock.resetRepayMock();
   resetPinMock();
@@ -231,6 +277,19 @@ test('503 이 되풀이되면 a9 대신 a7, 떠났다 다시 들어와도 s2 가
   assert.equal(back.button('3만원 보내기'), undefined, '새 PIN, 새 번호로 보낼 수 없다');
 });
 
+test('503 이 되풀이되고 1분이 지나도 흔적이 없으면 공통 알림창, 「확인」 뒤에야 s2(#112)', async () => {
+  repayMock.setMockRepayScenario('a9');
+  const screen = await openScreen(ROUTE, { contractId: 1046 }, newClient());
+  await sendWithPin(screen);
+  await screen.wait(58_000);
+  assert.equal(sheetTitle(screen), undefined, '1분이 되기 전에는 a7 그대로');
+  assert.ok(plate(screen, '진행 상황'));
+  assert.ok(await screen.until(() => sheetTitle(screen) === '지금은 갚을 수 없어요', 15_000));
+  assert.throws(() => repayMock.mockTransfer(useDevState.getState(), 7301), '나간 송금이 없다');
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.ok(await screen.until(() => screen.canPress('3만원 보내기')));
+});
+
 test('들어올 때 결과 모르는 갚기가 있으면 s2 대신 a7 부터, 확인이 끝나면 s1', async () => {
   useDevState.setState({ repayConfirming: true });
   const screen = await openScreen(ROUTE, { contractId: 42 }, newClient());
@@ -254,7 +313,7 @@ test('빌려준 사람이 갚기 주소를 열면 약속 상세로', async () =>
 
 test('목업 홈 요약도 이번 세션의 갚기 결과를 얹는다(42 로 갚으면 박도윤 쪽 1042 의 남은 돈이 준다, PR #69 코드래빗)', async () => {
   useDevState.setState({ repayDueToday: true });
-  const remainingOf = async () => (await getSummary()).contracts.find((item) => item.contractId === 1042)?.remaining;
+  const remainingOf = async () => (await answered(getSummary())).contracts.find((item) => item.contractId === 1042)?.remaining;
   const before = await remainingOf();
   assert.equal(typeof before, 'number');
   const screen = await openScreen(ROUTE, { contractId: 42 }, newClient());
@@ -307,16 +366,16 @@ test('첫 갚기 요청이 늦는 동안 실제로 로그아웃하고 같은 계
     await authScreen.run(() => {
       done = run(hooks as AuthHooks);
     });
-    await done;
+    await answered(done);
   };
   try {
     await call((now) => now.login.mutateAsync(MOCK_LOGIN));
-    const me = await getMe();
+    const me = await answered(getMe());
 
     // 1046 의 2-2회차 갚기를 PIN 뒤 보냈는데 첫 요청(TR-04)의 답이 늦다(문이 열릴 때까지 서버에 닿지 않음)
-    const goal = (await getInstallments(1046)).installments.find((one) => one.label === '2-2');
+    const goal = (await answered(getInstallments(1046))).installments.find((one) => one.label === '2-2');
     assert.ok(goal);
-    const approval = await approvePin({ pin: MOCK_PIN, purpose: 'REPAY', targetId: goal.installmentId });
+    const approval = await answered(approvePin({ pin: MOCK_PIN, purpose: 'REPAY', targetId: goal.installmentId }));
     const attempt = beginRepayAttempt(me.userId, 1046, goal.installmentId, newRequestKey);
     assert.ok(attempt);
     let posts = 0;
