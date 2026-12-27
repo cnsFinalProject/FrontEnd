@@ -379,6 +379,8 @@ export async function openScreen({ path, name }: ScreenFile, props: Props, clien
     back: () => run(() => (all('Page')[0] as { onBack: () => void }).onBack()),
     /** 안드로이드 뒤로, iOS 밀기를 화면이 가로채는지 */
     holdsBack: () => prevention.on,
+    /** 안드로이드 뒤로, iOS 밀기. 화면이 가로채면 그 화면이 할 일을, 아니면 앞 화면으로(탁유진 4.1.3 더함) */
+    deviceBack: () => run(() => (prevention.on ? prevention.onBack() : router.back())),
     /** 목업 응답(300ms)과 다시 읽기를 기다린다 */
     wait: (ms: number) =>
       React.act(async () => {

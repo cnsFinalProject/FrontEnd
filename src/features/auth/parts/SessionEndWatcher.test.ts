@@ -282,29 +282,92 @@ for (const [name, file, leave] of [
   });
 }
 
+/** F1h 이어서(새 비밀번호)를 연다. below 는 로그인 묶음 아래에 깔린 화면 */
+async function openNewPassword(below: string, platform: 'ios' | 'web' | 'android' = 'ios') {
+  setRootState({ type: 'stack', index: 1, routes: [{ name: below }, { name: '(auth)', state: { type: 'stack', index: 1, routes: [{ name: 'find' }, { name: 'new-password' }] } }] });
+  setSegments('(auth)', 'new-password');
+  const client = newClient();
+  await watch(client);
+  const mock = real<{ mockVerifyIdentity: (body: unknown) => { verificationToken: string }; markMockIdentityVerified: (id: string) => void }>('api/mock/fixtures/auth');
+  const tickets = real<{ saveResetTicket: (token: string, loginId: string) => string }>('features/auth/F1hFindAccount/hooks/resetTicket');
+  mock.markMockIdentityVerified('test-identity');
+  const { verificationToken } = mock.mockVerifyIdentity({ identityVerificationId: 'test-identity', purpose: 'RESET_PASSWORD', loginId: MOCK_LOGIN.loginId });
+  setSearchParams({ flow: tickets.saveResetTicket(verificationToken, 'do***') });
+  const screen = await openScreen({ path: 'features/auth/F1hFindAccount/F1hNewPassword', name: 'F1hNewPassword' }, {}, client, platform);
+  await typeIn(screen, 0, NEW_PASSWORD);
+  await typeIn(screen, 1, NEW_PASSWORD);
+  return screen;
+}
+const changePassword = async (screen: Opened) => {
+  await screen.press('비밀번호 변경');
+  assert.ok(await screen.until(() => screen.canPress('로그인 화면')));
+};
+/** levels 겹을 걷고 F1a 위에 F1g */
+const toLoginId = (levels: number) => [...Array.from({ length: levels }, () => ({ how: 'dismissAll' })), LOGIN, { how: 'push', to: '/(auth)/login-id' }];
+
 for (const [name, below, levels] of [
   ['로그인한 채 F10d 에서 왔으면 내 정보까지 걷는다', '(tabs)', 2],
   ['로그인 전에 받은 초대 F2c 에서 왔으면 초대는 남긴다', 'connect/open/[contractId]', 1],
 ] as const) {
   test(`비밀번호 재설정을 마치면 F1a 위에 아이디 로그인을 연다. ${name}`, async () => {
-    setRootState({ type: 'stack', index: 1, routes: [{ name: below }, { name: '(auth)', state: { type: 'stack', index: 1, routes: [{ name: 'find' }, { name: 'new-password' }] } }] });
-    setSegments('(auth)', 'new-password');
-    const client = newClient();
-    await watch(client);
-    const verified = real<{ mockVerifyIdentity: (body: unknown) => { verificationToken: string } }>('api/mock/fixtures/auth');
-    const tickets = real<{ saveResetTicket: (token: string, loginId: string) => string }>('features/auth/F1hFindAccount/hooks/resetTicket');
-    real<{ markMockIdentityVerified: (id: string) => void }>('api/mock/fixtures/auth').markMockIdentityVerified('test-identity');
-    const { verificationToken } = verified.mockVerifyIdentity({ identityVerificationId: 'test-identity', purpose: 'RESET_PASSWORD', loginId: MOCK_LOGIN.loginId });
-    setSearchParams({ flow: tickets.saveResetTicket(verificationToken, 'do***') });
-    const screen = await openScreen({ path: 'features/auth/F1hFindAccount/F1hNewPassword', name: 'F1hNewPassword' }, {}, client);
-    await typeIn(screen, 0, NEW_PASSWORD);
-    await typeIn(screen, 1, NEW_PASSWORD);
-    await screen.press('비밀번호 변경');
-    assert.ok(await screen.until(() => screen.canPress('로그인 화면')));
+    const screen = await openNewPassword(below);
+    await changePassword(screen);
     await screen.press('로그인 화면');
-    assert.deepEqual(screen.navigations, [...Array.from({ length: levels }, () => ({ how: 'dismissAll' })), LOGIN, { how: 'push', to: '/(auth)/login-id' }]);
+    assert.deepEqual(screen.navigations, toLoginId(levels));
   });
 }
+
+for (const platform of ['android', 'ios'] as const) {
+  test(`비밀번호 재설정 끝에서 기기 뒤로(${platform})도 앞 화면 대신 로그인으로 한 번만 간다. 보내는 중에는 막기만 한다`, async () => {
+    const screen = await openNewPassword('(tabs)', platform);
+    assert.equal(screen.holdsBack(), false, '보내기 전에는 막지 않는다');
+    await screen.press('비밀번호 변경');
+    await screen.wait(20);
+    assert.equal(screen.holdsBack(), true, '보내는 중');
+    await screen.deviceBack();
+    assert.deepEqual(screen.navigations, []);
+    assert.ok(await screen.until(() => screen.canPress('로그인 화면')));
+    assert.equal(await session.hasSession(), false);
+    await screen.deviceBack();
+    assert.equal(screen.holdsBack(), false, '스스로 떠나는 이동은 막지 않는다');
+    await screen.press('로그인 화면');
+    await screen.back();
+    await screen.close();
+    await screen.wait(20);
+    assert.deepEqual(screen.navigations, toLoginId(2));
+  });
+}
+
+for (const [name, press] of [
+  ['브라우저 뒤로: 막지 않고, 화면이 사라지면 로그인으로 간다', false],
+  ['웹에서 버튼으로 떠났으면 화면이 사라질 때 또 옮기지 않는다', true],
+] as const) {
+  test(`비밀번호 재설정 끝에서 ${name}`, async () => {
+    const screen = await openNewPassword('(tabs)', 'web');
+    await changePassword(screen);
+    assert.equal(screen.holdsBack(), false);
+    if (press) await screen.press('로그인 화면');
+    await screen.close();
+    await screen.wait(20);
+    assert.deepEqual(screen.navigations, toLoginId(2));
+  });
+}
+
+test('비밀번호를 바꾸기 전에 브라우저 뒤로로 떠나면 로그인으로 옮기지 않는다', async () => {
+  const screen = await openNewPassword('(tabs)', 'web');
+  await screen.close();
+  await screen.wait(20);
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('로그아웃한 뒤 바로 한 비밀번호 재설정도 보내는 중에는 뒤로를 막는다', async () => {
+  await session.clearTokens();
+  real<{ returnToLogin: () => void }>('lib/sessionEnd').returnToLogin();
+  const screen = await openNewPassword('index', 'android');
+  await screen.press('비밀번호 변경');
+  await screen.wait(20);
+  assert.equal(screen.holdsBack(), true);
+});
 
 test('목업 모드에서는 로그인 없이도 화면을 그대로 연다(주소로 화면 확인)', async () => {
   await session.clearTokens();

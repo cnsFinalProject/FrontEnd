@@ -150,9 +150,9 @@ export function reportSignupIncomplete(generation: number): void {
   host.goToSignup();
 }
 
-/** 보는 화면이 바뀔 때마다 SessionEndWatcher 가 부른다. 가입 화면에 닿았으면, 나중에 회원 화면에서 또 막힐 때 다시 보낼 수 있게 푼다 */
+/** 보는 화면이 바뀔 때마다 SessionEndWatcher 가 부른다. 로그인, 가입 화면에 닿았으면 「돌아가는 중」을 풀어, 그 뒤 여는 화면이 뒤로를 막고 나중에 또 막힌 회원 화면을 다시 보낼 수 있게 한다 */
 export function screenChanged(segments: readonly string[]): void {
-  if (!goingToSignup || segments[0] !== '(auth)') return;
+  if (segments[0] !== '(auth)') return;
   goingToSignup = false;
   setReturning(false);
 }
@@ -168,7 +168,7 @@ function setReturning(next: boolean): void {
   for (const listener of returningListeners) listener();
 }
 
-// 새로 로그인하면 풀린다
+// 새로 로그인하거나 로그인 화면에 닿으면(screenChanged) 풀린다
 onSessionChange(() => {
   goingToSignup = false;
   setReturning(false);

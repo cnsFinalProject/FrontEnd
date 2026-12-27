@@ -5,15 +5,18 @@
 // 알림창: 지금 비밀번호와 같음 a1, 본인인증 없이 들어옴 a2(재설정 표가 없거나 5분이 지남, 또는 서버가 토큰을 받지 않음).
 // 재설정 표(토큰)는 F1h 가 메모리에 둔 것만 쓴다(hooks/resetTicket.ts). 주소에는 흐름 번호(flow)만 오고, 그 흐름의 표만 읽고 지운다.
 // 새로고침하면 표가 없어져 a2 가 뜬다.
+// 보내는 중에는 안드로이드 뒤로, iOS 밀기로 떠나지 않는다(F10d 와 같음). s2 에서 뒤로는 모두 「로그인 화면」과 같다(로그인이 풀린 채 내 정보로 돌아가지 않게).
+// 웹 브라우저 뒤로는 가로채지 않고, s2 가 사라진 뒤 로그인으로 옮긴다.
 
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Text, View } from 'react-native';
 
 import { useResetPassword } from '@/api/auth';
 import { isApiError } from '@/api/client';
 import { dotDateOf } from '@/domain/dates';
 import { isPasswordValid, passwordProblem } from '@/domain/passwordRules';
+import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -58,6 +61,31 @@ export function F1hNewPassword() {
   // 표 지우기는 훅 옵션에 둔다. 응답 전에 화면을 떠나도 성공하면 지워진다
   const reset = useResetPassword({ onReset: () => clearResetTicket(ticket?.flow) });
   const busy = reset.isPending;
+  const done = changedAt !== null;
+
+  // 보내는 중에는 막기만 하고, s2 에서는 로그인으로 보낸다. 스스로 떠날 때는 막기를 끄고 옮긴다(F10f 와 같은 방식)
+  const [leaving, setLeaving] = useState(false);
+  /** 비밀번호를 바꿨고 아직 로그인으로 옮기지 않았는지. 한 번만 옮기게 바로 읽는다 */
+  const owesLogin = useRef(false);
+  const disablePrevention = usePreventRemove(Platform.OS !== 'web' && !leaving && (busy || done), () => {
+    if (done) leave();
+  });
+
+  function leave() {
+    if (!owesLogin.current) return;
+    owesLogin.current = false;
+    setLeaving(true);
+    disablePrevention();
+    goLogin();
+  }
+
+  // 웹 브라우저 뒤로는 막을 수 없어, s2 가 사라진 다음 옮긴다. 한 차례 미루는 것은 걷을 겹 수를 바뀐 이동 상태로 세기 위해서다
+  useEffect(
+    () => () => {
+      if (Platform.OS === 'web' && owesLogin.current) setTimeout(goLogin, 0);
+    },
+    [],
+  );
 
   const problem = tried || password.length >= 8 ? passwordProblem(password) : null;
   const confirmWrong = confirm.length > 0 && confirm !== password && (tried || confirm.length >= password.length);
@@ -82,6 +110,7 @@ export function F1hNewPassword() {
         { verificationToken: ticket.token, newPassword: password, newPasswordConfirm: confirm },
         {
           onSuccess: () => {
+            owesLogin.current = true;
             setChangedAt(Date.now());
           },
           onError: (error) => {
@@ -106,16 +135,15 @@ export function F1hNewPassword() {
     setTried(false);
   };
 
-  const done = changedAt !== null;
   const goBack = () => {
     if (busy) return;
-    if (done) goLogin();
+    if (done) leave();
     else if (router.canGoBack()) router.back();
     else router.replace('/(auth)/find');
   };
 
   const footer = done ? (
-    <Button label="로그인 화면" onPress={goLogin} />
+    <Button label="로그인 화면" onPress={leave} />
   ) : (
     <Button label="비밀번호 변경" onPress={submit} disabled={!ticket || password.length === 0 || confirm.length === 0} busy={busy} />
   );

@@ -191,4 +191,10 @@ test('화면이 스스로 토큰을 지운 뒤 로그인으로: 뒤로 막던 �
   assert.equal(isReturningToLogin(), true);
   await saveTokens(mine, 'ACTIVE');
   assert.equal(isReturningToLogin(), false);
+  // 로그인하지 않아도 로그인 화면에 닿으면 풀린다(이어서 여는 비밀번호 재설정이 보내는 중 뒤로를 막게)
+  returnToLogin();
+  screenChanged(['(tabs)', 'me']);
+  assert.equal(isReturningToLogin(), true);
+  screenChanged(['(auth)', 'login']);
+  assert.equal(isReturningToLogin(), false);
 });
