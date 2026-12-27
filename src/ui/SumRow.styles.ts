@@ -13,10 +13,10 @@ export const styles = StyleSheet.create({
   box: {
     // 좁은 화면(320)이나 큰 글자에서 글이 두 줄이 되면 칸이 같이 커진다
     minHeight: size.sumBox,
-    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    paddingVertical: spacing.s,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     backgroundColor: colors.okSoft,
@@ -27,6 +27,10 @@ export const styles = StyleSheet.create({
   // 안 맞음: 상태 칸은 글 폭보다 줄지 않고(말줄임 없음), 금액 칸이 줄어든다
   stateFit: { flexBasis: 'auto', flexShrink: 0 },
   amountFit: { flexBasis: 'auto' },
+  // 좁은 화면, 큰 글자
+  rowTight: { flexWrap: 'wrap', gap: spacing.s },
+  labelTight: { minWidth: 0 },
+  stateTight: { flexBasis: 'auto', flexShrink: 1, maxWidth: '100%' },
   bad: { backgroundColor: colors.dangerTileBg, boxShadow: shadow.sumBad },
   stateText: { ...typography.toastTitle, flexShrink: 1, color: colors.action },
   stateTextBad: { color: colors.danger },

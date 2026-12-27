@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as BundleReceivedMock from '../../../../api/mock/fixtures/bundleReceived.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type { Installment, InstallmentList } from '../../../../types/index.ts';
 import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
@@ -15,6 +16,7 @@ const { homeInstallmentLists, YUNA_CONTRACT_ID } = real<{ homeInstallmentLists: 
   'api/mock/fixtures/contract',
 );
 const { RECEIPT_WAIT_LIMIT } = real<{ RECEIPT_WAIT_LIMIT: number }>('features/contract/shared/hooks/detailPoll');
+const { RECEIVED_CONTRACT_ID, setReceivedScenario } = real<typeof BundleReceivedMock>('api/mock/fixtures/bundleReceived');
 
 const PROBE = { path: 'features/contract/shared/hooks/testing/DetailProbe', name: 'DetailProbe' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
@@ -153,5 +155,16 @@ test('영수증 기다리기가 한도로 끝난 뒤 그 회차 영수증 번호
     assert.equal(documentReloads, 1, '한 번만');
   } finally {
     server.restore();
+  }
+});
+
+test('받은 변경 요청에 서명까지 한 빌려준 사람의 약속 상세는 「수락하고 서명했어요」, 서명 전이면 「이제 서명만 남았어요」', async () => {
+  const [signed, unsigned] = ['수락하고 서명했어요', '수락했어요, 이제 서명만 남았어요'];
+  for (const [scenario, body, other] of [['7m-signed', signed, unsigned], ['7m-sign', unsigned, signed]] as const) {
+    setReceivedScenario(scenario);
+    const screen = await openScreen({ path: 'features/contract/shared/ContractDetailRoute', name: 'ContractDetailRoute' }, { contractId: RECEIVED_CONTRACT_ID }, newClient());
+    assert.ok(await screen.until(() => screen.has(body)), scenario);
+    assert.equal(screen.has(other), false, scenario);
+    await closeScreens();
   }
 });

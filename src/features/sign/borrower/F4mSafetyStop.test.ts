@@ -13,7 +13,7 @@ import type * as Questions from '../../../domain/safetyQuestions.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type { Contract, HelpLine } from '../../../types/index.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real, setCanGoBack, setSearchParams } from '../../connect/shared/testing/renderScreen.ts';
 
 const negotiateMock = real<{ -readonly [K in keyof typeof NegotiateMock]: (typeof NegotiateMock)[K] }>('api/mock/fixtures/negotiate');
 const { getNegotiateContract, resetNegotiateMock } = negotiateMock;
@@ -142,6 +142,96 @@ test('「홈으로」와 앱바 뒤로는 홈으로 가고, 질문으로 되돌�
   const again = (await openStopped()).screen;
   await again.back();
   assert.deepEqual(again.navigations, [HOME]);
+});
+
+// ─── 알림함에서 연 멈춤 화면의 뒤로(12.24 결정) ──────────────
+
+/** 안드로이드 뒤로 키. 화면이 맡지 않으면(기기 기본 동작) false */
+async function pressAndroidBack(screen: Screen): Promise<boolean> {
+  let handled = false;
+  await screen.run(() => {
+    handled = pressHardwareBack();
+  });
+  return handled;
+}
+const PAGE = { path: '../app/contract/[id]/sign/index', name: 'default' };
+async function openPage(contractId: number, from?: string, client = newClient()) {
+  setSearchParams({ id: String(contractId), from });
+  return openScreen(PAGE, {}, client, 'android');
+}
+
+test('알림함에서 연 F4b, F4m: 앱바 뒤로와 안드로이드 뒤로는 쌓인 알림함, 바로 열었으면 알림함을 연다. 두 번 눌러도 한 번, 「홈으로」는 홈', async () => {
+  for (const contractId of [safetyStopped, borrowerStopped]) {
+    for (const stacked of [true, false]) {
+      const expected = [stacked ? { how: 'back' } : { how: 'replace', to: '/(tabs)/inbox' }];
+      for (const press of [(screen: Screen) => screen.back(), pressAndroidBack]) {
+        setCanGoBack(stacked);
+        const screen = await openPage(contractId, 'inbox');
+        assert.ok(await screen.until(() => stopped(screen)));
+        await press(screen);
+        assert.notEqual(await press(screen), false);
+        assert.deepEqual(screen.navigations, expected, `${contractId} ${stacked}`);
+        await closeScreens();
+      }
+    }
+    const screen = await openPage(contractId, 'inbox');
+    assert.ok(await screen.until(() => stopped(screen)));
+    await screen.press('홈으로');
+    assert.deepEqual(screen.navigations, [HOME]);
+    await closeScreens();
+  }
+});
+
+test('알림함이 아닌 길이나 모르는 from 으로 연 F4b, F4m: 앱바 뒤로는 홈, 안드로이드 뒤로 키는 맡지 않는다', async () => {
+  for (const contractId of [safetyStopped, borrowerStopped]) {
+    for (const from of [undefined, 'abc']) {
+      const screen = await openPage(contractId, from);
+      assert.ok(await screen.until(() => stopped(screen)));
+      assert.equal(await pressAndroidBack(screen), false);
+      await screen.back();
+      assert.deepEqual(screen.navigations, [HOME]);
+      await closeScreens();
+    }
+  }
+});
+
+test('from=inbox 는 멈춤 화면 밖으로 새지 않는다: 안전 확인 중에는 뒤로를 맡지 않고, 거기서 멈추면 홈, 다른 주소로 넘길 때는 뺀다', async () => {
+  const client = newClient();
+  const live = await openPage(borrowerFirst, 'inbox', client);
+  assert.ok(await live.until(() => live.button('서명하기') !== undefined));
+  assert.equal(await pressAndroidBack(live), false);
+  await choose(live, ASKED.yes);
+  await live.run((live.sheet()?.primary as { onPress: () => void }).onPress);
+  assert.ok(await live.until(() => stopped(live)));
+  assert.equal(await pressAndroidBack(live), false);
+  await live.back();
+  assert.deepEqual(live.navigations, [HOME]);
+  // 멈추기 뒤의 다시 읽기가 끝난 다음 치운다(남으면 캐시 시계가 시험을 5분 붙잡는다)
+  assert.ok(await live.until(() => client.isMutating() === 0));
+  await closeScreens();
+  // 다시 살아난 협상
+  negotiateMock.getNegotiateContract = (...args) => {
+    const detail = getNegotiateContract(...args);
+    return detail && { ...detail, status: 'NEGOTIATING', endReason: null, endedByRole: null };
+  };
+  const alive = await openPage(borrowerStopped, 'inbox');
+  assert.ok(await alive.until(() => alive.navigations.length > 0));
+  assert.deepEqual(alive.navigations, [moved(borrowerStopped, '/contract/[id]/negotiate')]);
+});
+
+test('협상 주소는 내가 멈춘 약속에만 from=inbox 를 서명 주소로 넘긴다', async () => {
+  const goes = async (contractId: number) => {
+    const screen = await openScreen(NEGOTIATE_ROUTE, { contractId, from: 'inbox' }, newClient());
+    assert.ok(await screen.until(() => screen.navigations.length > 0));
+    const to = [...screen.navigations];
+    await closeScreens();
+    return to;
+  };
+  for (const id of [safetyStopped, borrowerStopped]) {
+    assert.deepEqual(await goes(id), [{ how: 'replace', to: { pathname: '/contract/[id]/sign', params: { id: String(id), from: 'inbox' } } }]);
+  }
+  // 이미 맺은 약속은 약속 상세로, from 없이
+  assert.deepEqual(await goes(3201), [moved(3201, '/contract/[id]')]);
 });
 
 test('나갔다 오거나 앱을 새로 켜고 주소로 바로 열어도 F4m 이고, 질문을 다시 묻거나 보내지 않는다', async () => {

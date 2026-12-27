@@ -98,7 +98,7 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
   const fallbackName = useMyName(detail.myRole);
   const doc = useOriginalDocument(contractId, detail.latestOffer?.offerId ?? 0);
   const outside = sending || unread || ended;
-  const flow = useSafetyFlow({ contractId, questions: [], locked: outside, onNext: noNext });
+  const flow = useSafetyFlow({ contractId, offerId: detail.latestOffer?.offerId, questions: [], locked: outside, onNext: noNext });
 
   const resetSigning = () => {
     setReadToEnd(false);
@@ -229,7 +229,7 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
         busy={flow.reopening}
         round={detail.latestOffer?.round}
         peerCall={peerCall}
-        onReopen={() => flow.reopen(detail.latestOffer?.offerId ?? 0)}
+        onReopen={flow.reopen}
         onClose={flow.closeDialog}
       />
       <CancelContract visible={flow.dialog === 'cancel' && !noticeOpen} busy={flow.quitting} copy={cancelCopy(peerCall)} onCancel={flow.quit} onClose={flow.closeDialog} />

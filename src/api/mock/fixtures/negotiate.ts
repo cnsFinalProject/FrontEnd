@@ -694,6 +694,21 @@ export function changeStoredContract(contractId: number, flags: DevFlags, now: n
   return save(record, change(view(record, flags, now)));
 }
 
+/**
+ * 서명 단계에서 합의를 풀고 갚을 기한을 바꾼 새 제안에 다시 합의한 것까지 한 번에(상대 흉내, 실제 API 에는 없음).
+ * 앱이 모르는 사이 합의안(latestOffer.offerId)이 바뀐 때를 만든다. 안전 확인과 서명은 무효이고 남은 역제안 수는 그대로 둔다. 서명 단계가 아니면 INVALID_STATE
+ */
+export function reagree(contractId: number, flags: DevFlags, now = Date.now()): ContractDetail {
+  const record = adopt(contractId, flags, now);
+  const { detail } = record;
+  if (detail.status !== 'SIGNING' || !detail.latestOffer) return invalidState(detail);
+  const peerRole = otherRole(detail.myRole);
+  const before = detail.latestOffer.terms;
+  const offer = newOffer(record, peerRole, peerRole === 'LENDER' ? lenderCounterTerms(before, kstDateOf(now)) : borrowerCounterTerms(before), null, iso(now));
+  record.offers = [...record.offers, offer];
+  return toSigning(record, detail, offer, now);
+}
+
 /** API-CTR-18 POST /contracts/{contractId}/agree. 「합의 못 마침」 스위치면 503 UPSTREAM_UNAVAILABLE(NEGOTIATING 그대로) */
 export function agree(contractId: number, body: AgreeRequest, flags: DevFlags, now = Date.now()): AgreeResult {
   const record = adopt(contractId, flags, now);

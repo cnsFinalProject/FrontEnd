@@ -61,7 +61,7 @@ export function createDeviceId(): string {
   });
 }
 
-function isTokenPair(value: unknown): value is TokenPair {
+export function isTokenPair(value: unknown): value is TokenPair {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
@@ -120,6 +120,15 @@ export async function getAccessToken(): Promise<string | null> {
   return (await session()).tokens?.accessToken ?? null;
 }
 
+/**
+ * 지금 로그인의 토큰과 세션 차례 번호. 둘을 같은 순간에 읽어, 읽는 사이 다른 계정으로 바뀐 짝이 나오지 않는다. 로그인 전이면 null.
+ * 요청(client.ts)과 토큰 재발급(tokenRefresh.ts)이 쓴다
+ */
+export async function currentLogin(): Promise<{ tokens: TokenPair; generation: number } | null> {
+  const { tokens } = await session();
+  return tokens && { tokens, generation };
+}
+
 /** 로그인했는지(토큰이 있는지). 만료 여부는 서버가 판단한다 */
 export async function hasSession(): Promise<boolean> {
   return (await session()).tokens !== null;
@@ -130,7 +139,7 @@ export async function hasSession(): Promise<boolean> {
  * 지우기가 실패하면(로그아웃 실패) 같은 세션이므로 오르지 않는다. 그 사이 온 같은 사람의 저장 응답은 그대로 쓴다.
  * 저장 요청(주계좌 바꾸기, 알림 저장 등)은 보낼 때 이 번호를 적어 두고, 응답이 왔을 때 번호가 다르면(그사이 로그아웃이나 다른 계정 로그인)
  * 그 응답을 화면 캐시에 넣지 않는다(docs/frontend.md 「실제 API로 바꿀 때」 4번 「이전 세션의 응답을 버린다」).
- * 토큰 재발급(API-USR-12)을 만들 때는 같은 세션이므로 번호를 올리지 않게 한다.
+ * 토큰 재발급(API-USR-12, renewTokensIf)은 같은 세션이라 번호를 올리지 않는다.
  */
 let generation = 0;
 
@@ -177,7 +186,7 @@ async function removeTokens(): Promise<void> {
   bumpGeneration();
 }
 
-/** 로그인(API-USR-11), 카카오 로그인(API-USR-14), 토큰 재발급(API-USR-12) 성공 때 새 토큰으로 바꾼다 */
+/** 로그인(API-USR-11), 카카오 로그인(API-USR-14) 성공 때 새 토큰으로 바꾼다. 토큰 재발급은 renewTokensIf */
 export function saveTokens(tokens: TokenPair): Promise<void> {
   return inTurn(() => writeTokens(tokens));
 }
@@ -190,6 +199,25 @@ export function saveTokensIf(expected: number, tokens: TokenPair): Promise<boole
   return inTurn(async () => {
     if (generation !== expected) return false;
     await writeTokens(tokens);
+    return true;
+  });
+}
+
+/**
+ * 토큰 재발급(API-USR-12)으로 받은 토큰으로 바꾼다. 같은 세션이라 차례 번호를 올리지 않고 듣는 곳에도 알리지 않는다.
+ * expected 는 재발급을 보낼 때의 차례 번호. 그사이 로그아웃이나 다른 로그인으로 달라졌으면 바꾸지 않고 false.
+ * 서버는 이미 옛 토큰을 버렸으므로 메모리부터 바꾸고, 기기 저장소에 못 적어도 이 실행 동안은 새 토큰으로 이어 간다(다음 재발급 때 다시 적는다)
+ */
+export function renewTokensIf(expected: number, tokens: TokenPair): Promise<boolean> {
+  return inTurn(async () => {
+    const state = await session();
+    if (generation !== expected) return false;
+    state.tokens = tokens;
+    try {
+      await storage.set(SESSION_KEYS.tokens, JSON.stringify(tokens));
+    } catch {
+      // 위 설명대로 메모리의 새 토큰으로 이어 간다
+    }
     return true;
   });
 }

@@ -71,6 +71,7 @@ const off: DevFlags = {
   counterUsedUp: false,
   safetyReplyLost: false,
   safetyAnswered: false,
+  signOfferChanged: false,
   originalGenerating: false,
   originalHashMismatch: false,
   originalFetchFail: false,
