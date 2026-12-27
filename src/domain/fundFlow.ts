@@ -1,6 +1,6 @@
 // 대여 송금(F4f) 보내기와 결과 확인 순서, 주인 진성민(4.4.5)
-// 근거: API 명세 v0.6.57 API-CTR-23(대여 송금, 202 requestNo), API-TR-13(요청 번호로 송금 결과, 1초마다 최대 5초), API-CTR-02(약속 상태),
-// 개요 「멱등 키」(접수 응답을 잃으면 같은 키로 다시), 기능명세 v0.34 F-TR-02, F-TR-22(반환 보류), F-TR-23(결과를 모르는 송금), F-CTR-23, 팀 AGENTS.md 4.
+// 근거: API 명세 v0.6.64 API-CTR-23(대여 송금, 202 requestNo, 처리 순서는 멱등 키 확인 → 상태 검사 → 잔액, 점검, 한도 → 승인 토큰), API-TR-13(요청 번호로 송금 결과, 1초마다 최대 5초), API-CTR-02(약속 상태),
+// 개요 「멱등 키」(접수 응답을 잃으면 같은 키로 다시), 기능명세 v0.37 F-TR-02, F-TR-22(반환 보류), F-TR-23(결과를 모르는 송금), F-CTR-23, 팀 AGENTS.md 4.
 // 돈 안전 규칙
 //   1. PIN 승인 한 번 = 시도(FundAttempt) 하나 = 요청번호(Idempotency-Key) 하나 = 승인 토큰 하나. 송금은 많아야 한 번이다.
 //   2. 202 를 받으면 requestNo 로 결과를 본다. TRANSFER_NOT_FOUND 는 아직 만들어지기 전이라 처리 중으로 본다.
@@ -8,9 +8,10 @@
 //      약속 상태를 먼저 읽는다. DISBURSING 이면 접수된 것, REPAYING 이면 도착.
 //   4. 답을 못 받았거나 503 인데 아직 CONCLUDED 면 같은 번호, 같은 승인 토큰으로 한 번만 다시 보낸다(갚기와 같음). 토큰이 곧 끝나면 보내지 않는다.
 //      이미 접수됐으면 서버가 첫 결과를 주고, 아니면 이때 접수된다. 둘 다 닿아도 번호가 같아 한 번만 나간다.
+//      서버는 번호를 상태보다 먼저 보므로 다시 보낸 답이 INVALID_STATE 면 앞 요청은 그때까지 접수되지 않은 것이다. 늦게 닿을 수는 있어 6 의 잠금은 그대로 둔다.
 //   5. 그래도 CONCLUDED 면: 두 번 다 503 이었으면 a12. 답을 잃은 적이 있으면 승인 토큰이 끝난 뒤(lapsesAt) 시작한 읽기까지 기다려 notReceived.
 //      토큰이 끝나면 늦게 닿은 요청도 서버가 받지 않는다(PIN_APPROVAL_INVALID).
-//   6. 답을 못 받은 보내기가 있는 시도는 다른 이유로 끝나도 토큰이 끝날 때까지 새 PIN 을 받지 않는다(mayLandLate, store/fundAttempts).
+//   6. 답을 못 받았거나 503 을 받은 보내기가 있는 시도는 다른 이유로 끝나도 토큰이 끝날 때까지 새 PIN 을 받지 않는다(mayLandLate, store/fundAttempts).
 //      새 PIN 은 늘 새 번호다. 옛 번호를 새 토큰과 함께 쓰지 않는다(명세에 없음).
 //   7. 보낸 것이 있었는데 CONCLUDED 로 돌아왔으면 실패(돈은 돌아옴), CANCELLED 면 기한이 지나 취소된 것이다.
 //   8. 시도는 화면보다 오래 산다(store/fundAttempts). 떠난 화면의 보내기도 끝까지 가서 시도에 결과를 적고, 다시 들어온 화면이 그 결과를 보인다.
@@ -57,6 +58,8 @@ export type FundAttempt = {
   resent: boolean;
   /** 답을 못 받은 보내기가 있다. 503 은 여기 넣지 않는다 */
   lost: boolean;
+  /** 503 을 받은 보내기가 있다. Gateway 가 답만 놓친 것일 수 있어, 그 뒤 다른 답을 받아도 지우지 않는다 */
+  bounced: boolean;
   /** 503(a12)이나 INVALID_STATE(refresh)로 거절됨. 약속 상태가 보내기 전일 때만 이 결과다 */
   refused: FundOutcome | null;
   /** 202 로 받은 송금 번호 */
@@ -66,12 +69,12 @@ export type FundAttempt = {
 };
 
 export function newFundAttempt(key: string, lapsesAt: number): FundAttempt {
-  return { key, lapsesAt, inFlight: false, resent: false, lost: false, refused: null, requestNo: null, outcome: null };
+  return { key, lapsesAt, inFlight: false, resent: false, lost: false, bounced: false, refused: null, requestNo: null, outcome: null };
 }
 
 /** 이 시도의 보내기가 아직 서버에 늦게 닿아 접수될 수 있는지. 송금 번호를 받았으면 같은 번호가 더 닿아도 첫 결과뿐이다 */
 export function mayLandLate(attempt: FundAttempt, now: number): boolean {
-  const loose = attempt.lost || attempt.inFlight || (attempt.refused?.kind === 'alert');
+  const loose = attempt.lost || attempt.bounced || attempt.inFlight;
   return loose && attempt.requestNo === null && now < attempt.lapsesAt;
 }
 
@@ -97,10 +100,13 @@ const FAILURE_ALERT: Readonly<Record<string, FundAlert>> = {
 const REFRESH_CODES: ReadonlySet<string> = new Set(['INVALID_STATE', 'CANCEL_PENDING', 'ROLE_NOT_ALLOWED']);
 
 /** 다시 보낸 답으로도 믿는 거절(FAILURE_ALERT 말고) */
-const RESEND_REFUSALS: ReadonlySet<string> = new Set(['UPSTREAM_UNAVAILABLE', 'CANCEL_PENDING', 'ACCOUNT_SUSPENDED', 'ACCOUNT_CLOSED']);
+const RESEND_REFUSALS: ReadonlySet<string> = new Set(['UPSTREAM_UNAVAILABLE', 'INVALID_STATE', 'CANCEL_PENDING', 'ACCOUNT_SUSPENDED', 'ACCOUNT_CLOSED']);
 
-/** 서버에 보내기 전에 앱이 멈춘 오류. 문장이 개발자용이라 화면에 쓰지 않는다 */
-const NOT_SENT_CODES: ReadonlySet<string> = new Set(['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE']);
+/**
+ * 서버가 이 요청을 받지 않은 것이 확실한 오류: 보내기 전에 앱이 멈췄거나, gateway 가 토큰 만료로 끊은 뒤 재발급을 못 했거나(TOKEN_REFRESH_FAILED)
+ * 그사이 로그인이 바뀌어(SESSION_CHANGED) 다시 보내지 않은 것(lib/tokenRefresh). 문장이 송금 이야기가 아니라 화면에 쓰지 않는다
+ */
+const NOT_SENT_CODES: ReadonlySet<string> = new Set(['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE', 'TOKEN_REFRESH_FAILED', 'SESSION_CHANGED']);
 
 function asApiError(error: unknown): ApiError | null {
   if (typeof error !== 'object' || error === null) return null;
@@ -126,11 +132,13 @@ export function sendErrorOutcome(error: unknown): FundOutcome | { kind: 'unknown
 }
 
 /**
- * 같은 번호로 다시 보낸 것이 오류로 끝났을 때. 잔액, 한도, 점검, 계좌 정지나 해지, 503, 취소 요청처럼 서버가 이 번호를 받은 적 없다고 분명히 답한 것만 쓰고
- * 나머지(401, 429, 코드 없는 답, 토큰이 이미 쓰임, INVALID_STATE)는 첫 요청이 접수돼 생긴 답일 수 있어 결과를 모름으로 둔다
+ * 같은 번호로 다시 보낸 것이 오류로 끝났을 때. 잔액, 한도, 점검, 계좌 정지나 해지, 503, 취소 요청, INVALID_STATE 처럼 서버가 번호를 먼저 보고도 첫 결과를 주지 않은 답만 쓰고
+ * 나머지(429, 코드 없는 답, 토큰이 이미 쓰임, 이번 것만 못 보냄)는 첫 요청의 결과를 모름으로 둔다. 401 은 로그인이 끝난 것이고 첫 요청의 결과는 모른다
  */
 export function resendErrorOutcome(error: unknown): FundOutcome | { kind: 'unknown' } {
-  const code = asApiError(error)?.code ?? '';
+  const api = asApiError(error);
+  if (api?.status === 401) return { kind: 'login', unresolved: true };
+  const code = api?.code ?? '';
   return FAILURE_ALERT[code] || RESEND_REFUSALS.has(code) ? sendErrorOutcome(error) : { kind: 'unknown' };
 }
 
@@ -175,16 +183,21 @@ function isFinal(outcome: FundOutcome): boolean {
   return outcome.kind !== 'login' || !outcome.unresolved;
 }
 
-/** 한 번 보낸다. 화면을 떠나도 끝까지 가서 시도에 적는다 */
-async function sendOnce(deps: FundDeps, attempt: FundAttempt): Promise<void> {
+/** 한 번 보낸다. 화면을 떠나도 끝까지 가서 시도에 적는다. 돌려주는 값은 첫 결과를 모르는 채 로그인이 끝난 것뿐이다 */
+async function sendOnce(deps: FundDeps, attempt: FundAttempt): Promise<FundOutcome | void> {
   const again = attempt.resent;
   attempt.inFlight = true;
   try {
     attempt.requestNo = (await deps.send!(attempt.key)).requestNo;
   } catch (error) {
     const outcome = again ? resendErrorOutcome(error) : sendErrorOutcome(error);
+    const code = asApiError(error)?.code;
+    if (code === 'UPSTREAM_UNAVAILABLE') attempt.bounced = true;
     if (outcome.kind === 'unknown') attempt.lost = true;
-    else if ((outcome.kind === 'alert' && outcome.alert === 'a12') || asApiError(error)?.code === 'INVALID_STATE') attempt.refused = outcome;
+    else if (outcome.kind === 'login' && outcome.unresolved) {
+      attempt.lost = true;
+      return outcome;
+    } else if (code === 'UPSTREAM_UNAVAILABLE' || code === 'INVALID_STATE') attempt.refused = outcome;
     else attempt.outcome = outcome;
   } finally {
     attempt.inFlight = false;
@@ -230,6 +243,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
     if (!deps.alive()) return { kind: 'stopped' };
     await deps.shown?.();
     if (!deps.alive()) return { kind: 'stopped' };
+    // 떠난 사이 첫 보내기가 401 로 끊겼다: 다시 로그인하고 들어왔으니 또 로그인으로 보내지 않고 못 보냈다고 알린다
+    if (start.kind === 'watch' && attempt?.outcome?.kind === 'login') return { kind: 'notReceived' };
     if (attempt?.outcome) return attempt.outcome;
     if (attempt?.requestNo) deps.onAccepted?.();
 
@@ -259,7 +274,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
         if (attempt.refused?.kind === 'refresh') return attempt.refused;
         if (start.kind === 'send' && !attempt.resent && deps.approvalAlive?.()) {
           attempt.resent = true;
-          await Promise.race([sendOnce(deps, attempt), deps.sleep(REPAY_FAST_LIMIT_MS)]);
+          const ended = await Promise.race([sendOnce(deps, attempt), deps.sleep(REPAY_FAST_LIMIT_MS)]);
+          if (ended) return deps.alive() ? ended : { kind: 'stopped' };
         } else if (attempt.refused && !attempt.lost) return attempt.refused;
         else if (readAt >= attempt.lapsesAt) return { kind: 'notReceived' };
       } else if (status !== null) return { kind: 'refresh' };

@@ -1,5 +1,5 @@
 // 대여 송금(F4f)과 송금 전 취소 API, 주인 진성민(4.4.5). 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
-// 경로 기준: API 명세 초안 v0.6.57. 앞의 /api/v1 은 client.ts 가 붙인다.
+// 경로 기준: API 명세 초안 v0.6.64. 앞의 /api/v1 은 client.ts 가 붙인다.
 //   API-CTR-23 POST /contracts/{contractId}/disburse         대여 송금(헤더 Idempotency-Key, 본문 approvalToken 만, 202 requestNo)
 //   API-TR-13  GET  /transfer-requests/{requestNo}           요청 번호로 송금 결과
 //   API-CTR-24 POST /contracts/{contractId}/cancel-requests  취소 요청
@@ -103,11 +103,9 @@ export function useFundUnread(contractId: number, updatedAt: number): boolean {
 }
 
 const FUND_SIGNAL_TYPES: ReadonlySet<string> = new Set([
-  'DISBURSE_STARTED',
   'DISBURSED',
   'DISBURSE_FAILED',
   'UNSENT_24H',
-  'RETURN_HELD',
   'CANCEL_REQUESTED',
   'CANCEL_ANSWERED',
   'CONTRACT_CANCELLED',

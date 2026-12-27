@@ -247,6 +247,74 @@ test('INVALID_STATE: 다른 기기가 보내는 중이면 기다리고, 보내�
   assert.deepEqual([w.calls.send.length, w2.calls.send.length], [1, 1]);
 });
 
+test('다시 보낸 답이 INVALID_STATE 면 바로 상세를 다시 읽지만, 앞 요청이 늦게 닿을 수 있어 새 시도는 토큰이 끝날 때까지 막는다', async () => {
+  const gone = async (): Promise<never> => Promise.reject(api('UPSTREAM_UNAVAILABLE', 503));
+  for (const first of [lost, gone]) {
+    clearFundAttempts();
+    const attempt = beginFundAttempt(1, 7, () => 'key-1', LAPSE, 0)!;
+    // 다시 보내기가 닿은 순간만 약속이 보낼 수 없는 상태였다가 돌아온다
+    const w = world({
+      send: async (key) => {
+        if (w.calls.send.length === 1) return first();
+        server.status = 'SIGNING';
+        try {
+          return server.reach(key);
+        } finally {
+          server.status = 'CONCLUDED';
+        }
+      },
+      status: () => server.status,
+    });
+    const server = bank(w.clock);
+    assert.equal((await w.run({ kind: 'send', attempt })).kind, 'refresh');
+    assert.ok(w.clock.now < 10_000, '3분 20초를 기다리지 않는다');
+    assert.deepEqual([w.calls.send, server.out], [['key-1', 'key-1'], []]);
+    closeFundAttempt(1, 7, attempt, w.clock.now);
+    // 새 PIN, 새 번호는 열리지 않는다. 앞 요청이 이제 닿아도 출금은 그 한 번뿐이다
+    assert.equal(beginFundAttempt(1, 7, () => 'key-2', LAPSE * 2, w.clock.now + 1_000), null);
+    w.clock.now = 100_000;
+    server.reach('key-1');
+    assert.deepEqual(server.out, ['key-1']);
+    assert.equal(beginFundAttempt(1, 7, () => 'key-2', LAPSE * 2, LAPSE - 1), null);
+  }
+});
+
+test('다시 보낸 답이 INVALID_STATE 인데 약속이 처리 중이면(앞 요청이 그사이 접수됨) 실패로 보지 않고 도착까지 본다', async () => {
+  const w = world({
+    send: () => (w.calls.send.length === 1 ? lost() : Promise.reject(api('INVALID_STATE', 409))),
+    status: () => (w.calls.send.length === 1 ? 'CONCLUDED' : w.clock.now < 9_000 ? 'DISBURSING' : 'REPAYING'),
+  });
+  assert.deepEqual(await w.run(send()), { kind: 'done', transfer: null });
+  assert.equal(w.calls.send.length, 2);
+});
+
+test('첫 보내기가 재발급을 못 해 끊기면(TOKEN_REFRESH_FAILED) 조회도 다시 보내기도 없이 알리고 잠그지 않는다. 답을 잃은 뒤의 것이면 결과 모름', async () => {
+  const cut = async (): Promise<never> => Promise.reject(api('TOKEN_REFRESH_FAILED', 0, '요청을 처리하지 못했어요.'));
+  const w = world({ send: cut });
+  const start = send();
+  assert.deepEqual(await w.run(start), { kind: 'alert', alert: 'common', message: null });
+  assert.deepEqual([w.calls.send.length, w.calls.status, mayLandLate(start.attempt, w.clock.now)], [1, 0, false]);
+  const w2 = world({ send: () => (w2.calls.send.length === 1 ? lost() : cut()), status: () => 'CONCLUDED' });
+  assert.equal((await w2.run(send())).kind, 'notReceived');
+  assert.ok(w2.clock.now >= LAPSE);
+});
+
+test('다시 보내다 로그인이 끝나면 결과를 모르는 채로 시도를 남긴다', async () => {
+  const w = world({ send: () => (w.calls.send.length === 1 ? lost() : Promise.reject(api('UNAUTHENTICATED', 401))), status: () => 'CONCLUDED' });
+  const start = send();
+  assert.deepEqual(await w.run(start), { kind: 'login', unresolved: true });
+  assert.deepEqual([start.attempt.outcome, start.attempt.lost, mayLandLate(start.attempt, w.clock.now)], [null, true, true]);
+});
+
+test('떠난 사이 첫 보내기가 401 로 끊겼으면, 다시 로그인하고 들어왔을 때 또 로그인으로 보내지 않고 못 보냈다고 알린다', async () => {
+  const w = world({ send: () => Promise.reject(api('UNAUTHENTICATED', 401)) });
+  const start = send();
+  assert.deepEqual(await w.run(start), { kind: 'login', unresolved: false });
+  const w2 = world({});
+  assert.equal((await w2.run({ kind: 'watch', attempt: start.attempt })).kind, 'notReceived');
+  assert.equal(mayLandLate(start.attempt, 0), false);
+});
+
 test('답을 잃은 시도가 다른 이유로 끝나면 토큰이 끝날 때까지 새 시도를 열지 않는다', async () => {
   clearFundAttempts();
   const attempt = beginFundAttempt(1, 7, () => 'key-1', LAPSE, 0)!;
@@ -328,7 +396,8 @@ test('결과를 모르는 채 로그인이 끝나면 시도를 남겨 다음에 
 test('다시 보낸 답은 이 번호를 받은 적 없다고 분명히 말한 것만 쓴다', () => {
   for (const [code, status, kind] of [['INSUFFICIENT_BALANCE', 422, 'alert'], ['BANK_MAINTENANCE', 503, 'alert'], ['UPSTREAM_UNAVAILABLE', 503, 'alert'], ['CANCEL_PENDING', 409, 'refresh'],
     ['ACCOUNT_SUSPENDED', 422, 'alert'], ['ACCOUNT_CLOSED', 422, 'alert'],
-    ['PIN_APPROVAL_INVALID', 403, 'unknown'], ['INVALID_STATE', 409, 'unknown'], ['UNAUTHENTICATED', 401, 'unknown'], ['RATE_LIMITED', 429, 'unknown'], ['HTTP_404', 404, 'unknown'], ['NO_BASE_URL', 0, 'unknown']] as const) {
+    ['INVALID_STATE', 409, 'refresh'], ['UNAUTHENTICATED', 401, 'login'],
+    ['PIN_APPROVAL_INVALID', 403, 'unknown'], ['TOKEN_REFRESH_FAILED', 0, 'unknown'], ['SESSION_CHANGED', 0, 'unknown'], ['RATE_LIMITED', 429, 'unknown'], ['HTTP_404', 404, 'unknown'], ['NO_BASE_URL', 0, 'unknown']] as const) {
     assert.equal(resendErrorOutcome(api(code, status)).kind, kind, code);
   }
 });
@@ -350,7 +419,7 @@ test('결과 조회가 코드 없는 404 여도 처리 중이고, 계속 500 이
 test('보내기 오류 가르기', () => {
   const kinds: [string, number, unknown][] = [
     ['INSUFFICIENT_BALANCE', 422, 'a2'], ['BANK_MAINTENANCE', 503, 'a3'], ['DAILY_LIMIT_EXCEEDED', 422, 'a5'], ['UPSTREAM_UNAVAILABLE', 503, 'a12'],
-    ['PIN_APPROVAL_INVALID', 403, 'common'], ['INSECURE_API_BASE', 0, 'common'],
+    ['PIN_APPROVAL_INVALID', 403, 'common'], ['INSECURE_API_BASE', 0, 'common'], ['TOKEN_REFRESH_FAILED', 0, 'common'], ['SESSION_CHANGED', 0, 'common'],
     ['CANCEL_PENDING', 409, 'refresh'], ['INVALID_STATE', 409, 'refresh'], ['ROLE_NOT_ALLOWED', 403, 'refresh'],
     ['UNAUTHENTICATED', 401, 'login'], ['NOT_PARTY', 403, 'cannotSee'],
     ['TIMEOUT', 0, 'unknown'], ['NETWORK_ERROR', 0, 'unknown'], ['HTTP_502', 502, 'unknown'], ['INTERNAL_ERROR', 500, 'unknown'], ['REQUEST_IN_PROGRESS', 409, 'unknown'],

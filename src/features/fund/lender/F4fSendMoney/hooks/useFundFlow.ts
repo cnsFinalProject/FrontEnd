@@ -18,6 +18,7 @@ import { approvalAlive } from '@/domain/pinCheck';
 import { clockNow, elapsedMs } from '@/lib/elapsedClock';
 import { newRequestKey } from '@/lib/requestKey';
 import { sessionGeneration } from '@/lib/session';
+import { isSessionEndHandled } from '@/lib/sessionEnd';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { beginFundAttempt, closeFundAttempt, fundHoldLeft, openFundAttempt } from '@/store/fundAttempts';
 import type { PinApprovalResponse, TransferStatus } from '@/types';
@@ -85,7 +86,8 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
       setSlow(false);
       if (outcome.kind === 'login') {
         if (outcome.unresolved) toast('송금 결과를 아직 확인하지 못했어요', { sub: '다시 로그인한 뒤 약속에서 확인해 주세요' });
-        router.replace('/(auth)/login');
+        // 이동은 보통 공통 처리(lib/sessionEnd)가 한다. 코드 없는 401 처럼 거기서 맡지 않은 것만 여기서 보낸다
+        if (!isSessionEndHandled(generation)) router.replace('/(auth)/login');
         return;
       }
       if (outcome.kind === 'done') {
@@ -100,7 +102,7 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
       }
       void queryClient.invalidateQueries({ queryKey: contractKeys.all });
     },
-    [contractId, queryClient, router, userId],
+    [contractId, generation, queryClient, router, userId],
   );
 
   const follow = useCallback(
