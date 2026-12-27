@@ -476,3 +476,67 @@ test('503 뒤 다시 보낸 답이 401 이면 결과를 모름으로 남겨, 다
   assert.ok(again.clock.now >= LAPSE);
   assert.equal(again.calls.send.length, 0);
 });
+
+// ─── 정해 둔 실패가 옛말이 됐을 때(위 9) ───
+
+const a12 = { kind: 'alert', alert: 'a12', message: null } as const;
+/** 결과가 정해졌지만 아직 알리지 않은 시도 */
+const decided = (over: Partial<FundAttempt>): FundAttempt => ({ ...newFundAttempt('key-1', LAPSE), resent: true, outcome: a12, ...over });
+
+test('답을 잃었거나 503 을 받은 시도의 실패는 알리기 전에 약속을 새로 읽는다: 도착, 처리 중, 취소면 그대로 알리지 않는다', async () => {
+  for (const loose of [{ lost: true }, { bounced: true }]) {
+    for (const outcome of [a12, { kind: 'alert', alert: 'a2', message: null }, { kind: 'notReceived' }, { kind: 'returned' }] as const) {
+      const after = async (status: () => ContractStatus) => {
+        const attempt = decided({ ...loose, outcome });
+        const w = world({ status });
+        const seen = await w.run({ kind: 'watch', attempt });
+        assert.deepEqual(attempt.outcome, seen, '새로 안 결과를 시도에 남긴다');
+        assert.equal(w.calls.send.length, 0);
+        return seen;
+      };
+      assert.deepEqual(await after(() => 'CONCLUDED'), outcome);
+      assert.deepEqual(await after(() => 'REPAYING'), { kind: 'done', transfer: null });
+      assert.deepEqual(await after(() => 'CANCELLED'), { kind: 'cancelled' });
+      let reads = 0;
+      assert.deepEqual(await after(() => ((reads += 1) === 1 ? 'DISBURSING' : 'CONCLUDED')), { kind: 'returned' });
+    }
+  }
+});
+
+test('정해 둔 실패를 확인하는 읽기가 실패하면 못 보냈다고 하지 않고 계속 확인한다. 로그인이 끝나면 결과 모름이고, 읽히면 끝난다', async () => {
+  const attempt = decided({ bounced: true });
+  const w = world({
+    status: () => {
+      if (w.clock.now < 300_000) throw api('NETWORK_ERROR', 0);
+      return 'CONCLUDED';
+    },
+  });
+  assert.deepEqual(await w.run({ kind: 'watch', attempt }), a12);
+  assert.equal(w.clock.now, 300_000);
+  const ended = decided({ bounced: true });
+  const out = world({ status: () => { throw api('SESSION_REPLACED', 401); } });
+  assert.deepEqual(await out.run({ kind: 'watch', attempt: ended }), { kind: 'login', unresolved: true });
+  assert.equal(ended.outcome, a12);
+});
+
+test('늦게 닿을 수 없는 시도의 실패(거절이 분명하거나 송금 번호를 받음)는 다시 읽지 않고 바로 알린다', async () => {
+  for (const over of [{}, { lost: true, requestNo: 'T-1' }]) {
+    const w = world({});
+    assert.deepEqual(await w.run({ kind: 'watch', attempt: decided(over) }), a12);
+    assert.equal(w.calls.status, 0);
+  }
+});
+
+test('이미 놓은 옛 시도로 다시 닫아도 그 뒤에 연 새 시도와 잠금은 그대로다', () => {
+  clearFundAttempts();
+  const old = beginFundAttempt(1, 7, () => 'old', LAPSE, 0)!;
+  closeFundAttempt(1, 7, old, 0);
+  const now = beginFundAttempt(1, 7, () => 'new', LAPSE, 0)!;
+  old.lost = true;
+  closeFundAttempt(1, 7, old, 0);
+  assert.equal(beginFundAttempt(1, 7, () => 'third', LAPSE, 0), null, '새 송금 중에 또 열리지 않는다');
+  assert.equal(fundHoldLeft(1, 7, 0), 0);
+  closeFundAttempt(1, 7, now, 0);
+  assert.ok(beginFundAttempt(1, 7, () => 'third', LAPSE, 0));
+  clearFundAttempts();
+});

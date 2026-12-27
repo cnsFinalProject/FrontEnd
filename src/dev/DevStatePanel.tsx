@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isApiError } from '@/api/client';
+import { isApiError, USE_MOCK } from '@/api/client';
 import { clearHandledInvites } from '@/api/connectRefresh';
 import { contractKeys, parseContractId } from '@/api/contract';
 import { latestConnectId, simulatePeer } from '@/api/mock/fixtures/connect';
@@ -121,7 +121,8 @@ export function DevStatePanel() {
   const resetNegotiate = () => {
     resetNegotiateMock();
     resetFundMock();
-    clearFundAttempts();
+    // 실제 API 에 붙은 개발 빌드에서는 진짜 송금의 시도 기억과 잠금이라 지우지 않는다
+    if (USE_MOCK) clearFundAttempts();
     queryClient.removeQueries({ queryKey: signKeys.all });
     queryClient.removeQueries({ queryKey: fundKeys.all });
     void queryClient.invalidateQueries();

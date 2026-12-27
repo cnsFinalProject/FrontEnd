@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { closeScreens, real, setSegments } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, real, setFocused, setSegments } from '../../../connect/shared/testing/renderScreen.ts';
 import { ids, mockDisburseCount, newClient, open, openFundAttempt, openScreen, pass, resetEachTest, SEND, sendMoney, session, sheetTitle, swapped, toasts, useDevState, useToastStore } from './testing/fundScreen.ts';
 
 resetEachTest();
@@ -67,6 +67,29 @@ test('다른 요청이 먼저 401 을 받아 로그인이 끝나도 결과를 �
     assert.equal(toasts().includes(UNRESOLVED), ended);
     await closeScreens();
   }
+});
+
+test('늦게 닿을 수 있는 시도의 실패를 가려진 채 안 뒤 로그인이 끝나면, 아직 확인하지 못한 것이라 결과를 모른다고 알린다', async () => {
+  let count = 0;
+  await swapped('disburse', () => {
+    count += 1;
+    throw count === 1 ? { code: 'TIMEOUT', status: 0, message: '' } : { code: 'INSUFFICIENT_BALANCE', status: 422, message: '' };
+  }, async () => {
+    const { screen } = await openWatched(ids.ready);
+    await sendMoney(screen);
+    assert.ok(await screen.until(() => count === 2, 9_000));
+    await screen.run(() => setFocused(false));
+    await screen.wait(1_000);
+    assert.equal(openFundAttempt(1, ids.ready)?.outcome?.kind, 'alert');
+    useDevState.setState({ sessionEnded: true });
+    const refused = assert.rejects(getMe(), { code: 'UNAUTHENTICATED' });
+    await screen.wait(300);
+    await refused;
+    assert.ok(await screen.until(() => screen.navigations.length > 0));
+    await screen.wait(50);
+    assert.ok(toasts().includes(UNRESOLVED), toasts() + JSON.stringify(screen.navigations));
+    assert.ok(openFundAttempt(1, ids.ready));
+  });
 });
 
 test('보내기 전에 로그인이 끝나면 토스트 없이 로그인으로 한 번만', async () => {

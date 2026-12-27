@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import type * as PinMock from '../../../../api/mock/fixtures/pin.ts';
 import { real } from '../../../connect/shared/testing/renderScreen.ts';
-import { type Action, bubble, clearFundAttempts, fundMock, getDevFlags, ids, MOCK_PIN, mockDisburseCount, moved, open, openFundAttempt, peer, pinShown, primary, refetch, resetEachTest, rows, secondary, SEND, sendMoney, sheetTitle, stored, swapped, takeOnApproved, toPin, typePin, useDevState } from './testing/fundScreen.ts';
+import { type Action, beginFundAttempt, bubble, clearFundAttempts, fundMock, getDevFlags, ids, MOCK_PIN, mockDisburseCount, moved, newClient, open, openFundAttempt, openScreen, peer, pinShown, primary, refetch, resetEachTest, rows, secondary, SEND, sendMoney, sheetTitle, stored, swapped, takeOnApproved, toPin, typePin, useDevState } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -209,6 +209,46 @@ test('「협상 목업 처음으로」가 시도 기억을 지우면 열어 둔 
   assert.equal(screen.canPress(SEND), false);
   await screen.run(() => clearFundAttempts());
   assert.ok(await screen.until(() => screen.canPress(SEND), 500));
+});
+
+test('「협상 목업 처음으로」는 실제 API 에 붙은 개발 빌드에서 진짜 송금의 시도 기억을 지우지 않는다(개발용)', async () => {
+  const client = real<{ USE_MOCK: boolean }>('api/client');
+  for (const mock of [false, true]) {
+    const attempt = beginFundAttempt(1, 7, () => 'key', performance.now() + 200_000, performance.now());
+    const panel = await openScreen({ path: 'dev/DevStatePanel', name: 'DevStatePanel' }, {}, newClient());
+    await panel.run(() => (panel.parts('Pressable').at(-1)!.onPress as () => void)());
+    const reset = panel.parts('Pressable').find((part) => JSON.stringify(part.children, (key, value) => (key === '_owner' ? undefined : value)).includes('협상 목업 처음으로'));
+    client.USE_MOCK = mock;
+    try {
+      await panel.run(() => (reset!.onPress as () => void)());
+    } finally {
+      client.USE_MOCK = true;
+    }
+    assert.equal(openFundAttempt(1, 7), mock ? null : attempt);
+    await panel.close();
+    clearFundAttempts();
+  }
+});
+
+test('a12 나 a2 를 띄워 둔 채 약속을 다시 읽지 못하고 잠금이 풀려도, 글을 「빠져나간 돈은 없어요」로 바꾸지 않는다', async () => {
+  for (const [code, status] of [['UPSTREAM_UNAVAILABLE', 503], ['INSUFFICIENT_BALANCE', 422]] as const) {
+    clearFundAttempts();
+    let count = 0;
+    await swapped('disburse', () => {
+      count += 1;
+      throw count === 1 ? { code: 'UPSTREAM_UNAVAILABLE', status: 503, message: '' } : { code, status, message: '' };
+    }, async () => {
+      const { screen } = await open(ids.ready);
+      await sendMoney(screen);
+      assert.ok(await screen.until(() => screen.sheet() !== undefined, 9_000));
+      await screen.wait(1_000);
+      useDevState.setState({ networkError: true });
+      await screen.wait(210_000);
+      assert.ok(String(screen.sheet()?.body).includes('약속은 아직 보내기 전이에요'), code);
+      useDevState.setState({ networkError: false });
+      await screen.close();
+    });
+  }
 });
 
 test('보내기 잠금은 승인 토큰이 끝나면 화면을 열어 둔 채로도 풀린다', async () => {

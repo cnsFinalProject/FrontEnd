@@ -16,7 +16,9 @@
 //   7. 보낸 것이 있었는데 CONCLUDED 로 돌아왔으면 실패(돈은 돌아옴), CANCELLED 면 기한이 지나 취소된 것이다.
 //   8. 시도는 화면보다 오래 산다(store/fundAttempts). 떠난 화면의 보내기도 끝까지 가서 시도에 결과를 적고, 다시 들어온 화면이 그 결과를 보인다.
 //      다시 들어온 화면은 토큰이 없어 다시 보내지 않는다. 처리 중인 것을 본 기억(sawSending)도 시도에 남겨 7 을 이어서 본다.
-//   9. 금액과 상태는 서버 값이다. 승인 토큰은 이 파일과 시도에 들어오지 않는다(보내는 함수 안에만).
+//   9. 답을 잃었거나 503 을 받은 시도의 실패는 정해진 뒤에도 앞 요청이 늦게 닿아 옛말이 될 수 있다(failureMayBeOld). 알리기 전에 약속을 새로 읽어
+//      아직 CONCLUDED 일 때만 알리고, 못 읽으면 못 보냈다고 하지 않고 확인 중으로 둔다.
+//  10. 금액과 상태는 서버 값이다. 승인 토큰은 이 파일과 시도에 들어오지 않는다(보내는 함수 안에만).
 // 간격은 갚기와 같은 값(domain/repayFlow, 탁유진)을 쓴다. 갚기는 회차 목록으로, 여기는 약속 상태로 확인해서 순서는 따로 둔다.
 // 이 파일은 React 를 쓰지 않고 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -78,6 +80,16 @@ export function newFundAttempt(key: string, lapsesAt: number): FundAttempt {
 export function mayLandLate(attempt: FundAttempt, now: number): boolean {
   const loose = attempt.lost || attempt.bounced || attempt.inFlight;
   return loose && attempt.requestNo === null && now < attempt.lapsesAt;
+}
+
+/** 돈이 나가지 않았거나 돌아왔다고 알리는 결과 */
+export function isFailure(outcome: FundOutcome): boolean {
+  return outcome.kind === 'alert' || outcome.kind === 'notReceived' || outcome.kind === 'returned';
+}
+
+/** 정해 둔 실패가 옛말이 됐을 수 있는지(위 9). 토큰이 끝난 뒤에도, 그 전에 닿았을 수 있어 시각은 보지 않는다 */
+export function failureMayBeOld(attempt: FundAttempt): boolean {
+  return attempt.outcome !== null && isFailure(attempt.outcome) && attempt.requestNo === null && (attempt.lost || attempt.bounced);
 }
 
 /**
@@ -180,7 +192,7 @@ export type FundDeps = {
 };
 
 /** 결과를 모르는 채 끝난 것은 시도에 적지 않는다. 다음에 들어오면 이어서 확인한다 */
-function isFinal(outcome: FundOutcome): boolean {
+export function isFinal(outcome: FundOutcome): boolean {
   if (outcome.kind === 'stopped' || outcome.kind === 'cannotSee') return false;
   return outcome.kind !== 'login' || !outcome.unresolved;
 }
@@ -228,7 +240,8 @@ const TRANSFER_MISSING: ReadonlySet<string> = new Set(['TRANSFER_NOT_FOUND', 'HT
 export async function followFund(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
   const { attempt } = start;
   const outcome = await follow(deps, start);
-  if (attempt && !attempt.outcome && isFinal(outcome)) attempt.outcome = outcome;
+  // 정해 둔 실패를 새로 읽어 바뀌었으면(도착, 돌아옴, 취소됨) 새 결과를 남긴다
+  if (attempt && isFinal(outcome)) attempt.outcome = outcome;
   return outcome;
 }
 
@@ -247,7 +260,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
     if (!deps.alive()) return { kind: 'stopped' };
     // 떠난 사이 첫 보내기가 401 로 끊겼다: 다시 로그인하고 들어왔으니 또 로그인으로 보내지 않고 못 보냈다고 알린다
     if (start.kind === 'watch' && attempt?.outcome?.kind === 'login') return { kind: 'notReceived' };
-    if (attempt?.outcome) return attempt.outcome;
+    const failure = attempt && failureMayBeOld(attempt) ? attempt.outcome : null;
+    if (attempt?.outcome && !failure) return attempt.outcome;
     if (attempt?.requestNo) deps.onAccepted?.();
 
     let askContract = !attempt?.inFlight;
@@ -275,6 +289,7 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
       else if (status === 'CANCELLED') return { kind: 'cancelled' };
       else if (status === 'CONCLUDED') {
         if (seenSending || !attempt || attempt.requestNo) return { kind: 'returned' };
+        if (failure) return failure;
         if (attempt.refused?.kind === 'refresh') return attempt.refused;
         if (start.kind === 'send' && !attempt.resent && deps.approvalAlive?.()) {
           attempt.resent = true;

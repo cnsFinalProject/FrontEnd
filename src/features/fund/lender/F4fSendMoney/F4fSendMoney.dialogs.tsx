@@ -11,8 +11,8 @@ import type { FundAlertShown } from './hooks/useFundFlow';
 type FailCopy = { title: string; body: string; primary: string; secondary?: string };
 
 /** 실패 알림창 글. again 은 닫고 바로 다시 보낼 수 있는지, held 는 앞 요청이 늦게 닿을 수 있어 잠근 동안인지. money 「30만 원」, peerCall 「하린님」, myCall 「도윤님」 */
-export function failCopy({ alert, message }: FundAlertShown, money: string, peerCall: string, myCall: string, again: boolean, held: boolean): FailCopy {
-  const noMoneyOut = held ? '약속은 아직 보내기 전이에요.' : '빠져나간 돈은 없어요.';
+export function failCopy({ alert, message, early }: FundAlertShown, money: string, peerCall: string, myCall: string, again: boolean, held: boolean): FailCopy {
+  const noMoneyOut = held || early ? '약속은 아직 보내기 전이에요.' : '빠져나간 돈은 없어요.';
   const notSent = `${money}을 못 보냈어요`;
   switch (alert) {
     case 'a2':
@@ -24,7 +24,7 @@ export function failCopy({ alert, message }: FundAlertShown, money: string, peer
     case 'a6':
       return { title: notSent, body: `${peerCall} 주계좌에 들어가지 않아\n${myCall} 주계좌로 돌려드렸어요.`, primary: '다시 보내기' };
     case 'a12':
-      return { title: '은행 연결이 잠시 안 돼요', body: again ? '빠져나간 돈은 없어요.\n잠시 후 다시 시도해 주세요' : '약속은 아직 보내기 전이에요.\n몇 분 뒤에 다시 시도해 주세요', primary: '확인' };
+      return { title: '은행 연결이 잠시 안 돼요', body: again && !early ? '빠져나간 돈은 없어요.\n잠시 후 다시 시도해 주세요' : '약속은 아직 보내기 전이에요.\n몇 분 뒤에 다시 시도해 주세요', primary: '확인' };
     case 'a13':
       return { title: '보내는 계좌와 받는 계좌가 같아요', body: noMoneyOut, primary: '확인' };
     case 'notReceived':

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { contractKeys, getContract } from '@/api/contract';
 import { disburseLoan, getTransferByRequestNo } from '@/api/fund';
-import { approvalLapseMs, type FundAlert, type FundDeps, type FundOutcome, type FundStart, followFund } from '@/domain/fundFlow';
+import { approvalLapseMs, type FundAlert, type FundDeps, type FundOutcome, type FundStart, failureMayBeOld, followFund, isFailure, isFinal } from '@/domain/fundFlow';
 import { approvalAlive } from '@/domain/pinCheck';
 import { clockNow, elapsedMs } from '@/lib/elapsedClock';
 import { newRequestKey } from '@/lib/requestKey';
@@ -28,7 +28,12 @@ import type { FundStage } from '../../../shared/hooks/fundStage';
 
 export type FundStep = 'idle' | 'pin' | 'sending' | 'waiting' | 'arrived';
 /** 떠 있는 실패 알림창. notReceived 와 returned 는 공통 알림창에 앱이 정한 문장 */
-export type FundAlertShown = { alert: FundAlert | 'notReceived' | 'returned'; message: string | null };
+export type FundAlertShown = {
+  alert: FundAlert | 'notReceived' | 'returned';
+  message: string | null;
+  /** 앞 요청이 늦게 닿을 수 있을 때 알렸다. 띄워 둔 사이 잠금이 풀려도 돈이 안 나갔다고 글을 바꾸지 않는다 */
+  early: boolean;
+};
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -91,7 +96,9 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
   useEffect(
     () =>
       onSessionChange(() => {
-        if (following.current && !watched.current?.outcome && isSessionEndHandled(generation) && alive.current) toastUnresolved();
+        const attempt = watched.current;
+        const known = Boolean(attempt?.outcome) && !failureMayBeOld(attempt!);
+        if (following.current && !known && isSessionEndHandled(generation) && alive.current) toastUnresolved();
       }),
     [alive, generation],
   );
@@ -112,9 +119,10 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
       } else {
         setStep('idle');
         setLockedAt({ at: Date.now(), lag });
-        setHeld(fundHoldLeft(userId, contractId, steadyNow()) > 0);
-        if (outcome.kind === 'alert') setAlert({ alert: outcome.alert, message: outcome.message });
-        else if (outcome.kind === 'notReceived' || outcome.kind === 'returned') setAlert({ alert: outcome.kind, message: null });
+        const early = fundHoldLeft(userId, contractId, steadyNow()) > 0;
+        setHeld(early);
+        if (outcome.kind === 'alert') setAlert({ alert: outcome.alert, message: outcome.message, early });
+        else if (outcome.kind === 'notReceived' || outcome.kind === 'returned') setAlert({ alert: outcome.kind, message: null, early });
       }
       void queryClient.invalidateQueries({ queryKey: contractKeys.all });
     },
@@ -128,36 +136,39 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
       setAccepted(false);
       const live = () => alive.current && generation === sessionGeneration();
       const shown = () => (focus.current.on ? Promise.resolve() : new Promise<void>((go) => focus.current.waiting.push(go)));
-      void followFund(
-        {
-          ...sender,
-          transfer: getTransferByRequestNo,
-          contractStatus: async () => (await getContract(contractId)).status,
-          sleep,
-          now: steadyNow,
-          shown,
-          onAccepted: () => setAccepted(true),
-          alive: live,
-          onSlow: () => {
-            setStep('waiting');
-            setSlow(true);
-          },
+      const deps: FundDeps = {
+        ...sender,
+        transfer: getTransferByRequestNo,
+        contractStatus: async () => (await getContract(contractId)).status,
+        sleep,
+        now: steadyNow,
+        shown,
+        onAccepted: () => setAccepted(true),
+        alive: live,
+        onSlow: () => {
+          setStep('waiting');
+          setSlow(true);
         },
-        start,
-      ).then(async (outcome) => {
+      };
+      void followFund(deps, start).then(async (first) => {
         const { attempt } = start;
-        const failed = outcome.kind === 'alert' || outcome.kind === 'notReceived' || outcome.kind === 'returned';
+        const toldElsewhere = () => attempt !== null && openFundAttempt(userId, contractId) !== attempt;
+        let outcome = first;
         // 가려진 동안 난 실패는 다시 보일 때 알린다. 그 전에 화면이 사라지면 시도에 남은 결과를 다시 들어온 화면이 알린다
-        if (failed && !focus.current.on) {
+        while (isFailure(outcome) && !focus.current.on) {
           if (live()) void queryClient.invalidateQueries({ queryKey: contractKeys.all });
           await shown();
+          if (!live() || toldElsewhere() || (attempt && !failureMayBeOld(attempt))) break;
+          // 가려진 사이 앞 요청이 늦게 닿았거나 다른 기기에서 다시 보냈을 수 있다. 약속을 새로 읽어 아직 그대로일 때만 알리고, 못 읽는 동안은 확인 중으로 둔다
+          setStep('waiting');
+          outcome = await followFund(deps, { kind: 'watch', attempt });
         }
         following.current = false;
         if (!live()) return;
         // 가려진 사이 같은 약속을 연 다른 화면이 이미 알렸으면 또 알리지 않는다
-        const told = failed && attempt !== null && openFundAttempt(userId, contractId) !== attempt;
+        const told = isFailure(outcome) && toldElsewhere();
         // 결과를 보였으니 시도를 놓는다. 결과를 모르는 채 끝났으면(로그인, 볼 수 없음) 남겨 둔다
-        if (attempt?.outcome) closeFundAttempt(userId, contractId, attempt, steadyNow());
+        if (attempt && isFinal(outcome)) closeFundAttempt(userId, contractId, attempt, steadyNow());
         settle(told ? { kind: 'refresh' } : outcome, outcome.kind === 'alert' && Boolean(attempt?.requestNo));
       });
     },

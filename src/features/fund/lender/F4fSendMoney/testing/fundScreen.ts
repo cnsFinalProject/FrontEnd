@@ -24,7 +24,7 @@ export const { MOCK_PIN, resetPinMock } = real<typeof PinMock>('api/mock/fixture
 export const { contractKeys } = real<typeof ContractApi>('api/contract');
 export const { fundKeys, fundSignalKeys } = real<typeof FundApi>('api/fund');
 export const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
-export const { clearFundAttempts, closeFundAttempt, openFundAttempt } = real<typeof Attempts>('store/fundAttempts');
+export const { beginFundAttempt, clearFundAttempts, closeFundAttempt, openFundAttempt } = real<typeof Attempts>('store/fundAttempts');
 export const { useToastStore } = real<typeof ToastStore>('ui/toast');
 export const session = real<typeof Session>('lib/session');
 
