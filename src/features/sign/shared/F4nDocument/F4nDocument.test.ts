@@ -2,7 +2,7 @@
 // 파일로 넘기는 것(lib/pdfFile)만 가짜로 바꿔 무엇을 몇 번 넘겼는지 센다.
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 import type * as Change from '../../../../api/mock/fixtures/change.ts';
 import type * as Contract from '../../../../api/mock/fixtures/contract.ts';
@@ -11,7 +11,7 @@ import type * as NegotiateMock from '../../../../api/mock/fixtures/negotiate.ts'
 import type * as DevState from '../../../../store/devState.ts';
 import type { ContractDetail, DocumentList, InstallmentList, SignedDocument } from '../../../../types/index.ts';
 import type * as ToastStore from '../../../../ui/toast.ts';
-import { closeScreens, fakePackage, openScreen, query, real, setCanGoBack, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, fakePackage, openScreen as openRealClock, query, real, setCanGoBack, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 import { watchToasts } from '../testing/signing.ts';
 
 /** 안드로이드 앱에 PDF 를 그리는 부품이 있는지(없음 = Expo Go, 옛 개발 빌드). 개발 모드에서만 본다 */
@@ -28,6 +28,41 @@ async function onAndroidDev(has: boolean, work: () => Promise<void>): Promise<vo
     g.__DEV__ = false;
     builtIn = true;
   }
+}
+
+/** 이 시험이 가짜 시계로 도는지. 켠 시험은 목업 지연을 실제로 기다리지 않는다 */
+let clockOn = false;
+function startClock(): void {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  clockOn = true;
+}
+function stopClock(): void {
+  if (clockOn) mock.timers.reset();
+  clockOn = false;
+}
+/** 시계를 10ms 씩 돌린다. 사이사이 약속(promise)이 끝나게 두어 이어서 거는 타이머가 제때 걸린다 */
+async function pass(ms: number): Promise<void> {
+  const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+  await settled();
+  for (let left = ms; left > 0; left -= 10) {
+    mock.timers.tick(Math.min(10, left));
+    await settled();
+  }
+}
+/** openScreen 과 같고, startClock 을 부른 시험에서는 wait 와 until 이 가짜 시계를 돌린다 */
+async function openScreen(...args: Parameters<typeof openRealClock>): ReturnType<typeof openRealClock> {
+  const screen = await openRealClock(...args);
+  if (!clockOn) return screen;
+  const wait = async (ms: number) => {
+    const waited = screen.wait(ms);
+    await pass(ms);
+    await waited;
+  };
+  const until = async (done: () => boolean, ms = 5_000) => {
+    for (let passed = 0; passed < ms && !done(); passed += 50) await wait(50);
+    return done();
+  };
+  return { ...screen, wait, until };
 }
 
 const { BORROWER_CONTRACT_ID, LENDER_CONTRACT_ID, MINJAE_CONTRACT_ID } = real<typeof Contract>('api/mock/fixtures/contract');
@@ -77,6 +112,7 @@ test.beforeEach(() => {
 });
 test.afterEach(async () => {
   await closeScreens();
+  stopClock();
   toasts.stop();
   useDevState.getState().reset();
   Object.assign(api, { getSignedDocument: saved.getSignedDocument, fetchSignedBytes: saved.fetchSignedBytes });
@@ -575,6 +611,7 @@ test('뷰어: 없는 판과 아직 서명 전인 판은 차용증 보기로 보�
 });
 
 test('안드로이드도 송금 전에 앱 안에서 PDF 를 그리고, 주소는 다른 앱에 넘기지 않는다', async () => {
+  startClock();
   const locked = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'android');
   assert.ok(await locked.until(() => locked.parts('PdfView').length === 1));
   assert.ok(locked.has('송금이 끝나면 열려요'));
@@ -589,6 +626,7 @@ test('안드로이드도 송금 전에 앱 안에서 PDF 를 그리고, 주소�
 });
 
 test('안드로이드 개발 빌드: 그리는 부품이 있으면 그리고, 없으면(Expo Go, 옛 빌드) PDF 를 받지 않고 안내와 「만드는 중」만', async () => {
+  startClock();
   const read = saved.fetchSignedBytes as (...input: unknown[]) => Promise<Uint8Array>;
   let bytes = 0;
   api.fetchSignedBytes = (...input: unknown[]) => ((bytes += 1), read(...input));
@@ -627,6 +665,7 @@ test('안드로이드 개발 빌드: 그리는 부품이 있으면 그리고, �
 });
 
 test('뷰어: 깨진 PDF 를 다시 불러오는 동안 깨진 것을 다시 그리지 않고, 새로 받은 것을 그린다', async () => {
+  startClock();
   const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'android');
   assert.ok(await screen.until(() => screen.parts('PdfView').length === 1));
   const first = screen.parts('PdfView')[0].bytes;
