@@ -6,6 +6,8 @@
 
 import type { ApiError } from '@/types';
 
+import { INSECURE_API_BASE, isSafeApiBase } from '../lib/secureTransport.ts';
+
 /** EXPO_PUBLIC_USE_MOCK=1 일 때만 목업. .env.example 의 기본값이 1 이다. */
 export const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === '1';
 
@@ -137,6 +139,7 @@ type PreparedRequest = {
  * - HTTP 오류: 서버 본문 Error 의 code, message(+ fieldErrors, details, traceId)를 쓰고, 없으면 HTTP_<상태>
  * - 타임아웃: TIMEOUT (status 0). 본문을 다 읽을 때까지 타이머가 돈다
  * - 네트워크 끊김·본문 읽기 실패: NETWORK_ERROR (status 0)
+ * - 주소가 안전하지 않음(허용하지 않는 http): 보내지 않고 INSECURE_API_BASE (status 0, src/lib/secureTransport.ts)
  * - 로그인 정보 읽기(AuthSource.read)가 실패: TOKEN_PROVIDER_FAILED (status 0)
  * - 기기 번호 공급자(setDeviceIdProvider)가 실패: DEVICE_ID_FAILED (status 0)
  * - 토큰 만료: 재발급 뒤 한 번 다시 보낸다. 그래도 안 되면 재발급이 던진 오류(src/lib/tokenRefresh.ts) 또는 TOKEN_REFRESH_FAILED (status 0)
@@ -149,6 +152,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   if (!API_BASE_URL) {
     throw apiError('NO_BASE_URL', 'EXPO_PUBLIC_API_BASE_URL 이 비어 있어요.');
+  }
+  // 비밀번호와 토큰이 평문으로 나가지 않게, 기기 번호와 토큰을 읽기 전에 멈춘다(PR #114 코드래빗). __DEV__ 는 node 시험에 없을 수 있다
+  if (!isSafeApiBase(API_BASE_URL, typeof __DEV__ !== 'undefined' && __DEV__)) {
+    throw apiError(INSECURE_API_BASE, '요청은 https 주소로만 보낼 수 있어요. EXPO_PUBLIC_API_BASE_URL 을 확인해 주세요.');
   }
 
   const finalHeaders: Record<string, string> = { Accept: 'application/json', ...headers };

@@ -109,7 +109,7 @@ docs/                         진성민  문서 (design-tokens.md 포함, 디자
 | 값 | 동작 |
 | --- | --- |
 | `EXPO_PUBLIC_USE_MOCK=1` (기본) | `mockCall` 로 300ms 뒤 `src/api/mock/fixtures/` 데이터를 돌려준다. DEV 스위치(연체, 변경 요청 답 기다림, 네트워크 오류 등)를 반영한다 |
-| `EXPO_PUBLIC_USE_MOCK=0` (또는 값 없음) | `request()` 로 `EXPO_PUBLIC_API_BASE_URL` + `/api/v1` + 명세 Path 를 호출한다. 실패는 언제나 `{code, message, status}`(서버가 주면 `fieldErrors`, `details`, `traceId` 도)로 던진다 |
+| `EXPO_PUBLIC_USE_MOCK=0` (또는 값 없음) | `request()` 로 `EXPO_PUBLIC_API_BASE_URL` + `/api/v1` + 명세 Path 를 호출한다. 실패는 언제나 `{code, message, status}`(서버가 주면 `fieldErrors`, `details`, `traceId` 도)로 던진다. 주소는 https 여야 하고, http 는 내 컴퓨터(`localhost`, `127.x`, `[::1]`)와 개발 서버로 켠 앱의 같은 공유기 주소만 된다(그 밖은 보내지 않고 `INSECURE_API_BASE`. PIN, 서명, 갚기는 빌드한 앱에서 https 만) |
 
 `.env` 를 바꾼 뒤에는 개발 서버를 다시 켠다. 기본 목업은 시안 v2 이야기(이하린 ↔ 박도윤, 30만원 3회, 오늘 2027-02-19)다.
 
