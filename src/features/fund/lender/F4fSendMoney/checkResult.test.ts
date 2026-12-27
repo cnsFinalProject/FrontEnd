@@ -290,6 +290,37 @@ test('다른 기기의 송금이 돌아온 것을 가려진 채 알았어도, �
   }
 });
 
+test('송금 번호를 받은 뒤 결과 조회가 안 되는 동안은 돌아왔다고 하지 않고, 나갔다 와도 확인 중. 조회가 되면 까닭을 알리고 새로 보낼 수 있다', async () => {
+  const { transferByRequestNo } = fundMock;
+  let down = true;
+  await swapped('transferByRequestNo', (requestNo: string) => {
+    if (down) throw { code: 'UPSTREAM_UNAVAILABLE', status: 503, message: '' };
+    return transferByRequestNo(requestNo);
+  }, async () => {
+    const first = await open(ids.returned);
+    await sendMoney(first.screen);
+    await first.screen.wait(12_000);
+    assert.equal(stored(ids.returned).status, 'CONCLUDED');
+    await first.screen.run(() => (first.screen.sheet() as { onClose: () => void }).onClose());
+    let screen = first.screen;
+    for (const again of [false, true]) {
+      if (again) {
+        await screen.close();
+        screen = (await open(ids.returned, first.client)).screen;
+        await screen.wait(4_000);
+      }
+      assert.equal(screen.sheet(), undefined, String(again));
+      assert.equal(bubble(screen), '은행 답을 기다리고 있어요', String(again));
+      assert.equal(screen.button(SEND), undefined, String(again));
+    }
+    down = false;
+    assert.ok(await screen.until(() => String(screen.sheet()?.body).includes('돌려드렸어요')));
+    await screen.run(() => primary(screen).onPress());
+    assert.ok(await screen.until(() => screen.canPress(SEND)));
+    assert.equal(mockDisburseCount(), 1);
+  });
+});
+
 test('시도 기억이 없어도 약속이 처리 중이면(앱을 껐다 켬) 확인만 하고, 도착하면 s4, 돌아오면 못 보냄', async () => {
   const { screen } = await open(ids.sending);
   assert.equal(screen.button(SEND), undefined);

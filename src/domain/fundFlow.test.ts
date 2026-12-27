@@ -540,3 +540,65 @@ test('이미 놓은 옛 시도로 다시 닫아도 그 뒤에 연 새 시도와 
   assert.ok(beginFundAttempt(1, 7, () => 'third', LAPSE, 0));
   clearFundAttempts();
 });
+
+// ─── 송금 번호를 받은 뒤 결과 조회(API-TR-13)가 안 될 때(위 2) ───
+
+const down = (): never => {
+  throw api('UPSTREAM_UNAVAILABLE', 503);
+};
+const unknown = (): never => {
+  throw api('TRANSFER_NOT_FOUND', 404);
+};
+
+test('송금 번호가 있는데 결과 조회가 잠깐 안 되면, 약속이 보내기 전으로 돌아와도 기다렸다가 그 번호로 까닭을 알린다', async () => {
+  const failed = transfer({ status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED', failureMessage: '돌려드렸어요' });
+  for (const seen of [false, true]) {
+    const w = world({
+      send: accepted,
+      transfer: () => (w.clock.now < 300_000 ? down() : failed),
+      status: () => (seen && w.clock.now < 9_000 ? 'DISBURSING' : 'CONCLUDED'),
+    });
+    const start = send();
+    assert.deepEqual(await w.run(start), { kind: 'alert', alert: 'a6', message: '돌려드렸어요' }, String(seen));
+    assert.equal(start.attempt.requestNo, 'T-1');
+    assert.ok(w.clock.now >= 300_000 && w.clock.now < 304_000);
+    assert.equal(w.calls.send.length, 1);
+  }
+});
+
+test('결과 조회가 안 돼도 약속 상태로 분명한 것(도착, 취소)은 바로 안다', async () => {
+  for (const [status, kind] of [['REPAYING', 'done'], ['COMPLETED', 'done'], ['CANCELLED', 'cancelled']] as const) {
+    const w = world({ send: accepted, transfer: down, status: () => status });
+    assert.equal((await w.run(send())).kind, kind);
+    assert.ok(w.clock.now < 10_000);
+  }
+});
+
+test('송금이 아직 만들어지지 않았는데(404) 약속이 옛 상태(CONCLUDED)로 읽혀도 돌아왔다고 하지 않아, 새 송금이 열리지 않는다', async () => {
+  // 떠났다 바로 다시 들어온 때도 같다(watch 는 처음부터 약속 상태를 같이 읽는다)
+  for (const leaves of [false, true]) {
+    clearFundAttempts();
+    const attempt = beginFundAttempt(1, 7, () => 'key-1', LAPSE, 0)!;
+    if (leaves) attempt.requestNo = 'T-1';
+    const w = world({
+      send: accepted,
+      transfer: () => (w.clock.now < 20_000 ? unknown() : transfer({ status: w.clock.now < 30_000 ? 'CONFIRMING' : 'COMPLETED' })),
+      status: () => (w.clock.now < 20_000 ? 'CONCLUDED' : 'DISBURSING'),
+    });
+    const outcome = await w.run({ kind: leaves ? 'watch' : 'send', attempt } as FundStart);
+    assert.equal(outcome.kind, 'done', String(leaves));
+    assert.ok(w.clock.now >= 30_000);
+  }
+  clearFundAttempts();
+});
+
+test('결과 조회가 그 송금을 끝내 모르고(404) 약속도 보내기 전이면, 승인 토큰이 끝난 뒤 돌아왔다고 알려 새 송금이 영영 막히지 않는다', async () => {
+  clearFundAttempts();
+  const attempt = beginFundAttempt(1, 7, () => 'key-1', LAPSE, 0)!;
+  const w = world({ send: accepted, transfer: unknown, status: () => 'CONCLUDED' });
+  assert.deepEqual(await w.run({ kind: 'send', attempt }), { kind: 'returned' });
+  assert.ok(w.clock.now >= LAPSE && w.clock.now < LAPSE + 4_000);
+  closeFundAttempt(1, 7, attempt, w.clock.now);
+  assert.ok(beginFundAttempt(1, 7, () => 'key-2', LAPSE * 2, w.clock.now));
+  clearFundAttempts();
+});

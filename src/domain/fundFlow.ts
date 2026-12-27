@@ -4,6 +4,9 @@
 // 돈 안전 규칙
 //   1. PIN 승인 한 번 = 시도(FundAttempt) 하나 = 요청번호(Idempotency-Key) 하나 = 승인 토큰 하나. 송금은 많아야 한 번이다.
 //   2. 202 를 받으면 requestNo 로 결과를 본다. TRANSFER_NOT_FOUND 는 아직 만들어지기 전이라 처리 중으로 본다.
+//      서버는 DISBURSING 으로 바꾼 뒤 202 를 주고, trade 가 송금을 실패로 끝낸 뒤에만 CONCLUDED 로 되돌린다(API-CTR-23 처리 순서, EVT-03).
+//      그래서 CONCLUDED 면 번호로 까닭을 볼 수 있다. 결과 조회가 잠깐 안 되면 CONCLUDED 만으로 끝내지 않고 확인 중으로 두고, 도착과 취소만 약속 상태로 안다.
+//      결과 조회가 그 번호를 끝내 모르면(명세에 없는 어긋남) 승인 토큰이 끝난 뒤에 돌아온 것으로 본다.
 //   3. 답을 못 받았거나(연결 끊김, 시간 초과, 코드 모르는 5xx) 503 UPSTREAM_UNAVAILABLE(Gateway 가 끊긴 답도 이 코드로 줌), INVALID_STATE 면
 //      약속 상태를 먼저 읽는다. DISBURSING 이면 접수된 것, REPAYING 이면 도착.
 //   4. 답을 못 받았거나 503 인데 아직 CONCLUDED 면 같은 번호, 같은 승인 토큰으로 한 번만 다시 보낸다(갚기와 같음). 토큰이 곧 끝나면 보내지 않는다.
@@ -13,7 +16,7 @@
 //      토큰이 끝나면 늦게 닿은 요청도 서버가 받지 않는다(PIN_APPROVAL_INVALID).
 //   6. 답을 못 받았거나 503 을 받은 보내기가 있는 시도는 다른 이유로 끝나도 토큰이 끝날 때까지 새 PIN 을 받지 않는다(mayLandLate, store/fundAttempts).
 //      새 PIN 은 늘 새 번호다. 옛 번호를 새 토큰과 함께 쓰지 않는다(명세에 없음).
-//   7. 보낸 것이 있었는데 CONCLUDED 로 돌아왔으면 실패(돈은 돌아옴), CANCELLED 면 기한이 지나 취소된 것이다.
+//   7. 번호 없이 처리 중을 보았는데 CONCLUDED 로 돌아왔으면 실패(돈은 돌아옴), CANCELLED 면 기한이 지나 취소된 것이다.
 //   8. 시도는 화면보다 오래 산다(store/fundAttempts). 떠난 화면의 보내기도 끝까지 가서 시도에 결과를 적고, 다시 들어온 화면이 그 결과를 보인다.
 //      다시 들어온 화면은 토큰이 없어 다시 보내지 않는다. 처리 중인 것을 본 기억(sawSending)도 시도에 남겨 7 을 이어서 본다.
 //   9. 답을 잃었거나 503 을 받은 시도의 실패는 정해진 뒤에도 앞 요청이 늦게 닿아 옛말이 될 수 있다(failureMayBeOld). 알리기 전에 약속을 새로 읽어
@@ -265,6 +268,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
     if (attempt?.requestNo) deps.onAccepted?.();
 
     let askContract = !attempt?.inFlight;
+    /** 결과 조회가 받은 번호를 모른다고 답함(404) */
+    let unknownNo = false;
     if (attempt?.requestNo) {
       const read = await readOnce(() => deps.transfer(attempt.requestNo as string), TRANSFER_MISSING);
       if (!deps.alive()) return { kind: 'stopped' };
@@ -272,7 +277,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
       const found = read && 'value' in read ? transferOutcome(read.value) : null;
       if (found) return found;
       // 결과 조회가 그 송금을 모르거나 계속 실패하면 약속 상태도 같이 본다(5초 안에는 아직 만들어지기 전일 수 있다)
-      askContract = (read === null || 'missing' in read) && slow;
+      unknownNo = read !== null && 'missing' in read;
+      askContract = (read === null || unknownNo) && slow;
     }
     if (askContract) {
       const readAt = deps.now();
@@ -288,10 +294,13 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
       } else if (status === 'REPAYING' || status === 'COMPLETED') return { kind: 'done', transfer: null };
       else if (status === 'CANCELLED') return { kind: 'cancelled' };
       else if (status === 'CONCLUDED') {
-        if (seenSending || !attempt || attempt.requestNo) return { kind: 'returned' };
-        if (failure) return failure;
-        if (attempt.refused?.kind === 'refresh') return attempt.refused;
-        if (start.kind === 'send' && !attempt.resent && deps.approvalAlive?.()) {
+        if (attempt?.requestNo) {
+          // 결과는 번호로 안다. 조회가 잠깐 안 되는 동안은 돌아왔다고 하지 않는다. 끝내 그 번호를 모르면(404) 토큰이 끝난 뒤 놓아 새 송금이 영영 막히지 않게 한다
+          if (unknownNo && readAt >= attempt.lapsesAt) return { kind: 'returned' };
+        } else if (seenSending || !attempt) return { kind: 'returned' };
+        else if (failure) return failure;
+        else if (attempt.refused?.kind === 'refresh') return attempt.refused;
+        else if (start.kind === 'send' && !attempt.resent && deps.approvalAlive?.()) {
           attempt.resent = true;
           const ended = await Promise.race([sendOnce(deps, attempt), deps.sleep(REPAY_FAST_LIMIT_MS)]);
           if (ended) return deps.alive() ? ended : { kind: 'stopped' };
