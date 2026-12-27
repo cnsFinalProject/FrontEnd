@@ -22,7 +22,7 @@ export function restartAt(href: Href): void {
   replaceAfter(stackedLevels(root), href);
 }
 
-/** 로그인, 가입, 비밀번호 재설정을 마쳤을 때: 아래에 로그인 없이 여는 화면(isPublicScreen, 받은 초대 F2c 등)만 있으면 남기고 걷는다 */
+/** 로그인, 가입, 비밀번호 재설정을 마쳤을 때: 받은 초대 F2c 위에서 연 것이면 초대는 남기고, 아니면 모두 걷는다(levelsAboveInvite) */
 export function leaveAuthTo(href: Href): void {
   replaceAfter(levelsAboveInvite(root), href);
 }

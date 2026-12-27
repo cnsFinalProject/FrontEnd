@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { stackedLevels } from '../features/auth/hooks/stackedLevels.ts';
+import { levelsAboveInvite, stackedLevels } from '../features/auth/hooks/stackedLevels.ts';
 import { clearTokens, configureSessionStorage, createMemoryStorage, getAccessToken, hasSession, saveTokens, sessionGeneration, type SessionStorage } from './session.ts';
 import { hostSessionEnd, isReturningToLogin, type LoginHref, reportSessionEnd, reportSignupIncomplete, returnToLogin, screenChanged, screenHandlesSessionEnd, subscribeReturningToLogin, whileUserEnds } from './sessionEnd.ts';
 
@@ -159,6 +159,27 @@ test('쌓인 스택 수: 약속 상세 위에 연 내 정보 안의 알림 설�
   assert.equal(stackedLevels({ type: 'stack', index: 1, routes: [{ state: tabs(1) }, { state: auth }] }), 1);
   assert.equal(stackedLevels({ type: 'stack', index: 3, routes: [{ state: tabs(0) }, {}, {}, { state: auth }] }), 1);
 });
+
+/** 뿌리 스택: 아래에 깔린 화면(below) 위에 연 로그인 묶음. inAuth 는 묶음 안에 쌓인 화면 */
+const authOver = (below: readonly string[], inAuth: readonly string[]) => ({
+  routes: [{ name: '__root', state: { type: 'stack', index: below.length, routes: [...below.map((name) => ({ name })), { name: '(auth)', state: { type: 'stack', index: inAuth.length - 1, routes: inAuth.map((name) => ({ name })) } }] } }],
+});
+const INVITE = 'connect/open/[contractId]';
+
+for (const [name, below, inAuth, levels] of [
+  ['비밀번호 재설정 뒤 F1a 위에서 연 F1g: 아래 F1a 까지 걷는다', ['(auth)'], ['login-id'], 1],
+  ['F1a 를 보다가 연 회원 화면을 로그인 문이 F1a 로 바꿈: 아래 F1a 까지 걷는다', ['(auth)'], ['login'], 1],
+  ['없는 주소만 아래: 모두 걷는다', ['+not-found'], ['login', 'login-id'], 2],
+  ['받은 초대만 아래: 초대는 남기고 묶음 안만', [INVITE], ['login', 'login-id'], 1],
+  ['F1a 와 받은 초대가 아래: 초대를 남긴다', ['(auth)', INVITE], ['find', 'new-password'], 1],
+  ['회원 화면과 받은 초대가 아래: 모두 걷는다', ['(tabs)', INVITE], ['login', 'login-id'], 2],
+  ['아래에 아무것도 없음: 묶음 안만', [], ['login', 'login-id'], 1],
+  ['로그인 화면 하나뿐: 걷을 것이 없다', [], ['login'], 0],
+] as const) {
+  test(`로그인 묶음을 떠날 때 걷을 겹 수: ${name}`, () => assert.equal(levelsAboveInvite(authOver(below, inAuth)), levels));
+}
+
+test('로그인 묶음을 떠날 때 걷을 겹 수: 이동 상태를 아직 모르면 0', () => assert.equal(levelsAboveInvite(undefined), 0));
 
 test('가입을 덜 마친 계정: 로그인이 끝났거나 사용자가 끝내는 중이면 가입 단계로 보내지 않는다', async () => {
   // 로그아웃이 도는 중

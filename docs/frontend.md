@@ -727,13 +727,13 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - **끼어들지 않는 곳**: 제 안내가 있는 로그인, 가입 화면(`(auth)`)과 F2c 초대 열기(`screenHandlesSessionEnd`), 사용자가 누른 로그아웃, 비밀번호 바꾸기, 탈퇴가 도는 동안(`whileUserEnds`). F1j 새 PIN 설정(`/(auth)/reset-pin`)은 로그인한 채 쓰므로 빼지 않는다. F1c 는 다른 기기 로그인만 `leaveEndedSession` 으로 공통 처리에 넘긴다(그 밖은 가입을 잇는 제 안내). 갚기는 공통 처리가 맡지 않은 401 일 때만 스스로 로그인으로 간다(`isSessionEndHandled`). 401 이 먼저 오고 바로 그 일을 시작했어도 끝날 때까지 미룬다.
 - **뒤로 가기를 막는 화면**은 expo-router 의 `usePreventRemove` 대신 `@/lib/usePreventRemove` 를 쓴다. expo-router 는 막은 화면이 있으면 로그인으로 보내는 이동까지 막는다.
 - **목업에서 보기**: DEV 패널 「다른 기기에서 로그인됨(F1a a2)」, 「로그인 끝남(F1a)」을 켜면 다음 목업 요청부터 401 이 오고, 로그인 화면으로 가면 저절로 꺼진다. 로그인 전에 부르는 목업은 `mockCall(..., { auth: false })` 로 둔다.
-- **스스로 토큰을 지운 화면**(F10a 로그아웃, F10b 계좌 등록 401, F10d 비밀번호 바꾸기, F10f 탈퇴)은 `router.replace` 대신 `returnToLogin()` 으로 간다. 약속 상세 위에서 연 내 정보면 `replace` 하나로는 앞사람의 약속이 아래에 남는다. 로그인, 가입, 비밀번호 재설정을 마친 이동은 `leaveAuthTo(주소)`(`src/features/auth/hooks/restartAt.ts`)를 쓴다. 회원 화면이 하나라도 깔려 있으면 모두 걷고, 로그인 없이 여는 화면(`isPublicScreen`, 받은 초대 F2c 등)만 깔려 있으면 남겨서 뒤로 가면 그 화면으로 돌아간다.
+- **스스로 토큰을 지운 화면**(F10a 로그아웃, F10b 계좌 등록 401, F10d 비밀번호 바꾸기, F10f 탈퇴)은 `router.replace` 대신 `returnToLogin()` 으로 간다. 약속 상세 위에서 연 내 정보면 `replace` 하나로는 앞사람의 약속이 아래에 남는다. 로그인, 가입, 비밀번호 재설정을 마친 이동은 `leaveAuthTo(주소)`(`src/features/auth/hooks/restartAt.ts`)를 쓴다. 아래에 받은 초대 F2c 가 있고 회원 화면이 없으면 초대를 남겨서 뒤로 가면 초대로 돌아간다. 그 밖(회원 화면이 하나라도 있거나 F1a 같은 로그인 묶음만 있을 때)은 모두 걷어서 로그인한 뒤 홈에서 뒤로 눌러도 F1a 가 나오지 않는다. F1a 를 보다가 초대를 열었으면 그 F1a 는 초대와 함께 남는다.
 
 ### 첫 화면과 로그인 문 (4.1.3, 탁유진)
 
 - **첫 화면**(`app/index.tsx` → `auth/parts/FirstScreen.tsx`): 기기에 저장된 로그인만 보고 서버에는 묻지 않는다. 없으면 F1a, 가입 대기면 F1c, 그 밖은 홈. 정해지기 전에는 빈 화면이다. 저장소 읽기가 실패하거나 5초 넘게 답이 없으면 F1a(저장된 토큰은 지우지 않음). 목업도 같다. 웹은 토큰이 메모리에만 있어 새로 고치면 F1a 다.
 - **가입 대기 표시**(`src/lib/session.ts`): 서버가 준 상태(API-USR-11, 14 `status`, API-USR-05 `PENDING`, API-USR-08 `ACTIVE`)를 토큰과 한 덩어리로 저장한다(`pending`). 재발급은 표시를 그대로 둔다. 표시가 없는 옛 저장값은 가입을 마친 것으로 본다. JWT 는 풀어 보지 않는다.
-- **로그인 문**(`auth/parts/MemberGate.tsx`): 뿌리 `Stack` 의 `screenLayout` 하나로 모든 화면을 감싼다. 로그인이 없으면 화면을 그리지 않고(API 도 부르지 않음) F1a 로 보낸다. 로그인 없이 여는 화면은 `auth/hooks/entry.ts` 에 적은 것뿐이다: 첫 화면, 없는 주소, `(auth)`, 받은 초대 `connect/open/[contractId]`, `dev/`. **새 화면은 파일만 만들면 막힌다.** 로그인 없이 열어야 하면 이 목록과 `entry.test.ts` 를 같이 고친다.
+- **로그인 문**(`auth/parts/MemberGate.tsx`): 뿌리 `Stack` 의 `screenLayout` 하나로 모든 화면을 감싼다. 로그인이 없으면 화면을 그리지 않고(API 도 부르지 않음) F1a 로 보낸다. 로그인 없이 여는 화면은 `auth/hooks/entry.ts` 에 적은 것뿐이다: 첫 화면, 없는 주소, `(auth)`, 받은 초대 `connect/open/[contractId]`, `dev/`. **새 화면은 파일만 만들면 막힌다.** 로그인 없이 열어야 하면 이 목록과 `entry.test.ts` 를 같이 고친다. expo-router 가 만드는 화면 주소 목록(`/_sitemap`)은 문을 지나지 않아 `app.json` 에서 껐다(`sitemap: false`).
 - 문은 화면에 들어올 때 한 번만 본다. 열린 뒤 로그인이 끝나는 이동은 위 「로그인 끝」이 맡는다. `Stack.Protected` 는 이름을 적은 화면만 막고(새 화면이 열린 채 남음), 로그아웃 때 스스로 화면을 바꿔 이 이동과 겹쳐서 쓰지 않았다.
 - **목업에서는 문을 걸지 않는다.** 주소로 아무 화면이나 열어 볼 수 있다. 문은 실제 API 모드와 자동 시험(`auth/parts/entryFlow.test.ts`)에서 본다.
 - **가입을 덜 마친 계정**: 회원 API 가 403 `ONBOARDING_INCOMPLETE` 를 주면 보낸 세션이 그대로일 때 한 번만 쌓인 화면을 걷고 F1c 로 간다(`reportSignupIncomplete`). 스스로 안내하는 `connect/` 화면(주계좌 없음 a0)과 `(auth)` 에는 끼어들지 않는다.
