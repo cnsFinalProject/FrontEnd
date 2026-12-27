@@ -1,13 +1,14 @@
 // F4i 송금 전 취소: 요청, 거두기, 상대 요청에 답하기(API-CTR-24~27)와 그 결말 알림, 주인 진성민(4.4.7)
 // 약속 상태는 다시 읽은 상세(API-CTR-02)로만 안다. 상세에는 끝난 취소 요청의 결과가 없어, 두 알림은 이 화면이 본 것으로 고른다.
 //   - 거절됨(a5): 이 화면이 본 내 요청이 닫혔고, 약속은 그대로이고, 내가 거두지 않았다. 거두기의 답을 잃었으면 거절됐다고 하지 않는다.
-//   - 먼저 도착함(a6): 돈이 도착했는데, 취소 요청이나 동의가 그 송금에 막혔거나 거절된 것을 아직 못 봤다.
+//   - 먼저 도착함(a6): 돈이 도착했는데, 취소 요청이나 동의가 그 송금에 막혔거나 거절된 것을 아직 못 봤다. 거두거나 거절한 사람은 취소를 바라지 않으므로 띄우지 않는다.
+// 열린 취소 요청이 있으면 서버가 송금을 막으므로(API-CTR-23), 송금이 시작됐으면 그 요청은 이미 닫혔다. 그래서 거두기와 거절의 답을 잃었으면 못 했다고 하지 않는다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { contractKeys } from '@/api/contract';
-import { type CancelAction, mayHaveWithdrawn, useCancelAction, useCancelSending, useFundUnread } from '@/api/fund';
+import { type CancelAction, cancelRefused, useCancelAction, useCancelSending, useFundUnread, withdrawTried } from '@/api/fund';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { Contract } from '@/types';
@@ -28,6 +29,8 @@ export function useWaitCancel({ contractId, detail, stage, updatedAt }: Input) {
   /** 이 화면이 열린 것을 본 내 취소 요청 번호 */
   const [asked, setAsked] = useState<number | null>(null);
   const [rejected, setRejected] = useState(false);
+  /** 거절된 그 요청을 거두려 했음. 취소를 바라지 않으니 a6 은 띄우지 않는다 */
+  const [regretted, setRegretted] = useState(false);
   /** 취소 요청이나 동의가 그사이 시작된 송금에 막힘 */
   const [blocked, setBlocked] = useState(false);
   const [lastStage, setLastStage] = useState(stage);
@@ -38,7 +41,9 @@ export function useWaitCancel({ contractId, detail, stage, updatedAt }: Input) {
     setRejected(false);
   } else if (asked !== null && open === null && !sending && !unread) {
     setAsked(null);
-    if (stage !== 'cancelled' && !mayHaveWithdrawn(queryClient, contractId, asked)) setRejected(true);
+    const tried = withdrawTried(queryClient, contractId, asked);
+    if (stage !== 'cancelled' && tried !== 'maybe') setRejected(true);
+    setRegretted(tried !== 'none');
   }
   if (lastStage !== stage) {
     setLastStage(stage);
@@ -53,7 +58,11 @@ export function useWaitCancel({ contractId, detail, stage, updatedAt }: Input) {
     // 못 읽었으면 「불러오지 못했어요」가 뜨고, 바란 대로 됐거나 취소됐으면 화면이 스스로 말한다
     if (!state?.data || state.status === 'error' || state.data.status === 'CANCELLED' || cancelLanded(action, state.data, code)) return;
     const now = fundStage(state.data);
-    if (now === 'sending' || now === 'sent') setBlocked(true);
+    const wantsCancel = action.kind === 'request' || action.kind === 'accept';
+    if (now === 'sending' || now === 'sent') {
+      if (wantsCancel) setBlocked(true);
+      else if (!cancelRefused(error)) return;
+    }
     if (now === 'sent') return;
     toast(cancelFailTitle(action), { sub: typeof message === 'string' && message ? message : '잠시 뒤에 다시 해 주세요' });
   });
@@ -75,7 +84,7 @@ export function useWaitCancel({ contractId, detail, stage, updatedAt }: Input) {
     /** a5 */
     rejected: rejected && (stage === 'ready' || stage === 'cancelReceived'),
     /** a6 */
-    tooLate: stage === 'sent' && (rejected || blocked),
+    tooLate: stage === 'sent' && ((rejected && !regretted) || blocked),
     clearNotice: () => {
       setRejected(false);
       setBlocked(false);

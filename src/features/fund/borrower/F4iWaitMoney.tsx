@@ -6,7 +6,7 @@
 // 이동: 「홈에서 기다리기」, 앱바 뒤로 → 홈. s3 앱바 뒤로 → s1. 「원문 보기」 → /contract/[id]/sign/document(F4n). a6 → /contract/[id](F5c).
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useIsFocused, useRouter } from 'expo-router';
+import { Stack, useIsFocused, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -86,9 +86,12 @@ export function F4iWaitMoney({ contractId, detail, updatedAt, reloading, stale, 
   const toDocument = () => go(() => router.push({ pathname: '/contract/[id]/sign/document', params }));
   const closeDialog = () => setDialog(null);
 
+  // 차용증(s3)이 끈 iOS 밀어서 뒤로를 되돌린다. Stack.Screen 은 사라질 때 옵션을 되돌리지 않는다
+  const swipeOn = <Stack.Screen options={{ gestureEnabled: true }} />;
   if (stage === 'sent') {
     return (
       <>
+        {swipeOn}
         <F4jMoneyReceived contractId={contractId} money={money} peerCall={peerCall} onPromise={toDetail} onDocument={toDocument} onHome={goHome} />
         <CancelTooLate visible={focused && cancel.tooLate} peerCall={peerCall} money={money} onSchedule={toDetail} onClose={cancel.clearNotice} />
       </>
@@ -194,6 +197,7 @@ export function F4iWaitMoney({ contractId, detail, updatedAt, reloading, stale, 
   };
   return (
     <>
+      {swipeOn}
       <Page title={RECEIVE_TITLE} progress={<FundProgress />} onBack={goHome}>
         <View style={styles.bubble}>
           <BubbleHeader otter="peek" title={title} />
