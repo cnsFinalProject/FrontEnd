@@ -17,6 +17,7 @@ import type {
   CreateChangeRequest,
   DocumentItem,
   DocumentList,
+  DocumentSignature,
   InstallmentList,
   PartyRole,
   ScheduleItem,
@@ -40,6 +41,8 @@ const changeMock = {
   limits: new Map<number, Partial<ChangeLimits>>(),
   /** 수락했지만 아직 상대가 새 차용증에 서명하지 않은 약속(목업 상황) */
   unsigned: new Set<number>(),
+  /** 받은 요청(7m)을 수락한 내가 새 차용증에 서명한 것 */
+  mySignatures: new Map<number, DocumentSignature>(),
 };
 
 /** 처음으로(목업 상황을 바꿀 때, 테스트) */
@@ -51,6 +54,19 @@ export function resetChangeMock(): void {
   changeMock.repropose.clear();
   changeMock.limits.clear();
   changeMock.unsigned.clear();
+  changeMock.mySignatures.clear();
+}
+
+/** 상대가 보낸 요청 하나를 그대로 둔다(7m 목업 상황, fixtures/bundleReceived.ts). 그 약속의 앞 요청과 내 서명은 지운다 */
+export function putMockChange(contractId: number, change: ChangeRequest): void {
+  changeMock.changes.set(contractId, [change]);
+  changeMock.mySignatures.delete(contractId);
+}
+
+/** 받은 요청을 수락한 내가 새 차용증에 서명함. null 이면 서명을 거둠(수락 취소, 끝남) */
+export function setMockMySignature(contractId: number, signature: DocumentSignature | null): void {
+  if (signature) changeMock.mySignatures.set(contractId, signature);
+  else changeMock.mySignatures.delete(contractId);
 }
 
 const isOpenStatus = (status: ChangeRequest['status'] | undefined) => status === 'PENDING' || status === 'ACCEPTED';
@@ -90,6 +106,16 @@ export function withMockChanges(detail: ContractDetail): ContractDetail {
   const base = detail.changeLimits;
   const changeLimits = base ? { ...base, requestsInCurrent: Math.max(base.requestsInCurrent, changes.length), ...limits } : base;
   if (!open) return { ...detail, changeLimits };
+  // 받은 요청(7m): 수락한 사람이 바로 먼저 서명한다. 다른 분의 답은 기다리지 않는다
+  if (open.requesterRole !== detail.myRole && open.status === 'ACCEPTED') {
+    const mine = changeMock.mySignatures.get(detail.contractId);
+    const document = {
+      version: (detail.document?.version ?? 1) + 1,
+      signatures: mine ? [mine] : [],
+      signOrder: [detail.myRole, open.requesterRole],
+    };
+    return { ...detail, changeLimits, pendingChange: open, myAction: mine ? 'WAIT_CHANGE' : 'SIGN_CHANGE', document };
+  }
   // 묶음은 모두 수락한 뒤에야 서명한다. 상대가 먼저 서명해야 내 차례다
   const mates = (open.batchId === null ? undefined : changeMock.batches.get(open.batchId)?.changeIds) ?? [open.changeId];
   const canSign = !changeMock.unsigned.has(detail.contractId) && mates.every((id) => findChange(id)?.status === 'ACCEPTED');
@@ -98,9 +124,9 @@ export function withMockChanges(detail: ContractDetail): ContractDetail {
   return { ...detail, changeLimits, pendingChange: open, myAction };
 }
 
-/** 수락된 요청의 새 차용증(번호 끝에 판 번호). 원래 차용증은 두 사람이 서명할 때까지 대체되지 않는다 */
+/** 수락된 요청의 새 차용증(번호 끝에 판 번호). 원래 차용증은 두 사람이 서명할 때까지(APPLIED) 대체되지 않는다 */
 export function withMockChangeDocuments(contractId: number, list: DocumentList | undefined): DocumentList | undefined {
-  const accepted = listOf(contractId).find((change) => change.status === 'ACCEPTED');
+  const accepted = listOf(contractId).find((change) => change.status === 'ACCEPTED' || change.status === 'APPLIED');
   if (!list || !accepted) return list;
   const signed = list.items.filter((item) => item.kind === 'SIGNED');
   const now = signed.reduce<DocumentItem | null>((last, item) => (!last || (item.version ?? 0) > (last.version ?? 0) ? item : last), null);
@@ -112,14 +138,15 @@ export function withMockChangeDocuments(contractId: number, list: DocumentList |
     documentId: 9700 + accepted.changeId,
     docNo: `${root}-${version}`,
     verifyCode: null,
-    signedAt: null,
+    signedAt: accepted.appliedAt ?? null,
     version,
     changeId: accepted.changeId,
     changeType: accepted.type,
     superseded: false,
     createdAt: accepted.answeredAt ?? accepted.createdAt,
   };
-  return { ...list, items: [...list.items, paper] };
+  const items = accepted.status === 'APPLIED' ? list.items.map((item) => (item === now ? { ...item, superseded: true } : item)) : list.items;
+  return { ...list, items: [...items, paper] };
 }
 
 /** 묶음 안 어느 약속 때문인지 오류에 싣는다(명세 details.contractId) */
@@ -197,6 +224,14 @@ export function mockCreateBatch(sides: readonly (Side & { body: CreateChangeRequ
 
 function limitsOf(detail: ContractDetail): ChangeLimits {
   return withMockChanges(detail).changeLimits as ChangeLimits;
+}
+
+/** 받은 요청의 새 차용증에 내가 이미 서명했는지 */
+export const hasMockMySignature = (contractId: number): boolean => changeMock.mySignatures.has(contractId);
+
+/** 요청의 칸을 바꾼다. 없는 번호면 null */
+export function editMockChange(changeId: number, patch: Partial<ChangeRequest>): ChangeRequest | null {
+  return edit(changeId, patch);
 }
 
 function edit(changeId: number, patch: Partial<ChangeRequest>): ChangeRequest | null {

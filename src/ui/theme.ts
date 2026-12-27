@@ -322,6 +322,8 @@ export const gradients = {
   bubble: ['#FFFFFF', '#F7F7F1'],
   /** 흰 입체 버튼, 켜진 방향 탭 (175회) */
   whiteButton: ['#FFFFFF', '#F4F4EE'],
+  /** 시트의 연한 올리브 버튼 「돌아가기」 (12.16 7m s2 1971:591) */
+  softButton: ['#F4F5EC', '#E6E9D6'],
   /** 이름 첫 글자 원 (113회) */
   avatar: ['#E8EBDA', '#D3D8BE'],
   /** 받을 돈 타일, 빌려줄 돈 카드 (64회) */
@@ -607,6 +609,13 @@ export const typography = {
   /** 끝난 시각, 그대로인 회차 날짜 Bold 16.5 와 금액 Black 18 (12.16 7l) */
   endedDate: { fontFamily: fonts.bold, fontSize: 16.5, lineHeight: 22 },
   endedAmount: { fontFamily: fonts.black, fontSize: 18, lineHeight: 24 },
+  /** 거절 이유 시트 제목 Jua 25 (12.16 7m s2 1971:559) */
+  sheetTitleLg: { fontFamily: fonts.jua, fontSize: 25, lineHeight: 32.5, letterSpacing: -0.2 },
+  /** 받은 말, 덧붙이는 말 Regular 15 (12.16 7m s1 1971:163, s2 1971:582) */
+  noteText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22.5, letterSpacing: -0.5 },
+  /** 「바뀐 곳」 값 15.5: 그대로인 값과 새 값 Bold, 지운 값과 「→」 Medium (12.16 7m s1 1971:182~189) */
+  changedValue: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 22 },
+  changedOld: { fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 22 },
 } as const satisfies Record<string, TextToken>;
 
 /** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */
@@ -686,6 +695,8 @@ export const bubbleCorners = {
 export const shadow = {
   /** 흰 타일 카드. 12.15 결(F4a, F4e .tile). 1208 은 두께 3 #CDD1B8 */
   tile: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D7BF, 0 9px 14px rgba(78,87,56,0.13)',
+  /** 판 안 흰 타일 가운데 지금 할 것: 테두리 2 와 함께 (12.16 7m s4c 1971:961) */
+  tileCurrent: '0 4px 0 #BFC5A3, 0 9px 14px rgba(78,87,56,0.16)',
   /** 홈 약속 카드 (19회) */
   tileHome: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #CDD1B8, 0 10px 18px rgba(78,87,56,0.15)',
   /** 판. 12.15 결(F4a, F4e .tray). 1208 은 두께 5 #C5CAAE */
@@ -854,6 +865,9 @@ export const shadow = {
   /** 아래에서 올라온 시트와 그 안 흰 칸 (12.16 7j s2, s6) */
   sheetUp: '0 -8px 24px rgba(43,47,34,0.2)',
   sheetTile: '0 4px 0 #C9CDB4',
+  /** 시트의 연한 올리브 버튼과 눌렀을 때 (12.16 7m s2 1971:591) */
+  softButton: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #C9CDB4',
+  softButtonPressed: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 2px 0 #C9CDB4',
 } as const;
 
 /** 간격. 피그마에 자동 레이아웃이 거의 없어 좌표로 잰 값 */

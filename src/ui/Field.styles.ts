@@ -17,6 +17,8 @@ export const styles = StyleSheet.create({
   },
   // 피그마 F7b s2 「덧붙이는 말」: 안쪽 좌우 16, 위아래 13
   boxMulti: { paddingVertical: spacing.md + 1, paddingHorizontal: spacing.lg, borderRadius: radius.lg, justifyContent: 'flex-start' },
+  // 7m s2 「덧붙이는 말」: 안쪽 위아래 14, 칸 최소 50, 글자 수는 칸 아래 4
+  boxLarge: { minHeight: 50, paddingVertical: spacing.base },
   // 오른쪽 덧붙임이 있으면 글칸과 한 줄로
   boxRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   boxFocus: { boxShadow: shadow.fieldFocus },
@@ -32,7 +34,9 @@ export const styles = StyleSheet.create({
   // minWidth 0: 웹 input 은 제 기본 폭 아래로 줄지 않아, 오른쪽 버튼이 넓으면(F2b 「찾기」) 칸 밖으로 밀려난다
   inputGrow: { flex: 1, minWidth: 0 },
   inputMulti: { ...typography.fieldText, minHeight: typography.fieldText.lineHeight, textAlignVertical: 'top' },
+  inputLarge: { ...typography.noteText, minHeight: typography.noteText.lineHeight },
   foot: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
+  footLarge: { marginTop: -spacing.xs },
   help: { ...typography.caption, flex: 1, color: colors.muted },
   error: { ...typography.caption, flex: 1, color: colors.error },
   count: { ...typography.count, marginLeft: 'auto', color: colors.faint },

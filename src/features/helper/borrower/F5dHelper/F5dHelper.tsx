@@ -93,6 +93,13 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
   useEffect(() => {
     if (batchOver) refresh();
   }, [batchOver, refresh]);
+  // 한 약속만 보낸 요청이 보는 동안 새 일정으로 바뀜(보냄 → 확정): 고르기 목록의 회차와 홈도 지금 값으로
+  const draftStatus = draft?.status;
+  const lastStatus = useRef(draftStatus);
+  useEffect(() => {
+    if (lastStatus.current === 'SENT' && draftStatus === 'DONE') refresh();
+    lastStatus.current = draftStatus;
+  }, [draftStatus, refresh]);
 
   const nameOf = (id: number) => latest?.contracts.find((item) => item.contractId === id)?.lenderName ?? data.detailOf(id)?.peer?.name ?? '';
 

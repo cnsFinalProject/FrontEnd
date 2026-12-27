@@ -7,6 +7,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 import { isApiError } from '@/api/client';
+import { refreshAfterChange } from '@/api/change';
 import { contractKeys, getContract, getInstallments } from '@/api/contract';
 import { useReadNotice } from '@/api/notice';
 import { getTransfer } from '@/api/repay';
@@ -43,6 +44,8 @@ async function findTarget(client: QueryClient, notice: Notice): Promise<Found> {
   if (isHelperNotice(notice)) return { target: noticeTarget(notice, { contract: null, transfer: null, installments: null }), missed: false };
   const transferId = transferIdOf(notice);
   const known = contractIdOf(notice);
+  // 새 일정으로 바뀜: 약속만 새로 읽으면 여는 화면의 회차가 옛것일 수 있다
+  if (notice.type === 'CHANGE_APPLIED' && known !== null) refreshAfterChange(client, known);
   const [sent, first] = await Promise.all([transferId === null ? NOT_ASKED : settle(getTransfer(transferId)), known === null ? NOT_ASKED : readContract(known)]);
   const transfer = sent.data;
   const id = contractIdOf(notice, transfer);

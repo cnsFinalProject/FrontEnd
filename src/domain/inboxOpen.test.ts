@@ -176,7 +176,7 @@ test('변경: 받은 요청이면 답하는 화면과 요청 번호, 보낸 요�
   assert.equal(goes(notice('DUE_ALERT'), received), DETAIL, '변경 알림이 아님');
 });
 
-test('여러 약속을 묶은 변경 요청: 보낸 쪽은 모두의 답이 보이는 도우미, 받은 쪽(7m)은 주소가 아직 없어 답하는 화면', () => {
+test('여러 약속을 묶은 변경 요청: 보낸 쪽은 모두의 답이 보이는 도우미, 받은 쪽은 답하는 화면(그 주소가 7m 을 고른다)', () => {
   assert.equal(goes(notice('CHANGE_ACCEPTED'), { contract: contract({ pendingChange: change('BORROWER', 6501) }) }), '/(tabs)/helper contractId=42');
   assert.equal(goes(notice('CHANGE_PROPOSED'), { contract: lender({ pendingChange: change('BORROWER', 6501) }) }), '/contract/[id]/change/review requestId=31');
 });
@@ -199,7 +199,7 @@ test('끝난 약속: 지난 알림은 b4, 끝을 알리는 알림은 바로 끝�
   const past = noticeTarget(notice('OFFER_SENT'), facts(quit));
   assert.ok(past.kind === 'ended' && past.body.startsWith('취소되거나 그만둔 약속이에요.'));
   assert.equal(goes(notice('CONCLUDED'), cancelled), 'ended');
-  assert.equal(goes(notice('ENDED'), quit), '/contract/[id]/negotiate', '왜 끝났는지는 협상 종료 화면에만 있다');
+  assert.equal(goes(notice('ENDED'), quit), '/contract/[id]/negotiate from=inbox', '왜 끝났는지는 협상 종료 화면에만 있다. 뒤로는 알림함');
   assert.equal(goes(notice('ENDED'), cancelled), '/contract/[id]/done', '협상 화면이 없는 약속');
   for (const type of ['CONTRACT_CANCELLED', 'UNSENT_24H', 'CANCEL_ANSWERED']) assert.equal(goes(notice(type), cancelled), '/contract/[id]/done', type);
   assert.equal(goes(notice('CONNECT_INVITED'), { contract: contract({ status: 'CANCELLED', endReason: 'INVITE_EXPIRED' }) }), 'disconnected');

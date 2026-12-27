@@ -16,6 +16,8 @@ import { transferOutcome } from './repayFlow.ts';
 const page = {
   detail: (id: number) => ({ pathname: '/contract/[id]', params: { id: String(id) } }) as const,
   negotiate: (id: number) => ({ pathname: '/contract/[id]/negotiate', params: { id: String(id) } }) as const,
+  /** 끝난 협상(F3c, F3d, F3f, 내가 멈췄으면 F4b, F4m). from 이 있으면 그 화면의 뒤로가 알림함이다 */
+  negotiateEnded: (id: number) => ({ pathname: '/contract/[id]/negotiate', params: { id: String(id), from: 'inbox' } }) as const,
   sign: (id: number) => ({ pathname: '/contract/[id]/sign', params: { id: String(id) } }) as const,
   fund: (id: number) => ({ pathname: '/contract/[id]/fund', params: { id: String(id) } }) as const,
   done: (id: number) => ({ pathname: '/contract/[id]/done', params: { id: String(id) } }) as const,
@@ -128,7 +130,7 @@ function endedTarget(notice: Notice, contract: ContractDetail, installments: Ins
   if (paidOff && notice.type === 'REPAID' && contract.myRole === 'LENDER' && isLastPaid(notice, installments)) return open(page.received(id));
   if (paidOff && notice.type === 'FULLY_PAID') return open(page.paidOff(id));
   // 협상이 왜 끝났는지는 협상 종료 화면(F3c, F3d, F3f)이 보인다(F-CTR-14). 끝난 약속(done)에는 까닭이 없다
-  if (contract.status === 'ENDED' && notice.type === 'ENDED') return open(page.negotiate(id));
+  if (contract.status === 'ENDED' && notice.type === 'ENDED') return open(page.negotiateEnded(id));
   if (ENDING_TYPES.has(notice.type)) return open(page.done(id));
   const why = paidOff ? '다 갚아서 끝난 약속이에요.' : '취소되거나 그만둔 약속이에요.';
   return { kind: 'ended', contractId: id, body: `${why}\n기록은 끝난 약속에서 볼 수 있어요.` };
@@ -141,7 +143,7 @@ function repayingTarget(notice: Notice, contract: ContractDetail, { installments
   const change = contract.pendingChange;
   if (notice.type.startsWith('CHANGE_') && change) {
     // 받은 쪽은 답하기부터 새 차용증 서명까지 review, 보낸 쪽은 change 주소 하나가 단계를 그린다(docs/structure.md 7번).
-    // 여러 약속을 묶어 보낸 요청은 도우미(7k)가 모두의 답을 보인다. 묶음을 받은 쪽(7m)은 아직 주소가 없다(MISSING.md)
+    // 여러 약속을 묶어 보낸 요청은 도우미(7k)가 모두의 답을 보인다. 묶음을 받은 쪽은 review 로 가고 거기서 7m 을 고른다(ReceivedChangeRoute)
     if (change.requesterRole !== contract.myRole) return open(page.review(id, change.changeId));
     return open(change.batchId ? page.helper(id) : page.change(id));
   }

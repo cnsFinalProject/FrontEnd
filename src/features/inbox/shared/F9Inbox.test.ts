@@ -612,14 +612,14 @@ test('없는 송금이어도 약속을 읽었으면 따로 알리지 않고 지�
   const read = mock.fn((_id: number) => {});
   mocks.mockReadNotice = read;
   const link = { screen: 'TRANSFER_RESULT', params: { transferId: 999_999 } };
-  for (const [contractId, type, pathname, sent] of [[1042, 'DISBURSED', '/contract/[id]', 1], [3104, 'ENDED', '/contract/[id]/negotiate', 2]] as const) {
+  for (const [contractId, type, href, sent] of [[1042, 'DISBURSED', { pathname: '/contract/[id]', params: { id: '1042' } }, 1], [3104, 'ENDED', { pathname: '/contract/[id]/negotiate', params: { id: '3104', from: 'inbox' } }, 2]] as const) {
     onlyNotice({ contractId, type, read: false, link });
     mocks.mockPastTransfer = () => {
       throw { code: 'TRANSFER_NOT_FOUND', message: '', status: 404 };
     };
     const screen = await openInbox();
     await tap(screen, '시험 알림');
-    assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [{ pathname, params: { id: String(contractId) } }]);
+    assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [href]);
     assert.ok(await screen.until(() => read.mock.callCount() === sent), type);
     assert.equal(toastNow(), null);
     await closeScreens();
@@ -676,6 +676,22 @@ test('볼 수 없는 약속이면 송금을 못 읽었어도 읽음', async () =
   assert.ok(await screen.until(() => read.mock.callCount() === 1));
 });
 
+test('새 일정으로 바뀐 알림은 약속만이 아니라 회차, 문서 목록, 홈, 캘린더도 새로 읽게 하고 연다', async () => {
+  onlyNotice({ category: 'CHANGE', type: 'CHANGE_APPLIED' });
+  const client = newClient();
+  const old = [
+    ['contracts', 'installments', 1042],
+    ['documents', 'contract', 1042],
+    ['contracts', 'list', 'ACTIVE', {}],
+    ['contracts', 'calendar', '2027-03'],
+  ];
+  for (const key of old) client.setQueryData(key, {});
+  const screen = await openInbox(client);
+  await tap(screen, '시험 알림');
+  assert.deepEqual(await wentTo(screen), [{ how: 'push', to: { pathname: '/contract/[id]', params: { id: '1042' } } }]);
+  for (const key of old) assert.equal(client.getQueryState(key)?.isInvalidated, true, key.join());
+});
+
 test('도우미 알림은 그 약속이 미리 체크된 도우미를 연다', async () => {
   const inbox = await openHarin();
   await tap(inbox, '모자라요');
@@ -716,7 +732,7 @@ test('협상 종료 알림은 왜 끝났는지 보이는 협상 종료 화면', 
   onlyNotice({ type: 'ENDED', category: 'TODO', contractId: 3104 });
   const screen = await openInbox();
   await tap(screen, '시험 알림');
-  assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [{ pathname: '/contract/[id]/negotiate', params: { id: '3104' } }]);
+  assert.deepEqual((await wentTo(screen)).map(({ to }) => to), [{ pathname: '/contract/[id]/negotiate', params: { id: '3104', from: 'inbox' } }]);
 });
 
 test('보내지 못한 갚기: 이유 알림창과 「약속 보기」', async () => {
