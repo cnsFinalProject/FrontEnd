@@ -8,10 +8,12 @@ import {
   configureSessionStorage,
   createDeviceId,
   createMemoryStorage,
+  currentLogin,
   getAccessToken,
   getDeviceId,
   hasSession,
   parseTokens,
+  renewTokensIf,
   saveTokens,
   saveTokensIf,
   SESSION_KEYS,
@@ -212,4 +214,40 @@ test('저장이 실패해도 다음 저장은 이어서 한다', async () => {
   await assert.rejects(saveTokens(tokens));
   await saveTokens(other);
   assert.equal(await getAccessToken(), 'other-access');
+});
+
+test('지금 로그인: 토큰과 차례 번호를 같이 준다. 로그인 전이면 null', async () => {
+  assert.equal(await currentLogin(), null);
+  await saveTokens(tokens);
+  assert.deepEqual(await currentLogin(), { tokens, generation: sessionGeneration() });
+});
+
+const renewed: TokenPair = { ...tokens, accessToken: 'renewed-access', refreshToken: 'renewed-refresh' };
+
+test('재발급 저장: 토큰만 바꾸고 차례 번호는 올리지 않는다(같은 세션). 다시 켜도 새 토큰', async () => {
+  await saveTokens(tokens);
+  const before = sessionGeneration();
+  assert.equal(await renewTokensIf(before, renewed), true);
+  assert.equal(sessionGeneration(), before);
+  configureSessionStorage(storage);
+  assert.equal(await getAccessToken(), 'renewed-access');
+});
+
+test('재발급 저장: 그사이 로그아웃했거나 다른 계정이면 바꾸지 않고, 앞에 줄 선 로그아웃도 지킨다', async () => {
+  await saveTokens(tokens);
+  const before = sessionGeneration();
+  const logout = clearTokens();
+  assert.equal(await renewTokensIf(before, renewed), false);
+  await logout;
+  assert.equal(await hasSession(), false);
+  await saveTokens({ ...tokens, accessToken: 'other' });
+  assert.equal(await renewTokensIf(before, renewed), false);
+  assert.equal(await getAccessToken(), 'other');
+});
+
+test('재발급 저장: 기기에 못 적어도 메모리의 새 토큰으로 이어 간다', async () => {
+  await saveTokens(tokens);
+  storage.set = () => Promise.reject(new Error('disk full'));
+  assert.equal(await renewTokensIf(sessionGeneration(), renewed), true);
+  assert.equal(await getAccessToken(), 'renewed-access');
 });

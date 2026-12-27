@@ -14,11 +14,12 @@
 // - 내가 제안을 거두면 F3f s3 「다시 내 차례예요」(withdrawn)를 보이고, 「다시 쓰기」를 눌러야 쓰기 칸을 연다. 앱 뒤로는 다시 s3.
 // 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기와 주소 옮기기를 멈춘다.
 
-import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { useOfferHistory, useAgreeOffer, useEndNegotiation, useSendOffer, useWithdrawOffer } from '@/api/negotiate';
+import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { Contract, Offer, OfferTerms } from '@/types';
 import { toast } from '@/ui/toast';

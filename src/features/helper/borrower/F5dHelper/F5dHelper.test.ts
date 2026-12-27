@@ -549,6 +549,19 @@ test('b8 서명할 차례: 남은 시간과 새 차용증 번호, 버튼은 차�
   assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]/sign/document', params: { id: '1071' } } });
 });
 
+test('서명을 기다리는 사이 새 일정으로 바뀌면 약속 고르기로 가면서 회차도 새로 읽는다', async () => {
+  const screen = await openAt('b8-wait', '서명 기다림');
+  let reads = 0;
+  const read = contractApi.getInstallments;
+  contractApi.getInstallments = (id) => {
+    if (id === DOYUN) reads += 1;
+    return read(id);
+  };
+  Object.assign(changeMock.lastMockChange(DOYUN) as object, { status: 'APPLIED' });
+  assert.ok(await screen.until(() => plate(screen, '약속 고르기'), 10_000));
+  assert.ok(await screen.until(() => reads > 0, 1_500));
+});
+
 test('b12 두 번째 질문: 첫 번째 답을 보이고 기억하기 줄은 없다', async () => {
   const screen = await openAt('b12', '도우미 질문');
   assert.ok(screen.has('하나 더 물어볼게요'));

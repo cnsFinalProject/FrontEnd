@@ -36,6 +36,16 @@ test('약관 동의 실패: 기한 지남은 처음부터, 버전 바뀜은 다�
   assert.equal(termsFailure(undefined), 'toast');
 });
 
+test('가입 요청 토큰이 만료되면(TOKEN_EXPIRED) 가입 기한 지남과 같다. 본인인증 확인 결과를 모르는 채면 로그인으로', () => {
+  assert.equal(termsFailure('TOKEN_EXPIRED'), termsFailure('SIGNUP_EXPIRED'));
+  assert.equal(identityFailure('TOKEN_EXPIRED'), identityFailure('SIGNUP_EXPIRED'));
+  assert.equal(termsFailure('TOKEN_EXPIRED', true), 'lost');
+  assert.equal(identityFailure('TOKEN_EXPIRED', true), 'lost');
+  // 다른 답은 그대로
+  assert.equal(identityFailure('SIGNUP_EXPIRED', true), 'expired');
+  assert.equal(identityFailure('TIMEOUT', true), 'a8');
+});
+
 test('본인인증 확인 실패를 피그마 알림창으로', () => {
   assert.equal(identityFailure('UPSTREAM_UNAVAILABLE'), 'a8');
   assert.equal(identityFailure('NETWORK_ERROR'), 'a8');
@@ -63,6 +73,7 @@ test('F1c 후보 실패: 503, 연결 끊김은 a2, 기한 지남, 401 은 따로
   assert.equal(accountLoadFailure(undefined), 'a2');
   assert.equal(accountLoadFailure('SIGNUP_EXPIRED'), 'expired');
   assert.equal(accountLoadFailure('UNAUTHENTICATED'), 'lost');
+  assert.equal(accountLoadFailure('SESSION_REPLACED'), 'replaced');
   assert.equal(accountLoadFailure('VALIDATION_FAILED'), 'toast');
 });
 

@@ -37,7 +37,7 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/repay/…       F6a, F6b, F6f, F6g 갚기
   contract/[id]/received.tsx  F5b, F6e 갚은 돈이 들어옴(빌려준 사람)
   contract/[id]/overdue/…     F8b, F8d 연체
-  contract/[id]/change/…      7a~7f, 7h, 7o, 7p 갚는 중 변경 (7n은 sign/document, review.tsx = 7b 받는 쪽, 7j~7m 묶음 조정은 helper, structure.md 4-12절)
+  contract/[id]/change/…      7a~7f, 7h, 7o, 7p 갚는 중 변경 (7n은 sign/document, review.tsx = 받는 쪽 7b 또는 7m(묶음 요청), 7j~7l 묶음 조정은 (tabs)/helper, structure.md 4-12절)
   contract/[id]/receipt/[no]  회차 영수증 (F5a s2~s4, F6f)
   contract/[id]/done.tsx      F9c, F9e 완납
 src/
@@ -45,7 +45,7 @@ src/
   ui/                         공통 부품
   ui/sign/                    서명 원문 종이 SignDocument, 손서명칸 SignaturePad, 남은 횟수 표시 ChangeQuota(아직 없음). 회차 편집표 InstallmentEditor 는 F3a 가 먼저 써서 ui/ 에 있음
   types/                      도메인 타입
-  api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
+  api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류, 토큰이 만료되면 재발급 뒤 한 번 다시 보내기)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
   api/<기능>.ts               contract, connect(있음), negotiate(협상 API-CTR-15~19 있음, 진성민), sign(안전 확인 API-CTR-20, 서명 전 그만두기 있음, 진성민), user(내 정보 API-USR-19, 주계좌 후보와 바꾸기 API-USR-06, 07, 카카오 연동 API-USR-15 있음, 진성민). auth(로그인, 로그아웃, 계정 찾기 API-USR-16~18, 비밀번호 확인과 바꾸기, 탈퇴 API-USR-24, 21, 22 있음, 탁유진). repay(홈 금액 요약 getSummary, useHomeData API-TR-01, 갚기 repayInstallment API-TR-04, 송금 상태 getTransfer API-TR-05 있음, 탁유진). notice(상환 알림 설정 API-NTF-05, 06만 있음, 탁유진). change, helper, fund, account는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
@@ -54,6 +54,9 @@ src/
   lib/kakao.ts                카카오 인증 받기 (모의만, 실제 SDK 는 아직)
   lib/session.ts              기기 번호(X-Device-Id)와 로그인 토큰을 들고 있음(저장소는 바꿔 끼움, node 테스트 있음)
   lib/sessionSetup.ts         저장소 고르기(휴대폰 expo-secure-store, 웹은 기기 번호만 localStorage, 토큰은 메모리. 브라우저가 저장소를 막으면 메모리)와 앱 시작 연결(installSession)
+  lib/tokenRefresh.ts         토큰 재발급(API-USR-12, 한 번에 하나, node 테스트 있음)
+  lib/sessionEnd.ts           로그인이 끝났을 때 할 일 한 곳(node 테스트 있음). 화면 쪽은 features/auth/parts/SessionEndWatcher.tsx
+  lib/usePreventRemove.ts     뒤로 가기 가로채기. expo-router 것 대신 이것을 쓴다(로그인이 끝나 돌아갈 때는 막지 않음)
   lib/oneAtATime.ts           같은 일을 앱 전체에서 한 번에 하나만(로그인이 요청부터 토큰 저장까지 씀, node 테스트 있음)
   lib/webSessionStorage.ts    웹 미리 보기 저장소(기기 번호만 localStorage, 막히면 메모리, node 테스트 있음)
   lib/useNavigateOnce.ts      화면 이동 한 번만(카드, 버튼 연타로 같은 화면이 두 번 쌓이지 않게. 화면에 돌아오면 풀림)
@@ -379,6 +382,7 @@ type ChangeRequest = {
 | 7d 변경 완료 | 「약속 보기」 | `/contract/[id]` | `id` |
 | 7p s2 · s5 | 「약속 보기」 | `/contract/[id]` (F5a s1) | `id` |
 | F5b, F6e 갚은 돈이 들어옴 | 「영수증 보기 ›」, 「약속 보기」, 「홈으로」 | `/contract/[id]/receipt/[no]` (F6f 와 같은 영수증 화면, F5a s2~s4), `/contract/[id]` (F5a s1, 쌓인 화면에 있으면 그리로 돌아감), `/(tabs)/home` (쌓인 화면을 닫음). 앱바 뒤로는 연 화면, 돌아갈 곳이 없으면 그 약속 상세 | `id`, `no` |
+| 7m 묶음 조정 요청 받기 | 「홈으로」, 「나중에 하기」, 「약속 보기」, 거절을 보낸 뒤, 새 일정으로 바뀐 뒤 | 앞의 둘은 `/(tabs)/home`, 나머지는 `/contract/[id]` (쌓인 화면에 있으면 그리로 돌아감). 앱바 뒤로는 연 화면, 돌아갈 곳이 없으면 그 약속 상세 | `id` |
 | F9a, F9b 알림함 | 알림 한 줄 | 아래 「알림함(F9a, F9b) 기준」의 표. 누른 순간의 약속 상태로 고른다 | `id` 등 |
 | F10a 내 정보 | 「끝난 약속 보기」 | `/(tabs)/me/closed` (F9d). 피그마 주석은 없고 화면 글자가 근거 | 없음 |
 | 어디서든 | 「홈으로」 · 「홈에서 기다리기」 · 「나중에 하기」 | `/(tabs)/home` | 없음 |
@@ -443,7 +447,7 @@ type ChangeRequest = {
 | `OVERDUE` | 빌려준 사람은 약속 상세 F5a, 빌린 사람은 밀린 회차가 있으면 `/contract/[id]/overdue`(F8b), 없으면 약속 상세 |
 | `OVERDUE_NOTE` / `OVERDUE_NOTE_ANSWERED` | 빌려준 사람 `/contract/[id]/overdue`(F8d) / 약속 상세 |
 | 연결 단계, 협상, 서명, 송금 단계 약속 | 홈 카드와 같은 연결 화면, 그 단계 주소 |
-| `CHANGE_*` | 열린 요청을 받았으면 `/contract/[id]/change/review?requestId=`, 보냈으면 `/contract/[id]/change`(여러 약속을 묶은 요청 `batchId` 면 `/(tabs)/helper?contractId=`), 열린 요청이 없으면 약속 상세 |
+| `CHANGE_*` | 열린 요청을 받았으면 `/contract/[id]/change/review?requestId=`(묶음이면 7m, 아니면 7b), 보냈으면 `/contract/[id]/change`(여러 약속을 묶은 요청 `batchId` 면 `/(tabs)/helper?contractId=`), 열린 요청이 없으면 약속 상세. `CHANGE_APPLIED` 는 회차, 문서 목록, 홈, 캘린더도 새로 읽게 한다 |
 | `ASSISTANT_*` | `/(tabs)/helper?contractId=` |
 | `FULLY_PAID` | `/contract/[id]/done?view=paid`(F9c) |
 | `ENDED`(협상 종료) | `/contract/[id]/negotiate`. 왜 끝났는지는 협상 종료 화면(F3c, F3d, F3f)에만 있다(F-CTR-14) |
@@ -665,6 +669,36 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - **7l**: 까닭은 묶음의 `endReason`, 거절 이유 칩과 바꾸기 전 회차는 변경 이력(API-CTR-33). 이력을 못 읽었으면 지금 회차로 대신하지 않고 회차 줄을 비운다(끝난 뒤 따로 바꾼 약속일 수 있음). 못 읽은 줄은 그리지 않고, 묶음을 못 읽으면 b7. 「도우미에서 다시 짜기」를 누른 묶음은 앱을 끄기 전까지 다시 7l 로 보이지 않는다(`src/store/helperSeen.ts` `endedBatchId`).
 - **새로 지음(피그마에 없음)**: 상대가 보낸 요청일 때의 a2 글과 버튼, 날짜 미루기 안의 제목(「2월 28일 10만원을 3월 5일로 미뤄요」), 한 분, 세 분일 때의 글, 막힌 안과 거절 뒤 말풍선, 7k 「서명을 기다려요」, 7l 「요청이 끝났어요」(까닭을 모를 때), 안 되는 자동 확인 칩, 빈 말 칸 안내 「말 없이 보내도 돼요」. 디자인이 나오면 바꾼다.
 
+### 묶음 조정 요청 받기(7m) 기준
+
+주소 `/contract/[id]/change/review`(18번 묶음), 피그마 12.16 7m 1258:13851. API-CTR-02, 31, 32, 33, 36, 22, API-DOC-01(`type=ORIGINAL&version=n`), API-DOC-02. 화면 고르기와 글은 `src/domain/bundleReceived.ts`.
+
+- **갈래**: 볼 요청은 `requestId`(열린 요청이 아니면 변경 이력에서), 없으면 지금 열린 요청이다. 약속을 새로 읽은 뒤에만 고르고(캐시의 옛 요청은 쓰지 않음), 새로 읽지 못하면 「약속을 불러오지 못했어요」. `batchId` 가 있으면 7m, 없으면 7b. 묶음인데 빌린 사람이거나 볼 요청을 못 찾으면(열린 요청 없음, 없는 번호) 회차까지 새로 읽게 하고 약속 상세로(아래에 열려 있으면 그리로 돌아감). 약속 상세의 「받은 요청 보기」와 알림함은 `requestId` 를 넘겨, 그사이 끝난 묶음 요청은 7m 이 끝났다고 알린다(F-CTR-27). 묶음이 아닌 끝난 요청은 7b 가 나올 때까지 안내 없이 약속 상세로 가고, 나오면 7b 가 알린다. 한 번 고른 뒤에는 요청이 끝나도 화면을 바꾸지 않고 7m 이 알리고 나간다.
+- **구역**: `PENDING` s1, `ACCEPTED` 이고 내 서명 전이면 s4, 서명했으면 「수락하고 서명했어요」. 끝나면 답 기한만 a5, 나머지는 모두 a8 하나로 말하고 누구 때문인지와 까닭은 말하지 않는다. 답 기한이 지난 뒤 수락을 취소해 끝난 것도 a8 이다. 끝난 뒤와 끝난 까닭을 읽는 동안에는 마지막으로 그린 구역(s4, s4b, s4c, 서명함)을 버튼만 끈 채 뒤에 두고, 처음부터 끝난 요청으로 들어왔으면 s1 을 둔다. `APPLIED` 는 토스트 뒤 약속 상세(7d 가 나오면 바꾼다), 내가 거절한 것은 약속 상세.
+- **다른 분**: 이름, 수, 답을 보이지 않고 묶음 상태(API-CTR-37)는 읽지도 않는다.
+- **다시 읽기**: 보이는 동안 5초마다 약속을 읽는다. 답이나 서명을 보내는 동안은 쉰다. 답 기한이 이 화면에서 지나면 한 번 새로 읽고 버튼을 막는다. 열린 요청에서 사라진 것을 보면 회차, 홈, 캘린더(`contractKeys.all`)와 이 약속의 문서 목록도 새로 읽게 한다(`src/api/change.ts` `refreshAfterChange`).
+- **보내기**: 수락, 거절, 수락 취소, 서명은 요청번호가 없어 저절로 다시 보내지 않는다. 결과를 모르면 약속을 먼저 읽고, 바뀌었으면 그 화면으로, 그대로면 「아직 확인하지 못했어요」류로 알린 뒤 다시 누를 수 있다. 약속도 못 읽었으면 「불러오지 못했어요」로 막는다. 거절이나 수락 취소의 응답을 잃었는데 다시 읽으니 보낸 대로 돼 있으면 성공했을 때와 같은 토스트를 띄우고, 다른 까닭으로 끝났으면 띄우지 않는다.
+- **막힘**: `CHANGE_EXPIRED` a5, `REPAYMENT_IN_PROGRESS` a6, `SCHEDULE_CHANGED` a7, `INVALID_STATE` 는 새로 읽은 상태로, 나머지는 공통 안내.
+- **서명**: 손서명과 필수 체크가 없다(F297). 앱이 받은 PDF 의 지문이 서버와 같을 때만 원문을 그리고, 끝까지 내려야 「인증하고 서명하기」가 켜진다. 서버에는 판 번호, 지문, 인증 번호 세 칸만 간다. 「다시 시도」는 같은 인증으로, 새 인증은 지문이 바뀌었거나 본인이 아닐 때만. 휴대폰 웹에서는 F4c 처럼 서명할 수 없다. 계약일 줄은 서버 글 그대로다(피그마는 날짜). 문서 목록을 다 읽었는데 새 차용증 판 번호를 모르면 「원문을 받지 못했어요」와 「다시 받기」(문서 목록과 약속을 다시 읽음).
+- **약속 상세 타일**: 받은 요청에 이미 서명한 빌려준 사람에게는 「수락하고 서명했어요」(`changeTile`, 7m 과 같은 `src/domain/changeSigned.ts`). 여기서는 새 판 번호를 몰라 `myAction` 이 `WAIT_CHANGE` 인지로만 안다.
+- **거절 이유와 말**: 화면 기억에만 둔다. 시트를 닫았다 열어도 남고, 요청 기록과 주소에는 남지 않는다.
+- **새로 지음(피그마에 없음)**: 날짜 미루기와 여러 회차가 바뀔 때의 말풍선과 배지, 이유나 말이 없을 때의 a3 글, 기한이 지난 뒤의 a4 글, 결과를 모를 때의 알림창 셋, 「답 기한이 지났어요」.
+
+개발 모드 목업 주소: `/contract/1081/change/review?devState=값`(목업은 `src/api/mock/fixtures/bundleReceived.ts`). 박도윤이 이하린에게 12만원을 빌려준 이야기, 이야기 시각 2027-02-11 09:10. 값을 처음 줄 때만 그 상황이 되고, 뒤로는 하던 이야기를 이어 간다. 끝난 상황(`7m-expired`, `7m-ended`, `7m-applied`)은 `&requestId=8101` 을 붙여야 이력에서 찾는다.
+
+| 값 | 여는 것 |
+| --- | --- |
+| `7m` | s1. 여기서 수락, 서명, 기다림, 수락 취소, 거절까지 실제로 이어진다 |
+| `7m-three`, `7m-postpone`, `7m-nomessage` | 셋으로 나누기, 날짜 미루기, 보낸 말 없음 |
+| `7m-sign`, `7m-signed`, `7m-late` | s4, 「수락하고 서명했어요」, 답 기한이 지난 뒤(「수락 취소하기」를 누르면 기한 지난 a4) |
+| `7m-expired`, `7m-ended`, `7m-applied` | a5, a8, 새 일정 토스트 뒤 약속 상세 |
+| `7m-a5`, `7m-a6`, `7m-a7` | 수락하면 그 알림창 |
+| `7m-sign-a6`, `7m-sign-a7` | s4 에서 서명하면 그 알림창 |
+| `7m-lost`, `7m-lost-none` | 첫 답은 저장됐는데 응답을 잃음, 첫 답이 서버에 닿지 않음 |
+| `7m-live-ended`, `7m-live-applied` | 보는 동안 8초 뒤 끝남, 새 일정으로 바뀜 |
+
+원문을 만드는 중, 지문이 다름, 서명 실패, 인증 실패는 F4c 와 같은 DEV 스위치로 연다.
+
 약속 상세나 연체 화면에서 들어오면 목업만 고르기 목록의 첫 약속을 들어온 그 약속으로 맞춘다(`setHelperMockEntry`). 실제 서버의 목록은 서버가 정한다.
 
 ## 실제 API로 바꿀 때
@@ -672,10 +706,23 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 1. 백엔드 담당자와 이슈에서 메서드·Gateway 경로·인증·요청 필드·응답 예시·실패 코드·재조회 방법을 확인한다. 송금·갚기는 요청번호의 범위와 재사용 규칙을, 계약은 문서 버전과 충돌 응답을 함께 확인한다. 기준 문서와 확인 날짜를 PR에 남긴다.
 2. `src/api/<기능>.ts`의 실제 호출부만 채운다. 화면 코드는 바꾸지 않는다. 연결한 항목은 `MISSING.md`에서 지운다.
 3. 사용자 명령은 REST로 보내고, 서버가 확정한 금액·일정·상태를 표시한다. 실시간 신호(WebSocket)를 받으면 그 약속과 관련 목록을 다시 조회한다. 재연결·앱 복귀 때도 같다. 지금 버전과 맞지 않는 늦은 응답으로 새 상태를 덮어쓰지 않는다.
-4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다. 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
+4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다(4.1.4, 아래 「토큰 재발급과 로그인 끝」). 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
 5. 첫 조회, 0건, 처리 중, 접근 거부, 재시도 가능한 실패, 결과 확인 중을 구분한다. 버튼을 잠그는 것만으로 서버 쪽 중복 방지를 확인한 것으로 보지 않는다.
 6. 실연동 PR에는 가상 계정 두 개의 사전 조건, 재현 순서, 양쪽 최종 상태, 명령 결과를 남긴다. 목업에서만 확인했으면 남은 실제 API 검증을 적는다.
-7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고(저장에 실패하면 그 요청을 멈추고 다음 요청에서 다시 만든다), `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급(API-USR-12)과 `SESSION_REPLACED` 처리는 아직 없다.
+7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고(저장에 실패하면 그 요청을 멈추고 다음 요청에서 다시 만든다), `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급과 `SESSION_REPLACED` 처리는 바로 아래.
+
+### 토큰 재발급과 로그인 끝 (4.1.4, 탁유진, 명세 v0.6.60)
+
+화면은 할 일이 없다. `request`(실제)와 `mockCall`(목업)이 맡는다.
+
+- **재발급**(`src/api/client.ts`, `src/lib/tokenRefresh.ts`): 401 `TOKEN_EXPIRED` 일 때만 API-USR-12 를 부르고, 막힌 요청을 같은 본문, 같은 `Idempotency-Key` 로 한 번만 다시 보낸다. gateway 가 뒤 서비스에 넘기기 전에 막은 것이라 두 번 처리되지 않는다. 시간 초과, 연결 끊김, 5xx 는 다시 보내지 않는다. 여러 요청이 같이 막혀도 재발급은 한 번이고, `auth: false` 요청에는 걸지 않는다.
+- **재발급이 안 될 때**: 401, 403(탈퇴, 이용 제한), 410 이면 로그인이 끝난 것이다. 그 밖(5xx, 429, 시간 초과, 연결 끊김)은 로그인을 그대로 두고 그 요청만 실패한다. 화면은 `TOKEN_EXPIRED` 를 받지 않고, 대신 앱 안 코드 `TOKEN_REFRESH_FAILED`(재발급을 못 함), `SESSION_CHANGED`(그사이 로그아웃이나 다른 계정 로그인)를 받을 수 있다. 둘 다 상태 0 이고 요청은 서버에서 처리되지 않았다. 갚기는 첫 요청의 `TOKEN_REFRESH_FAILED` 를 「보내지 않음」으로 보지만, 앞 요청의 결과를 모른 채 다시 보낸 것이면 결과 모름으로 두고 조회한다(`src/domain/repayFlow.ts`).
+- **가입 요청 토큰**(API-USR-04, 05 에 직접 싣는 30분짜리)은 재발급하지 않는다. 갱신 토큰도 가입 요청 기한과 같이 끝나기 때문이다. `TOKEN_EXPIRED` 면 「가입 시간 지남」(`SIGNUP_EXPIRED`)과 같게 다룬다. 다만 본인인증 확인(API-USR-05) 결과를 모르는 채(a8) 만료되면 가입 대기 계정이 이미 생겼을 수 있어 로그인(F1g)으로 잇는다(`src/domain/signup.ts`). 본인인증 뒤의 가입 전용 토큰(7일)은 위 재발급을 쓴다.
+- **세션 차례 번호**: 재발급은 같은 세션이라 `sessionGeneration` 을 올리지 않는다. 기기에 새 토큰을 못 적어도 메모리의 새 토큰으로 이어 간다.
+- **로그인 끝**(`src/lib/sessionEnd.ts`): `UNAUTHENTICATED`, `SESSION_REPLACED` 를 받으면 보낸 세션이 아직 그대로일 때 한 번만 토큰, 불러온 값, 쌓인 화면을 지우고 F1a 로 간다. 다른 기기 로그인이면 `reason=replaced` 로 a2 를 띄운다. 화면이 제 401 처리를 먼저 한다.
+- **끼어들지 않는 곳**: 제 안내가 있는 로그인, 가입 화면(`(auth)`)과 F2c 초대 열기(`screenHandlesSessionEnd`), 사용자가 누른 로그아웃, 비밀번호 바꾸기, 탈퇴가 도는 동안(`whileUserEnds`). F1j 새 PIN 설정(`/(auth)/reset-pin`)은 로그인한 채 쓰므로 빼지 않는다. F1c 는 다른 기기 로그인만 `leaveEndedSession` 으로 공통 처리에 넘긴다(그 밖은 가입을 잇는 제 안내). 갚기는 공통 처리가 맡지 않은 401 일 때만 스스로 로그인으로 간다(`isSessionEndHandled`).
+- **뒤로 가기를 막는 화면**은 expo-router 의 `usePreventRemove` 대신 `@/lib/usePreventRemove` 를 쓴다. expo-router 는 막은 화면이 있으면 로그인으로 보내는 이동까지 막는다.
+- **목업에서 보기**: DEV 패널 「다른 기기에서 로그인됨(F1a a2)」, 「로그인 끝남(F1a)」을 켜면 다음 목업 요청부터 401 이 오고, 로그인 화면으로 가면 저절로 꺼진다. 로그인 전에 부르는 목업은 `mockCall(..., { auth: false })` 로 둔다.
 
 ## 화면 규칙
 
@@ -721,7 +768,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 
 한 계정은 기기 한 대에서만 로그인된다(제안, 12.09 `중복로그인방지_제안`). 담당은 user · notification 손수연, gateway 이우진, Redis · 인프라 곽호윤이다.
 
-- 앱: `SESSION_REPLACED`(가안)를 받으면 진행 중 요청 결과를 버리고, 알림창을 띄운 뒤 세션을 정리하고(위 「실제 API로 바꿀 때」 4번) 로그인 화면으로 간다. 재발급은 시도하지 않는다(`api/client.ts` 진성민, `lib/session.ts` 탁유진).
+- 앱: `SESSION_REPLACED` 를 받으면 세션을 정리하고 F1a 로 가서 알림창 a2 를 띄운다. 재발급은 시도하지 않는다(위 「토큰 재발급과 로그인 끝」, `lib/sessionEnd.ts` 탁유진).
 - 로그인 응답 `replacedOtherDevice`가 true면 토스트 「다른 기기의 로그인을 끊었어요」(탁유진).
 - 웹소켓 끊김(ERROR 프레임의 `SESSION_REPLACED`) 처리 담당은 확인 필요.
 
