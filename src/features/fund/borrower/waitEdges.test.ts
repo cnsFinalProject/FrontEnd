@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { closeScreens, real, setFocused, setSegments } from '../../connect/shared/testing/renderScreen.ts';
-import { bubble, contractKeys, fundMock, ids, moved, newClient, open, openScreen, pass, peer, primary, refetch, resetEachTest, rows, type Screen, session, sheetTitle, swapped, toasts, useDevState } from '../lender/F4fSendMoney/testing/fundScreen.ts';
+import { bubble, contractKeys, fundMock, ids, moved, newClient, open, openScreen, pass, peer, primary, refetch, resetEachTest, rows, type Screen, secondary, session, sheetTitle, swapped, toasts, useDevState } from '../lender/F4fSendMoney/testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -84,9 +84,37 @@ test('a6 도 가려진 동안에는 띄우지 않고 돌아오면 띄운다', as
   assert.ok(await screen.until(() => sheetTitle(screen) === TOO_LATE, 1_000));
 });
 
+test('동의가 송금에 막히면 도착한 뒤 a6 을 띄운다', async () => {
+  const { screen } = await open(ids.waitReceived);
+  await screen.run(() => secondary(screen).onPress());
+  peer(ids.waitReceived, 'withdraw');
+  peer(ids.waitReceived, 'send');
+  await tapPrimary(screen);
+  await arrive(screen);
+  assert.equal(sheetTitle(screen), TOO_LATE);
+  assert.ok(toasts().includes('취소 요청에 답하지 못했어요'));
+});
+
+test('거두려다 거절된 뒤 다시 요청했으면, 그 거절을 못 본 채 도착할 때 a6 을 띄운다', async () => {
+  const { screen, client } = await open(ids.waitAsked);
+  await screen.press('취소 요청 거두기');
+  peer(ids.waitAsked, 'reject');
+  await tapPrimary(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '도윤님이 취소를 거절했어요'));
+  await tapPrimary(screen);
+  await screen.press('취소 요청하기');
+  await tapPrimary(screen);
+  assert.ok(await screen.until(() => bubble(screen).includes('기다리고 있어요')));
+  peer(ids.waitAsked, 'reject');
+  peer(ids.waitAsked, 'send');
+  await refetch(screen, client, ids.waitAsked);
+  await arrive(screen);
+  assert.equal(sheetTitle(screen), TOO_LATE);
+});
+
 // ─── a5 는 거둔 사람에게 뜨지 않는다 ───
 
-test('거두기가 5xx 로 끝나고 늦게 처리되면, 화면을 나갔다 한참 뒤 와도 거절됐다고 하지 않는다', async () => {
+test('거두기가 5xx 로 끝나고 늦게 처리되면, 한참 뒤 돌아와 다시 거두다 4xx 로 막혀도 거절됐다고 하지 않는다', async () => {
   const { screen, client } = await open(ids.waitAsked);
   await swapped('withdrawCancel', () => { throw broken; }, async () => {
     await screen.press('취소 요청 거두기');
@@ -96,8 +124,9 @@ test('거두기가 5xx 로 끝나고 늦게 처리되면, 화면을 나갔다 �
   await screen.close();
   await pass(4_000);
   const again = await open(ids.waitAsked, client);
+  await again.screen.press('취소 요청 거두기');
   fundMock.withdrawCancel(ids.waitAsked, 1, useDevState.getState());
-  await refetch(again.screen, client, ids.waitAsked);
+  await tapPrimary(again.screen);
   assert.ok(await again.screen.until(() => bubble(again.screen).includes('보낼 차례예요'), 1_000));
   await again.screen.wait(500);
   assert.equal(sheetTitle(again.screen), undefined);
