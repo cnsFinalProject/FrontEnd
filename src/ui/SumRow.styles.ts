@@ -11,6 +11,7 @@ export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.m, paddingHorizontal: spacing.base },
   label: { ...typography.bodyStrong, minWidth: size.sumLabel, color: colors.action },
   box: {
+    // 좁은 화면(320)이나 큰 글자에서 글이 두 줄이 되면 칸이 같이 커진다
     minHeight: size.sumBox,
     flexDirection: 'row',
     alignItems: 'center',
@@ -33,5 +34,5 @@ export const styles = StyleSheet.create({
   bad: { backgroundColor: colors.dangerTileBg, boxShadow: shadow.sumBad },
   stateText: { ...typography.toastTitle, flexShrink: 1, color: colors.action },
   stateTextBad: { color: colors.danger },
-  amount: { ...typography.scheduleAmount, color: colors.ink },
+  amount: { ...typography.scheduleAmount, flexShrink: 1, color: colors.ink, textAlign: 'right' },
 });
