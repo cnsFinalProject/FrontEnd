@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { openScreen, real } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubble, clearFundAttempts, contractKeys, fundKeys, fundMock, fundSignalKeys, ids, mockDisburseCount, moved, newClient, open, peer, pinShown, primary, refetch, resetEachTest, resetFundMock, resetNegotiateMock, ROUTE, secondary, SEND, sendMoney, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState } from './testing/fundScreen.ts';
+import { real } from '../../../connect/shared/testing/renderScreen.ts';
+import { bubble, clearFundAttempts, contractKeys, fundKeys, fundMock, fundSignalKeys, ids, mockDisburseCount, moved, newClient, open, openScreen, peer, pinShown, primary, refetch, resetEachTest, resetFundMock, resetNegotiateMock, ROUTE, secondary, SEND, sendMoney, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState } from './testing/fundScreen.ts';
 
 resetEachTest();
 

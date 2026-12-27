@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { closeScreens, openScreen, real, setSegments } from '../../../connect/shared/testing/renderScreen.ts';
-import { ids, mockDisburseCount, newClient, open, openFundAttempt, resetEachTest, SEND, sendMoney, session, sheetTitle, swapped, toasts, useDevState, useToastStore } from './testing/fundScreen.ts';
+import { closeScreens, real, setSegments } from '../../../connect/shared/testing/renderScreen.ts';
+import { ids, mockDisburseCount, newClient, open, openFundAttempt, openScreen, pass, resetEachTest, SEND, sendMoney, session, sheetTitle, swapped, toasts, useDevState, useToastStore } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -54,7 +54,9 @@ test('다른 요청이 먼저 401 을 받아 로그인이 끝나도 결과를 �
     await screen.wait(1_000);
     if (ended) {
       useDevState.setState({ sessionEnded: true });
-      await assert.rejects(getMe(), { code: 'UNAUTHENTICATED' });
+      const refused = assert.rejects(getMe(), { code: 'UNAUTHENTICATED' });
+      await screen.wait(300);
+      await refused;
       assert.ok(await screen.until(() => screen.navigations.length > 0));
       await screen.wait(50);
       assert.deepEqual(screen.navigations, [{ how: 'dismissAll' }, LOGIN]);
@@ -92,7 +94,7 @@ test('화면을 떠난 사이 보내기가 401 로 끊겼으면, 다시 들어�
     await sendMoney(screen);
     assert.ok(await screen.until(() => openFundAttempt(1, ids.ready) !== null));
     await screen.close();
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await pass(600);
     assert.equal(openFundAttempt(1, ids.ready)?.outcome?.kind, 'login');
   });
   const { screen } = await open(ids.ready);

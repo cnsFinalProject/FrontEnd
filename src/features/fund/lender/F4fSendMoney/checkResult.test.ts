@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubble, fundMock, ids, MOCK_PIN, mockDisburseCount, open, openFundAttempt, peer, resetEachTest, resetNegotiateMock, rows, SEND, sendMoney, session, sheetTitle, stored, swapped } from './testing/fundScreen.ts';
+import { bubble, fundMock, ids, MOCK_PIN, mockDisburseCount, open, openFundAttempt, pass, peer, resetEachTest, resetNegotiateMock, rows, SEND, sendMoney, session, sheetTitle, stored, swapped } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -51,7 +51,7 @@ test('보내는 중에 나갔다 오면 새 요청 없이 결과를 이어 본�
   await sendMoney(screen);
   await screen.until(() => stored(ids.returned).status === 'DISBURSING');
   await screen.close();
-  await new Promise((resolve) => setTimeout(resolve, 1_800));
+  await pass(1_800);
   assert.equal(stored(ids.returned).status, 'CONCLUDED');
   const again = await open(ids.returned, client);
   assert.ok(await again.screen.until(() => sheetTitle(again.screen) === '30만 원을 못 보냈어요'));
