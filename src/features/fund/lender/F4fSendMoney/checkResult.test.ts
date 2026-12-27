@@ -210,6 +210,33 @@ test('가려지거나 나간 사이 앞 요청이 늦게 닿아 도착했으면,
   }
 });
 
+test('돌아와 약속을 다시 읽는 중에 또 가려지고 그사이 앞 요청이 닿았으면, 다시 돌아왔을 때도 새로 읽어 옛 실패 없이 s4', async () => {
+  for (const kind of ['a12', 'a2'] as const) {
+    clearFundAttempts();
+    resetNegotiateMock();
+    await hiddenFailure(kind, async (screen, _client, land) => {
+      await screen.run(() => setFocused(true));
+      // 읽기 답(300ms)이 오기 전에 또 가린다
+      await screen.wait(100);
+      await screen.run(() => setFocused(false));
+      await screen.wait(2_000);
+      assert.equal(openFundAttempt(1, ids.ready)?.outcome?.kind, 'alert', kind);
+      assert.equal(screen.sheet(), undefined, kind);
+      land();
+      await screen.wait(210_000);
+      assert.equal(stored(ids.ready).status, 'REPAYING', kind);
+      await screen.run(() => setFocused(true));
+      for (let passed = 0; passed < 9_000; passed += 50) {
+        assert.equal(screen.sheet(), undefined, kind);
+        await screen.wait(50);
+      }
+      assert.ok(screen.has('하린님 주계좌에 들어갔어요'), kind);
+      assert.equal(openFundAttempt(1, ids.ready), null, kind);
+      await screen.close();
+    });
+  }
+});
+
 test('가려진 사이 아무것도 닿지 않았으면, 다시 읽지 못하는 동안은 확인 중이고 읽히면 못 보냈다고 한 번 알린다. 새 송금을 영영 막지 않는다', async () => {
   await hiddenFailure('a12', async (screen) => {
     useDevState.setState({ networkError: true });
