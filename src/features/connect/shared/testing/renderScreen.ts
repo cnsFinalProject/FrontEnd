@@ -93,7 +93,7 @@ function fakeModule(known: Record<string, unknown> = {}) {
 }
 
 /** 시험 속 주소(usePathname). setPathname 으로 바꾸면 그 훅을 쓰는 부품이 다시 그려진다. closeScreens 가 되돌린다(탁유진 포트원 앱 창 더함) */
-const route = { pathname: '/test', listeners: new Set<() => void>() };
+const route = { pathname: '/test', segments: [] as string[], listeners: new Set<() => void>() };
 function subscribePathname(listener: () => void): () => void {
   route.listeners.add(listener);
   return () => {
@@ -104,6 +104,12 @@ function subscribePathname(listener: () => void): () => void {
 /** 주소가 바뀐 것처럼 한다(다른 화면으로 감). 화면의 run 안에서 부른다 */
 export function setPathname(pathname: string): void {
   route.pathname = pathname;
+  for (const listener of route.listeners) listener();
+}
+
+/** 보는 주소 조각(useSegments)이 바뀐 것처럼 한다. 화면을 그린 뒤면 run 안에서 부른다. closeScreens 가 되돌린다(탁유진 16번 더함) */
+export function setSegments(...segments: string[]): void {
+  route.segments = segments;
   for (const listener of route.listeners) listener();
 }
 
@@ -139,6 +145,20 @@ export function pressHardwareBack(): boolean {
 /** 간 곳을 기록한다. 이동 옵션({ withAnchor: true } 등)은 줬을 때만 넣는다(탁유진 13번 더함) */
 const move = (how: Navigation['how']) => (to: unknown, options?: unknown) => navigations.push(options === undefined ? { how, to } : { how, to, options });
 
+/** 하단 탭 누름을 듣는 함수. closeScreens 가 비운다 */
+const tabListeners = new Set<() => void>();
+const tabNavigation = {
+  addListener: (type: string, listener: () => void) => {
+    if (type === 'tabPress') tabListeners.add(listener);
+    return () => tabListeners.delete(listener);
+  },
+};
+
+/** 지금 보이는 탭을 다시 누른 것처럼 한다. 화면의 run 안에서 부른다 */
+export function pressTab(): void {
+  for (const listener of tabListeners) listener();
+}
+
 const router = {
   push: move('push'),
   replace: move('replace'),
@@ -167,6 +187,15 @@ const FakeSvg = React.forwardRef(function FakeSvg(props: Props, ref: React.Ref<u
 /** 모양 값(theme, styles)은 무엇을 꺼내도 빈 값 */
 const anyValue: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : anyValue) });
 const stylesModule = new Proxy({}, { get: (_target, key) => (key === '__esModule' ? true : anyValue) });
+
+type RootState = { type: string; index: number; routes: { name: string; state?: RootState }[] };
+const ROOT_STATE: RootState = { type: 'stack', index: 1, routes: [{ name: '(tabs)' }, { name: 'contract' }] };
+let rootState = ROOT_STATE;
+
+/** 쌓인 화면 모습(useRootNavigationState)을 바꾼다. 화면을 그리기 전에 부른다. closeScreens 가 되돌린다(탁유진 4.1.4 더함) */
+export function setRootState(state: RootState): void {
+  rootState = state;
+}
 
 const FAKES: Record<string, unknown> = {
   'react-native': fakeModule({
@@ -201,10 +230,20 @@ const FAKES: Record<string, unknown> = {
     useIsFocused: () => React.useSyncExternalStore(subscribeAddress, () => address.focused),
     // 본인인증 창 자리(TestIdentityWindow, PortOneIdentityWindow)가 주소가 바뀌면 창을 닫는다. setPathname 으로 바꾼다(탁유진 포트원 앱 창 더함)
     usePathname: () => React.useSyncExternalStore(subscribePathname, () => route.pathname),
+    // 지금 보는 주소 조각. 하단 탭과 알림함 주소가 본다. setSegments 로 바꾼다(탁유진 16번 더함)
+    useSegments: () => React.useSyncExternalStore(subscribePathname, () => route.segments),
+    // 뿌리 이동 상태(쌓인 화면 수). 로그인이 끝났을 때 보내는 부품(SessionEndWatcher)이 본다. 시험에서는 약속 화면 하나가 홈 위에 쌓인 모습(탁유진 4.1.4 더함)
+    useRootNavigationState: () => rootState,
     // 주소 값을 읽는 화면. 시험에서는 setSearchParams 로 넣지 않으면 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
     // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
     useLocalSearchParams: () => React.useSyncExternalStore(subscribeAddress, () => address.params),
-    useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
+    // 화면이 보이는 동안만 돈다. setFocused(false) 면 정리하고, 다시 true 면 새로 돈다(탁유진 16번 더함)
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      const focused = React.useSyncExternalStore(subscribeAddress, () => address.focused);
+      React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
+    },
+    // 하단 탭 누름을 듣는 화면(도우미 F5d). pressTab 이 듣는 함수를 부른다(탁유진 15번 더함)
+    useNavigation: () => tabNavigation,
     usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {
       React.useLayoutEffect(() => {
         prevention.on = on;
@@ -287,8 +326,11 @@ export async function closeScreens(): Promise<void> {
   opened.clear();
   setCanGoBack(true);
   route.pathname = '/test';
+  route.segments = [];
+  rootState = ROOT_STATE;
   address.params = {};
   address.focused = true;
+  tabListeners.clear();
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

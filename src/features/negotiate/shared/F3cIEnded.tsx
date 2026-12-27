@@ -3,10 +3,12 @@
 // 같은 주소(/contract/[id]/negotiate) 안 끝남 상태다. 틀은 parts/EndedFrame, 글은 hooks/endedView.ts 표(F3d 와 같은 틀, 12.17 결정 4).
 // 「마지막 조건 보기 ›」 → F3e /contract/[id]/negotiate/history, 「홈으로」 → 홈.
 
+import type { InboxFrom } from '@/lib/useInboxBack';
+
 import type { EndedView } from './hooks/endedView';
 import { EndedFrame } from './parts/EndedFrame';
 
-type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined };
+type Props = { contractId: number; view: EndedView; offersPurgeAt: string | null | undefined; from?: InboxFrom };
 
 export function F3cIEnded(props: Props) {
   return <EndedFrame {...props} />;

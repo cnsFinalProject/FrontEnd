@@ -75,7 +75,7 @@ const GALLERY_BARS: BarView[] = [
 // 나눈 회차가 있는 약속의 막대 아래 글(12.20 F6e 2321:334~337). 이번 차례 칸이 없어 모두 #5B6150
 const GALLERY_BAR_NOTES: Record<string, string> = { '1': '1회 10만원', '2-1': '2-1회 7만원', '2-2': '2-2회 3만원', '3': '3회 10만원' };
 
-type SheetCase = 'confirm' | 'warn' | 'danger' | 'three' | 'tag' | null;
+type SheetCase = 'confirm' | 'warn' | 'danger' | 'one' | 'three' | 'tag' | null;
 
 // 남은 시간 행을 늘 같은 글로 보이게 하는 고정 시각(2027-02-10 20:14 한국 시간)
 const FIXED_NOW = Date.parse('2027-02-10T11:14:00Z');
@@ -275,7 +275,7 @@ export function UiGallery() {
             </Card>
           </StepCard>
 
-          <Caption>옛 머리줄(header, F2 12.10 틀) 끝남 / 아직</Caption>
+          <Caption>옛 머리줄(header, F2 12.10 틀) 끝남 / 아직 / 진한 번호(strong, F1m)</Caption>
           <StepCard header={{ index: 1, total: 5, title: '상대 확인', done: true }}>
             <Card padded>
               <Text style={styles.text}>머리줄은 선택이에요. 기본은 없음.</Text>
@@ -286,12 +286,18 @@ export function UiGallery() {
               <Text style={styles.text}>배지에 번호, 오른쪽에 「2 / 5」.</Text>
             </Card>
           </StepCard>
+          <StepCard header={{ index: 3, total: 5, title: '전자서명 약관', strong: true }}>
+            <Card padded>
+              <Text style={styles.text}>올리브 배지에 굵은 번호.</Text>
+            </Card>
+          </StepCard>
         </Section>
 
         <Section title="Sheet (알림창)" buttons>
           <Button kind="white" label="확인 알림창" onPress={() => setSheet('confirm')} />
           <Button kind="white" label="예외 알림창" onPress={() => setSheet('warn')} />
           <Button kind="white" label="위험 버튼 알림창" onPress={() => setSheet('danger')} />
+          <Button kind="white" label="버튼 1개" onPress={() => setSheet('one')} />
           <Button kind="white" label="버튼 3개, 머리 없음" onPress={() => setSheet('three')} />
           <Button kind="white" label="머리 글 직접(tag), 위에 토스트" onPress={() => setSheet('tag')} />
         </Section>
@@ -691,6 +697,14 @@ export function UiGallery() {
         body="끊으면 처음부터 다시 연결해야 해요."
         primary={{ label: '연결 끊기', danger: true, onPress: close }}
         secondary={{ label: '계속 연결하기', onPress: close }}
+        onClose={close}
+      />
+      <Sheet
+        visible={sheet === 'one'}
+        tone="done"
+        title="PIN이 서로 달라요"
+        body="처음 누른 6자리를 한 번 더 눌러 주세요."
+        primary={{ label: '다시 누르기', onPress: close }}
         onClose={close}
       />
       <Sheet

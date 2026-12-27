@@ -102,6 +102,7 @@
 | `dangerTileBg` / `dangerLine` | #FDF0ED / #E8A79B | 6 / 6 | 1258:38528 | 기한 지남 회차 칸 |
 | `dangerDeep` | #9A2A1A | 22 | 1258:32789 | 서명 멈춤 경고 문장 |
 | `error` | #C0392B | 글자 6, 테두리 6 | 1258:21327, 1258:21325 | 입력 오류 문구와 오류 입력칸 |
+| `alertBadge` | #FC0808 | 1 | 피그마 「알림 alert」 2549:65(12.23), 동그라미 2549:215 | 홈 종의 안 읽은 알림 숫자(지름 18, 글 `barDate` Bold 10 흰색 2549:216). 연체, 오류 빨강과 섞지 않는다. 두 자리와 「99+」 는 피그마에 없어 앱에서 정함 |
 | `ok` | #2F5A1E | 180 | 1258:19981 「8자 이상」 | 통과 칩 글자 |
 | `okBg` | #E2EED8 | 171 | 1258:19978 | 통과 칩 면 |
 | `okLine` | #B5CC9F 1.33 | 268 | 1258:19978 | 통과 칩, 낸 회차 칸 테두리 |
@@ -237,6 +238,7 @@
 | `dueRing` | 0 0 0 2 #E8B21C | 3 | 1397:584 | 홈 회차 막대 이번 차례 고리 |
 | `dueRingStep` | 0 0 0 1.5 #C99A12 | 85 | 1258:24304 | 단계 진행 막대 지금 단계 고리 |
 | `tabbar` | 0 3 0 rgba(212,217,202,.85), 0 8 13 rgba(60,67,44,.16), inset 0 2 0 rgba(255,255,255,.75) | — | 1397:629 | 하단 탭 v2 판 |
+| `chipWhite` | inset 0 2 0 #FFF, 0 4 0 #C9CDB4, 0 8 14 rgba(78,87,56,.14) | — | F5d 2444:215, 2444:328 | 도우미 질문 칩, 48 높이 흰 버튼(「고치기」, 「다른 안 보기」). 15번 F5d 에서 더함 |
 | `disabled` | inset 0 2 0 #FFF, 0 4 0 #D3D6C4 (12.15 결 `.btn.off`, 1208 은 0 4 0 #A9AD9A 24회) | — | F4a 시안 | 꺼진 주 버튼 |
 
 알림창 예시 카드의 `0 12 30 rgba(15,26,51,.25)`(23회)는 예시판에만 있고 실화면 알림창(a1~)에는 없어서 토큰에 넣지 않았다.
@@ -291,7 +293,7 @@
 | 판 (`StepCard`) | 366 폭 r28, 안쪽 위아래 16 좌우 12, 타일 사이 12. 머리줄 없음 | `gradients.plate`, `shadow.plate` | 판 머리 글 `bodyStrong` `labelStrong`, 판 제목 `display` `ink` + 왼쪽 체크 원 26 | F4a 1848:1650, F4b |
 | 행 타일 (`Card` + `Row`) | 줄 안쪽 13/14, 사이 13. 아이콘 칩 44 r14, 오른쪽 원 26 | 칩 `gradients.iconChip` + `shadow.iconChip`(노랑 `iconChipWarn`), 체크 원 `action` + `shadow.check`, 기다림 원 `shadow.ringEmpty` + 점 3.5 `waitDot` | 제목 `rowTitle` `ink`, 부연 `rowSub` `muted`, 「›」 `chevron` `mutedSoft`. 오른쪽 알약(`RowPill`) = 흰 면 + 1.5 `line` 테두리, `rowPill` `ink` | F4a s4 1848:1707, F4e s1, F7a s4 |
 | 도착 띠 (`NoticeBar`) | r16, 안쪽 11/14, 사이 10. 아래 남은 시간 줄 3 | `dark`, 줄 `accentYellow` | `notice` 흰색, 「바로 보기 ›」 `accentYellow` | F2d s1 (12.10) |
-| 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26. 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음(갚기 F6a, F6g 알림창만 `otter`, 7-9절). 덮개 위아래 여백 24, 카드는 그 안 최대 높이, 넘치면 카드 안이 스크롤 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
+| 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26, 아래 8(버튼이 하나면 16). 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음(갚기 F6a, F6g 알림창만 `otter`, 7-9절). 덮개 위아래 여백 24, 카드는 그 안 최대 높이, 넘치면 카드 안이 스크롤 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
 | 입력칸 | 342x51(50.67), r14 | 흰, 테두리 1.33: 기본 `line` / 입력 중 `action` / 오류 `error`, `shadow.inputInset` | 값 `value` `ink`, 라벨 `label` `muted`, 안내문 `placeholder`, 도움말 `caption`(확인 `okText`, 오류 `error`) | 1258:20167, 1258:19972 |
 | PIN 숫자판 | 흰 타일 342x248 r20. 키 101x46 r12, 가로·세로 간격 6 | 판 `gradients.tile` + `shadow.tile`. 키 흰 + `shadow.key` | 숫자 `pin` `inkStrong`. 아래줄 「재배열」·0·「지우기」 `buttonText` `muted`, 안내 `caption` `muted` | 1258:20948, 1258:20950 |
 | PIN 점 | 18x18 r9, 가운데 기준 간격 30 | 빈 칸 `dotEmpty` + `shadow.dotInset`, 채운 칸 `action` + inset 0 2 0 흰 30% | — | 1258:20931 |
@@ -379,7 +381,7 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | PIN 점 (`PinDots`) | 점 22 사이 20. 틀린 횟수는 점 아래 20 에 나눔 줄, 그 아래 16 에 막대(칸 26x8 사이 4), 그 아래 8 에 글 | 찬 점 `action`, 빈 점 `surface` + 2 `pinDotLine`. 칸 `disabled` + `triesCell`, 틀린 칸 `danger` | 「틀린 횟수 0/5, 5번 틀리면 잠겨요」 `note` `muted`, 틀린 적 있으면 `danger` | F1d 1681:86, F1i 1649:1076 |
 | 숫자판 (`PinPad`) | 폭 전체, 좌우 24, 위 20, 아래 20 + 안전 영역. 키 높이 58 r16(폭은 3칸 나눔, 390 화면에서 108), 가로 사이 9 세로 사이 10. 안내와 키 사이 12 / 14 | `pinPanel` 판 + `shadow.pinPanel`, 키 `whiteButton` + `pinKey`, 누르는 동안 `pinKeyPressed` + 아래로 2 | 숫자 `pinKey` `ink`, 「재배열」「지우기」 `toastTitle`(15 Bold) `muted`, 안내 `note` `mutedSoft` | F1d 1681:120, F1i 1649:1120 |
 | 숫자판 잠김 | 키 묶음 35% + 가운데 알약(위아래 8, 왼쪽 14 오른쪽 16, 사이 8) | 알약 `dark` + `lockPill`, 자물쇠 `lockIcon` | `bodyStrong` 흰 | F1i 보내는 중 1649:1321 |
-| 스위치 (`Toggle`) | 50x30 알약, 손잡이 24 안쪽 3. 누르는 범위 44 | 켜짐 `gradients.action` + `toggleOn`, 꺼짐은 피그마에 없어 `sunken` + `segmentTrack`, 손잡이 `surface` + `toggleKnob`. 꺼진 스위치 35% | — | F10a 상환 알림 1649:75 |
+| 스위치 (`Toggle`) | 50x30 알약, 손잡이 24 안쪽 3. 누르는 범위 44 | 켜짐 `gradients.action` + `toggleOn`, 꺼짐 `toggleOffHome` + `toggleHome`(12.18 F10h 2188:3475), 손잡이 `surface` + `toggleKnob`. 꺼진 스위치 35% | — | F10a 상환 알림 1649:75 |
 | 계좌 칩 (`AccountChip`) | 높이 29(위아래 6 좌우 12), 알약, 테두리 없음 | 연한 `chipOlive`, 돈이 들어가는 쪽 `action` | `chip` 연한 칩 `labelStrong`, 짙은 칩 흰 | F1i 1649:1066, 1649:1069 |
 
 - 12.08 화면(F5a, F5c, F6a, 알림창 a1~a13)의 계좌 칩은 회색(`chip` #EEEFE6 + 테두리 1.33 `lineChip`, 글 12 Bold `muted`, 높이 28.7)이다. 12.10 F1i 와 달라 진성민 확인이 필요하다.
@@ -431,7 +433,7 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 
 ### 7-7. 8번 묶음(약속 상세, 영수증)에서 더한 토큰과 부품 (12.18~12.20 판, 12.21 탁유진)
 
-근거는 피그마 「1208 프론트」 12.18 판 F5a(섹션 2204:23, 화면 2204:24), 12.19 판 F5c(2243:1557, 화면 2243:1558), 12.20 판 F6f(2327:40, 화면 2327:41)를 플러그인으로 잰 값이다. 나머지는 있는 토큰을 다시 썼다(약속 카드 = `gradients.lend` / `repay` + `shadow.lendCard` / `repayCard`, 이름 알약 = `colors.namePill`, 작은 알약 = `statusPill.*.repaying`, 흰 타일 = `gradients.tile` + `shadow.tileHome`, 파인 줄 안쪽 그림자 = `shadow.inputInset`, 「AI 추천」 = `colors.noticeBg`).
+근거는 피그마 「1208 프론트」 12.18 판 F5a(섹션 2204:23, 화면 2204:24), 12.19 판 F5c(2243:1557, 화면 2243:1558), 12.20 판 F6f(2327:40, 화면 2327:41)를 플러그인으로 잰 값이다. 나머지는 있는 토큰을 다시 썼다(약속 카드 = `gradients.lend` / `repay` + `shadow.lendCard` / `repayCard`, 이름 알약 = `colors.namePill`, 작은 알약 = `statusPill.*.repaying`, 흰 타일 = `gradients.tile` + `shadow.tileHome`, 파인 줄 안쪽 그림자 = `shadow.inputInset`, 「AI 도우미」 = `colors.noticeBg`).
 
 | 묶음 | 토큰 | 값 | 뜻 |
 | --- | --- | --- | --- |
@@ -483,6 +485,70 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | 문서 줄 아래 한 줄 | `typography.noteSm` | Medium 12 / 18 | F9c 「도윤님과 같은 문서예요」(2362:652). 색 `muted` |
 | 판 아래 안내 | `typography.noteSmLoose` | Medium 12 / 20 | F9e 「약속한 두 사람만 볼 수 있어요」(2370:392). 색 `muted` |
 | 회차 표 영수증 번호 | `typography.countSm` | Medium 11 / 15 | 폭 380 미만에서만. 390 은 `count` |
+
+### 7-11. 14번 묶음(약관 원문, 알림 설정)에서 더한 토큰 (12.18 판, 12.23 탁유진)
+
+근거는 피그마 「1208 프론트」 12.18 판 F1m(2176:3162, 체크 전 2179:3383), F10h(2188:3394, 꺼짐 2188:3466)를 플러그인으로 잰 값이다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 약관 글 | `typography.terms`, `termsStrong`, `termsKey` | Regular 14 / 22, Bold 14 / 22, Bold 13 / 22 | F1m 판 안 글, 형광펜 문장과 소제목, 개인정보 요약 이름 |
+| 형광펜 | `colors.termsMark` | #F8D864 70% | 줄마다 글자보다 좌우 2 넓은 막대(줄 높이 22 가운데 아래 9). `ui/Highlight` 는 앱에서 글자 상자 전체를 칠해 쓰지 않음 |
+| 「다 읽었어요」 네모 | `colors.checkLine` | 테두리 2 #B5BBA0 | 28 r9 |
+| 알림 날 점선 | `colors.alertDash` | #B9BEA3 | 마지막 점에서 갚는 날까지, 굵기 2 |
+| 미리 보기 둘째 줄 | `colors.previewText` | #4A5243 | Regular 14 |
+
+`StepCard` 머리에 `strong` 을 더했다. 번호 배지를 올리브 면 + Bold 13 으로 그린다(F1m). 피그마의 회색 글 #8A8F7C 는 있는 `mutedSoft` #8A8F7A 를 썼다.
+
+### 7-12. 14번 묶음(상환 캘린더)에서 더한 토큰 (12.23 탁유진)
+
+근거는 피그마 F5f 새 판(s1 2301:138, s2, e1, e2, e3)을 플러그인으로 잰 값이다. 판은 `shadow.firstPlate`, 달력 타일은 `shadow.tileHome`, 고른 날은 `shadow.choiceOn`, 달 넘기기 원은 `gradients.round` + `shadow.whiteButton` 을 다시 썼다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 날짜 숫자 | `typography.calendarDay` | Medium 17 / 25 | 고른 날과 오늘은 `rowTitle`(Bold 17) |
+| 약속 글 | `typography.calendarLine`, `calendarNote`, `calendarNoteStrong`, `calendarNone` | Bold 18 / 26, Medium 15 / 22, Bold 15 / 22, Medium 16 / 24 | 「3회차 3만원 받을 날」, 밀린 회차 덧줄(날짜만 Strong 빨강)과 e3 설명, 「12월 10일엔 약속이 없어요」 |
+| 방향 점 | `colors.lendDot`, `colors.repayDot` | #4A6DB5, #C9672A | 받을 날, 갚을 날 점(6, 둘 다면 사이 4). 홈 상태 알약 연체 앞칸과 같은 색. 12.23 결정(피그마는 올리브 점 하나) |
+| 약속 타일 면 | `roleColors` | 받을 `gradients.lend` + `shadow.lendTile` + 글 `lend`, 갚을 `gradients.repay` + `shadow.repayTile` + 글 `repay` | 12.23 결정(피그마는 흰 타일) |
+| 타일 › | `colors.chevronSoft` | #8F937F | 2301:198 |
+| 달력 크기 | `size.calendarNav`, `calendarDay`, `calendarWeek`, `calendarDot`, `calendarBubble` | 40, 40, 56, 6, 222 | 달 넘기기 원, 날짜 원, 한 주 높이, 약속 점, 말풍선 폭 |
+| 달력 수달 | `size.otterHand` | 140 | 포즈 `calendarMoney`. 피그마 그림자(아래 6, 흐림 6)는 다른 수달처럼 그리지 않음 |
+| 안경 수달 | `size.otterGlasses` | 125 | F9a 2353:75 칸 140×135(왼쪽 232, 위 106) 안에서 보이는 수달은 왼쪽 241 ~ 오른쪽 366. 앱 파일은 둘레를 잘라 낸 그림이라 보이는 폭으로 그린다(`inbox/shared/parts/HeadOtter`) |
+
+### 7-13. 17번 묶음(묶음 조정 7j, 7k, 7l)에서 더한 토큰 (12.16 판, 12.24 탁유진)
+
+근거는 피그마 7j 1258:43296, 7k 1258:43809, 7l 1258:44258 을 플러그인으로 잰 값이다. 판, 타일, 버튼, 회차 칸(`InstallmentList`)은 있는 것을 다시 썼다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 답 상태 칩 | `colors.answerWaitBg`, `answerLeft` | #FFF3CC, #8A6A35 | 「답 기다림」 면(테두리 `newLine`, 글자 `dueBadgeText`), 칩 아래 남은 시간 |
+| 답 상태 칩 | `colors.answerOkText`, `answerOkLine` | #3F5A1E, #BFCDA2 | 「수락했어요」(면 `okSoft`), 서명한 칸 글자 |
+| 답 상태 칩 | `colors.answerNoBg`, `answerNoLine`, `answerNoText` | #FBE9E6, #EDC4BD, #9A2E22 | 「거절했어요」 |
+| 사람 알약 | `colors.personLine`, `personVeil`, `shadow.personPill` | #DDE0CF, 흰 75%, 0 2 0 #E2E4D4 | 7k, 7l 은 38, 7j 는 40 |
+| 회차 줄기 | `colors.railDot`, `railLine`, `typography.railAmount` | #B9BDA8, #D9DCCB, Bold 20 | 안 바뀐 회차의 빈 점과 줄, 금액 |
+| 7l 칸 | `colors.wantedBg`, `wantedLine` | #FAFAF6, #ECEDE3 | 「바꾸려던 일정」 |
+| 아래 시트 | `colors.sheetSoft`, `sheetDim`, `inputOver`, `shadow.sheetUp`, `sheetTile` | #ECEDE4, rgba(43,47,34,.45), #FFF8F6, 0 -8 24 rgba(43,47,34,.2), 0 4 0 #C9CDB4 | 닫기 원과 일정 칸, 덮개, 100자 넘은 칸 |
+| 꼬리표 | `colors.onlyBg`, `onlyText`, `typography.optionNow` | #EEF3FC, #3F5FA0, Bold 11.5 | 「도윤님께만 가는 요청이에요」, 「지금 안」 |
+| 말 줄 | `gradients.messageRow`, `shadow.messageRow`, `typography.markLg` | #EFF1E3 → #E5E8D5, 안쪽 흰 70% + 0 3 0 #CDD1B8, Regular 26 | 「도윤님께 보낼 말 ›」 |
+| 카드 | `shadow.bundleBubble`, `bundleCard`, `lackTile` | 두께 4 #D3D7BF, 두께 5 #C9CDB4, 두께 4 #E0B98F | 말풍선, 약속 카드와 확인 판(판의 퍼짐 10, 16 은 카드 값 9, 14 로 맞춤), 살구 칸 |
+| 제목 | `typography.planTitle`, `sheetTitle`, `avatarPair` | Jua 19.5 / 26.9, Jua 23 / 29.9, Jua 19 | 7j 말풍선과 카드 제목, 시트 제목, 겹친 이름 원 |
+| 본문 | `typography.messageInput`, `noteMd`, `noteLg`, `noteLgStrong`, `refusalText`, `endedDate`, `endedAmount` | Regular 16 / 24.8, Medium 13.5 / 19.5, Medium 14.5 / 21.8, Bold 14.5 / 21.8, Medium 15.5 / 23, Bold 16.5 / 22, Black 18 / 24 | 보낼 말 입력, 안내, 7l 안내, 남긴 말, 7l 날짜와 금액 |
+
+7j 「도우미에게 다시 부탁하기」 칸은 공통 `Field`(높이 46, r12)를 그대로 써서 피그마(48, r15)와 조금 다르다.
+
+### 7-14. 18번 묶음(묶음 조정 요청 받기 7m)에서 더한 토큰 (12.16 판, 12.24 탁유진)
+
+근거는 피그마 7m 1258:13851 을 플러그인으로 잰 값이다. 판, 타일, 회차 칸, 합계 줄, 원문 종이는 있는 것을 다시 썼다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 「바뀐 곳」 값 | `typography.changedValue`, `changedOld` | Bold 15.5 / 22, Medium 15.5 / 22 | 그대로인 값과 새 값(새 값은 `highlightMark` 형광, 글 `newText`), 지운 값과 「→」(`faint`) |
+| 받은 말 | `typography.noteText` | Regular 15 / 22.5, 자간 -0.5 | 「하린님이 보낸 말」 상자, 「덧붙이는 말」 입력 |
+| 거절 시트 | `typography.sheetTitleLg`, `gradients.softButton`, `shadow.softButton`, `softButtonPressed` | Jua 25 / 32.5, #F4F5EC → #E6E9D6, 안쪽 흰 90% + 0 4 0 #C9CDB4(누르면 2) | 「어떤 점이 어려운가요?」, 「돌아가기」 350x46 r14 |
+| 지금 할 것 타일 | `shadow.tileCurrent` | 0 4 0 #BFC5A3 + 0 9 14 올리브 16% | s4c 「포트원 본인인증」(테두리 2 `action`) |
+
+공통 부품에 더한 선택 값(안 주면 전과 같음): `BubbleHeader` 의 `under`(말풍선 아래 오른쪽 알약, 사이 8)와 `otterLeft`, `InstallmentList` 의 `look="change"`(이름 Bold 15, 지운 금액 Bold 14)와 줄의 `same`(「그대로예요」), `Field` 의 `large`(여러 줄 글 15, 칸 최소 50), `SignDocument` 의 `content.replaces`, `content.changes`.
+흰 버튼 「홈으로」 글자는 공통 `Button` 20 그대로다(피그마 22). 결정 전까지 다른 화면과 맞춘다.
 
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 

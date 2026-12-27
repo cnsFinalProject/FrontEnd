@@ -11,10 +11,11 @@ export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.m, paddingHorizontal: spacing.base },
   label: { ...typography.bodyStrong, minWidth: size.sumLabel, color: colors.action },
   box: {
-    height: size.sumBox,
+    minHeight: size.sumBox,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    paddingVertical: spacing.s,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     backgroundColor: colors.okSoft,
@@ -25,6 +26,10 @@ export const styles = StyleSheet.create({
   // 안 맞음: 상태 칸은 글 폭보다 줄지 않고(말줄임 없음), 금액 칸이 줄어든다
   stateFit: { flexBasis: 'auto', flexShrink: 0 },
   amountFit: { flexBasis: 'auto' },
+  // 좁은 화면, 큰 글자
+  rowTight: { flexWrap: 'wrap', gap: spacing.s },
+  labelTight: { minWidth: 0 },
+  stateTight: { flexBasis: 'auto', flexShrink: 1, maxWidth: '100%' },
   bad: { backgroundColor: colors.dangerTileBg, boxShadow: shadow.sumBad },
   stateText: { ...typography.toastTitle, flexShrink: 1, color: colors.action },
   stateTextBad: { color: colors.danger },

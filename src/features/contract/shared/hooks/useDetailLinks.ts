@@ -48,14 +48,14 @@ export function useDetailLinks(contractId: number) {
       document: () => go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { id } })),
       /** 일정 바꾸기(빌려준 사람 7f, 빌린 사람 7a). 보낸 요청 보기(7p s4)도 같은 주소 */
       change: () => go(() => router.push({ pathname: '/contract/[id]/change', params: { id } })),
-      /** 받은 변경 요청에 답하기(7b, 7h) */
-      review: () => go(() => router.push({ pathname: '/contract/[id]/change/review', params: { id } })),
+      /** 받은 변경 요청에 답하기(7b, 7h, 묶음이면 7m). 상세를 보는 사이 끝난 묶음 요청이면 7m 이 끝났다고 알리게 요청 번호를 넘긴다(F-CTR-27). 묶음이 아니면 7b 가 나올 때까지 상세로 돌아온다 */
+      review: (requestId: number) => go(() => router.push({ pathname: '/contract/[id]/change/review', params: { id, requestId: String(requestId) } })),
       /** 앱으로 갚기(F6a, F6g) */
       repay: () => go(() => router.push({ pathname: '/contract/[id]/repay', params: { id } })),
       /** 상환 일정 도우미(F5d). 도우미 탭에 약속 번호를 넘긴다. 도우미는 저절로 보내지 않는다 */
       helper: () => go(() => router.push({ pathname: '/(tabs)/helper', params: { contractId: id } })),
-      /** 상환 알림 설정(F10h). 아래에 내 정보(F10a)를 깐다. 없으면 뒤로 간 뒤 내 정보 탭에 이 화면만 남는다(PR #83 리뷰와 같은 문제) */
-      notifications: () => go(() => router.push('/(tabs)/me/notifications', { withAnchor: true })),
+      /** 상환 알림 설정(F10h). 뒤로 가면 이 약속 상세로 돌아오게 약속 번호를 넘기고, 내 정보 탭에 이 화면만 남지 않게 아래에 내 정보(F10a)를 깐다(PR #83 리뷰) */
+      notifications: () => go(() => router.push({ pathname: '/(tabs)/me/notifications', params: { contractId: id } }, { withAnchor: true })),
       /** 홈으로(F6b s4 「홈으로」, s4 와 s5 뒤로) */
       home: () => go(goHome),
       /** 끝난 약속 F9e(F6b s4 링크, s5 「끝난 약속 보기」) */

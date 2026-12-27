@@ -27,6 +27,7 @@ app/                          expo-router 화면 (파일 = 화면)
   (tabs)/home.tsx             F1e, F1f
   (tabs)/helper.tsx           F5d 상환 일정 도우미, 7j~7m 묶음 조정
   (tabs)/calendar.tsx         F5f
+  (tabs)/inbox.tsx            F9a, F9b 알림함(하단 탭 칸은 없음, 홈 종으로 연다)
   (tabs)/me/…                 F10a~F10h, closed.tsx = F9d 끝난 약속 보기(임시 위치)
   connect/…                   F2a~F2e 상대 연결 (F2f 신고는 넣지 않는 쪽(가안))
   contract/[id]/index.tsx     F5a(빌려준 사람), F5c(빌린 사람) 약속 상세
@@ -36,16 +37,15 @@ app/                          expo-router 화면 (파일 = 화면)
   contract/[id]/repay/…       F6a, F6b, F6f, F6g 갚기
   contract/[id]/received.tsx  F5b, F6e 갚은 돈이 들어옴(빌려준 사람)
   contract/[id]/overdue/…     F8b, F8d 연체
-  contract/[id]/change/…      7a~7f, 7h, 7o, 7p 갚는 중 변경 (7n은 sign/document, review.tsx = 7b 받는 쪽, 7j~7m 묶음 조정은 helper, structure.md 4-12절)
+  contract/[id]/change/…      7a~7f, 7h, 7o, 7p 갚는 중 변경 (7n은 sign/document, review.tsx = 받는 쪽 7b 또는 7m(묶음 요청), 7j~7l 묶음 조정은 (tabs)/helper, structure.md 4-12절)
   contract/[id]/receipt/[no]  회차 영수증 (F5a s2~s4, F6f)
   contract/[id]/done.tsx      F9c, F9e 완납
-  inbox.tsx                   F9a, F9b 알림함 (위치 결정 뒤, 아직 없음)
 src/
-  features/                   진짜 화면, 기능과 역할 폴더별 (structure.md). 지금은 auth/(F1g, F1h), connect/(F2a~F2e), home/(F1e, F1f), me/(F10a~F10d, F10f), negotiate/(F3a~F3f), sign/(F4a, F4b, F4c 요약, 원문, 손서명, 본인 확인, 상대 기다림, 체결, F4e 비대면 상대 기다림, 체결, F4h), fund/(F4f)가 있음
+  features/                   진짜 화면, 기능과 역할 폴더별 (structure.md). 지금은 auth/(F1g, F1h), connect/(F2a~F2e), home/(F1e, F1f), calendar/(F5f), inbox/(F9a, F9b), me/(F10a~F10d, F10f), negotiate/(F3a~F3f), sign/(F4a, F4b, F4c 요약, 원문, 손서명, 본인 확인, 상대 기다림, 체결, F4e 비대면 상대 기다림, 체결, F4h, F4m), fund/(F4f)가 있음
   ui/                         공통 부품
   ui/sign/                    서명 원문 종이 SignDocument, 손서명칸 SignaturePad, 남은 횟수 표시 ChangeQuota(아직 없음). 회차 편집표 InstallmentEditor 는 F3a 가 먼저 써서 ui/ 에 있음
   types/                      도메인 타입
-  api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류)
+  api/client.ts               API 함수 층 (Gateway 주소, 인증, 오류, 토큰이 만료되면 재발급 뒤 한 번 다시 보내기)
   api/connectRefresh.ts       연결 요청 뒤 다시 읽기, 받거나 거절한 초대 표시
   api/<기능>.ts               contract, connect(있음), negotiate(협상 API-CTR-15~19 있음, 진성민), sign(안전 확인 API-CTR-20, 서명 전 그만두기 있음, 진성민), user(내 정보 API-USR-19, 주계좌 후보와 바꾸기 API-USR-06, 07, 카카오 연동 API-USR-15 있음, 진성민). auth(로그인, 로그아웃, 계정 찾기 API-USR-16~18, 비밀번호 확인과 바꾸기, 탈퇴 API-USR-24, 21, 22 있음, 탁유진). repay(홈 금액 요약 getSummary, useHomeData API-TR-01, 갚기 repayInstallment API-TR-04, 송금 상태 getTransfer API-TR-05 있음, 탁유진). notice(상환 알림 설정 API-NTF-05, 06만 있음, 탁유진). change, helper, fund, account는 구현 예정(아직 없음). fund = 대여 송금, 진성민
   api/mock/                   목업 틀(mockCall, mockFail)
@@ -54,6 +54,9 @@ src/
   lib/kakao.ts                카카오 인증 받기 (모의만, 실제 SDK 는 아직)
   lib/session.ts              기기 번호(X-Device-Id)와 로그인 토큰을 들고 있음(저장소는 바꿔 끼움, node 테스트 있음)
   lib/sessionSetup.ts         저장소 고르기(휴대폰 expo-secure-store, 웹은 기기 번호만 localStorage, 토큰은 메모리. 브라우저가 저장소를 막으면 메모리)와 앱 시작 연결(installSession)
+  lib/tokenRefresh.ts         토큰 재발급(API-USR-12, 한 번에 하나, node 테스트 있음)
+  lib/sessionEnd.ts           로그인이 끝났을 때 할 일 한 곳(node 테스트 있음). 화면 쪽은 features/auth/parts/SessionEndWatcher.tsx
+  lib/usePreventRemove.ts     뒤로 가기 가로채기. expo-router 것 대신 이것을 쓴다(로그인이 끝나 돌아갈 때는 막지 않음)
   lib/oneAtATime.ts           같은 일을 앱 전체에서 한 번에 하나만(로그인이 요청부터 토큰 저장까지 씀, node 테스트 있음)
   lib/webSessionStorage.ts    웹 미리 보기 저장소(기기 번호만 localStorage, 막히면 메모리, node 테스트 있음)
   lib/useNavigateOnce.ts      화면 이동 한 번만(카드, 버튼 연타로 같은 화면이 두 번 쌓이지 않게. 화면에 돌아오면 풀림)
@@ -65,7 +68,7 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 
 - 파일마다 맡은 사람이 있다. 코드는 다른 멤버가 쓰고 주인이 검토한다([structure.md](structure.md) 4-0절). 남이 맡은 파일을 고쳤으면 PR 본문에 고친 파일과 이유를 적는다.
 - 공통 파일(`app/_layout.tsx`, `package.json`, `app.json`)에 패키지를 더하면 PR 제목에 `[deps]`를 붙인다.
-- 알림함 위치는 미정(팀 결정 대기)이다. 임시로 홈 오른쪽 위 종에서 연다.
+- 알림함은 `app/(tabs)/inbox.tsx` 이고 홈 오른쪽 위 종에서 연다. 하단 탭에는 칸이 없다(12.23 결정).
 
 ## 화면 하나를 맡았을 때
 
@@ -82,7 +85,7 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `Button` | `{label, onPress, kind?:'primary'\|'white'\|'text', danger?, disabled?, busy?, faded?, compact?, icon?, accessibilityHint?, renderLabel?}`. 기본 `primary`(큰 주 버튼 58). `white` = 흰 입체 버튼, `text` = 밑줄 글자 버튼. `danger`는 `white`, `text` 글자를 빨강으로(「약속 취소」, 「연결 끊기」). `busy`면 도는 표시를 보이고 잠근다(아래 「화면 규칙」). `faded`면 잠그고 평소 모양을 40% 흐리게(못 누르는 이유 글을 버튼 위에 같이 보일 때, 12.18 F5a b2, 12.19 F5c 갚기). `compact`는 두 버튼을 나란히 둘 때의 좁은 흰 버튼(글 Bold 15, 12.19 F5c 「일정 바꾸기 요청」, 12.20 F6f 「PDF 저장」). `renderLabel(style)`은 글을 쓰는 화면이 버튼 글 모양을 받아 직접 그린다(좁은 화면에서 한 줄을 지키려고 글자만 줄일 때, F5c 「2-2회차 3만원 갚기」 + `FitText`. 읽기 도구 글은 `label`). 화면 좌우 여백 20(`layout.bottomButtonX`)은 쓰는 화면이 준다 | 전부 |
 | `Page` | `{title, onBack?, progress?, children, footer?, scroll?, scrollRef?}`. 앱바 = `RoundBackButton` + 제목(하려는 일 짧게). `progress`에 `StepProgress`. 12.15 결은 주 버튼을 판 바로 아래 흐름(`children`)에 두고, `footer`(아래 고정)는 꼭 필요한 화면만. `onBack`이 없으면 돌아갈 화면이 있을 때만 뒤로 버튼을 보인다. 키보드가 뜨면 본문과 `footer`를 키보드 위로 올리고, 스크롤을 끌면 키보드가 내려간다 | 탭 아닌 모든 화면 |
 | `StepProgress` | `{steps: string[], current: number}`. 라벨은 흐름마다 넘긴다(번호는 부품이 붙임). `current`는 0부터, 칸 수 이상이면 모두 끝. 예: `['연결','협상','서명','송금']`, F7a `['고치기','확인','답 기다림','새 차용증']` | 연결부터 송금까지, 7번 |
-| `StepCard`(판) | `{children, label?, title?, checked?, header?:{index, total, title, done?}}`. 구역 하나 = 판 하나, 안에 흰 타일 1~3개. 12.15 결은 머리줄이 없다. `label` = 판 머리 글(14 Bold), `title` = 판 제목(Jua 22) + `checked`면 제목 왼쪽 체크 원. `header`는 옛 머리줄(배지, 구역 이름, 「n / N」)이고 F2a~F2d 12.10 틀에만 쓴다. `header.index` 를 주지 않으면 배지와 「n / N」 없이 이름(Jua 17)만 그리고 줄 높이는 배지 자리 24 그대로다(12.19 F5b 2235:1276 「받은 돈」, 4.5.2) | 흐름 화면 전부 |
+| `StepCard`(판) | `{children, label?, title?, checked?, header?:{index, total, title, done?, strong?, mark?}}`. `header.strong` = 번호 배지를 올리브 면 + Bold 13 으로(F1m). `header.mark` = 이름 바로 옆 표시(예: F5d 「AI 도우미」). 구역 하나 = 판 하나, 안에 흰 타일 1~3개. 12.15 결은 머리줄이 없다. `label` = 판 머리 글(14 Bold), `title` = 판 제목(Jua 22) + `checked`면 제목 왼쪽 체크 원. `header`는 옛 머리줄(배지, 구역 이름, 「n / N」)이고 F2a~F2d 12.10 틀에만 쓴다. `header.index` 를 주지 않으면 배지와 「n / N」 없이 이름(Jua 17)만 그리고 줄 높이는 배지 자리 24 그대로다(12.19 F5b 2235:1276 「받은 돈」, 4.5.2) | 흐름 화면 전부 |
 | `Card`(흰 타일) | `{children, divided?, padded?}`. `divided`면 안의 줄 사이에 1px 선 | 전부 |
 | `Row`(행 타일 안 줄) | `{title, sub?, subMark?(sub 안에서 형광 밑줄을 칠 낱말), icon?, tone?:'default'\|'warn', right?:'check'\|'wait'\|'chevron'\|'x'\|ReactNode, onPress?}`. `Card` 안에 넣는다. `check` 끝남, `wait` 기다림(점 3개), `chevron` 「›」 이동, `x` 멈춤. 큰 값은 `right`에 직접, 「내 차례」 알약은 `right={<RowPill label="내 차례" />}` | 서명 상태, 앱이 확인한 것, 남은 시간 등 |
 | `NoticeBar`(도착 띠) | `{text, onPress, actionLabel?, icon?, progress?, tone?:'gold'\|'blue'}`. 어두운 띠 + 「바로 보기 ›」(기본). 띠 전체를 누른다. `progress`(0~1)는 아래 줄. `tone='blue'` 는 비대면 계약(F2b, F2c)의 연파랑 | 아래 「화면 사이 이동」의 「바로 보기」 띠(F2a, F2b, F3, F4h) |
@@ -100,8 +103,8 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `Badge`(작은 배지) | `{label, tone?:'soft'\|'due'\|'quiet'\|'white', onPress?, accessibilityLabel?}`. 28 높이 알약, 좌우 11, Bold 13. `soft` = 올리브 연한 면(「영수증 ›」, 「보기 ›」), `due` = 노랑(「이번 차례」, 「확인 중」), `quiet` = 회색(「예정」, 영수증 번호), `white` = 흰 면(파인 줄 안 「내 주계좌」). `onPress` 가 있으면 누르는 자리를 넓힌다(12.18 F5a, 12.21 4.5.1). 회차 고치기 배지는 `InstallmentList`, 테두리 태그는 `ContextBand` 안에 있다 | F5a, F5c, F6f |
 | `DashedLine`(점선) | props 없음. 가로 점선 1.5 #E2E4D4, 읽기 도구에서 숨김(12.18 F5a 2204:103, 12.21 4.5.1) | 회차 원장, 영수증 표 |
 | `Note`, `Money`, `Empty` | 아직 없음. 4.1.2 범위 밖(#16)이라 쓰는 화면 작업 때 만들고 props를 이 표에 적는다 | 전부 |
-| `Toggle`(켜기 끄기) | `{value, onValueChange, accessibilityLabel, disabled?, size?:'md'\|'sm'}`. 바닥 50x30 알약 + 흰 손잡이 24(12.10 F10a 「상환 알림」). `size="sm"` = 34x20 + 손잡이 16, 꺼짐 `#CBCABC`(12.10 F1f 「완납 포함」), 누르는 범위는 md 와 같게 44 이상. 켜짐은 올리브 그라데, 꺼짐은 피그마에 없어 고르기 탭 바닥 색. 줄 글은 화면이 옆에 두고, 읽기 도구 이름은 꼭 받는다(switch + aria-checked). 서버에 저장하는 동안은 화면이 `disabled`(35% 흐림). 누르는 범위는 바닥을 감싼 44 이상의 누름 칸(hitSlop 은 웹에서 안 먹어서 쓰지 않음, 음수 바깥 여백이라 놓인 자리는 바닥 크기) | F10a 상환 알림, F1f 완납 포함 |
-| `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', tag?: string \| null, primary:{label,onPress,danger?,busy?}, secondary?:{label,onPress,busy?}, tertiary?:{label,onPress,busy?}, onClose, otter?: OtterPose}`. 머리 글은 `tone`이 정한다: `confirm` 「확인」(기본), `warn` 「예외」, `done`은 머리 글 없음. `tag`를 주면 그 글을 먼저 쓴다(F2 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」), `null`이면 머리 글 없음. 캐릭터 없음(12.10 결정). 다만 `otter` 를 주면 카드 위로 수달이 고개를 내민다(12.20 갚기 F6a, F6g 알림창과 갚기 모양 F1i a1, a2 만 `peekSweat`, 12.21). 버튼 3개는 F1g a1(`tertiary`). 덮개를 누르거나 안드로이드 뒤로, 웹 Esc면 `onClose`. 버튼 하나라도 `busy` 면 닫히지 않고 모든 버튼이 잠기며, 도는 표시는 요청을 보낸 버튼에 붙는다(예: 거절 확인창 「거절하고 끝내기」는 `secondary.busy`). 열려 있는 동안 토스트는 알림창 위에 뜬다. 큰 글자나 작은 화면에서는 카드가 화면 안에 머물고 머리, 본문, 버튼이 함께 스크롤된다. 읽기 도구 범위는 덮개와 토스트까지(iOS accessibilityViewIsModal) | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
+| `Toggle`(켜기 끄기) | `{value, onValueChange, accessibilityLabel, disabled?, size?:'md'\|'sm'}`. 바닥 50x30 알약 + 흰 손잡이 24(12.10 F10a 「상환 알림」). `size="sm"` = 34x20 + 손잡이 16, 꺼짐 `#CBCABC`(12.10 F1f 「완납 포함」), 누르는 범위는 md 와 같게 44 이상. 켜짐은 올리브 그라데, 꺼짐은 크기와 상관없이 `#CBCABC`(12.18 F10h). 줄 글은 화면이 옆에 두고, 읽기 도구 이름은 꼭 받는다(switch + aria-checked). 서버에 저장하는 동안은 화면이 `disabled`(35% 흐림). 누르는 범위는 바닥을 감싼 44 이상의 누름 칸(hitSlop 은 웹에서 안 먹어서 쓰지 않음, 음수 바깥 여백이라 놓인 자리는 바닥 크기) | F10a 상환 알림, F1f 완납 포함 |
+| `Sheet`(알림창) | `{visible, title, body: string \| ReactNode, tone?:'confirm'\|'warn'\|'done', tag?: string \| null, primary:{label,onPress,danger?,busy?}, secondary?:{label,onPress,busy?}, tertiary?:{label,onPress,busy?}, onClose, otter?: OtterPose}`. 머리 글은 `tone`이 정한다: `confirm` 「확인」(기본), `warn` 「예외」, `done`은 머리 글 없음. `tag`를 주면 그 글을 먼저 쓴다(F2 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」), `null`이면 머리 글 없음. 캐릭터 없음(12.10 결정). 다만 `otter` 를 주면 카드 위로 수달이 고개를 내민다(12.20 갚기 F6a, F6g 알림창과 갚기 모양 F1i a1, a2 만 `peekSweat`, 12.21). 버튼 3개는 F1g a1(`tertiary`). 버튼이 하나면 카드 아래 여백이 8 대신 16이다(부품이 알아서 함). 덮개를 누르거나 안드로이드 뒤로, 웹 Esc면 `onClose`. 버튼 하나라도 `busy` 면 닫히지 않고 모든 버튼이 잠기며, 도는 표시는 요청을 보낸 버튼에 붙는다(예: 거절 확인창 「거절하고 끝내기」는 `secondary.busy`). 열려 있는 동안 토스트는 알림창 위에 뜬다. 큰 글자나 작은 화면에서는 카드가 화면 안에 머물고 머리, 본문, 버튼이 함께 스크롤된다. 읽기 도구 범위는 덮개와 토스트까지(iOS accessibilityViewIsModal) | 전부. `danger`는 F10f a1, F8d a1, F5c a2 |
 | `toast(msg, {sub?, action?, undo?})` | 어두운 띠 두 줄(F7b a6). 2초, 누를 것(`action` 「PDF 보기」, `undo` 「되돌리기」)이 있으면 4초. 한 번에 하나. 그리는 곳은 `app/_layout.tsx`의 `ToastHost`. 알림창(RN Modal)이 열려 있으면 Modal 이 앱을 덮어서, `Sheet`가 Modal 안에 둔 `ToastHost`가 대신 그린다(알림창 위에 보임). iOS 는 읽기 도구에 읽어 준다 | 전부. 되돌리기는 F5c s4 「지우기」, F7b a6, F7d PDF 준비 |
 | `usePinInput` + `PinDots` + `PinPad`(PIN) | 12.10 피그마는 점이 화면 카드 안, 숫자판이 화면 맨 아래 하나라서 셋으로 나눴다(처음 표의 `PinPad` 하나 `{onComplete, tries, onForgot, summary}` 에서 바꿈). `const pin = usePinInput(onComplete, length = 6)` → `{filled, length, done, press, erase, clear}`. `onComplete` 는 `useCallback` 으로 감싸 넘긴다. 6자리가 차면 `onComplete(pin)` 을 한 번만 부르고(「입력」 버튼 없음) 들고 있던 숫자를 비운다. `done` 인 동안(clear 전까지) `PinPad` 는 키를 잠근다. 틀렸거나 「한 번 더」로 넘어갈 때, 화면을 떠날 때(스택은 뒤 화면을 살려 둔다) 화면이 `clear()`. 누른 숫자는 ref 에만 두고 화면 상태, 로그에 남기지 않는다(계산 `pinInput.ts`). `PinDots` `{filled, length?, tries?:{used, max}}` = 점 6개 + 틀린 횟수 막대와 「틀린 횟수 0/5, 5번 틀리면 잠겨요」(값은 서버 `pinFailedCount`), 담는 카드는 화면이 준다. `PinPad` `{input, disabled?, lockedText?, topHint?, bottomHint?}` = 화면 폭 전체 판 + 아래 안전 영역 여백. 숫자 10개는 열 때마다 섞고(crypto, 없으면 Math.random) 「재배열」로 다시 섞는다, 「지우기」. `lockedText`(F1i 「보내는 동안 숫자판은 잠겨요」)면 35% 흐림 + 어두운 알약. 「PIN을 잊었어요」 → F1j 버튼과 PIN 화면 배치(`Page` 아래 고정)는 PIN 화면 작업 때 | F1d, F1i, F1j, F10g, F4f, F6 |
 | `AccountChip`(계좌 칩) | `{owner:'me', account?} \| {owner:'peer', peerName}` + `destination?`. 「내 주계좌」, `account`(화면이 `useMe().primaryAccount` 를 넘김)를 주면 「내 주계좌 모의은행 110-***-482910」(서버가 가린 번호 그대로), 「하린님 주계좌」(상대는 번호를 받지 않음). 처음 표의 `showMasked` 는 부품이 API 를 부르지 않게 `account` 로 바꿈. 12.10 F1i 모양: 돈이 들어가는 쪽(`destination`)은 짙은 올리브 + 흰 글자, 나머지 연한 올리브. 12.08 F5a, F5c, F6a 의 회색 칩(테두리, 글자 12)과 다르다(진성민 확인). 사이 화살표는 화면이 그린다 | F1c, F1d s3, F1i, F5a, F5c, F8b, F10a. F10b는 계좌 카드(따로) |
@@ -111,8 +114,8 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `InstallmentBar`(회차 막대) | `{bars: BarView[], notes?: Record<칸 key, 글>}`(값은 `src/domain/contractDetail.ts` `detailBars`). 막대 8, 사이 4, 날짜 Bold 12 위 6. 낸 회차 초록, 이번 차례 노랑 테두리, 연체는 날짜만 빨강(디자인 규칙 3.6). `notes` = 막대 아래 4 에 회차 금액 「2-1회 7만원」(Medium 10 / 12 #5B6150, 이번 차례 #B7791F, 칸이 좁으면 낱말 사이에서 줄바꿈). 들어옴(F5b, F6e)은 나눈 회차가 있는 약속만 넘기고(12.20 F6e 2321:334~337, `src/domain/moneyIn.ts` `splitBarNotes`, 4.5.2), 빌린 사람 약속 상세(F5c)와 갚기 s4 는 늘 넘긴다(12.20 F6a s1, s4, F6g, `installmentBarNotes`, 10번). 넘기지 않으면 예전 모양 그대로. 읽기 도구에서 숨기고 감싼 카드가 한 번에 읽는다(12.18 F5a 2204:59, 12.21 4.5.1). 홈 카드 막대는 상태 글이 다르고 누르지 않아 홈 안(`features/home/shared/parts/ContractCard.tsx`)에 따로 그렸다 | F5a, F5c, F5b, 갚기 s4(F5c, s4, F6e 는 `notes`) |
 | `RoleRoute`(역할 고르기) | `{query, lender, borrower, fallback}`. `query` = `useContract` 결과, 성공이면 `contract.me` 로 둘 중 하나, 불러오는 중이거나 실패면 `fallback({error, onRetry, retrying})`(`error` null = 불러오는 중). 읽기 꺼짐(번호가 잘못됨)은 `CONTRACT_NOT_FOUND` 로 넘긴다([structure.md](structure.md) 3-1절, 12.21 4.5.1) | 역할 주소 전부 |
 | `roleText`(역할 낱말) | `roleText[role].money`, `.next`(「다음 받을 날」, 「다음에 갚을 날」), `.account`(「받는 곳」, 「보내는 곳」), `.receiptDue` 등. 보는 사람 기준 낱말을 화면마다 따로 쓰지 않는다([structure.md](structure.md) 7-3절, 12.21 4.5.1) | 상세, 영수증, 뒤 묶음 |
-| `BubbleHeader`(머리 말풍선) | `{title, lead?:{kind:'note', text} \| {kind:'person', name, text}, foot?(큰 문장 아래 작은 줄), otter, otterWidth?, titleSize?:'md'\|'sm', overlap?, otterSide?:'left'\|'right', accent?, otterCrop?:{width, height, imageWidth}}`. `otterSide='right'` 는 말풍선 왼쪽, 수달 오른쪽, 꼬리 모서리도 오른쪽(12.10 F10d, 12.17 탁유진 더함). `accent` 는 큰 문장 안에서 올리브(#4E5738)로 칠할 글 한 곳(처음 나오는 곳, 12.19 F5b 2235:1273 금액 「7만원」, 4.5.2). `otterCrop` 은 수달을 칸에 맞춰 잘라 그림: 그림을 폭 `imageWidth` 로 그려 칸 `width`×`height` 의 왼쪽 위에 맞추고 칸 밖은 자르며, 칸 위끝은 말풍선 위끝보다 8 위, 칸 아래끝은 아래 판 위끝(판까지 띄우지 않음), 말풍선 옆에 사이 8 로 붙는다(12.19 F5b 2235:1274, 12.20 F6e 2321:63 지갑 수달 CROP, 칸 122×120 그림 150, 4.5.2). 그림자는 그리지 않는다. 기본값 = 피그마 「머리 말풍선 (12.16)」 새 규격: 수달 128×124 + 말풍선 폭 224(큰 문장 196, Jua 21), 모서리 18/18/18/6, 안쪽 11/14/13/14, 사이 4, 자동 높이, 수달은 머리 아래쪽에 붙고 판과 겹치지 않음(아래 판까지 16). 첫 줄은 이름이 있으면 사람 줄(이름 원 22 + 이름 Bold 13 남색 + 뒤 글 Bold 12 올리브), 이름이 없으면 작은 라벨 줄(Bold 12 올리브), 또는 없음. `titleSize='sm'`(Jua 18), `overlap`(수달이 판에 걸침)은 옛 12.10 틀용이고 지금 쓰는 화면은 없다 | F2a s1(피그마 1961:327), 새 머리 화면(F3a, F4c 등) |
-| `Otter`(수달 자리) | `{pose: OtterPose, place?:'side'\|'center', width?}`. 말풍선 없음. `side` = 큰 문장 오른쪽, 판 윗선에 걸쳐 판 앞(감싼 줄에 `zIndex`), `center` = 끝 화면 가운데. `pose`는 34개(그림 파일 31장, 옛 이름 `peekHome`, `sad`, `pinky`는 `peek`, `comfort`, `pinkyFull` 파일을 함께 씀) 중 하나: `peek`, `peekHome`, `peekSweat`, `comfort`, `sad`, `pinkyFull`, `pinky`, `handshake`, `handshakeFlat`, `paper`, `paperMagnifier`, `phone`, `document`, `glassesRead`, `handsUp`, `wave`, `wallet`, `magnifier`, `card`, `chin`, `scratchSweat`, `coin`, `bell`, `bellHalf`, `calendar`, `dash`, `kakao`, `profile`, `laptopId`, `laptopPassword`, `bankbook`, `pin`, `findId`(그림과 쓰인 흐름은 `src/ui/README.md`). `bankbook`, `pin`, `findId`(위, 아래, 오른쪽)와 `pinkyFull`, `pinky`(아래)는 원본 그림이 잘려 있어(`CROPPED_POSES`) 판 뒤에 걸치는 자리에만 쓴다 | 입력 화면(큰 문장 옆), 끝 화면 |
+| `BubbleHeader`(머리 말풍선) | `{title, lead?:{kind:'note', text} \| {kind:'person', name, text}, foot?(큰 문장 아래 작은 줄), otter, otterWidth?, titleSize?:'md'\|'sm', overlap?, otterSide?:'left'\|'right', accent?, otterCrop?:{width, height, imageWidth}, otterTop?}`. `otterSide='right'` 는 말풍선 왼쪽, 수달 오른쪽, 꼬리 모서리도 오른쪽(12.10 F10d, 12.17 탁유진 더함). `accent` 는 큰 문장 안에서 올리브(#4E5738)로 칠할 글 한 곳(처음 나오는 곳, 12.19 F5b 2235:1273 금액 「7만원」, 4.5.2). `otterCrop` 은 수달을 칸에 맞춰 잘라 그림: 그림을 폭 `imageWidth` 로 그려 칸 `width`×`height` 의 왼쪽 위에 맞추고 칸 밖은 자르며, 칸 위끝은 말풍선 위끝보다 8 위, 칸 아래끝은 아래 판 위끝(판까지 띄우지 않음), 말풍선 옆에 사이 8 로 붙는다(12.19 F5b 2235:1274, 12.20 F6e 2321:63 지갑 수달 CROP, 칸 122×120 그림 150, 4.5.2). 그림자는 그리지 않는다. `otterTop` 은 수달 위끝을 말풍선 위끝보다 그만큼 아래에 둔다(12.16 7k, 7l 은 8). 기본값 = 피그마 「머리 말풍선 (12.16)」 새 규격: 수달 128×124 + 말풍선 폭 224(큰 문장 196, Jua 21), 모서리 18/18/18/6, 안쪽 11/14/13/14, 사이 4, 자동 높이, 수달은 머리 아래쪽에 붙고 판과 겹치지 않음(아래 판까지 16). 첫 줄은 이름이 있으면 사람 줄(이름 원 22 + 이름 Bold 13 남색 + 뒤 글 Bold 12 올리브), 이름이 없으면 작은 라벨 줄(Bold 12 올리브), 또는 없음. `titleSize='sm'`(Jua 18), `overlap`(수달이 판에 걸침)은 옛 12.10 틀용이고 지금 쓰는 화면은 없다 | F2a s1(피그마 1961:327), 새 머리 화면(F3a, F4c 등) |
+| `Otter`(수달 자리) | `{pose: OtterPose, place?:'side'\|'center', width?}`. 말풍선 없음. `side` = 큰 문장 오른쪽, 판 윗선에 걸쳐 판 앞(감싼 줄에 `zIndex`), `center` = 끝 화면 가운데. `pose`는 35개(그림 파일 32장, 옛 이름 `peekHome`, `sad`, `pinky`는 `peek`, `comfort`, `pinkyFull` 파일을 함께 씀) 중 하나: `peek`, `peekHome`, `peekSweat`, `comfort`, `sad`, `pinkyFull`, `pinky`, `handshake`, `handshakeFlat`, `paper`, `paperMagnifier`, `phone`, `document`, `glassesRead`, `handsUp`, `wave`, `wallet`, `magnifier`, `card`, `chin`, `scratchSweat`, `coin`, `bell`, `bellHalf`, `calendar`, `calendarMoney`, `dash`, `kakao`, `profile`, `laptopId`, `laptopPassword`, `bankbook`, `pin`, `findId`(그림과 쓰인 흐름은 `src/ui/README.md`). `bankbook`, `pin`, `findId`(위, 아래, 오른쪽)와 `pinkyFull`, `pinky`(아래)는 원본 그림이 잘려 있어(`CROPPED_POSES`) 판 뒤에 걸치는 자리에만 쓴다 | 입력 화면(큰 문장 옆), 끝 화면 |
 | `SignDocument`, `SignaturePad` | 원문 종이 `{contractNo, terms, content, signers}`(`src/ui/sign/SignDocument.tsx`, 조항 글은 서버가 준 `content` 를 그대로, 요약 카드는 `sign/shared/parts/SummaryCard.tsx`). 손서명칸 `SignaturePad` `{label, initialStrokes?, onCommit, onDrawingChange?, disabled?}`(`src/ui/sign/SignaturePad.tsx`, 4.4.3(2/2). 새 패키지 없이 PanResponder + react-native-svg. 선은 부품 안 ref 에 쌓고 손가락을 뗄 때 `onCommit`, ref 의 `toPngBase64()` 로 투명 PNG). 손서명칸과 필수 체크 2개(「원문 제1~5조를 다 읽고 이해했어요」, 「전자서명으로 도장을 대신하는 데 동의해요」, 피그마 F4c 1860:2153)를 한 타일에 둔 판은 `sign/shared/parts/SignPlate.tsx`, 「인증하고 서명하기」와 포트원 인증은 화면(`sign/shared/ReadAndSign/`)과 `sign/shared/hooks/useSignSubmit.ts`. 「고칠 곳이 있어요, 다시 협상」(a3)도 화면이 그린다. 아직 없는 것: 새 차용증(7번) = 요약 카드 + 「원문 보고 서명하기」 한 단계, 대체하는 차용증, 지금까지 거래, 바뀌는 내용 전/후, 서명 상태(그때 이 부품들을 다시 씀) | F4c, F4h, 7번 새 차용증, 7k s3 |
 | `InstallmentEditor`(회차 고치기 타일) | `{lines:{key, name, date, amount, locked?}[], total, onChangeAmount(key, amount), okText, title?, hint?, onReset?, disabled?}`. 12.17 F3a(4.3.5)에서 만듦. 맞는지는 `balanceGap`(`src/domain/schedule.ts`). 흰 타일 하나 안에 머리 「회차별 금액」 + 알약 「눌러서 고칠 수 있어요」, 회차 줄(회차 이름, 날짜, 금액), 합계 줄(피그마 F3a s1 그대로 한 줄 「합계 / 30만 원, 빌릴 돈과 같아요 / 맞음」 연두 칩, 안 맞으면 「25만 원, 5만 원 모자라요」 빨강 글자 + 「다름」 칩. F7 `SumRow` 는 글이 길어 360 폭에서 꺾여 쓰지 않음), 「↻ 초기화」. 금액을 누르면 그 자리에 숫자 칸(원 단위)이 열리고 쓰는 대로 `onChangeAmount` 로 넘겨 합계 줄과 보내기 검사가 같은 금액을 본다(칸을 벗어나거나 완료는 칸만 닫음, 「초기화」는 열린 칸도 닫음). 날짜와 회차 수는 화면이 정해 넘긴다(협상은 `src/domain/schedule.ts` `scheduleFromDue`, 「초기화」는 `respread`). 합계가 안 맞을 때 보내기 막기와 알림창(F3a a1, F3b a7)은 화면이. 7o 는 잠근 회차(`locked`, 흐린 글자)로 쓴다. 처음 표의 `InstallmentList` 칸 모양은 피그마 F3a 회차별 금액 타일(한 타일 안 줄)과 달라 쓰지 않았다 | F3a, F3b, 7o |
 | `CountStepper`(수 고르기 줄) | `{label, hint?, value, min, max, unit?, onChange, disabled?}`. 흰 타일(`Card`) 안에 넣는다. 「−」 수 「+」, 끝에 닿으면 그쪽 버튼이 흐려지고 막힌다. 읽기 도구는 adjustable 로 올리고 내린다 | F3a s1, s4 「몇 번에 나눠 갚을까요」, F3b s2 「몇 번에 나눠 받을까요」 |
@@ -194,13 +197,13 @@ type ChangeRequest = {
 - 함수 안은 `EXPO_PUBLIC_USE_MOCK=1`이면 `src/api/mock/`, 아니면 실제 호출이다. 실제 호출은 `request<T>(명세 Path)`이고 앞의 `/api/v1`은 `client.ts`가 붙인다. 응답이 명세 모양 그대로라 지금 있는 함수는 변환 없이 연다(`getContract`만 앱 역할 `me`를 붙인다).
 - 목업 지연은 300ms로 통일한다(로딩 화면 확인용).
 - 명세에 없는 것은 목업에 먼저 만들고 `src/api/MISSING.md`에 한 줄씩 적는다. 백엔드에 넘길 목록이다. 예: 찍은 뒤 연결 단계의 시간 제한, QR 값 모양.
-- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 패널에는 묶음 제목 없이 스위치 48개가 `DEV_FLAG_LABELS` 순서대로 한 줄씩 나열된다. 48개 중 앞 15개는 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`. 연체, 오늘 갚는 날, 갚기 확인 중을 같이 켜면 요청의 바꾸기 전 2-2회차 날짜도 회차 원장과 같은 날, `postponeRequestFor`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 오늘 갚는 날(F5c b1, 2-2회차 기한이 목업 오늘), 갚기 확인 중(F5a b3, F5c b3, `pendingRepayment` 가 `CONFIRMING`), 볼 수 없는 약속(F5a, F5c, F6f a2, `NOT_PARTY`), 영수증 PDF 만드는 중(F5a b4, F6f b2, `GENERATING`), 영수증 PDF 실패(F6f a3), 도우미 꺼짐(F5c s2, 도우미 목업 `src/api/mock/fixtures/assistant.ts`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 잔액 부족(F6a a3, 갚기 목업 `src/api/mock/fixtures/repayStory.ts` 가 읽음), 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`)이다. 만료됨은 지금 목업에서 읽는 곳이 없다(변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 카카오 미연동 로그인은 가입 목업(`src/api/mock/fixtures/signup.ts`)이 읽는다. 목업 카카오 로그인은 카카오 연동(F10c, 가입 뒤 a3)에 성공한 아이디로 들어간다(처음은 박도윤). 가입 대기인지는 아이디 로그인, 내 정보와 같은 기준이라, 그 아이디가 가입 중이거나 「주계좌 없음」을 켠 박도윤이 가입을 마치기 전이면 F1c. 다음 2개는 로그인(F1g, `src/api/mock/fixtures/auth.ts`) 스위치다: 다른 기기 로그인 끊음(`replacedOtherDevice` true, 토스트), 로그인 너무 많이 시도(`RATE_LIMITED`). 목업 로그인 계정은 아이디 `doyun_park`, 비밀번호 `barobaro1!`(시험 값)이고 「주계좌 없음」을 켜면 PENDING 으로 로그인돼 F1c 로 간다. 켠 채 가입을 마치면 새로 고치기 전까지 약속을 시작할 수 있어요. 알림창을 다시 보려면 새로 고친 뒤 스위치를 다시 켜 주세요. 「주계좌 없음」부터 뒤 11개가 연결(F2, `src/api/mock/fixtures/connect.ts`) 스위치다: 주계좌 없음(`noMainAccount`, F2a a0), QR 만료(F2a a1, F2d a1), 이미 쓴 QR, 내 QR 찍음(F2d a1), 상대가 아니라고 함(F2a a2, F2d a3), 없는 아이디(F2b a1), 초대 만료(F2b a4, F2c a1), 초대 거둬짐(F2c a4), 초대 거절당함(F2b a5), 내 초대 아님(F2c a2, 초대 조회, 수락, 거절만 바꾸고 계약 상세는 그대로), 초대 응답 못 받음(`inviteReplyLost`, F2b 보내기와 거두기, F2c 받기와 거절이 서버에서는 되고 응답만 `TIMEOUT`). 연결 목업은 실제 시계로 3분이 지나면 끝나고, 패널의 「연결 목업 처음으로」로 다시 연다(연결에서 협상 목업으로 옮겨 간 계약도 함께 지움). 찍은 QR 값은 목업이 띄운 값이 아니어도 한 번만 쓰여서(F-CTR-05), 같은 값을 다시 찍어 보려면 이 버튼을 누른다. 그다음 4개는 협상(F3) 스위치다: 내용 바뀜, 합의 못 마침, 거둘 수 없음, 역제안 5번 다 씀(아래 「협상 목업」). 그다음 2개는 서명(F4) 스위치다: 안전 확인 응답 못 받음, 이미 안전 확인에 답함(아래 「서명 목업」). 그다음 3개는 내 정보(F10, `src/api/mock/fixtures/user.ts`) 스위치다: 바꿀 계좌 없음(`noAccountCandidates`, F10b s2 안내 한 줄), 계좌 등록 실패(`accountRegisterFail`, F10b a2), 이미 다른 아이디의 카카오(`kakaoAlreadyLinked`, F10c a2). 주계좌 바꾸기, 계좌 등록, 카카오 연결은 목업 안에 아이디마다 남아서(`userMock`) 페이지를 새로 열면 처음으로 돌아간다. 그다음 2개는 본인인증과 계정 찾기(`src/lib/identity.ts`, `src/api/mock/fixtures/auth.ts`) 스위치다: 본인인증 창 실패(`identityFailed`, F1b a2, F1h 토스트), 가입한 아이디 없음(`accountNotFound`, F1h a3). 목업 본인인증은 테스트 인증 창(포트원 키가 있으면 포트원 테스트 창)을 마친 뒤 목업이 받는다(아래 「목업과 시험」). 비밀번호를 바꾸면 목업 로그인 비밀번호도 바뀌고(`authMock`), 페이지를 새로 열면 `barobaro1!` 로 돌아간다. 그다음 6개는 가입(F1b, `src/api/mock/fixtures/signup.ts`) 스위치다: 이미 쓰는 아이디(`loginIdTaken`, a5), 만 19세 미만(`signupUnderage`, a3), 이미 가입한 사람(`signupDuplicate`, a4), 진행하던 가입 있음(`signupResume`, a7), 본인인증 결과 모름(`signupResultUnknown`, a8. 가입 요청마다 처음 한 번만 503 이고 「다시 확인하기」는 성공해서, 웹에서 a8 이 개발 버튼을 가려도 넘어간다), 가입 시간 지남(`signupExpired`, 그 가입 요청과 잡은 아이디를 푼다). 본인인증까지 마친 아이디는 목업에 가입 계정으로 남아(`authMock.pending`) 그 아이디와 비밀번호로 로그인하면 가입 완료 전에는 F1c 로, 완료 뒤에는 홈으로 간다(페이지를 새로 열면 사라짐). 그다음 2개는 가입 마무리(F1c, F1d, `src/api/mock/fixtures/user.ts`) 스위치다: 은행 답이 늦음(`bankSlow`, F1c a2), 가입 마치기 실패(`signupFinishFail`, F1d a4). 마지막 1개는 PIN 잠김(`pinLocked`, `src/api/mock/fixtures/pin.ts`, 5번 틀린 것으로 봄 → F1i a2, F10g 잠김 창. F1j 로 새 PIN 을 정하면 풀림)이다. 목업 PIN 은 가입을 마친 박도윤 기준 `258036`(시험 값)이고, 바꾸거나 다시 정한 PIN 은 페이지를 새로 열 때까지 남는다. 가입 대기 계정(「주계좌 없음」 박도윤, 가입 완료 전인 가입자)은 PIN 을 정하기 전이라 PIN 확인과 다시 정하기(F1j, 「PIN 잠김」을 켜도)가 `PIN_NOT_SET` 으로 거절되고(토스트 「PIN을 아직 정하지 않았어요. 가입을 마쳐 주세요.」), 가입 완료(F1d) 뒤에는 그때 정한 PIN 으로 확인된다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
+- **예외 상태 스위치(`devState`)**: 개발 모드에서만 화면 오른쪽 아래 작은 버튼으로 연다. 패널에는 묶음 제목 없이 스위치 67개가 `DEV_FLAG_LABELS` 순서대로 한 줄씩 나열된다. 67개 중 앞 15개는 네트워크 오류, 약속 없음(빈 목록, F1e 홈), 연체(2-2회차가 `OVERDUE`, 계약은 `REPAYING` 그대로), 변경 요청 답 기다림(`pendingChange`. 연체, 오늘 갚는 날, 갚기 확인 중을 같이 켜면 요청의 바꾸기 전 2-2회차 날짜도 회차 원장과 같은 날, `postponeRequestFor`), 거절됨(변경 요청, 7c. 열린 요청 없이 `requestsInCurrent` 1, 거절된 요청은 변경 이력용 목업 `rejectedRequest`), 변경 3번 다 씀(`changesUsed` = `changesMax`), 오늘 갚는 날(F5c b1, 2-2회차 기한이 목업 오늘), 갚기 확인 중(F5a b3, F5c b3, `pendingRepayment` 가 `CONFIRMING`), 볼 수 없는 약속(F5a, F5c, F6f a2, `NOT_PARTY`), 영수증 PDF 만드는 중(F5a b4, F6f b2, `GENERATING`), 영수증 PDF 실패(F6f a3), 도우미 꺼짐(F5c s2, 도우미 목업 `src/api/mock/fixtures/assistant.ts`), 만료됨(변경 요청, 만료된 요청은 `expiredRequest`), 잔액 부족(F6a a3, 갚기 목업 `src/api/mock/fixtures/repayStory.ts` 가 읽음), 카카오 미연동 로그인(a1, `KAKAO_NOT_LINKED`)이다. 만료됨은 지금 목업에서 읽는 곳이 없다(변경 PR 에서 연결). 패널 레이블 끝에 「(목업 없음)」으로 보인다. 카카오 미연동 로그인은 가입 목업(`src/api/mock/fixtures/signup.ts`)이 읽는다. 목업 카카오 로그인은 카카오 연동(F10c, 가입 뒤 a3)에 성공한 아이디로 들어간다(처음은 박도윤). 가입 대기인지는 아이디 로그인, 내 정보와 같은 기준이라, 그 아이디가 가입 중이거나 「주계좌 없음」을 켠 박도윤이 가입을 마치기 전이면 F1c. 다음 4개는 로그인(F1g, `src/api/mock/fixtures/auth.ts`) 스위치다: 다른 기기 로그인 끊음(`replacedOtherDevice` true, 토스트), 다른 기기에서 로그인됨(`sessionReplaced`)과 로그인 끝남(`sessionEnded`, 둘은 `src/api/mock/index.ts`, 아래 「토큰 재발급과 로그인 끝」), 로그인 너무 많이 시도(`RATE_LIMITED`). 목업 로그인 계정은 아이디 `doyun_park`, 비밀번호 `barobaro1!`(시험 값)이고 「주계좌 없음」을 켜면 PENDING 으로 로그인돼 F1c 로 간다. 켠 채 가입을 마치면 새로 고치기 전까지 약속을 시작할 수 있어요. 알림창을 다시 보려면 새로 고친 뒤 스위치를 다시 켜 주세요. 「주계좌 없음」부터 뒤 11개가 연결(F2, `src/api/mock/fixtures/connect.ts`) 스위치다: 주계좌 없음(`noMainAccount`, F2a a0), QR 만료(F2a a1, F2d a1), 이미 쓴 QR, 내 QR 찍음(F2d a1), 상대가 아니라고 함(F2a a2, F2d a3), 없는 아이디(F2b a1), 초대 만료(F2b a4, F2c a1), 초대 거둬짐(F2c a4), 초대 거절당함(F2b a5), 내 초대 아님(F2c a2, 초대 조회, 수락, 거절만 바꾸고 계약 상세는 그대로), 초대 응답 못 받음(`inviteReplyLost`, F2b 보내기와 거두기, F2c 받기와 거절이 서버에서는 되고 응답만 `TIMEOUT`). 연결 목업은 실제 시계로 3분이 지나면 끝나고, 패널의 「연결 목업 처음으로」로 다시 연다(연결에서 협상 목업으로 옮겨 간 계약도 함께 지움). 찍은 QR 값은 목업이 띄운 값이 아니어도 한 번만 쓰여서(F-CTR-05), 같은 값을 다시 찍어 보려면 이 버튼을 누른다. 그다음 4개는 협상(F3) 스위치다: 내용 바뀜, 합의 못 마침, 거둘 수 없음, 역제안 5번 다 씀(아래 「협상 목업」). 그다음 12개는 서명(F4) 스위치다(아래 「서명 목업」). 그다음 6개는 내 정보(F10, `src/api/mock/fixtures/user.ts`) 스위치다: 바꿀 계좌 없음(`noAccountCandidates`, F10b s2 안내 한 줄), 계좌 등록 실패(`accountRegisterFail`, F10b a2), 이미 다른 아이디의 카카오(`kakaoAlreadyLinked`, F10c a2), 상환 알림 못 읽음(`alertReadFail`), 저장 못 함(`alertSaveFail`), 날 없음(`alertNoDays`, 셋 다 F10h). 주계좌 바꾸기, 계좌 등록, 카카오 연결은 목업 안에 아이디마다 남아서(`userMock`) 페이지를 새로 열면 처음으로 돌아간다. 그다음 4개는 알림함(F9a, F9b, `src/api/mock/fixtures/inbox.ts`) 스위치다: 이하린 알림함(`inboxBorrower`), 알림 하나도 없음(`inboxEmpty`), 알림함 못 읽음(`inboxReadFail`), 모두 읽음 못 함(`inboxReadAllFail`). 그다음 2개는 본인인증과 계정 찾기(`src/lib/identity.ts`, `src/api/mock/fixtures/auth.ts`) 스위치다: 본인인증 창 실패(`identityFailed`, F1b a2, F1h 토스트), 가입한 아이디 없음(`accountNotFound`, F1h a3). 목업 본인인증은 테스트 인증 창(포트원 키가 있으면 포트원 테스트 창)을 마친 뒤 목업이 받는다(아래 「목업과 시험」). 비밀번호를 바꾸면 목업 로그인 비밀번호도 바뀌고(`authMock`), 페이지를 새로 열면 `barobaro1!` 로 돌아간다. 그다음 6개는 가입(F1b, `src/api/mock/fixtures/signup.ts`) 스위치다: 이미 쓰는 아이디(`loginIdTaken`, a5), 만 19세 미만(`signupUnderage`, a3), 이미 가입한 사람(`signupDuplicate`, a4), 진행하던 가입 있음(`signupResume`, a7), 본인인증 결과 모름(`signupResultUnknown`, a8. 가입 요청마다 처음 한 번만 503 이고 「다시 확인하기」는 성공해서, 웹에서 a8 이 개발 버튼을 가려도 넘어간다), 가입 시간 지남(`signupExpired`, 그 가입 요청과 잡은 아이디를 푼다). 본인인증까지 마친 아이디는 목업에 가입 계정으로 남아(`authMock.pending`) 그 아이디와 비밀번호로 로그인하면 가입 완료 전에는 F1c 로, 완료 뒤에는 홈으로 간다(페이지를 새로 열면 사라짐). 그다음 2개는 가입 마무리(F1c, F1d, `src/api/mock/fixtures/user.ts`) 스위치다: 은행 답이 늦음(`bankSlow`, F1c a2), 가입 마치기 실패(`signupFinishFail`, F1d a4). 마지막 1개는 PIN 잠김(`pinLocked`, `src/api/mock/fixtures/pin.ts`, 5번 틀린 것으로 봄 → F1i a2, F10g 잠김 창. F1j 로 새 PIN 을 정하면 풀림)이다. 목업 PIN 은 가입을 마친 박도윤 기준 `258036`(시험 값)이고, 바꾸거나 다시 정한 PIN 은 페이지를 새로 열 때까지 남는다. 가입 대기 계정(「주계좌 없음」 박도윤, 가입 완료 전인 가입자)은 PIN 을 정하기 전이라 PIN 확인과 다시 정하기(F1j, 「PIN 잠김」을 켜도)가 `PIN_NOT_SET` 으로 거절되고(토스트 「PIN을 아직 정하지 않았어요. 가입을 마쳐 주세요.」), 가입 완료(F1d) 뒤에는 그때 정한 PIN 으로 확인된다. 시안의 「예외 보기」 버튼은 앱에 넣지 않는다.
 - DEV 패널 「상대 한 단계(연결)」: 가장 최근에 만든 연결 목업(`latestConnectId`)에서 상대가 할 일을 한 단계 한다. F2a 는 띄운 QR → 하린이 찍음 → 하린이 맞아요 → (내가 맞아요 뒤) 하린이 조건 보냄(`RESPOND_OFFER`, `latestOffer`). 할 일이 없으면 토스트 「지금은 상대가 할 일이 없어요」. QR 값이 30초를 넘겼으면 목업이 `JOIN_EXPIRED` 로 막는다(화면이 2초 전에 새 값을 받으므로 보통은 통과). F2d 는 찍은 QR → (내가 맞아요 뒤) 도윤이 맞아요(`NEGOTIATING`, s4). F2b 는 보낸 초대 → 하린이 받음(`NEGOTIATING`, s3) → (내가 빌려주는 사람이면) 하린이 조건 보냄. F2c 는 내가 빌려주는 사람인 초대(`/connect/open/7002`)를 받은 뒤 하린이 조건 보냄.
 - **협상 목업(F3a, F3b, `src/api/mock/fixtures/negotiate.ts`)**: 연결 목업이 협상 중(`NEGOTIATING`)으로 만든 계약은 협상 요청이나 상대 흉내가 처음 닿을 때 협상 목업으로 옮겨 오고, 그 뒤로는 협상 목업이 상세(API-CTR-02)를 준다(옮기기 전에는 연결 목업 값 + 남은 역제안 5). 주소로 바로 여는 시작 번호: `/contract/3001/negotiate` F3a s1(첫 제안 쓰기), `3002` F3b s1(1차 제안 받음), `3003` F3a s3(도윤님 역제안 받음), `3004` F3b s4(3차 제안 받음), `3005` F3f s3(박도윤이 역제안을 거둔 뒤), `3006` F3f s3(이하린이 첫 제안을 거둔 뒤), `3101`~`3109` 끝난 협상(F3c = `3101` 내가 거절, `3103` 내 차례에 24시간 / F3f = `3102` 내가 서명 전 그만둠, `3104` 하린님 거절, `3105` 하린님 차례에 24시간, `3106` 5번 넘김, `3107` 내가 「모르는 사람이에요」로 끊음, `3108` 하린님이 끊음 / F3d d1 = `3109` 하린님이 서명 전에 그만둠, 안전 멈춤과 같은 화면). 시작 번호는 홈 목록에 올리지 않는다. 시각은 실제 시계라 답 기한 24시간이 지나면 읽을 때 `EXPIRED` 로 끝난다. 협상 스위치 4개: 내용 바뀜(`negotiateConflict`, 제안, 거두기, 합의, 거절이 `VERSION_CONFLICT` → F3a a6, F3b a9), 합의 못 마침(`agreeUnavailable`, 합의가 503 → F3a a7, F3b a10), 거둘 수 없음(`offerNotWithdrawable`, 거두기가 `OFFER_NOT_WITHDRAWABLE` → a6, a9), 역제안 5번 다 씀(`counterUsedUp`, `counterRemaining` 0 → 「역제안」 막힘, F3b a1. 그래도 보내면 `COUNTER_LIMIT_EXCEEDED` 와 계약 파기. 서명 단계 상세에도 0 이라 F4c, F4h 「다시 협상」이 막히고 F4h s1 안내가 바뀜). DEV 패널 「상대 한 단계(협상)」는 마지막으로 연 협상 계약에서 상대가 할 일을 한다(내 제안을 기다리면 상대가 역제안, 남은 수 0 이면 합의 / 상대 첫 제안 전이면 하린 1차 제안). 그 아래 작은 버튼 「합의」, 「거절」, 「거둠」(내가 답할 상대 제안을 상대가 거둠), 「24시간」(답 기한 지남). 「협상 목업 처음으로」는 협상 목업과 시작 번호를 처음으로 되돌린다. 페이지를 새로 열어도 처음으로 돌아간다.
 - 협상 화면 다시 읽기: 실시간(RT-06, 07) 전이라 내 `myAction` 이 `WAIT_OFFER` 일 때만 5초마다 상세를 다시 읽는다(`src/features/negotiate/shared/hooks/negotiateStage.ts`). 그 밖(내 차례, 끝남)은 멈추므로 상대가 그사이 움직이면 누른 요청이 409 로 막혀 「내용이 바뀌었어요」 → 「다시 불러오기」(상세를 다시 읽고 서버 구역으로 바로 넘김). 협상 요청(`src/api/negotiate.ts` 훅)은 성공, 실패 모두 상세와 목록, 협상 기록을 다시 읽고 그동안 버튼을 잠근다(응답에 새 version 이 없음, MISSING.md M2). 그 다시 읽기까지 실패하면 옛 조건으로 이어서 누르지 못하게 「불러오지 못했어요」 → 「다시 불러오기」, 「홈으로」만 둔다(쓰던 조건은 남김). 못 읽은 채, 또는 요청을 보내는 중에 나갔다 캐시로 다시 들어오면 첫 다시 읽기가 끝날 때까지 바꾸는 동작(쓰기, 보내기, 거두기, 합의, 거절, 모르는 사람)을 요청 중처럼 잠그고(`entryHeld`, 앱 뒤로와 「홈에서 기다리기」는 그대로), 읽으면 풀고 또 실패하면 같은 안내를 띄운다. 무효화되지 않은 성공 상세로 들어오면 잠그지 않는다. F3a a6, F3b a9 는 처음엔 「다시 불러오기」 하나(피그마)이고 읽기에 실패했을 때만 「홈으로」가 붙는다. 409 뒤 이미 다시 읽었으면 또 읽지 않고 닫는다. 이 알림창들이 뜨면 열어 둔 확인창, 금액 창, 달력은 닫힌다. 요청은 `networkMode: 'always'` 라 오프라인에서 누른 합의가 나중에 저절로 나가지 않는다. 결과를 모르는 실패(`isResultUnknown`: 네트워크, 시간 초과, `HTTP_504`)는 다시 보내지 않고 다시 읽은 상태를 보인다.
-- **서명 목업(F4a, F4b, F4c, F4e, F4h, `src/api/mock/fixtures/sign.ts`, `original.ts`)**: 계약 상태는 협상 목업 저장소가 이어서 들고 있다(협상에서 합의하면 그 계약이 안전 확인으로 이어짐). 주소로 바로 여는 시작 번호(`signSeeds.ts`, 박도윤 쪽): `/contract/4001/sign` F4a(처음 맺는 약속), `4002` F4a 질문 없음(전에 맺은 적 있는 상대), `4003` 앱이 확인하지 못한 줄, `4004` F4b(이미 멈춘 협상), `4005` F4c(안전 확인을 이미 통과함), `4006` F4e s1(비대면 계약, 내 서명을 마치고 기다림), `4007` 비대면 계약의 F4c(안전 확인을 이미 통과함, 서명하면 F4e). 이하린 쪽: `4011` F4h s1(처음 맺는 약속), `4012` F4h 질문 없음, `4014` 이미 멈춘 협상, `4015` F4h s2(안전 확인을 이미 통과함). 목업의 내 정보는 늘 박도윤이라 빌리는 사람 쪽에서는 원문과 서명 줄의 내 이름을 이하린으로 둔다(`src/api/sign.ts` `useMyName`). 스위치: 안전 확인 응답 못 받음(`safetyReplyLost`, 서버는 저장하고 응답만 `TIMEOUT`), 이미 안전 확인에 답함(`safetyAnswered`, 다른 기기에서 먼저 통과한 것으로 보고 `SAFETY_ALREADY_ANSWERED`), 원문 만드는 중(`originalGenerating`), 원문 지문 다름(`originalHashMismatch`), 원문 받기 실패(`originalFetchFail`), 다시 협상 응답 못 받음(`reopenReplyLost`). 서명(API-CTR-22) 스위치: 서명 저장 못 함(`signUnavailable`, 503, 저장 안 함), 서명 지문 다름(`signHashMismatch`, `HASH_MISMATCH`), 서명 본인 아님(`signIdentityMismatch`, `IDENTITY_MISMATCH`), 서명 응답 못 받음(`signReplyLost`, 서버는 저장하고 응답만 `TIMEOUT`), 서명 요청 사라짐(`signRequestLost`, 서버에 닿지 않고 `TIMEOUT`). 포트원 인증 실패는 기존 「본인인증 창 실패」(`identityFailed`). 목업 서명은 둘째 서명이면 `CONCLUDED`(송금 기한 +24시간)로 바꾸고, 저장에 쓴 인증 ID 는 다시 받지 않는다(`IDENTITY_MISMATCH`). 원문 목업(`original.ts`)은 진짜 PDF 대신 원문 글과 조건을 이은 바이트를 주고, 지문은 그 바이트의 SHA-256 이다. DEV 패널의 「그만둠」, 「다시 협상」, 「서명」은 지금 보는(없으면 마지막으로 연) 계약에서 서명 단계 상대가 할 일이다(내가 먼저 서명했으면 「서명」으로 체결). 「협상 목업 처음으로」가 서명 번호도 되돌린다.
+- **서명 목업(F4a, F4b, F4c, F4e, F4h, F4m, `src/api/mock/fixtures/sign.ts`, `original.ts`)**: 계약 상태는 협상 목업 저장소가 이어서 들고 있다(협상에서 합의하면 그 계약이 안전 확인으로 이어짐). 주소로 바로 여는 시작 번호(`signSeeds.ts`, 박도윤 쪽): `/contract/4001/sign` F4a(처음 맺는 약속), `4002` F4a 질문 없음(전에 맺은 적 있는 상대), `4003` 앱이 확인하지 못한 줄, `4004` F4b(이미 멈춘 협상), `4005` F4c(안전 확인을 이미 통과함), `4006` F4e s1(비대면 계약, 내 서명을 마치고 기다림), `4007` 비대면 계약의 F4c(안전 확인을 이미 통과함, 서명하면 F4e). 이하린 쪽: `4011` F4h s1(처음 맺는 약속), `4012` F4h 질문 없음, `4014` F4m(이미 멈춘 협상), `4015` F4h s2(안전 확인을 이미 통과함). 목업의 내 정보는 늘 박도윤이라 빌리는 사람 쪽에서는 원문과 서명 줄의 내 이름을 이하린으로 둔다(`src/api/sign.ts` `useMyName`). 스위치: 안전 확인 응답 못 받음(`safetyReplyLost`, 서버는 저장하고 응답만 `TIMEOUT`), 이미 안전 확인에 답함(`safetyAnswered`, 다른 기기에서 먼저 통과한 것으로 보고 `SAFETY_ALREADY_ANSWERED`), 합의안 바뀜(`signOfferChanged`, 안전 확인이나 다시 협상이 닿기 직전에 새로 합의한 것으로 두어 `VERSION_CONFLICT`. 켜 두면 보낼 때마다 또 바뀜), 원문 만드는 중(`originalGenerating`), 원문 지문 다름(`originalHashMismatch`), 원문 받기 실패(`originalFetchFail`), 다시 협상 응답 못 받음(`reopenReplyLost`). 서명(API-CTR-22) 스위치: 서명 저장 못 함(`signUnavailable`, 503, 저장 안 함), 서명 지문 다름(`signHashMismatch`, `HASH_MISMATCH`), 서명 본인 아님(`signIdentityMismatch`, `IDENTITY_MISMATCH`), 서명 응답 못 받음(`signReplyLost`, 서버는 저장하고 응답만 `TIMEOUT`), 서명 요청 사라짐(`signRequestLost`, 서버에 닿지 않고 `TIMEOUT`). 포트원 인증 실패는 기존 「본인인증 창 실패」(`identityFailed`). 목업 서명은 둘째 서명이면 `CONCLUDED`(송금 기한 +24시간)로 바꾸고, 저장에 쓴 인증 ID 는 다시 받지 않는다(`IDENTITY_MISMATCH`). 원문 목업(`original.ts`)은 진짜 PDF 대신 원문 글과 조건을 이은 바이트를 주고, 지문은 그 바이트의 SHA-256 이다. DEV 패널의 「그만둠」, 「다시 협상」, 「새 합의」, 「서명」은 지금 보는(없으면 마지막으로 연) 계약에서 서명 단계 상대가 할 일이다(내가 먼저 서명했으면 「서명」으로 체결. 「새 합의」는 합의를 풀고 갚을 기한을 바꾼 새 제안에 다시 합의한 것까지 한 번에 해, 보는 도중 합의안이 바뀐 때를 본다). 「협상 목업 처음으로」가 서명 번호도 되돌린다.
 - **대여 송금 목업(F4f, `src/api/mock/fixtures/fund.ts`, `fundStory.ts`)**: 계약 상태는 협상 목업 저장소가 이어서 들고 있다(서명까지 마친 계약도 그대로 보낼 수 있음). 주소로 바로 여는 시작 번호(박도윤이 이하린에게 30만 원, `FUND_SEED_IDS`): `/contract/4021/fund` s1 → s4, `4022` s1b(내가 취소를 요청함), `4023` a7(상대가 취소를 요청함), `4024` 확인 중(결과가 오지 않음, 반환 보류도 이 모습), `4025` 40초 뒤 자동 취소, `4026` 이미 자동 취소됨, `4027` 은행 답이 12초 걸림(a11 → s4), `4028` a6(돌려받음), `4029` a13(같은 계좌), `4030` 받는 계좌 정지, `4031` 접수됐는데 응답만 못 받음, `4032` 요청이 두 번 다 닿지 않음(3분 20초 뒤 못 보냄), `4033` 첫 요청만 닿지 않음(다시 보내 s4), `4034` 접수됐는데 503(확인 중 → s4). 스위치: 잔액 부족(`insufficientBalance`, a2), 한도(`fundDailyLimit`, a5), 은행 점검(`fundMaintenance`, a3), 은행 연결(`fundUnavailable`, a12), 취소 응답 못 받음(`cancelReplyLost`), PIN 잠김(`pinLocked`). DEV 패널의 「취소 요청」, 「거둠」, 「동의」, 「거절」은 상대가, 「24시간」, 「도착」, 「반환」은 시간과 은행이 할 일이다. 「협상 목업 처음으로」가 송금 번호도 되돌린다.
-- **서명 단계 요청(안전 확인, 서명 전 그만두기, 다시 협상, 서명)은 되돌릴 수 없다.** 결과를 모르면 저절로 다시 보내지 않고 상세부터 다시 읽는다. 요청 중인지(`useSignSending`)와 요청 뒤 다시 읽지 못했는지(`useSignUnread`)는 쿼리 저장소에 있어 화면을 나갔다 와도 버튼이 잠겨 있다. 두 요청은 상세만 기다리고 홈 목록은 기다리지 않는다. 고른 답은 화면 안에만 있고, 보낼 때도 `sealOnce` 로 감싸 요청 기록에 남기지 않는다. 서명 단계(`SIGNING`) 동안은 내 차례여도 5초마다 상세를 다시 읽는다(두 사람이 각자 진행해서 상대가 먼저 그만둘 수 있음, `src/features/sign/shared/hooks/signStage.ts`).
+- **서명 단계 요청(안전 확인, 서명 전 그만두기, 다시 협상, 서명)은 되돌릴 수 없다.** 결과를 모르면 저절로 다시 보내지 않고 상세부터 다시 읽는다. 요청 중인지(`useSignSending`)와 요청 뒤 다시 읽지 못했는지(`useSignUnread`)는 쿼리 저장소에 있어 화면을 나갔다 와도 버튼이 잠겨 있다. 두 요청은 상세만 기다리고 홈 목록은 기다리지 않는다. 고른 답은 화면 안에만 있고, 보낼 때도 `sealOnce` 로 감싸 요청 기록에 남기지 않는다. 안전 확인(API-CTR-20)과 다시 협상(API-CTR-21)에는 사용자가 보고 답한 합의안의 번호(`offerId` = `latestOffer.offerId`)를 싣는다. 지금 합의안과 다르면 서버가 `VERSION_CONFLICT` 로 거절한다(API 명세 v0.6.59. `version` 은 상대가 서명해도 바뀌어 쓰지 않음). 보는 도중 합의안이 바뀌면 답과 알림창을 지우고 새 조건으로 처음부터 그린다. 보내기 직전에 번호를 새로 읽어 바꾸지 않는다(옛 답이 새 합의에 적용됨). 빌리는 사람의 「잘 모르겠어요」는 서버에 남기지 않기로 해, 앞 질문의 「네」로 멈출 때도 싣지 않는다. 서명 단계(`SIGNING`) 동안은 내 차례여도 5초마다 상세를 다시 읽는다(두 사람이 각자 진행해서 상대가 먼저 그만둘 수 있음, `src/features/sign/shared/hooks/signStage.ts`).
 - **서명 전 원문(F4c, API-DOC-01)**: 요약(s1)은 원문 조건 `terms` 로만 그린다(상세의 `latestOffer` 가 아님). F4c 를 열면 PDF 바이트를 받아 앱이 SHA-256 을 계산하고(`src/lib/sha256.ts`. 웹은 `crypto.subtle`, 앱은 `expo-crypto` 의 `digest` 로 기기에서 계산. JS 계산은 목업 지문과 대조용) 서버 `docHash`(대소문자 무시)와 같을 때만 원문 종이를 보인다(`src/features/sign/shared/hooks/useOriginalDocument.ts`, `originalState.ts`). 다르면 요약을 흐리게 하고 「다시 받기」. 이 확인은 「받은 PDF = 서버 원문」까지이고, 화면 글(`content`, `terms`)이 그 PDF 와 같은지는 서버가 같은 원본에서 만들어 보장해야 한다(MISSING.md 「원문 글」). PDF 받기는 30초 제한이 있고, 실패하면 원문을 한 번 새로 읽어 새 주소로 한 번 더 받는다. 바이트는 계산 뒤 버리고 주소와 지문은 로그에 남기지 않는다. 원문 쿼리 키는 합의한 제안 번호마다 따로 두고 화면이 없으면 바로 지워(gcTime 0) 다시 합의한 뒤 옛 원문을 그리지 않는다. 종이 글은 서버가 준 `content` 를 그대로 그린다(앱 가안, MISSING.md).
 - **서명 저장(F4c s2 → s5, F4h s3 → s4, API-CTR-22, 4.4.3(2/2), 4.4.6)**: 두 역할이 같은 화면(`sign/shared/ReadAndSign/`)을 쓴다. 아래 번호는 F4c 기준이고 F4h 는 a1 이 a3, s5 가 s4, s3 이 s6 이며 체결(s4) 대신 F4i 로 간다. 비대면 계약의 빌려주는 사람은 s3, s4 대신 F4e s1, s2 다. 원문 지문이 확인되고(위), 원문 종이 끝이 화면에 들어오도록 내리고(`reachedEnd`, 여유 24), 손서명칸에 그리고(선 길이 24 이상), 필수 확인 2개를 모두 체크해야 「인증하고 서명하기」가 켜진다(`src/features/sign/shared/hooks/signSubmit.ts` `canSign`). 누르면 서명 그림을 PNG 로 만들어 메모리에만 두고 s5 「서명 저장 전에 본인 확인해요」로 바꿔 그린다. 「본인 확인하기」는 이미 있는 포트원 인증(`src/lib/identity.ts` `startIdentityVerification`, 인증 ID 는 앱이 만든 UUID)을 열고, 마치면 multipart(`version`, `signImage` PNG, `docHash`, `consents` JSON, `identityVerificationId`)로 서명을 보낸다(`src/api/sign.ts` `submitSignature`. 본문 바이트는 `src/lib/multipart.ts` 가 만들고 앱은 `expo/fetch` 로 보냄. 응답 대기 20초). 인증 창 자리는 앱 뿌리 `app/_layout.tsx` 하나(로그인 묶음 밖인 서명 화면도 열어야 해서 옮김). 실패: 인증 실패, 취소, `IDENTITY_MISMATCH` → a1 「본인 확인이 안 됐어요」(「다시 인증하기」는 알림창만 닫고 s5 로. 닫히는 알림창 위에 인증 창을 바로 열면 iOS 가 보이지 않아서). 503(본문 코드 없는 503 포함) → 「지금 서명을 마치지 못했어요」, 「다시 시도」는 같은 그림, 지문, 확인, 인증 ID 를 다시 보낸다(team-hub 업무 「[앱] F4c, F4h 서명 저장 실패 알림창 추가」). 응답 없음, 504(본문 코드가 `UPSTREAM_UNAVAILABLE` 이어도), 본문 코드 없는 다른 5xx, 409 `REQUEST_IN_PROGRESS` 는 다시 보내지 않고 상세를 읽고 2초 뒤 다시 읽어(처리 중은 세 번까지), 내 서명이 있으면 s3, 체결이면 s4, 없으면 같은 알림창. 다시 읽기가 실패하면 「불러오지 못했어요」. `HASH_MISMATCH` 는 원문을 다시 받고 읽기부터(서명과 체크를 비움). 앱으로 돌아와 다시 읽은 원문의 서버 지문이 바뀌어 있어도 같다: 끝까지 읽음, 서명, 체크를 비우고 「원문이 바뀌었어요」를 알린다. 인증 창이 떠 있으면 이 화면이 연 창을 닫고 그 결과로 서명을 보내지 않는다. 이미 서명 저장을 보냈으면 결과를 기다려, 저장됐으면 그대로 넘어가고 저장되지 않았으면 「다시 시도」 대신 읽기부터 다시 한다(`useSignSubmit.ts` `originalChanged`). `CONSENT_REQUIRED` 는 체크를 다시. 이미 저장됐는데 다시 보내도 서버가 `ALREADY_SIGNED` 와 「인증 한 건은 서명 한 번」으로 막는다(멱등 키 없음). 모바일 웹(포트원 키가 있을 때)은 인증 앱을 다녀오면 화면이 새로 열려 서명이 지워지므로 서명을 지원하지 않는다(버튼을 끄고 「휴대폰 웹에서는 서명할 수 없어요. 앱에서 해 주세요」). 안드로이드 뒤로는 s5 에서 s2 로. 손서명칸에 그리는 동안은 본문 스크롤을 멈춘다. 선 좌표는 칸 폭이 아니라 폭 320 기준(`viewBox`, `src/ui/sign/signatureStrokes.ts` `PAD_VIEW_WIDTH`)이라 서명한 뒤 칸 폭이 바뀌어도(데스크톱 웹 창 줄이기, 기기 돌리기) 서명 전체가 칸 안에 보인다. 인증 창이 열린 채 서명 화면이 사라지면(같은 주소에서 「약속을 찾을 수 없어요」로 바뀜 등) 그 화면이 연 창만 닫는다(`identityWindowHold.ts`, 웹 PC 포트원 창은 SDK 창이라 닫지 못하고 결과만 버림). 스크롤이 없을 만큼 화면이 크면 원문 자리를 잰 때 끝까지 읽은 것으로 본다. 그림과 인증 ID 는 요청 기록에도 남기지 않는다(`sealOnce`).
 - 협상 기록(F3e)은 상세(API-CTR-02)를 읽은 뒤 기록(API-CTR-17)을 읽는다. 협상 중에 읽어 둔 기록에는 마지막 답이 빠져 있을 수 있어 쿼리 키를 따로 둔다(`useOfferRecord`, 끝난 협상과 맺은 약속 둘로 나눔. 맺은 약속의 상태가 바뀌어도 다시 부르지 않음). 상대가 거둔 제안, 끝난 이유, 누가 끝냈는지는 화면에 넣지 않는다(F-CTR-12, F-CTR-15). `offersPurgeAt` 이 지났으면 기록을 부르지 않고 a1 을 띄우고, 화면을 열어 둔 채 지나도 a1 로 바꾼다. 마지막 조건 카드는 거두지 않은 마지막 제안으로만 그린다(서버 `finalTerms` 는 상대가 거둔 조건일 수 있어 쓰지 않음, MISSING.md). 갚는 중에 조건을 바꿔 끝 번호가 늘어난 약속(`…-0042-2`)은 합의한 조건 옆에 차용증 번호를 붙이지 않는다. 다른 화면으로는 F3e 에 들어온 뒤 한 번 읽은 상세로만 보내고(캐시가 새것이어도 한 번 읽음), 읽지 못하면 「불러오지 못했어요」를 보인다. 목업으로 볼 때는 끝난 협상 번호에 `/history` 를 붙이고(`/contract/3104/negotiate/history`), 기록 확인용 번호가 따로 있다: `3201` 맺은 약속, `3202` 거둔 역제안(상대가 거둔 제안도 있지만 보이지 않음), `3203` a1 기록 지워짐, `3204` 회차마다 다른 금액과 다음 날 끝남, `3205` 오간 제안 없음, `3206` 12회차, `3207` 내가 거둔 제안만. 기본 약속 `42`, `1042`(조건을 바꾼 뒤라 번호 없음)와 홈의 `1043`, `1044`(한 번에 합의)도 기록이 열린다.
@@ -222,6 +225,7 @@ type ChangeRequest = {
 - 들어옴 목업: `/contract/1042/received` = F6e(2-1회차 7만원, 나눈 회차라 막대 아래 글과 「2회차를 2-1회차, 2-2회차로 나눴어요」), `/contract/1043/received` = F5b 모양(최민재 1회차 3만원. 2회차가 연체라 약속 카드와 다음 받을 날은 F5a 연체 규칙대로), `/contract/42/received` = 빌린 사람이라 약속 상세(F5c)로. devState 「네트워크 오류」는 a1, 「볼 수 없는 약속」은 a2(1042), 「영수증 PDF 만드는 중」이어도 영수증 줄은 그대로다.
 - 갚기 목업(10번 묶음, `src/api/mock/fixtures/repayStory.ts`): 기본 목업(42, 1042, 1043)과 따로 이야기 약속 넷을 둔다(11번 F6b 셋은 아래 줄). 날짜와 회차를 피그마에 맞추려고 약속마다 「오늘」이 다르다(`repayStoryToday`, `appToday(now, contractId)`). `1046` = F6a(오늘 3/5, 2-2회차 3만원 갚는 날), `1047` = F6g(오늘 2/28, 나누지 않은 2회차 10만원), `1048` = F6g b1(오늘 2/26, 상환일 전), `1049` = F6g b2(오늘 3/1, 2회차 연체 1일). 세 사람은 기본 목업과 같다(이하린이 빌린 사람, 박도윤이 빌려준 사람). 상대로 보이는 박도윤의 아이디는 피그마대로 `doyun99`(`doyunAsPeer`, 영수증 목업도 같음)이고, 목업 로그인 키 `doyun_park`(`people.ts` `DOYUN`)와는 따로다(F2, F3 화면의 상대 아이디도 `doyun99`). 갚은 결과(송금, 회차 PAID, 영수증 문서)는 목업 안에 남아 약속 상세, 영수증, 문서 목록이 같이 바뀌고 페이지를 새로 열면 처음으로 돌아간다. 갚기 결과를 고르는 주소 값 `devState`(개발 모드 목업만): `done`(기본, 1.2초 확인 중, 2.4초 완료), `a3` 잔액 부족, `a4` 은행 점검, `a5` 앞의 갚기 처리 중, `a6` 돈이 돌아옴(3초), `a7` 늦게 완료(11초, 5초부터 a7 화면), `a7-returned` 늦게 돌아옴(11초, a7 뒤 a6), `held` 끝나지 않음(a7 에 머묾), `a8` 같은 계좌, `a9` 은행 연결 안 됨, `common` 피그마에 없는 막힘(하루 이체 한도, 공통 알림창), `suspended` 보낸 뒤 계좌 정지로 실패(공통 알림창), `paid` 이미 갚은 회차(공통 알림창, 「확인」 뒤 약속 상세), `a10` 다른 기기에서 먼저 다 갚음(회차 PAID, 약속 완납, 이번 요청은 `INSTALLMENT_NOT_PAYABLE`. 한 번에 갚는 약속이면 F6b a10, 아니면 공통 알림창), `lost` 처리는 됐는데 응답을 잃음(조회로 이어 감), `unsent` 보내기 전에 끊김(같은 요청번호로 한 번 다시 보냄), `a2` PIN 잠김(F1i a2, 「PIN 잠김」 스위치와 같음). 값은 다음 갚기 요청 하나에 쓰이고 그 약속의 결과가 남는 동안 유지된다. 이미 진행 중인 갚기(확인 중)는 기본 목업 `42` 에 「갚기 확인 중」 스위치를 켜고 `/contract/42/repay` 로 본다(a7 부터, 끄면 약속 상세로).
 - 한 번에 갚기 목업(11번 묶음, 같은 파일): 박도윤(목업 로그인 사용자)이 빌린 쪽, 상대 정유나(`yuna_jung`), 차용증 L-20261203-0021(12월 3일 서명), 12/17 한 번에 5만원. `1050` = F6b s1(오늘 12/17, 갚는 날), `1051` = F6b b1(오늘 12/14, 상환일 전 D-3), `1052` = F6b b2(오늘 12/18, 연체 1일). 갚기 주소는 `/contract/1050/repay`, 상세는 `/contract/1050`(b1 `/contract/1051`, b2 `/contract/1052`, b2 에서도 갚을 수 있어 `/contract/1052/repay` 가 열린다). 알림창은 `/contract/1050/repay?devState=a3` 처럼 F6a 와 같은 값으로 연다(a1 은 틀린 PIN, a2 는 `?devState=a2`, a7 은 `?devState=a7`, a10 은 `?devState=a10`). 보낸 시각은 한국 19:20, 거래번호 T-20261217-0214, 영수증 R-20261217-0005(피그마 가안 값). 갚으면 회차가 바로 PAID 가 되고 약속은 1.5초 뒤 완납(`COMPLETED`, EVT-09 가 늦게 오는 모습)이라 s4 「약속 끝」 판은 그 뒤에 나온다. 완납 영수증(s5)은 `/contract/1050/receipt/1`. 완납이 된 뒤 상세 주소는 끝난 약속(`/contract/1050/done`, F9e)으로 간다. 이때부터 문서 목록에 완납 확인서(P-20261203-0021)와 거래 내역 증명서(H-20261203-0021)가 있고, 내용은 그 약속의 회차, 영수증, 송금에서 만든다. 서명한 차용증도 문서 목록에 있는 판마다 열린다.
+- 상환 캘린더 목업(14번 묶음, `src/api/mock/fixtures/calendar.ts`): `/calendar` 는 목업 오늘(2027-03-01)의 달로 열린다. 「이전 달」 세 번이면 피그마 달 2026년 12월(s1 12/6, s2 12/17, e1 은 점 없는 날), 「다음 달」 두 번이면 약속 없는 2027년 5월(e2, 「약속 없음」 스위치면 모든 달), e3 은 「네트워크 오류」 스위치를 켜고 아직 안 본 달로 넘긴다(본 달은 앞 값이 그대로 보임). 11월, 12월만 피그마 날짜로 따로 적었고 나머지 달은 약속 목업 회차에서 만든다.
 - 7번 화면 회차 번호: 피그마 7a~7p에는 「2회차」, 「2-2회차」로 적혀 있지만 앱은 `2-1`, `2-2` 규칙으로 만든다. 기본 목업은 이미 나눈 뒤라서, 7a~7p 시작 상태(나누기 전, 남은 변경 3번)용 목업을 따로 만든다.
 
 ## API 층과 기준 문서
@@ -273,7 +277,7 @@ type ChangeRequest = {
 | --- | --- | --- | --- |
 | F1 로그인 끝 | 자동 | `/(tabs)/home` | 없음, 세션에 토큰 |
 | F1e·F1f 홈 | 「+ 가족한테 돈 빌리기」 | `/connect` (F2a) | 없음 |
-| F1f 홈 | 「내 정보」 · 종 | `/(tabs)/me` (F10a) · 알림함(임시) | 없음 |
+| F1f 홈 | 「내 정보」 · 종 | `/(tabs)/me` (F10a) · `/(tabs)/inbox` (F9a, F9b) | 없음 |
 | F1f 홈 약속 카드 | 카드 전체(받을 약속, 갚을 약속, 연체, 서명 대기 등) | `/contract/[id]` (F5a, F5c). 연결 단계 카드(연결 대기, 상대 확인 중)는 그 연결 화면: 띄운 QR `/connect/qr` (F2a), 찍은 QR `/connect/scan` (F2d), 보낸 초대 `/connect/invite` (F2b s2), 받은 초대 `/connect/open/[contractId]` (F2c). 고르는 법은 `src/domain/homeCards.ts` `cardDestination`. 12.10 F1f 카드에는 「한 번에 갚기」 버튼이 없다 | `id`, `contractId` |
 | F1f 홈 돈 타일 | 받을 돈, 갚을 돈 | 같은 화면, 아래 「내 약속」을 그쪽만 보이고 그 자리로 내림(12.16 결정) | 없음 |
 | F2a s1 방식 고르기 | 「나는 빌려줘요」 + 대면 카드 | 계약 생성(API-CTR-04) 뒤 `/connect/qr` (F2a s2) | `contractId` |
@@ -306,7 +310,7 @@ type ChangeRequest = {
 | F2c s3 연결됨, 빌려주는 사람 | 「홈에서 기다리기」 / 조건이 오면 「하린님이 조건을 보냈어요」 띠 + 「바로 보기」 | `/(tabs)/home` / `/contract/[id]/negotiate` (F3b s1) | 없음 / `id` |
 | F2b s3(빌리는 사람이 보낸 초대), F2c s3, F2d s4 연결됨, 빌리는 사람 | 「조건 쓰기」 | `/contract/[id]/negotiate` (F3a s1) | `id` |
 | F2e 연결 안 됨 | 「다시 연결하기」 / 「다시 초대하기」 / 「홈으로」, 뒤로(앱 뒤로 버튼, 앱의 안드로이드 뒤로와 iOS 밀기. 웹 브라우저 뒤로는 가로채지 않음) | `/connect` (F2a s1) / `/connect/invite` (아이디를 채운 F2b s1, 읽어 둔 상세가 없으면 `/connect`) / `/(tabs)/home` | 없음 / `role`, `again`(읽어 둔 상세의 내 역할과 그 번호) / 없음 |
-| F3a, F3b 협상(`/contract/[id]/negotiate`) | 주소로 열기 | 상세로 고름: 협상 중이면 내 역할로 F3a(빌리는 사람) 또는 F3b(빌려주는 사람), 끝났으면 협상 종료, 합의됨(`SIGNING`)이면 `/contract/[id]/sign`, 아직 연결 단계면 `/connect/qr` / `/connect/scan`(QR) 또는 `/connect/invite`(초대, 받은 초대면 F2b 가 F2c 로 넘김. 캐시에 남은 연결 전 상세면 새로 읽을 때까지 옮기지 않고, 못 읽으면 「불러오지 못했어요」), 서명 뒤 단계면 `/contract/[id]`. 내 안전 멈춤(`SAFETY_STOP`)으로 끝났으면 `/contract/[id]/sign`(F4b) | `id` |
+| F3a, F3b 협상(`/contract/[id]/negotiate`) | 주소로 열기 | 상세로 고름: 협상 중이면 내 역할로 F3a(빌리는 사람) 또는 F3b(빌려주는 사람), 끝났으면 협상 종료, 합의됨(`SIGNING`)이면 `/contract/[id]/sign`, 아직 연결 단계면 `/connect/qr` / `/connect/scan`(QR) 또는 `/connect/invite`(초대, 받은 초대면 F2b 가 F2c 로 넘김. 캐시에 남은 연결 전 상세면 새로 읽을 때까지 옮기지 않고, 못 읽으면 「불러오지 못했어요」), 서명 뒤 단계면 `/contract/[id]`. 내 안전 멈춤(`SAFETY_STOP`)으로 끝났으면 `/contract/[id]/sign`(F4b, F4m) | `id` |
 | F3a s1, F3b s2 조건 쓰기 | 「제안 보내기」 / 「역제안 보내기」 | 알림창 a2 / a2b(F3b a4) 「보내기」 → API-CTR-15 → 같은 주소(F3a s2, s5, F3b s3). 합계가 안 맞으면 a1(F3b a7), 남은 역제안 0 이면 「역제안을 5번 다 썼어요」 | - |
 | F3a s3, F3b s1, s4 받은 제안 | 「역제안」 / 「고치지 않고 돌아가기」(앱 뒤로 같음) | 같은 화면 안 상태 F3a s4, F3b s2 / 받은 제안으로 | - |
 | F3a s3, F3b s1, s4 받은 제안 | 「이 조건으로 합의」 → 「합의」 | API-CTR-18 뒤 `/contract/[id]/sign`(replace). 503 이면 F3a a7, F3b a10 「다시 합의」 | `id` |
@@ -316,25 +320,27 @@ type ChangeRequest = {
 | F3f 협상 종료, 이유별(같은 주소 안 끝남 상태) | 「마지막 조건 보기 ›」 / 「홈으로」, 앱 뒤로 | F3c, F3d 와 같음(아래 줄). 지우는 때(`offersPurgeAt`)가 지나면 「협상 기록이 지워졌어요」로 바뀌고 「마지막 조건 보기 ›」와 이유 타일의 「…에 보낸 역제안」이 없어짐(F3c, F3d 도 같음) | `id` / 없음 |
 | F3a s2, s5, F3b s3 답 기다림 | 상대가 답하면 자동(띠 「도윤님이 역제안을 보냈어요」, 「하린님이 다시 제안했어요」, 「도윤님이 합의했어요」 + 「바로 보기」, 3초) | 받은 제안 구역 / 합의면 `/contract/[id]/sign`(F4h, F4a) | `id` |
 | F3a, F3b 보는 중 협상이 끝남 | a8 「끝난 이유 보기」 / 「홈으로」 | 같은 주소의 협상 종료 / `/(tabs)/home` | 없음 |
-| F3c, F3d 협상 종료(같은 주소 안 끝남 상태) | 「마지막 조건 보기 ›」 / 「홈으로」, 앱 뒤로 | `/contract/[id]/negotiate/history` (F3e) / `/(tabs)/home`. 「다시 연결하기」는 없음(F-CTR-14) | `id` / 없음 |
+| F3c, F3d 협상 종료(같은 주소 안 끝남 상태) | 「마지막 조건 보기 ›」 / 「홈으로」, 앱 뒤로 | `/contract/[id]/negotiate/history` (F3e) / `/(tabs)/home`. 알림함에서 연 것(`?from=inbox`)은 앱 뒤로와 안드로이드 뒤로가 알림함(쌓인 알림함으로 돌아가고, 주소로 바로 열었으면 알림함을 엶. 12.24 결정), 「홈으로」는 그대로 홈. 「다시 연결하기」는 없음(F-CTR-14) | `id` / 없음 |
 | F3e 협상 기록, 끝난 협상 | 「홈으로」 / 앱 뒤로 | `/(tabs)/home` / 열었던 협상 종료(주소로 바로 열었으면 `/contract/[id]/negotiate`) | 없음 / `id` |
 | F3e 협상 기록, 맺은 약속(F4n 에서 엶, 4.4.10 에서 잇는다) | 「차용증으로 돌아가기」, 앱 뒤로 | 열었던 화면(주소로 바로 열었으면 `/contract/[id]`) | `id` |
 | F3e a1 협상 기록이 지워졌어요 | 「홈으로」 / 창 밖, 뒤로 | `/(tabs)/home` / 열었던 화면 | 없음 |
 | F3e 협상 기록 | 기록이 없는 단계의 주소로 열기 | 상세를 새로 읽은 뒤 자동: 협상 중과 연결 단계 `/contract/[id]/negotiate`, 합의됨 `/contract/[id]/sign`, 연결이 끊긴 약속 `/contract/[id]` | `id` |
-| F4a, F4b, F4c, F4e, F4h 서명(`/contract/[id]/sign`) | 주소로 열기 | 상세로 고름: 안전 확인 전이면 F4a, 통과했으면 F4c, 내가 안전 확인에서 멈췄으면 F4b, 내 서명 뒤면 대면 계약은 F4c s3, 비대면 계약은 F4e s1. 빌리는 사람은 이 셋이 모두 F4h(s1, s2, s6)이고 멈추면 F4b 화면이 F4m 을 대신한다. 다시 협상 중이거나 끝난 협상이면 `/contract/[id]/negotiate`, 두 사람 서명 뒤에 새로 열면 `/contract/[id]`(빌려주는 사람이 보는 도중 체결되면 넘기지 않고 대면은 F4c s4, 비대면은 F4e s2, `concludedHere`. 빌리는 사람이 보는 도중 체결되면 `/contract/[id]/fund`, `concludedToFund`) | `id` |
+| F4a, F4b, F4c, F4e, F4h, F4m 서명(`/contract/[id]/sign`) | 주소로 열기 | 상세로 고름: 안전 확인 전이면 F4a, 통과했으면 F4c, 내가 안전 확인에서 멈췄으면 F4b, 내 서명 뒤면 대면 계약은 F4c s3, 비대면 계약은 F4e s1. 빌리는 사람은 이 셋이 모두 F4h(s1, s2, s6)이고 멈췄으면 F4m 이다. 다시 협상 중이거나 끝난 협상이면 `/contract/[id]/negotiate`, 두 사람 서명 뒤에 새로 열면 `/contract/[id]`(빌려주는 사람이 보는 도중 체결되면 넘기지 않고 대면은 F4c s4, 비대면은 F4e s2, `concludedHere`. 빌리는 사람이 보는 도중 체결되면 `/contract/[id]/fund`, `concludedToFund`) | `id` |
 | F4f 대여 송금(`/contract/[id]/fund`) | 주소로 열기 | 상세로 고름(`fundStage`): 송금 대기면 s1, 내 취소 요청이 열려 있으면 s1b, 상대 요청이면 a7, 처리 중이면 확인 중. 빌리는 사람은 F4i 자리 표시. 새로 열었을 때 이미 도착, 취소됐거나 서명 전이면 `/contract/[id]`. 보는 도중 도착하면 s4, 취소되면 「약속이 취소됐어요」 | `id` |
 | F4a 안전 확인 | 「서명하기」(세 질문에 모두 「아니요」) | API-CTR-20 PASS 뒤 같은 주소의 F4c | - |
 | F4a 안전 확인 | 「네」 → a1 「멈추기」 / 「답 다시 고르기」 | API-CTR-20 STOPPED 뒤 같은 주소의 F4b / 그 답을 비우고 그대로 | - |
 | F4a 안전 확인 | 「약속 취소」 → a2 「약속 취소」 | API-CTR-19 QUIT 뒤 `/contract/[id]/negotiate`(협상 종료) | `id` |
 | F4a 안전 확인, 그 뒤 서명 화면 보는 중 | 상대가 그만둠(상대의 안전 멈춤도 같음) / 상대가 합의를 풂 | 보던 화면 위에 알림창 「협상이 끝났어요」 → 「끝난 이유 보기」 `/contract/[id]/negotiate` 또는 「홈으로」 / 토스트 「하린님이 합의를 풀었어요」와 함께 `/contract/[id]/negotiate` | `id` |
+| F4a, F4c, F4h 보는 중 | 합의안이 다른 것으로 바뀜(다시 읽어 앎, 또는 요청이 `VERSION_CONFLICT` 로 거절됨) | 같은 주소에서 안전 확인부터, 고른 답과 알림창은 지움. 토스트 「그사이 내용이 바뀌었어요 / 조건을 다시 확인해 주세요」. 요청 중이면 끝난 뒤에 띄운다. 그 요청이 「멈추기」였으면 대신 「아직 멈추지 않았어요 / 그사이 내용이 바뀌었어요. 다시 확인해 주세요」(다른 기기에서 새 합의안의 안전 확인이나 서명까지 마쳐 「멈추기」가 없는 화면이면 둘째 줄이 「멈추려면 약속을 취소해 주세요」). 멈춤 알림창(a1)이 떠 있다가 저절로 닫힌 때도 같은 글. 「약속 취소」였으면 서버가 거절한 때 「약속을 취소하지 못했어요 / 그사이 내용이 바뀌었어요」, 시간 초과, 연결 끊김, 본문 코드 없는 5xx, `INTERNAL_ERROR`, `UPSTREAM_UNAVAILABLE` 로 결과를 모를 때 「응답을 받지 못했어요 / 그사이 내용이 바뀌었어요」(그만두기에는 합의안 번호가 없어 늦게 처리될 수 있음). 상대가 합의를 풀어 되지 않았으면(멈춤 알림창이 떠 있는 사이 풀린 때도) 둘째 줄이 「하린님이 합의를 풀었어요」이고 협상 화면으로(이 기기가 보낸 다시 협상의 기록이 남아 있으면 누가 풀었는지 말하지 않고 「지금 상태를 다시 불러왔어요」). 상대 서명을 기다리는 화면에서 다른 기기로 새 합의의 서명까지 마쳤으면 그 화면에 남고 알림창만 닫는다. 이미 끝난 협상이면 띄우지 않음 | - |
 | F4c s1 차용증 요약 | 「원문 보고 서명하기」 | 같은 화면 아래 s2 원문을 펼치고 그 자리로 옮김 | - |
 | F4c s1 | 「고칠 곳이 있어요, 다시 협상」 → a3 「고쳐서 다시 보내기」 / 「그대로 두기」 | API-CTR-21 뒤 `/contract/[id]/negotiate`(내 차례, 고쳐 쓰기. 내가 풀었으니 토스트 없음) / 그대로. 역제안을 5번 다 쓴 합의(`counterRemaining` 0)는 버튼이 꺼지고 「역제안을 5번 다 써서 다시 협상할 수 없어요」 | `id` |
 | F4c(서명 전) | 「약속 취소」 → a2 「약속 취소」 | F4a 와 같음. 피그마는 내 서명 뒤(s3)에만 있지만 서명 전에도 둔다(다른 기기에서 통과한 사람에게 취소를 안내하므로) | `id` |
 | F4c s2 원문 | 「인증하고 서명하기」(끝까지 내림, 손서명, 두 곳 체크 뒤 켜짐) | 같은 주소에서 s5 「서명 저장 전에 본인 확인해요」 | - |
 | F4c s5 본인 확인 | 「본인 확인하기」 / 「원문으로 돌아가기」, 앱바 뒤로, 안드로이드 뒤로 | 포트원 인증 → API-CTR-22 → 다시 읽은 상세로 s3(첫 서명) 또는 s4(둘째 서명). 인증이 안 되면 a1 「다시 인증하기」(s5 로 돌아옴), 503 이면 「지금 서명을 마치지 못했어요」 「다시 시도」 / 「닫기」 / s2(서명과 체크는 그대로) | - |
 | F4c s3 상대 서명 기다림(대면) | 「홈에서 기다리기」, 앱바 뒤로 / 「약속 취소」 → a2 「약속 그만두기」 / 「계속 기다리기」 | `/(tabs)/home` / API-CTR-19 QUIT 뒤 `/contract/[id]/negotiate` / 그대로. 상대가 서명하면 5초 다시 읽기로 s4 | `id` |
-| F4e s1 상대 서명 기다림(비대면) | 「홈에서 기다리기」, 앱바 뒤로 / 「약속 취소」 → a1 「약속 취소하기」 / 「계속 기다리기」 | `/(tabs)/home` / API-CTR-19 QUIT 뒤 `/contract/[id]/negotiate` / 그대로. 상대가 서명하면 5초 다시 읽기로 s2. 취소하지 못했고 그사이 상대가 서명했으면 s2 와 토스트 「약속을 취소하지 못했어요 / 그사이 상대가 서명했어요」(바로 뒤 상세를 못 읽었으면 이 화면에서 다시 읽었을 때 알림. 화면을 나갔다 오면 알리지 않음) | `id` |
-| F4b 안전 확인 멈춤 | 「홈으로」, 앱바 뒤로 | `/(tabs)/home` | 없음 |
+| F4e s1 상대 서명 기다림(비대면) | 「홈에서 기다리기」, 앱바 뒤로 / 「약속 취소」 → a1 「약속 취소하기」 / 「계속 기다리기」 | `/(tabs)/home` / API-CTR-19 QUIT 뒤 `/contract/[id]/negotiate` / 그대로. 상대가 서명하면 5초 다시 읽기로 s2. 취소하지 못했고 그사이 상대가 서명했으면 s2 와 토스트 「약속을 취소하지 못했어요 / 그사이 상대가 서명했어요」(바로 뒤 상세를 못 읽었으면 이 화면에서 다시 읽었을 때 알림. 다른 화면에 가려졌으면 돌아왔을 때 알리고, 화면을 나가면 알리지 않음. 요청 중에 나갔다 다시 열어도 같음) | `id` |
+| F4b, F4m 안전 확인 멈춤 | 「홈으로」, 앱바 뒤로 | `/(tabs)/home`. 알림함에서 연 것(`?from=inbox`, 협상 주소가 넘김)은 앱바 뒤로와 안드로이드 뒤로가 알림함(F3c, F3d 와 같음, 12.24 결정), 「홈으로」는 그대로 홈 | 없음 |
+| F4h s1 안전 확인, 빌린 사람 | 1, 2번 질문 「네」 → a1 「멈추기」 / 「답 다시 고르기」 | API-CTR-20 STOPPED 뒤 같은 주소의 F4m / 그 답을 비우고 그대로 | - |
 | F4h s1 안전 확인, 빌린 사람 | 셋째 질문 「잘 모르겠어요」 → a4 「고쳐서 다시 보내기」(API-CTR-21) | `/contract/[id]/negotiate` (F3a). 역제안을 5번 다 쓴 합의(`counterRemaining` 0)는 형광 줄 「3번 「잘 모르겠어요」면 다시 협상해요」를 빼고, a4 대신 「역제안을 5번 다 써서 다시 협상할 수 없어요. 갚을 자신이 없으면 서명하지 말고 약속을 취소해 주세요」를 「약속 취소」 바로 위에 보인다 | `id` |
 | F4h s4 본인 확인, 빌린 사람 | 상대가 먼저 서명한 뒤 내 서명을 저장 | `/contract/[id]/fund` (띠 없이 토스트만) | `id` |
 | F4h s6 상대 서명 기다림, 빌린 사람 | 「홈에서 기다리기」 | `/(tabs)/home` | 없음 |
@@ -360,10 +366,17 @@ type ChangeRequest = {
 | F6a 알림창 | a5 「확인」, a6 「나중에 갚기」 | `/contract/[id]` (F5c s1) | `id` |
 | F5a 약속 상세(빌려준 사람) | 「일정 바꾸자고 하기」 | `/contract/[id]/change` (7f) | `id` |
 | F5c 약속 상세 | 도우미 카드 「열기 ›」 | `/(tabs)/helper?contractId=[id]`. 도우미가 꺼져 있으면 F5c s3 켜기 동의 → 알림창 a1 「켜기」 → 도우미 | `contractId` |
-| F5c s4 | 「고치기」 | `/(tabs)/helper` (F5d s2) | `contractId` |
-| F5d s2 | 「기억한 답 보기, 고치기 ›」 | `/contract/[id]` (F5c s4) | `id` |
+| F5c s4 | 「고치기」 | `/(tabs)/helper?contractId=[id]` (F5d s1) | `contractId` |
+| F5d 말풍선 | 「닫기」 | 약속 상세에서 왔으면 `/contract/[id]`, 연체 화면에서 왔으면 `/contract/[id]/overdue`, 탭으로 열었으면 `/(tabs)/home` | `id` |
+| F5d s3, a1, s4 | 「직접 채울게요」(살펴보기를 멈춘 뒤), 「고치기」 | `/contract/[id]/change` (7a). 「고치기」는 7o(회차 직접 고치기)가 생기면 바꾼다 `// TODO(결정필요)` | `id` |
+| F5d b8 | 「새 차용증 보고 서명하기」 | `/contract/[id]/sign/document` (7n) | `id` |
+| 7k s3 | 「원문 보고 두 장 서명하기」 | 묶음을 새로 읽은 뒤 `/contract/[id]/sign/document` (7n). 결과를 기다리는 갚기가 있으면 a3, 묶음이 끝났으면 가지 않고 7l | 첫 약속 `id` |
+| 7j s1, s6, a3 | 「직접 고치기」, 「날짜와 금액 직접 고치기」, 「다시 고치기」 | `/contract/[id]/change` (7a). 7o 가 생기면 바꾼다 `// TODO(결정필요)` | 첫 약속 `id`(a3 은 서버가 짚은 막힌 약속, 모르면 첫 약속) |
+| 7j, 7k, 7l | 앱바 뒤로, 안드로이드 뒤로 | F5d 「닫기」와 같음(들어온 약속 상세나 연체 화면, 없으면 홈) | `id` |
+| 7l | 「도우미에서 다시 짜기」 | 같은 주소, 약속 고르기(b7. 다시 요청 기한이 지났으면 s1) | - |
+| F5d a7, 7j a2 | 「요청 보기」, 「보낸 요청 보기」, 「받은 요청 보기」 | 상대가 보낸 요청이면 `/contract/[id]/change/review` (7b), 내가 직접 보낸 것이거나 지금 요청안이 아직 보내기 전이면 `/contract/[id]/change`, 이 요청안을 보낸 것이면 그 자리(s5) | `id` |
 | 하단 탭 「도우미」 | 누름 | `/(tabs)/helper` | 없음(약속 고르기부터) |
-| D-7 푸시 | 누름 | `/(tabs)/helper?contractId=[id]` (F5d s8 약속 고르기, 그 약속이 체크된 채로) | `contractId` |
+| D-7 푸시(푸시를 붙일 때 만든다) | 누름 | `/(tabs)/helper?contractId=[id]` (F5d s1 약속 고르기, 그 약속이 체크된 채로) | `contractId` |
 | F8b s2 연체 안내 | 「상환 일정 도우미」(12.20 판 방법 타일) | `/(tabs)/helper?contractId=[id]&from=overdue` | `contractId`, `from` |
 | F8b s2 연체 안내 | 「지금 갚기」, 아래 「2회차 10만원 갚기」 | `/contract/[id]/repay` (F6g s2) | `id` |
 | F8b s2 연체 안내 | 「회차 나누기 요청」, 「날짜 미루기 요청」 | `/contract/[id]/change?type=SPLIT\|POSTPONE` (7a, 종류를 미리 고름). 7a 가 `type` 을 받을지는 7a 묶음에서 `// TODO(결정필요)` | `id`, `type` |
@@ -374,18 +387,14 @@ type ChangeRequest = {
 | 7d 변경 완료 | 「약속 보기」 | `/contract/[id]` | `id` |
 | 7p s2 · s5 | 「약속 보기」 | `/contract/[id]` (F5a s1) | `id` |
 | F5b, F6e 갚은 돈이 들어옴 | 「영수증 보기 ›」, 「약속 보기」, 「홈으로」 | `/contract/[id]/receipt/[no]` (F6f 와 같은 영수증 화면, F5a s2~s4), `/contract/[id]` (F5a s1, 쌓인 화면에 있으면 그리로 돌아감), `/(tabs)/home` (쌓인 화면을 닫음). 앱바 뒤로는 연 화면, 돌아갈 곳이 없으면 그 약속 상세 | `id`, `no` |
-| 알림함 | 변경 요청 알림(받는 쪽) | 7b `/contract/[id]/change/review`, 7e · 7h는 `change/` 안, 7m(묶음)은 helper 안(structure.md 4-12절) | `id`, `requestId` |
-| F9a 알림함 | 서명 할 일 | `/contract/[id]/sign` (F4h · F4e) | `id` |
-| F9a 알림함 | 「약속 초대를 보냈어요」 | `/connect/open/[contractId]` (F2c) | `contractId` |
-| F9a 알림함 | 상환 알림 | `/contract/[id]` (F5c, 12.07). 1208 시연 상태는 F6a s1 | `id` |
-| F9b 알림함 | 연체 알림(최민재) | `/contract/[id]` (F5a) | `id` |
-| F9b 알림함 | 빌린 사람 사정 알림 | `/contract/[id]/overdue` (F8d s1) | `id` |
+| 7m 묶음 조정 요청 받기 | 「홈으로」, 「나중에 하기」, 「약속 보기」, 거절을 보낸 뒤, 새 일정으로 바뀐 뒤 | 앞의 둘은 `/(tabs)/home`, 나머지는 `/contract/[id]` (쌓인 화면에 있으면 그리로 돌아감). 앱바 뒤로는 연 화면, 돌아갈 곳이 없으면 그 약속 상세 | `id` |
+| F9a, F9b 알림함 | 알림 한 줄 | 아래 「알림함(F9a, F9b) 기준」의 표. 누른 순간의 약속 상태로 고른다 | `id` 등 |
 | F10a 내 정보 | 「끝난 약속 보기」 | `/(tabs)/me/closed` (F9d). 피그마 주석은 없고 화면 글자가 근거 | 없음 |
 | 어디서든 | 「홈으로」 · 「홈에서 기다리기」 · 「나중에 하기」 | `/(tabs)/home` | 없음 |
 
-- 알림함의 「변경 요청 만들어 드릴까요?」 진입은 12.08 확정안에서 없앴다. D-7은 푸시로만 도우미에 들어온다. `contractId`는 약속 고르기에서 미리 체크할 약속이고, 도우미 상태 조회에는 쓰지 않는다.
-- 알림함은 회차와 금액을 표시한다(예: 「도윤님께 3만원, 2월 26일」). 휴대폰 푸시·잠금화면 문구에는 금액과 세부 조건을 넣지 않는다(F-NTF-03·04, 12.09). 알림 타입은 아직 없다. 알림함 작업 때 타입(금액 필드)을 추가한다.
-- F5d는 피그마 「AI 흐름 · 상환 일정 도우미 (12.08 확정안)」 프레임도 기준이지만 글자는 F5d 12구역을 따른다(프레임 안 「변경 합의서」 등은 옛 글자).
+- 알림함의 「변경 요청 만들어 드릴까요?」 진입은 12.08 확정안에서 없앴다. 「갚을 돈이 모자라요」 같은 도우미 알림(`ASSISTANT_*`)은 알림함에서 누르면 도우미로 가고, 그 약속의 `contractId`를 같이 넘긴다(연결됨). 휴대폰 푸시를 눌러 같은 곳으로 가는 길은 아직 없고, 푸시를 붙일 때 만든다. 도우미는 약속 고르기에서 그 약속을 미리 체크한다. `contractId`는 도우미 상태 조회에는 쓰지 않는다.
+- 알림함은 회차와 금액을 표시한다(예: 「도윤님께 3만원, 2월 26일」). 휴대폰 푸시·잠금화면 문구에는 금액과 세부 조건을 넣지 않는다(F-NTF-03·04, 12.09). 금액은 서버 글(`Notice.title`, `body`) 안에 들어 있고 따로 오는 칸은 없다.
+- F5d 의 정본은 피그마 12.22 판 2444:71 이다(12.08 확정안 프레임과 12구역 판은 옛 것).
 - 피그마 주석에 남은 F8c 연결(F1f, F5f, F10f, F9b 최민재)은 F5a로 읽는다. 1208에 없는 번호는 [요구사항](requirements.md) 「기준 문서」에 있다.
 - 피그마 F6g 옛 알림창 「주계좌에 돈이 부족해요」의 「회차 나누기 요청」 버튼은 지운 것이다. 잔액 부족은 알림만 한다.
 - 약속 상세 F5c는 `contract.changeLimits` 로 「변경 요청 남은 횟수 | 2번 (약속마다 3번까지)」 줄을 그린다(`ChangeQuota` 가 아직 없어 다음 회차 타일 안 파인 줄로, 글은 `src/domain/contractDetail.ts` `changeQuotaText`). `pendingChange` 는 노란 상태 타일 「변경 요청 중」과 버튼 흐림 이유로 쓴다. F5a s1에는 이 줄이 없다.
@@ -405,9 +414,54 @@ type ChangeRequest = {
 - **금액 옆 글**: 상환 중 「남음」, 상환 전 「빌려줄 돈」 / 「빌릴 돈」(마지막 제안 금액), 금액이 아직 없으면 「금액 정하는 중」, 완납 「다 받았어요」 / 「다 갚았어요」. 피그마에 없는 상태라 새로 지은 글이다. 고르기 칸을 하나만 켜서 카드가 없으면 「받을 약속이 없어요」 / 「갚을 약속이 없어요」.
 - **고르기 칸**: 처음엔 둘 다 켜짐. 마지막 하나는 끌 수 없다. 돈 타일을 누르면 그쪽 칸만 켜고 목록으로 내린다.
 - **아래 가림**: 「+ 가족한테 돈 빌리기」 뒤로 흰색이 위에서 아래로 짙어지는 가림판(12.10 F1f)이 있어 목록이 버튼 밑으로 비치지 않는다. 가림판은 누름도 막는다.
-- **하단 탭**: 화면 위에 떠 있는 판(아래 14, 홈 인디케이터가 34보다 크면 그만큼 더 올림). 도우미, 캘린더, 내 정보 화면은 그 화면을 만들 때 `useTabBarSpace()` 만큼 아래를 비운다(지금 자리 표시 화면은 안 비움).
-- **종**: 알림함 위치가 정해질 때까지 그림만(누르지 않음, 읽기 도구에서 숨김).
+- **하단 탭**: 화면 위에 떠 있는 판(아래 14, 홈 인디케이터가 34보다 크면 그만큼 더 올림). 탭 화면은 `useTabBarSpace()` 만큼 아래를 비운다.
+- **종**: 누르면 알림함(`/(tabs)/inbox`). 안 읽은 알림이 1개 이상이면 오른쪽 위에 빨간 숫자 동그라미(API-NTF-02 `total`, 피그마 「알림 alert」 2549:65, 12.23. 두 자리부터 오른쪽으로 늘어나고 100부터 「99+」 인 것은 피그마에 없어 앱에서 정함), 읽기 도구는 「알림함, 안 읽은 알림 n개」. 홈으로 돌아올 때와 당겨서 새로 읽을 때 수를 다시 읽고, 못 읽으면 숫자만 없다.
 - 시안의 돌아가는 단어 「가족, 친구, 동료」는 「가족」으로 고정했다.
+
+### 상환 캘린더(F5f) 기준
+
+피그마 F5f 새 판 2301:138(14번 묶음). 하단 탭 `/(tabs)/calendar`. 데이터는 API-TR-02(`src/api/repay.ts` `useCalendar`), 규칙과 글은 `src/domain/calendar.ts`.
+
+- **색으로 구분**(12.23 결정, 피그마는 올리브 점 하나와 흰 타일): 날짜 아래 점과 그날 약속 타일을 받을 약속은 파랑, 갚을 약속은 살구로 그린다(`roleColors`, 홈과 같은 색). 둘 다 있는 날은 점 두 개를 나란히(받을 것 먼저), 같은 방향은 여러 건이어도 점 하나. 읽기 도구에는 「받는 약속 있음」, 「갚는 약속 있음」, 「받는 약속, 갚는 약속 있음」. 탭으로 나누거나 색 설명 글을 두지 않는다.
+- **합계 없음**(12.07 회의, 12.20 결정): 응답의 `receiveTotal`, `repayTotal` 은 그리지 않는다.
+- **처음 고른 날**: 이번 달이면 오늘(약속이 있을 때) → 오늘 뒤 첫 약속 날 → 그 달 첫 약속 날, 다른 달이면 그 달 첫 약속 날. 약속 없는 달(e2)은 고른 날이 없다. 달을 넘기면 직접 누른 날은 비운다.
+- **오늘**: 고르지 않은 오늘은 Bold 숫자와 얇은 올리브 테두리 원, 읽기 도구에는 「오늘」을 붙인다. 켜 둔 채 날이 바뀌면 1분 안에, 앱이나 화면으로 돌아오면 바로 따라간다(직접 넘긴 달과 누른 날은 그대로. 이번 달을 보다가 달이 바뀌면 새 달로).
+- **말풍선 「n번 있어요」**는 약속 수가 아니라 약속이 있는 날짜 수(점 개수)다.
+- **그날 약속**: 한 건에 타일 하나, 여러 건이면 쌓는다. 누르면 약속 상세. 낸 회차는 「받았어요」, 「갚았어요」, 밀린 회차는 「받을 날이 지났어요」, 「갚을 날이 지났어요」. 같은 약속의 밀린 회차는 덧줄로 붙이고 날짜만 빨강이다.
+- **회차 이름**: 회차가 하나뿐인 약속은 이름을 뺀다(「5만원 갚을 날」). 회차 수는 약속 목록(API-CTR-01)에서 알고, 목록을 못 읽으면 이름을 그대로 둔다.
+- **달 넘기기**: 달마다 따로 읽어 앞 달의 점과 약속이 새 달에 섞이지 않는다. 읽는 동안 날짜 숫자는 보이고 말풍선은 「약속 날을 불러오는 중이에요」, 그날 자리는 도는 표시다. 읽어 둔 달은 바로 보이며 다시 읽고, 실패해도 그 값을 둔다. 보일 값이 없으면 e3 「달력을 불러오지 못했어요」.
+- **못 읽은 채 나갔다 오기**: e3 에는 달 넘기기가 없어서, 다른 달을 못 읽은 채 다른 탭이나 화면에 갔다 오면 이번 달로 다시 연다(보이던 값이 있으면 그 달 그대로).
+- **이번 달로 돌아가기**: 다른 달을 못 읽은 e3 에만 「다시 불러오기」 아래 글자 버튼으로 둔다. 누르면 이번 달과 처음 고른 날로. 이번 달을 못 읽은 때는 없다. 피그마에 없는 버튼이다(PR #85 리뷰).
+- **다시 읽기**: 탭으로 돌아오거나 상세에서 돌아올 때, 그리고 `contractKeys.all` 무효화(갚기, 변경)와 갚기 확인이 끝날 때(`useDetailData`).
+
+### 알림함(F9a, F9b) 기준
+
+피그마 F9a 2353:51, F9b 2357:51(12.20). 주소 `/(tabs)/inbox` 하나를 둘 다 보고, 홈 종으로 연다(12.23 결정). 하단 탭은 보이지만 칸이 없어 강조도 없다. 데이터는 API-NTF-01~04(`src/api/notice.ts`), 글과 묶음은 `src/domain/inbox.ts`, 가는 곳은 `src/domain/inboxOpen.ts`(둘 다 테스트 있음).
+
+- **처음 칸**: 두 칸의 첫 쪽을 새로 읽고 그 안에서 고른다. 가장 최근 안 읽은 알림이 있는 칸 → 가장 최근 알림이 있는 칸 → 갚을 약속. 두 칸의 첫 쪽이 모두 읽음이고 다음 쪽이 더 있으면 칸별 안 읽은 수(API-NTF-02 `byTab`)를 보고, 안 읽은 알림이 다음 쪽에만 있는 칸을 연다(두 칸 다 그러면 가장 최근 알림의 칸, 수를 새로 못 읽었으면 수 없이 고른다). **한계**: 다음 쪽의 안 읽은 알림이 언제 것인지는 모른다. 그래서 한 칸은 첫 쪽에, 다른 칸은 다음 쪽에 안 읽은 알림이 있으면 다음 쪽 것이 더 최근이어도 첫 쪽에 있는 칸을 연다. 찾으려고 여러 쪽을 읽으면 처음 화면이 늦어져 하지 않는다(`src/api/MISSING.md`). 사용자가 고른 뒤에는 바꾸지 않는다. 칩(전체, 할 일, 상환, 변경)은 갚을 약속에만 있다.
+- **다시 들어올 때**: 다른 하단 탭으로 옮기면 화면을 내려 다음에 처음부터 연다. 알림에서 연 약속 화면에서 돌아오면 칸, 칩, 스크롤이 그대로이고 목록과 안 읽은 수, 약속 목록(「지금 갚을 약속은 없어요」)을 다시 읽는다. 당겨서 새로 읽을 때도 같다. 뒤로는 머리줄과 안드로이드 모두 홈이다.
+- **묶음**: 「오늘 3월 2일(화)」, 「지난 알림」. 한국 날짜로 나누고, 켜 둔 채 자정이 지나면 따라 바뀐다. 제목과 설명은 서버 글 그대로 그리고, 회차 이름 「2-1회차」가 줄 끝에서 갈리지 않게만 한다(`keepTurnName`).
+- **읽음**: 줄을 누르면 갈 화면이나 안내(알림창, 토스트)를 연 뒤 읽음(API-NTF-03)을 보내고 답을 기다리지 않는다(F-NTF-06). 연결이나 서버 오류로 약속, 송금, 꼭 볼 회차 가운데 하나를 못 읽었거나 여는 사이 떠났으면 안 읽음으로 남아 다시 누를 수 있다. 볼 수 없는 약속(403, 404, `cannotSeeError`)과 없는 송금(`TRANSFER_NOT_FOUND`)은 다시 해도 같아 읽음으로 바꾼다(안 그러면 홈 종 숫자가 남는다). 볼 수 없는 약속이면 약속 상세를 열고, 「이 약속을 볼 수 없어요」는 그 화면이 알린다. 없는 송금은 두 길이다. 약속 번호가 있으면 송금이 없다고 따로 알리지 않고 지금 약속 상태에 맞는 화면이나 안내를 연 뒤 읽음으로 바꾼다. 약속 번호가 없으면 토스트 「이 알림은 열 수 없어요」를 띄운 뒤 읽음으로 바꾼다. 「모두 읽음」(API-NTF-04)은 지금 칸과 칩만, 성공한 뒤에 점을 지운다. 답을 기다리는 사이 이어 읽은 옛 쪽의 점도 지우고, 보낼 때 본 가장 최근 알림보다 뒤에 온 새 알림만 안 읽음으로 둔다. 안 읽은 수를 그 사이 새로 읽었으면 이미 뺀 수인지 알 수 없어 다시 읽고, 그것도 못 읽으면 수를 버리고 목록만으로 말한다(「새 알림이 있어요」, 홈 종은 숫자 없음). 읽음 전에 보낸 읽기는 멈춰 점을 되살리지 않고, 계정이 바뀌면 결과를 버린다. **한계**: 「모두 읽음」을 보낸 뒤 서버가 처리하기 전에 온 새 알림은 서버에서 읽음이 되어도, 그 사이 목록에 들어왔고 뒤이은 다시 읽기가 실패하면 점이 남는다. 당겨서 새로 읽거나 화면에 다시 와서 읽기가 되면 맞춰진다.
+- **안 읽은 수를 못 읽음**: 다시 읽기(API-NTF-02)에 실패하면 앞에 읽은 수를 쓰지 않고 읽어 둔 목록으로 말한다. 목록에 안 읽은 알림이 있으면 「새 알림이 있어요」, 모두 읽음이고 다음 쪽이 없으면 「알림을 모두 읽었어요」, 다음 쪽이 더 있으면 거기 있을 수 있어 「반가워요 / 알림은 여기에 모여요」(피그마 b3 의 글)로 두고 「모두 읽음」은 누를 수 있다. 홈 종은 숫자가 없다.
+- **실패**: 처음 읽기를 못 하면 a1 알림창, 보던 목록이 있으면 그대로 두고 토스트. 칩과 이어 읽기는 그 자리의 글자 버튼으로 다시 읽는다.
+
+| 알림 | 가는 곳 |
+|---|---|
+| 내가 보낸 돈의 결과(`TRANSFER_RESULT`) | 갚기 성공이면 그 회차 영수증(`?from=inbox`), 갚기 처리 중이면 약속 상세. 대여 송금은 성공이든 처리 중이든 지금 약속 상태의 화면(`DISBURSING` 이면 `/contract/[id]/fund`, `REPAYING` 이면 약속 상세). 실패나 돌려받음이면 이유 알림창과 「약속 보기」. 알림창은 지금도 그대로일 때만: 대여 송금은 약속이 아직 `CONCLUDED`, 갚기는 그 회차가 아직 안 갚은 채이고 다시 갚는 중이 아닐 때. 아니거나 약속, 회차를 못 읽었으면 지금 약속 상태의 화면 |
+| `REPAID`, 빌려준 사람 | 마지막에 받은 회차의 알림이면 들어옴 `/contract/[id]/received`, 아니거나 회차를 못 읽었으면 약속 상세. 회차 목록(API-TR-03)의 `paidAt` 과 알림의 `createdAt` 을 견준다. 마지막에 받은 회차가 알림보다 1분 넘게 뒤면 약속 상세. 그 밖에는 받은 회차가 하나뿐이거나, 알림 앞뒤 1분(서버끼리 시계 차이) 안에 받은 회차가 딱 하나이고 그것이 마지막 회차일 때만 들어옴. 나머지(두 회차를 잇달아 받음, 여러 회차를 받은 뒤 늦게 온 알림)는 어느 회차인지 몰라 약속 상세 |
+| `OVERDUE` | 빌려준 사람은 약속 상세 F5a, 빌린 사람은 밀린 회차가 있으면 `/contract/[id]/overdue`(F8b), 없으면 약속 상세 |
+| `OVERDUE_NOTE` / `OVERDUE_NOTE_ANSWERED` | 빌려준 사람 `/contract/[id]/overdue`(F8d) / 약속 상세 |
+| 연결 단계, 협상, 서명, 송금 단계 약속 | 홈 카드와 같은 연결 화면, 그 단계 주소 |
+| `CHANGE_*` | 열린 요청을 받았으면 `/contract/[id]/change/review?requestId=`(묶음이면 7m, 아니면 7b), 보냈으면 `/contract/[id]/change`(여러 약속을 묶은 요청 `batchId` 면 `/(tabs)/helper?contractId=`), 열린 요청이 없으면 약속 상세. `CHANGE_APPLIED` 는 회차, 문서 목록, 홈, 캘린더도 새로 읽게 한다 |
+| `ASSISTANT_*` | `/(tabs)/helper?contractId=` |
+| `FULLY_PAID` | `/contract/[id]/done?view=paid`(F9c) |
+| `ENDED`(협상 종료) | `/contract/[id]/negotiate?from=inbox`. 왜 끝났는지는 협상 종료 화면(F3c, F3d, F3f)에만 있다(F-CTR-14). 내가 안전 확인에서 멈춘 약속은 `/contract/[id]/sign?from=inbox`(F4b, F4m)로 바뀐다. 이 화면들의 뒤로는 알림함 |
+| `CONTRACT_CANCELLED`, `CANCEL_ANSWERED`, `UNSENT_24H` | `/contract/[id]/done` |
+| 이미 끝난 약속의 그 밖의 알림 | b4 알림창 「이 약속은 끝났어요」 → `/contract/[id]/done` |
+| 연결에서 끊긴 약속 | 열지 않고 토스트(끝난 약속에도 없는 약속) |
+| 그 밖, 모르는 종류, 약속을 못 읽음 | 약속 상세(연결, 서버 오류로 못 읽었으면 안 읽음 그대로). 약속 번호가 없으면 읽음만 |
+
+예외 스위치: 「이하린 알림함(F9a)」, 「알림 하나도 없음(F9a b3, F9b b1)」, 「알림함 못 읽음(F9a a1)」, 「모두 읽음 못 함(F9a, F9b)」. b4 는 박도윤의 갚을 약속 칸에서 유나님 약속의 지난 알림을 누르면 보인다.
 
 ### 내 정보(F10a, F10b, F10c) 기준
 
@@ -415,10 +469,11 @@ type ChangeRequest = {
 
 - **F10a 데이터**: 프로필과 주계좌 = API-USR-19(`useMe`), 「상환 알림」 = API-NTF-05, 06(`src/api/notice.ts`), 「끝난 약속 보기 n건」 = API-CTR-01 `CLOSED` 의 `totalCount`(화면이 보일 때마다 새로 읽음). 프로필을 못 읽으면 카드 안에 「다시 불러오기」.
 - **상환 알림 스위치**(12.17 결정): 줄 안 스위치로 바로 켜고 끈다. 저장하는 동안 누른 값을 보이고 스위치를 잠근다. 실패하면 앞 값으로 돌아가고 토스트 「상환 알림을 바꾸지 못했어요 / 잠시 뒤 다시 눌러 주세요」. 설정을 못 읽으면 스위치 대신 「불러오지 못했어요」를 보이고 줄을 누르면 다시 읽는다. 며칠 전에 알릴지(`daysBefore`)는 서버가 정한 값이라 사용자가 바꾸지 않는다(API-NTF-06 은 `repaymentAlertEnabled` 만 받음). F10h 도 켜고 끄기만 한다. 저장이 되면 설정을 다시 읽고, 저장 전에 보낸 읽기가 늦게 와도 저장한 값을 덮지 않는다.
+- **F10h 알림 설정**(12.18 시안 2188:3391): F10a 「상환 알림」 줄의 글 자리나 F5c 「상환 알림 설정은 내 정보에서」로 연다(F10a 스위치는 켜고 끄기만). 켜짐 값과 잠금은 두 화면이 같다(`me/hooks/useRepaymentAlert`, 저장 중에 화면을 옮겨도 같음). F10h 는 되면 토스트 「상환 알림을 켰어요」, 「상환 알림을 껐어요」. 「이렇게 알려요」의 날은 서버 `daysBefore` 를 먼 날부터 그리고, 빈 목록이거나 못 읽었으면 그 카드를 그리지 않는다. 꺼지면 카드만 흐리게. 뒤로 가면 들어온 화면으로: F5c 는 주소 값 `contractId` 를 넘겨 그 약속 상세로(아래에 F10a 가 깔려 있어도), 없으면 F10a. 약속 상세에서 왔을 때는 밀어서 뒤로를 끈다(밀면 아래 F10a 가 나와서). F10a 에서 왔으면 밀어서 뒤로가 된다. 「미리 보기」는 예시라 누르지 않는다. 피그마 「알림 누름 → F5c」는 실제 푸시를 눌렀을 때의 길이라 푸시를 붙일 때 만든다. 「약속 알림」은 늘 켜짐이고 끄는 API 가 없다. 예외 스위치: 상환 알림 못 읽음, 상환 알림 저장 못 함, 상환 알림 날 없음.
 - **로그아웃**(12.17 결정): 확인 창 「로그아웃할까요?」 → API-USR-13 → 서버가 실패해도 이 기기 토큰은 지우고(`logoutAndClearTokens`) F1a 로 간다. 앱 캐시도 비운다. 토큰을 못 지우면 토스트를 보이고 머문다. 이때 메모리 토큰은 남겨 두어 다시 누르면 API-USR-13 을 토큰과 함께 다시 보낸다(`src/lib/session.ts` 는 저장소에서 먼저 지우고 된 뒤에 메모리를 지움).
 - **F10b**: s1 지금 계좌 + 「주계좌 바꾸기」 → 계좌 등록(API-TR-11 `CHANGE`, 버튼은 새 계좌 목록을 다 읽을 때까지 busy, 두 번 눌러도 한 번, 실패면 a2 「계좌를 등록하지 못했어요」 뒤 s1, 401 은 보낸 세션의 토큰을 지우고 로그인으로, 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면 어느 결과로도 화면을 바꾸지 않음, 금융결제원 화면을 그냥 닫으면 그 자리) → 등록이 끝나면 후보(API-USR-06 `CHANGE`)를 새로 읽어 s2. 등록 응답에 `authorizeUrl` 이 있으면(TESTBED) 금융결제원 화면 자리(`me/hooks/testbedRegistration.ts`, P7 에서 `openAuthSessionAsync` 로 채움, 돌아오는 주소 `baroborrow://openbanking/result`) → 「주계좌로 쓰기」 → a1 → API-USR-07 → F10a 로 돌아가 토스트 「주계좌를 바꿨어요」. s1 안내 「약속 n건은 그대로, 다음 돈부터 새 계좌로 오가요」의 n 은 API-CTR-01 `ACTIVE` 의 `totalCount`. 후보가 없으면 s2 에 「바꿀 수 있는 다른 본인 계좌가 없어요」 한 줄(12.17 결정). PIN 은 묻지 않는다. a1 은 연 순간 고른 계좌를 잡아 두고 그 계좌로 보낸다. 그 계좌가 다시 읽은 후보에서 빠지면 잡아 둔 계좌도 지우고 창을 닫고 토스트 「고른 계좌를 지금은 쓸 수 없어요 / 새 계좌를 다시 골라 주세요」(그 계좌가 목록에 다시 생겨도 창이 저절로 열리지 않는다). 응답을 못 받으면(`NETWORK_ERROR`, `TIMEOUT`) 지금 계좌를 다시 다 읽을 때까지 버튼을 잠그고(`useSetPrimaryAccount` 가 다시 읽기를 기다림), 읽은 주계좌가 고른 계좌면 바뀐 것으로(F10a, 「주계좌를 바꿨어요」), 아니면 「주계좌는 그대로예요 / 지금 계좌를 다시 불러왔어요」. 다시 읽기도 실패하면 「주계좌가 바뀌었는지 확인하지 못했어요 / 지금 계좌를 다시 불러와 주세요」를 띄우고, 「지금 계좌 다시 불러오기」가 될 때까지 「주계좌로 쓰기」를 막는다.
 - **F10c**: 「카카오 계정 연결하기」 → 카카오 인증(`src/lib/kakao.ts`, 지금은 모의만) → a1 「이 카카오 계정을 연결할까요?」 → API-USR-15 → F10a 로 돌아가 토스트 「카카오를 연결했어요」. `KAKAO_ALREADY_LINKED` 면 a2. 끊기는 없다(기능명세 v0.15). 이미 연결돼 있으면 버튼 없이 연결된 모습만. 목업 모드에서는 판 위에 「테스트 연결, 실제 카카오 계정이 아니에요」.
-- **하단 탭**: F10a 에만 보이고, 그 아래 세부 화면(F10b, F10c, F10d, F10f, F10g, F10h, F9d)에서는 숨긴다(`src/ui/tabBarVisibility.ts`). 자리 표시 화면에는 「내 정보로 돌아가기」 버튼을 둔다(`me/parts/BackToMe`). 내 정보 묶음 밖에서 세부 화면을 열 때는(F9c, F9e → F9d, F1d → F10c, F5c → F10h) 이동에 `{ withAnchor: true }` 를 준다. `app/(tabs)/me/_layout.tsx` 의 `anchor: 'index'` 와 둘 다 있어야 아래에 F10a 가 깔린다. 없으면 내 정보 탭을 연 적이 없을 때 탭에 그 화면만 남아 내 정보로 갈 수 없다(PR #83 리뷰, 시험 `me/meAnchor.test.ts`).
+- **하단 탭**: F10a 에만 보이고, 그 아래 세부 화면(F10b, F10c, F10d, F10f, F10g, F10h, F9d)에서는 숨긴다(`src/ui/tabBarVisibility.ts`). 내 정보 묶음 밖에서 세부 화면을 열 때는(F9c, F9e → F9d, F1d → F10c, F5c → F10h) 이동에 `{ withAnchor: true }` 를 준다. `app/(tabs)/me/_layout.tsx` 의 `anchor: 'index'` 와 둘 다 있어야 아래에 F10a 가 깔린다. 없으면 내 정보 탭을 연 적이 없을 때 탭에 그 화면만 남아 내 정보로 갈 수 없다(PR #83 리뷰, 시험 `me/meAnchor.test.ts`).
 - **저장 요청과 세션**: 주계좌 바꾸기, 카카오 연동, 알림 저장은 보낼 때 세션 차례 번호(`sessionGeneration`, `src/lib/session.ts`)를 적고, 응답이 왔을 때 번호가 다르면(그사이 로그아웃이나 다른 계정 로그인) 캐시에 넣지 않는다. 번호는 토큰 저장, 지우기가 성공한 뒤에만 오른다(로그아웃이 실패하면 같은 세션이라 응답을 그대로 쓴다). 연결 요청(F2, `src/api/connect.ts` 훅)도 번호가 다르면 「받음」 표시와 다시 읽기를 하지 않는다. 모두 `networkMode: 'always'` 라 인터넷이 끊겨도 요청을 시작해 10초 제한과 오류 안내를 거친다.
 
 ### 계정 관리(F10d, F10f) 기준
@@ -461,7 +516,7 @@ type ChangeRequest = {
 - **모바일 웹 복귀**(12.19 결정): 인증 앱을 다녀오면 페이지가 새로 열려 메모리의 가입 요청(토큰, 본인인증 ID)이 사라진다. 가입 요청 토큰은 계속 기기에 저장하지 않고(PR #36), 돌아왔을 때 메모리에 그 가입 요청이 살아 있으면 잇고, 없으면 토스트 「가입 정보가 사라졌어요. 처음부터 다시 해 주세요.」. 본인인증 ID 는 메모리(`signupMemory`)에도 두지 않아, 페이지가 새로 열리면 늘 이 안내가 뜬다. PC 처럼 창이 열린 채로 30분이 지나거나 세션이 바뀌면 창을 마쳐도 API-USR-05 를 보내지 않고 처음부터(가입 시간 지남 토스트). 실기기(iOS Safari, Android Chrome)에서 같은 탭으로 돌아오는지 먼저 확인하고, 백엔드와는 기존 가입 요청을 복구하는 쪽으로 정했다(12.19 곽호윤 답): 웹만 HttpOnly, Secure 쿠키에 짧은 복구 값을 두고 user 가 그 값으로 기존 가입 요청을 찾는다. 30분 만료는 늘리지 않고, 복구에 실패하면 아이디 잡힘이 언제 풀리는지 안내 문구를 같이 정한다(MISSING.md).
 - **API-USR-05 결과**: 성공 s5, `resumeLoginId` 가 있으면 a7(가입 중인 아이디, 「이어서 가입하기」 → F1c), `IDENTITY_NOT_VERIFIED` a2, `UNDERAGE` a3(「확인」 → F1a), `DUPLICATE_IDENTITY` a4(`details.maskedLoginId`), `LOGIN_ID_TAKEN` a5, 결과 모름(`UPSTREAM_UNAVAILABLE`, 연결 끊김, 시간 초과, 502~504) a8. a8 「다시 확인하기」는 같은 ID 로 API-USR-05 만 다시 부르고 누르는 동안 잠근다. 「나중에 하기」 → F1a. `UNAUTHENTICATED` 는 앞 요청이 이미 성공했을 수 있어 토스트 뒤 F1g 로 보낸다(로그인하면 가입 대기 계정이 F1c 부터 이어감).
 - **가입 시간 지남**(`SIGNUP_EXPIRED`, 12.18 결정): 토스트 「가입 시간이 지났어요, 처음부터 다시 해 주세요」 뒤 s1 처음부터(넣은 아이디, 비밀번호는 둠). a2 본문도 피그마 「7일」 대신 「30분 안에 안 하면 처음부터 다시 해야 해요」로 바꿨다(본인인증 전 가입 요청은 30분, 7일은 본인인증 뒤 가입 대기).
-- **약관 줄 「›」**: F1m 원문 자리(`/(auth)/terms?code=`)로 간다. 원문 화면은 그 WBS 에서 만든다.
+- **약관 줄 「›」와 F1m 원문**(12.18 시안 2176:1532): `/(auth)/terms?code=<약관 종류>` 로 간다. 한 화면에 약관 하나이고 순번은 늘 「n / 4」. F1b 는 누른 약관부터 4번까지, F1c 「은행 연결 동의」는 4번만 읽는다. 「다 읽었어요」를 체크해야 버튼이 켜지고, 마지막 「확인」을 누르면 들어온 화면으로 돌아가 읽은 줄이 저절로 체크된다(F1c 는 두 줄 모두, F1b 에서 4번을 읽어도 F1c 에는 넘기지 않음). 중간에 뒤로 가면 아무것도 체크하지 않는다. 읽은 것은 메모리로만 한 번 돌려주고(`auth/hooks/termsReading`, 열쇠 `termsId@version`), 버전이 바뀌었거나 세션이 바뀌었거나 가입을 처음부터 다시 하면 버린다. 동의를 보내는 것은 F1m 이 아니라 그대로 F1b(API-USR-04), F1c 와 F1d 다. 모르는 `code` 로 바로 열면 1번부터 읽기만 하고, 돌아갈 화면이 없으면 F1a. 글은 피그마 그대로이고 정식 약관 글은 확인이 필요하다(MISSING.md).
 - **예외 스위치**: 본인인증 창 실패(a2), 이미 쓰는 아이디(a5), 만 19세 미만(a3), 이미 가입한 사람(a4), 진행하던 가입 있음(a7), 본인인증 결과 모름(a8), 가입 시간 지남, 카카오 미연동 로그인(F1a a1).
 
 ### 가입 마무리(F1c, F1d) 기준
@@ -543,7 +598,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 
 ### 연체 화면(F8b, F8d) 기준
 
-주소 `/contract/[id]/overdue`(`src/features/overdue/`, 12번 묶음). 화면 고르기는 `OverdueScreen.tsx`(약속을 읽어 빌린 사람은 F8b, 빌려준 사람은 F8d). 피그마 12.20 F8b 2342:48, F8d 2349:49. 들어오는 길은 알림뿐이다(연체 알림, 사정 알림. 알림함 15번에서 잇고, 약속 상세, 홈에는 링크를 두지 않음, 12-22 총괄 결정). API 는 `src/api/repay.ts` 의 날짜 알림 보내기(API-TR-08), 답하기(API-TR-09), 내역(API-TR-10), 글과 고르기는 `src/domain/overdue.ts`(테스트 있음).
+주소 `/contract/[id]/overdue`(`src/features/overdue/`, 12번 묶음). 화면 고르기는 `OverdueScreen.tsx`(약속을 읽어 빌린 사람은 F8b, 빌려준 사람은 F8d). 피그마 12.20 F8b 2342:48, F8d 2349:49. 들어오는 길은 알림뿐이다(연체 알림, 사정 알림. 빌린 사람은 연체 알림, 빌려준 사람은 사정 알림에서 열고 빌려준 사람의 연체 알림은 F5a. 약속 상세, 홈에는 링크를 두지 않음, 12-22 총괄 결정). API 는 `src/api/repay.ts` 의 날짜 알림 보내기(API-TR-08), 답하기(API-TR-09), 내역(API-TR-10), 글과 고르기는 `src/domain/overdue.ts`(테스트 있음).
 
 - **F8b 구역**: s1 연체 알림(알림 조각, 밀린 돈 타일, 약속 카드) → 「방법 고르기」 → s2 다섯 방법(지금 갚기, 회차 나누기 요청, 날짜 미루기 요청, 상환 일정 도우미, 날짜만 알리기) → 「날짜만 알리기」 → s3(갚을 날 고르기, 사정 50자, 「도윤님께 가는 말」 미리보기) → a1 「이 날짜로 알릴까요?」 → s4 알린 내용. s4 「고쳐서 다시 알리기 ›」는 적은 값 그대로 s3 으로, 다시 보내면 새 알림이 생기고 옛 알림은 남는다. 다시 열면 늘 s1 부터. 빌린 사람이 상대의 답을 보는 화면은 없다(MISSING.md).
 - **보내는 값**: `payDate`, `reason`(선택, 50자), `message`(미리보기 글 그대로, 200자). 금액은 보내지 않고 미리보기와 알림에도 넣지 않는다. 갚을 날은 오늘부터 30일까지(가안, MISSING.md). 밀린 회차, 금액, 연체 일수, 갚을 수 있는지(`payable`)는 회차 목록(API-TR-03) 값이다.
@@ -554,7 +609,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - **F8d 구역**: 내역의 가장 최근 알림에 답한다. s1(알림 조각, 「하린님이 보낸 말」, 원래 → 알린 것 비교 타일, 금액 「10만원 그대로」, 「알림만 받은 거라 약속 조건과 연체는 그대로예요」) → 「알겠어요」 → s2 / 「거절하기」 → a1 「거절할까요?」 → s3. 답해도 약속 조건과 연체는 바뀌지 않는다. a2 답 보내기 실패는 고른 답을 그대로 「다시 보내기」. 결과를 모르면 내역에서 그 알림에 고른 답이 이미 있는지 먼저 본다. 확인하지 못한 채 다시 누르면 POST 보다 먼저 내역을 읽는다: 같은 답이 있으면 끝(s2, s3), 못 읽으면 보내지 않고 a2 그대로, 다른 답이 있으면 b2, 답이 없을 때만 다시 보낸다. a2 가 떠 있는 동안 새로 읽은 내역에 그 알림의 답이 보이면 창을 닫고, 고른 답이면 s2, s3, 다른 답이면 b2 로 간다(답이 없으면 a2 그대로). `ALREADY_ANSWERED`(409)면 새로 읽어 b2 로. 보내는 동안에는 앱바 뒤로와 하드웨어 뒤로를 받지 않는다. a1 이 떠 있는 동안 새 알림이 오거나, 그 알림에 이미 답했거나(b2), 회차를 받으면(b3) 보내지 않고 창을 닫는다.
 - **F8d 상태**: b1 다시 알림(「새로 알린 날」 큰 날짜 + 흐린 「지난 알림」 줄, 칩 「다시 알렸어요」), b2 이미 답함(답 버튼 대신 회색 줄 「3/1에 「알겠어요」로 답했어요」 + 「약속 보기」), b3 그 사이 받음(알림의 회차가 회차 목록에서 모두 `PAID` 면 「받았어요」 띠, 답 버튼 흐리게 + 「이미 받은 회차라 답하지 않아도 돼요」. 기준은 명세에 없어 MISSING.md). 받은 알림이 없으면(피그마에 없음) 말풍선과 「약속 보기」만.
 - **불러오기**: 불러오는 중은 약속 상세 빈 틀, a3 불러오지 못함은 `DetailFallback`(「약속을 불러오지 못했어요」, 다시 불러오기 / 홈으로). 화면이 다시 보이면 상세, 회차, 내역을 새로 읽는다. 실시간 신호가 오면 다시 읽을 키는 `overdueSignalKeys`(실시간 연결 4.1.5 때 잇는다).
-- **도우미 배지**: s2 「상환 일정 도우미」 배지는 피그마대로 「AI 추천」. 도우미 코드를 만들 때 F5c, F6b 와 같이 「AI 도우미」로 바꾼다(12-22 결정).
+- **도우미 배지**: s2 「상환 일정 도우미」 배지는 「AI 도우미」(12-22 결정). F5c, F8b, F5d 가 같은 글을 쓴다.
 - 이자, 지연손해금, 법적 절차, 재촉, 금액 입력, 일부 납부는 없다.
 
 개발 모드 목업 주소(`?devState=` 값, 시험에서는 `src/api/mock/fixtures/overdue.ts` 상황을 바로 바꿈):
@@ -566,15 +621,120 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 
 1049 는 갚기 F6g b2 이야기 약속과 같은 약속이라 「지금 갚기」로 실제 목업 갚기까지 이어진다. 1061 은 같은 회차(4901~4903)를 빌려준 쪽에서 보여서, F8b 에서 갚거나 알리면 F8d 에 바로 보인다. 다만 상황(`devState`)이 바뀌면 알림 목록이 처음으로 돌아간다: 1049 `a2-lost` 로 알린 뒤 1061 을 기본 주소로 열면 안 보이고, 기본 주소끼리는 이어진다. a1 은 정상 흐름에서 열린다(F8b s3 「3/5에 갚겠다고 알리기」, F8d 「거절하기」).
 
+### 도우미 화면(F5d) 기준
+
+주소 `/(tabs)/helper`(`src/features/helper/borrower/F5dHelper/`, 15번 묶음), 피그마 12.22 F5d 2444:71. API 는 `src/api/assistant.ts`(API-AI-03~08)와 `src/api/change.ts`(보내기 API-CTR-29, 34, 거두기 30, 35, 이력 33, 묶음 37), 화면 고르기와 글은 `src/domain/helper.ts`.
+
+- **화면 고르기**: 앱은 단계를 기억하지 않고 마지막 실행(API-AI-03)으로 고른다(`helperView`). 위에서부터: 꺼짐 b1 → 빌린 약속 없음 b3 → 만드는 중 s2 → 질문 s3(둘째 질문 b12) → 요청안 s4(약속이 두 개 이상이면 7j, 일부 못 읽음 b5, 자동 확인 안 됨 b6, 거절 뒤 다시 짠 안 b11) → 보냄 s5(묶음이면 7k, 상대가 수락 b8) → 거절 b7(묶음이면 먼저 7l) → 실패 s1 + a1(같은 실행으로 한 번만, `src/store/helperSeen.ts`. 다시 부탁이나 다시 만들기가 실패했으면 앞의 요청안이나 b7 이 그대로 있고 그 위에 a1) → 모자라지 않음 b2 → s1(고를 약속 없음 b4, 연체 b13).
+- **서버가 정하는 것**: 새 일정, 보낼 말, 자동 확인 셋(합계, 마지막 날, 낼 수 있음), 고를 수 있는지, 남은 횟수. 앱은 받은 값을 그대로 보이고, 보낼 때도 요청안의 `after` 를 고치지 않고 그대로 보낸다. 없는 값은 지어내지 않고 그 줄을 뺀다.
+- **보낸 뒤(s5, b8)**: 회차와 말은 요청안이 아니라 실제로 보낸 것(약속 상세 `pendingChange`)에서 그린다(`sentItem`). 「다른 안」을 보냈으면 요청안과 다르다. 약속 상세를 못 읽었으면 보내기 응답을 쓰고, 그것도 없으면 요청안으로 채우지 않고 「불러오는 중이에요」로 둔다. 두 장짜리 요청안에서 한 장짜리 「다른 안」을 보냈으면 보낸 약속만 보이고, 거절된 뒤 고르기에서도 그 약속만 체크한다(`onlySent`). 거두기는 「요청 취소하기」를 누를 때 보던 요청 번호(묶음은 묶음 번호)로만 한다. 다시 읽은 요청의 번호가 다르면 거두지 않고 화면을 새로 맞춘다. 거두려는 사이 기한이 지났으면 a5 없이 다시 읽어 b7 이 말해 준다.
+- **같이 바꾸는 약속**: `items[].checked` 가 `false` 인 약속은 7j 카드에 「체크 안 한 약속」과 그 이유(`why`)를 보인다. 다시 만들기와 체크 기억에는 내가 고른 약속만 넣는다(`myPicks`).
+- **끝난 요청(b7)**: 거절이 아니라 `EXPIRED` 면 변경 이력(API-CTR-33)에서 내가 도우미로 보내 끝난 요청을 찾아(`endedRequest`) `endReason` 셋마다 글이 다르다(`rejectionView`). 날짜가 같은 요청이 없으면 앞서 끝난 다른 요청을 쓰지 않는다. 이유를 모르면 상대 탓으로 말하지 않는다.
+- **읽기 실패**: 한 번 그린 뒤에는 약속 하나를 계속 못 읽어도 불러오는 중으로 돌아가지 않는다(`isFetched` 기준). 체크와 고른 답이 남아야 한다.
+- **머리**: 수달 칸은 포즈마다 피그마 칸(140x140, 140x135, 만세 150x140)에 맞추고 판이 앞에서 아래를 가린다. 말풍선과 판 윗선 자리는 모든 화면이 같다(`parts/HelperFrame.tsx`).
+- **보내기**: 사람이 누를 때만 나간다. 변경 요청에는 요청번호가 없어 결과를 모르면 마지막 실행과 약속 상세를 먼저 읽는다. 보낸 것이 확인되면 s5, 아니면 a11(보내기 글 `a11-send`). 보낸 것인지는 날짜와 금액이 보낸 안과 같은지로 본다(`sendResult`). 그래서 거둔 요청은 약속 상세 캐시에서 바로 지워, 다시 읽기가 실패하거나 늦어도 옛 요청을 보고 갔다고 하지 않는다. 다른 요청이 열려 있으면 a7. 「다시 해 보기」도 읽기부터 하고, 못 읽으면 보내지 않는다. `SCHEDULE_INVALID` 면 회차를 다시 읽어 남은 돈이 요청안의 앞 합계와 다르면 a9, 같으면 그 안만 막고, 못 읽으면 a11. 보내기와 다시 부탁의 `INVALID_STATE` 는 연결 문제가 아니라 a11 대신 다시 읽어 화면을 고르고 토스트 「그사이 내용이 바뀌었어요」를 띄운다(이미 보낸 요청안이면 s5). 여러 장 가운데 한 약속이 변경 3번을 다 써 막히면(a6) 요청안은 통째로만 버릴 수 있어(API-AI-06) 「확인」 뒤 고르기에서 나머지 약속만 체크해 둔다. 만들기와 다시 부탁은 `Idempotency-Key` 가 있어 같은 번호, 같은 본문으로만 다시 보낸다.
+- **다시 읽기**: 만드는 동안 2초, 답 기다리는 동안과 보냈는지 모르는 동안은 다른 기다림 화면과 같은 간격(`helperPollMs`, 5초). 모르던 요청이 보이면 저절로 s5 로 바뀐다. 화면이 보일 때만. 실시간 신호가 오면 다시 읽을 키는 `helperSignalKeys`(실시간 연결 때 잇는다).
+- **들어온 약속**: 주소 `contractId` 는 고르기에서 미리 체크할 약속, `from=overdue` 는 「닫기」가 돌아갈 곳. 손으로 고르기 전에는 새로 읽은 값을 따라 체크하고, 고른 뒤에는 그대로 둔다. 한 번 읽고 주소에서 지우고, 하단 탭을 다시 누르면 처음처럼(체크 없음).
+- **작은 화면, 큰 글씨**: 화면 높이를 글자 배율로 나눈 값이 700 보다 작으면 아래 버튼을 고정하지 않고 내용 끝에 둔다(버튼이 화면을 가리지 않게).
+- **새로 지음(피그마에 없음)**: 보내기 결과를 모를 때의 a11 글, 7j 에서 이름을 넣은 a6 제목, s3 「직접 쓸게요」 칩(서버 칩에 없으면 앱이 끝에 붙임, `answerChips`, b12 도 같다)과 그 입력칸(칩 아래 `Field`, 200자), 「도우미에게 다시 부탁하기」 창(아래에서 올라오는 창, 여러 줄 `Field`, 200자). 디자인이 나오면 바꾼다.
+- 답, 부탁 글, 거래 날짜, 금액은 로그와 저장소에 남기지 않는다. 다른 계정으로 바뀐 뒤 온 결과는 화면과 캐시를 바꾸지 않는다.
+
+개발 모드 목업 주소: `/(tabs)/helper?devState=값`(목업은 `src/api/mock/fixtures/helper.ts`). 이하린이 박도윤(1071, 30만원 3회)과 정유나(1072)에게 빌린 이야기, 오늘 2027-02-21, 있는 돈 7만 2천원. 값이 없으면 하던 이야기를 이어 가고, `s1` 이면 처음부터다.
+
+| 값 | 여는 것 |
+| --- | --- |
+| `s1` | 처음(약속 고르기). 여기서 s5 와 취소까지 실제로 이어진다. 두 약속을 고르면 둘째 질문과 요청안 두 장(7j → 7k) |
+| `s1-fine` | 유나님만 골라 만들면 만드는 중 없이 바로 끝남(「지금 일정으로 갚을 수 있어요」) |
+| `s2`(멈춘 채), `s3`, `s4`, `s5` | 그 구역 |
+| `a1`, `a1-revise`, `a1-again` | 요청안을 만들지 못함, 요청안에서 다시 부탁하면 한 번 실패, 거절 뒤 다시 만들면 한 번 실패 |
+| `a2`, `a4` | 멈춘 s2(「그만두기」를 누르면 a2), s5(「요청 취소하기」를 누르면 a4) |
+| `a3` | 「요청안 만들어 줘요」를 누르면 이미 만드는 중 |
+| `a5`, `a5-expired` | s5 에서 취소하면 상대가 먼저 답함, 그사이 답 기한이 지남 |
+| `a6`~`a12` | s4 에서 보내면 그 알림창: 변경 3번 다 씀, 답 기다리는 요청 있음, 갚기 확인 중, 남은 돈 바뀜, 거절된 것과 같은 안, 연결 끊김(보내지지 않음), 요청 3번 다 씀 |
+| `a11-lost` | 보내기는 저장됐는데 응답을 잃음(읽어서 확인하고 s5 로) |
+| `b1`~`b6` | 켜기 동의, 모자라지 않음, 빌린 약속 없음, 고를 약속 없음, 일부 못 읽음, 보낼 수 없는 안 |
+| `b6-invalid` | s4 에서 보내면 서버가 그 안만 막음(다른 안은 보낼 수 있음) |
+| `b7`, `b7-expired`, `b7-sign`, `b7-changed`, `b7-ended` | 거절된 뒤, 24시간 안에 답하지 않은 뒤, 서명 기한이 지난 뒤, 남은 돈이 바뀐 뒤, 끝난 이유를 모를 때 |
+| `b8`, `b8-wait` | 상대가 수락해 서명할 차례, 수락했지만 아직 상대 서명 전 |
+| `b11`, `b12`, `b13` | 거절 뒤 다시 짠 안, 둘째 질문, 연체 중(1049 이야기, 오늘 3/1) |
+| `7j`, `7j-added`, `7j-one`, `7j-short`, `7j-warning`, `7j-again` | 두 약속의 안(「다른 안」은 도윤님 한 장), 고르지 않은 약속이 같이 바뀜, 요청안은 한 장이고 「다른 안」이 두 장, 낼 돈이 모자란 안, 못 불러온 약속 있음, 거절 뒤 다시 짠 안 |
+| `7j-a1`~`7j-a5`, `7j-limit`, `7j-lost` | 7j 에서 보내면 그 알림창, 정유나가 변경 3번을 다 씀(a6 글), 저장은 됐는데 응답을 잃음(읽어서 확인하고 7k 로). a6, a7 은 7j 에서 바로 열린다 |
+| `7k`, `7k-one`, `7k-wait-sign`, `7k-all` | 두 분 기다림, 도윤님만 수락, 두 분 수락했지만 유나님 서명 전, 내 서명만 남음 |
+| `7k-a3`, `7k-a4`, `7k-live` | 서명하러 가면 a3, 6초 뒤 남은 돈이 바뀌어 a4, 보는 동안 수락 8초, 수락 취소 20초, 두 분 수락 32초(토스트) |
+| `7l`, `7l-noreason`, `7l-expired`, `7l-sign`, `7l-changed` | 거절(이유 있음, 없음), 답 기한 지남, 서명 기한 지남, 남은 돈이 바뀜 |
+
+### 묶음 조정(7j, 7k, 7l) 기준
+
+주소 `/(tabs)/helper` 그대로(17번 묶음), 피그마 12.16 7j 1258:43296, 7k 1258:43809, 7l 1258:44258. API 는 F5d 와 같다. 화면 고르기는 `helperView`, 글과 상태는 `src/domain/helperBundle.ts`.
+
+- **언제**: 요청안이나 「다른 안」 가운데 약속이 두 개 이상인 것이 있으면 7j. 두 개 이상을 보냈으면 7k, 거절이나 기한 때문에 끝났으면 7l, 내가 거뒀으면 다시 7j. 7j 에서 약속 하나짜리 안을 고르면 카드도 글도 한 분에 맞추고, API-CTR-29 로 보낸 뒤 F5d s5 로 간다. 세 분 이상도 같은 화면이다.
+- **틀**: 앱바(뒤로 + 「상환 일정 도우미」)가 있고 하단 탭은 없다. 주소로는 알 수 없어 화면이 보이는 동안만 `useHideTabBar()`(`src/ui/tabBarHidden.ts`)로 숨긴다. 다른 탭으로 가거나 F5d 화면으로 바뀌면 저절로 다시 보인다.
+- **보낼 말**: 「이 말로 저장」을 눌러야 바뀌고 100자까지. 빈칸뿐이면 빈 글로 저장해 말 없이 보낸다. 고른 안과 고친 말은 화면 기억에만 두고(저장소, 기록에 안 남김) 보냈다가 취소해 돌아와도 남는다. 요청안이 바뀌면 버린다.
+- **보내기 막힘**: 서버 오류를 F5d 와 같은 표(`helperOutcome`)로 고른 뒤 7j 알림창으로 바꾼다(`bundleSendDialog`): `REPAYMENT_IN_PROGRESS` a1, `CHANGE_ALREADY_OPEN` a2(약속들을 새로 읽어 열린 요청이 바로 이 안이면 알림창 없이 7k. 상대가 보낸 요청이면 「도윤님이 보낸 요청이」와 「받은 요청 보기」, 누가 보냈는지 모르면 피그마 글), `SCHEDULE_INVALID` a3(남은 돈이 바뀌었으면 F5d a9), `REQUEST_LIMIT_EXCEEDED` a4, 보내지지 않은 것이 확실한 실패 a5. 나머지는 F5d 알림창. 갔는지 모르면 a5 의 「아직 안 갔어요」가 아니라 `a11-send` 를 띄우고 읽기부터 한다.
+- **7k**: 답 상태와 기한은 묶음(API-CTR-37), 회차와 말은 약속 상세의 열린 요청. 못 읽은 약속은 요청안으로 채우지 않는다. 서명까지 했다는 말은 `signed` 가 참일 때만 한다. 모두 수락하고 모든 약속의 `myAction` 이 `SIGN_CHANGE` 일 때만 s3. 「0 / 2장 서명」은 두 장이 인증 한 번에 같이 서명되므로 늘 0.
+- **취소(API-CTR-35)**: 수락한 분이 없으면 a1, 일부면 a2, 모두면 a6. 묻는 사이 답이 오면 글도 바뀐다. 이미 끝난 묶음이면 말없이 그 상태의 화면으로, 결과를 모르면 묶음을 읽어 보고 정한다. 결과를 모른 뒤 다시 눌렀는데 이미 거둬져 있으면 「요청을 취소했어요」를 띄우고 7j 로. 거둔 묶음은 약속 상세 캐시에서도 지워, 다시 읽기가 실패하거나 늦어도 그 뒤 한 분께만 보내면 F5d s5 로 간다.
+- **토스트**: 보냄, 취소, 보는 동안 새로 온 수락과 수락 취소만. 한 번 읽은 사이 둘 다 있으면 토스트 하나에 큰 글은 수락, 작은 글은 수락 취소. 처음 열 때와 다른 화면에 다녀온 사이 온 답은 토스트하지 않는다(`useBatchNews`). 5초마다 읽은 값으로 알며, 실시간 신호(RT-15)를 듣는 곳은 아직 없다.
+- **a4**: 7k 를 보는 동안 남은 돈이 바뀌어 끝났을 때만 띄우고, 닫으면 7l. 나갔다 왔으면 돌아온 뒤 새로 읽은 묶음이 열려 있을 때부터 다시 보는 것으로 치므로(`batchFresh`), 없는 사이 끝난 것은 바로 7l.
+- **회차가 둘 이상 바뀌는 안**: 7j 제목은 「일정을 바꿔요」로 두고 바뀐 줄을 모두 보인다. 7k 는 원래 회차마다 칸을 나눠 거기서 나온 새 줄만 밑에 두고(회차 이름으로 짝을 안다, `src/api/MISSING.md`), 7l 은 바뀔 뻔한 회차마다 「그대로」.
+- **보냄인데 열린 요청이 없음**: 앱을 새로 켠 사이 묶음이 끝났는데 요청안이 아직 `SENT` 인 경우다. 방금 보내 아직 안 보이는 것일 수 있어 한 번 더 모두 새로 읽고(그동안 불러오는 중), 그래도 없으면 이력을 새로 읽어(캐시에 남은 앞 이력으로 정하지 않는다) 끝난 묶음을 찾아 7l, 없으면 s1. 마지막 실행, 약속 상세, 이력 가운데 하나라도 새로 읽지 못하면 정하지 않고 a11, 다시 읽히면 7l 이나 s1.
+- **보냄인데 묶음은 이미 끝남**: 7k 에서 묶음(API-CTR-37)이 `CANCELLED` 인 것을 요청안보다 먼저 알았으면 기다리지 않고 바로 7l(남은 돈이 바뀐 것이면 위의 a4 먼저). 「도우미에서 다시 짜기」를 누르면 요청안이 아직 `SENT` 여도 s1, `REJECTED` 로 바뀌면 b7. 까닭이 `WITHDRAWN` 이면 요청안이 `READY` 로 돌아와 7j 가 되기를 기다리되, 한 번 모두 새로 읽어도 `SENT` 면 s1(그 뒤 `READY` 가 되면 7j), 새로 읽지 못하면 정하지 않고 a11. 묶음이 `CONFIRMED`(모두 서명해 바뀜)면 요청안이 `DONE` 으로 바뀌기를 기다리지 않고 `DONE` 일 때와 같은 s1 로 가고, 마지막 실행과 약속을 한 번 새로 읽는다(확정 화면은 피그마에 없음).
+- **7l**: 까닭은 묶음의 `endReason`, 거절 이유 칩과 바꾸기 전 회차는 변경 이력(API-CTR-33). 이력을 못 읽었으면 지금 회차로 대신하지 않고 회차 줄을 비운다(끝난 뒤 따로 바꾼 약속일 수 있음). 못 읽은 줄은 그리지 않고, 묶음을 못 읽으면 b7. 「도우미에서 다시 짜기」를 누른 묶음은 앱을 끄기 전까지 다시 7l 로 보이지 않는다(`src/store/helperSeen.ts` `endedBatchId`).
+- **새로 지음(피그마에 없음)**: 상대가 보낸 요청일 때의 a2 글과 버튼, 날짜 미루기 안의 제목(「2월 28일 10만원을 3월 5일로 미뤄요」), 한 분, 세 분일 때의 글, 막힌 안과 거절 뒤 말풍선, 7k 「서명을 기다려요」, 7l 「요청이 끝났어요」(까닭을 모를 때), 안 되는 자동 확인 칩, 빈 말 칸 안내 「말 없이 보내도 돼요」. 디자인이 나오면 바꾼다.
+
+### 묶음 조정 요청 받기(7m) 기준
+
+주소 `/contract/[id]/change/review`(18번 묶음), 피그마 12.16 7m 1258:13851. API-CTR-02, 31, 32, 33, 36, 22, API-DOC-01(`type=ORIGINAL&version=n`), API-DOC-02. 화면 고르기와 글은 `src/domain/bundleReceived.ts`.
+
+- **갈래**: 볼 요청은 `requestId`(열린 요청이 아니면 변경 이력에서), 없으면 지금 열린 요청이다. 약속을 새로 읽은 뒤에만 고르고(캐시의 옛 요청은 쓰지 않음), 새로 읽지 못하면 「약속을 불러오지 못했어요」. `batchId` 가 있으면 7m, 없으면 7b. 묶음인데 빌린 사람이거나 볼 요청을 못 찾으면(열린 요청 없음, 없는 번호) 회차까지 새로 읽게 하고 약속 상세로(아래에 열려 있으면 그리로 돌아감). 약속 상세의 「받은 요청 보기」와 알림함은 `requestId` 를 넘겨, 그사이 끝난 묶음 요청은 7m 이 끝났다고 알린다(F-CTR-27). 묶음이 아닌 끝난 요청은 7b 가 나올 때까지 안내 없이 약속 상세로 가고, 나오면 7b 가 알린다. 한 번 고른 뒤에는 요청이 끝나도 화면을 바꾸지 않고 7m 이 알리고 나간다.
+- **구역**: `PENDING` s1, `ACCEPTED` 이고 내 서명 전이면 s4, 서명했으면 「수락하고 서명했어요」. 끝나면 답 기한만 a5, 나머지는 모두 a8 하나로 말하고 누구 때문인지와 까닭은 말하지 않는다. 답 기한이 지난 뒤 수락을 취소해 끝난 것도 a8 이다. 끝난 뒤와 끝난 까닭을 읽는 동안에는 마지막으로 그린 구역(s4, s4b, s4c, 서명함)을 버튼만 끈 채 뒤에 두고, 처음부터 끝난 요청으로 들어왔으면 s1 을 둔다. `APPLIED` 는 토스트 뒤 약속 상세(7d 가 나오면 바꾼다), 내가 거절한 것은 약속 상세.
+- **다른 분**: 이름, 수, 답을 보이지 않고 묶음 상태(API-CTR-37)는 읽지도 않는다.
+- **다시 읽기**: 보이는 동안 5초마다 약속을 읽는다. 답이나 서명을 보내는 동안은 쉰다. 답 기한이 이 화면에서 지나면 한 번 새로 읽고 버튼을 막는다. 열린 요청에서 사라진 것을 보면 회차, 홈, 캘린더(`contractKeys.all`)와 이 약속의 문서 목록도 새로 읽게 한다(`src/api/change.ts` `refreshAfterChange`).
+- **보내기**: 수락, 거절, 수락 취소, 서명은 요청번호가 없어 저절로 다시 보내지 않는다. 결과를 모르면 약속을 먼저 읽고, 바뀌었으면 그 화면으로, 그대로면 「아직 확인하지 못했어요」류로 알린 뒤 다시 누를 수 있다. 약속도 못 읽었으면 「불러오지 못했어요」로 막는다. 거절이나 수락 취소의 응답을 잃었는데 다시 읽으니 보낸 대로 돼 있으면 성공했을 때와 같은 토스트를 띄우고, 다른 까닭으로 끝났으면 띄우지 않는다.
+- **막힘**: `CHANGE_EXPIRED` a5, `REPAYMENT_IN_PROGRESS` a6, `SCHEDULE_CHANGED` a7, `INVALID_STATE` 는 새로 읽은 상태로, 나머지는 공통 안내.
+- **서명**: 손서명과 필수 체크가 없다(F297). 앱이 받은 PDF 의 지문이 서버와 같을 때만 원문을 그리고, 끝까지 내려야 「인증하고 서명하기」가 켜진다. 서버에는 판 번호, 지문, 인증 번호 세 칸만 간다. 「다시 시도」는 같은 인증으로, 새 인증은 지문이 바뀌었거나 본인이 아닐 때만. 휴대폰 웹에서는 F4c 처럼 서명할 수 없다. 계약일 줄은 서버 글 그대로다(피그마는 날짜). 문서 목록을 다 읽었는데 새 차용증 판 번호를 모르면 「원문을 받지 못했어요」와 「다시 받기」(문서 목록과 약속을 다시 읽음).
+- **약속 상세 타일**: 받은 요청에 이미 서명한 빌려준 사람에게는 「수락하고 서명했어요」(`changeTile`, 7m 과 같은 `src/domain/changeSigned.ts`). 여기서는 새 판 번호를 몰라 `myAction` 이 `WAIT_CHANGE` 인지로만 안다.
+- **거절 이유와 말**: 화면 기억에만 둔다. 시트를 닫았다 열어도 남고, 요청 기록과 주소에는 남지 않는다.
+- **새로 지음(피그마에 없음)**: 날짜 미루기와 여러 회차가 바뀔 때의 말풍선과 배지, 이유나 말이 없을 때의 a3 글, 기한이 지난 뒤의 a4 글, 결과를 모를 때의 알림창 셋, 「답 기한이 지났어요」.
+
+개발 모드 목업 주소: `/contract/1081/change/review?devState=값`(목업은 `src/api/mock/fixtures/bundleReceived.ts`). 박도윤이 이하린에게 12만원을 빌려준 이야기, 이야기 시각 2027-02-11 09:10. 값을 처음 줄 때만 그 상황이 되고, 뒤로는 하던 이야기를 이어 간다. 끝난 상황(`7m-expired`, `7m-ended`, `7m-applied`)은 `&requestId=8101` 을 붙여야 이력에서 찾는다.
+
+| 값 | 여는 것 |
+| --- | --- |
+| `7m` | s1. 여기서 수락, 서명, 기다림, 수락 취소, 거절까지 실제로 이어진다 |
+| `7m-three`, `7m-postpone`, `7m-nomessage` | 셋으로 나누기, 날짜 미루기, 보낸 말 없음 |
+| `7m-sign`, `7m-signed`, `7m-late` | s4, 「수락하고 서명했어요」, 답 기한이 지난 뒤(「수락 취소하기」를 누르면 기한 지난 a4) |
+| `7m-expired`, `7m-ended`, `7m-applied` | a5, a8, 새 일정 토스트 뒤 약속 상세 |
+| `7m-a5`, `7m-a6`, `7m-a7` | 수락하면 그 알림창 |
+| `7m-sign-a6`, `7m-sign-a7` | s4 에서 서명하면 그 알림창 |
+| `7m-lost`, `7m-lost-none` | 첫 답은 저장됐는데 응답을 잃음, 첫 답이 서버에 닿지 않음 |
+| `7m-live-ended`, `7m-live-applied` | 보는 동안 8초 뒤 끝남, 새 일정으로 바뀜 |
+
+원문을 만드는 중, 지문이 다름, 서명 실패, 인증 실패는 F4c 와 같은 DEV 스위치로 연다.
+
+약속 상세나 연체 화면에서 들어오면 목업만 고르기 목록의 첫 약속을 들어온 그 약속으로 맞춘다(`setHelperMockEntry`). 실제 서버의 목록은 서버가 정한다.
+
 ## 실제 API로 바꿀 때
 
 1. 백엔드 담당자와 이슈에서 메서드·Gateway 경로·인증·요청 필드·응답 예시·실패 코드·재조회 방법을 확인한다. 송금·갚기는 요청번호의 범위와 재사용 규칙을, 계약은 문서 버전과 충돌 응답을 함께 확인한다. 기준 문서와 확인 날짜를 PR에 남긴다.
 2. `src/api/<기능>.ts`의 실제 호출부만 채운다. 화면 코드는 바꾸지 않는다. 연결한 항목은 `MISSING.md`에서 지운다.
 3. 사용자 명령은 REST로 보내고, 서버가 확정한 금액·일정·상태를 표시한다. 실시간 신호(WebSocket)를 받으면 그 약속과 관련 목록을 다시 조회한다. 재연결·앱 복귀 때도 같다. 지금 버전과 맞지 않는 늦은 응답으로 새 상태를 덮어쓰지 않는다.
-4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다. 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
+4. 토큰 갱신은 한 곳에서 처리해 여러 요청의 동시 만료를 막는다(4.1.4, 아래 「토큰 재발급과 로그인 끝」). 로그아웃·계정 전환 때 쿼리 캐시와 구독을 지우고 이전 세션의 응답을 버린다.
 5. 첫 조회, 0건, 처리 중, 접근 거부, 재시도 가능한 실패, 결과 확인 중을 구분한다. 버튼을 잠그는 것만으로 서버 쪽 중복 방지를 확인한 것으로 보지 않는다.
 6. 실연동 PR에는 가상 계정 두 개의 사전 조건, 재현 순서, 양쪽 최종 상태, 명령 결과를 남긴다. 목업에서만 확인했으면 남은 실제 API 검증을 적는다.
-7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고(저장에 실패하면 그 요청을 멈추고 다음 요청에서 다시 만든다), `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급(API-USR-12)과 `SESSION_REPLACED` 처리는 아직 없다.
+7. 명세 「개요와 공통 규칙」 시트의 기기와 세션: 앱은 모든 요청에 `X-Device-Id`를 보낸다. 기기 번호는 `src/lib/session.ts`(탁유진)가 처음 한 번 만들어 저장하고(저장에 실패하면 그 요청을 멈추고 다음 요청에서 다시 만든다), `client.ts`가 로그인 전 API 까지 모든 요청에 붙인다(`setDeviceIdProvider`, 앱 시작 때 `installSession`이 등록). 토큰 재발급과 `SESSION_REPLACED` 처리는 바로 아래.
+
+### 토큰 재발급과 로그인 끝 (4.1.4, 탁유진, 명세 v0.6.60)
+
+화면은 할 일이 없다. `request`(실제)와 `mockCall`(목업)이 맡는다.
+
+- **재발급**(`src/api/client.ts`, `src/lib/tokenRefresh.ts`): 401 `TOKEN_EXPIRED` 일 때만 API-USR-12 를 부르고, 막힌 요청을 같은 본문, 같은 `Idempotency-Key` 로 한 번만 다시 보낸다. gateway 가 뒤 서비스에 넘기기 전에 막은 것이라 두 번 처리되지 않는다. 시간 초과, 연결 끊김, 5xx 는 다시 보내지 않는다. 여러 요청이 같이 막혀도 재발급은 한 번이고, `auth: false` 요청에는 걸지 않는다.
+- **재발급이 안 될 때**: 401, 403(탈퇴, 이용 제한), 410 이면 로그인이 끝난 것이다. 그 밖(5xx, 429, 시간 초과, 연결 끊김)은 로그인을 그대로 두고 그 요청만 실패한다. 화면은 `TOKEN_EXPIRED` 를 받지 않고, 대신 앱 안 코드 `TOKEN_REFRESH_FAILED`(재발급을 못 함), `SESSION_CHANGED`(그사이 로그아웃이나 다른 계정 로그인)를 받을 수 있다. 둘 다 상태 0 이고 요청은 서버에서 처리되지 않았다. 갚기는 첫 요청의 `TOKEN_REFRESH_FAILED` 를 「보내지 않음」으로 보지만, 앞 요청의 결과를 모른 채 다시 보낸 것이면 결과 모름으로 두고 조회한다(`src/domain/repayFlow.ts`).
+- **가입 요청 토큰**(API-USR-04, 05 에 직접 싣는 30분짜리)은 재발급하지 않는다. 갱신 토큰도 가입 요청 기한과 같이 끝나기 때문이다. `TOKEN_EXPIRED` 면 「가입 시간 지남」(`SIGNUP_EXPIRED`)과 같게 다룬다. 다만 본인인증 확인(API-USR-05) 결과를 모르는 채(a8) 만료되면 가입 대기 계정이 이미 생겼을 수 있어 로그인(F1g)으로 잇는다(`src/domain/signup.ts`). 본인인증 뒤의 가입 전용 토큰(7일)은 위 재발급을 쓴다.
+- **세션 차례 번호**: 재발급은 같은 세션이라 `sessionGeneration` 을 올리지 않는다. 기기에 새 토큰을 못 적어도 메모리의 새 토큰으로 이어 간다.
+- **로그인 끝**(`src/lib/sessionEnd.ts`): `UNAUTHENTICATED`, `SESSION_REPLACED` 를 받으면 보낸 세션이 아직 그대로일 때 한 번만 토큰, 불러온 값, 쌓인 화면을 지우고 F1a 로 간다. 다른 기기 로그인이면 `reason=replaced` 로 a2 를 띄운다. 화면이 제 401 처리를 먼저 한다.
+- **끼어들지 않는 곳**: 제 안내가 있는 로그인, 가입 화면(`(auth)`)과 F2c 초대 열기(`screenHandlesSessionEnd`), 사용자가 누른 로그아웃, 비밀번호 바꾸기, 탈퇴가 도는 동안(`whileUserEnds`). F1j 새 PIN 설정(`/(auth)/reset-pin`)은 로그인한 채 쓰므로 빼지 않는다. F1c 는 다른 기기 로그인만 `leaveEndedSession` 으로 공통 처리에 넘긴다(그 밖은 가입을 잇는 제 안내). 갚기는 공통 처리가 맡지 않은 401 일 때만 스스로 로그인으로 간다(`isSessionEndHandled`).
+- **뒤로 가기를 막는 화면**은 expo-router 의 `usePreventRemove` 대신 `@/lib/usePreventRemove` 를 쓴다. expo-router 는 막은 화면이 있으면 로그인으로 보내는 이동까지 막는다.
+- **목업에서 보기**: DEV 패널 「다른 기기에서 로그인됨(F1a a2)」, 「로그인 끝남(F1a)」을 켜면 다음 목업 요청부터 401 이 오고, 로그인 화면으로 가면 저절로 꺼진다. 로그인 전에 부르는 목업은 `mockCall(..., { auth: false })` 로 둔다.
 
 ## 화면 규칙
 
@@ -614,13 +774,12 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - 미리 갚기 허용 여부
 - 연체 뒤 갚은 회차의 영수증 연체 표시
 - 거둔 제안을 역제안 5번에 셀지
-- 알림함 위치: 임시로 홈 오른쪽 위 종
 
 ## 중복 로그인 (참고)
 
 한 계정은 기기 한 대에서만 로그인된다(제안, 12.09 `중복로그인방지_제안`). 담당은 user · notification 손수연, gateway 이우진, Redis · 인프라 곽호윤이다.
 
-- 앱: `SESSION_REPLACED`(가안)를 받으면 진행 중 요청 결과를 버리고, 알림창을 띄운 뒤 세션을 정리하고(위 「실제 API로 바꿀 때」 4번) 로그인 화면으로 간다. 재발급은 시도하지 않는다(`api/client.ts` 진성민, `lib/session.ts` 탁유진).
+- 앱: `SESSION_REPLACED` 를 받으면 세션을 정리하고 F1a 로 가서 알림창 a2 를 띄운다. 재발급은 시도하지 않는다(위 「토큰 재발급과 로그인 끝」, `lib/sessionEnd.ts` 탁유진).
 - 로그인 응답 `replacedOtherDevice`가 true면 토스트 「다른 기기의 로그인을 끊었어요」(탁유진).
 - 웹소켓 끊김(ERROR 프레임의 `SESSION_REPLACED`) 처리 담당은 확인 필요.
 

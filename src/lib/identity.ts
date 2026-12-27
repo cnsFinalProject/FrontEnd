@@ -88,15 +88,19 @@ export async function acceptReturnedIdentity(identityVerificationId: string): Pr
  * ID 가 있으면(포트원 테스트 창, 가입의 받은 ID) 목업 API-USR-16 이 받도록 적어 둔다
  */
 function mockIdentity(identityVerificationId?: string): Promise<string> {
-  return mockCall((flags): string => {
-    if (flags.identityFailed) throw apiError('IDENTITY_FAILED', IDENTITY_FAILED_TEXT, 0);
-    if (identityVerificationId) {
-      markMockIdentityVerified(identityVerificationId);
-      return identityVerificationId;
-    }
-    mockSeq += 1;
-    return `mock-iv-${mockSeq}`;
-  });
+  return mockCall(
+    (flags): string => {
+      if (flags.identityFailed) throw apiError('IDENTITY_FAILED', IDENTITY_FAILED_TEXT, 0);
+      if (identityVerificationId) {
+        markMockIdentityVerified(identityVerificationId);
+        return identityVerificationId;
+      }
+      mockSeq += 1;
+      return `mock-iv-${mockSeq}`;
+    },
+    // 우리 서버가 아니라 인증 창을 흉내 낸 것이라 로그인과 상관없다
+    { auth: false },
+  );
 }
 
 /**

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { signFailure } from './signErrors.ts';
+import { quitFailure, signFailure } from './signErrors.ts';
 import { concludedHere, concludedToFund, signRedirect, signRefetchInterval, signStage } from './signStage.ts';
 
 const base = { status: 'SIGNING', myRole: 'LENDER', myAction: 'SAFETY_CHECK', method: 'QR', mySafetyCheck: 'NONE' } as const;
@@ -70,7 +70,21 @@ test('실패 나누기: 응답을 못 받은 것은 모두 결과 모름', () =>
   assert.equal(signFailure(error('NETWORK_ERROR', 0)), 'unknown');
   assert.equal(signFailure(error('GATEWAY_TIMEOUT', 504)), 'unknown');
   assert.equal(signFailure(new Error('x')), 'unknown');
+  // 본문 코드 없는 5xx 는 게이트웨이가 만든 답이라 서비스가 처리했는지 모른다. 코드가 있는 500, 503 은 서버 글(약속 취소만 결과 모름, 아래)
+  for (const status of [500, 502, 503]) assert.equal(signFailure(error(`HTTP_${status}`, status)), 'unknown');
+  assert.equal(signFailure(error('INTERNAL_ERROR', 500)), 'other');
+  assert.equal(signFailure(error('UPSTREAM_UNAVAILABLE', 503)), 'other');
+  assert.equal(signFailure(error('HTTP_404', 404)), 'other');
   assert.equal(signFailure(error('SAFETY_ALREADY_ANSWERED', 409)), 'answered');
   assert.equal(signFailure(error('INVALID_STATE', 409)), 'changed');
   assert.equal(signFailure(error('VALIDATION_FAILED', 400)), 'other');
+});
+
+test('약속 취소의 실패 나누기: INTERNAL_ERROR, UPSTREAM_UNAVAILABLE 도 결과 모름, 나머지는 같다', () => {
+  const error = (code: string, status: number) => ({ code, status, message: '' });
+  assert.equal(quitFailure(error('INTERNAL_ERROR', 500)), 'unknown');
+  assert.equal(quitFailure(error('UPSTREAM_UNAVAILABLE', 503)), 'unknown');
+  for (const same of [error('TIMEOUT', 0), error('HTTP_502', 502), error('INVALID_STATE', 409), error('VALIDATION_FAILED', 400), error('FORBIDDEN', 403), new Error('x')]) {
+    assert.equal(quitFailure(same), signFailure(same));
+  }
 });

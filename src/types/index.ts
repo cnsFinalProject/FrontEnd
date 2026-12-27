@@ -217,6 +217,55 @@ export type AlertSettingsUpdate = {
   repaymentAlertEnabled: boolean;
 };
 
+/** 알림함 칸. LEND 받을 약속(내가 빌려줌, F9b), BORROW 갚을 약속(내가 빌림, F9a) */
+export type InboxTab = 'LEND' | 'BORROW';
+
+/** 알림 분류. 할 일, 상환, 변경 */
+export type NoticeCategory = 'TODO' | 'REPAYMENT' | 'CHANGE';
+
+/** 알림함 칩. ALL 이면 그 칸 전체 */
+export type InboxCategory = 'ALL' | NoticeCategory;
+
+/** 알림 한 건(명세 Notification). 제목과 설명은 서버 글을 그대로 보인다 */
+export type Notice = {
+  notificationId: number;
+  tab: InboxTab;
+  category: NoticeCategory;
+  /** RealtimeSignalType 의 값. 앱이 모르는 새 종류도 올 수 있어 넓게 둔다 */
+  type: string;
+  title: string;
+  /** 명세는 글이지만 null 로 와도 줄을 비워 그린다 */
+  body: string | null;
+  /** 약속과 상관없는 알림이면 null */
+  contractId: number | null;
+  /** 누르면 갈 화면. 보낸 사람의 송금 결과는 TRANSFER_RESULT {transferId}, 그 밖은 CONTRACT_DETAIL {contractId}. 앱이 모르는 값은 쓰지 않는다 */
+  link: { screen: string; params?: { transferId?: number; contractId?: number } | null } | null;
+  read: boolean;
+  createdAt: string;
+};
+
+/** API-NTF-01 GET /me/inbox 응답. 날짜 묶음(한국 날짜)은 새것부터 */
+export type InboxPage = {
+  groups: { date: string; items: Notice[] }[];
+  /** 마지막 쪽이면 null */
+  nextCursor: string | null;
+};
+
+type UnreadByCategory = { total: number; todo: number; repayment: number; change: number };
+
+/** API-NTF-02 GET /me/inbox/unread-count 응답 */
+export type UnreadCount = {
+  /** 두 칸을 합친 수 */
+  total: number;
+  byTab: Record<InboxTab, UnreadByCategory>;
+};
+
+/** API-NTF-04 POST /me/inbox/read-all 요청. 지금 보고 있는 칸과 칩만 읽음으로 바꾼다 */
+export type ReadAllRequest = { tab: InboxTab; category: InboxCategory };
+
+/** API-NTF-04 응답. 실제로 바뀐 수 */
+export type ReadAllResponse = { updated: number };
+
 /**
  * 상대. 이름은 상대 확인에서는 실명 전체, 초대 찾기와 초대를 보낸 뒤 상대가 받기 전(WAITING_PEER, INVITE)에는 일부(이하*).
  * 명세에 필수 여부가 없어 이름 말고는 선택으로 둔다.
@@ -293,12 +342,12 @@ export type TermsScope = 'SIGNUP' | 'OPENBANKING';
 /** API-USR-03 GET /terms 약관 한 줄 */
 export type Terms = {
   termsId: string;
-  /** 약관 종류. 가입 약관 값 이름은 명세에 없다(src/api/MISSING.md) */
+  /** 약관 종류. 가입 SERVICE, PRIVACY, ESIGN, 오픈뱅킹 OPENBANKING_INQUIRY, OPENBANKING_WITHDRAW(F1m 구역은 src/domain/terms.ts) */
   code: string;
   title: string;
   version: string;
   required: boolean;
-  /** 원문 주소(F1m) */
+  /** 원문 주소. 앱은 아직 쓰지 않고 앱 안 글(F1m)을 보인다(src/api/MISSING.md) */
   contentUrl: string;
 };
 
@@ -560,7 +609,7 @@ export type EndNegotiationResult = {
 
 export type SafetyAnswerValue = 'YES' | 'NO' | 'UNSURE';
 
-/** 질문 하나의 답. questionCode 이름은 명세에 없어 앱 가안(src/api/MISSING.md) */
+/** 질문 하나의 답. questionCode 는 역할마다 3개(src/domain/safetyQuestions.ts) */
 export type SafetyAnswer = {
   questionCode: string;
   answer: SafetyAnswerValue;
@@ -568,6 +617,8 @@ export type SafetyAnswer = {
 
 /** API-CTR-20 POST /contracts/{contractId}/safety-check 요청. answers 는 그 상대와 처음 맺는 약속(firstWithPeer)일 때만 */
 export type SafetyCheckRequest = {
+  /** 답한 합의안. API-CTR-02 의 latestOffer.offerId. 지금 합의안과 다르면 VERSION_CONFLICT(409) */
+  offerId: number;
   answers?: SafetyAnswer[];
 };
 
@@ -577,7 +628,7 @@ export type HelpLine = {
   number: string;
 };
 
-/** API-CTR-20 응답. RENEGOTIATE 는 빌리는 사람이 셋째 질문에 「잘 모르겠어요」일 때만 */
+/** API-CTR-20 응답. RENEGOTIATE 는 빌리는 사람이 셋째 질문에 「잘 모르겠어요」일 때만. 앱은 그때 API-CTR-21 만 불러 이 값을 받지 않는다 */
 export type SafetyCheckResult = {
   result: 'PASS' | 'STOPPED' | 'RENEGOTIATE';
   /** STOPPED 일 때 */
@@ -611,6 +662,9 @@ export type ChangeRequestStatus = 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'REJECTED
 
 export type ChangeRejectReason = 'MORE_INSTALLMENTS' | 'DATE' | 'AMOUNT' | 'OTHER';
 
+/** 변경 요청이 EXPIRED 로 끝난 이유: 답 기한 지남, 서명 기한 지남, 그사이 남은 돈이 바뀜 */
+export type ChangeEndReason = 'ANSWER_EXPIRED' | 'SIGN_EXPIRED' | 'SCHEDULE_CHANGED';
+
 export type ChangeRequest = {
   changeId: number;
   changeGroupId: number;
@@ -632,6 +686,10 @@ export type ChangeRequest = {
   appliedAt?: string | null;
   /** 묶음 요청이면 묶음 번호, 아니면 null */
   batchId: number | null;
+  /** 새 차용증 서명 기한(수락부터 24시간). 수락 전에는 null */
+  signDueAt?: string | null;
+  /** EXPIRED 로 끝난 이유. 끝나지 않았거나 다른 상태면 null */
+  endReason?: ChangeEndReason | null;
 };
 
 /** 남은 횟수. 앱은 계산하지 않고 이 값을 그대로 쓴다 */
@@ -645,6 +703,70 @@ export type ChangeLimits = {
   /** 수락된 회차 나누기 수 / 3. 수락 때만 줄어든다 */
   splitsUsed: number;
   splitsMax: number;
+};
+
+/** 새 일정 한 표. 안 끝난 회차 전부(합계 = 남은 돈) */
+export type ChangeSchedule = ScheduleItem[];
+
+/** API-CTR-29 POST /contracts/{contractId}/changes 본문 */
+export type CreateChangeRequest = {
+  type: ChangeType;
+  newSchedule: ChangeSchedule;
+  message?: string;
+  source?: 'MANUAL' | 'AI';
+  /** 도우미 요청안 번호(기록용). source AI 일 때만 */
+  assistantDraftId?: string;
+};
+
+export type CreateChangeResponse = { change: ChangeRequest; limits: ChangeLimits };
+
+/** 수락하면 만들어지는 새 차용증(서명 전). signOrder 는 수락한 사람, 요청한 사람 순서 */
+export type NewContractDocument = { contractNo: string; version: number; signOrder: PartyRole[] };
+
+/** API-CTR-31 POST /changes/{changeId}/accept 응답 */
+export type AcceptChangeResponse = { change: ChangeRequest; newDocument: NewContractDocument };
+
+/** API-CTR-32 POST /changes/{changeId}/reject 본문. 둘 다 골라 보낸다(없으면 칸을 뺀다) */
+export type RejectChangeRequest = { reasonCode?: ChangeRejectReason; message?: string };
+
+/** API-CTR-33 GET /contracts/{contractId}/changes. 변경 하나(요청 최대 3번) */
+export type ChangeGroup = {
+  changeGroupId: number;
+  /** 진행 중(답 기다림, 거절되거나 거둔 뒤 다시 제안할 수 있는 동안), 수락됨, 끝남 */
+  status: 'OPEN' | 'ACCEPTED' | 'ENDED';
+  /** 다시 제안할 수 있는 마지막 날 'YYYY-MM-DD'. 거절이나 철회 뒤 요청이 남았을 때만 */
+  reproposeUntil: string | null;
+  requests: ChangeRequest[];
+};
+
+export type ChangeHistory = { groups: ChangeGroup[]; limits: ChangeLimits };
+
+/** API-CTR-34 POST /change-batches 본문. 도우미 요청안을 여러 사람에게 한 번에 */
+export type CreateChangeBatchRequest = {
+  items: { contractId: number; type: ChangeType; newSchedule: ChangeSchedule; message?: string }[];
+  assistantDraftId: string;
+};
+
+export type CreateChangeBatchResponse = { batchId: number; changes: ChangeRequest[] };
+
+export type ChangeBatchItem = {
+  contractId: number;
+  lenderName: string;
+  status: ChangeRequestStatus;
+  expiresAt: string;
+  after: ScheduleItem[];
+  signed: boolean;
+  rejectReason?: string | null;
+};
+
+/** API-CTR-37 GET /change-batches/{batchId} */
+export type ChangeBatch = {
+  items: ChangeBatchItem[];
+  status: 'OPEN' | 'CONFIRMED' | 'CANCELLED';
+  endedAt: string | null;
+  endReason: 'REJECTED' | 'EXPIRED' | 'SIGN_EXPIRED' | 'SCHEDULE_CHANGED' | 'WITHDRAWN' | null;
+  /** 모두 수락했을 때 정해지는 서명 기한 */
+  signDueAt: string | null;
 };
 
 // ─── 계약 ───────────────────────────────────────────────
@@ -923,6 +1045,45 @@ export type MeSummary = {
   contracts: SummaryContract[];
 };
 
+// ─── 상환 캘린더 (API-TR-02) ────────────────────────────
+
+/** 보는 사람 기준. RECEIVE = 받을 날, REPAY = 갚을 날 */
+export type CalendarDirection = 'RECEIVE' | 'REPAY';
+
+/** 같은 약속의 밀린 회차. 명세에 칸 모양이 없어 앱이 쓰는 최소 모양(src/api/MISSING.md) */
+export type CalendarOverdue = {
+  installmentId: number;
+  label: string;
+  /** 'YYYY-MM-DD' 원래 기한 */
+  dueDate: string;
+  amount: number;
+};
+
+export type CalendarItem = {
+  contractId: number;
+  installmentId: number;
+  label: string;
+  direction: CalendarDirection;
+  amount: number;
+  status: Exclude<InstallmentStatus, 'SUPERSEDED'>;
+  peerName: string;
+  /** 밀린 회차. 그 달 같은 계약의 첫 항목에만 붙는다 */
+  overdue?: CalendarOverdue[];
+};
+
+export type CalendarDay = {
+  /** 'YYYY-MM-DD' */
+  date: string;
+  items: CalendarItem[];
+};
+
+/** API-TR-02 GET /me/calendar?month=YYYY-MM. 합계 둘은 화면에 그리지 않는다(12.07 회의, 12.20 결정) */
+export type MeCalendar = {
+  receiveTotal: number;
+  repayTotal: number;
+  days: CalendarDay[];
+};
+
 // ─── 연결 (API-CTR-04~14) ───────────────────────────────
 
 /** API-CTR-04 POST /join 요청. QR 은 빌려주는 사람이 띄우므로 LENDER 만 */
@@ -1157,10 +1318,22 @@ export type OriginalContent = {
   preamble: string;
   /** 제1~5조. 제2조 아래에는 terms 의 회차 표를 그린다 */
   articles: { no: number; title: string; body: string }[];
+  /** 변경 새 차용증만: 「대체」 상자의 글(어느 차용증을 대체하는지). 없으면 상자를 그리지 않는다 */
+  replaces?: string | null;
+  /** 변경 새 차용증만: 「바뀐 내용」 조항의 표. 없으면 그리지 않는다 */
+  changes?: OriginalChanges | null;
   /** 조항 아래 안내 세 줄 */
   notes: string[];
   /** 「계약일 두 사람 서명이 모두 끝난 날」. 원문에는 날짜를 미리 적지 않는다(F-CTR-17) */
   contractDateLine: string;
+};
+
+/** 변경 새 차용증 「바뀐 내용」 표. article 조항 아래에 그린다. before 가 null 이면 「없음」(새로 생긴 회차) */
+export type OriginalChanges = {
+  article: number;
+  rows: { label: string; before: string | null; after: string }[];
+  /** 표 아래 글. 예: 그대로인 회차 */
+  note: string | null;
 };
 
 /** API-DOC-01 GET /contracts/{contractId}/document?type=ORIGINAL. PDF 를 만드는 중이면 status GENERATING 이고 url 은 null */
@@ -1180,7 +1353,13 @@ export type OriginalDocument = {
   content?: OriginalContent | null;
 };
 
-/** API-CTR-21 POST /contracts/{contractId}/reopen 응답 */
+/** API-CTR-21 POST /contracts/{contractId}/reopen 요청 */
+export type ReopenRequest = {
+  /** 푸는 합의안. API-CTR-02 의 latestOffer.offerId. 지금 합의안과 다르면 VERSION_CONFLICT(409) */
+  offerId: number;
+};
+
+/** API-CTR-21 응답 */
 export type ReopenResult = {
   status: 'NEGOTIATING';
   turnRole: PartyRole;
@@ -1201,9 +1380,9 @@ export type SignRequest = {
   identityVerificationId: string;
 };
 
-/** API-CTR-22 응답. 첫 서명이면 SIGNING, 둘째 서명이면 CONCLUDED(차용증 PDF 까지 만들어짐, 송금 기한 +24시간) */
+/** API-CTR-22 응답. 첫 서명이면 SIGNING, 둘째 서명이면 CONCLUDED(차용증 PDF 까지 만들어짐, 송금 기한 +24시간). 변경 새 차용증 서명은 REPAYING */
 export type SignResult = {
-  status: 'SIGNING' | 'CONCLUDED';
+  status: 'SIGNING' | 'CONCLUDED' | 'REPAYING';
   contractNo: string;
   signatures: DocumentSignature[];
   disburseDueAt?: string | null;
@@ -1231,6 +1410,102 @@ export type AssistantMemory = {
   value: string;
   updatedAt: string;
 };
+
+export type AssistantRunStatus = 'RUNNING' | 'NEEDS_USER' | 'SUCCEEDED' | 'FAILED';
+
+/** 못 불러온 약속. 명세에 모양이 없어 이름 글이나 {contractId, lenderName} 으로 가정한다(src/api/MISSING.md) */
+export type AssistantWarning = string | { contractId?: number; lenderName?: string | null };
+
+/** 마지막 실행. errorCode STOPPED_BY_USER 는 내가 멈춘 것 */
+export type AssistantRun = {
+  runId: string;
+  status: AssistantRunStatus;
+  contractIds: number[];
+  steps: { name: string; done: boolean }[];
+  noShortfall: boolean;
+  errorCode: string | null;
+  startedAt: string;
+  warnings?: AssistantWarning[];
+};
+
+/** 도우미 질문(NEEDS_USER). 한 번에 하나, 한 번 짤 때 최대 3개 */
+export type AssistantQuestion = {
+  questionId: string;
+  text: string;
+  chips: string[];
+  /** 최근 3달 들어온 돈(날짜, 금액만) */
+  recentIncome: { date: string; amount: number }[];
+  /** 「매달 5일쯤 월급이 들어왔어요」. 명세에 없는 선택 칸(src/api/MISSING.md) */
+  incomeNote?: string | null;
+  /** 같은 실행에서 앞 질문에 한 답 「3/5 월급」(b12 「첫 번째 답」). 명세에 없는 선택 칸(src/api/MISSING.md) */
+  previousAnswer?: string | null;
+};
+
+/** 보내기 전 자동 확인. 하나라도 false 면 보낼 수 없다 */
+export type AssistantChecks = {
+  totalSame: boolean;
+  lastDateSame: boolean;
+  payable: boolean;
+  /** 「2/28에 있는 돈보다 8천원 많아요」. 명세에 없는 선택 칸(src/api/MISSING.md) */
+  payableReason?: string | null;
+};
+
+export type AssistantDraftItem = {
+  contractId: number;
+  /** false 면 내가 고르지 않은 약속을 도우미가 같이 바꾼 것 */
+  checked: boolean;
+  before: ScheduleItem[];
+  after: ScheduleItem[];
+  why: string;
+  message: string;
+};
+
+/** 「다른 안」. 명세에 모양이 없어 초안과 같은 모양으로 가정한다(src/api/MISSING.md) */
+export type AssistantDraftOption = { title: string; kind: string; items: AssistantDraftItem[]; checks: AssistantChecks };
+
+/** SENT 뒤로는 보낸 요청 상태를 따라 바뀐다: 확정 DONE, 거절과 기한 지남 REJECTED, 요청 취소 READY */
+export type AssistantDraftStatus = 'READY' | 'SENT' | 'DONE' | 'REJECTED' | 'DISCARDED';
+
+export type AssistantDraft = AssistantDraftOption & {
+  draftId: string;
+  status: AssistantDraftStatus;
+  options: AssistantDraftOption[];
+  /** 남은 변경 횟수 */
+  changeRequestsLeft: number;
+};
+
+/** 약속 고르기 목록 한 줄(빌린 약속만) */
+export type AssistantContract = {
+  contractId: number;
+  lenderName: string;
+  /** 「2만 8천원 모자람」, 「괜찮아요」처럼 서버가 준 상태 한 줄 */
+  statusLine: string;
+  /** false 면 변경 요청 진행 중 등으로 고를 수 없음 */
+  selectable: boolean;
+  shortfall: {
+    date: string;
+    lacking: number;
+    /** 지금 있는 돈. 명세에 없는 선택 칸(src/api/MISSING.md) */
+    balance?: number | null;
+  } | null;
+};
+
+/** API-AI-03 GET /assistant/runs/latest. 도우미 탭이 이 값으로 화면을 고른다(src/domain/helper.ts) */
+export type AssistantLatest = {
+  assistantEnabled: boolean;
+  run: AssistantRun | null;
+  question: AssistantQuestion | null;
+  draft: AssistantDraft | null;
+  /** 마지막 거절(답 기한이 지난 것 포함). reason 은 상대가 쓴 글 */
+  lastRejection: { contractId: number; date: string; reason: string | null } | null;
+  contracts: AssistantContract[];
+};
+
+/** API-AI-04, 08 응답 */
+export type AssistantRunAccepted = { runId: string; status: AssistantRunStatus };
+
+/** API-AI-05 본문 */
+export type AssistantAnswer = { questionId: string; value: string; remember: boolean };
 
 // ─── 오류 ───────────────────────────────────────────────
 

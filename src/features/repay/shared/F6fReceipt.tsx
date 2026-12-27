@@ -21,6 +21,7 @@
 // 오른쪽 버튼이 모두 연 화면으로 돌아간다(완납 영수증도 홈으로 가지 않음, 결정 8). 오른쪽 버튼 글은 가는 곳에 맞춰 F9c 면 「완납 확인서 보기」,
 // F9e 면 「끝난 약속 보기」(가안).
 // 돌아갈 화면이 없으면(주소로 바로 들어옴) 그 끝난 약속 화면을 연다. 읽는 중(빈 틀)과 정상 화면의 뒤로가 같다(PR #83 코드래빗).
+// 알림함(16번)에서 열었으면(from inbox) 뒤로만 알림함이고, 오른쪽 버튼은 from 이 없을 때와 같다.
 // 불러오지 못함, 볼 수 없음은 알림창(Modal)이 화면을 덮어 앱바와 안드로이드 뒤로가 눌리지 않고 「홈으로」만 된다.
 
 import { router, useFocusEffect } from 'expo-router';
@@ -53,13 +54,13 @@ const TITLE = '영수증';
 /** 주소가 잘못됨(약속 번호, 회차 이름이 없거나 그 약속에 없는 회차): 없는 영수증과 같이 a2 */
 const NO_RECEIPT = apiError('DOCUMENT_NOT_FOUND', '영수증을 찾을 수 없어요.', 404);
 
-/** 영수증을 연 끝난 약속 화면(13번): paid = F9c 완납, closed = F9e 끝난 약속 상세 */
-export type ReceiptFrom = 'paid' | 'closed';
+/** 영수증을 연 화면: paid = F9c 완납, closed = F9e 끝난 약속 상세(13번), inbox = F9a/F9b 알림함(16번) */
+export type ReceiptFrom = 'paid' | 'closed' | 'inbox';
 
 type Props = {
   contractId: number | undefined;
   label: string | undefined;
-  /** 끝난 약속 화면에서 열었으면 그 화면. 없으면 지금 그대로 */
+  /** 끝난 약속이나 알림함에서 열었으면 그 화면. 없으면 지금 그대로 */
   from?: ReceiptFrom;
 };
 
@@ -107,9 +108,10 @@ export function F6fReceipt({ contractId, label, from }: Props) {
   const detailHref = { pathname: '/contract/[id]', params: { id: String(contractId) } } as const;
   // 「회차 원장 보기」, 「약속 보기」: 스택에 그 약속 상세가 있으면 그리로 돌아가고(사이 화면은 닫힘), 없으면 상세를 연다
   const toLedger = () => go(() => router.dismissTo(detailHref));
-  // 끝난 약속 화면에서 열었으면 그 화면으로 돌아간다. 돌아갈 곳이 없으면 그 화면을 연다(결정 8)
+  // 끝난 약속이나 알림함에서 열었으면 그 화면으로 돌아간다. 돌아갈 곳이 없으면 그 화면을 연다(결정 8)
   const toOpener = useCallback(() => {
     if (router.canGoBack()) router.back();
+    else if (from === 'inbox') router.replace('/(tabs)/inbox');
     // 약속 번호가 잘못된 주소는 열 끝난 약속이 없다
     else if (contractId === undefined) goHome();
     else router.replace({ pathname: '/contract/[id]/done', params: from === 'paid' ? { id: String(contractId), view: 'paid' } : { id: String(contractId) } });
@@ -184,7 +186,7 @@ export function F6fReceipt({ contractId, label, from }: Props) {
         />
       </View>
       <View style={styles.ledgerButton}>
-        {from ? (
+        {from && from !== 'inbox' ? (
           // 끝난 약속에서 열었으면 그 화면으로 돌아가는 버튼. 글은 가는 곳 이름(가안, MISSING.md): F9c 는 들어오는 버튼과 같은 「완납 확인서 보기」,
           // F9e 는 한 번에 갚은 영수증이 F9e 로 갈 때 쓰는 「끝난 약속 보기」
           <Button label={from === 'paid' ? '완납 확인서 보기' : '끝난 약속 보기'} onPress={toOpener} />

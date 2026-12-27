@@ -35,11 +35,11 @@ import {
   setMockCurrentLoginId,
 } from './auth.ts';
 
-/** 가입 약관 3개(기능명세 v0.21 F-USR-07, API-USR-03, 12.18 결정). code 값 이름은 명세에 없어 목업이 지었다 */
+/** 가입 약관 3개(기능명세 v0.21 F-USR-07, API-USR-03, 12.18 결정). code 는 명세 값 SERVICE, PRIVACY, ESIGN */
 export const MOCK_SIGNUP_TERMS: Terms[] = [
   { termsId: 'terms-service', code: 'SERVICE', title: '서비스 이용약관', version: '2026-12-01', required: true, contentUrl: 'https://example.com/terms/service' },
   { termsId: 'terms-privacy', code: 'PRIVACY', title: '개인정보 수집과 이용', version: '2026-12-01', required: true, contentUrl: 'https://example.com/terms/privacy' },
-  { termsId: 'terms-esign', code: 'E_SIGNATURE', title: '전자서명 방식', version: '2026-12-01', required: true, contentUrl: 'https://example.com/terms/e-signature' },
+  { termsId: 'terms-esign', code: 'ESIGN', title: '전자서명 방식', version: '2026-12-01', required: true, contentUrl: 'https://example.com/terms/e-signature' },
 ];
 
 /** 오픈뱅킹 동의 2개(F1c 「은행 연결 동의」, 명세 API-USR-03 code OPENBANKING_INQUIRY, OPENBANKING_WITHDRAW) */

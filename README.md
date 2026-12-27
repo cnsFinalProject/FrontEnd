@@ -90,7 +90,7 @@ src/
   dev/                        진성민  DEV 패널, 화면 자리 표시, 부품 갤러리(/dev/ui)
   ui/                         진성민  디자인 토큰, 공통 부품
   ui/sign/                    진성민  서명 원문 SignDocument, 손서명칸 SignaturePad, 남은 횟수 ChangeQuota(아직 없음)
-  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts)
+  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts, 재발급 tokenRefresh.ts, 로그인 끝 sessionEnd.ts)
 assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
   brand/                              앱 아이콘, 파비콘, 로고(svg·png)
   otter/                              수달 그림 @2x·@3x
@@ -99,7 +99,7 @@ assets/                       탁유진  그림 자원 (목록·피그마 노드
 docs/                         진성민  문서 (design-tokens.md 포함, 디자인 토큰 값과 피그마 1208 근거, 부품 실측)
 ```
 
-지금 화면 파일은 화면 번호와 주인만 보이는 자리다(F2a `/connect`, `/connect/qr` 는 만듦). 진짜 화면은 `src/features/`에 만든다([docs/structure.md](docs/structure.md)). 알림함(`inbox`) 위치는 팀 결정 뒤에 만든다.
+지금 화면 파일은 화면 번호와 주인만 보이는 자리다(F2a `/connect`, `/connect/qr` 는 만듦). 진짜 화면은 `src/features/`에 만든다([docs/structure.md](docs/structure.md)). 알림함은 홈 종으로 여는 `app/(tabs)/inbox.tsx` 다.
 
 ## 목업과 실제 API
 

@@ -78,6 +78,8 @@ export const colors = {
   lendBg: '#E6EEFC',
   /** 받을 돈 타일 두께 */
   lendShade: '#BFCDEA',
+  /** 받을 쪽 진한 파랑: 홈 상태 알약 연체 앞칸, 상환 캘린더 받을 날 점(12.23 결정) */
+  lendDot: '#4A6DB5',
 
   // 갚을 돈(살구)
   /** 갚을 돈 라벨·아이콘 (12회) */
@@ -88,6 +90,8 @@ export const colors = {
   repayBg: '#FDEBDD',
   /** 갚을 돈 타일 두께 */
   repayShade: '#EBC6A8',
+  /** 갚을 쪽 진한 살구: 홈 상태 알약 연체 앞칸, 상환 캘린더 갚을 날 점(12.23 결정) */
+  repayDot: '#C9672A',
 
   // 이번 차례(노랑)
   /** 이번 차례 테두리·지금 단계 막대 (157회) */
@@ -126,6 +130,8 @@ export const colors = {
   dangerDeep: '#9A2A1A',
   /** 입력 오류 글자와 테두리 (각 6회) */
   error: '#C0392B',
+  /** 홈 종의 안 읽은 알림 숫자 바탕 (피그마 「알림 alert」 2549:65, 12.23). 연체, 오류에는 쓰지 않는다 */
+  alertBadge: '#FC0808',
 
   // 통과·완료(초록)
   /** 통과 칩 글자 「8자 이상」 (180회) */
@@ -253,6 +259,47 @@ export const colors = {
   stateSub: '#8A6A1C',
   /** 노란 한 칸 알약 「오늘 갚아요」 테두리, 상태 타일 두께 (12.19 F5c b1 2243:2659, 12.18 F5a 2204:541) */
   stateLine: '#E8D49A',
+  /** 상환 캘린더 약속 타일 오른쪽 › (F5f 2301:198) */
+  chevronSoft: '#8F937F',
+  // ─── 약관 원문, 알림 설정 (12.18 F1m 2176:1532, F10h 2188:3391) ───
+  /** 약관 형광펜 줄 #F8D864 70% (2176:3211) */
+  termsMark: 'rgba(248,216,100,0.7)',
+  /** 「다 읽었어요」 빈 네모 테두리 2 (2179:3385) */
+  checkLine: '#B5BBA0',
+  /** 알림 날에서 갚는 날까지 점선 2 (2188:3500) */
+  alertDash: '#B9BEA3',
+  /** 알림 미리 보기 둘째 줄 (2188:3449) */
+  previewText: '#4A5243',
+  // ─── 묶음 조정 7j, 7k, 7l (12.16, 탁유진 17번 더함) ───
+  /** 답 상태 칩 「답 기다림」 면, 그 아래 남은 시간 글자 (7k s1). 테두리는 newLine, 글자는 dueBadgeText */
+  answerWaitBg: '#FFF3CC',
+  answerLeft: '#8A6A35',
+  /** 답 상태 칩 「수락했어요」, 「내 서명」 끝난 칸 글자와 칩 테두리 (7k s2, s3). 면은 okSoft */
+  answerOkText: '#3F5A1E',
+  answerOkLine: '#BFCDA2',
+  /** 답 상태 칩 「거절했어요」 면, 테두리, 글자 (7l s1) */
+  answerNoBg: '#FBE9E6',
+  answerNoLine: '#EDC4BD',
+  answerNoText: '#9A2E22',
+  /** 사람 알약 38, 조용한 칩 테두리 (7k, 7l) */
+  personLine: '#DDE0CF',
+  /** 흰 카드 위 사람 알약 40 면 흰 75% (7j) */
+  personVeil: 'rgba(255,255,255,0.75)',
+  /** 회차 줄기에서 안 바뀐 회차의 빈 점 테두리와 줄 (7j, 7l) */
+  railDot: '#B9BDA8',
+  railLine: '#D9DCCB',
+  /** 「바꾸려던 일정」 칸 면과 테두리 (7l) */
+  wantedBg: '#FAFAF6',
+  wantedLine: '#ECEDE3',
+  /** 아래 시트 닫기 원, 「이 말과 함께 가는 일정」 칸 면 (7j s2) */
+  sheetSoft: '#ECEDE4',
+  /** 글자 수를 넘긴 입력칸 면 (7j 상태 「100자 넘음」) */
+  inputOver: '#FFF8F6',
+  /** 한 분에게만 가는 안 꼬리표 면과 글자 (7j s6) */
+  onlyBg: '#EEF3FC',
+  onlyText: '#3F5FA0',
+  /** 아래 시트 덮개 (7j s2, s6) */
+  sheetDim: 'rgba(43,47,34,0.45)',
 } as const;
 
 /** 그라데이션. 모두 위 → 아래(180deg). [위, 아래] */
@@ -275,6 +322,8 @@ export const gradients = {
   bubble: ['#FFFFFF', '#F7F7F1'],
   /** 흰 입체 버튼, 켜진 방향 탭 (175회) */
   whiteButton: ['#FFFFFF', '#F4F4EE'],
+  /** 시트의 연한 올리브 버튼 「돌아가기」 (12.16 7m s2 1971:591) */
+  softButton: ['#F4F5EC', '#E6E9D6'],
   /** 이름 첫 글자 원 (113회) */
   avatar: ['#E8EBDA', '#D3D8BE'],
   /** 받을 돈 타일, 빌려줄 돈 카드 (64회) */
@@ -311,6 +360,8 @@ export const gradients = {
   kindOn: ['#FFFFFF', '#F4F4EE'],
   /** 노란 상태 타일 「변경 요청 중」, 「확인 중」 (12.18 F5a 2204:541) */
   stateTile: ['#FFF8DC', '#FCEFC2'],
+  /** 「도윤님께 보낼 말」 줄 (12.16 7j s1) */
+  messageRow: ['#EFF1E3', '#E5E8D5'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 /**
@@ -505,6 +556,19 @@ export const typography = {
   menuCount: { fontFamily: fonts.doHyeon, fontSize: 26, lineHeight: 33 },
   /** 찾은 아이디 「doy****」 Do Hyeon 46 (12.10 F1h s2 1649:543) */
   loginIdLg: { fontFamily: fonts.doHyeon, fontSize: 46, lineHeight: 54 },
+  /** 상환 캘린더 날짜 숫자 (F5f 2301:158). 고른 날과 오늘은 rowTitle(Bold 17) */
+  calendarDay: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 25 },
+  /** 상환 캘린더 약속 한 줄 「3회차 3만원 받을 날」 (F5f 2301:203) */
+  calendarLine: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 26 },
+  /** 상환 캘린더 같이 받는 회차, 못 불러온 판 설명 (F5f 2301:205, 2301:508). 날짜는 calendarNoteStrong */
+  calendarNote: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 22 },
+  calendarNoteStrong: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22 },
+  /** 상환 캘린더 「12월 10일엔 약속이 없어요」 (F5f 2301:391) */
+  calendarNone: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24 },
+  /** 약관 글, 형광펜 문장과 소제목, 개인정보 요약 이름. 줄 높이 22 (12.18 F1m 2176:3194, 2176:3213, 2176:3232) */
+  terms: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22 },
+  termsStrong: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 22 },
+  termsKey: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 22 },
   /** 끝난 약속 「찾기」 버튼 Do Hyeon 16 (12.20 F9d 2366:55) */
   findButton: { fontFamily: fonts.doHyeon, fontSize: 16 },
   /** 끝난 약속 기간 줄과 목록 줄 「›」 Medium 22 (12.20 F9d 2366:55) */
@@ -521,6 +585,37 @@ export const typography = {
   noteSmLoose: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 20 },
   /** 완납 확인서 회차 표 영수증 번호, 좁은 화면(폭 380 미만)만. 390 은 count (12.20 F9c 2362:221) */
   countSm: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15 },
+  /** 묶음 조정 말풍선 큰 줄, 약속 카드 제목 Jua 19.5 (12.16 7j s1) */
+  planTitle: { fontFamily: fonts.jua, fontSize: 19.5, lineHeight: 26.9, letterSpacing: -0.2 },
+  /** 묶음 조정 확인 판 겹친 이름 원 Jua 19 (12.16 7j s1) */
+  avatarPair: { fontFamily: fonts.jua, fontSize: 19 },
+  /** 회차 줄기 금액 Bold 20 (12.16 7j s1) */
+  railAmount: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 24, letterSpacing: -0.3 },
+  /** 보낼 말 줄 「›」, 시트 닫기 「×」 Regular 26 (12.16 7j s1, s2) */
+  markLg: { fontFamily: fonts.regular, fontSize: 26, lineHeight: 31 },
+  /** 아래 시트 제목 Jua 23 (12.16 7j s2, s6) */
+  sheetTitle: { fontFamily: fonts.jua, fontSize: 23, lineHeight: 29.9 },
+  /** 보낼 말 입력 Regular 16 (12.16 7j s2) */
+  messageInput: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24.8 },
+  /** 「지금 안」 꼬리표 Bold 11.5 (12.16 7j s6) */
+  optionNow: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15 },
+  /** 안내 글, 「바꾸려던 일정」 값, 다른 안 상세 Medium 13.5 (12.16 7j s6, 7k, 7l) */
+  noteMd: { fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19.5 },
+  /** 끝난 묶음 아래 안내 14.5 (12.16 7l). 첫 줄은 Bold */
+  noteLg: { fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 21.8 },
+  noteLgStrong: { fontFamily: fonts.bold, fontSize: 14.5, lineHeight: 21.8 },
+  /** 거절하면서 남긴 말 Medium 15.5 (12.16 7l s1) */
+  refusalText: { fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 23 },
+  /** 끝난 시각, 그대로인 회차 날짜 Bold 16.5 와 금액 Black 18 (12.16 7l) */
+  endedDate: { fontFamily: fonts.bold, fontSize: 16.5, lineHeight: 22 },
+  endedAmount: { fontFamily: fonts.black, fontSize: 18, lineHeight: 24 },
+  /** 거절 이유 시트 제목 Jua 25 (12.16 7m s2 1971:559) */
+  sheetTitleLg: { fontFamily: fonts.jua, fontSize: 25, lineHeight: 32.5, letterSpacing: -0.2 },
+  /** 받은 말, 덧붙이는 말 Regular 15 (12.16 7m s1 1971:163, s2 1971:582) */
+  noteText: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22.5, letterSpacing: -0.5 },
+  /** 「바뀐 곳」 값 15.5: 그대로인 값과 새 값 Bold, 지운 값과 「→」 Medium (12.16 7m s1 1971:182~189) */
+  changedValue: { fontFamily: fonts.bold, fontSize: 15.5, lineHeight: 22 },
+  changedOld: { fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 22 },
 } as const satisfies Record<string, TextToken>;
 
 /** 둥글기. 높이 절반(14.33, 11.25 …)은 pill 하나로 쓴다. */
@@ -572,13 +667,13 @@ export const fadeToWhite = 'linear-gradient(180deg, rgba(255,255,255,0) 0%, #FFF
 export const statusPill = {
   lender: {
     repaying: { front: '#E6EEFC', frontText: '#1F3A70', back: '#D3E0F8', backText: '#1F3A70', line: '#BFCDEA' },
-    overdue: { front: '#4A6DB5', frontText: '#FFFFFF', back: '#D3E0F8', backText: '#1F3A70', line: '#3F5FA0' },
+    overdue: { front: colors.lendDot, frontText: '#FFFFFF', back: '#D3E0F8', backText: '#1F3A70', line: '#3F5FA0' },
     waiting: { front: '#F4F8FF', frontText: '#1F3A70', back: '#F4F8FF', backText: '#1F3A70', line: '#BFCDEA' },
     done: { front: '#E8EBDA', frontText: '#3F4730', back: '#E8EBDA', backText: '#3F4730', line: '#CDD1B8' },
   },
   borrower: {
     repaying: { front: '#FDEBDD', frontText: '#7A3A0E', back: '#F8D8BF', backText: '#7A3A0E', line: '#EBC6A8' },
-    overdue: { front: '#C9672A', frontText: '#FFFFFF', back: '#F8D8BF', backText: '#7A3A0E', line: '#A9531F' },
+    overdue: { front: colors.repayDot, frontText: '#FFFFFF', back: '#F8D8BF', backText: '#7A3A0E', line: '#A9531F' },
     waiting: { front: '#FFF8F2', frontText: '#7A3A0E', back: '#FFF8F2', backText: '#7A3A0E', line: '#EBC6A8' },
     done: { front: '#E8EBDA', frontText: '#3F4730', back: '#E8EBDA', backText: '#3F4730', line: '#CDD1B8' },
   },
@@ -600,6 +695,8 @@ export const bubbleCorners = {
 export const shadow = {
   /** 흰 타일 카드. 12.15 결(F4a, F4e .tile). 1208 은 두께 3 #CDD1B8 */
   tile: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D7BF, 0 9px 14px rgba(78,87,56,0.13)',
+  /** 판 안 흰 타일 가운데 지금 할 것: 테두리 2 와 함께 (12.16 7m s4c 1971:961) */
+  tileCurrent: '0 4px 0 #BFC5A3, 0 9px 14px rgba(78,87,56,0.16)',
   /** 홈 약속 카드 (19회) */
   tileHome: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #CDD1B8, 0 10px 18px rgba(78,87,56,0.15)',
   /** 판. 12.15 결(F4a, F4e .tray). 1208 은 두께 5 #C5CAAE */
@@ -707,6 +804,8 @@ export const shadow = {
   nonFaceRing: 'inset 0 0 0 2px #A9BCE3',
   /** 꺼진 주 버튼 (12.15 결 F4a `.btn.off`, 1208 은 0 4 0 #A9AD9A) */
   disabled: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D6C4',
+  /** 도우미 질문 칩, 48 흰 버튼 「고치기」 (12.22 F5d s3 2444:215, s4 2444:328). 탁유진 15번 더함 */
+  chipWhite: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #C9CDB4, 0 8px 14px rgba(78,87,56,0.14)',
   /** 숫자판 키 108x58 (12.10 F1d 키 7 1681:123). 1208 옛 키는 key */
   pinKey: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #C9CDB4, 0 8px 14px rgba(78,87,56,0.1)',
   /** 숫자판 키 누르는 동안(두께를 줄여 눌린 모양, 흰 입체 버튼과 같은 결) */
@@ -753,6 +852,22 @@ export const shadow = {
   stateTile: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 3px 0 #E8D49A, 0 8px 14px rgba(78,87,56,0.1)',
   /** 작은 배지, 칩 두께 2 「영수증 ›」, 「내 주계좌」 (12.18 F5a 2204:93, 2204:83) */
   badge: '0 2px 0 rgba(78,87,56,0.1)',
+  /** 묶음 조정 말풍선 (12.16 7j s1) */
+  bundleBubble: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #D3D7BF, 0 10px 16px rgba(78,87,56,0.13)',
+  /** 묶음 조정 약속 카드와 확인 판 (12.16 7j s1). 확인 판은 퍼짐만 1~2 넓어 같은 값을 쓴다 */
+  bundleCard: 'inset 0 2px 0 #FFFFFF, 0 5px 0 #C9CDB4, 0 9px 14px rgba(78,87,56,0.12)',
+  /** 「2월 28일에 모자랄 돈」 살구 칸 (12.16 7j s1) */
+  lackTile: 'inset 0 2px 0 #FFFFFF, 0 4px 0 #E0B98F',
+  /** 「도윤님께 보낼 말」 줄 (12.16 7j s1) */
+  messageRow: 'inset 0 2px 0 rgba(255,255,255,0.7), 0 3px 0 #CDD1B8',
+  /** 흰 카드 위 사람 알약 40 (12.16 7j s1) */
+  personPill: '0 2px 0 #E2E4D4',
+  /** 아래에서 올라온 시트와 그 안 흰 칸 (12.16 7j s2, s6) */
+  sheetUp: '0 -8px 24px rgba(43,47,34,0.2)',
+  sheetTile: '0 4px 0 #C9CDB4',
+  /** 시트의 연한 올리브 버튼과 눌렀을 때 (12.16 7m s2 1971:591) */
+  softButton: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 #C9CDB4',
+  softButtonPressed: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 2px 0 #C9CDB4',
 } as const;
 
 /** 간격. 피그마에 자동 레이아웃이 거의 없어 좌표로 잰 값 */
@@ -889,6 +1004,8 @@ export const size = {
   otterHead: 128,
   /** 머리 말풍선 돈 건네는 수달 140×140 (12.20 F6a s1 2308:135, s2 2308:255) */
   otterHand: 140,
+  /** 머리 말풍선 안경 수달의 보이는 폭 (12.20 F9a 2353:75. 칸은 140×135 이지만 그림 둘레가 비어 있다) */
+  otterGlasses: 125,
   /**
    * 머리 말풍선 잘라 그린 수달 칸 122×120 과 그 안 그림 폭 150 (12.19 F5b 2235:1274, 12.20 F6e 2321:63, 지갑 수달).
    * 피그마 CROP [[0.8133,0,0],[0,0.6622,0]]: 그림의 왼쪽 위 폭 81.33%, 높이 66.22% 만 보인다(122 / 0.8133 = 150)
@@ -987,6 +1104,12 @@ export const size = {
   docIcon: 40,
   /** 약속 상세 작은 상태 알약 높이 (12.18 F5a 2204:70) */
   smallPill: 30,
+  /** 상환 캘린더 (F5f 2301:142): 달 넘기기 원, 날짜 원, 한 주 높이, 약속 점, 말풍선 폭 */
+  calendarNav: 40,
+  calendarDay: 40,
+  calendarWeek: 56,
+  calendarDot: 6,
+  calendarBubble: 222,
 } as const;
 
 /** 테두리 굵기. 피그마는 1.33(=4/3) */

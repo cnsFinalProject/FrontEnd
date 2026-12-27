@@ -147,6 +147,11 @@ const wholeDocuments: DocumentList = {
   },
 };
 
+/** 나누지 않은 약속 하나(상세, 회차, 문서). 도우미 이야기(fixtures/helper.ts 1071)도 같은 모양을 쓴다 */
+export function wholeStory(contractId: number, idFrom: number, second: Partial<Installment>): { contract: ContractDetail; installments: Installment[]; documents: DocumentList } {
+  return { contract: { ...wholeContract(contractId), myAction: 'WAIT_REPAYMENT' }, installments: wholeInstallments(idFrom, second), documents: wholeDocuments };
+}
+
 // ─── 한 번에 갚는 약속(F6b) ─────────────────────────────
 
 /** 차용증 L-20261203-0021(12월 3일에 두 사람이 서명) */

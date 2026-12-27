@@ -27,13 +27,16 @@ type Props = {
 export function DetailPlate({ role, peerName, view, links, extra }: Props) {
   return (
     <StepCard header={{ index: 1, title: '약속 상세' }}>
-      {view.tiles.map((tile) => (
-        <StateTile
-          key={tile.tag + tile.title}
-          view={tile}
-          onLink={tile.link ? (tile.link.to === 'sentChange' ? links.change : links.review) : undefined}
-        />
-      ))}
+      {view.tiles.map((tile) => {
+        const { link } = tile;
+        return (
+          <StateTile
+            key={tile.tag + tile.title}
+            view={tile}
+            onLink={link ? (link.to === 'sentChange' ? links.change : () => links.review(link.requestId)) : undefined}
+          />
+        );
+      })}
       <PeerHeader role={role} peerName={peerName} card={view.card} barNotes={view.barNotes} />
       {view.next ? <NextDueTile role={role} next={view.next} quota={view.quota} /> : null}
       <InstallmentLedger rows={view.rows} onReceipt={(row) => links.receipt(row.label)} />

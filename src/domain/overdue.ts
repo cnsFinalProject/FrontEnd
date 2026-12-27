@@ -53,7 +53,7 @@ export function noticeTime(at: string): string {
 
 /**
  * F8b s1 연체 알림 시각. 서버는 상환일 다음 날 00:05 에 연체로 바꾸고 09:00 에 알린다(명세 RT-13, 14).
- * 알림 시각을 주는 API 가 아직 없어(알림함 15번) 가장 오래된 밀린 회차의 상환일 다음 날 09:00 으로 보인다(src/api/MISSING.md)
+ * 연체 알림의 만든 시각은 알림함 목록(API-NTF-01)에만 있고 약속으로 찾는 API 가 없어, 가장 오래된 밀린 회차의 상환일 다음 날 09:00 으로 보인다(src/api/MISSING.md)
  */
 export function overdueAlertAt(dueDate: string): string {
   const next = addDays(dueDate, 1);
@@ -151,8 +151,8 @@ export function optionViews(view: OverdueView, peerName: string | null | undefin
     { key: 'pay', title: '지금 갚기', desc: `${view.pay.name} ${view.pay.amount}을 바로 보내요` },
     { key: 'split', title: '회차 나누기 요청', desc: `${view.names}를 둘로 나눠요.\n${peer}이 수락하고 서명하면 바뀌어요` },
     { key: 'postpone', title: '날짜 미루기 요청', desc: `${view.names} 날짜를 미뤄요.\n${peer}이 수락하고 서명하면 바뀌어요` },
-    // 배지는 피그마대로 「AI 추천」. 도우미 코드를 만들 때 「AI 도우미」로 같이 바꾼다(12-22 총괄 결정 7)
-    { key: 'helper', title: '상환 일정 도우미', desc: '갚을 일정을 같이 짜 드려요', mark: 'AI 추천' },
+    // 배지는 피그마대로 「AI 도우미」(F5c, F5d 와 같은 글)
+    { key: 'helper', title: '상환 일정 도우미', desc: '갚을 일정을 같이 짜 드려요', mark: 'AI 도우미' },
     { key: 'notify', title: '날짜만 알리기', desc: `조건은 그대로 두고, 갚을 날만 ${peer}께 알려요` },
   ];
 }

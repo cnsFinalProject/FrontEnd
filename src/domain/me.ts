@@ -1,4 +1,4 @@
-// 내 정보(F10a, F10b, F10c) 화면 글, 주인 탁유진
+// 내 정보(F10a, F10b, F10c, F10h) 화면 글, 주인 탁유진
 // 피그마 1208 프론트 12.10 판 F10a 1649:29, F10b 1649:140, F10c 1649:408 글을 숫자와 상태에 맞춰 만든다.
 // 건수는 계약 목록(API-CTR-01)의 totalCount 다. 아직 못 읽었으면(undefined) 숫자 없는 글로 쓴다.
 
@@ -54,4 +54,17 @@ export function registerFailure(code: string | undefined, status: number | undef
 /** API-TR-11 응답이 TESTBED 인데 authorizeUrl 이 비었으면 서버 문제라 a2(백엔드 답 12-18) */
 export function registerBroken(result: Pick<AccountRegistrationResponse, 'mode' | 'authorizeUrl'>): boolean {
   return result.mode === 'TESTBED' && !result.authorizeUrl;
+}
+
+/** 상환 알림 설정을 못 읽었을 때(F10a 줄, F10h 줄) */
+export const ALERT_READ_FAILED = '불러오지 못했어요';
+
+/** F10h 「이렇게 알려요」의 날. 서버 daysBefore(API-NTF-05)를 먼 날부터, 겹친 값과 1일보다 가까운 값은 뺀다(마지막 「갚는 날」은 화면이 붙임) */
+export function alertDays(daysBefore: readonly number[]): number[] {
+  return [...new Set(daysBefore)].filter((day) => Number.isInteger(day) && day > 0).sort((a, b) => b - a);
+}
+
+/** F10h 알림 날 카드를 읽는 글 「갚는 날 7일 전, 5일 전, 3일 전, 1일 전에 알려요」 */
+export function alertDaysLabel(days: readonly number[]): string {
+  return `갚는 날 ${days.map((day) => `${day}일 전`).join(', ')}에 알려요`;
 }

@@ -44,6 +44,12 @@ export function shortDateWithDay(date: string): string {
   return `${shortDate(date)}(${WEEKDAYS[new Date(time).getUTCDay()]})`;
 }
 
+/** 'YYYY-MM-DD' → 요일 한 글자 「일」. 잘못된 값은 빈 글 */
+export function weekdayOf(date: string): string {
+  const time = dayTime(date);
+  return Number.isNaN(time) ? '' : WEEKDAYS[new Date(time).getUTCDay()];
+}
+
 /** 시각을 한국 시간 「2027.01.31 14:07」 로 (영수증 받은 시각, 보낸 시각). 잘못된 값은 빈 글 */
 export function dotDateTimeOf(at: string): string {
   const time = Date.parse(at);

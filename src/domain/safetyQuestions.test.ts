@@ -33,6 +33,8 @@ test('세 질문에 모두 답해야 다 답한 것이고, 하나라도 「네�
 });
 
 test('요청에는 고른 답만 질문 순서대로 싣는다', () => {
+  // 「잘 모르겠어요」는 싣지 않는다
+  assert.deepEqual(answerList(BORROWER_QUESTIONS, { [BORROWER_QUESTIONS[0].code]: 'YES', [BORROWER_QUESTIONS[2].code]: 'UNSURE' }), [{ questionCode: BORROWER_QUESTIONS[0].code, answer: 'YES' }]);
   assert.deepEqual(answerList(LENDER_QUESTIONS, { [two]: 'YES', [one]: 'NO' }), [
     { questionCode: one, answer: 'NO' },
     { questionCode: two, answer: 'YES' },

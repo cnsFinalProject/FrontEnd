@@ -74,6 +74,13 @@ export type DevFlags = {
   // ─── 로그인 F1g (src/api/mock/fixtures/auth.ts, 탁유진) ───
   /** 다른 기기 로그인 끊음: 로그인 응답 replacedOtherDevice=true → F1g 토스트 「다른 기기의 로그인을 끊었어요」(F-USR-14) */
   loginReplacedDevice: boolean;
+  /**
+   * 다른 기기에서 로그인됨: 다음 목업 요청이 SESSION_REPLACED(401) → 토큰을 지우고 F1a 알림창 a2. 세션이 끝나면 저절로 꺼진다(mock/index.ts).
+   * 아래 것과 함께, 스위치 전체를 손으로 적는 다른 목업 시험이 이 둘까지 적지 않아도 되게 선택 값이다
+   */
+  sessionReplaced?: boolean;
+  /** 로그인 끝남: 다음 목업 요청이 UNAUTHENTICATED(401, 갱신 토큰 끝남 등) → 토큰을 지우고 F1a. 저절로 꺼지는 것은 위와 같다 */
+  sessionEnded?: boolean;
   /** 로그인 너무 많이 시도: 아이디, 비밀번호가 맞아도 RATE_LIMITED(429) → 비밀번호 칸 아래 서버 글 */
   loginRateLimited: boolean;
 
@@ -125,10 +132,15 @@ export type DevFlags = {
   counterUsedUp: boolean;
 
   // ─── 서명 F4 (src/api/mock/fixtures/sign.ts) ───
-  /** 안전 확인 응답 못 받음: 안전 확인(API-CTR-20)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 원문(F4c)이나 멈춤(F4b) */
+  /** 안전 확인 응답 못 받음: 안전 확인(API-CTR-20)이 서버에서는 되고 응답만 TIMEOUT → 다시 읽은 상세로 원문(F4c)이나 멈춤(F4b, F4m) */
   safetyReplyLost: boolean;
   /** 이미 안전 확인에 답함: 다른 기기에서 먼저 통과한 것으로 보고 SAFETY_ALREADY_ANSWERED(409) → 다시 읽은 상세로 */
   safetyAnswered: boolean;
+  /**
+   * 합의안 바뀜: 안전 확인(API-CTR-20)이나 다시 협상(API-CTR-21)이 닿기 직전에 새로 합의한 것으로 두어 VERSION_CONFLICT(409)
+   * → 앞의 답을 지우고 새 조건으로 처음부터. 켜 두면 보낼 때마다 또 바뀐다
+   */
+  signOfferChanged: boolean;
   /** 원문 만드는 중: 서명 전 원문(API-DOC-01 ORIGINAL)이 GENERATING, url 없음 → F4c 요약은 그리고 원문 자리는 「원문을 만들고 있어요」. 끄면 다음 다시 읽기에서 풀린다 */
   originalGenerating: boolean;
   /** 원문 지문 다름: 서버 지문(docHash)이 앱이 받은 PDF 로 계산한 값과 다름 → F4c 「받은 원문이 서버 원문과 달라요」, 서명은 열리지 않는다 */
@@ -155,6 +167,23 @@ export type DevFlags = {
   accountRegisterFail: boolean;
   /** 이미 다른 아이디의 카카오: 카카오 연동(API-USR-15)이 KAKAO_ALREADY_LINKED(409) → F10c 알림창 a2 */
   kakaoAlreadyLinked: boolean;
+  // 아래 셋은 상환 알림 목업(fixtures/notice.ts)만 읽어 선택 값이다. 스위치 전체를 손으로 적는 다른 목업 시험이 이 셋까지 적지 않아도 된다
+  /** 상환 알림 못 읽음: 상환 알림 설정(API-NTF-05)이 UPSTREAM_UNAVAILABLE(503) → F10a, F10h 「불러오지 못했어요」 */
+  alertReadFail?: boolean;
+  /** 상환 알림 저장 못 함: 상환 알림 켜기, 끄기(API-NTF-06)가 UPSTREAM_UNAVAILABLE(503) → 토스트, 스위치는 그대로 */
+  alertSaveFail?: boolean;
+  /** 상환 알림 날 없음: API-NTF-05 daysBefore 가 빈 목록 → F10h 「이렇게 알려요」 카드 없음 */
+  alertNoDays?: boolean;
+
+  // ─── 알림함 F9a, F9b (src/api/mock/fixtures/inbox.ts, 탁유진). 상환 알림 셋과 같은 까닭으로 선택 값이다 ───
+  /** 이하린(빌린 사람) 알림함: 갚을 약속 42 의 피그마 F9a s1. 말풍선 이름을 이하린으로, 알림함의 오늘을 2027-03-02 로 바꾼다. 꺼져 있으면 박도윤 F9b */
+  inboxBorrower?: boolean;
+  /** 알림 하나도 없음: 알림함(API-NTF-01) groups 가 빈 목록, 안 읽은 수 0 → F9a b3, F9b b1 */
+  inboxEmpty?: boolean;
+  /** 알림함 못 읽음: 알림함과 안 읽은 수(API-NTF-01, 02)가 UPSTREAM_UNAVAILABLE(503) → F9a a1, 홈 종 숫자 없음 */
+  inboxReadFail?: boolean;
+  /** 모두 읽음 못 함: API-NTF-04 가 UPSTREAM_UNAVAILABLE(503) → 토스트, 점은 그대로 */
+  inboxReadAllFail?: boolean;
 
   // ─── 본인인증, 계정 찾기 F1h (src/lib/identity.ts, src/api/mock/fixtures/auth.ts, 탁유진) ───
   /** 본인인증 창 실패: 목업 포트원 창이 실패나 취소로 끝남 → F1b 알림창 a2, F1h 토스트 */
@@ -213,6 +242,8 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   cancelReplyLost: '취소 요청 응답 못 받음(F4f)',
   kakaoNotLinked: '카카오 미연동 로그인(F1a a1)',
   loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
+  sessionReplaced: '다른 기기에서 로그인됨(F1a a2)',
+  sessionEnded: '로그인 끝남(F1a)',
   loginRateLimited: '로그인 너무 많이 시도(F1g)',
   noMainAccount: '주계좌 없음(F2a a0)',
   qrExpired: 'QR 만료(F2a a1, F2d a1)',
@@ -231,6 +262,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   counterUsedUp: '역제안 5번 다 씀(F3b a1, F4c, F4h 다시 협상 막힘)',
   safetyReplyLost: '안전 확인 응답 못 받음(F4a, F4h)',
   safetyAnswered: '이미 안전 확인에 답함(F4a, F4h)',
+  signOfferChanged: '합의안 바뀜(F4a, F4c, F4h)',
   originalGenerating: '원문 만드는 중(F4c, F4h)',
   originalHashMismatch: '원문 지문 다름(F4c, F4h)',
   originalFetchFail: '원문 받기 실패(F4c, F4h)',
@@ -243,6 +275,13 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
+  alertReadFail: '상환 알림 못 읽음(F10a, F10h)',
+  alertSaveFail: '상환 알림 저장 못 함(F10a, F10h)',
+  alertNoDays: '상환 알림 날 없음(F10h)',
+  inboxBorrower: '이하린 알림함(F9a)',
+  inboxEmpty: '알림 하나도 없음(F9a b3, F9b b1)',
+  inboxReadFail: '알림함 못 읽음(F9a a1)',
+  inboxReadAllFail: '모두 읽음 못 함(F9a, F9b)',
   identityFailed: '본인인증 창 실패(F1b a2, F1h)',
   accountNotFound: '가입한 아이디 없음(F1h a3)',
   loginIdTaken: '이미 쓰는 아이디(F1b a5)',
@@ -277,6 +316,8 @@ const initialFlags: DevFlags = {
   cancelReplyLost: false,
   kakaoNotLinked: false,
   loginReplacedDevice: false,
+  sessionReplaced: false,
+  sessionEnded: false,
   loginRateLimited: false,
   noMainAccount: false,
   qrExpired: false,
@@ -295,6 +336,7 @@ const initialFlags: DevFlags = {
   counterUsedUp: false,
   safetyReplyLost: false,
   safetyAnswered: false,
+  signOfferChanged: false,
   originalGenerating: false,
   originalHashMismatch: false,
   originalFetchFail: false,
@@ -307,6 +349,13 @@ const initialFlags: DevFlags = {
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,
+  alertReadFail: false,
+  alertSaveFail: false,
+  alertNoDays: false,
+  inboxBorrower: false,
+  inboxEmpty: false,
+  inboxReadFail: false,
+  inboxReadAllFail: false,
   identityFailed: false,
   accountNotFound: false,
   loginIdTaken: false,

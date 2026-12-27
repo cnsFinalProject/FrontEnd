@@ -11,9 +11,11 @@ import { fetch as expoFetch } from 'expo/fetch';
 
 import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
+import { withMockChangeDocuments } from '@/api/mock/fixtures/change';
 import { closedStoryCertificate, closedStoryDocuments, closedStoryPayoff, closedStoryReceipt, closedStorySigned } from '@/api/mock/fixtures/closedStory';
 import { isStoryContract } from '@/api/mock/fixtures/contract';
 import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } from '@/api/mock/fixtures/document';
+import { helperStoryDocuments } from '@/api/mock/fixtures/helper';
 import { getOriginal, mockOriginalBytes } from '@/api/mock/fixtures/original';
 import { mockDocumentsWithRepays, mockRepayCertificate, mockRepayPayoff, mockRepayReceipt, mockRepayReceiptContracts, mockStorySigned } from '@/api/mock/fixtures/repayStory';
 import type { DevFlags } from '@/store/devState';
@@ -32,9 +34,10 @@ export async function getContractDocuments(contractId: number): Promise<Document
     return mockCall((flags) => {
       if (mockNotParty([contractId], flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
       // 갚기 이야기 약속의 문서와 이번 세션에 앱으로 갚아 생긴 영수증을 더한다(src/api/mock/fixtures/repayStory.ts)
-      // 끝난 약속 목업(13번 F9c, F9e)의 문서 목록도 찾는다
-      const base = documentLists[contractId] ?? closedStoryDocuments(contractId) ?? undefined;
-      return mockDocumentsWithRepays(contractId, base) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+      // 도우미 이야기 약속(15번)과 끝난 약속 목업(13번 F9c, F9e)의 문서 목록도 찾고, 수락된 변경 요청의 새 차용증을 얹는다(fixtures/helper.ts, change.ts)
+      const base = helperStoryDocuments(contractId) ?? documentLists[contractId] ?? closedStoryDocuments(contractId) ?? undefined;
+      const list = mockDocumentsWithRepays(contractId, base);
+      return withMockChangeDocuments(contractId, list) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
     });
   }
   return request<DocumentList>(`/contracts/${encodeURIComponent(String(contractId))}/documents`);

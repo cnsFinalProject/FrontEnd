@@ -1,7 +1,7 @@
 // 수달 자리: 큰 문장 오른쪽(side) 또는 끝 화면 가운데(center), 말풍선 없음, 주인 진성민
 // 결 규칙 1절: ① 끝, 결과 화면 = 가운데 큰 수달 + 아래 큰 제목, ② 입력 화면 = 큰 문장 오른쪽 수달(판 앞, 앞발이 판 윗선에 걸침),
-// ③ 판단 화면 = 수달 없음. 그림은 assets/otter 31장(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판 + 12.20 돈 건네는 수달,
-// 목록은 src/ui/README.md). 포즈는 34개: peekHome, sad, pinky 는 옛 이름을 남긴 것으로 각각 peek, comfort, pinkyFull 과 같은 파일을 쓴다
+// ③ 판단 화면 = 수달 없음. 그림은 assets/otter 32장(피그마 NOD 목업 수달 29종 + 12.09 에 내보낸 악수 그림자 판 + 12.20 돈 건네는 수달 + F5f 달력 보는 수달,
+// 목록은 src/ui/README.md). 포즈는 35개: peekHome, sad, pinky 는 옛 이름을 남긴 것으로 각각 peek, comfort, pinkyFull 과 같은 파일을 쓴다
 // (옛 sad, pinky 판은 아래가 잘리고 떨어진 조각이 있어 12.15 판으로 바꿈).
 // side 로 판 윗선에 걸치려면 수달을 담은 줄(큰 문장 줄)에 zIndex 를 줘 다음 판보다 앞에 그린다(갤러리 headlineRow).
 
@@ -68,6 +68,8 @@ const SOURCES = {
   bellHalf: { source: require('../../assets/otter/otter-bell-half.png'), ratio: 480 / 359 },
   /** 달력 28일 → 9일. 7j */
   calendar: { source: require('../../assets/otter/otter-calendar.png'), ratio: 400 / 302 },
+  /** 달력을 보며 돈다발을 든 수달(피그마 F5f 2301:206, 140x140 안 가운데). 오른쪽과 아래가 캔버스 끝. F5f */
+  calendarMoney: { source: require('../../assets/otter/otter-calendar-money.png'), ratio: 600 / 565 },
   /** 엎드려 나는 전신, 가로로 긴 그림. F4c, F4h */
   dash: { source: require('../../assets/otter/otter-dash.png'), ratio: 480 / 287 },
   /** 카카오톡 폰 들고 윙크. F10c */
@@ -93,9 +95,9 @@ export const OTTER_POSES = Object.keys(SOURCES) as OtterPose[];
 
 /**
  * 원본 그림 자체가 잘린 포즈. 다시 받기 전까지 판 뒤에 걸치는 자리(side)에만 쓴다.
- * bankbook, pin, findId 는 위, 아래, 오른쪽, pinkyFull(과 같은 파일인 pinky)은 아래가 캔버스 끝에서 평평하게 잘림(목록.md 「아래가 잘린 구도」)
+ * calendarMoney 는 오른쪽과 아래, bankbook, pin, findId 는 위, 아래, 오른쪽, pinkyFull(과 같은 파일인 pinky)은 아래가 캔버스 끝에서 평평하게 잘림(목록.md 「아래가 잘린 구도」)
  */
-export const CROPPED_POSES: readonly OtterPose[] = ['bankbook', 'pin', 'findId', 'pinkyFull', 'pinky'];
+export const CROPPED_POSES: readonly OtterPose[] = ['calendarMoney', 'bankbook', 'pin', 'findId', 'pinkyFull', 'pinky'];
 
 type Props = {
   pose: OtterPose;
