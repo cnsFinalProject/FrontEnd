@@ -17,7 +17,7 @@ import { approvalLapseMs, type FundAlert, type FundDeps, type FundOutcome, type 
 import { approvalAlive } from '@/domain/pinCheck';
 import { clockNow, elapsedMs } from '@/lib/elapsedClock';
 import { newRequestKey } from '@/lib/requestKey';
-import { sessionGeneration } from '@/lib/session';
+import { onSessionChange, sessionGeneration } from '@/lib/session';
 import { isSessionEndHandled } from '@/lib/sessionEnd';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { beginFundAttempt, closeFundAttempt, fundHoldLeft, openFundAttempt } from '@/store/fundAttempts';
@@ -38,6 +38,8 @@ const steadyNow = () => {
   return stamp.mono ?? stamp.wall;
 };
 
+const toastUnresolved = () => toast('송금 결과를 아직 확인하지 못했어요', { sub: '다시 로그인한 뒤 약속에서 확인해 주세요' });
+
 type Input = { contractId: number; userId: number; stage: FundStage; updatedAt: number; canSend: boolean };
 
 export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: Input) {
@@ -57,6 +59,8 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
   const [held, setHeld] = useState(() => fundHoldLeft(userId, contractId, steadyNow()) > 0);
   /** 보내거나 확인하는 중. 하나가 끝나기 전에는 새로 시작하지 않는다 */
   const following = useRef(false);
+  /** 확인하는 중인 시도 */
+  const watched = useRef<FundStart['attempt']>(null);
 
   if (lockedAt !== null && !(lockedAt.lag && stage === 'sending') && updatedAt > lockedAt.at) setLockedAt(null);
   // 알림창을 띄운 사이 앞 요청이 늦게 닿았거나(처리 중, 도착) 약속이 취소되면 「보내기 전」이라는 옛 알림창을 거둔다
@@ -80,12 +84,21 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
     if (focused) for (const go of now.waiting.splice(0)) go();
   }, [focused]);
 
+  // 상세 다시 읽기 같은 다른 요청이 먼저 401 을 받아 로그인이 끝나면 확인도 멈춘다. 이동하기 전에 결과를 모른다고 알린다(직접 로그아웃은 빼고)
+  useEffect(
+    () =>
+      onSessionChange(() => {
+        if (following.current && !watched.current?.outcome && isSessionEndHandled(generation) && alive.current) toastUnresolved();
+      }),
+    [alive, generation],
+  );
+
   const settle = useCallback(
     (outcome: FundOutcome, lag: boolean) => {
       if (outcome.kind === 'stopped') return;
       setSlow(false);
       if (outcome.kind === 'login') {
-        if (outcome.unresolved) toast('송금 결과를 아직 확인하지 못했어요', { sub: '다시 로그인한 뒤 약속에서 확인해 주세요' });
+        if (outcome.unresolved) toastUnresolved();
         // 이동은 보통 공통 처리(lib/sessionEnd)가 한다. 코드 없는 401 처럼 거기서 맡지 않은 것만 여기서 보낸다
         if (!isSessionEndHandled(generation)) router.replace('/(auth)/login');
         return;
@@ -108,6 +121,7 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
   const follow = useCallback(
     (start: FundStart, sender?: Pick<FundDeps, 'send' | 'approvalAlive'>) => {
       following.current = true;
+      watched.current = start.attempt;
       setAccepted(false);
       const live = () => alive.current && generation === sessionGeneration();
       void followFund(

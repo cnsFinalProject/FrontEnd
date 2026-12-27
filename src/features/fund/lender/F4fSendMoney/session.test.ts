@@ -3,10 +3,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { openScreen, setSegments } from '../../../connect/shared/testing/renderScreen.ts';
-import { fundMock, ids, mockDisburseCount, newClient, open, openFundAttempt, resetEachTest, SEND, sendMoney, session, sheetTitle, swapped, toasts, useDevState } from './testing/fundScreen.ts';
+import { closeScreens, openScreen, real, setSegments } from '../../../connect/shared/testing/renderScreen.ts';
+import { fundMock, ids, mockDisburseCount, newClient, open, openFundAttempt, resetEachTest, SEND, sendMoney, session, sheetTitle, swapped, toasts, useDevState, useToastStore } from './testing/fundScreen.ts';
 
 resetEachTest();
+
+const { getMe } = real<{ getMe: () => Promise<unknown> }>('api/user');
 
 const LOGIN = { how: 'replace', to: '/(auth)/login' };
 const REPLACED = { how: 'replace', to: { pathname: '/(auth)/login', params: { reason: 'replaced' } } };
@@ -43,6 +45,26 @@ test('송금 결과를 모르는 채 로그인이 끝나면 알리고 로그인�
   const again = await open(ids.requestLost);
   assert.equal(again.screen.button(SEND), undefined);
   assert.equal(mockDisburseCount(), 2);
+});
+
+test('다른 요청이 먼저 401 을 받아 로그인이 끝나도 결과를 모른다고 알린다. 직접 로그아웃하면 알리지 않는다', async () => {
+  for (const ended of [true, false]) {
+    useToastStore.setState(useToastStore.getInitialState());
+    const { screen } = await openWatched(ids.sending);
+    await screen.wait(1_000);
+    if (ended) {
+      useDevState.setState({ sessionEnded: true });
+      await assert.rejects(getMe(), { code: 'UNAUTHENTICATED' });
+      assert.ok(await screen.until(() => screen.navigations.length > 0));
+      await screen.wait(50);
+      assert.deepEqual(screen.navigations, [{ how: 'dismissAll' }, LOGIN]);
+    } else {
+      await screen.run(() => session.clearTokens());
+      await screen.wait(3_500);
+    }
+    assert.equal(toasts().includes(UNRESOLVED), ended);
+    await closeScreens();
+  }
 });
 
 test('보내기 전에 로그인이 끝나면 토스트 없이 로그인으로 한 번만', async () => {
