@@ -10,6 +10,9 @@ const attempts = new Map<string, FundAttempt>();
 /** 끝났지만 보낸 요청이 늦게 닿을 수 있는 시도의 승인 토큰이 끝나는 때. 그 전에는 새 시도를 열지 않는다 */
 const holds = new Map<string, number>();
 
+/** 모두 지워질 때 부를 것(열어 둔 화면이 잠금을 다시 센다) */
+const onCleared = new Set<() => void>();
+
 const slot = (userId: number, contractId: number) => `${userId}:${contractId}`;
 
 /** 이 계정의 이 약속에 아직 결과를 보이지 않은 시도. 없으면 null */
@@ -44,4 +47,11 @@ export function closeFundAttempt(userId: number, contractId: number, attempt: Fu
 export function clearFundAttempts(): void {
   attempts.clear();
   holds.clear();
+  for (const tell of onCleared) tell();
+}
+
+/** clearFundAttempts 를 듣는다. 제품에서는 불리지 않는다. 돌려주는 함수로 그만 듣는다 */
+export function onFundAttemptsCleared(tell: () => void): () => void {
+  onCleared.add(tell);
+  return () => void onCleared.delete(tell);
 }

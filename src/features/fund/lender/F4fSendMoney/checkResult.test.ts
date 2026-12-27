@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubble, fundMock, ids, MOCK_PIN, mockDisburseCount, open, openFundAttempt, pass, peer, resetEachTest, resetNegotiateMock, rows, SEND, sendMoney, session, sheetTitle, stored, swapped } from './testing/fundScreen.ts';
+import { bubble, clearFundAttempts, closeFundAttempt, contractKeys, fundMock, ids, MOCK_PIN, mockDisburseCount, open, openFundAttempt, pass, peer, primary, resetEachTest, resetNegotiateMock, rows, SEND, sendMoney, session, sheetTitle, stored, swapped } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -57,6 +57,67 @@ test('보내는 중에 나갔다 오면 새 요청 없이 결과를 이어 본�
   assert.ok(await again.screen.until(() => sheetTitle(again.screen) === '30만 원을 못 보냈어요'));
   assert.equal(mockDisburseCount(), 1);
   assert.equal(openFundAttempt(1, ids.returned), null);
+});
+
+test('가려진 동안 난 실패는 다시 보일 때 알린다. 그 전에 화면이 사라지면 다시 들어와서 한 번 알리고, 새로 보낸 뒤에는 뜨지 않는다', async () => {
+  for (const leaves of [false, true]) {
+    clearFundAttempts();
+    let fail: () => void = () => undefined;
+    await swapped('transferByRequestNo', () => {
+      fail();
+      return { status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED', failureMessage: '돌려드렸어요' };
+    }, () => swapped('disburse', (...args: Parameters<typeof fundMock.disburse>) => {
+      resetNegotiateMock();
+      return { requestNo: `T-${args[2]}`, status: 'DISBURSING' };
+    }, async () => {
+      const { screen, client } = await open(ids.ready);
+      // 결과 조회가 떠난 사이 가려진다
+      fail = () => setFocused(false);
+      client.setQueryData(contractKeys.lists, []);
+      await sendMoney(screen);
+      await screen.wait(3_000);
+      assert.equal(client.getQueryState(contractKeys.lists)?.isInvalidated, true, '알리기 전에도 홈 목록은 새로 읽게 한다');
+      assert.equal(openFundAttempt(1, ids.ready)?.outcome?.kind, 'alert');
+      assert.equal(screen.sheet(), undefined);
+      fail = () => undefined;
+      let now = screen;
+      if (leaves) {
+        await screen.close();
+        setFocused(true);
+        now = (await open(ids.ready, client)).screen;
+      } else await screen.run(() => setFocused(true));
+      assert.ok(await now.until(() => sheetTitle(now) === '30만 원을 못 보냈어요'), String(leaves));
+      assert.equal(openFundAttempt(1, ids.ready), null);
+      await now.run(() => primary(now).onPress());
+      await now.close();
+      const again = await open(ids.ready, client);
+      await again.screen.wait(1_000);
+      assert.equal(again.screen.sheet(), undefined, '두 번 알리지 않는다');
+      await again.screen.close();
+    }));
+    const { screen } = await open(ids.ready);
+    await sendMoney(screen);
+    assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요')));
+    assert.equal(screen.sheet(), undefined);
+    await screen.close();
+    resetNegotiateMock();
+  }
+});
+
+test('가려진 사이 같은 약속을 연 다른 화면이 이미 알린 실패는, 돌아왔을 때 또 알리지 않는다', async () => {
+  const { screen } = await open(ids.returned);
+  await sendMoney(screen);
+  await screen.until(() => stored(ids.returned).status === 'DISBURSING');
+  await screen.wait(1_000);
+  await screen.run(() => setFocused(false));
+  await screen.wait(6_000);
+  assert.equal(stored(ids.returned).status, 'CONCLUDED');
+  // 위에 연 화면이 결과를 보이고 놓은 것과 같다
+  closeFundAttempt(1, ids.returned, openFundAttempt(1, ids.returned)!, performance.now());
+  await screen.run(() => setFocused(true));
+  await screen.wait(6_000);
+  assert.equal(screen.sheet(), undefined);
+  assert.ok(screen.canPress(SEND));
 });
 
 test('시도 기억이 없어도 약속이 처리 중이면(앱을 껐다 켬) 확인만 하고, 도착하면 s4, 돌아오면 못 보냄', async () => {

@@ -20,7 +20,7 @@ import { newRequestKey } from '@/lib/requestKey';
 import { onSessionChange, sessionGeneration } from '@/lib/session';
 import { isSessionEndHandled } from '@/lib/sessionEnd';
 import { useAliveRef } from '@/lib/useAliveRef';
-import { beginFundAttempt, closeFundAttempt, fundHoldLeft, openFundAttempt } from '@/store/fundAttempts';
+import { beginFundAttempt, closeFundAttempt, fundHoldLeft, onFundAttemptsCleared, openFundAttempt } from '@/store/fundAttempts';
 import type { PinApprovalResponse, TransferStatus } from '@/types';
 import { toast } from '@/ui/toast';
 
@@ -75,6 +75,9 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
     return () => clearTimeout(timer);
   }, [contractId, held, userId]);
 
+  // DEV 패널 「협상 목업 처음으로」가 시도 기억을 지우면 잠금도 기억대로 다시 센다
+  useEffect(() => onFundAttemptsCleared(() => setHeld(fundHoldLeft(userId, contractId, steadyNow()) > 0)), [contractId, userId]);
+
   // 다른 화면에 가려지면 조회를 멈췄다가 다시 보이면 잇는다
   const focused = useIsFocused();
   const focus = useRef<{ on: boolean; waiting: (() => void)[] }>({ on: focused, waiting: [] });
@@ -124,6 +127,7 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
       watched.current = start.attempt;
       setAccepted(false);
       const live = () => alive.current && generation === sessionGeneration();
+      const shown = () => (focus.current.on ? Promise.resolve() : new Promise<void>((go) => focus.current.waiting.push(go)));
       void followFund(
         {
           ...sender,
@@ -131,7 +135,7 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
           contractStatus: async () => (await getContract(contractId)).status,
           sleep,
           now: steadyNow,
-          shown: () => (focus.current.on ? Promise.resolve() : new Promise((go) => focus.current.waiting.push(go))),
+          shown,
           onAccepted: () => setAccepted(true),
           alive: live,
           onSlow: () => {
@@ -140,15 +144,24 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
           },
         },
         start,
-      ).then((outcome) => {
+      ).then(async (outcome) => {
+        const { attempt } = start;
+        const failed = outcome.kind === 'alert' || outcome.kind === 'notReceived' || outcome.kind === 'returned';
+        // 가려진 동안 난 실패는 다시 보일 때 알린다. 그 전에 화면이 사라지면 시도에 남은 결과를 다시 들어온 화면이 알린다
+        if (failed && !focus.current.on) {
+          if (live()) void queryClient.invalidateQueries({ queryKey: contractKeys.all });
+          await shown();
+        }
         following.current = false;
         if (!live()) return;
+        // 가려진 사이 같은 약속을 연 다른 화면이 이미 알렸으면 또 알리지 않는다
+        const told = failed && attempt !== null && openFundAttempt(userId, contractId) !== attempt;
         // 결과를 보였으니 시도를 놓는다. 결과를 모르는 채 끝났으면(로그인, 볼 수 없음) 남겨 둔다
-        if (start.attempt?.outcome) closeFundAttempt(userId, contractId, start.attempt, steadyNow());
-        settle(outcome, outcome.kind === 'alert' && Boolean(start.attempt?.requestNo));
+        if (attempt?.outcome) closeFundAttempt(userId, contractId, attempt, steadyNow());
+        settle(told ? { kind: 'refresh' } : outcome, outcome.kind === 'alert' && Boolean(attempt?.requestNo));
       });
     },
-    [alive, contractId, generation, settle, userId],
+    [alive, contractId, generation, queryClient, settle, userId],
   );
 
   // 들어올 때 앞 시도가 있거나, 보는 도중 약속이 처리 중이 되면(다른 기기에서 보냄) 보내지 않고 확인만 한다

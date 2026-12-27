@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { real } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubble, clearFundAttempts, contractKeys, fundKeys, fundMock, fundSignalKeys, ids, mockDisburseCount, moved, newClient, open, openScreen, peer, pinShown, primary, refetch, resetEachTest, resetFundMock, resetNegotiateMock, ROUTE, secondary, SEND, sendMoney, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState } from './testing/fundScreen.ts';
+import { bubble, clearFundAttempts, contractKeys, fundKeys, fundMock, fundSignalKeys, ids, mockDisburseCount, moved, newClient, open, openScreen, peer, pinShown, primary, refetch, resetEachTest, resetFundMock, resetNegotiateMock, ROUTE, secondary, SEND, sendMoney, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState, useToastStore } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -52,6 +52,27 @@ test('상대 취소 요청: a7 을 닫아도 보낼 수 없고 다시 답할 수
   await screen.press('취소 요청에 답하기');
   await screen.run(() => primary(screen).onPress());
   assert.ok(await screen.until(() => screen.canPress(SEND)));
+});
+
+test('상대가 먼저 거둬 내 거절이 거절되면 답하지 못했다고 알린다. 그사이 새 요청이 와도 같다. 답만 잃었으면 알리지 않는다', async () => {
+  for (const asksAgain of [false, true]) {
+    useToastStore.setState(useToastStore.getInitialState());
+    resetNegotiateMock();
+    const { screen } = await open(ids.cancelReceived);
+    peer(ids.cancelReceived, 'withdraw');
+    if (asksAgain) peer(ids.cancelReceived, 'ask');
+    await screen.run(() => primary(screen).onPress());
+    assert.ok(await screen.until(() => toasts().includes('취소 요청에 답하지 못했어요')), String(asksAgain));
+    assert.ok(await screen.until(() => (asksAgain ? sheetTitle(screen) === '하린님이 취소하자고 해요' : screen.canPress(SEND))));
+    await screen.close();
+  }
+  useToastStore.setState(useToastStore.getInitialState());
+  resetNegotiateMock();
+  useDevState.setState({ cancelReplyLost: true });
+  const { screen } = await open(ids.cancelReceived);
+  await screen.run(() => primary(screen).onPress());
+  assert.ok(await screen.until(() => screen.canPress(SEND)));
+  assert.ok(!toasts().includes('못했어요'));
 });
 
 test('상대 취소 요청에 a8 까지 확인해야 동의되고, 취소 안내가 뜬다', async () => {

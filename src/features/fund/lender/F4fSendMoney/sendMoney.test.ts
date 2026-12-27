@@ -198,6 +198,19 @@ test('은행 연결 안 됨(503): 한 번 다시 보내 보고 a12. 앞 요청�
   assert.equal(again.screen.canPress(SEND), false);
 });
 
+test('「협상 목업 처음으로」가 시도 기억을 지우면 열어 둔 화면의 잠금도 풀린다(개발용)', async () => {
+  useDevState.setState({ fundUnavailable: true });
+  const { screen } = await open(ids.ready);
+  await sendMoney(screen);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '은행 연결이 잠시 안 돼요'));
+  useDevState.setState({ fundUnavailable: false });
+  await screen.run(() => primary(screen).onPress());
+  await screen.wait(700);
+  assert.equal(screen.canPress(SEND), false);
+  await screen.run(() => clearFundAttempts());
+  assert.ok(await screen.until(() => screen.canPress(SEND), 500));
+});
+
 test('보내기 잠금은 승인 토큰이 끝나면 화면을 열어 둔 채로도 풀린다', async () => {
   const { performance } = globalThis;
   const now = performance.now.bind(performance);

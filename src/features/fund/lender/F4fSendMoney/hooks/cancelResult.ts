@@ -5,8 +5,12 @@ import type { CancelRequest, ContractDetail } from '../../../../../types/index.t
 
 type Kind = 'request' | 'accept' | 'reject' | 'withdraw';
 
-/** 응답은 못 받았지만 서버에는 닿았는지. 송금이 시작됐으면 요청이 무효가 된 것이라 아니다 */
-export function cancelLanded(action: { kind: Kind; requestId?: number }, detail: Pick<ContractDetail, 'status' | 'myRole'> & { pendingCancel: CancelRequest | null }): boolean {
+/**
+ * 응답은 못 받았지만 서버에는 닿았는지. 송금이 시작됐으면 요청이 무효가 된 것이라 아니다.
+ * 거절이 INVALID_STATE 로 막혔으면 상대가 먼저 거둔 것이라, 요청이 안 보여도 내 답이 닿은 것이 아니다(code 는 실패한 답의 코드)
+ */
+export function cancelLanded(action: { kind: Kind; requestId?: number }, detail: Pick<ContractDetail, 'status' | 'myRole'> & { pendingCancel: CancelRequest | null }, code?: unknown): boolean {
+  if (action.kind === 'reject' && code === 'INVALID_STATE') return false;
   const open = detail.pendingCancel?.status === 'REQUESTED' ? detail.pendingCancel : null;
   if (action.kind === 'accept') return detail.status === 'CANCELLED';
   if (detail.status !== 'CONCLUDED') return false;

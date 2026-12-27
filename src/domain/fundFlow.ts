@@ -15,7 +15,7 @@
 //      새 PIN 은 늘 새 번호다. 옛 번호를 새 토큰과 함께 쓰지 않는다(명세에 없음).
 //   7. 보낸 것이 있었는데 CONCLUDED 로 돌아왔으면 실패(돈은 돌아옴), CANCELLED 면 기한이 지나 취소된 것이다.
 //   8. 시도는 화면보다 오래 산다(store/fundAttempts). 떠난 화면의 보내기도 끝까지 가서 시도에 결과를 적고, 다시 들어온 화면이 그 결과를 보인다.
-//      다시 들어온 화면은 토큰이 없어 다시 보내지 않는다.
+//      다시 들어온 화면은 토큰이 없어 다시 보내지 않는다. 처리 중인 것을 본 기억(sawSending)도 시도에 남겨 7 을 이어서 본다.
 //   9. 금액과 상태는 서버 값이다. 승인 토큰은 이 파일과 시도에 들어오지 않는다(보내는 함수 안에만).
 // 간격은 갚기와 같은 값(domain/repayFlow, 탁유진)을 쓴다. 갚기는 회차 목록으로, 여기는 약속 상태로 확인해서 순서는 따로 둔다.
 // 이 파일은 React 를 쓰지 않고 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
@@ -64,12 +64,14 @@ export type FundAttempt = {
   refused: FundOutcome | null;
   /** 202 로 받은 송금 번호 */
   requestNo: string | null;
+  /** 답을 모르는 채 약속이 처리 중인 것을 보았다. 다른 기기의 송금일 수도 있어 접수됐다는 뜻은 아니고, 늦게 닿을 수 있음(mayLandLate)도 그대로다 */
+  sawSending: boolean;
   /** 정해진 결과. 화면이 보이면 시도를 지운다(store/fundAttempts) */
   outcome: FundOutcome | null;
 };
 
 export function newFundAttempt(key: string, lapsesAt: number): FundAttempt {
-  return { key, lapsesAt, inFlight: false, resent: false, lost: false, bounced: false, refused: null, requestNo: null, outcome: null };
+  return { key, lapsesAt, inFlight: false, resent: false, lost: false, bounced: false, refused: null, requestNo: null, sawSending: false, outcome: null };
 }
 
 /** 이 시도의 보내기가 아직 서버에 늦게 닿아 접수될 수 있는지. 송금 번호를 받았으면 같은 번호가 더 닿아도 첫 결과뿐이다 */
@@ -234,8 +236,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
   const { attempt } = start;
   const startedAt = deps.now();
   let slow = start.kind === 'watch';
-  /** DISBURSING 을 본 적이 있음 */
-  let seenSending = false;
+  /** DISBURSING 을 본 적이 있음. 앞 화면이 본 것도 잇는다 */
+  let seenSending = attempt?.sawSending ?? false;
   // 답이 5초 안에 안 오면 기다리지 않고 확인 중으로 넘어간다. 보내기는 계속 가서 시도에 적는다
   if (start.kind === 'send') await Promise.race([sendOnce(deps, start.attempt), deps.sleep(REPAY_FAST_LIMIT_MS)]);
 
@@ -266,6 +268,8 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
       const status = read && 'value' in read ? read.value : null;
       if (status === 'DISBURSING') {
         seenSending = true;
+        // INVALID_STATE 로 거절된 시도면 다른 기기의 송금이라 적지 않는다
+        if (attempt && attempt.refused?.kind !== 'refresh') attempt.sawSending = true;
         deps.onAccepted?.();
       } else if (status === 'REPAYING' || status === 'COMPLETED') return { kind: 'done', transfer: null };
       else if (status === 'CANCELLED') return { kind: 'cancelled' };

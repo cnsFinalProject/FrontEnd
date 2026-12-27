@@ -81,9 +81,9 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
   const cancel = useCancelAction(contractId, (error, action) => {
     if (!alive.current) return;
     const state = queryClient.getQueryState<Contract>(contractKeys.detail(contractId));
+    const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
     // 다시 읽은 상세가 바란 대로 됐거나(응답만 못 받음) 취소됐으면 화면이 스스로 말한다. 못 읽었으면 「불러오지 못했어요」가 뜬다
-    if (!state?.data || state.status === 'error' || state.data.status === 'CANCELLED' || cancelLanded(action, state.data)) return;
-    const message = (error as { message?: unknown } | null)?.message;
+    if (!state?.data || state.status === 'error' || state.data.status === 'CANCELLED' || cancelLanded(action, state.data, code)) return;
     toast(cancelFailTitle(action), { sub: typeof message === 'string' && message ? message : '잠시 뒤에 다시 해 주세요' });
   });
   const act = (action: CancelAction) =>

@@ -386,6 +386,32 @@ test('이어 보기는 보내지 않는다: 송금 번호가 있으면 결과를
   assert.deepEqual([w.calls.send.length, w2.calls.send.length, w3.calls.send.length], [0, 0, 0]);
 });
 
+test('답을 잃은 뒤 처리 중을 보고 화면을 나갔다 오면, 돌아온 약속을 기다리지 않고 돌아옴으로 안다. 새 시도는 토큰이 끝날 때까지 막는다', async () => {
+  clearFundAttempts();
+  const attempt = beginFundAttempt(1, 7, () => 'key-1', LAPSE, 0)!;
+  const w = world({ send: lost, status: () => 'DISBURSING' });
+  assert.equal((await w.run({ kind: 'send', attempt }, 4_000)).kind, 'stopped');
+  assert.deepEqual([attempt.requestNo, attempt.outcome, attempt.lost], [null, null, true]);
+  const again = world({ status: () => 'CONCLUDED' });
+  again.clock.now = 10_000;
+  assert.equal((await again.run({ kind: 'watch', attempt })).kind, 'returned');
+  assert.equal(again.clock.now, 10_000);
+  assert.equal(again.calls.send.length, 0);
+  // 본 것이 다른 기기의 송금이었다면 이 번호는 아직 늦게 닿을 수 있다
+  closeFundAttempt(1, 7, attempt, 10_000);
+  assert.equal(fundHoldLeft(1, 7, 10_000), LAPSE - 10_000);
+  assert.equal(beginFundAttempt(1, 7, () => 'key-2', LAPSE * 2, LAPSE - 1), null);
+});
+
+test('INVALID_STATE 로 거절된 시도는 그 뒤에 본 처리 중(다른 기기의 송금)을 제 것으로 적지 않는다', async () => {
+  const w = world({ send: () => Promise.reject(api('INVALID_STATE', 409)), status: () => 'DISBURSING' });
+  const start = send();
+  assert.equal((await w.run(start, 4_000)).kind, 'stopped');
+  assert.deepEqual([start.attempt.sawSending, start.attempt.requestNo], [false, null]);
+  const again = world({ status: () => 'CONCLUDED' });
+  assert.equal((await again.run({ kind: 'watch', attempt: start.attempt })).kind, 'refresh');
+});
+
 test('결과를 모르는 채 로그인이 끝나면 시도를 남겨 다음에 이어 본다', async () => {
   const w = world({ send: accepted, transfer: () => { throw api('UNAUTHENTICATED', 401); } });
   const start = send();
