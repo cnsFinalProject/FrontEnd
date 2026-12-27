@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { closeScreens, openScreen, real, setSegments } from '../../../connect/shared/testing/renderScreen.ts';
-import { fundMock, ids, mockDisburseCount, newClient, open, openFundAttempt, resetEachTest, SEND, sendMoney, session, sheetTitle, swapped, toasts, useDevState, useToastStore } from './testing/fundScreen.ts';
+import { ids, mockDisburseCount, newClient, open, openFundAttempt, resetEachTest, SEND, sendMoney, session, sheetTitle, swapped, toasts, useDevState, useToastStore } from './testing/fundScreen.ts';
 
 resetEachTest();
 
