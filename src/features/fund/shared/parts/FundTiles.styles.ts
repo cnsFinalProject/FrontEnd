@@ -1,4 +1,4 @@
-// FundPlates 모양, 피그마 F4f s1 길 타일(칩 44, 이름 Bold 16, 보낼 돈 Bold 14, 금액 Black 26), 주인 진성민
+// FundTiles 모양, 피그마 F4f s1, F4i s1 길 타일(칩 44, 이름 Bold 16, 라벨 Bold 14, 금액 Black 26), 주인 진성민
 
 import { StyleSheet } from 'react-native';
 

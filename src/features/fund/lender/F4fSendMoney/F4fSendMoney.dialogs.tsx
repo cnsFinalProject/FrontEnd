@@ -1,4 +1,4 @@
-// F4f 알림창, 피그마 「1208 프론트」 F4f 1258:4657 a2~a13, 주인 진성민(4.4.5). 캐릭터 없음. a1(PIN 틀림)과 잠김은 F1iConfirmPin 이 그린다(탁유진)
+// F4f 알림창, 피그마 「1208 프론트」 F4f 1258:4657 a2~a13(a7, a8 은 F4i 와 같아 fund/shared/CancelAnswer.dialogs.tsx), 주인 진성민(4.4.5). 캐릭터 없음. a1(PIN 틀림)과 잠김은 F1iConfirmPin 이 그린다(탁유진)
 // a3 은 점검 끝 알림 신청(API-TR-07)이 1차에서 빠져(12-22) 「점검이 끝나면 바로 알려 드려요」와 신청 버튼 대신 확인만 둔다.
 // a2, a3, a5, a12, a13 은 앞 요청이 늦게 닿을 수 있어 보내기를 잠근 동안 「빠져나간 돈은 없어요」 대신 「약속은 아직 보내기 전이에요」라고 한다(피그마와 다른 글).
 // 피그마에 없는 것: 공통 실패(계좌 정지나 해지, 확인 시간 지남, 접수 안 됨, 까닭 모름), 약속이 취소됨(글은 F4i a9 와 같은 뜻).
@@ -77,35 +77,6 @@ export function AskCancel({ visible, peerCall, busy, onSend, onClose }: AskProps
       body={`${peerCall}이 동의하면 약속이 취소되고 돈은 오가지 않아요.\n${peerCall}이 답하기 전에는 요청을 거둘 수 있어요.`}
       primary={{ label: '취소 요청 보내기', onPress: onSend, busy }}
       secondary={{ label: '그대로 두기', onPress: onClose }}
-      onClose={onClose}
-    />
-  );
-}
-
-/** a7 상대가 취소하자고 해요. 거절 → API-CTR-26, 동의 → a8 */
-export function CancelReceived({ visible, peerCall, busy, onReject, onAgree, onClose }: AskProps & { onReject: () => void; onAgree: () => void }) {
-  return (
-    <Sheet
-      visible={visible}
-      tag={null}
-      title={`${peerCall}이 취소하자고 해요`}
-      body="동의하면 약속이 취소되고 돈은 오가지 않아요."
-      primary={{ label: '거절하고 그대로 두기', onPress: onReject, busy }}
-      secondary={{ label: '취소에 동의하기', onPress: onAgree }}
-      onClose={onClose}
-    />
-  );
-}
-
-/** a8 취소에 동의할까요 → API-CTR-25 */
-export function AgreeCancel({ visible, busy, onAgree, onClose }: Omit<AskProps, 'peerCall'> & { onAgree: () => void }) {
-  return (
-    <Sheet
-      visible={visible}
-      title="취소에 동의할까요?"
-      body="동의하면 이 약속은 취소되고 되돌릴 수 없어요."
-      primary={{ label: '취소에 동의하기', onPress: onAgree, busy }}
-      secondary={{ label: '그만두기', onPress: onClose }}
       onClose={onClose}
     />
   );
