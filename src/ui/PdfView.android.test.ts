@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { closeScreens, fakePackage, openScreen, query, real } from '../features/connect/shared/testing/renderScreen.ts';
+import type * as PdfFile from '../lib/pdfFile.ts';
 import type * as Session from '../lib/session.ts';
 
 const CACHE = 'file:///data/user/0/app/cache';
@@ -62,6 +63,7 @@ fakePackage('react-native', { UIManager: { hasViewManagerConfig: (name: string) 
 const VIEW = { path: 'ui/PdfView.android', name: 'PdfView' };
 const g = globalThis as { __DEV__?: boolean };
 const temp = real<{ installPdfTempFiles: () => void; writePdfTemp: (bytes: Uint8Array) => Promise<string>; removePdfTemp: (uri: string) => void; clearPdfTemps: () => void }>('lib/pdfTempFile.android');
+const { missingPdfPart } = real<typeof PdfFile>('lib/pdfFile');
 const { saveTokens, clearTokens } = real<typeof Session>('lib/session');
 
 /** 그리는 부품에 넘긴 값 */
@@ -201,4 +203,21 @@ test('그리는 부품이 없는 앱(Expo Go, 옛 개발 빌드)은 파일을 �
   const built = await open();
   assert.ok(await built.until(() => drawn.length > 0 || errors > 1));
   assert.deepEqual([errors, warn.mock.callCount()], [1, 1]);
+});
+
+test('그리는 부품이 없다고 보는 것은 안드로이드 앱의 개발 모드뿐. iOS 와 배포용은 부품 없음으로 답해도 아니다', async (t) => {
+  t.mock.method(console, 'warn', () => undefined);
+  builtIn = false;
+  const cases = [
+    { platform: 'android', dev: true, missing: true },
+    { platform: 'ios', dev: true, missing: false },
+    { platform: 'android', dev: false, missing: false },
+  ] as const;
+  for (const { platform, dev, missing } of cases) {
+    g.__DEV__ = dev;
+    // Platform.OS 는 화면을 열 때 준 값이 된다
+    const screen = await openScreen(VIEW, { bytes: pdf(), label: '차용증 PDF', onError: () => undefined }, new query.QueryClient(), platform);
+    assert.equal(missingPdfPart(), missing, `${platform}, 개발 모드 ${dev}`);
+    await screen.close();
+  }
 });
