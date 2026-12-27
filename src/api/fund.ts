@@ -9,9 +9,9 @@
 // 송금 요청과 결과는 쿼리 저장소에 넣지 않고 화면 훅(useFundFlow)이 바로 부른다. 승인 토큰이 요청 기록에 남지 않게.
 // 취소 넷은 요청이 끝나면(성공, 실패 모두) 상세를 다시 읽고, 못 읽었으면 표시(fundKeys.unread)를 남겨 버튼을 잠가 둔다(서명 sign.ts 와 같은 방식).
 
-import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { API_BASE_URL, request, USE_MOCK } from '@/api/client';
+import { API_BASE_URL, isApiError, request, USE_MOCK } from '@/api/client';
 import { refreshAfterConnectChange, unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
@@ -76,6 +76,8 @@ export function useCancelAction(contractId: number, onFailed: (error: unknown, a
     mutationKey: fundKeys.cancel(contractId),
     mutationFn: (action: CancelAction) => sendCancelAction(contractId, action),
     networkMode: 'always',
+    // 거둔 기록(mayHaveWithdrawn)을 요청이 닫힌 것을 볼 때까지 남긴다. 요청 번호만 들어 있다
+    gcTime: Infinity,
     onMutate: () => ({ generation: sessionGeneration() }),
     onSettled: async (_data, error, action, sent) => {
       const same = () => sent?.generation === sessionGeneration();
@@ -89,6 +91,22 @@ export function useCancelAction(contractId: number, onFailed: (error: unknown, a
       if (error) onFailed(error, action);
     },
   });
+}
+
+/**
+ * 이 취소 요청을 내가 거뒀을 수 있는지(F4i a5). 상세에는 끝난 요청의 결과가 없어 이 앱이 보낸 거두기로 본다.
+ * 서버가 분명히 거절한(4xx) 거두기만 빼고, 답을 잃은 것은 거뒀을 수 있다고 본다(상대가 거절했다고 잘못 말하지 않게)
+ */
+export function mayHaveWithdrawn(queryClient: QueryClient, contractId: number, requestId: number): boolean {
+  return queryClient
+    .getMutationCache()
+    .findAll({ mutationKey: fundKeys.cancel(contractId) })
+    .some(({ state }) => {
+      const action = state.variables as CancelAction | undefined;
+      if (action?.kind !== 'withdraw' || action.requestId !== requestId) return false;
+      const status = isApiError(state.error) ? state.error.status : 0;
+      return state.status !== 'error' || status < 400 || status >= 500;
+    });
 }
 
 /** 이 약속의 취소 요청이 도는 중인지. 화면을 나갔다 다시 열어도 참 */
