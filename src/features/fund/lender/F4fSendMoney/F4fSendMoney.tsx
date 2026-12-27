@@ -181,7 +181,7 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
         <View style={styles.plate}>{plate}</View>
         <View style={styles.actions}>{actions}</View>
       </Page>
-      <SendFailed copy={flow.alert && failCopy(flow.alert, money, peerCall, `${callName(me.name)}님`, again)} again={again} onClose={flow.closeAlert} />
+      <SendFailed copy={flow.alert && failCopy(flow.alert, money, peerCall, `${callName(me.name)}님`, again, flow.held && !cancelled)} again={again} onClose={flow.closeAlert} />
       <StillChecking visible={flow.slowNotice && waiting} accepted={flow.accepted} onHome={goHome} onClose={flow.closeSlowNotice} />
       <AskCancel visible={quiet && stage === 'ready' && dialog === 'ask'} peerCall={peerCall} busy={cancelSending} onSend={() => act({ kind: 'request' })} onClose={() => setDialog(null)} />
       <CancelReceived

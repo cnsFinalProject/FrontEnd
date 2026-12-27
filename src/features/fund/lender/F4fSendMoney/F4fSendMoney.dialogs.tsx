@@ -1,6 +1,6 @@
 // F4f 알림창, 피그마 「1208 프론트」 F4f 1258:4657 a2~a13, 주인 진성민(4.4.5). 캐릭터 없음. a1(PIN 틀림)과 잠김은 F1iConfirmPin 이 그린다(탁유진)
 // a3 은 점검 끝 알림 신청(API-TR-07)이 1차에서 빠져(12-22) 「점검이 끝나면 바로 알려 드려요」와 신청 버튼 대신 확인만 둔다.
-// a12 는 앞 요청이 늦게 닿을 수 있어 보내기를 잠근 동안 「빠져나간 돈은 없어요」라고 단정하지 않는다(피그마와 다른 글).
+// a2, a3, a5, a12, a13 은 앞 요청이 늦게 닿을 수 있어 보내기를 잠근 동안 「빠져나간 돈은 없어요」 대신 「약속은 아직 보내기 전이에요」라고 한다(피그마와 다른 글).
 // 피그마에 없는 것: 공통 실패(계좌 정지나 해지, 확인 시간 지남, 접수 안 됨, 까닭 모름), 약속이 취소됨(글은 F4i a9 와 같은 뜻).
 
 import type { EndReason } from '@/types';
@@ -10,22 +10,23 @@ import type { FundAlertShown } from './hooks/useFundFlow';
 
 type FailCopy = { title: string; body: string; primary: string; secondary?: string };
 
-/** 실패 알림창 글. again 은 닫고 바로 다시 보낼 수 있는지. money 「30만 원」, peerCall 「하린님」, myCall 「도윤님」 */
-export function failCopy({ alert, message }: FundAlertShown, money: string, peerCall: string, myCall: string, again: boolean): FailCopy {
+/** 실패 알림창 글. again 은 닫고 바로 다시 보낼 수 있는지, held 는 앞 요청이 늦게 닿을 수 있어 잠근 동안인지. money 「30만 원」, peerCall 「하린님」, myCall 「도윤님」 */
+export function failCopy({ alert, message }: FundAlertShown, money: string, peerCall: string, myCall: string, again: boolean, held: boolean): FailCopy {
+  const noMoneyOut = held ? '약속은 아직 보내기 전이에요.' : '빠져나간 돈은 없어요.';
   const notSent = `${money}을 못 보냈어요`;
   switch (alert) {
     case 'a2':
-      return { title: '주계좌에 돈이 부족해요', body: `주계좌 잔액이 ${money}보다 적어요.\n빠져나간 돈은 없어요.`, primary: '채우고 다시 보내기', secondary: '닫기' };
+      return { title: '주계좌에 돈이 부족해요', body: `주계좌 잔액이 ${money}보다 적어요.\n${noMoneyOut}`, primary: '채우고 다시 보내기', secondary: '닫기' };
     case 'a3':
-      return { title: '모의은행 점검 중이에요', body: '지금은 보낼 수 없어요. 빠져나간 돈은 없어요.\n점검이 끝난 뒤 다시 보내 주세요.', primary: '확인' };
+      return { title: '모의은행 점검 중이에요', body: `지금은 보낼 수 없어요. ${noMoneyOut}\n점검이 끝난 뒤 다시 보내 주세요.`, primary: '확인' };
     case 'a5':
-      return { title: notSent, body: '오늘 보낼 수 있는 한도를 넘었어요.\n빠져나간 돈은 없어요.', primary: '확인' };
+      return { title: notSent, body: `오늘 보낼 수 있는 한도를 넘었어요.\n${noMoneyOut}`, primary: '확인' };
     case 'a6':
       return { title: notSent, body: `${peerCall} 주계좌에 들어가지 않아\n${myCall} 주계좌로 돌려드렸어요.`, primary: '다시 보내기' };
     case 'a12':
       return { title: '은행 연결이 잠시 안 돼요', body: again ? '빠져나간 돈은 없어요.\n잠시 후 다시 시도해 주세요' : '약속은 아직 보내기 전이에요.\n몇 분 뒤에 다시 시도해 주세요', primary: '확인' };
     case 'a13':
-      return { title: '보내는 계좌와 받는 계좌가 같아요', body: '빠져나간 돈은 없어요.', primary: '확인' };
+      return { title: '보내는 계좌와 받는 계좌가 같아요', body: noMoneyOut, primary: '확인' };
     case 'notReceived':
       return { title: notSent, body: `약속은 아직 보내기 전이에요.${again ? '\n다시 보내 주세요.' : ''}`, primary: '확인' };
     case 'returned':

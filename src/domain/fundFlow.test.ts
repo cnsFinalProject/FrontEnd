@@ -438,3 +438,15 @@ test('송금 실패 이유 가르기', () => {
     assert.deepEqual(transferOutcome(transfer({ status: 'FAILED', failureCode, failureMessage: '문장' })), { kind: 'alert', alert, message: '문장' });
   }
 });
+
+test('503 뒤 다시 보낸 답이 401 이면 결과를 모름으로 남겨, 다시 로그인해도 a12 로 단정하지 않고 토큰이 끝날 때까지 확인한다', async () => {
+  const w = world({ send: () => Promise.reject(w.calls.send.length === 1 ? api('UPSTREAM_UNAVAILABLE', 503) : api('UNAUTHENTICATED', 401)), status: () => 'CONCLUDED' });
+  const attempt = newFundAttempt('k', LAPSE);
+  assert.deepEqual(await w.run({ kind: 'send', attempt }), { kind: 'login', unresolved: true });
+  assert.equal(attempt.outcome, null);
+  assert.ok(mayLandLate(attempt, w.clock.now));
+  const again = world({ status: () => 'CONCLUDED' });
+  assert.deepEqual(await again.run({ kind: 'watch', attempt }), { kind: 'notReceived' });
+  assert.ok(again.clock.now >= LAPSE);
+  assert.equal(again.calls.send.length, 0);
+});

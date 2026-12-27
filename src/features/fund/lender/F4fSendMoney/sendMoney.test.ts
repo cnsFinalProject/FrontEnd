@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import type * as PinMock from '../../../../api/mock/fixtures/pin.ts';
 import { real } from '../../../connect/shared/testing/renderScreen.ts';
-import { type Action, bubble, fundMock, getDevFlags, ids, MOCK_PIN, mockDisburseCount, moved, open, openFundAttempt, peer, pinShown, primary, refetch, resetEachTest, rows, secondary, SEND, sendMoney, sheetTitle, stored, swapped, takeOnApproved, toPin, typePin, useDevState } from './testing/fundScreen.ts';
+import { type Action, bubble, clearFundAttempts, fundMock, getDevFlags, ids, MOCK_PIN, mockDisburseCount, moved, open, openFundAttempt, peer, pinShown, primary, refetch, resetEachTest, rows, secondary, SEND, sendMoney, sheetTitle, stored, swapped, takeOnApproved, toPin, typePin, useDevState } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -248,6 +248,37 @@ test('a12 를 띄워 둔 사이 약속이 취소되면 「보내기 전」이라
   await refetch(screen, client, ids.ready);
   assert.ok(await screen.until(() => sheetTitle(screen) === '약속이 취소됐어요'));
   assert.equal(screen.has('몇 분 뒤에 다시 보낼 수 있어요'), false);
+});
+
+test('첫 답을 잃고 다시 보낸 답이 잔액 부족, 한도, 점검, 같은 계좌면 잠근 동안 「빠져나간 돈은 없어요」라고 단정하지 않는다. 잠그지 않으면 그대로', async () => {
+  const cases = [
+    ['INSUFFICIENT_BALANCE', 422, '주계좌에 돈이 부족해요'],
+    ['DAILY_LIMIT_EXCEEDED', 422, '30만 원을 못 보냈어요'],
+    ['BANK_MAINTENANCE', 503, '모의은행 점검 중이에요'],
+    ['SAME_ACCOUNT', 422, '보내는 계좌와 받는 계좌가 같아요'],
+  ] as const;
+  for (const lostFirst of [true, false]) {
+    for (const [code, status, title] of cases) {
+      clearFundAttempts();
+      let count = 0;
+      await swapped('disburse', () => {
+        count += 1;
+        throw lostFirst && count === 1 ? { code: 'TIMEOUT', status: 0, message: '' } : { code, status, message: '' };
+      }, async () => {
+        const { screen } = await open(ids.ready);
+        await sendMoney(screen);
+        assert.ok(await screen.until(() => sheetTitle(screen) === title, 9_000), code);
+        const body = String(screen.sheet()?.body);
+        assert.equal(body.includes('약속은 아직 보내기 전이에요.'), lostFirst, code);
+        assert.equal(body.includes('빠져나간 돈은 없어요.'), !lostFirst, code);
+        assert.equal(count, lostFirst ? 2 : 1);
+        await screen.run(() => primary(screen).onPress());
+        if (lostFirst) assert.ok(await screen.until(() => screen.has('몇 분 뒤에 다시 보낼 수 있어요')), code);
+        assert.equal(screen.canPress(SEND) && lostFirst, false, code);
+        await screen.close();
+      });
+    }
+  }
 });
 
 test('첫 답을 잃고 다시 보낸 답이 계좌 정지면 까닭을 바로 알리되, 보내기는 잠가 둔다', async () => {
