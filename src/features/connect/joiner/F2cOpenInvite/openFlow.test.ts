@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import type * as AuthMock from '../../../../api/mock/fixtures/auth.ts';
 import type * as ConnectMock from '../../../../api/mock/fixtures/connect.ts';
+import type * as NegotiateMock from '../../../../api/mock/fixtures/negotiate.ts';
 import type * as Session from '../../../../lib/session.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type * as Toast from '../../../../ui/toast.ts';
@@ -12,6 +13,7 @@ import { closeScreens, openScreen, query, real } from '../../shared/testing/rend
 
 const connect = real<typeof ConnectMock>('api/mock/fixtures/connect');
 const { MOCK_LOGIN, resetAuthMock } = real<typeof AuthMock>('api/mock/fixtures/auth');
+const { resetNegotiateMock, simulateNegotiatePeer } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const session = real<typeof Session>('lib/session');
 const { getDevFlags, useDevState } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof Toast>('ui/toast');
@@ -24,6 +26,9 @@ const ID = connect.MOCK_INVITE_CONTRACT_ID;
 const LENDER_ID = connect.MOCK_LENDER_INVITE_CONTRACT_ID;
 const ACCEPT = '맞아요, 시작할게요';
 const DECLINE = '제 상대가 아니에요';
+const TERMS = { pathname: '/contract/[id]/negotiate', params: { id: String(ID) } };
+/** 로그인 전 화면이 아래에 남지 않게 스택을 비우고 홈, 그 위에 협상 */
+const OVER_LOGIN = [{ how: 'dismissAll' }, { how: 'replace', to: '/(tabs)/home' }, { how: 'push', to: TERMS }];
 const HOME = { how: 'dismissTo', to: '/(tabs)/home' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
 
@@ -56,6 +61,7 @@ async function logIn(screen: Screen, password = MOCK_LOGIN.password) {
 
 test.beforeEach(async () => {
   connect.resetConnectMock();
+  resetNegotiateMock();
   resetAuthMock();
   session.configureSessionStorage(session.createMemoryStorage());
   useToastStore.setState({ current: null });
@@ -81,6 +87,34 @@ test('로그인 전: 초대를 읽지 않고 보낸 사람도 보이지 않는�
   // 로그인 전 화면이 뒤로 가기로 다시 보이지 않게 스택을 비우고 홈으로
   await screen.back();
   assert.deepEqual(screen.navigations, [{ how: 'dismissAll' }, { how: 'replace', to: '/(tabs)/home' }]);
+});
+
+test('여기서 로그인한 뒤 연 협상은 아래의 로그인 전 화면까지 비우고 홈 위에 연다', async () => {
+  const screen = await openScreen(OPEN, { contractId: ID }, newClient());
+  assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+  await logIn(screen);
+  assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+  await screen.press('조건 쓰기');
+  assert.deepEqual(screen.navigations, OVER_LOGIN);
+});
+
+test('이미 협상이 나아간 약속: 연 곳을 남기고 넘기고, 여기서 로그인했으면 로그인 전 화면까지 비우고 홈 위에 연다', async () => {
+  connect.acceptInvite(ID, getDevFlags());
+  simulateNegotiatePeer(ID, 'expire', getDevFlags());
+  await signIn();
+  const opened = await openScreen(OPEN, { contractId: ID }, newClient());
+  assert.ok(await opened.until(() => opened.navigations.length > 0));
+  assert.deepEqual(opened.navigations, [{ how: 'replace', to: TERMS }]);
+  await opened.close();
+
+  session.configureSessionStorage(session.createMemoryStorage());
+  const late = await openScreen(OPEN, { contractId: ID }, newClient());
+  assert.ok(await late.until(() => late.canPress('로그인하기')));
+  await logIn(late);
+  assert.ok(await late.until(() => late.navigations.length > 0));
+  assert.deepEqual(late.navigations, OVER_LOGIN);
 });
 
 test('로그인 실패는 비밀번호 칸 아래에만, 가입을 덜 마친 계정은 남은 가입 단계로', async () => {

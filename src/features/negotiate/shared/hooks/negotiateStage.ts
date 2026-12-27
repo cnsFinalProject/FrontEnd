@@ -1,7 +1,7 @@
 // 협상(F3a, F3b) 상태 → 구역, 다시 읽기 간격, 도착 띠 (순수 함수), 주인 진성민
 // 계약 상세(API-CTR-02)의 status, myRole, myAction, latestOffer, counterRemaining 으로만 고른다. 화면은 계산하지 않고 서버 값을 따른다.
 // 구역 이름은 두 역할이 같이 쓴다:
-//   write    = 내가 쓸 차례(PROPOSE). F3a s1 첫 제안, 또는 내 제안을 거둔 뒤 다시 쓰기
+//   write    = 내가 쓸 차례(PROPOSE). F3a s1 첫 제안, 또는 내 제안을 거둔 뒤나 합의를 푼 뒤(API-CTR-21) 다시 쓰기
 //   sent     = 내 제안이 답을 기다림(WAIT_OFFER + 내 PROPOSED). F3a s2(1차), s5(역제안), F3b s3
 //   received = 상대 제안에 답할 차례(RESPOND_OFFER). F3a s3, F3b s1(1차), s4(3차 이상)
 //   waiting  = 상대 차례인데 열린 내 제안이 없음. F3b 첫 제안 전(F2a s5 와 같은 기다림), 상대가 제안을 거둔 뒤(MISSING.md M7)

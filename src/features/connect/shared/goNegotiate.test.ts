@@ -82,6 +82,32 @@ test('F2b: 보고 있지 않은 사이 협상이 더 나아갔으면 저절로 �
   assert.deepEqual(screen.navigations, toNegotiate(detail.contractId));
 });
 
+// 보는 사이 이미 협상을 지난 약속: 약속 상세가 그 단계 화면으로 보낸다. 그 화면의 뒤로도 방식 고르기가 아니라 홈
+for (const [name, file, patch] of [
+  ['F2a', F2A, { myRole: 'LENDER' }],
+  ['F2d', F2D, {}],
+  ['F2b', F2B, { method: 'INVITE' }],
+] as const) {
+  test(`${name}: 협상을 지난 약속이면 저절로 넘길 때 홈까지 돌아간 뒤 약속 상세를 연다`, async () => {
+    const detail = connected({ status: 'CANCELLED', endReason: 'CANCEL_AGREED', myAction: 'NONE', ...patch });
+    const screen = await open(file, detail);
+    assert.deepEqual(screen.navigations, [
+      { how: 'dismissTo', to: '/(tabs)/home' },
+      { how: 'push', to: { pathname: '/contract/[id]', params: { id: String(detail.contractId) } } },
+    ]);
+  });
+}
+
+test('F2d a2 「아니에요」 창: 알림은 가지 않고 상대가 열어 둔 화면만 바뀐다(F-CTR-06)', async () => {
+  resetConnectMock();
+  const { contractId } = scanQr('test-qr', getDevFlags());
+  const screen = await open(F2D, getConnectContract(contractId, getDevFlags()) as ContractDetail);
+  await screen.press('아니에요');
+  const sheet = screen.sheet() as { title: string; body: string };
+  assert.equal(sheet.title, '도윤님이 아닌가요?');
+  assert.equal(sheet.body, '연결을 끊으면 도윤님 화면에도 보여요. 끊은 사실은 기록으로 남아요.');
+});
+
 test('F2a: 띄운 QR 로 이어진 약속도 조건이 오기 전에는 떠나지 않는다', async () => {
   resetConnectMock();
   const { contractId } = createJoin({ method: 'QR', myRole: 'LENDER' }, getDevFlags());

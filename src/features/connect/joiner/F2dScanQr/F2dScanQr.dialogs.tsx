@@ -23,14 +23,14 @@ export function A1QrUnusable({ visible, onClose }: DialogProps) {
   );
 }
 
-/** a2 s2 「아니에요」 확인 → 연결 거절(API-CTR-09) → F2e */
+/** a2 s2 「아니에요」 확인 → 연결 거절(API-CTR-09) → F2e. 알림은 가지 않고 열어 둔 화면만 바뀌어(F-CTR-06) 피그마 「…님께 알리고 연결을 끊어요」 대신 「보여요」 */
 export function A2NotPeer({ visible, onClose, onReject, peerCall, busy }: DialogProps & { onReject: () => void; peerCall: string; busy: boolean }) {
   return (
     <Sheet
       visible={visible}
       tone="confirm"
       title={`${peerCall}님이 아닌가요?`}
-      body={`${peerCall}님께 알리고 연결을 끊어요. 끊은 사실은 기록으로 남아요.`}
+      body={`연결을 끊으면 ${peerCall}님 화면에도 보여요. 끊은 사실은 기록으로 남아요.`}
       primary={{ label: '연결 끊기', onPress: onReject, busy }}
       secondary={{ label: '다시 볼게요', onPress: onClose }}
       onClose={onClose}

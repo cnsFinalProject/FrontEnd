@@ -30,7 +30,7 @@ import { connectedTimeOf } from '../../shared/connectedTime';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { entryNeedsRead } from '../../shared/entryRead';
 import { notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
-import { goNegotiate } from '../../shared/goNegotiate';
+import { goContract, goNegotiate } from '../../shared/goNegotiate';
 import { ConnectedCard } from '../../shared/parts/ConnectedCard';
 import { BellIcon } from '../../shared/parts/ConnectIcons';
 import { useEntryGate } from '../../shared/useEntryGate';
@@ -142,7 +142,7 @@ export function WaitFlow({ contractId }: { contractId: number }) {
     else if (to === 'qr') leave(() => router.replace({ pathname: '/connect/qr', params: { contractId: id } }));
     else if (to === 'scan') leave(() => router.replace({ pathname: '/connect/scan', params: { contractId: id } }));
     else if (to === 'negotiate') leave(() => goNegotiate(contractId));
-    else if (to === 'contract') leave(() => router.replace({ pathname: '/contract/[id]', params: { id } }));
+    else if (to === 'contract') leave(() => goContract(contractId));
   }, [focused, withdrawn, failedReason, to, contractId, router, leave, leaveWithdrawn]);
 
   // 거두기가 실패하고 다시 읽기도 실패했을 때, 화면에 남은 상세를 받은 시각. 새로 읽을 때까지 다시 거두지 못하게 한다

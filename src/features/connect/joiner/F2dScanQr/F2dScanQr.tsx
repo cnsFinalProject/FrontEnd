@@ -34,7 +34,7 @@ import { errorCode, onboardingStep, toastConnectError } from '../../shared/conne
 import { useEntryGate } from '../../shared/useEntryGate';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { connectedTimeOf } from '../../shared/connectedTime';
-import { goNegotiate } from '../../shared/goNegotiate';
+import { goContract, goNegotiate } from '../../shared/goNegotiate';
 import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { A1QrUnusable, A2NotPeer, A3PeerEnded, A4Disconnect } from './F2dScanQr.dialogs';
 import { styles } from './F2dScanQr.styles';
@@ -237,7 +237,7 @@ export function F2dScanQr({ contractId }: Props) {
       failedReason
         ? () => router.replace({ pathname: '/connect/failed', params: notConnectedParams(contractId, failedReason, failedBy, true) })
         : stageKind === 'elsewhere' || otherTo === 'contract'
-          ? () => router.replace({ pathname: '/contract/[id]', params: { id } })
+          ? () => goContract(contractId)
           : otherTo === 'qr'
             ? () => router.replace({ pathname: '/connect/qr', params: { contractId: id } })
             : otherTo === 'invite'
