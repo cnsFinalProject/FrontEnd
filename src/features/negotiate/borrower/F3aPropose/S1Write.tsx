@@ -14,7 +14,7 @@ type Props = {
   peerName: string;
   peerCall: string;
   flow: NegotiateFlow;
-  /** 내가 거둔 제안 조건(다시 쓰기). 첫 제안이면 null */
+  /** 내가 거둔 제안이나 풀린 합의안의 조건(다시 쓰기). 첫 제안이면 null */
   initial: OfferTerms | null;
   counter: boolean;
   counterRemaining: number | null | undefined;

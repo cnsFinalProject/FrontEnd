@@ -29,6 +29,7 @@ import { useNow } from '@/ui/useNow';
 import { onboardingStep, toastConnectError } from '../../shared/connectErrors';
 import { connectedTimeOf } from '../../shared/connectedTime';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
+import { goNegotiate } from '../../shared/goNegotiate';
 import { ConnectedCard } from '../../shared/parts/ConnectedCard';
 import { BellIcon } from '../../shared/parts/ConnectIcons';
 import { useEntryGate } from '../../shared/useEntryGate';
@@ -143,7 +144,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
     // 받기를 보내는 중에는 결과를 모른 채 떠나지 않는다(거절은 확인창이 막는다)
     if (!inFlight.current && !sending) goHome();
   }
-  const goNegotiate = () => leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } }));
+  const openTerms = () => leave(() => goNegotiate(contractId));
   const leaveDeclined = () =>
     leave(() => {
       toast('초대를 거절했어요');
@@ -164,6 +165,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
     else if (to === 'invite') leave(() => router.replace({ pathname: '/connect/invite', params: { contractId: id } }));
     else if (to === 'qr') leave(() => router.replace({ pathname: '/connect/qr', params: { contractId: id } }));
     else if (to === 'scan') leave(() => router.replace({ pathname: '/connect/scan', params: { contractId: id } }));
+    // 이미 협상이 더 나아간 약속을 알림함이나 홈에서 연 것. 이 화면을 거쳐 온 것이 아니라 뒤로는 연 곳(아래에 방식 고르기가 없음)
     else if (to === 'negotiate') leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id } }));
     else if (to === 'contract') leave(() => router.replace({ pathname: '/contract/[id]', params: { id } }));
   }, [focused, declined, to, contractId, router, leave]);
@@ -261,7 +263,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
             <BellIcon size={size.icon - 6} color={colors.inkStrong} />
           </View>
         }
-        onPress={goNegotiate}
+        onPress={openTerms}
       />
     );
   }
@@ -275,7 +277,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
             write={stage.write}
             clock={formatTimeOfDay(connectedTimeOf(detail))}
             onHome={goHome}
-            onWrite={goNegotiate}
+            onWrite={openTerms}
           />
         ) : senderName && role ? (
           <S2ConfirmInvite

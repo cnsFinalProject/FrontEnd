@@ -34,6 +34,7 @@ import { errorCode, onboardingStep, toastConnectError } from '../../shared/conne
 import { useEntryGate } from '../../shared/useEntryGate';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { connectedTimeOf } from '../../shared/connectedTime';
+import { goNegotiate } from '../../shared/goNegotiate';
 import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { A1QrUnusable, A2NotPeer, A3PeerEnded, A4Disconnect } from './F2dScanQr.dialogs';
 import { styles } from './F2dScanQr.styles';
@@ -282,10 +283,10 @@ export function F2dScanQr({ contractId }: Props) {
   const onDisconnect = () =>
     endByMe('CONNECT_CANCELLED', (id, options) => cancel.mutate({ contractId: id, version: detail?.version ?? 0 }, options), () => setA4Open(false));
 
-  // s4 「조건 쓰기」: replace(이 화면을 남겨 두면 보이지 않는 채 상세를 읽다가 사용자 화면을 바꿀 수 있다)
+  // s4 「조건 쓰기」: 이 화면을 닫고 연다(남겨 두면 보이지 않는 채 상세를 읽다가 사용자 화면을 바꿀 수 있다)
   const onWrite = () => {
     if (contractId === undefined) return;
-    navigateOnce(() => leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } })));
+    navigateOnce(() => leave(() => goNegotiate(contractId)));
   };
 
   const onBack = () => {

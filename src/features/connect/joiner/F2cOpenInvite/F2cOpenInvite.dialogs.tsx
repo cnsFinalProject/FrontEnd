@@ -54,7 +54,8 @@ function content(kind: OpenDialogKind, { senderName, declining, onClose, onDecli
         tone: 'confirm',
         tag: '거절',
         title: '이 초대를 거절할까요?',
-        body: `${sender}께 거절했다고 알려요.\n이 초대는 다시 열 수 없어요.`,
+        // 알림은 가지 않고 보낸 사람의 초대 화면만 바뀐다(F-CTR-07, F-NTF-04-1). 그래서 피그마 「…님께 거절했다고 알려요」 대신
+        body: `${sender} 화면에도 거절했다고 보여요.\n이 초대는 다시 열 수 없어요.`,
         primary: { label: '거절하기', onPress: onDecline, busy: declining },
         secondary: { label: '다시 볼게요', onPress: onClose },
         onClose,

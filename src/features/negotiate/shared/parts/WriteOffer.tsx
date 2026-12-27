@@ -39,7 +39,7 @@ type Props = {
   peerName: string;
   peerCall: string;
   flow: NegotiateFlow;
-  /** 처음 채울 조건(상대 제안이나 내가 거둔 제안). 없으면 빈 칸 */
+  /** 처음 채울 조건(상대 제안, 내가 거둔 제안, 풀린 합의안). 없으면 빈 칸 */
   initial: OfferTerms | null;
   /** 바뀐 칸을 표시할 기준(역제안이면 상대 제안) */
   compareTo: OfferTerms | null;

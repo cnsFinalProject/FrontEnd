@@ -17,6 +17,7 @@ import { StepProgress } from '@/ui/StepProgress';
 import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
 import { F3fWithdrawn } from '../../shared/F3fWithdrawn';
 import { counterUsedUp, writeBlockedByCounter } from '../../shared/hooks/negotiateStage';
+import { refillTerms } from '../../shared/hooks/offerForm';
 import { type RefetchDetail, useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
 import { useOfferDialog } from '../../shared/hooks/useOfferDialog';
 import { WaitingPlate } from '../../shared/parts/NegotiatePlates';
@@ -141,8 +142,8 @@ export function F3bRespond({ contractId, detail, refetch, detailUpdatedAt, entry
       />
     );
   } else if (flow.shown === 'write') {
-    // 내 역제안을 거둔 뒤: 거둔 조건으로 다시 쓰기(key 로 새로 시작)
-    const initial = latest && latest.proposerRole === 'LENDER' && latest.status === 'WITHDRAWN' ? latest.terms : null;
+    // 내 역제안을 거둔 뒤나 합의를 푼 뒤: 그 조건으로 다시 쓰기(key 로 새로 시작)
+    const initial = refillTerms(latest, 'LENDER');
     section = (
       <S2Counter
         key={`write-${latest?.offerId ?? 0}`}

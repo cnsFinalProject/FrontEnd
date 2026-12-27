@@ -37,6 +37,7 @@ import { BellIcon } from '../../shared/parts/ConnectIcons';
 import { errorCode, toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { connectedTimeOf } from '../../shared/connectedTime';
+import { goNegotiate } from '../../shared/goNegotiate';
 import { useEntryGate } from '../../shared/useEntryGate';
 import { A1QrExpired, A2PeerRejected, A3NotPeer, A4Disconnect } from './F2aShowQr.dialogs';
 import { styles } from './F2aShowQr.styles';
@@ -248,6 +249,10 @@ export function F2aShowQr({ contractId }: Props) {
   };
   const goHome = () => leave(() => router.dismissTo('/(tabs)/home'));
   const goChoose = () => leave(() => router.dismissTo('/connect'));
+  /** 조건이 왔다는 띠. 두 번 눌러도 한 번만 연다 */
+  const openTerms = () => {
+    if (contractId !== undefined && !leftRef.current) leave(() => goNegotiate(contractId));
+  };
   const goInvite = () => leave(() => router.replace({ pathname: '/connect/invite', params: { role: 'LENDER' } }));
 
   // 끝난 연결: 내가 끝냄은 늘 F2e, 상대가 끝냄과 3분 지남은 화면을 열었을 때 이미 끝나 있었으면(구역을 하나도 안 그림) F2e,
@@ -439,8 +444,8 @@ export function F2aShowQr({ contractId }: Props) {
             <BellIcon size={size.icon - 6} color={colors.inkStrong} />
           </View>
         }
-        // replace: 이 화면을 남겨 두면 보이지 않는 채 상세를 계속 읽다가 사용자 화면을 바꿀 수 있다
-        onPress={() => leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } }))}
+        // 이 화면을 남겨 두면 보이지 않는 채 상세를 계속 읽다가 사용자 화면을 바꿀 수 있어 닫고 연다
+        onPress={openTerms}
       />
     );
   }

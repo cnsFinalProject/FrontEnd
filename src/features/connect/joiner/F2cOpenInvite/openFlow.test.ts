@@ -115,7 +115,11 @@ test('받기: 두 번 눌러도 한 번, s3 에서 「조건 쓰기」 → 협�
   assert.equal(connect.getConnectContract(ID, getDevFlags())?.version, 2);
   assert.equal(toastText(), undefined);
   await screen.press('조건 쓰기');
-  assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/negotiate', params: { id: String(ID) } } }]);
+  // 홈까지 돌아간 뒤 연다: 협상의 뒤로는 홈(shared/goNegotiate.ts)
+  assert.deepEqual(screen.navigations, [
+    { how: 'dismissTo', to: '/(tabs)/home' },
+    { how: 'push', to: { pathname: '/contract/[id]/negotiate', params: { id: String(ID) } } },
+  ]);
   await screen.close();
 
   const again = await openScreen(OPEN, { contractId: ID }, client);
@@ -323,6 +327,7 @@ test('홈 목록의 답이 늦어도 받기와 거절은 기다리지 않는다'
   await accepted.close();
   const declined = await openConfirm(client, LENDER_ID);
   await declined.press(DECLINE);
+  assert.equal(sheet(declined)?.body, '하린님 화면에도 거절했다고 보여요.\n이 초대는 다시 열 수 없어요.');
   await declined.run(() => sheet(declined)?.primary.onPress());
   assert.ok(await declined.until(() => declined.navigations.length > 0, 3_000));
   assert.deepEqual(declined.navigations, [HOME]);
