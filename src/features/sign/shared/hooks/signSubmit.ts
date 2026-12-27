@@ -13,6 +13,7 @@
 
 import { isUnknownResultError } from '../../../../domain/accountManage.ts';
 import type { ContractDetail } from '../../../../types/index.ts';
+import { isBareServerError } from './signErrors.ts';
 
 export type SignGate = {
   /** 원문 지문이 서버와 같음(originalState verified) */
@@ -84,10 +85,8 @@ export function signFailureNext(error: unknown, fresh: FreshDetail | undefined, 
   const { code, status } = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; status?: unknown };
   // 504 는 본문 코드와 상관없이 결과 모름(서버가 처리했을 수 있음, isUnknownResultError 와 같은 기준). 저장 안 함으로 보는 것은 503 만
   const unavailable = status !== 504 && (code === 'UPSTREAM_UNAVAILABLE' || (status === 503 && code === 'HTTP_503'));
-  // 본문 코드가 없는 5xx(게이트웨이가 만든 HTTP_5xx)는 서버가 처리했는지 모른다(갚기 repayFlow 와 같은 기준)
-  const bareServerError = typeof status === 'number' && status >= 500 && typeof code === 'string' && code.startsWith('HTTP_');
   const inProgress = code === 'REQUEST_IN_PROGRESS';
-  const unknown = !unavailable && (isUnknownResultError(error) || bareServerError || inProgress);
+  const unknown = !unavailable && (isUnknownResultError(error) || isBareServerError(error) || inProgress);
   if (opts.unread) return 'unread';
   if (fresh && (fresh.status !== 'SIGNING' || hasMySignature(fresh))) return 'moved';
   if (unknown) return opts.rechecks < (inProgress ? SIGN_RECHECKS.inProgress : SIGN_RECHECKS.unknown) ? 'recheck' : 'retry';

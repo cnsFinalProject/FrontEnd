@@ -293,7 +293,7 @@
 | 판 (`StepCard`) | 366 폭 r28, 안쪽 위아래 16 좌우 12, 타일 사이 12. 머리줄 없음 | `gradients.plate`, `shadow.plate` | 판 머리 글 `bodyStrong` `labelStrong`, 판 제목 `display` `ink` + 왼쪽 체크 원 26 | F4a 1848:1650, F4b |
 | 행 타일 (`Card` + `Row`) | 줄 안쪽 13/14, 사이 13. 아이콘 칩 44 r14, 오른쪽 원 26 | 칩 `gradients.iconChip` + `shadow.iconChip`(노랑 `iconChipWarn`), 체크 원 `action` + `shadow.check`, 기다림 원 `shadow.ringEmpty` + 점 3.5 `waitDot` | 제목 `rowTitle` `ink`, 부연 `rowSub` `muted`, 「›」 `chevron` `mutedSoft`. 오른쪽 알약(`RowPill`) = 흰 면 + 1.5 `line` 테두리, `rowPill` `ink` | F4a s4 1848:1707, F4e s1, F7a s4 |
 | 도착 띠 (`NoticeBar`) | r16, 안쪽 11/14, 사이 10. 아래 남은 시간 줄 3 | `dark`, 줄 `accentYellow` | `notice` 흰색, 「바로 보기 ›」 `accentYellow` | F2d s1 (12.10) |
-| 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26. 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음(갚기 F6a, F6g 알림창만 `otter`, 7-9절). 덮개 위아래 여백 24, 카드는 그 안 최대 높이, 넘치면 카드 안이 스크롤 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
+| 알림창 (`Sheet`) | 덮개 `dim`. 카드 326 폭 r26 흰, 화면 좌우 32, 안쪽 좌우 20, 위 26, 아래 8(버튼이 하나면 16). 주 버튼 286x50 r15 + 글자 버튼(누르는 높이 44). 캐릭터 없음(갚기 F6a, F6g 알림창만 `otter`, 7-9절). 덮개 위아래 여백 24, 카드는 그 안 최대 높이, 넘치면 카드 안이 스크롤 | 카드 그림자 없음. 주 버튼 `gradients.action` + `shadow.ctaSm`, 위험은 `danger` + `shadow.ctaSmDanger` | 머리말 `meta` `dueText`(「확인」/「예외」), 제목 `bubble` `ink` 가운데, 본문 `body` `muted`, 버튼 `buttonAlert` | F4e a1 1258:31741, 1258:20206 |
 | 입력칸 | 342x51(50.67), r14 | 흰, 테두리 1.33: 기본 `line` / 입력 중 `action` / 오류 `error`, `shadow.inputInset` | 값 `value` `ink`, 라벨 `label` `muted`, 안내문 `placeholder`, 도움말 `caption`(확인 `okText`, 오류 `error`) | 1258:20167, 1258:19972 |
 | PIN 숫자판 | 흰 타일 342x248 r20. 키 101x46 r12, 가로·세로 간격 6 | 판 `gradients.tile` + `shadow.tile`. 키 흰 + `shadow.key` | 숫자 `pin` `inkStrong`. 아래줄 「재배열」·0·「지우기」 `buttonText` `muted`, 안내 `caption` `muted` | 1258:20948, 1258:20950 |
 | PIN 점 | 18x18 r9, 가운데 기준 간격 30 | 빈 칸 `dotEmpty` + `shadow.dotInset`, 채운 칸 `action` + inset 0 2 0 흰 30% | — | 1258:20931 |
@@ -535,6 +535,20 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | 본문 | `typography.messageInput`, `noteMd`, `noteLg`, `noteLgStrong`, `refusalText`, `endedDate`, `endedAmount` | Regular 16 / 24.8, Medium 13.5 / 19.5, Medium 14.5 / 21.8, Bold 14.5 / 21.8, Medium 15.5 / 23, Bold 16.5 / 22, Black 18 / 24 | 보낼 말 입력, 안내, 7l 안내, 남긴 말, 7l 날짜와 금액 |
 
 7j 「도우미에게 다시 부탁하기」 칸은 공통 `Field`(높이 46, r12)를 그대로 써서 피그마(48, r15)와 조금 다르다.
+
+### 7-14. 18번 묶음(묶음 조정 요청 받기 7m)에서 더한 토큰 (12.16 판, 12.24 탁유진)
+
+근거는 피그마 7m 1258:13851 을 플러그인으로 잰 값이다. 판, 타일, 회차 칸, 합계 줄, 원문 종이는 있는 것을 다시 썼다.
+
+| 묶음 | 토큰 | 값 | 뜻 |
+| --- | --- | --- | --- |
+| 「바뀐 곳」 값 | `typography.changedValue`, `changedOld` | Bold 15.5 / 22, Medium 15.5 / 22 | 그대로인 값과 새 값(새 값은 `highlightMark` 형광, 글 `newText`), 지운 값과 「→」(`faint`) |
+| 받은 말 | `typography.noteText` | Regular 15 / 22.5, 자간 -0.5 | 「하린님이 보낸 말」 상자, 「덧붙이는 말」 입력 |
+| 거절 시트 | `typography.sheetTitleLg`, `gradients.softButton`, `shadow.softButton`, `softButtonPressed` | Jua 25 / 32.5, #F4F5EC → #E6E9D6, 안쪽 흰 90% + 0 4 0 #C9CDB4(누르면 2) | 「어떤 점이 어려운가요?」, 「돌아가기」 350x46 r14 |
+| 지금 할 것 타일 | `shadow.tileCurrent` | 0 4 0 #BFC5A3 + 0 9 14 올리브 16% | s4c 「포트원 본인인증」(테두리 2 `action`) |
+
+공통 부품에 더한 선택 값(안 주면 전과 같음): `BubbleHeader` 의 `under`(말풍선 아래 오른쪽 알약, 사이 8)와 `otterLeft`, `InstallmentList` 의 `look="change"`(이름 Bold 15, 지운 금액 Bold 14)와 줄의 `same`(「그대로예요」), `Field` 의 `large`(여러 줄 글 15, 칸 최소 50), `SignDocument` 의 `content.replaces`, `content.changes`.
+흰 버튼 「홈으로」 글자는 공통 `Button` 20 그대로다(피그마 22). 결정 전까지 다른 화면과 맞춘다.
 
 ## 8. 12.03 디자인 규칙 문서 · 옛 theme.ts 와 달라진 점
 

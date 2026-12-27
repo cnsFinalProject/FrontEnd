@@ -68,8 +68,9 @@ src/
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 계정별로 기억, 로그아웃해도 남김, 앱을 끄면 사라짐, 10번), overdueNoteAttempts.ts(결과를 확인하지 못한 날짜 알림 보내기 기억, repayAttempts.ts 와 같은 방식, 12번). 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
+                             토큰 재발급 tokenRefresh.ts, 로그인이 끝났을 때 할 일 sessionEnd.ts, 뒤로 가기 가로채기 usePreventRemove.ts(4.1.4, 탁유진),
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
-                             useNavigateOnce.ts, useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), kakao.ts(모의만, 12.17 탁유진),
+                             useNavigateOnce.ts, 알림함에서 연 화면의 뒤로 useInboxBack.ts(12.24), useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), kakao.ts(모의만, 12.17 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
                              앱 포트원 창 열고 닫기 portoneWindow.ts, 포트원 SDK 로그 끄기 quietPortOneLogs.ts(12.22),
                              PIN 요청 본문 한 번만 꺼내기 sealOnce.ts(12.19), 흐른 시간 재기 elapsedClock.ts(12.20), 요청번호(UUID v4) requestKey.ts(12.21), 원문 지문 SHA-256 sha256.ts(12.22, 웹 crypto.subtle, 앱 expo-crypto) 있음)
@@ -264,6 +265,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F4e(4.4.4)로 만든 것: `lender/F4eSignProgress.tsx` 가 `lender/F4cReadAndSign/F4cSigned.tsx`(s3 기다림, s4 체결)에 앱바 제목 「서명 진행」, a1 글, 늦은 취소 안내를 넘긴다. a1 글은 F4h a2(s6)와 같아 `shared/parts/SignDialogs.tsx` `cancelAfterSignCopy` 를 같이 쓴다. 시험은 `lender/F4eSignProgress.test.ts`.
 - F4h(4.4.6)로 만든 것: `borrower/F4hSafetyToSign/`(`F4hSafetyToSign.tsx` 가 구역마다 `shared/SafetyCheck`, `shared/ReadAndSign` 에 빌리는 사람의 질문과 글을 넘김, `.copy.ts` a1, 서명 전 a2 글), `shared/hooks/repayPlanText.ts`(질문 3 아래 갚는 일정 한 줄), `shared/signScreen.ts`(서명 화면들이 같이 받는 값), 시험 도우미 `shared/testing/signing.ts`.
 - F4m(4.4.9)으로 만든 것: `borrower/F4mSafetyStop.tsx`(틀만. 본문은 F4b 와 같은 `shared/parts/SafetyStopBody.tsx`), 시험 `borrower/F4mSafetyStop.test.ts`. `SignRoute` 가 상세의 내 역할로 F4b 와 F4m 을 고른다.
+- F4n(4.4.10)으로 만든 것: `shared/F4nDocument/`(`F4nDocument.tsx` 차용증 보기, `F4nPdfViewer.tsx` 뷰어 s4, `.dialogs.tsx` a1 과 내려받기 실패, 아직 서명 전), `parts/PaperCard.tsx`, `parts/RecordCard.tsx`, `parts/PaperButton.tsx`, `hooks/signedPdf.ts`(받는 순서), `useSignedPaper`, `usePaperPdf`, `useSavePaper`, 글 `src/domain/signedPaper.ts`, 앱 안 PDF `src/ui/PdfView.tsx`(`.web.tsx`), 파일로 넘기기 `src/lib/pdfFile.ts`. 「송금 기록 ›」 줄은 F4o(4.4.11)와 함께 더한다. 새 차용증(7n, 4.6.12)도 이 폴더를 이어 쓴다.
 - 같이 쓰는 조각: 요약본 카드 `sign/shared/parts/SummaryCard.tsx`, 멈춤 화면 본문 `sign/shared/parts/SafetyStopBody.tsx`(F4b, F4m). 원문과 서명칸은 이미 정해진 `ui/sign/SignDocument`.
 
 ### 4-6. 대여 송금 `fund/` (주인 진성민)
@@ -292,7 +294,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F5c 아래 고정 버튼 둘과 못 누르는 이유 글은 `borrower/parts/BorrowerFooter`(갚기 확인 중이면 가운데 한 줄, 아니면 갚기 이유는 오른쪽 버튼 위). F5c s2(도우미 켜기 동의), s3(기억한 답)는 같은 화면 안 구역이다(`borrower/parts/HelperConsent`, `HelperMemory`). s3 은 주소 값 `section=memory` 로 연다(`/contract/42?section=memory`). 알림창 a3, a4 는 `F5cBorrowerDetail.dialogs.tsx`. 갚기 버튼 글은 늘 한 줄이고 좁은 화면(360, 375)이나 긴 금액이면 글자만 줄인다(`Button` 의 `renderLabel` + `shared/parts/FitText`, 배율 셈 `shared/fitScale.ts`, 테스트 있음. 약속 카드 큰 금액과 문서 번호도 같은 부품, 4.5.2 들어옴에서 가져옴). s3 은 이 약속 상대(빌려준 사람)의 기억한 답만 보인다(`domain/contractDetail` `peerMemories`). 지우기 대기열(요청마다 실패 처리, 이미 지워진 답, 도우미를 끄면 취소)은 `borrower/hooks/memoryDeleteQueue.ts`(테스트 있음), 훅은 `useMemoryDelete`(s3 구역이나 화면을 떠나면 바로 보냄, 시험용 부품 `hooks/testing/MemoryDeleteProbe` 로 돌려 보는 테스트 있음). 상세 다시 읽기(갚기 확인 중 5초, 확인 뒤 영수증 번호 기다림 3초 10번)는 `shared/hooks/detailPoll.ts`(테스트 있음). 영수증 번호가 오거나 한도에 닿거나 읽기가 실패하면 기다리던 회차를 놓아 같은 화면에서 이어 낸 다음 회차도 기다리고, 한도 뒤 늦게 온 번호도 문서 목록을 한 번 다시 읽는다(`receiptWaitOver`, `receiptArrived`, 시험용 부품 `hooks/testing/DetailProbe` 로 돌려 보는 테스트 있음). 볼 수 없음(403, 404)이면 예전 값이 있어도 a2 를 먼저 그린다(`src/domain/cannotSee.ts`, `RoleRoute`, `useDetailData` 의 `blocked`).
 - F5a s2~s4는 회차별 영수증 예시다. 앱에서는 영수증 주소(`/contract/[id]/receipt/[no]`, F6f 와 같은 화면)로 연다. 그래서 F5a 파일은 s1 만 그린다. 빌려준 사람 영수증은 피그마 F5a 대로 앱바 「받을 약속」에 말풍선이 없고, 갚은 사람(F6f)만 앱바 「영수증」과 말풍선이 있다(12.21 결정).
 - 연체 날짜 빨강: 빌려준 사람(F5a b1)은 막대, 「다음 받을 날」, 회차 원장 세 곳, 빌린 사람도 세 곳(12.20 F6g b2 피그마, `LATE_DATE_RED_IN_TILES`). 「지남」은 회색. 12.19 F5c b2 의 막대 날짜만 빨강(12.21 결정)은 F6g b2 로 바꿨다.
-- 약속 상세와 영수증은 알림이나 주소로 바로 들어와도 앱바 뒤로 버튼이 있다. 돌아갈 곳이 없으면 상세는 홈, 영수증은 그 약속 상세로 간다.
+- 약속 상세와 영수증은 알림이나 주소로 바로 들어와도 앱바 뒤로 버튼이 있다. 돌아갈 곳이 없으면 상세는 홈, 영수증은 그 약속 상세로 간다. 알림함에서 연 영수증, 협상 종료, 안전 확인 멈춤(`?from=inbox`)은 알림함으로 간다(뒤의 둘은 `src/lib/useInboxBack.ts`).
 
 ### 4-8. 갚기, 들어옴, 영수증 `repay/` (주인 탁유진)
 
@@ -331,7 +333,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 - 같이 쓰는 조각: `done/shared/parts/PaidOffCertificate.tsx`(완납 확인서와 거래 내역 증명서 미리보기), `parts/PaidOffPlates.tsx`(F9c 요약 판, 확인서 판, 증명서 판), `parts/ClosedCard.tsx`(끝난 약속 카드), `parts/DocumentRows.tsx`(문서 줄과 「보기 ›」), `parts/EndedRecord.tsx`(취소, 협상 종료 띠와 기록 타일), `parts/ClosedParts.tsx`(아래 고정 버튼, 글자 버튼, 흰 PDF 버튼 52 와 묶음, 기다림 타일, 문서 읽는 중과 읽지 못함 타일, 글 + 「다시 불러오기」 타일 `RetryTile`, 아래 안내 글), `parts/DateBox.tsx`(F9d 흰 51 날짜 칸과 아이디 찾기 칸, 공통 Field 와 모양이 달라 따로 둠). 알림창은 `done/shared/F9Closed.dialogs.tsx`(PDF 저장, 받기 실패), 불러오는 중과 불러오지 못함, 볼 수 없음은 `done/shared/ClosedFallback.tsx`.
 - 주소 `/contract/[id]/done` 의 화면 고르기는 `done/shared/DoneRoute.tsx`(13번). 주소 값 `view=paid` 이고 약속이 완납(`COMPLETED`)이고 살아 있는 회차가 2개 이상이면 F9c(역할로 lender, borrower), 아니면 F9e. 진행 중인 약속은 약속 상세로(연 뒤 약속을 한 번 새로 읽은 다음에만. 완납 약속의 안 낸 회차가 남은 옛 캐시로도 그리지 않고 새로 읽는다), 연결 단계에서 끊긴 약속(`CONNECT_*`, `INVITE_*`)은 홈으로 보낸다(`domain/closed.ts` `doneScreen`). F9d 주소는 `/(tabs)/me/closed`.
-- 화면 동작: `done/shared/hooks/useClosedData`(약속, 회차, 문서 목록과 두 사람 이름, 아이디), `usePaidOffDocs`(완납 확인서, 증명서 읽기와 미리보기 값), `useSeenRead`(볼 수 없음이 온 읽기는 새로 성공할 때까지 옛 내용을 감춤. 약속, 회차, 문서 목록, 두 문서가 같이 씀), `useClosedPdf`(확인서, 증명서 PDF 열기와 만드는 중, 실패), `useSignedPdf`(차용증 판 PDF 열기, API-DOC-01), `useClosedLinks`(가는 곳), `useClosedDevState`(개발 모드 목업 상황 고르기와 캐시 비우기, 주소 파일이 씀). 화면을 목업으로 돌려 보는 테스트는 `DoneRoute.test.ts`(화면 모습, PDF), `donePdfGuard.test.ts`(열면 안 되는 PDF 주소), `doneWaiting.test.ts`(늦게 오는 문서와 영수증), `donePreviewReread.test.ts`(확인서, 증명서 다시 읽기), `doneReread.test.ts`(약속, 회차, 문서 목록 다시 읽기)로 나눠 동시에 돌리고(같이 쓰는 준비 코드는 `testing/doneScreen.ts`), `hooks/useClosedDevState.test.ts`. 끝난 약속 목록을 화면이 보일 때마다 새로 읽는 훅은 `hooks/useRereadClosedLists`(F9d, F10a 가 같이 씀). 글과 계산은 `src/domain/closed.ts`.
+- 화면 동작: `done/shared/hooks/useClosedData`(약속, 회차, 문서 목록과 두 사람 이름, 아이디), `usePaidOffDocs`(완납 확인서, 증명서 읽기와 미리보기 값), `useSeenRead`(볼 수 없음이 온 읽기는 새로 성공할 때까지 옛 내용을 감춤. 약속, 회차, 문서 목록, 두 문서가 같이 씀. 차용증 보기 F4n 도 약속, 문서 목록, 차용증에 씀), `useClosedPdf`(확인서, 증명서 PDF 열기와 만드는 중, 실패), `useSignedPdf`(차용증 판 PDF 열기, API-DOC-01), `useClosedLinks`(가는 곳), `useClosedDevState`(개발 모드 목업 상황 고르기와 캐시 비우기, 주소 파일이 씀). 화면을 목업으로 돌려 보는 테스트는 `DoneRoute.test.ts`(화면 모습, PDF), `donePdfGuard.test.ts`(열면 안 되는 PDF 주소), `doneWaiting.test.ts`(늦게 오는 문서와 영수증), `donePreviewReread.test.ts`(확인서, 증명서 다시 읽기), `doneReread.test.ts`(약속, 회차, 문서 목록 다시 읽기)로 나눠 동시에 돌리고(같이 쓰는 준비 코드는 `testing/doneScreen.ts`), `hooks/useClosedDevState.test.ts`. 끝난 약속 목록을 화면이 보일 때마다 새로 읽는 훅은 `hooks/useRereadClosedLists`(F9d, F10a 가 같이 씀). 글과 계산은 `src/domain/closed.ts`.
 - F9e는 s1 완납한 약속, s2 취소된 약속, b1 한 번에 갚은 약속, b2 협상 종료(원문을 지움)다(12.20 판 2370:52). 문서 줄은 문서 목록 조회(API-DOC-02)에 있는 것만 그린다(차용증 원문, 예전 차용증, 완납 확인서, 거래 내역 증명서). 완납 확인서와 증명서 「보기 ›」는 그 자리에서 미리보기를 펼치고(피그마 메모 「F9c s2, s3 문서 모양」), 차용증 「보기 ›」는 그 판 PDF 를 연다(b3 뷰어는 아직 없음, `src/api/MISSING.md` 「끝난 약속」).
 - 완납 뒤 영수증, 완납 확인서, 거래 내역 증명서는 F9c 와 끝난 약속 상세에서 받는다(기능명세 F-TR-11, F-TR-24). 끝난 약속에서 연 영수증(`receipt/[no]?from=paid|closed`)은 뒤로(앱바, 안드로이드, 불러오는 중에도)와 오른쪽 버튼이 연 화면으로 돌아간다. 빈 틀의 앱바 뒤로는 `DetailFallback` 의 선택 값 `onBack`(없으면 홈).
 
@@ -362,11 +364,12 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 3개: s1, s2 보낼 말 시트, s6 다른 안 시트) | a1~a7 |
 | 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress/` (구역 3개) | a1~a4, a6 |
 | 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled/` (구역 3개) | - |
-| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면, 구역 6개) | a1~a4 |
+| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면: `S1Request`, `S1Signed`, `S2RejectSheet`, `SignNewPaper` 안의 `S4Paper`, `S4bRead`, `S4cVerify`) | a1~a8 |
 
 - 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 F5d b3 「도우미가 챙길 약속이 없어요」(`F5dHelper/B3Empty.tsx`, 12.22 피그마 b3. 따로 두려던 `helper/shared/HelperEmpty.tsx` 는 만들지 않음).
 - F5d 는 12.22 판(2444:71)으로 만들었다(15번 묶음). 화면은 `S1Pick`~`S5Sent`, `B1Consent`, `B2Fine`, `B3Empty`, `B8Sign`, 알림창은 `F5dHelper.dialogs.tsx`, 읽기와 요청은 `hooks/useHelperData`, `useHelperActions`, 들어온 주소 값은 `hooks/useHelperEntry`. 화면 고르기와 글은 `src/domain/helper.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「도우미 화면(F5d) 기준」.
 - 7j, 7k, 7l 은 12.16 판(1258:43296, 1258:43809, 1258:44258)으로 만들었다(17번 묶음). 새 주소는 없고 `/(tabs)/helper` 안에서 `F5dHelper.tsx` 가 고른다. 약속이 두 개 이상이면 늘 이 셋이고, F5d 의 b9, b10 은 앱에 없다(12.24 결정). 같이 쓰는 것은 `helper/borrower/parts/`(`BundlePage` 앱바 틀과 머리 말풍선, `BundleParts` 사람 알약과 상태 칩, 회차 줄기, `BottomSheet` 아래 시트, `bundleDialogCopy` 알림창 글), 글과 상태는 `src/domain/helperBundle.ts`(테스트 있음), 하단 탭 숨기기는 `src/ui/tabBarHidden.ts`. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정(7j, 7k, 7l) 기준」.
+- 7m 은 12.16 판(1258:13851)으로 만들었다(18번 묶음). 주소는 7b 와 같은 `/contract/[id]/change/review` 이고 `change/shared/ReceivedChangeRoute.tsx` 가 요청의 `batchId` 로 7m 과 7b(아직 자리 표시)를 고른다. 화면 고르기와 글은 `src/domain/bundleReceived.ts`(테스트 있음), 읽기와 요청은 `hooks/useReceivedData`, `useReceivedAnswer`, 원문과 서명은 `useChangePaper`, `useChangeSign`. 7b 는 `parts/ReceivedParts.tsx` 의 회차 칸, 바뀐 곳, 합계, 보낸 말과 위 훅 셋을 같이 쓸 수 있다. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정 요청 받기(7m) 기준」.
 - F5d 도우미는 만든다. 근거: 기능명세 v0.25 F-AI-01~05 포함(필수), WBS 4.5.4. 정해지지 않은 것은 미정 사항 F-AI-01~04.
 - 7j~7m 묶음 조정은 만든다. 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
 - `helper/` 주인은 탁유진이다(7j~7m 포함). 12.22 조정: AI 화면은 탁유진이 디자인과 구현을 모두 맡기로 했다(12.15 조정에서는 진성민). WBS 4.5.4(F5d)와 4.6.8~4.6.11(7j~7m) 담당 칸도 12.22 에 탁유진으로 맞췄다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
@@ -464,7 +467,7 @@ export function A2DailyLimit(props: DialogProps) { … }
 
 | 파일 | 주인 | 지금 |
 |---|---|---|
-| `client.ts`, `contract.ts` | 진성민 | 있음 |
+| `client.ts`, `contract.ts` | 진성민 | 있음. `client.ts` 의 토큰 만료 뒤 다시 보내기는 탁유진(4.1.4) |
 | `connect.ts` | 진성민 | 있음(#13). 연결 API-CTR-04~14 |
 | `connectRefresh.ts` | 진성민 | 있음(#13). 연결 훅이 요청을 마친 뒤 다시 읽을 것과 받거나 거절한 초대 표시 |
 | `user.ts` | 진성민 | getMe(API-USR-19), 주계좌 후보와 바꾸기(API-USR-06, 07), 카카오 연동(API-USR-15). 06, 07, 15 는 12.17 내 정보 묶음에서 탁유진이 더함 |
@@ -627,7 +630,7 @@ export const roleColors = {
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다.
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d 또는 7j, 7k, 7l(약속이 두 개 이상인 요청안), `/(tabs)/me` F10a, `/(tabs)/me/notifications` F10h, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7b 또는 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d 또는 7j, 7k, 7l(약속이 두 개 이상인 요청안), `/(tabs)/me` F10a, `/(tabs)/me/notifications` F10h, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7m(묶음 요청) 또는 7b, 7h (이어서 7e, 7d).
 
 ---
 

@@ -65,6 +65,13 @@ export type DevFlags = {
   // ─── 로그인 F1g (src/api/mock/fixtures/auth.ts, 탁유진) ───
   /** 다른 기기 로그인 끊음: 로그인 응답 replacedOtherDevice=true → F1g 토스트 「다른 기기의 로그인을 끊었어요」(F-USR-14) */
   loginReplacedDevice: boolean;
+  /**
+   * 다른 기기에서 로그인됨: 다음 목업 요청이 SESSION_REPLACED(401) → 토큰을 지우고 F1a 알림창 a2. 세션이 끝나면 저절로 꺼진다(mock/index.ts).
+   * 아래 것과 함께, 스위치 전체를 손으로 적는 다른 목업 시험이 이 둘까지 적지 않아도 되게 선택 값이다
+   */
+  sessionReplaced?: boolean;
+  /** 로그인 끝남: 다음 목업 요청이 UNAUTHENTICATED(401, 갱신 토큰 끝남 등) → 토큰을 지우고 F1a. 저절로 꺼지는 것은 위와 같다 */
+  sessionEnded?: boolean;
   /** 로그인 너무 많이 시도: 아이디, 비밀번호가 맞아도 RATE_LIMITED(429) → 비밀번호 칸 아래 서버 글 */
   loginRateLimited: boolean;
 
@@ -120,6 +127,11 @@ export type DevFlags = {
   safetyReplyLost: boolean;
   /** 이미 안전 확인에 답함: 다른 기기에서 먼저 통과한 것으로 보고 SAFETY_ALREADY_ANSWERED(409) → 다시 읽은 상세로 */
   safetyAnswered: boolean;
+  /**
+   * 합의안 바뀜: 안전 확인(API-CTR-20)이나 다시 협상(API-CTR-21)이 닿기 직전에 새로 합의한 것으로 두어 VERSION_CONFLICT(409)
+   * → 앞의 답을 지우고 새 조건으로 처음부터. 켜 두면 보낼 때마다 또 바뀐다
+   */
+  signOfferChanged: boolean;
   /** 원문 만드는 중: 서명 전 원문(API-DOC-01 ORIGINAL)이 GENERATING, url 없음 → F4c 요약은 그리고 원문 자리는 「원문을 만들고 있어요」. 끄면 다음 다시 읽기에서 풀린다 */
   originalGenerating: boolean;
   /** 원문 지문 다름: 서버 지문(docHash)이 앱이 받은 PDF 로 계산한 값과 다름 → F4c 「받은 원문이 서버 원문과 달라요」, 서명은 열리지 않는다 */
@@ -138,6 +150,13 @@ export type DevFlags = {
   signReplyLost: boolean;
   /** 서명 요청 사라짐: 서명이 서버에 닿지 않고 TIMEOUT(저장 안 됨) → 다시 읽어도 내 서명이 없어 「지금 서명을 마치지 못했어요」, 「다시 시도」 */
   signRequestLost: boolean;
+  // 아래 셋은 차용증 보기 목업(fixtures/signedPaper.ts)만 읽어 선택 값이다
+  /** 차용증 PDF 만드는 중: 서명한 차용증(API-DOC-01 SIGNED)이 GENERATING, url 없음 → F4n 「PDF 만드는 중」. 끄면 다음 다시 읽기에서 「준비됐어요」 */
+  signedPdfMaking?: boolean;
+  /** 차용증 PDF 받기 실패: PDF 바이트 받기가 NETWORK_ERROR → F4n 뷰어 「PDF를 불러오지 못했어요」, 내려받기 실패 알림창 */
+  signedPdfFail?: boolean;
+  /** 차용증 PDF 주소 만료: 첫 받기가 403 → 주소를 다시 읽어 한 번 더 받는다(화면은 그대로 열림) */
+  signedPdfExpired?: boolean;
 
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
@@ -217,6 +236,8 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   insufficientBalance: '잔액 부족(F6a a3)',
   kakaoNotLinked: '카카오 미연동 로그인(F1a a1)',
   loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
+  sessionReplaced: '다른 기기에서 로그인됨(F1a a2)',
+  sessionEnded: '로그인 끝남(F1a)',
   loginRateLimited: '로그인 너무 많이 시도(F1g)',
   noMainAccount: '주계좌 없음(F2a a0)',
   qrExpired: 'QR 만료(F2a a1, F2d a1)',
@@ -235,6 +256,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   counterUsedUp: '역제안 5번 다 씀(F3b a1, F4c, F4h 다시 협상 막힘)',
   safetyReplyLost: '안전 확인 응답 못 받음(F4a, F4h)',
   safetyAnswered: '이미 안전 확인에 답함(F4a, F4h)',
+  signOfferChanged: '합의안 바뀜(F4a, F4c, F4h)',
   originalGenerating: '원문 만드는 중(F4c, F4h)',
   originalHashMismatch: '원문 지문 다름(F4c, F4h)',
   originalFetchFail: '원문 받기 실패(F4c, F4h)',
@@ -244,6 +266,9 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   signIdentityMismatch: '서명 본인 아님(F4c a1, F4h a3)',
   signReplyLost: '서명 응답 못 받음(F4c s5, F4h s4)',
   signRequestLost: '서명 요청 사라짐(F4c s5, F4h s4)',
+  signedPdfMaking: '차용증 PDF 만드는 중(F4n)',
+  signedPdfFail: '차용증 PDF 받기 실패(F4n)',
+  signedPdfExpired: '차용증 PDF 주소 만료(F4n)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
   accountRegisterFail: '계좌 등록 실패(F10b a2)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
@@ -284,6 +309,8 @@ const initialFlags: DevFlags = {
   insufficientBalance: false,
   kakaoNotLinked: false,
   loginReplacedDevice: false,
+  sessionReplaced: false,
+  sessionEnded: false,
   loginRateLimited: false,
   noMainAccount: false,
   qrExpired: false,
@@ -302,6 +329,7 @@ const initialFlags: DevFlags = {
   counterUsedUp: false,
   safetyReplyLost: false,
   safetyAnswered: false,
+  signOfferChanged: false,
   originalGenerating: false,
   originalHashMismatch: false,
   originalFetchFail: false,
@@ -311,6 +339,9 @@ const initialFlags: DevFlags = {
   signIdentityMismatch: false,
   signReplyLost: false,
   signRequestLost: false,
+  signedPdfMaking: false,
+  signedPdfFail: false,
+  signedPdfExpired: false,
   noAccountCandidates: false,
   accountRegisterFail: false,
   kakaoAlreadyLinked: false,

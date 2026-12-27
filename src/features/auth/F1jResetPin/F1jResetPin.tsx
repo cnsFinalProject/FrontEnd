@@ -24,7 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isApiError, USE_MOCK } from '@/api/client';
+import { isApiError, isSessionEndedError, USE_MOCK } from '@/api/client';
 import { useResetPin, useVerifyResetPin } from '@/api/pin';
 import { useMe } from '@/api/user';
 import { checkTokenAliveAfter } from '@/domain/accountManage';
@@ -165,7 +165,8 @@ export function F1jResetPin() {
       })
       .catch((error: unknown) => {
         verifyRequest.reset();
-        if (error === NO_LOGIN || !current()) return;
+        // 로그인이 끝난 401 은 공통 처리(src/lib/sessionEnd.ts)가 로그인으로 보낸다
+        if (error === NO_LOGIN || isSessionEndedError(error) || !current()) return;
         const code = errorCode(error);
         if (code === 'IDENTITY_NOT_VERIFIED') {
           // 서버가 이 인증을 받지 않음(실패, 취소, 시간 지남): 창부터 다시
@@ -282,6 +283,12 @@ export function F1jResetPin() {
             if (failure === 'unknown') markUnsure(true);
             // 가려진 뒤 온 오류는 화면에 받지 않는다(그사이 본인인증부터 다시 시작함). 된 것(위)은 끝 화면으로
             if (!alive.current || sentAt !== focusGen.current) return;
+            if (isSessionEndedError(error)) {
+              // 로그인이 끝남: 이동은 공통 처리(src/lib/sessionEnd.ts)가 한다. 앞 요청의 결과를 모르면 그것만 알린다
+              if (unsure.current) toast(PIN_MAYBE_CHANGED_TEXT, { sub: PIN_MAYBE_CHANGED_SUB });
+              markUnsure(false);
+              return;
+            }
             if ((failure === 'expired' || failure === 'same') && unsure.current) {
               // 앞 요청의 응답을 못 받은 뒤 같은 토큰이 거절되거나 같은 PIN 이라 거절됨(서버가 PIN 을 먼저 볼 수 있음):
               // 앞 요청이 이미 새 PIN 을 정했을 수 있다

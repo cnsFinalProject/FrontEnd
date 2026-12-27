@@ -322,7 +322,8 @@ export type StateTileView = {
   /** 마지막 줄 Medium 13 연한 글 「2/20 14:00까지 답이 없으면 원래 약속 그대로예요」. 없으면 null */
   note: string | null;
   /** 오른쪽 위 배지. 누르면 그 화면으로 */
-  link: { text: string; to: 'sentChange' | 'receivedChange' } | null;
+  /** requestId = 받은 요청의 번호(change.changeId) */
+  link: { text: string; to: 'sentChange' } | { text: string; to: 'receivedChange'; requestId: number } | null;
 };
 
 /** 갚기 확인 중 타일. 빌려준 사람 「하린님이 보낸 3만원을⏎은행이 확인하고 있어요」, 빌린 사람 「2회차 10만원 갚기를⏎확인하고 있어요」 */
@@ -357,17 +358,19 @@ export function changeSummary(change: Pick<ChangeRequest, 'type' | 'before' | 'a
 /**
  * 변경 요청 타일. 내가 보낸 요청이면 「하린님 답을 기다리고 있어요」 + 답 기한(피그마 F5a b2),
  * 상대가 보낸 요청이면 답할 곳으로(피그마에 없는 모양, 같은 틀에 글만 바꿈), 수락돼 새 차용증 서명을 기다리면 그 안내.
+ * signed = 내가 새 차용증에 이미 서명함(changeSigned signedByMe). 받은 요청에 먼저 서명하고 기다리는 빌려준 사람에게만 7m 과 같은 말을 쓴다
  */
-export function changeTile(change: ChangeRequest | null | undefined, myRole: Role, peerName: string | null | undefined): StateTileView | null {
+export function changeTile(change: ChangeRequest | null | undefined, myRole: Role, peerName: string | null | undefined, signed = false): StateTileView | null {
   if (!change || (change.status !== 'PENDING' && change.status !== 'ACCEPTED')) return null;
   const peer = peerCall(peerName);
   const mine = change.requesterRole === (myRole === 'lender' ? 'LENDER' : 'BORROWER');
   const title = changeSummary(change);
   const deadline = shortDateTimeOf(change.expiresAt);
-  const link = mine ? ({ text: '보낸 요청 보기 ›', to: 'sentChange' } as const) : ({ text: '받은 요청 보기 ›', to: 'receivedChange' } as const);
+  const link = mine ? ({ text: '보낸 요청 보기 ›', to: 'sentChange' } as const) : ({ text: '받은 요청 보기 ›', to: 'receivedChange', requestId: change.changeId } as const);
   if (change.status === 'ACCEPTED') {
     // 「수락했어요, 이제 서명만 남았어요」는 7번 흐름 피그마 원문. 그 아래 줄은 원문에 없어 두지 않는다
-    return { tag: '변경 요청 중', title, body: '수락했어요, 이제 서명만 남았어요', note: null, link };
+    const waiting = signed && !mine && myRole === 'lender';
+    return { tag: '변경 요청 중', title, body: waiting ? '수락하고 서명했어요' : '수락했어요, 이제 서명만 남았어요', note: null, link };
   }
   const due = deadline ? `${deadline}까지 답이 없으면 원래 약속 그대로예요` : '답하기 전까지는 원래 약속 그대로예요';
   // 받은 요청 글은 피그마에 없는 임시 문구(7b, 7h 묶음 때 확정, src/api/MISSING.md)
@@ -431,9 +434,12 @@ export function changeQuotaText(limits: { changesUsed: number; changesMax: numbe
   return `${Math.max(0, limits.changesMax - limits.changesUsed)}번 (약속마다 ${limits.changesMax}번까지)`;
 }
 
-/** 지금 효력이 있는 차용증(대체되지 않은 마지막 서명본) */
+/**
+ * 지금 효력이 있는 차용증(대체되지 않은 마지막 서명본). 변경을 수락해 만든 새 차용증은 두 사람이 서명할 때까지(signedAt 이 올 때까지. 칸이 빠져 와도 서명 전으로 봄)
+ * 효력이 없어 고르지 않는다(F-CTR-28)
+ */
 export function currentContractDocument(items: readonly DocumentItem[]): DocumentItem | null {
-  const signed = items.filter((item) => item.kind === 'SIGNED' && !item.superseded);
+  const signed = items.filter((item) => item.kind === 'SIGNED' && !item.superseded && item.signedAt != null);
   return signed.reduce<DocumentItem | null>((last, item) => (last === null || (item.version ?? 0) > (last.version ?? 0) ? item : last), null);
 }
 

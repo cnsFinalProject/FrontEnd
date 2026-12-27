@@ -11,13 +11,14 @@ import type {
   DocumentSignature,
   HelpLine,
   PartyRole,
+  ReopenRequest,
   ReopenResult,
   SafetyCheckRequest,
   SafetyCheckResult,
   SignConsents,
   SignResult,
 } from '../../../types/index.ts';
-import { changeStoredContract, ended } from './negotiate.ts';
+import { changeStoredContract, ended, getNegotiateContract, reagree } from './negotiate.ts';
 import { mockOriginalBytes } from './original.ts';
 
 const HELP_LINES: HelpLine[] = [
@@ -27,6 +28,21 @@ const HELP_LINES: HelpLine[] = [
 
 function invalidState(detail: ContractDetail): never {
   throw { ...apiError('INVALID_STATE', '지금 상태에서는 할 수 없어요.', 409), details: { status: detail.status } };
+}
+
+/**
+ * 안전 확인과 다시 협상이 지금 합의안에 대한 것인지(12.23 이우진 답). 다르면 VERSION_CONFLICT, 없으면 VALIDATION_FAILED.
+ * 번호는 상대가 서명해도 바뀌지 않는다(version 을 쓰지 않는 까닭)
+ */
+function checkOffer(detail: ContractDetail, offerId: number): void {
+  if (typeof offerId !== 'number') throw apiError('VALIDATION_FAILED', '합의안 번호가 없어요.', 400);
+  if (detail.latestOffer?.offerId !== offerId) throw apiError('VERSION_CONFLICT', '내용이 바뀌었어요. 다시 확인해 주세요.', 409);
+}
+
+/** 「합의안 바뀜」 스위치: 요청이 닿기 직전에 새로 합의한 것으로 둔다. 서명 단계가 아니면 그대로 */
+function maybeReagree(contractId: number, flags: DevFlags, now: number): void {
+  if (!flags.signOfferChanged) return;
+  if (getNegotiateContract(contractId, flags, now)?.status === 'SIGNING') reagree(contractId, flags, now);
 }
 
 const otherRole = (role: PartyRole): PartyRole => (role === 'LENDER' ? 'BORROWER' : 'LENDER');
@@ -57,11 +73,13 @@ function reopened(detail: ContractDetail, by: PartyRole, now: number): ContractD
 
 /**
  * API-CTR-21 POST /contracts/{contractId}/reopen. 서명 단계(SIGNING)에서만, 두 사람 서명 전에만 받는다. 아니면 INVALID_STATE.
- * 「다시 협상 응답 못 받음」 스위치면 서버는 풀었고 응답만 TIMEOUT
+ * 요청의 합의안이 지금 것과 다르면 풀지 않고 VERSION_CONFLICT. 「다시 협상 응답 못 받음」 스위치면 서버는 풀었고 응답만 TIMEOUT
  */
-export function reopen(contractId: number, flags: DevFlags, now = Date.now()): ReopenResult {
+export function reopen(contractId: number, body: ReopenRequest, flags: DevFlags, now = Date.now()): ReopenResult {
+  maybeReagree(contractId, flags, now);
   const next = changeStoredContract(contractId, flags, now, (detail) => {
     if (detail.status !== 'SIGNING') return invalidState(detail);
+    checkOffer(detail, body.offerId);
     return reopened(detail, detail.myRole, now);
   });
   if (flags.reopenReplyLost) throw apiError('TIMEOUT', '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.', 0);
@@ -71,13 +89,16 @@ export function reopen(contractId: number, flags: DevFlags, now = Date.now()): R
 /**
  * API-CTR-20 POST /contracts/{contractId}/safety-check. 처음 맺는 약속이면 역할별 질문 3개로 가른다. 멈추는 답이 하나라도 있으면
  * STOPPED(ENDED, SAFETY_STOP), 빌리는 사람 셋째 질문이 UNSURE 면 RENEGOTIATE(저장하지 않음. 합의는 API-CTR-21 이 푼다), 모두 통과면 PASS.
- * 답이 빠졌으면 VALIDATION_FAILED. 처음이 아니면 답 없이 PASS. 앱은 UNSURE 를 혼자 보내지 않고 바로 API-CTR-21 을 부른다(src/api/MISSING.md)
+ * 답이 빠졌으면 VALIDATION_FAILED. 처음이 아니면 답 없이 PASS. 앱은 UNSURE 를 싣지 않고 바로 API-CTR-21 을 부른다(12.23 이우진 답)
+ * 답한 합의안이 지금 것과 다르면 저장하지 않고 VERSION_CONFLICT
  */
 export function safetyCheck(contractId: number, body: SafetyCheckRequest, flags: DevFlags, now = Date.now()): SafetyCheckResult {
   let result: SafetyCheckResult = { result: 'PASS' };
   let answeredBefore = false;
+  maybeReagree(contractId, flags, now);
   changeStoredContract(contractId, flags, now, (detail) => {
     if (detail.status !== 'SIGNING') return invalidState(detail);
+    checkOffer(detail, body.offerId);
     if (detail.mySafetyCheck === 'PASS') throw apiError('SAFETY_ALREADY_ANSWERED', '이미 답했어요.', 409);
     if (flags.safetyAnswered) {
       answeredBefore = true;
@@ -168,15 +189,17 @@ export function sign(contractId: number, body: MockSignBody, flags: DevFlags, no
   };
 }
 
-export type PeerSignAction = 'quit' | 'reopen' | 'sign';
+export type PeerSignAction = 'quit' | 'reopen' | 'reagree' | 'sign';
 
 /**
  * 서명 단계에서 상대가 할 일. 실제 API 에는 없는 개발용 함수다(DEV 패널).
  * - quit: 그만둠. 상대의 안전 멈춤도 서버가 같은 QUIT 으로 준다(API v0.6.46)
  * - reopen: 합의를 풀고 다시 협상(API-CTR-21). 차례는 푼 사람, 먼저 한 안전 확인과 서명은 무효
+ * - reagree: 합의를 풀고 새 조건에 다시 합의한 것까지 한 번에(negotiate.ts). 합의안 번호가 바뀌고 안전 확인과 서명은 무효
  * - sign: 상대가 서명. 내가 먼저 서명했으면 체결(CONCLUDED)
  */
 export function simulateSignPeer(contractId: number, action: PeerSignAction, flags: DevFlags, now = Date.now()): ContractDetail {
+  if (action === 'reagree') return reagree(contractId, flags, now);
   return changeStoredContract(contractId, flags, now, (detail) => {
     if (detail.status !== 'SIGNING') return invalidState(detail);
     const peer = otherRole(detail.myRole);

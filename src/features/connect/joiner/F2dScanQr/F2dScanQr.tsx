@@ -8,7 +8,7 @@
 // a4 「연결을 끊을까요?」를 열고, 「끊기」만 API-CTR-10 을 부른다. 웹은 가로채지 않고(「사이트에서 나갈까요?」 창), 웹 브라우저 뒤로로
 // 화면이 사라져도 끊지 않는다(연결은 남고 다시 열면 같은 구역). 띠 중 뒤로는 끊지 않고 다음 구역으로 넘긴다.
 
-import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Text, View } from 'react-native';
 
@@ -19,6 +19,7 @@ import { MockQrInput } from '@/dev/MockQrInput';
 import { callName } from '@/domain/people';
 import { formatTimeOfDay } from '@/domain/remaining';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
+import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';

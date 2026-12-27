@@ -39,6 +39,7 @@ import type {
   ScheduleItem,
 } from '../../../types/index.ts';
 import { mockAssistantSettings, mockRememberAnswer, mockUpdateAssistantSettings, resetAssistantMock } from './assistant.ts';
+import { receivedStoryDocuments } from './bundleReceived.ts';
 import { answerMockChange, lastMockChange, mockCreateBatch, mockCreateChange, resetChangeMock, seedMockChange, setMockChangeLimits, setMockLenderUnsigned, undoMockAccept } from './change.ts';
 import { confirmingRepayment, MOCK_TODAY, yunaContract } from './contract.ts';
 import { F6G_LATE_CONTRACT_ID, repayStoryToday, wholeStory } from './repayStory.ts';
@@ -136,9 +137,9 @@ export function helperStoryList(contractId: number): InstallmentList | null {
   return { principal, paid, remaining: principal - paid, installments: items, pendingRepayment: confirming ? { ...confirmingRepayment, contractId, installmentId: confirming.installmentId, amount: confirming.amount } : null, disbursedAt: story.disbursedAt };
 }
 
-/** 도우미 이야기 약속의 문서 목록. 아니면 undefined */
+/** 도우미 이야기 약속(1071, 1072)과 묶음 조정 요청을 받은 약속(7m 1081)의 문서 목록. 아니면 undefined */
 export function helperStoryDocuments(contractId: number): DocumentList | undefined {
-  return STORIES[contractId]?.documents;
+  return STORIES[contractId]?.documents ?? receivedStoryDocuments(contractId);
 }
 
 // ─── 목업 상황 ─────────────────────────────────────────

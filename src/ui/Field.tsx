@@ -25,6 +25,8 @@ type Props = {
   /** 도움말(오류가 없을 때) */
   help?: string;
   disabled?: boolean;
+  /** 여러 줄 글을 15 로(12.16 7m s2 「덧붙이는 말」 1971:578). 기본은 14(F7b) */
+  large?: boolean;
   /** 칸을 코드로 누르게(focus) 할 때. 예: F1g 아이디 칸에서 「다음」을 누르면 비밀번호 칸으로 */
   inputRef?: Ref<TextInputInstance>;
   /** 칸 오른쪽 안 작은 버튼(비밀번호 보기 눈 등, 탁유진 12.17 더함) */
@@ -33,14 +35,14 @@ type Props = {
   inputProps?: Omit<TextInputProps, 'value' | 'onChangeText' | 'multiline' | 'maxLength' | 'editable' | 'placeholder' | 'style'>;
 };
 
-export function Field({ label, value, onChangeText, placeholder, multiline, maxLength, showCount, error, help, disabled, inputRef, inputProps, right }: Props) {
+export function Field({ label, value, onChangeText, placeholder, multiline, maxLength, showCount, error, help, disabled, large, inputRef, inputProps, right }: Props) {
   const [focused, setFocused] = useState(false);
   const [contentHeight, setContentHeight] = useState(0);
   const note = error ?? help;
   return (
     <View style={styles.root}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={[styles.box, right ? styles.boxRow : null, multiline && styles.boxMulti, focused && styles.boxFocus, error ? styles.boxError : null, disabled && styles.boxOff]}>
+      <View style={[styles.box, right ? styles.boxRow : null, multiline && styles.boxMulti, large && styles.boxLarge, focused && styles.boxFocus, error ? styles.boxError : null, disabled && styles.boxOff]}>
         <TextInput
           {...inputProps}
           ref={inputRef}
@@ -64,12 +66,12 @@ export function Field({ label, value, onChangeText, placeholder, multiline, maxL
             setFocused(false);
             inputProps?.onBlur?.(event);
           }}
-          style={[styles.input, right ? styles.inputGrow : null, multiline && styles.inputMulti, multiline && contentHeight > 0 ? { height: contentHeight } : null]}
+          style={[styles.input, right ? styles.inputGrow : null, multiline && styles.inputMulti, multiline && large && styles.inputLarge, multiline && contentHeight > 0 ? { height: contentHeight } : null]}
         />
         {right}
       </View>
       {note || showCount ? (
-        <View style={styles.foot}>
+        <View style={[styles.foot, large && styles.footLarge]}>
           {note ? (
             <Text style={error ? styles.error : styles.help} accessibilityLiveRegion={error ? 'polite' : undefined}>
               {note}
