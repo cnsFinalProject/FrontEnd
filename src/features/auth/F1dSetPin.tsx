@@ -33,6 +33,7 @@ import { usePinInput } from '@/ui/usePinInput';
 import { A1PinNotAllowed, A2PinMismatch, A3KakaoLink, A4FinishFailed } from './F1dSetPin.dialogs';
 import { COMPACT_HEIGHT, OTTER_DONE_WIDTH, styles, TIGHT_HEIGHT } from './F1dSetPin.styles';
 import { leaveExpired, leaveForCurrentSession } from './hooks/leaveSignup';
+import { leaveAuthTo } from './hooks/restartAt';
 import { clearSignupDraft, isCurrentSignupDraft, readSignupDraft, type SignupDraft } from './hooks/signupDraft';
 import { AgainPinPlate, NewPinPlate } from './parts/PinStepPlates';
 import { SignupDoneTile } from './parts/SignupDoneTile';
@@ -51,10 +52,7 @@ function backToAccount() {
 }
 
 /** 가입을 마친 뒤 홈으로. 가입 화면들(F1a~F1d)은 스택에서 지운다 */
-function goHome() {
-  if (router.canDismiss()) router.dismissAll();
-  router.replace('/(tabs)/home');
-}
+const goHome = () => leaveAuthTo('/(tabs)/home');
 
 export function F1dSetPin() {
   const insets = useSafeAreaInsets();
