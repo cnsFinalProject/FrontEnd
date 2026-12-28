@@ -205,7 +205,10 @@ async function sendOnce(deps: FundDeps, attempt: FundAttempt): Promise<FundOutco
   const again = attempt.resent;
   attempt.inFlight = true;
   try {
-    attempt.requestNo = (await deps.send!(attempt.key)).requestNo;
+    const { requestNo } = await deps.send!(attempt.key);
+    // 202 인데 번호가 없으면(명세에 없는 답) 접수됐는지 모르므로 답을 잃은 것과 같게 둔다
+    if (typeof requestNo !== 'string' || requestNo === '') throw new Error('송금 번호가 없음');
+    attempt.requestNo = requestNo;
   } catch (error) {
     const outcome = again ? resendErrorOutcome(error) : sendErrorOutcome(error);
     const code = asApiError(error)?.code;

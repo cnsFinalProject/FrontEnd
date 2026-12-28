@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { query, real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubble, clearFundAttempts, closeFundAttempt, contractKeys, fundMock, getDevFlags, ids, MOCK_PIN, mockDisburseCount, open, openFundAttempt, pass, peer, primary, resetEachTest, resetNegotiateMock, rows, SEND, sendMoney, session, sheetTitle, stored, swapped, toasts, useDevState } from './testing/fundScreen.ts';
+import { bubble, clearFundAttempts, closeFundAttempt, contractKeys, fundMock, getDevFlags, ids, MOCK_PIN, mockDisburseCount, open, openFundAttempt, pass, peer, primary, refetch, resetEachTest, resetNegotiateMock, rows, SEND, sendMoney, session, sheetTitle, stored, swapped, toasts, useDevState } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -420,6 +420,33 @@ test('캐시로 F4f 를 열었어도 첫 다시 읽기가 볼 수 없음이면 �
     assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요')));
     assert.equal(screen.button(SEND), undefined);
   });
+});
+
+test('볼 수 없음이 온 뒤 다시 읽기가 통신 오류로 끝나도 옛 약속과 보내기 버튼을 되살리지 않고, 새로 읽히면 다시 연다', async () => {
+  for (const error of [{ code: 'CONTRACT_NOT_FOUND', status: 404 }, { code: 'NOT_PARTY', status: 403 }]) {
+    const { screen, client } = await open(ids.ready);
+    const negotiate = real<Record<string, unknown>>('api/mock/fixtures/negotiate');
+    const read = negotiate.getNegotiateContract;
+    try {
+      negotiate.getNegotiateContract = () => {
+        throw { ...error, message: '' };
+      };
+      await refetch(screen, client, ids.ready);
+      assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요')), error.code);
+      useDevState.setState({ networkError: true });
+      await refetch(screen, client, ids.ready);
+      await screen.wait(1_000);
+      assert.equal((client.getQueryState(contractKeys.detail(ids.ready))?.error as { code?: string } | null)?.code, 'NETWORK_ERROR', error.code);
+      assert.ok(screen.has('약속을 찾을 수 없어요'), error.code);
+      assert.equal(screen.button(SEND), undefined, error.code);
+    } finally {
+      negotiate.getNegotiateContract = read;
+      useDevState.setState({ networkError: false });
+    }
+    await refetch(screen, client, ids.ready);
+    assert.ok(await screen.until(() => screen.canPress(SEND)), error.code);
+    await screen.close();
+  }
 });
 
 test('시도 기억이 없어도 약속이 처리 중이면(앱을 껐다 켬) 확인만 하고, 도착하면 s4, 돌아오면 못 보냄', async () => {
