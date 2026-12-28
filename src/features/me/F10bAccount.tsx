@@ -22,6 +22,7 @@ import { useContracts } from '@/api/contract';
 import { useAccountCandidates, useMe, userKeys, useSetPrimaryAccount } from '@/api/user';
 import { accountChangeNote, registerBroken, registerFailure } from '@/domain/me';
 import { sessionGeneration } from '@/lib/session';
+import { returnToLogin } from '@/lib/sessionEnd';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { AccountView, Me } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -138,9 +139,7 @@ export function F10bAccount() {
   const leaveSession = async (sentIn: number, replaced: boolean) => {
     const end = await endRegisterSession(sentIn);
     if (end === 'stay') return;
-    router.replace(replaced ? { pathname: '/(auth)/login', params: { reason: 'replaced' } } : '/(auth)/login');
-    // 토큰을 지웠으면 화면을 옮긴 뒤 앞 사람의 서버 값도 지운다(useLogout 과 같은 순서, docs/frontend.md 「실제 API로 바꿀 때」 4번)
-    if (end === 'login') queryClient.clear();
+    returnToLogin({ replaced });
   };
 
   /** 계좌 등록 실패(백엔드 답 12-18): 로그인이 풀렸으면 로그인으로, 그 밖에는 a2. sentIn 은 등록을 보낸 때의 세션 차례 번호 */

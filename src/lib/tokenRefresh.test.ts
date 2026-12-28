@@ -14,6 +14,7 @@ import {
   hasSession,
   onSessionChange,
   parseTokens,
+  renewTokensIf,
   saveTokens,
   SESSION_KEYS,
   sessionGeneration,
@@ -48,8 +49,8 @@ let sent: Sent[];
 let onRefresh: (sent: Sent) => Answer;
 let onApi: (sent: Sent) => Answer;
 let storage: SessionStorage;
-/** 로그인으로 보낸 주소와, 그때 토큰이 남아 있었는지 */
-let went: LoginHref[];
+/** 로그인으로 보낸 주소. 가입 기한 지남이면 그 말을 붙인다 */
+let went: (LoginHref | string)[];
 let segments: string[];
 let unhost: () => void;
 
@@ -110,8 +111,8 @@ beforeEach(async () => {
   configureSessionStorage(storage);
   setDeviceIdProvider(getDeviceId);
   setAuthSource(createAuthSource((refreshToken) => request(REFRESH, { method: 'POST', body: { refreshToken }, auth: false, timeoutMs: 30 })));
-  await saveTokens(pair('old'));
-  unhost = hostSessionEnd({ segments: () => segments, goToLogin: (href) => void went.push(href) });
+  await saveTokens(pair('old'), 'ACTIVE');
+  unhost = hostSessionEnd({ segments: () => segments, goToLogin: (href, signupExpired) => void went.push(signupExpired ? `${String(href)} 가입 기한 지남` : href), goToSignup: () => assert.fail() });
 });
 
 afterEach(() => {
@@ -276,7 +277,7 @@ for (const [status, code, seen, href] of [
   [401, 'SESSION_REPLACED', { code: 'SESSION_REPLACED', status: 401 }, { pathname: '/(auth)/login', params: { reason: 'replaced' } }],
   [403, 'ACCOUNT_WITHDRAWN', { code: 'UNAUTHENTICATED', status: 401 }, '/(auth)/login'],
   [403, 'ACCOUNT_SUSPENDED', { code: 'UNAUTHENTICATED', status: 401 }, '/(auth)/login'],
-  [410, 'SIGNUP_EXPIRED', { code: 'SIGNUP_EXPIRED', status: 410 }, '/(auth)/login'],
+  [410, 'SIGNUP_EXPIRED', { code: 'SIGNUP_EXPIRED', status: 410 }, '/(auth)/login 가입 기한 지남'],
 ] as const) {
   test(`재발급이 ${status} ${code} 면 로그인 끝 처리를 한 번만 하고, 요청에는 ${seen.code} 를 준다`, async () => {
     onRefresh = () => fail(status, code);
@@ -357,7 +358,7 @@ test('기기 저장에 실패해도 메모리의 새 토큰으로 이어 가고,
 
 for (const [name, change, after] of [
   ['로그아웃', clearTokens, null],
-  ['다른 계정 로그인', () => saveTokens(pair('other')), 'other-access'],
+  ['다른 계정 로그인', () => saveTokens(pair('other'), 'ACTIVE'), 'other-access'],
 ] as const) {
   for (const [result, answer] of [
     ['성공', rotate],
@@ -404,7 +405,7 @@ test('앞 계정의 재발급이 도는 동안 로그인한 계정은 제 갱신
   };
   const mine = codeOf(request('/mine'));
   await tick();
-  await saveTokens(pair('other'));
+  await saveTokens(pair('other'), 'ACTIVE');
   refreshable = 'other-refresh';
   assert.equal((await request<{ token: string }>('/theirs')).token, 'new1-access');
   refreshable = 'old-refresh';
@@ -416,10 +417,34 @@ test('앞 계정의 재발급이 도는 동안 로그인한 계정은 제 갱신
 test('앞 계정의 만료가 다른 계정으로 로그인한 뒤에 오면 새 계정 토큰으로 다시 보내지 않는다', async () => {
   valid.add('other-access');
   const mine = codeOf(request('/mine'));
-  await saveTokens(pair('other'));
+  await saveTokens(pair('other'), 'ACTIVE');
   assert.equal((await mine).code, 'SESSION_CHANGED');
   assert.deepEqual(calls('/mine').map((one) => one.token), ['old-access']);
   assert.equal(refreshes().length, 0);
+});
+
+test('다시 보내기 직전에 로그아웃이 끝나면 앞 세션의 토큰으로 보내지 않는다', async () => {
+  // 다른 요청이 새 토큰을 받아 둔 뒤 온 만료. 로그아웃이 끝나는 때를 한 걸음씩 옮겨 가며 본다
+  for (let steps = 0; steps < 20; steps += 1) {
+    await saveTokens(pair('old'), 'ACTIVE');
+    const mine = sessionGeneration();
+    let loggedOut: Promise<void> = Promise.resolve();
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      if ((init.headers as Record<string, string>).Authorization !== 'Bearer old-access') {
+        assert.equal(sessionGeneration(), mine, `${steps}걸음`);
+        return new Response(null, { status: 204 });
+      }
+      await renewTokensIf(mine, pair('new'));
+      loggedOut = (async () => {
+        for (let i = 0; i < steps; i += 1) await null;
+        await clearTokens();
+      })();
+      return fail(401, 'TOKEN_EXPIRED');
+    }) as typeof fetch;
+    const error: unknown = await request('/mine').then(() => null, (reason: unknown) => reason);
+    assert.ok(error === null || (isApiError(error) && error.code === 'SESSION_CHANGED'), `${steps}걸음 ${JSON.stringify(error)}`);
+    await loggedOut;
+  }
 });
 
 // ─── 로그아웃 ───

@@ -91,7 +91,7 @@ const loginOnce = oneAtATime(
   async (body: LoginRequest): Promise<LoginResponse> => {
     const result = await login(body);
     try {
-      await saveTokens(result.tokens);
+      await saveTokens(result.tokens, result.status);
     } catch {
       throw apiError('SESSION_SAVE_FAILED', '로그인 정보를 저장하지 못했어요. 다시 해 주세요.', 0);
     }
@@ -131,13 +131,16 @@ export function useLoginRunning(): boolean {
   return useIsMutating({ mutationKey: LOGIN_KEY }) > 0;
 }
 
+/** gateway 가 user-service 를 10초까지 기다린다. 앱이 먼저 끊으면 서버만 갱신 토큰을 바꿔 로그인이 풀리므로 재발급만 더 기다린다 */
+const REFRESH_TIMEOUT_MS = 15_000;
+
 /**
  * API-USR-12 토큰 재발급. 갱신 토큰도 새것이 오고 보낸 것은 바로 못 쓴다. 겹쳐 부르지 않게 src/lib/tokenRefresh.ts 만 부른다.
  * 목업은 토큰을 보지 않아 만료되지 않으므로 목업 답이 없다.
  * UNAUTHENTICATED(401, 명세는 REFRESH_TOKEN_INVALID), SESSION_REPLACED(401), ACCOUNT_WITHDRAWN, ACCOUNT_SUSPENDED(403), SIGNUP_EXPIRED(410), UPSTREAM_UNAVAILABLE(503)
  */
 export async function refreshTokens(refreshToken: string): Promise<Pick<LoginResponse, 'tokens'>> {
-  return request<Pick<LoginResponse, 'tokens'>>('/auth/token/refresh', { method: 'POST', body: { refreshToken }, auth: false });
+  return request<Pick<LoginResponse, 'tokens'>>('/auth/token/refresh', { method: 'POST', body: { refreshToken }, auth: false, timeoutMs: REFRESH_TIMEOUT_MS });
 }
 
 /** API-USR-13 로그아웃. 서버는 이 기기 세션을 끝내고 푸시 주소를 지운다(EVT-11) */
@@ -326,7 +329,7 @@ export function useConfirmSignupIdentity() {
       // 번호 확인과 저장은 다른 토큰 저장과 겹치지 않게 한 차례에 한다(saveTokensIf, PR #37 코드레빗)
       let saved: boolean;
       try {
-        saved = await saveTokensIf(sentIn, result.tokens);
+        saved = await saveTokensIf(sentIn, result.tokens, result.status);
       } catch {
         throw apiError('SESSION_SAVE_FAILED', '가입 정보를 저장하지 못했어요. 로그인해서 이어 주세요.', 0);
       }
@@ -359,7 +362,7 @@ export function useKakaoLogin(options: { onLoggedIn?: (result: LoginResponse) =>
       if (!kakaoAuth) return null;
       const result = await kakaoLogin(kakaoAuth);
       try {
-        await saveTokens(result.tokens);
+        await saveTokens(result.tokens, result.status);
       } catch {
         throw apiError('SESSION_SAVE_FAILED', '로그인 정보를 저장하지 못했어요. 다시 해 주세요.', 0);
       }
@@ -406,7 +409,7 @@ export function useCompleteSignup() {
       // 번호 확인과 저장은 다른 토큰 저장과 겹치지 않게 한 차례에 한다(saveTokensIf, PR #37 코드레빗)
       let saved: boolean;
       try {
-        saved = await saveTokensIf(sentIn, result.tokens);
+        saved = await saveTokensIf(sentIn, result.tokens, result.status);
       } catch {
         throw apiError('SESSION_SAVE_FAILED', '가입은 마쳤어요. 로그인해 주세요.', 0);
       }

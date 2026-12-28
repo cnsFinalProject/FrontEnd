@@ -16,7 +16,7 @@ const UNRESOLVED = '송금 결과를 아직 확인하지 못했어요';
 
 async function logIn() {
   const later = new Date(Date.now() + 3_600_000).toISOString();
-  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later });
+  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later }, 'ACTIVE');
 }
 
 /** 앱처럼 공통 처리를 먼저 그려 두고 연다 */

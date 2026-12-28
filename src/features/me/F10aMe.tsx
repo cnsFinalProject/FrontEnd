@@ -18,6 +18,7 @@ import { useContracts } from '@/api/contract';
 import { useMe } from '@/api/user';
 import { closedCountText, kakaoStateText } from '@/domain/me';
 import { callName } from '@/domain/people';
+import { returnToLogin } from '@/lib/sessionEnd';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { Button } from '@/ui/Button';
 import { Otter } from '@/ui/Otter';
@@ -42,7 +43,7 @@ export function F10aMe() {
   const closed = useContracts('CLOSED');
   useRereadClosedLists();
   const [logoutOpen, setLogoutOpen] = useState(false);
-  const logout = useLogout({ onLoggedOut: () => router.replace('/(auth)/login') });
+  const logout = useLogout({ onLoggedOut: () => returnToLogin() });
 
   const confirmLogout = () =>
     logout.mutate(undefined, {

@@ -12,7 +12,7 @@ test('로그인 정보 읽기가 실패하면 fetch 전에 ApiError(TOKEN_PROVID
     fetched = true;
     return new Response('{}');
   }) as typeof fetch;
-  setAuthSource({ read: () => Promise.reject(new Error('secure-store 읽기 실패')), renew: () => assert.fail(), onSessionEnded: () => assert.fail() });
+  setAuthSource({ read: () => Promise.reject(new Error('secure-store 읽기 실패')), renew: () => assert.fail(), assertCurrent: () => assert.fail(), onSessionEnded: () => assert.fail(), onSignupIncomplete: () => assert.fail() });
   try {
     await assert.rejects(request('/contracts'), (error: unknown) => {
       assert.ok(isApiError(error));

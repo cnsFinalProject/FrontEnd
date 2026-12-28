@@ -36,7 +36,7 @@ const field = (screen: Screen, label: string) => screen.parts('Field').find((par
 
 async function signIn() {
   const later = new Date(Date.now() + 3_600_000).toISOString();
-  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later });
+  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later }, 'ACTIVE');
 }
 
 /** 로그인한 채 s2 까지 */

@@ -67,7 +67,7 @@ async function sendLoggedIn(answers: [number, unknown][]) {
     return new Response(JSON.stringify(body), { status });
   }) as typeof fetch;
   session.configureSessionStorage(session.createMemoryStorage());
-  await session.saveTokens(pair('old'));
+  await session.saveTokens(pair('old'), 'ACTIVE');
   setAuthSource(createAuthSource((refreshToken) => request('/auth/token/refresh', { method: 'POST', body: { refreshToken }, auth: false })));
   try {
     const result = await disburseLoan(7, { approvalToken: 'test-approval' }, 'key-1').catch((error: { code: string }) => error.code);
