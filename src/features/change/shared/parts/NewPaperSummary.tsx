@@ -55,6 +55,7 @@ export function NewPaperSummary({ data, installments, title, paidWord, giving, n
   const due = signDueTitle(change.signDueAt);
   /** 새 판에 서명한 시각 */
   const signedAt = (role: PartyRole) => (document?.version === paperVersion ? document?.signatures.find((one) => one.role === role)?.signedAt : undefined);
+  const bothSigned = Boolean(signedAt('LENDER') && signedAt('BORROWER'));
   const row = (role: PartyRole) => {
     const at = parseDeadline(signedAt(role));
     const mine = role === myRole;
@@ -76,7 +77,7 @@ export function NewPaperSummary({ data, installments, title, paidWord, giving, n
         <ReceivedHead look="paperOnly" title={title} />
       </View>
       <View style={styles.signPlate}>
-        {due ? (
+        {due && !bothSigned ? (
           <Card>
             <Row icon={<ClockMark size={size.icon} color={colors.action} />} title={waiting ? due.replace('서명해요', '서명하면 돼요') : due} sub="지나면 지금 일정 그대로예요" />
           </Card>

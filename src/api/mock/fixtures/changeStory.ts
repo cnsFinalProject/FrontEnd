@@ -155,6 +155,8 @@ const myRoleOf = (contractId: StoryId): PartyRole => (contractId === CHANGE_ANSW
 // ─── 일정과 요청 ─────────────────────────────────────────
 
 const item = (label: string, dueDate: string, amount: number): ScheduleItem => ({ label, dueDate, amount });
+/** 갚은 1회차 */
+const PAID_ITEM = item('1', '2027-01-31', 100_000);
 const THIRD = item('3', '2027-03-31', 100_000);
 const BEFORE = [item('2', '2027-02-28', 100_000), THIRD];
 const SPLIT = [item('2-1', '2027-02-28', 72_000), item('2-2', '2027-03-05', 28_000), THIRD];
@@ -373,7 +375,8 @@ function storyOf(contractId: StoryId, clock = Date.now()): Story {
       story.now = LATE_AT;
       break;
     case '7b-live-withdrawn':
-      editMockChange(change.changeId, { status: 'WITHDRAWN', answeredAt: OPENED_AT });
+      // 이미 수락했으면 거둘 수 없다(API-CTR-30 은 답 기다림에서만)
+      if (change.status === 'PENDING') editMockChange(change.changeId, { status: 'WITHDRAWN', answeredAt: OPENED_AT });
       break;
     case '7b-live-applied':
     case '7h-live-applied':
@@ -442,7 +445,7 @@ export function changeStoryList(contractId: number): InstallmentList | null {
   if (!isChangeStory(contractId)) return null;
   const { scenario, paidMore, happened } = storyOf(contractId);
   const open = appliedMockChanges(contractId).at(-1)?.after ?? (isSplitBefore(scenario) ? TIGHT : BEFORE);
-  const installments = [item('1', '2027-01-31', 100_000), ...open].map(({ label, dueDate, amount }, index): Installment => {
+  const installments = [PAID_ITEM, ...open].map(({ label, dueDate, amount }, index): Installment => {
     const paid = index === 0 || (paidMore && label === '3');
     return {
       installmentId: 9110 + (contractId === CHANGE_ANSWER_CONTRACT_ID ? 10 : 0) + index,
@@ -695,7 +698,7 @@ export function changePaperOf(contractId: number, version: number, change: Chang
 /** API-DOC-01 type=SIGNED: 처음 차용증(대체된 뒤에도 열림)과 두 사람이 서명한 새 차용증. 이 약속이 아니거나 없는 판이면 null */
 export function changeStorySigned(contractId: number, version: number, url: (documentId: number) => string, clock = Date.now()): SignedDocument | null {
   if (!isChangeStory(contractId)) return null;
-  storyOf(contractId);
+  const { scenario } = storyOf(contractId);
   const applied = appliedMockChanges(contractId);
   const change = applied[version - 2];
   if (version !== 1 && !change) return null;
@@ -709,7 +712,7 @@ export function changeStorySigned(contractId: number, version: number, url: (doc
     urlExpiresAt: making ? null : new Date(clock + URL_TTL_MS).toISOString(),
     status: making ? 'GENERATING' : 'READY',
     downloadable: !making,
-    terms: change ? termsOf(change) : { amount: 300_000, installments: [item('1', '2027-01-31', 100_000), ...BEFORE] },
+    terms: { amount: 300_000, installments: [PAID_ITEM, ...(change?.after ?? (isSplitBefore(scenario) ? TIGHT : BEFORE))] },
   };
 }
 

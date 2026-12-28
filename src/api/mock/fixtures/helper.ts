@@ -155,15 +155,29 @@ export function helperStoryContract(contractId: number): ContractDetail | null {
 /** 그 판 차용증의 일정. 도우미 이야기 약속이 아니면 null */
 export function helperStoryTerms(contractId: number, version: number): Installment[] | null {
   const story = STORIES[contractId];
-  return story ? withApplied(story.items, appliedChanges(contractId)[version - 2]) : null;
+  return story ? scheduleAfter(story.items, appliedChanges(contractId).slice(0, Math.max(0, version - 1)), state.paidId === contractId).items : null;
 }
 
 /** 새 일정이 적용됐으면 갚은 회차 뒤를 새 일정으로 */
-function withApplied(items: Installment[], applied: ChangeRequest | undefined): Installment[] {
-  if (!applied) return items;
+function withApplied(items: Installment[], applied: ChangeRequest): Installment[] {
   const paid = items.filter(({ status }) => status === 'PAID');
   const base = items.find(({ status }) => status !== 'PAID') as Installment;
-  return [...paid, ...applied.after.map((row, index) => ({ ...base, ...row, installmentId: items[0].installmentId + 10 + index }))];
+  return [...paid, ...applied.after.map((row, index) => ({ ...base, ...row, installmentId: items[0].installmentId + 9 + paid.length + index }))];
+}
+
+/** 적용된 새 일정을 차례로 얹는다. 요청을 보내기 전에 낸 회차(요청의 before 에 없음)는 낸 채로 남긴다. unpaid 는 낸 회차를 아직 얹지 않았는지 */
+function scheduleAfter(items: Installment[], changes: readonly ChangeRequest[], paidOne: boolean): { items: Installment[]; unpaid: boolean } {
+  let now = items;
+  let unpaid = paidOne;
+  for (const change of changes) {
+    const next = now.find(({ status }) => status === 'SCHEDULED');
+    if (unpaid && next && !change.before.some(({ label }) => label === next.label)) {
+      now = payNext(now);
+      unpaid = false;
+    }
+    now = withApplied(now, change);
+  }
+  return { items: now, unpaid };
 }
 
 /** 다음 회차를 낸 모습(a9: 요청안을 보는 사이 다른 기기에서 갚음) */
@@ -176,8 +190,8 @@ function payNext(items: readonly Installment[]): Installment[] {
 export function helperStoryList(contractId: number): InstallmentList | null {
   const story = STORIES[contractId];
   if (!story) return null;
-  const now = withApplied(story.items, appliedChanges(contractId).at(-1));
-  const items = state.paidId === contractId ? payNext(now) : now;
+  const { items: now, unpaid } = scheduleAfter(story.items, appliedChanges(contractId), state.paidId === contractId);
+  const items = unpaid ? payNext(now) : now;
   const confirming = state.confirmingId === contractId ? items.find((item) => item.status === 'SCHEDULED') : undefined;
   const sum = (items: readonly Installment[]) => items.reduce((total, item) => total + item.amount, 0);
   const principal = sum(items);
