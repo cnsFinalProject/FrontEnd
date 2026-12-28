@@ -67,7 +67,7 @@ export function R7pRejected({ contractId, detail, list, result, reading = false,
           <View style={styles.rejected}>
             <View style={styles.rejectedHead}>
               <View style={styles.cross}>
-                <CrossMark size={size.checkIcon} color={colors.danger} />
+                <CrossMark size={size.sumCheck} color={colors.danger} />
               </View>
               <Text style={[styles.rejectedTitle, keepAll]} accessibilityRole="header" {...hangulWord}>
                 {`${call}이 거절했어요`}

@@ -15,7 +15,7 @@ export const styles = StyleSheet.create({
   // 거절 상태 칸
   rejected: { paddingTop: spacing.base, paddingBottom: spacing.md, paddingHorizontal: spacing.lg, gap: spacing.m },
   rejectedHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
-  cross: { width: size.checkCircle, height: size.checkCircle, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.dangerBg },
+  cross: { width: size.avatarMd, height: size.avatarMd, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.dangerBg },
   rejectedTitle: { ...typography.rowTitle, color: colors.ink, flexShrink: 1 },
   said: { gap: spacing.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.s },

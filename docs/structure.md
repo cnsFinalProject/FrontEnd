@@ -357,7 +357,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 피그마 7d, 7n 제목은 「변경 합의서」지만 화면 글자는 이미 「새 차용증」이다(기능명세 v0.15부터 합의서 없음). 코드 이름도 `NewDocument`.
 - 바뀌기 전 / 후 회차 비교 카드는 `change/shared/parts/BeforeAfter.tsx`(7a, 7b, 7d, 7e, 7h, 7n).
 - 7a와 7b는 12.12에 새 차용증 서명 구역이 늘었다(7a s4b 원문 읽기, s4c 본인인증과 서명 / 7b s3b 원문 읽기, s3c 본인인증과 서명). 7b는 구역 5개라 큰 화면이다.
-- 7a~7f, 7h 는 12.16 판으로 만들었다(4.6.1~4.6.7). 받은 제안 셋(7b, 7e, 7h)은 두 역할이 같은 규칙이라 `change/shared/respond/` 의 흐름을 같이 쓰고, 7f 는 7a 의 화면을 쓴다. 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a~7f, 7h) 기준」.
+- 7a~7f, 7h 는 12.16 판으로 만들었다(4.6.1~4.6.7). 받은 제안 셋(7b, 7e, 7h)은 두 역할이 같은 규칙이라 `change/shared/respond/` 의 흐름을 같이 쓰고, 7f 는 7a 의 화면을 쓴다. 7p(4.6.14)는 `R7pLenderChange.tsx`(기다림과 서명), `R7pRejected.tsx`(거절 결과), `SentHead.tsx` 이고, 보낸 뒤의 규칙은 7a 의 `R7aWaiting.tsx` 와 함께 `change/shared/hooks/useSentChange.ts` 를 쓴다. 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a~7f, 7h, 7p) 기준」.
 
 ### 4-12. 도우미 `helper/` (주인 탁유진)
 
