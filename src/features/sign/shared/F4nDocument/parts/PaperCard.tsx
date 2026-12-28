@@ -65,7 +65,7 @@ export function PaperCard({ docNo, signedAt, live, download, saving, onView, onD
             <View style={styles.making} accessibilityLiveRegion="polite">
               <ClockMark size={MARK} color={colors.dueText} />
               <Text style={[styles.makingText, keepAll]} {...hangulWord}>
-                PDF를 만드는 중이에요. 다 되면 알려 드려요
+                PDF를 만드는 중이에요. 다 되면 여기서 열 수 있어요
               </Text>
             </View>
           ) : null}

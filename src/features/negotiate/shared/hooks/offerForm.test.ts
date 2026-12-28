@@ -103,4 +103,9 @@ test('다시 채울 조건: 내가 거둔 제안과 풀린 합의안만. 첫 회
 test('같은 기한을 다시 정해도 그사이 날이 지나 회차가 남은 달보다 많으면 다시 나눈다', () => {
   const form = formFromTerms({ amount: 300_000, dueDate: '2027-04-30', installments: scheduleFromDue(300_000, '2027-04-30', 3) });
   assert.equal(setDueDate(form, '2027-04-30', '2027-03-10').count, 2);
+  // 첫 회차 날이 온 날에도 같은 기한을 다시 고르면 보낼 수 있는 조건이 된다
+  for (const today of ['2027-02-28', '2027-03-10', '2027-04-29']) {
+    assert.equal(formProblem(form, today), 'PAST_DATE', today);
+    assert.equal(formProblem(setDueDate(form, '2027-04-30', today), today), null, today);
+  }
 });

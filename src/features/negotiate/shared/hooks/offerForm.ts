@@ -71,9 +71,10 @@ function resplit(state: OfferFormState, today: string): OfferFormState {
   return { ...state, count, installments };
 }
 
-/** 이미 나눈 회차가 있고 그 회차 수를 그대로 쓸 수 있는지. 그러면 같은 값을 다시 정해도 고친 회차 금액을 그대로 둔다 */
+/** 이미 나눈 회차가 있고(지난 날짜 없이) 그 회차 수를 그대로 쓸 수 있는지. 그러면 같은 값을 다시 정해도 고친 회차 금액을 그대로 둔다 */
 function hasValidSplit(state: OfferFormState, today: string): boolean {
-  return state.installments.length > 0 && state.installments.length === state.count && state.count <= maxCountOf(state, today);
+  const [first] = state.installments;
+  return first !== undefined && first.dueDate > today && state.installments.length === state.count && state.count <= maxCountOf(state, today);
 }
 
 export function setAmount(state: OfferFormState, amount: number, today: string): OfferFormState {
