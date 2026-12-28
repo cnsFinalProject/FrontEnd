@@ -294,7 +294,7 @@ test('F2d a1: 상대가 이미 찍어 붙은 연결의 QR 값은 JOIN_ALREADY_US
   rejectsWith(() => scanQr(other.token ?? '', off, T0 + 3_000), 'JOIN_EXPIRED', 409);
 });
 
-test('F2d: 내가 확인하기 전에 같은 QR 을 다시 찍으면 처음 답 그대로, 확인한 뒤에는 JOIN_ALREADY_USED 이고 약속이 늘지 않는다 (API-CTR-06 v0.6.74)', () => {
+test('F2d: 내가 확인하기 전에 같은 QR 을 다시 찍으면 처음 답 그대로, 확인한 뒤에는 이미 쓴 QR 로 거절하고 약속이 늘지 않는다 (API-CTR-06 v0.6.74)', () => {
   const scan = scanQr('qr-from-doyun', off, T0);
   const count = listConnectContracts(off, T0 + 1_000).length;
   assert.deepEqual(scanQr('qr-from-doyun', off, T0 + 1_000), scan);

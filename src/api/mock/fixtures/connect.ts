@@ -367,7 +367,7 @@ export function approveConnect(contractId: number, flags: DevFlags, now = Date.n
  * 지난 값(갱신으로 버린 값, 30초 지난 값)이나 끝난 연결의 값은 JOIN_EXPIRED(409, 오류 코드 「지난 QR 값이거나 연결 3분이 지남」, API-CTR-05, 06).
  * 목업이 띄우지 않은 값은 박도윤이 띄운 QR 로 보고 받는다(실제로는 서버가 판단). 이 값도 한 번만 쓴다(F-CTR-05 일회용 QR):
  * 다시 찍으면 내가 확인하기 전(PEER_JOINED)에는 처음 연결을 그대로 다시 답하고(명세 v0.6.74, joinedAt 은 처음 값),
- * 그 뒤에는 JOIN_ALREADY_USED, 끊겼으면 JOIN_EXPIRED. 다시 찍어 보려면 「연결 목업 처음으로」
+ * 그 뒤에는 이미 쓴 QR, 끊겼으면 지난 QR 로 거절한다(명세 v0.6.77 은 둘 다 JOIN_EXPIRED, 이 목업은 아직 옛 코드 JOIN_ALREADY_USED 를 쓴다). 다시 찍어 보려면 「연결 목업 처음으로」
  */
 export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanResult {
   if (flags.qrExpired || !token) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
