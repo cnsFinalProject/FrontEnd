@@ -188,11 +188,9 @@ test('차용증(s3)에서는 iOS 밀어서 뒤로를 끄고, 닫거나 단계가
 
 // ─── 로그인 끝, 볼 수 없음 ───
 
-/** 로그인 저장은 계정 상태를 같이 받는 모양(4.1.3)으로 바뀔 예정이라 둘 다 되게 부른다 */
 async function logIn() {
   const later = new Date(Date.now() + 3_600_000).toISOString();
-  const save = session.saveTokens as (...args: unknown[]) => Promise<void>;
-  await save({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later }, 'ACTIVE');
+  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later }, 'ACTIVE');
 }
 /** 앱처럼 로그인 끝 공통 처리를 먼저 그려 두고 연다 */
 async function openWatched(id: number) {
