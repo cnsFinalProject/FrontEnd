@@ -59,7 +59,11 @@ export function NewPaperSummary({ data, installments, title, paidWord, giving, n
     const at = parseDeadline(signedAt(role));
     const mine = role === myRole;
     const name = `${mine ? myName : peerName} 서명`;
+    // 서명했는지는 할 일로도 안다(domain/changeSigned, waiting). 상세의 문서가 아직 옛 판이면 시각 없이 서명함만 보인다
+    if (mine && waiting && at === null) return <Row icon={<PencilIcon />} title={name} sub="서명했어요" right="check" />;
     if (at !== null) return <Row icon={<PencilIcon />} title={name} sub={formatDeadline(at)} right="check" />;
+    // 내가 나중에 서명하는 차례면 상대는 이미 서명했다
+    if (!mine && !waiting && change.requesterRole === myRole) return <Row icon={<PencilIcon />} title={name} sub="서명했어요" right="check" />;
     // 수락한 사람이 먼저다. 내가 먼저면 「먼저 서명해요」와 「내 차례」 알약, 내가 나중이면 「내 차례」
     if (mine && change.requesterRole !== myRole) return <Row icon={<PencilIcon />} title={name} sub="먼저 서명해요" right={<RowPill label="내 차례" />} />;
     if (mine) return <Row icon={<PencilIcon />} title={name} sub="내 차례" right="wait" />;

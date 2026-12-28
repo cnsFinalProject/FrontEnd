@@ -14,7 +14,7 @@ import { identityHost, layout, scrollTo, SIGN, VERIFY, watchToasts } from '../..
 
 type Fn = (...args: unknown[]) => unknown;
 export const story = real<typeof StoryMock & Record<string, Fn>>('api/mock/fixtures/changeStory');
-export const changeMock = real<{ withMockChanges: (detail: ContractDetail) => ContractDetail; mockChangeHistory: Fn; putMockChangeStory: (id: number, changes: ChangeRequest[], opts: { ended?: boolean }) => void; lastMockChange: (id: number) => ChangeRequest | null; editMockChange: (id: number, patch: Partial<ChangeRequest>) => void }>('api/mock/fixtures/change');
+export const changeMock = real<{ withMockChanges: (detail: ContractDetail) => ContractDetail; mockChangeHistory: Fn; putMockChangeStory: (id: number, changes: ChangeRequest[], opts: { ended?: boolean }) => void; lastMockChange: (id: number) => ChangeRequest | null; editMockChange: (id: number, patch: Partial<ChangeRequest>) => void; signMockPeer: (id: number) => void }>('api/mock/fixtures/change');
 export const { apiError } = real<typeof Client>('api/client');
 const { useDevState } = real<typeof DevState>('store/devState');
 

@@ -58,7 +58,8 @@ export function useSentChange({ contractId, first, opened, onLeave }: Args) {
   const myTurn = view === 'sign' && (peerSignedAt !== null || detail.myAction === 'SIGN_CHANGE');
   /** 이 화면에서 기다리는 모습을 본 적이 있는지. 있으면 띠를 눌러야 서명으로 간다 */
   const [waited, setWaited] = useState(false);
-  if (!waited && (view === 'respond' || (view === 'sign' && !myTurn))) setWaited(true);
+  // 상세의 문서가 아직 옛 판이면 상대 서명을 기다리는 동안도 view 가 signed 다(domain/changeSigned)
+  if (!waited && (view === 'respond' || ((view === 'sign' || view === 'signed') && !myTurn && !bothSigned))) setWaited(true);
   const [toSign, setToSign] = useState(false);
   const signing = data.section === 'sign' && (toSign || !waited);
 
@@ -103,7 +104,8 @@ export function useSentChange({ contractId, first, opened, onLeave }: Args) {
     }
     if (sign.dialog) return signSpec(sign.dialog, sign);
     if (view !== 'respond') return null;
-    if (asking === 'withdraw') {
+    // 확인창을 연 채 답 기한이 지나면 창을 닫는다. 끝난 까닭은 다시 읽은 뒤에 알린다
+    if (asking === 'withdraw' && (data.sending || !data.late)) {
       return {
         ...withdrawCopy,
         tag: '확인',

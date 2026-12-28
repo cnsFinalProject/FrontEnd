@@ -131,19 +131,19 @@ test('수락하는 순간 답 기한이 지났으면 수락됐다고 하지 않�
   assert.equal(signing(screen), false);
 });
 
-for (const [button, name] of [
-  ['수락하기', 'mockStoryAccept'],
-  ['거절하기', 'mockStoryReject'],
-] as const)
-  test(`${button}: 확인창을 연 채 답 기한이 지나면 창을 닫고 보내지 않는다`, async () => {
+for (const [scenario, after, button, name] of ([['7b', '2027-02-11T12:00:00Z'], ['7e', '2027-02-13T02:00:00Z'], ['7h', '2027-02-11T12:00:00Z']] as const).flatMap(([scenario, after]) => [
+  [scenario, after, '수락하기', 'mockStoryAccept'] as const,
+  [scenario, after, '거절하기', 'mockStoryReject'] as const,
+]))
+  test(`${scenario} ${button}: 확인창을 연 채 답 기한이 지나면 창을 닫고 보내지 않는다`, async () => {
     const calls = spy(name);
-    const screen = await openChange('7b', asked);
+    const screen = await openChange(scenario, asked);
     await screen.press(button);
     if (button === '거절하기') await screen.press('거절 보내기');
     const { onPress } = sheet(screen)!.primary;
     assert.ok(onPress);
     // 앱의 시계로만 지났고 서버는 아직 답 기다림이다
-    Object.assign(story, { changeStoryNow: () => Date.parse('2027-02-11T12:00:00Z') });
+    Object.assign(story, { changeStoryNow: () => Date.parse(after) });
     await until(screen, () => sheet(screen) === undefined, 20_000);
     assert.equal(screen.canPress('수락하기') || screen.canPress('거절 보내기'), false);
     assert.equal(calls.length, 0);
