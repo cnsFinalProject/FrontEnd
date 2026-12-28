@@ -23,6 +23,7 @@ import { F4iWaitMoney } from '../borrower/F4iWaitMoney';
 import { F4fSendMoney, FUND_TITLE } from '../lender/F4fSendMoney/F4fSendMoney';
 import { FUND_REFETCH_MS, fundStage, isLiveFundStage } from './hooks/fundStage';
 import { FundProgress, RECEIVE_TITLE } from './parts/FundTiles';
+import { NoContract } from './parts/NoContract';
 
 export function FundRoute({ contractId }: { contractId: number | undefined }) {
   const router = useRouter();
@@ -55,16 +56,7 @@ export function FundRoute({ contractId }: { contractId: number | undefined }) {
 
   const title = contract.data?.myRole === 'BORROWER' ? RECEIVE_TITLE : FUND_TITLE;
   const goHome = () => router.dismissTo('/(tabs)/home');
-  if (missing) {
-    return (
-      <Page title={title} progress={<FundProgress />} onBack={goHome}>
-        <View style={styles.message}>
-          <Text style={styles.messageTitle}>약속을 찾을 수 없어요</Text>
-          <Button label="홈으로" onPress={goHome} />
-        </View>
-      </Page>
-    );
-  }
+  if (missing) return <NoContract title={title} onHome={goHome} />;
   if (detail && !lender && !leaves) {
     return (
       <F4iWaitMoney

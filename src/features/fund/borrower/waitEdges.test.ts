@@ -238,15 +238,81 @@ test('거두기를 누른 때와 F4j 에서 로그인이 끝나면 로그인으�
   assert.deepEqual(moved(again.screen), ['/contract/[id]']);
 });
 
-test('보는 중 볼 수 없는 약속(403)이 되면 알림창 없이 「약속을 찾을 수 없어요」', async () => {
-  const { screen } = await open(ids.waitAsked);
+const NO_CONTRACT = '약속을 찾을 수 없어요';
+const DENIED = [{ code: 'NOT_PARTY', status: 403, message: '' }, { code: 'CONTRACT_NOT_FOUND', status: 404, message: '' }];
+/** 목업 읽기를 error 로 실패하게 한다. 돌려준 함수를 부르면 되돌린다 */
+function deny(name: 'getNegotiateContract' | 'negotiatedInstallments', error: unknown) {
   const api = real<Record<string, unknown>>('api/mock/fixtures/negotiate');
-  const load = api.getNegotiateContract;
-  api.getNegotiateContract = () => { throw { code: 'NOT_PARTY', status: 403, message: '' }; };
-  try {
-    assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요'), 8_000));
-    assert.equal(sheetTitle(screen), undefined);
-  } finally {
-    api.getNegotiateContract = load;
+  const load = api[name];
+  api[name] = () => { throw error; };
+  return () => void (api[name] = load);
+}
+
+test('볼 수 없음이 온 뒤 다시 읽기가 통신 오류로 끝나도 F4i 와 알림창을 되살리지 않고, 새로 읽히면 다시 연다', async () => {
+  for (const error of DENIED) {
+    const { screen, client } = await open(ids.waitReceived);
+    const again = () => refetch(screen, client, ids.waitReceived);
+    assert.ok(sheetTitle(screen));
+    const restore = deny('getNegotiateContract', error);
+    try {
+      assert.ok(await screen.until(() => screen.has(NO_CONTRACT), 8_000), error.code);
+      assert.equal(sheetTitle(screen), undefined);
+      useDevState.setState({ networkError: true });
+      await again();
+      await screen.wait(1_000);
+      assert.equal((client.getQueryState(contractKeys.detail(ids.waitReceived))?.error as { code?: string } | null)?.code, 'NETWORK_ERROR');
+      assert.ok(screen.has(NO_CONTRACT), error.code);
+      assert.equal(sheetTitle(screen), undefined, error.code);
+    } finally {
+      restore();
+      useDevState.setState({ networkError: false });
+    }
+    await again();
+    assert.ok(await screen.until(() => sheetTitle(screen) !== undefined, 2_000), error.code);
+    await screen.close();
   }
+});
+
+test('F4j 에서 회차가 볼 수 없음이면 받은 돈, 일정, a6 을 감추고, 그 뒤 통신 오류에도 그대로다가 새로 읽히면 다시 보인다', async () => {
+  for (const error of DENIED) {
+    const { screen, client } = await open(ids.waiting);
+    const again = () => screen.run(() => client.invalidateQueries({ queryKey: contractKeys.installments(ids.waiting) }));
+    // 취소 요청이 그사이 시작된 송금에 막혀 a6 이 떠 있다
+    await screen.press('취소 요청하기');
+    peer(ids.waiting, 'send');
+    await tapPrimary(screen);
+    await arrive(screen);
+    assert.ok(await screen.until(() => screen.has('10만 원씩 3번'), 2_000));
+    assert.equal(sheetTitle(screen), TOO_LATE);
+    const restore = deny('negotiatedInstallments', error);
+    const hidden = () => screen.has(NO_CONTRACT) && !arrived(screen) && !screen.has('10만 원씩 3번') && sheetTitle(screen) === undefined;
+    try {
+      await again();
+      assert.ok(await screen.until(hidden, 2_000), error.code);
+      useDevState.setState({ networkError: true });
+      await again();
+      await screen.wait(1_000);
+      assert.equal((client.getQueryState(contractKeys.installments(ids.waiting))?.error as { code?: string } | null)?.code, 'NETWORK_ERROR');
+      assert.ok(hidden(), error.code);
+    } finally {
+      restore();
+      useDevState.setState({ networkError: false });
+    }
+    await again();
+    assert.ok(await screen.until(() => arrived(screen) && screen.has('10만 원씩 3번'), 2_000), error.code);
+    await screen.close();
+    fundMock.resetFundMock();
+    real<{ resetNegotiateMock: () => void }>('api/mock/fixtures/negotiate').resetNegotiateMock();
+  }
+});
+
+test('캐시에 있던 약속으로 F4i 를 연 뒤 첫 다시 읽기가 실패해도 내리지 않고 최신이 아니라고 알린다', async () => {
+  const client = newClient();
+  await (await open(ids.waiting, client)).screen.close();
+  await pass(31_000);
+  const { screen } = await open(ids.waiting, client);
+  useDevState.setState({ networkError: true });
+  assert.ok(await screen.until(() => screen.has('최신 내용을 불러오지 못했어요'), 8_000));
+  assert.ok(bubble(screen).includes('보낼 차례예요'));
+  assert.ok(screen.canPress('취소 요청하기'));
 });
