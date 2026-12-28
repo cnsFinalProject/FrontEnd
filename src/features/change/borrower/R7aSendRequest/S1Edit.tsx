@@ -173,7 +173,7 @@ function DateBox({ name, date, onPress }: { name: string; date: string; onPress:
       <FitText style={styles.boxDate} boxStyle={styles.boxFit}>
         {longDate(date)}
       </FitText>
-      <Text style={styles.boxArrow}>▾</Text>
+      <View style={styles.boxArrow} />
     </Pressable>
   );
 }

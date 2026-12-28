@@ -50,7 +50,8 @@ export const styles = StyleSheet.create({
   boxDate: { ...typography.toastTitle, flexShrink: 1, color: colors.ink },
   boxFit: { flex: 1 },
   boxAmountLong: { ...typography.fieldText },
-  boxArrow: { ...typography.label, color: colors.newText },
+  /** 아래 세모. 글자 「▾」는 글꼴마다 크기가 달라 도형으로 그린다 */
+  boxArrow: { width: 0, height: 0, borderLeftWidth: 4.5, borderRightWidth: 4.5, borderTopWidth: 5, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: colors.newText },
   boxAmount: {
     ...typography.scheduleAmount,
     flex: 1,

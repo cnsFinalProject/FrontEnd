@@ -114,7 +114,7 @@ export function R7bRespond({ contractId, detail, change: opened }: Props) {
       case 'reject':
         return { ...rejectSingleCopy(call, body), tag: '확인', primary: { label: '거절 보내기', onPress: () => answer.reject(body), busy: data.sending }, secondary: back1, onClose: close };
       case 'signed':
-        return { ...signedSingleCopy(call), primary: { label: '홈으로', onPress: home }, onClose: close };
+        return { ...signedSingleCopy(call), tag: '확인', primary: { label: '홈으로', onPress: home }, onClose: close };
       case 'expired':
         return warn(expiredCopy(change.expiresAt), toDetail);
       case 'ended':
