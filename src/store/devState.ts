@@ -2,7 +2,7 @@
 // 개발 모드에서만 화면 오른쪽 아래 버튼(src/dev/DevStatePanel)으로 켜고 끈다.
 // 목업(src/api/mock)이 이 값을 읽어 예외 응답을 흉내 낸다. 실제 API 모드에서는 쓰지 않는다.
 // 시안의 「예외 보기」 버튼은 앱에 넣지 않고 이 스위치로 대신한다.
-// 읽는 목업이 아직 없는 스위치(만료됨, 잔액 부족)는 다른 PR(변경)이나 다른 담당 화면(송금과 갚기, 도우미)이 쓸 자리라 지우지 않는다.
+// 읽는 목업이 아직 없는 스위치(만료됨)는 다른 PR(변경)이나 다른 담당 화면(송금과 갚기, 도우미)이 쓸 자리라 지우지 않는다.
 // 아래 DevFlags 의 「───」 구분 주석은 코드 정리용이다. 패널에는 묶음 제목 없이 DEV_FLAG_LABELS 순서대로 한 줄씩 나온다.
 
 import { create } from 'zustand';
@@ -54,8 +54,17 @@ export type DevFlags = {
    * 만료된 요청은 fixtures 의 expiredRequest(API-CTR-33 변경 이력용)이고 변경 PR 에서 연결한다
    */
   expired: boolean;
-  /** 잔액 부족: 대여 송금(F4f), 갚기(F6a)에서 INSUFFICIENT_BALANCE. 송금, 갚기 목업을 만들 때 읽는다 */
+  /** 잔액 부족: 대여 송금(F4f a2), 갚기(F6a a3)에서 INSUFFICIENT_BALANCE */
   insufficientBalance: boolean;
+  // ─── 대여 송금 F4f (src/api/mock/fixtures/fund.ts) ───
+  /** 하루 이체 한도: DAILY_LIMIT_EXCEEDED(422) → a5. 돈은 빠지지 않고 약속은 보내기 전 그대로 */
+  fundDailyLimit: boolean;
+  /** 모의은행 점검: BANK_MAINTENANCE(503) → a3 */
+  fundMaintenance: boolean;
+  /** 은행 연결 안 됨: UPSTREAM_UNAVAILABLE(503) → a12 */
+  fundUnavailable: boolean;
+  /** 취소 요청, 거두기, 동의, 거절을 서버가 받았는데 응답만 못 받음(TIMEOUT) */
+  cancelReplyLost: boolean;
   /**
    * 카카오 미연동 로그인(a1): 연동 안 된 카카오 계정으로 로그인하면 KAKAO_NOT_LINKED(404) 로 실패
    * → F1a 알림창 a1 「아직 연결 안 됐어요」. 카카오로 가입하는 경로는 없다(12.09 팀 확정). 가입 목업(signup.ts, 탁유진)이 읽는다
@@ -233,7 +242,11 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   documentFailed: '영수증 PDF 실패(F6f a3)',
   helperOff: '도우미 꺼짐(F5c s2)',
   expired: '만료됨(변경 요청) (목업 없음)',
-  insufficientBalance: '잔액 부족(F6a a3)',
+  insufficientBalance: '잔액 부족(F4f a2, F6a a3)',
+  fundDailyLimit: '하루 이체 한도(F4f a5)',
+  fundMaintenance: '모의은행 점검(F4f a3)',
+  fundUnavailable: '은행 연결 안 됨(F4f a12)',
+  cancelReplyLost: '취소 요청 응답 못 받음(F4f)',
   kakaoNotLinked: '카카오 미연동 로그인(F1a a1)',
   loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
   sessionReplaced: '다른 기기에서 로그인됨(F1a a2)',
@@ -307,6 +320,10 @@ const initialFlags: DevFlags = {
   expired: false,
   helperOff: false,
   insufficientBalance: false,
+  fundDailyLimit: false,
+  fundMaintenance: false,
+  fundUnavailable: false,
+  cancelReplyLost: false,
   kakaoNotLinked: false,
   loginReplacedDevice: false,
   sessionReplaced: false,

@@ -1,0 +1,121 @@
+// 대여 송금(F4f)과 송금 전 취소 API, 주인 진성민(4.4.5). 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
+// 경로 기준: API 명세 초안 v0.6.64. 앞의 /api/v1 은 client.ts 가 붙인다.
+//   API-CTR-23 POST /contracts/{contractId}/disburse         대여 송금(헤더 Idempotency-Key, 본문 approvalToken 만, 202 requestNo)
+//   API-TR-13  GET  /transfer-requests/{requestNo}           요청 번호로 송금 결과
+//   API-CTR-24 POST /contracts/{contractId}/cancel-requests  취소 요청
+//   API-CTR-25 POST /cancel-requests/{requestId}/accept      취소에 동의
+//   API-CTR-26 POST /cancel-requests/{requestId}/reject      취소 거절
+//   API-CTR-27 POST /cancel-requests/{requestId}/withdraw    취소 요청 거두기
+// 송금 요청과 결과는 쿼리 저장소에 넣지 않고 화면 훅(useFundFlow)이 바로 부른다. 승인 토큰이 요청 기록에 남지 않게.
+// 취소 넷은 요청이 끝나면(성공, 실패 모두) 상세를 다시 읽고, 못 읽었으면 표시(fundKeys.unread)를 남겨 버튼을 잠가 둔다(서명 sign.ts 와 같은 방식).
+
+import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { API_BASE_URL, request, USE_MOCK } from '@/api/client';
+import { refreshAfterConnectChange, unreadSince } from '@/api/connectRefresh';
+import { contractKeys } from '@/api/contract';
+import { mockCall } from '@/api/mock';
+import { mockCurrentLoginId } from '@/api/mock/fixtures/auth';
+import * as store from '@/api/mock/fixtures/fund';
+import { sendToSecureBase } from '@/lib/secureTransport';
+import { sessionGeneration } from '@/lib/session';
+import type { CancelAccepted, CancelRequestResult, DisburseAccepted, DisburseRequest, RealtimeSignal, TransferStatus } from '@/types';
+
+/**
+ * API-CTR-23 대여 송금. PIN 승인 한 번에 한 번만 부른다. 금액과 계좌는 서버가 정해 보내지 않는다.
+ * ROLE_NOT_ALLOWED, PIN_APPROVAL_INVALID(403), INVALID_STATE, CANCEL_PENDING(409), INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED(422),
+ * BANK_MAINTENANCE, UPSTREAM_UNAVAILABLE(503). 승인 토큰이 실려 https 로만 보낸다
+ */
+export async function disburseLoan(contractId: number, body: DisburseRequest, idempotencyKey: string): Promise<DisburseAccepted> {
+  if (USE_MOCK) {
+    const owner = mockCurrentLoginId();
+    return mockCall((flags) => store.disburse(contractId, body, idempotencyKey, flags, undefined, owner));
+  }
+  return sendToSecureBase(API_BASE_URL, __DEV__, () =>
+    request<DisburseAccepted>(`/contracts/${encodeURIComponent(String(contractId))}/disburse`, {
+      method: 'POST',
+      body,
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+  );
+}
+
+/** API-TR-13 송금 결과. TRANSFER_NOT_FOUND(404)는 아직 만들어지기 전이라 처리 중으로 본다(domain/fundFlow) */
+export async function getTransferByRequestNo(requestNo: string): Promise<TransferStatus> {
+  if (USE_MOCK) return mockCall(() => store.transferByRequestNo(requestNo));
+  return request<TransferStatus>(`/transfer-requests/${encodeURIComponent(requestNo)}`);
+}
+
+export type CancelAction = { kind: 'request' } | { kind: 'accept' | 'reject' | 'withdraw'; requestId: number };
+
+/** API-CTR-24~27. INVALID_STATE, FUNDING_IN_PROGRESS, CANCEL_ALREADY_OPEN(409), NOT_REQUEST_RECEIVER(403) */
+export async function sendCancelAction(contractId: number, action: CancelAction): Promise<CancelRequestResult | CancelAccepted> {
+  if (USE_MOCK) {
+    return mockCall((flags) => {
+      if (action.kind === 'request') return store.requestCancel(contractId, flags);
+      if (action.kind === 'accept') return store.acceptCancel(contractId, action.requestId, flags);
+      if (action.kind === 'reject') return store.rejectCancel(contractId, action.requestId, flags);
+      return store.withdrawCancel(contractId, action.requestId, flags);
+    });
+  }
+  if (action.kind === 'request') return request<CancelRequestResult>(`/contracts/${encodeURIComponent(String(contractId))}/cancel-requests`, { method: 'POST' });
+  return request<CancelRequestResult | CancelAccepted>(`/cancel-requests/${encodeURIComponent(String(action.requestId))}/${action.kind}`, { method: 'POST' });
+}
+
+export const fundKeys = {
+  all: ['fund'] as const,
+  cancel: (contractId: number) => ['fund', 'cancel', contractId] as const,
+  /** 취소 요청 뒤 상세를 다시 읽지 못했으면 그때 남은 상세를 받은 시각, 읽었으면 null */
+  unread: (contractId: number) => ['fund', 'unread', contractId] as const,
+};
+
+/** 취소 요청, 동의, 거절, 거두기. 다음 화면은 다시 읽은 상세로 고른다. onFailed 는 상세를 다시 읽은 뒤에 불린다 */
+export function useCancelAction(contractId: number, onFailed: (error: unknown, action: CancelAction) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: fundKeys.cancel(contractId),
+    mutationFn: (action: CancelAction) => sendCancelAction(contractId, action),
+    networkMode: 'always',
+    onMutate: () => ({ generation: sessionGeneration() }),
+    onSettled: async (_data, error, action, sent) => {
+      const same = () => sent?.generation === sessionGeneration();
+      if (!same()) return;
+      const settledAt = Date.now();
+      const detailKey = contractKeys.detail(contractId);
+      await refreshAfterConnectChange(queryClient, [detailKey]);
+      if (!same()) return;
+      void queryClient.invalidateQueries({ queryKey: contractKeys.lists });
+      queryClient.setQueryData<number | null>(fundKeys.unread(contractId), unreadSince(queryClient, detailKey, settledAt));
+      if (error) onFailed(error, action);
+    },
+  });
+}
+
+/** 이 약속의 취소 요청이 도는 중인지. 화면을 나갔다 다시 열어도 참 */
+export function useCancelSending(contractId: number): boolean {
+  return useIsMutating({ mutationKey: fundKeys.cancel(contractId) }) > 0;
+}
+
+/** 취소 요청 뒤 다시 읽지 못한 상세가 아직 그대로인지 */
+export function useFundUnread(contractId: number, updatedAt: number): boolean {
+  const { data } = useQuery<number | null>({ queryKey: fundKeys.unread(contractId), queryFn: skipToken });
+  return data != null && updatedAt <= data;
+}
+
+const FUND_SIGNAL_TYPES: ReadonlySet<string> = new Set([
+  'DISBURSED',
+  'DISBURSE_FAILED',
+  'UNSENT_24H',
+  'CANCEL_REQUESTED',
+  'CANCEL_ANSWERED',
+  'CONTRACT_CANCELLED',
+]);
+
+/**
+ * 실시간 신호(RT-10 등)를 받으면 다시 읽을 쿼리 열쇠. UNSENT_24H 를 받으면 상세를 다시 읽어 취소를 보인다.
+ * 앱에 아직 실시간 연결이 없어(4.1.5) 지금은 5초마다 다시 읽고, 연결이 생기면 이 함수로 무효화한다
+ */
+export function fundSignalKeys(signal: RealtimeSignal): readonly (readonly unknown[])[] {
+  if (!('contractId' in signal) || !FUND_SIGNAL_TYPES.has(signal.type)) return [];
+  return [contractKeys.detail(signal.contractId), contractKeys.installments(signal.contractId), contractKeys.lists];
+}
