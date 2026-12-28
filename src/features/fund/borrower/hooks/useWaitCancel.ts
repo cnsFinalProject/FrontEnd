@@ -33,6 +33,8 @@ export function useWaitCancel({ contractId, detail, stage, updatedAt }: Input) {
   const [regretted, setRegretted] = useState(false);
   /** 취소 요청이나 동의가 그사이 시작된 송금에 막힘 */
   const [blocked, setBlocked] = useState(false);
+  /** 취소 요청이나 동의가 실패했는데 약속을 못 읽음. 그때 남은 상세를 받은 시각. 다음에 읽은 상태로 막혔는지 정한다 */
+  const [unsure, setUnsure] = useState<number | null>(null);
   const [lastStage, setLastStage] = useState(stage);
 
   const open = stage === 'cancelAsked' ? (detail.pendingCancel?.requestId ?? null) : null;
@@ -47,18 +49,27 @@ export function useWaitCancel({ contractId, detail, stage, updatedAt }: Input) {
   }
   if (lastStage !== stage) {
     setLastStage(stage);
-    // 막았던 송금이 실패해 되돌아왔다. 다음 송금이 도착했을 때 옛 일을 알리지 않는다
-    if (stage === 'ready') setBlocked(false);
+    // 막았던 송금이 실패해 되돌아왔다(그사이 새 취소 요청이 와 있을 수도 있다). 다음 송금이 도착했을 때 옛 일을 알리지 않는다
+    if (stage !== 'sending' && stage !== 'sent') setBlocked(false);
+  }
+  if (unsure !== null && updatedAt !== unsure) {
+    setUnsure(null);
+    if (stage === 'sending' || stage === 'sent') setBlocked(true);
   }
 
   const cancel = useCancelAction(contractId, (error, action) => {
     if (!alive.current) return;
     const state = queryClient.getQueryState<Contract>(contractKeys.detail(contractId));
     const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
-    // 못 읽었으면 「불러오지 못했어요」가 뜨고, 바란 대로 됐거나 취소됐으면 화면이 스스로 말한다
-    if (!state?.data || state.status === 'error' || state.data.status === 'CANCELLED' || cancelLanded(action, state.data, code)) return;
-    const now = fundStage(state.data);
     const wantsCancel = action.kind === 'request' || action.kind === 'accept';
+    // 못 읽었으면 「불러오지 못했어요」가 뜬다
+    if (!state?.data || state.status === 'error') {
+      if (wantsCancel) setUnsure(state?.dataUpdatedAt ?? 0);
+      return;
+    }
+    // 바란 대로 됐거나 취소됐으면 화면이 스스로 말한다
+    if (state.data.status === 'CANCELLED' || cancelLanded(action, state.data, code)) return;
+    const now = fundStage(state.data);
     if (now === 'sending' || now === 'sent') {
       if (wantsCancel) setBlocked(true);
       else if (!cancelRefused(error)) return;

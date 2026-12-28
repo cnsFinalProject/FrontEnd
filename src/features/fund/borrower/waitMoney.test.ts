@@ -155,6 +155,21 @@ test('F4j: 회차가 비어 있으면 30초까지만 다시 읽고 멈춘다. �
   });
 });
 
+test('F4j: 빈 회차로 멈춘 뒤 「다시 불러오기」를 눌러도 일정이 올 때까지 안내와 버튼이 남는다', async () => {
+  let ready = false;
+  await openArrived((load) => (ready ? load() : { ...load(), installments: [] }), async (screen) => {
+    assert.ok(await screen.until(() => screen.has(FAILED), 31_000));
+    await screen.press('다시 불러오기');
+    for (let i = 0; i < 200; i += 1) {
+      assert.ok(screen.has(FAILED) && screen.canPress('다시 불러오기') && !screen.has('불러오는 중이에요'), `${i * 50}ms`);
+      await screen.wait(50);
+    }
+    ready = true;
+    assert.ok(await screen.until(() => screen.has('10만 원씩 3번'), 4_000));
+    assert.ok(!screen.has(FAILED));
+  });
+});
+
 test('F4j: 도착 시각만 오고 회차가 비어 있으면 다 읽은 것으로 보지 않고 다시 읽는다', async () => {
   let ready = false;
   await openArrived((load) => (ready ? load() : { ...load(), installments: [] }), async (screen) => {
