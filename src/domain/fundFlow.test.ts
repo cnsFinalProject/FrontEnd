@@ -566,6 +566,43 @@ test('송금 번호가 있는데 결과 조회가 잠깐 안 되면, 약속이 �
   }
 });
 
+test('보내기의 202 에 송금 번호가 없으면 답을 잃은 것으로 본다: 같은 번호로 한 번만 다시 보내고, 토큰이 끝날 때까지 새 시도를 막는다', async () => {
+  for (const body of [undefined, null, {}, { requestNo: null }, { requestNo: '' }, { requestNo: 7 }]) {
+    const name = JSON.stringify(body) ?? 'undefined';
+    const reply = async () => body as unknown as { requestNo: string };
+    const start = send();
+    const w = world({ send: reply, status: () => 'CONCLUDED' });
+    assert.equal((await w.run(start)).kind, 'notReceived', name);
+    assert.deepEqual([w.calls.send, w.calls.transfer, start.attempt.requestNo, start.attempt.lost], [['key-1', 'key-1'], 0, null, true], name);
+    assert.ok(w.clock.now >= LAPSE, name);
+    // 다시 보낸 답이 잔액 부족이어도 앞 요청이 늦게 닿을 수 있다
+    const refused = send();
+    const again = world({
+      send: () => (again.calls.send.length === 1 ? reply() : Promise.reject(api('INSUFFICIENT_BALANCE', 422))),
+      status: () => 'CONCLUDED',
+    });
+    assert.equal((await again.run(refused)).kind, 'alert', name);
+    assert.equal(mayLandLate(refused.attempt, again.clock.now), true, name);
+  }
+});
+
+test('결과 조회가 200 인데 본문이 비면 읽지 못한 것으로 본다: 도착은 약속으로 알고, 보내기 전으로 보여도 까닭이 읽힐 때까지 기다린다', async () => {
+  for (const body of [undefined, null, '', {}]) {
+    const arrived = world({ send: accepted, transfer: () => body as unknown as TransferStatus, status: () => 'REPAYING' });
+    assert.deepEqual(await arrived.run(send()), { kind: 'done', transfer: null }, String(body));
+    const start = send();
+    const back = world({
+      send: accepted,
+      transfer: () => (back.clock.now < LAPSE + 30_000 ? (body as unknown as TransferStatus) : transfer({ status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED' })),
+      status: () => 'CONCLUDED',
+    });
+    const outcome = await back.run(start);
+    assert.ok(outcome.kind === 'alert' && outcome.alert === 'a6', String(body));
+    assert.ok(back.clock.now >= LAPSE + 30_000);
+    assert.equal(back.calls.send.length, 1);
+  }
+});
+
 test('결과 조회가 안 돼도 약속 상태로 분명한 것(도착, 취소)은 바로 안다', async () => {
   for (const [status, kind] of [['REPAYING', 'done'], ['COMPLETED', 'done'], ['CANCELLED', 'cancelled']] as const) {
     const w = world({ send: accepted, transfer: down, status: () => status });

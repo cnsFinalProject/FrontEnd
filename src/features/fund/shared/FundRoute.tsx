@@ -9,7 +9,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { useContract } from '@/api/contract';
+import { contractKeys, useContract } from '@/api/contract';
 import { getMe, userKeys } from '@/api/user';
 import { cannotSeeError } from '@/domain/cannotSee';
 import { openFundAttempt } from '@/store/fundAttempts';
@@ -17,6 +17,7 @@ import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 
 import { useEntryGate } from '../../connect/shared/useEntryGate';
+import { useSeenRead } from '../../done/shared/hooks/useSeenRead';
 import { styles } from '../../sign/shared/SignRoute.styles';
 import { F4iWaitMoney } from '../borrower/F4iWaitMoney';
 import { F4fSendMoney, FUND_TITLE } from '../lender/F4fSendMoney/F4fSendMoney';
@@ -35,13 +36,15 @@ export function FundRoute({ contractId }: { contractId: number | undefined }) {
   });
   const me = useQuery({ queryKey: userKeys.me, queryFn: getMe, networkMode: 'always' });
   const gate = useEntryGate(contractId, contract);
-  const missing = contractId === undefined || cannotSeeError(contract.error);
-  const detail = gate === 'open' ? contract.data : undefined;
+  // 볼 수 없음이 한 번 오면 그 뒤 다시 읽기가 통신 오류로 끝나도 새로 읽힐 때까지 그대로다(F9e, F4n 과 같음)
+  const { denied } = useSeenRead(contract, contractKeys.detail(contractId ?? 0));
+  const missing = contractId === undefined || denied !== null;
+  /** F4f 나 F4i 를 한 번이라도 열었는지. 연 뒤에는 첫 다시 읽기가 실패해도 내리지 않는다(F4f 는 보내는 중이면 결과 확인과 한 번 다시 보내기가 끊긴다) */
+  const [opened, setOpened] = useState(false);
+  const detail = gate === 'open' || opened ? contract.data : undefined;
   const lender = detail?.myRole === 'LENDER';
   const stage = detail ? fundStage(detail) : null;
 
-  /** F4f 나 F4i 를 한 번이라도 열었는지 */
-  const [opened, setOpened] = useState(false);
   const live = stage !== null && isLiveFundStage(stage);
   const opens = lender ? me.data !== undefined && (live || openFundAttempt(me.data.userId, detail.contractId) !== null) : live;
   if (opens && !opened) setOpened(true);
