@@ -50,14 +50,15 @@ export function CancelRejected({ visible, peerCall, onClose }: PeerProps) {
   );
 }
 
-/** a6. 도착한 화면(F4j) 위에 뜬다. 닫으면 F4j 가 남는다 */
-export function CancelTooLate({ visible, peerCall, money, onSchedule, onClose }: PeerProps & { money: string; onSchedule: () => void }) {
+/** a6. 도착한 화면(F4j) 위에 뜬다. 닫으면 F4j 가 남는다. rejected(상대가 거절하고 보냄)의 글은 피그마에 없는 가안 */
+export function CancelTooLate({ visible, rejected, peerCall, money, onSchedule, onClose }: PeerProps & { rejected: boolean; money: string; onSchedule: () => void }) {
+  const what = rejected ? `${peerCall}이 취소를 거절하고\n${money}을 보냈어요.` : `${peerCall}이 보낸 ${money}이 먼저 왔어요.`;
   return (
     <Sheet
       visible={visible}
       tag={null}
       title="취소는 안 됐어요"
-      body={`${peerCall}이 보낸 ${money}이 먼저 왔어요.\n이제 갚는 약속이 시작돼요.`}
+      body={`${what}\n이제 갚는 약속이 시작돼요.`}
       primary={{ label: '갚기 일정 보기', onPress: onSchedule }}
       onClose={onClose}
     />

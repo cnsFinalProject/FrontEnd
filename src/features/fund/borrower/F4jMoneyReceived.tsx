@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { contractKeys, useInstallments } from '@/api/contract';
-import { visibleInstallments } from '@/domain/contractDetail';
+import { installmentName, isOneShot, ONE_SHOT_TURN, visibleInstallments } from '@/domain/contractDetail';
 import { longDate } from '@/domain/dates';
 import { moneyText } from '@/domain/money';
 import { formatDeadline, parseDeadline } from '@/domain/remaining';
@@ -74,6 +74,7 @@ export function F4jMoneyReceived({ contractId, money, peerCall, onPromise, onDoc
 
   if (denied) return <NoContract title={RECEIVE_TITLE} onHome={onHome} />;
   const items = visibleInstallments(read.data?.installments ?? []);
+  const turnName = (label: string) => (isOneShot(items) ? ONE_SHOT_TURN : installmentName(label));
   const at = parseDeadline(read.data?.disbursedAt);
   return (
     <>
@@ -102,9 +103,9 @@ export function F4jMoneyReceived({ contractId, money, peerCall, onPromise, onDoc
                     key={item.installmentId}
                     style={[styles.line, index > 0 && styles.divided]}
                     accessible
-                    accessibilityLabel={`${item.label}회차, ${longDate(item.dueDate)}${index === 0 ? ', 첫 갚는 날' : ''}, ${moneyText(item.amount)}`}
+                    accessibilityLabel={`${turnName(item.label)}, ${longDate(item.dueDate)}${index === 0 ? ', 첫 갚는 날' : ''}, ${moneyText(item.amount)}`}
                   >
-                    <Text style={styles.round}>{`${item.label}회차`}</Text>
+                    <Text style={styles.round}>{turnName(item.label)}</Text>
                     <View style={styles.when}>
                       <Text style={styles.date}>{longDate(item.dueDate)}</Text>
                       {index === 0 ? (
