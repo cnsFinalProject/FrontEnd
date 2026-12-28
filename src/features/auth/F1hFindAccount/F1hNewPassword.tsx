@@ -4,7 +4,7 @@
 // 규칙(8자 이상, 영문 소문자, 숫자, 특수문자)은 알약 4개로 바로 보이고, 보내려 할 때 어긋나면 칸과 알약이 빨강(1649:979, 1649:998).
 // 알림창: 지금 비밀번호와 같음 a1, 본인인증 없이 들어옴 a2(재설정 표가 없거나 5분이 지남, 또는 서버가 토큰을 받지 않음).
 // 재설정 표(토큰)는 F1h 가 메모리에 둔 것만 쓴다(hooks/resetTicket.ts). 주소에는 흐름 번호(flow)만 오고, 그 흐름의 표만 읽고 지운다.
-// 새로고침하면 표가 없어져 a2 가 뜬다.
+// 새로고침하면 표가 없어져 a2 가 뜬다. 로그인한 채 왔다는 표시(from=change)는 F1h 로 돌아갈 때 그대로 넘긴다(4.2.2).
 // 보내는 중에는 안드로이드 뒤로, iOS 밀기로 떠나지 않는다(F10d 와 같음). s2 에서 뒤로는 모두 「로그인 화면」과 같다(로그인이 풀린 채 내 정보로 돌아가지 않게).
 // 웹 브라우저 뒤로는 가로채지 않고, s2 가 사라진 뒤 로그인으로 옮긴다.
 
@@ -50,7 +50,7 @@ function goLogin() {
 
 export function F1hNewPassword() {
   // 들어올 때 한 번 읽는다. 없으면 a2
-  const { flow } = useLocalSearchParams<{ flow?: string }>();
+  const { flow, from } = useLocalSearchParams<{ flow?: string; from?: string }>();
   const [ticket] = useState(() => readResetTicket(flow));
   const [needIdentity, setNeedIdentity] = useState(ticket === null);
   const [password, setPassword] = useState('');
@@ -91,10 +91,11 @@ export function F1hNewPassword() {
   const confirmWrong = confirm.length > 0 && confirm !== password && (tried || confirm.length >= password.length);
   const confirmOk = confirm.length > 0 && confirm === password && isPasswordValid(password);
 
+  const goFind = () => router.replace(from === 'change' ? { pathname: '/(auth)/find', params: { from } } : '/(auth)/find');
   const findAgain = () => {
     setNeedIdentity(false);
     clearResetTicket(ticket?.flow);
-    router.replace('/(auth)/find');
+    goFind();
   };
 
   // 버튼과 키보드 「완료」를 같은 순간 눌러도 한 번만 보낸다(isPending 은 다음 그리기에서야 바뀜). 끝나면(성공, 실패) 푼다
@@ -139,7 +140,7 @@ export function F1hNewPassword() {
     if (busy) return;
     if (done) leave();
     else if (router.canGoBack()) router.back();
-    else router.replace('/(auth)/find');
+    else goFind();
   };
 
   const footer = done ? (

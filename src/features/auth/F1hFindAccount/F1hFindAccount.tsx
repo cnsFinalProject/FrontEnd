@@ -2,6 +2,9 @@
 // 기능: F-USR-04-1 아이디 찾기, F-USR-04-2 비밀번호 재설정(앞부분). API: API-USR-16 → 17(src/api/auth.ts).
 // 구역: s1 본인인증 → 「본인인증 하기」(포트원 창) → s2 아이디 확인 → 「비밀번호도 재설정」 → s3 비밀번호 → 「새 비밀번호 설정」 → F1h 이어서.
 //       s2 「이 아이디로 로그인」, s3 「그냥 로그인할게요」 → F1g s1.
+// 로그인한 채 왔으면(F10d, 주소 from=change) 로그인과 회원가입을 열지 않는다(4.2.2): 두 버튼과 a3 이 「비밀번호 바꾸기로 돌아가기」가 되어 F10d 로 돌아간다.
+//   from 은 F1h 이어서에도 넘긴다. 비밀번호를 새로 정하면 모든 로그인이 끝나므로 그 뒤 로그인으로 가는 것은 같다.
+//   모바일 웹은 인증 앱에서 돌아올 때 주소의 from 이 빠진다. 웹 로그인은 메모리에만 있어 그때는 실제로도 로그인이 풀려 있다.
 // 알림창: 가입한 아이디 없음 a3. 창 실패나 취소, 서버가 인증을 받지 않음은 토스트 뒤 「본인인증 하기」로 다시.
 // 본인인증은 포트원 V2 창이다(12.19 결정, src/lib/identity.ts). 앱이 본인인증 ID 를 만들고, 창을 마치면 바로 API-USR-16, 17 을 부른다.
 //   모바일 웹은 인증 앱으로 갔다가 이 화면 주소로 돌아오고, 주소의 결과로 이어서 부른다(useIdentityReturn).
@@ -10,7 +13,7 @@
 // API-USR-17 이 실패하면 1회용 확인 토큰이 이미 쓰였을 수 있어 같은 ID 로 다시 부르지 않고 본인인증부터 새로(12.19 곽호윤 답).
 // 들어오는 곳: F1a, F1g 「아이디 찾기」, 「비밀번호 재설정」, F1b a4 「비밀번호를 잊었어요」, F10d 「지금 비밀번호가 기억 안 나요」(12.17 결정, F1k 없음).
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -30,7 +33,7 @@ import { Page } from '@/ui/Page';
 import { StepProgress } from '@/ui/StepProgress';
 import { toast } from '@/ui/toast';
 
-import { A3NoAccount } from './F1hFindAccount.dialogs';
+import { A3NoAccount, BACK_TO_PASSWORD } from './F1hFindAccount.dialogs';
 import { styles } from './F1hFindAccount.styles';
 import { saveResetTicket } from './hooks/resetTicket';
 import { FoundPlate, ResetOfferPlate } from './parts/FoundPlates';
@@ -53,7 +56,15 @@ function goLogin() {
   router.dismissTo('/(auth)/login-id');
 }
 
+/** 온 비밀번호 바꾸기(F10d)로. 스택에 있으면 쓰던 화면으로, 없으면(새로고침) 아래에 내 정보(F10a)를 깔고 새로 연다(withAnchor, app/(tabs)/me/_layout.tsx) */
+function goPassword() {
+  router.dismissTo('/(tabs)/me/password', { withAnchor: true });
+}
+
 export function F1hFindAccount() {
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  /** 로그인한 채(F10d 에서) 왔는지 */
+  const signedIn = from === 'change';
   const [stage, setStage] = useState<Stage>('verify');
   /** 포트원 창을 여는 중 */
   const [opening, setOpening] = useState(false);
@@ -169,6 +180,14 @@ export function F1hFindAccount() {
     setDialog(null);
     router.replace('/(auth)/signup');
   };
+  const backToPassword = () => {
+    setDialog(null);
+    goPassword();
+  };
+  const openNewPassword = () => {
+    const flow = resetFlow ?? '';
+    router.push({ pathname: '/(auth)/new-password', params: signedIn ? { flow, from } : { flow } });
+  };
 
   const goBack = () => {
     if (busy) return;
@@ -177,6 +196,7 @@ export function F1hFindAccount() {
       return;
     }
     if (router.canGoBack()) router.back();
+    else if (signedIn) goPassword();
     else router.replace('/(auth)/login');
   };
 
@@ -188,13 +208,13 @@ export function F1hFindAccount() {
       </View>
     ) : stage === 'found' ? (
       <View style={styles.footer}>
-        <Button label="이 아이디로 로그인" onPress={goLogin} />
+        <Button label={signedIn ? BACK_TO_PASSWORD : '이 아이디로 로그인'} onPress={signedIn ? goPassword : goLogin} />
         <Button label="비밀번호도 재설정" kind="white" onPress={() => setStage('offer')} />
       </View>
     ) : (
       <View style={styles.footer}>
-        <Button label="새 비밀번호 설정" onPress={() => router.push({ pathname: '/(auth)/new-password', params: { flow: resetFlow ?? '' } })} />
-        <Button label="그냥 로그인할게요" kind="text" onPress={goLogin} />
+        <Button label="새 비밀번호 설정" onPress={openNewPassword} />
+        <Button label={signedIn ? BACK_TO_PASSWORD : '그냥 로그인할게요'} kind="text" onPress={signedIn ? goPassword : goLogin} />
       </View>
     );
 
@@ -217,7 +237,7 @@ export function F1hFindAccount() {
         ) : null}
         {stage === 'offer' && found ? <ResetOfferPlate maskedLoginId={found.maskedLoginId} /> : null}
       </View>
-      <A3NoAccount visible={dialog === 'a3'} onSignup={signup} onRecheck={recheck} />
+      <A3NoAccount visible={dialog === 'a3'} onSignup={signup} onRecheck={recheck} onPassword={signedIn ? backToPassword : undefined} />
     </Page>
   );
 }

@@ -16,8 +16,10 @@
 //   저장의 결과 모름(응답 못 받음, HTTP 504 는 본문 코드보다 먼저, pinSaveOutcome)은 가려져도 남겨, 그 뒤 뒤로 가면
 //   「PIN이 이미 바뀌었을 수 있어요」를 안내한다(저장이 되면 지움). 결과 모름인 동안 iOS 밀어서 뒤로는 끈다(PR #52 코드레빗).
 // 저장하는 동안 숫자판은 잠기고 「새 PIN을 저장하는 중이에요」가 보인다(PR #52 코드레빗).
-// 로그인한 회원만 쓴다(API-USR-16 RESET_PIN 은 회원 토큰). 실제 API 에서 확인을 보내기 직전(창을 마친 뒤, 모바일 웹에서 돌아왔을 때)에 로그인이 없으면
-//   「로그인이 풀렸어요」 토스트 뒤 F1a 로그인으로 보낸다. 웹 세션은 메모리에만 있어 인증 앱을 다녀오면 풀린다(복구는 MISSING.md, PR #52 코드레빗).
+// 로그인한 회원만 쓴다(API-USR-16 RESET_PIN 은 회원 토큰). 실제 API 에서 로그인이 없으면 「로그인이 풀렸어요」 토스트 뒤 F1a 로그인으로 보낸다. 두 번 본다.
+//   화면을 열 때(MemberGate, 4.2.2): 로그인을 확인하기 전에는 화면을 그리지 않아 본인인증을 시작할 수 없다. 모바일 웹에서 인증 앱을 다녀와 새로 열린 때도
+//   여기서 먼저 막힌다. 웹 세션은 메모리에만 있어 인증 앱을 다녀오면 풀린다(복구는 MISSING.md, PR #52 코드레빗).
+//   확인을 보내기 직전(loginMissing): 연 뒤 본인인증을 하는 사이 로그인이 없어진 때.
 
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -60,6 +62,7 @@ import { toast } from '@/ui/toast';
 import { usePinInput } from '@/ui/usePinInput';
 
 import { IdentityPlate } from '../F1hFindAccount/parts/IdentityPlate';
+import { MemberGate } from '../parts/MemberGate';
 import { AgainPinPlate, NewPinPlate } from '../parts/PinStepPlates';
 import { styles as parts } from '../parts/SignupFinishParts.styles';
 import { A2PinNotAllowed, A3PinMismatch } from './F1jResetPin.dialogs';
@@ -85,6 +88,16 @@ function leave() {
 }
 
 export function F1jResetPin() {
+  // 이 화면은 로그인 묶음에 있어 뿌리의 문(gateScreen)이 막지 않는다. 목업은 묻지 않는다(loginMissing 과 같음)
+  if (USE_MOCK) return <ResetPin />;
+  return (
+    <MemberGate notice={RESET_NEEDS_LOGIN_TEXT}>
+      <ResetPin />
+    </MemberGate>
+  );
+}
+
+function ResetPin() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const insets = useSafeAreaInsets();
   const windowHeight = useWindowDimensions().height;
@@ -132,7 +145,7 @@ export function F1jResetPin() {
 
   /**
    * 로그인이 없으면 토스트 뒤 F1a 로 보내고 true. 있으면 false.
-   * 이 화면은 로그인 묶음에 있어 회원 화면의 문(MemberGate)이 막지 않으므로 스스로 본다.
+   * 문(MemberGate)은 화면을 열 때만 보므로, 연 뒤 본인인증을 하는 사이 없어졌는지는 여기서 본다.
    * 목업은 묻지 않는다: 주소로 바로 열 수 있고, 로그인 전을 박도윤으로 본다(다른 목업과 같음)
    */
   const loginMissing = async () => {
@@ -146,7 +159,7 @@ export function F1jResetPin() {
 
   /**
    * 창을 마친 ID 로 RESET_PIN 확인 토큰을 받는다(API-USR-16). 보내기 전에 로그인이 있는지 본다(없으면 F1a).
-   * 창을 열기 전에는 묻지 않는다: PC 웹의 포트원 팝업은 누른 그 순간에 열어야 브라우저가 막지 않는다
+   * 「본인인증 하기」를 누르는 순간에는 묻지 않는다: PC 웹의 포트원 팝업은 누른 그 순간에 열어야 브라우저가 막지 않는다
    */
   const checkWith = (identityVerificationId: string, done: () => void) => {
     const sentAt = focusGen.current;
@@ -223,7 +236,7 @@ export function F1jResetPin() {
     });
 
   // 모바일 웹에서 인증 앱을 다녀와 다시 열린 화면: 주소의 결과로 잇는다(한 번만). 다른 요청 중이면 받지 않고 놓아 둔다.
-  // 페이지가 새로 열리며 로그인이 풀렸으면 checkWith 가 확인을 보내지 않고 F1a 로그인으로(웹 세션은 메모리에만, 복구는 MISSING.md)
+  // 페이지가 새로 열리며 로그인이 풀렸으면 문(MemberGate)이 F1a 로 보내 여기까지 오지 않는다(웹 세션은 메모리에만, 복구는 MISSING.md)
   useIdentityReturn((result) => {
     if (result.kind === 'failed') {
       toast(IDENTITY_FAILED_TEXT);

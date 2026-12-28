@@ -39,9 +39,13 @@ export const styles = StyleSheet.create({
   bank: { width: BANK, height: BANK, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.action },
   bankText: { ...typography.display, color: colors.surface },
   accountText: { flex: 1, gap: spacing.xxs },
-  product: { ...typography.value, color: colors.ink },
+  // 상품 이름과 칩은 한 줄. 이름이 칩 자리를 비우고 두 줄까지 넘어간다(폭 320, 4.2.2). 계좌번호 줄은 아래라 전체 폭을 쓴다
+  // minWidth 0: 웹에서 빈칸 없는 긴 이름이 줄어들지 않고 칩을 카드 밖으로 밀어내는 것을 막는다
+  productRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
+  product: { ...typography.value, flex: 1, minWidth: 0, color: colors.ink },
   number: { ...typography.amountMd, color: colors.ink, fontVariant: ['tabular-nums'] },
-  chipCorner: { position: 'absolute', top: spacing.md + 3, right: spacing.base },
+  // 칩은 이름 줄보다 3 위(카드 위에서 15). 높이를 이름 한 줄로 두어 칩이 줄을 키우지 않게 한다(아래로 넘쳐 보임)
+  chipSlot: { height: typography.value.lineHeight, marginTop: -3 },
   mainChip: {
     minHeight: size.rowPill,
     justifyContent: 'center',
