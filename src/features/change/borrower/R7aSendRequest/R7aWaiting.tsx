@@ -67,6 +67,8 @@ export function R7aWaiting({ contractId, detail: first, change: opened, onReject
 
   // 상대가 새 판에 서명했거나 서버가 내 차례라고 하면 서명
   const peerSigned = detail.document?.version === paperVersion && (detail.document?.signatures ?? []).some(({ role }) => role !== detail.myRole);
+  /** 두 사람이 다 서명했는데 서버가 아직 수락됨으로 줌. 새 일정으로 바뀌기를 기다린다 */
+  const bothSigned = view === 'signed' && peerSigned;
   const myTurn = view === 'sign' && (peerSigned || detail.myAction === 'SIGN_CHANGE');
   /** 이 화면에서 기다리는 모습을 본 적이 있는지. 있으면 띠를 눌러야 서명으로 간다 */
   const [waited, setWaited] = useState(false);
@@ -102,7 +104,7 @@ export function R7aWaiting({ contractId, detail: first, change: opened, onReject
 
   const home = () => go(goHome);
   const close = () => setAsking(null);
-  const result = view === 'rejected' ? (rejectedResult(history.data, detail.myRole, change.changeId) ?? { change, reproposeUntil: null }) : null;
+  const result = view === 'rejected' ? (rejectedResult(history.data, detail.myRole, change.changeId) ?? { change, reproposeUntil: null, state: 'open' as const }) : null;
   const toDetail = { primary: { label: '약속 보기', onPress: onLeave }, onClose: onLeave };
 
   const spec = ((): DialogSpec | null => {
@@ -171,15 +173,17 @@ export function R7aWaiting({ contractId, detail: first, change: opened, onReject
             <NoticeBar text={`${call}이 수락하고 서명했어요`} onPress={() => setToSign(true)} />
           </View>
         ) : null}
-        <CenterHead pose="phone" width={OTTER_WIDTH} title={myTurn ? `${call}이 서명했어요` : accepted ? `${call}이 수락했어요` : `${call} 답을 기다려요`} sub={myTurn ? `이제 ${myCall} 차례예요` : accepted ? `${call} 서명이 끝나면 ${myCall} 차례예요` : sentAtText(change.createdAt)} />
+        <CenterHead pose="phone" width={OTTER_WIDTH} title={bothSigned ? '두 사람 서명이 끝났어요' : myTurn ? `${call}이 서명했어요` : accepted ? `${call}이 수락했어요` : `${call} 답을 기다려요`} sub={bothSigned ? '새 일정으로 바꾸고 있어요' : myTurn ? `이제 ${myCall} 차례예요` : accepted ? `${call} 서명이 끝나면 ${myCall} 차례예요` : sentAtText(change.createdAt)} />
         <ReceivedPlate>
-          <Card>
-            {accepted ? (
-              <CountdownRow deadline={change.signDueAt} now={data.now} note="서명이 끝나지 않으면 지금 일정대로예요" />
-            ) : (
-              <CountdownRow deadline={change.expiresAt} now={data.now} note="답이 없으면 지금 일정대로예요" />
-            )}
-          </Card>
+          {bothSigned ? null : (
+            <Card>
+              {accepted ? (
+                <CountdownRow deadline={change.signDueAt} now={data.now} note="서명이 끝나지 않으면 지금 일정대로예요" />
+              ) : (
+                <CountdownRow deadline={change.expiresAt} now={data.now} note="답이 없으면 지금 일정대로예요" />
+              )}
+            </Card>
+          )}
           <BeforeAfter change={change} installments={list.data?.installments} paidWord="냈어요" />
           {message ? <MessageCard label="보낸 말" text={message} /> : null}
         </ReceivedPlate>

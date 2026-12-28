@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, failReads, hidesWhenDenied, identity, leave, openChange, REQUEST_ID, resetChangeTests, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, REQUEST_ID, rereadAll, resetChangeTests, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -50,6 +50,19 @@ test('거절: 고른 것만 한 번 보내고 토스트 뒤 약속 상세로. �
   assert.deepEqual(rejects.map((args) => args[1]), [{ reasonCode: 'DATE', message: '시험 글' }]);
   assert.deepEqual(messages, ['거절을 보냈어요']);
   assert.deepEqual(screen.navigations, [leave(ANSWER_ID)]);
+});
+
+test('거절 화면은 상대가 다시 보낼 수 있을 때만 그렇게 말한다', async () => {
+  const again = async (patch: object) => {
+    const screen = await openChange('7b', asked);
+    changeMock.editMockChange(REQUEST_ID, patch);
+    await rereadAll(screen);
+    await screen.press('거절하기');
+    assert.ok(screen.has('거절해도 지금 일정 그대로예요'));
+    return screen.has('고쳐서 다시 보낼 수 있어요');
+  };
+  assert.equal(await again({}), true);
+  assert.equal(await again({ requestNo: 3 }), false);
 });
 
 test('수락 응답을 잃음: 저장돼 있으면 서명으로, 아니면 모른다고 알리고 저절로 다시 보내지 않는다', async () => {

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import type { CreateChangeRequest } from '../../../types/index.ts';
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, failReads, hidesWhenDenied, identity, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, failReads, hidesWhenDenied, identity, leave, openChange, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -126,6 +126,53 @@ test('기다리는 사이 상대가 수락하고 서명하면 띠로 알리고, 
   assert.equal(signs.length, 1);
   assert.deepEqual(screen.navigations, [leave(SEND_ID)]);
   assert.equal(messages.length, 1);
+});
+
+test('다음 회차와 붙은 회차는 고를 날이 없어 막고, 날짜는 다음 회차 전날까지만', async () => {
+  const sends = spy('mockStorySend');
+  const screen = await openChange('7a-tight', (one) => one.has('다음 회차가 3월 1일이라'));
+  const dates = () => screen.parts('DateSheet')[0] as { min: string; max?: string };
+  const options = () => (screen.parts('Segmented')[0] as { options: { disabled: boolean }[] }).options.map(({ disabled }) => disabled);
+  assert.equal(screen.canPress(NEXT), false);
+  assert.deepEqual(options(), [true, true]);
+  const second = () => (screen.parts('Pressable') as { accessibilityLabel?: string; onPress: () => void }[]).find(({ accessibilityLabel }) => accessibilityLabel?.startsWith('2-2회차, '));
+  await screen.run(() => second()?.onPress());
+  assert.deepEqual(options(), [false, false]);
+  assert.equal(dates().max, '2027-03-29');
+  await send(screen);
+  await until(screen, () => waiting(screen));
+  const { newSchedule } = sends[0][1] as CreateChangeRequest;
+  assert.deepEqual(newSchedule.map(({ dueDate }) => dueDate), ['2027-02-28', '2027-03-01', '2027-03-08', '2027-03-31']);
+});
+
+test('목업 서버도 날짜 순서와 회차 금액을 본다', () => {
+  story.setChangeScenario('7a');
+  const rows = [{ label: '2', dueDate: '2027-04-15', amount: 100_000 }, { label: '3', dueDate: '2027-03-31', amount: 100_000 }];
+  const invalid = (newSchedule: typeof rows) => assert.throws(() => story.mockStorySend(SEND_ID as 1091, { type: 'POSTPONE', newSchedule }), { code: 'SCHEDULE_INVALID' });
+  invalid(rows);
+  invalid([{ ...rows[0], dueDate: '2027-03-31' }, rows[1]]);
+  invalid([{ ...rows[0], dueDate: '2027-03-05', amount: 0 }, { ...rows[1], amount: 200_000 }]);
+});
+
+test('고치는 사이 회차를 모두 갚았으면 빈 화면 대신 알리고 약속 상세로', async () => {
+  const screen = await openChange('7a', editing);
+  const { changeStoryList } = story;
+  Object.assign(story, {
+    changeStoryList: (id: number) => {
+      const list = changeStoryList(id)!;
+      return { ...list, remaining: 0, paid: list.principal, installments: list.installments.map((item) => ({ ...item, status: 'PAID' as const })) };
+    },
+  });
+  await rereadAll(screen);
+  await until(screen, () => title(screen) === '바꿀 회차가 없어요');
+  await tap(screen);
+  assert.deepEqual(screen.navigations, [leave(SEND_ID)]);
+});
+
+test('두 사람이 서명했는데 아직 수락됨이면 상대 차례라고 하지 않는다', async () => {
+  const screen = await openChange('7a-applying', (one) => one.has('두 사람 서명이 끝났어요'));
+  assert.equal(screen.has('차례예요'), false);
+  assert.equal(screen.button('원문 보고 서명하기'), undefined);
 });
 
 test('상대가 수락만 했으면 서명도 거두기도 없이 기다린다', async () => {

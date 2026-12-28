@@ -7,15 +7,22 @@ import type { ChangeRequest } from '../types/index.ts';
 import {
   acceptSingleCopy,
   answerQuestion,
+  canChange,
+  canRepropose,
   draftFor,
   draftFromPlan,
   draftProblem,
   gapText,
+  maxDateOf,
   minDateOf,
   newScheduleOf,
+  nextDueOf,
+  rejectedPlans,
   rejectedResult,
   rejectSingleCopy,
   reproposeBlock,
+  reproposeBlockCopy,
+  roomNote,
   sameSchedule,
   sendFailure,
   withAmount,
@@ -27,6 +34,8 @@ const second = { label: '2', dueDate: '2027-02-28', amount: 100_001 };
 const third = { label: '3', dueDate: '2027-03-31', amount: 100_000 };
 const open = [second, third];
 const TODAY = '2027-02-10';
+/** 2회차 다음 안 끝난 회차의 날 */
+const NEXT = third.dueDate;
 const change = (patch: Partial<ChangeRequest> = {}): ChangeRequest => ({
   changeId: 1, changeGroupId: 1, requestNo: 1, type: 'SPLIT', requesterRole: 'BORROWER', before: open,
   after: [{ label: '2-1', dueDate: '2027-02-28', amount: 72_001 }, { label: '2-2', dueDate: '2027-03-05', amount: 28_000 }, third],
@@ -35,8 +44,8 @@ const change = (patch: Partial<ChangeRequest> = {}): ChangeRequest => ({
 });
 
 test('처음 안은 합계가 맞고, 새 일정은 안 끝난 회차 전부', () => {
-  const draft = draftFor(second, 'SPLIT', TODAY);
-  assert.equal(draftProblem(second, draft, TODAY), null);
+  const draft = draftFor(second, 'SPLIT', TODAY, NEXT);
+  assert.equal(draftProblem(second, draft, TODAY, NEXT), null);
   const next = newScheduleOf(open, draft)!;
   assert.deepEqual(next.map(({ label }) => label), ['2-1', '2-2', '3']);
   assert.equal(next.reduce((sum, { amount }) => sum + amount, 0), 200_001);
@@ -44,21 +53,71 @@ test('처음 안은 합계가 맞고, 새 일정은 안 끝난 회차 전부', (
 });
 
 test('앞 조각을 고치면 뒤 조각이 나머지, 뒤 조각만 고치면 합계가 어긋난다', () => {
-  const draft = draftFor(second, 'SPLIT', TODAY);
+  const draft = draftFor(second, 'SPLIT', TODAY, NEXT);
   assert.equal(withAmount(draft, 0, 72_001, second.amount).pieces[1].amount, 28_000);
   const off = withAmount(draft, 1, 1, second.amount);
-  assert.equal(draftProblem(second, off, TODAY), 'SUM');
+  assert.equal(draftProblem(second, off, TODAY, NEXT), 'SUM');
   assert.match(gapText(off, second.amount), /모자라요$/);
-  assert.equal(draftProblem(second, withAmount(draft, 0, second.amount, second.amount), TODAY), 'AMOUNT');
+  assert.equal(draftProblem(second, withAmount(draft, 0, second.amount, second.amount), TODAY, NEXT), 'AMOUNT');
 });
 
 test('앞당길 수 없고, 이미 지난 회차는 오늘부터', () => {
-  const draft = draftFor(second, 'SPLIT', TODAY);
-  assert.equal(draftProblem(second, withDate(draft, 0, '2027-02-27'), TODAY), 'DATE');
+  const draft = draftFor(second, 'SPLIT', TODAY, NEXT);
+  assert.equal(draftProblem(second, withDate(draft, 0, '2027-02-27'), TODAY, NEXT), 'DATE');
   assert.equal(withDate(draft, 0, '2027-03-20').pieces[1].dueDate, '2027-03-21');
   assert.equal(minDateOf(draft, second, null, TODAY), '2027-03-01');
   assert.equal(minDateOf(draft, second, 0, '2027-03-10'), '2027-03-10');
-  assert.equal(draftProblem(second, { ...draft, type: 'POSTPONE', postponeTo: second.dueDate }, TODAY), 'DATE');
+  assert.equal(draftProblem(second, { ...draft, type: 'POSTPONE', postponeTo: second.dueDate }, TODAY, NEXT), 'DATE');
+});
+
+test('새 날짜는 다음 안 끝난 회차보다 앞이어야 하고 같은 날도 안 된다. 마지막 회차는 끝이 없다', () => {
+  const draft = draftFor(second, 'SPLIT', TODAY, NEXT);
+  const postpone = (postponeTo: string) => ({ ...draft, type: 'POSTPONE' as const, postponeTo });
+  assert.equal(nextDueOf(open, '2'), '2027-03-31');
+  assert.equal(draftProblem(second, postpone('2027-03-30'), TODAY, NEXT), null);
+  assert.equal(draftProblem(second, postpone('2027-03-31'), TODAY, NEXT), 'DATE');
+  assert.equal(draftProblem(second, postpone('2027-04-15'), TODAY, NEXT), 'DATE');
+  assert.equal(draftProblem(second, withDate(draft, 1, '2027-03-31'), TODAY, NEXT), 'DATE');
+  assert.equal(maxDateOf(null, NEXT), '2027-03-30');
+  assert.equal(maxDateOf(1, NEXT), '2027-03-30');
+  // 앞 조각을 마지막 날로 골라도 뒤 조각의 날이 남는다
+  assert.equal(draftProblem(second, withDate(draft, 0, maxDateOf(0, NEXT)!), TODAY, NEXT), null);
+  for (const schedule of [open, [third]]) assert.equal(nextDueOf(schedule, '3'), null);
+  assert.equal(maxDateOf(null, null), undefined);
+  assert.equal(draftProblem(third, { ...draftFor(third, 'POSTPONE', TODAY, null), postponeTo: '2028-12-31' }, TODAY, null), null);
+});
+
+test('두 조각의 날짜는 앞이 먼저이고 같은 날도 안 된다', () => {
+  const draft = draftFor(second, 'SPLIT', TODAY, NEXT);
+  assert.equal(draftProblem(second, { ...draft, pieces: [draft.pieces[0], { ...draft.pieces[1], dueDate: draft.pieces[0].dueDate }] }, TODAY, NEXT), 'DATE');
+  assert.equal(draftProblem(second, { ...draft, pieces: [{ ...draft.pieces[0], dueDate: '2027-03-10' }, draft.pieces[1]] }, TODAY, NEXT), 'DATE');
+  assert.equal(minDateOf(withDate(draft, 0, '2027-03-02'), second, 1, TODAY), '2027-03-03');
+});
+
+test('이미 나눈 회차: 처음 날짜는 다음 조각보다 앞, 고를 날이 없는 방법은 막고 까닭을 말한다', () => {
+  const again = draftFor(second, 'SPLIT', TODAY, '2027-03-05');
+  assert.deepEqual([again.pieces[1].dueDate, again.postponeTo], ['2027-03-04', '2027-03-04']);
+  assert.equal(draftProblem(second, again, TODAY, '2027-03-05'), null);
+  // 하루 차이면 둘 다, 이미 지난 회차가 내일 회차와 붙어 있으면 오늘로 미루기만
+  for (const type of ['SPLIT', 'POSTPONE'] as const) {
+    assert.equal(canChange(second, type, TODAY, '2027-03-01'), false);
+    assert.equal(draftProblem(second, draftFor(second, type, TODAY, '2027-03-01'), TODAY, '2027-03-01'), 'ROOM');
+  }
+  assert.match(roomNote(second, TODAY, '2027-03-01')!, /다른 회차를 골라 주세요/);
+  const late = draftFor(second, 'SPLIT', '2027-03-04', '2027-03-05');
+  assert.deepEqual([late.type, late.postponeTo], ['POSTPONE', '2027-03-04']);
+  assert.equal(draftProblem(second, late, '2027-03-04', '2027-03-05'), null);
+  assert.match(roomNote(second, '2027-03-04', '2027-03-05')!, /날짜 미루기만/);
+  assert.equal(roomNote(second, TODAY, '2027-03-02'), null);
+});
+
+test('회차 하나는 1,000만 원까지', () => {
+  const big = { ...second, amount: 10_000_001 };
+  assert.equal(draftProblem(big, draftFor(big, 'POSTPONE', TODAY, NEXT), TODAY, NEXT), 'AMOUNT');
+  const draft = draftFor(big, 'SPLIT', TODAY, NEXT);
+  assert.equal(draftProblem(big, withAmount(draft, 0, 10_000_000, big.amount), TODAY, NEXT), null);
+  const huge = { ...second, amount: 10_000_002 };
+  assert.equal(draftProblem(huge, withAmount(draft, 0, 10_000_001, huge.amount), TODAY, NEXT), 'AMOUNT');
 });
 
 test('거절된 안을 채운다. 그사이 회차가 바뀌었으면 채우지 않는다', () => {
@@ -73,14 +132,32 @@ test('거절 결과: 내가 보낸 단일 요청만, 끝난 변경은 번호를 
   assert.equal(rejectedResult(group(change(), 'OPEN'), 'LENDER'), null);
   assert.equal(rejectedResult(group(change({ batchId: 3 }), 'OPEN'), 'BORROWER'), null);
   assert.equal(rejectedResult(group(change(), 'ENDED'), 'BORROWER'), null);
-  assert.ok(rejectedResult(group(change(), 'ENDED'), 'BORROWER', 1));
+  assert.equal(rejectedResult(group(change(), 'OPEN'), 'BORROWER')?.state, 'open');
+  assert.equal(rejectedResult(group(change(), 'ENDED'), 'BORROWER', 1)?.state, 'late');
+  // 뒤에 다른 변경이 있으면 왜 끝났는지 모른다
+  const later = { changeGroupId: 2, status: 'ACCEPTED' as const, reproposeUntil: null, requests: [change({ changeId: 2, status: 'APPLIED', createdAt: '2027-02-12T00:00:00Z' })] };
+  assert.equal(rejectedResult({ groups: [later, ...group(change(), 'ENDED')!.groups] }, 'BORROWER', 1)?.state, 'ended');
+  // 같은 조건을 막는 안은 열린 변경에서 거절된 것만
+  assert.deepEqual(rejectedPlans(group(change(), 'OPEN')), [change().after]);
+  assert.deepEqual(rejectedPlans(group(change(), 'ENDED')), []);
+  assert.deepEqual(rejectedPlans(group(change({ status: 'WITHDRAWN' }), 'OPEN')), []);
 });
 
 test('다시 제안 기한은 그날까지, 요청 3번째 거절이면 끝', () => {
-  const result = { change: change(), reproposeUntil: '2027-02-27' };
+  const result = { change: change(), reproposeUntil: '2027-02-27', state: 'open' as const };
   assert.equal(reproposeBlock(result, 3, '2027-02-27'), null);
   assert.equal(reproposeBlock(result, 3, '2027-02-28'), 'late');
   assert.equal(reproposeBlock({ ...result, change: change({ requestNo: 3 }) }, 3, '2027-02-27'), 'full');
+  // 끝난 변경은 서버가 날을 주지 않아도(null) 막는다
+  assert.equal(reproposeBlock({ ...result, reproposeUntil: null, state: 'late' }, 3, '2027-02-20'), 'late');
+  assert.equal(reproposeBlock({ ...result, reproposeUntil: null, state: 'ended' }, 3, '2027-02-20'), 'ended');
+  assert.doesNotMatch(JSON.stringify(reproposeBlockCopy('late', { ...result, reproposeUntil: null, state: 'late' }, 3)), /null|undefined|NaN/);
+});
+
+test('답하는 쪽: 상대가 다시 보낼 수 있는 것은 요청이 남았고 원래 상환일 전날까지', () => {
+  assert.equal(canRepropose(change(), 3, '2027-02-27'), true);
+  assert.equal(canRepropose(change(), 3, '2027-02-28'), false);
+  assert.equal(canRepropose(change({ requestNo: 3 }), 3, '2027-02-11'), false);
 });
 
 test('보내기 실패: 결과를 모르면 저장된 요청과 견주고, 503 도 결과 모름이고 앱이 못 보낸 것만 저장 안 됨으로 본다', () => {

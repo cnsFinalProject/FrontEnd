@@ -9,7 +9,6 @@ import { changeMock, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, s
 resetChangeTests();
 
 const NEXT = '확인하러 가기';
-const SEND = '도윤님께 보내기';
 const waiting = (screen: Screen) => screen.has('도윤님 답을 기다려요');
 const rejected = (screen: Screen) => screen.has('도윤님이 거절했어요');
 const amounts = (screen: Screen) => screen.parts('TextInput') as { value: string; onChangeText: (text: string) => void }[];
@@ -29,7 +28,8 @@ test('7c: 거절된 안을 채워 고치기로 가고, 같은 조건 그대로�
   await screen.press('고쳐서 다시 제안하기 (1/3)');
   assert.deepEqual(amounts(screen).map(({ value }) => value), ['7만 2천 원', '2만 8천 원']);
   await screen.press(NEXT);
-  assert.equal(screen.canPress(SEND), false);
+  assert.ok(screen.has('거절된 안과 같아요'));
+  assert.equal(screen.button('도윤님께 보내기 (2/3)'), undefined);
   assert.equal(sends.length, 0);
   await screen.back();
   await screen.run(() => amounts(screen)[0].onChangeText('80000'));
@@ -52,11 +52,20 @@ test('7c: 지금 일정대로 갚기는 물어보기만 하고 아무것도 보�
 });
 
 for (const [scenario, wanted, props] of [
-  ['7c-late', '다시 제안 기한이 지났어요', {}],
+  ['7c-late', '다시 제안 기한이 지났어요', { requestId: REQUEST_ID }],
+  ['7c-old', '다시 제안할 수 없어요', { requestId: REQUEST_ID }],
   ['7c-full', '더 보낼 수 없어요', { requestId: REQUEST_ID }],
 ] as const)
   test(`${scenario}: 다시 제안할 수 없으면 알리고 약속 상세로`, async () => {
     const screen = await openChange(scenario, (one) => title(one) === wanted, props);
+    // 요청 뒤 일정이 바뀌었으면 지금 회차와 요청 때의 일정을 따로 보인다
+    assert.equal(screen.has('요청을 보낼 때의 일정'), scenario === '7c-old');
+    assert.equal(screen.canPress('고쳐서 다시 제안하기 (1/3)'), false);
     await tap(screen);
     assert.deepEqual(screen.navigations, [leave(SEND_ID)]);
   });
+
+test('7c-late: 번호 없이 열면 끝난 변경 대신 새로 고치기', async () => {
+  const screen = await openChange('7c-late', (one) => one.canPress(NEXT));
+  assert.equal(title(screen), undefined);
+});

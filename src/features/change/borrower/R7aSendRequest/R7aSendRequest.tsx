@@ -16,6 +16,8 @@ import {
   draftFromPlan,
   draftProblem,
   newScheduleOf,
+  nextDueOf,
+  nothingToChangeCopy,
   openSchedule,
   rejectedPlans,
   sameSchedule,
@@ -85,7 +87,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
 
   const open = openSchedule(list.installments);
   const openKey = JSON.stringify(open);
-  const start = (): ChangeDraft | null => (from && draftFromPlan(open, from, today)) ?? (open[0] ? draftFor(open[0], type, today) : null);
+  const start = (): ChangeDraft | null => (from && draftFromPlan(open, from, today)) ?? (open[0] ? draftFor(open[0], type, today, nextDueOf(open, open[0].label)) : null);
   const [draft, setDraft] = useState(start);
   const [step, setStep] = useState<'edit' | 'confirm'>('edit');
   const [message, setMessage] = useState('');
@@ -107,7 +109,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
 
   const target = open.find(({ label }) => label === draft?.label);
   const schedule = draft && newScheduleOf(open, draft);
-  const problem = draft && target ? draftProblem(target, draft, today) : 'DATE';
+  const problem = draft && target ? draftProblem(target, draft, today, nextDueOf(open, target.label)) : 'DATE';
 
   const send = useChangeSend(contractId, {
     onDone: (_kind, change) => {
@@ -169,8 +171,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
     if (!sending) toEdit();
   };
 
-  if (!draft || !target || !schedule) return null;
-  const same = [...rejectedPlans(history), ...(refused ? [refused] : [])].some((plan) => sameSchedule(plan, schedule));
+  const same = schedule !== null && [...rejectedPlans(history), ...(refused ? [refused] : [])].some((plan) => sameSchedule(plan, schedule));
 
   const close = () => setDialog(null);
   const closer: SheetAction = { label: '닫기', onPress: close };
@@ -196,6 +197,16 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const spec: DialogSpec | null = unread
     ? unreadSpec({ reread: onReread, reading: rereading, home: () => go(goHome) })
     : dialog && { ...sendCopy(dialog, call, { changesMax: limits?.changesMax ?? 3, requestsMax: limits?.requestsMax ?? 3 }), tag: '예외', ...actions[dialog] };
+  // 고치는 사이 회차를 모두 갚음(다른 기기 등): 빈 화면 대신 까닭을 알리고 약속 상세로
+  if (!draft || !target || !schedule)
+    return (
+      <>
+        <ReceivedPage title={SEND_TITLE} steps={SEND_STEPS} step={0} onBack={onBack}>
+          {null}
+        </ReceivedPage>
+        <ChangeSheet spec={unread ? spec : { ...nothingToChangeCopy, tag: '예외', ...toDetail }} />
+      </>
+    );
   return (
     <>
       <ReceivedPage key={step} title={SEND_TITLE} steps={SEND_STEPS} step={confirming ? 1 : 0} onBack={back}>
@@ -224,9 +235,10 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
             draft={draft}
             problem={problem}
             today={today}
+            nextDue={nextDueOf(open, target.label)}
             onPick={(label) => {
               const item = open.find((one) => one.label === label);
-              if (item && label !== draft.label) setDraft(draftFor(item, draft.type, today));
+              if (item && label !== draft.label) setDraft(draftFor(item, draft.type, today, nextDueOf(open, label)));
             }}
             onChange={setDraft}
             onNext={() => {

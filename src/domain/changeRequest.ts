@@ -1,6 +1,7 @@
 // 갚는 중 변경(7a 보내기, 7b 답하기, 7c 거절 결과)의 셈과 글, 주인 진성민(4.6.1~4.6.3)
 // 받는 쪽의 화면 고르기와 답 실패는 묶음 요청(7m)과 규칙이 같아 bundleReceived.ts 를 쓴다. 여기는 고치기, 보내기, 7a 와 7b 의 글만 맡는다.
 // 새 일정의 합계는 남은 돈 그대로이고, 원래 날짜보다 앞당길 수 없다(F-CTR-26). 서버가 다시 검사한다(API-CTR-29 SCHEDULE_INVALID).
+// 새 날짜는 다음 안 끝난 회차보다 앞이어야 한다(SCHEDULE_INVALID 의 날짜 순서). 같은 날과 마지막 회차의 끝은 명세에 없어 같은 날은 막고 마지막 회차는 끝을 두지 않는다(src/api/MISSING.md).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { ChangeHistory, ChangeRejectReason, ChangeRequest, ChangeType, Contract, Installment, PartyRole, RejectChangeRequest, ScheduleItem } from '../types/index.ts';
@@ -39,12 +40,40 @@ export const openSchedule = (installments: readonly Installment[]): ScheduleItem
 /** 고를 수 있는 첫날: 원래 날짜(앞당길 수 없음). 이미 지났으면 오늘 */
 const firstDay = (item: ScheduleItem, today: string): string => (item.dueDate < today ? today : item.dueDate);
 
-/** 회차를 고른 바로 뒤의 안: 똑같이 둘로, 날짜는 원래 날과 한 주 뒤 */
-export function draftFor(item: ScheduleItem, type: ChangeType, today: string): ChangeDraft {
+/** 미루기의 첫날: 원래 날짜 다음 날. 이미 지났으면 오늘 */
+const firstPostpone = (item: ScheduleItem, today: string): string => {
+  const next = addDays(item.dueDate, 1);
+  return next < today ? today : next;
+};
+
+/** 고른 회차 바로 뒤의 안 끝난 회차 날. 새 날짜는 모두 이날보다 앞이어야 한다. 마지막 회차면 null(끝 없음) */
+export function nextDueOf(open: readonly ScheduleItem[], label: string | undefined): string | null {
+  const index = open.findIndex((item) => item.label === label);
+  return index < 0 ? null : (open[index + 1]?.dueDate ?? null);
+}
+
+/** 그 방법으로 고를 날이 있는지. 나누기는 다음 회차 앞에 두 날, 미루기는 하루가 있어야 한다 */
+export function canChange(item: ScheduleItem, type: ChangeType, today: string, nextDue: string | null): boolean {
+  if (nextDue === null) return true;
+  return (type === 'SPLIT' ? addDays(firstDay(item, today), 1) : firstPostpone(item, today)) < nextDue;
+}
+
+/** 회차를 고른 바로 뒤의 안: 똑같이 둘로, 날짜는 원래 날과 한 주 뒤(다음 회차가 더 가까우면 그 전날). 그 방법으로 고를 날이 없고 다른 방법은 되면 다른 방법으로 */
+export function draftFor(item: ScheduleItem, wanted: ChangeType, today: string, nextDue: string | null): ChangeDraft {
+  const other = wanted === 'SPLIT' ? 'POSTPONE' : 'SPLIT';
+  const type = !canChange(item, wanted, today, nextDue) && canChange(item, other, today, nextDue) ? other : wanted;
   const start = firstDay(item, today);
   const [first, second] = evenAmounts(item.amount, 2);
-  const later = addDays(start, FIRST_GAP_DAYS);
-  return { label: item.label, type, pieces: [{ dueDate: start, amount: first ?? item.amount }, { dueDate: later, amount: second ?? 0 }], postponeTo: later };
+  const week = addDays(start, FIRST_GAP_DAYS);
+  const last = nextDue === null || week < nextDue ? week : addDays(nextDue, -1);
+  /** 고를 날이 없으면 첫날을 두고 보내기를 막는다(draftProblem) */
+  const later = (min: string) => (last < min ? min : last);
+  return {
+    label: item.label,
+    type,
+    pieces: [{ dueDate: start, amount: first ?? item.amount }, { dueDate: later(addDays(start, 1)), amount: second ?? 0 }],
+    postponeTo: later(firstPostpone(item, today)),
+  };
 }
 
 /** 거절된 안을 고치는 처음 모습. 그사이 회차가 바뀌었거나 두 조각, 한 날짜로 볼 수 없는 안이면 null */
@@ -52,7 +81,7 @@ export function draftFromPlan(open: readonly ScheduleItem[], change: Pick<Change
   if (!sameSchedule(open, change.before)) return null;
   const [group, another] = swapGroups(change);
   if (!group || another || group.rows.length > 2) return null;
-  const base = draftFor(group.target, change.type, today);
+  const base = draftFor(group.target, change.type, today, nextDueOf(open, group.target.label));
   const [first, second] = group.rows;
   if (!first) return null;
   if (!second) return { ...base, type: 'POSTPONE', postponeTo: first.dueDate };
@@ -76,9 +105,11 @@ export function withDate(draft: ChangeDraft, index: 0 | 1, dueDate: string): Cha
 export function minDateOf(draft: ChangeDraft, item: ScheduleItem, piece: 0 | 1 | null, today: string): string {
   if (piece === 0) return firstDay(item, today);
   if (piece === 1) return addDays(draft.pieces[0].dueDate, 1);
-  const next = addDays(item.dueDate, 1);
-  return next < today ? today : next;
+  return firstPostpone(item, today);
 }
+
+/** 그 칸에서 고를 수 있는 마지막 날: 다음 회차 전날(나누기의 앞 조각은 뒤 조각 자리를 남긴다). 마지막 회차면 끝 없음 */
+export const maxDateOf = (piece: 0 | 1 | null, nextDue: string | null): string | undefined => (nextDue === null ? undefined : addDays(nextDue, piece === 0 ? -2 : -1));
 
 /** 새 일정(안 끝난 회차 전부). 고른 회차가 없어졌으면 null */
 export function newScheduleOf(open: readonly ScheduleItem[], draft: ChangeDraft): ScheduleItem[] | null {
@@ -90,18 +121,20 @@ export function newScheduleOf(open: readonly ScheduleItem[], draft: ChangeDraft)
   return [...open.slice(0, index), ...rows, ...open.slice(index + 1)];
 }
 
-/** 보내기 전에 앱이 막는 것: 합계가 다름, 0원이거나 한도 넘음, 날짜(앞당김, 지남, 순서, 그대로) */
-export type DraftProblem = 'SUM' | 'AMOUNT' | 'DATE';
+/** 보내기 전에 앱이 막는 것: 다음 회차 앞에 고를 날이 없음, 합계가 다름, 0원이거나 한도 넘음, 날짜(앞당김, 지남, 두 조각이나 다음 회차와의 순서, 그대로) */
+export type DraftProblem = 'ROOM' | 'SUM' | 'AMOUNT' | 'DATE';
 
-export function draftProblem(item: ScheduleItem, draft: ChangeDraft, today: string): DraftProblem | null {
+export function draftProblem(item: ScheduleItem, draft: ChangeDraft, today: string, nextDue: string | null): DraftProblem | null {
+  if (!canChange(item, draft.type, today, nextDue)) return 'ROOM';
+  const inOrder = (last: string) => nextDue === null || last < nextDue;
   if (draft.type === 'POSTPONE') {
     if (item.amount > DAILY_LIMIT_WON) return 'AMOUNT';
-    return draft.postponeTo >= minDateOf(draft, item, null, today) ? null : 'DATE';
+    return draft.postponeTo >= firstPostpone(item, today) && inOrder(draft.postponeTo) ? null : 'DATE';
   }
   const [first, second] = draft.pieces;
   if (sumAmount(draft.pieces) !== item.amount) return 'SUM';
   if (draft.pieces.some(({ amount }) => !Number.isSafeInteger(amount) || amount < 1 || amount > DAILY_LIMIT_WON)) return 'AMOUNT';
-  return first.dueDate >= firstDay(item, today) && second.dueDate > first.dueDate ? null : 'DATE';
+  return first.dueDate >= firstDay(item, today) && second.dueDate > first.dueDate && inOrder(second.dueDate) ? null : 'DATE';
 }
 
 /** 합계 줄의 안 맞는 글 「1만 원 모자라요」 */
@@ -116,6 +149,17 @@ export function problemNote(problem: DraftProblem | null): string | null {
   return problem === 'DATE' ? '날짜를 다시 골라 주세요' : null;
 }
 
+/** 다음 회차와 붙어 있어 못 고르는 방법의 까닭. 둘 다 고를 수 있으면 null */
+export function roomNote(item: ScheduleItem, today: string, nextDue: string | null): string | null {
+  if (nextDue === null || canChange(item, 'SPLIT', today, nextDue)) return null;
+  const why = `다음 회차가 ${longDate(nextDue)}이라`;
+  return canChange(item, 'POSTPONE', today, nextDue) ? `${why} 나눌 날이 없어요. 날짜 미루기만 할 수 있어요` : `${why} 나누거나 미룰 날이 없어요. 다른 회차를 골라 주세요`;
+}
+
+/** 날짜 고르기 알림창의 안내 */
+export const dateNote = (nextDue: string | null): string =>
+  nextDue === null ? '원래 날짜보다 앞당길 수는 없어요' : `다음 회차 ${longDate(nextDue)}보다 앞이어야 해요`;
+
 export const sameSchedule = (a: readonly ScheduleItem[], b: readonly ScheduleItem[]): boolean =>
   a.length === b.length && a.every((item, index) => item.dueDate === b[index].dueDate && item.amount === b[index].amount);
 
@@ -126,24 +170,48 @@ export function rejectedPlans(history: Pick<ChangeHistory, 'groups'> | undefined
   return (history?.groups ?? []).filter(({ status }) => status === 'OPEN').flatMap(({ requests }) => requests.filter(({ status }) => status === 'REJECTED').map(({ after }) => after));
 }
 
-export type RejectedResult = { change: ChangeRequest; reproposeUntil: string | null };
+/**
+ * state 는 이 요청이 들어 있는 변경이 아직 열려 있는지. late 는 다시 제안 기한이 지나 끝남, ended 는 까닭을 모르거나 다른 까닭으로 끝남.
+ * 끝난 변경은 reproposeUntil 이 null 이다(API-CTR-33). 그것만으로는 다시 보낼 수 있는지 알 수 없다
+ */
+export type RejectedResult = { change: ChangeRequest; reproposeUntil: string | null; state: 'open' | 'late' | 'ended' };
+
+/**
+ * 끝난 변경의 까닭. 마지막 요청이 거절로 끝난 변경은 3번을 다 썼거나, 다시 제안 기한이 지났거나, 상대가 새로 변경을 보냈을 때 끝난다(ChangeGroup.status).
+ * 3번은 요청 번호로 알고, 뒤에 다른 변경이 없으면 기한이다. 그 밖에는 까닭을 말하지 않는다
+ */
+function endedState(groups: ChangeHistory['groups'], group: ChangeHistory['groups'][number], change: ChangeRequest): 'late' | 'ended' {
+  const last = group.requests.at(-1)?.changeId === change.changeId;
+  const newer = groups.some((one) => one !== group && one.requests.some(({ createdAt }) => Date.parse(createdAt) > Date.parse(change.createdAt)));
+  return group.status === 'ENDED' && last && !newer ? 'late' : 'ended';
+}
 
 /**
  * 7c 로 보일 거절 결과. wanted(방금 답 기다림에서 본 요청)가 있으면 그 요청, 없으면 아직 끝나지 않은 변경의 마지막 요청이 거절된 것일 때.
  * 상대가 거절한 내 요청만이고 묶음(7l)은 아니다
  */
 export function rejectedResult(history: Pick<ChangeHistory, 'groups'> | undefined, myRole: PartyRole, wanted?: number): RejectedResult | null {
-  for (const { status, reproposeUntil, requests } of history?.groups ?? []) {
+  const groups = history?.groups ?? [];
+  for (const group of groups) {
+    const { status, reproposeUntil, requests } = group;
     const change = wanted === undefined ? (status === 'OPEN' ? requests.at(-1) : undefined) : requests.find(({ changeId }) => changeId === wanted);
-    if (change?.status === 'REJECTED' && change.requesterRole === myRole && change.batchId === null) return { change, reproposeUntil };
+    if (change?.status === 'REJECTED' && change.requesterRole === myRole && change.batchId === null) return { change, reproposeUntil, state: status === 'OPEN' ? 'open' : endedState(groups, group, change) };
   }
   return null;
 }
 
-/** 더 제안할 수 없는 까닭. late 다시 제안 기한이 지남(a1), full 요청 3번을 다 씀(a2) */
-export function reproposeBlock({ change, reproposeUntil }: RejectedResult, requestsMax: number, today: string): 'late' | 'full' | null {
+export type ReproposeBlock = 'late' | 'full' | 'ended';
+/** 더 제안할 수 없는 까닭. late 다시 제안 기한이 지남(a1), full 요청 3번을 다 씀(a2), ended 다른 까닭으로 끝난 변경 */
+export function reproposeBlock({ change, reproposeUntil, state }: RejectedResult, requestsMax: number, today: string): ReproposeBlock | null {
   if (change.requestNo >= requestsMax) return 'full';
+  if (state !== 'open') return state;
   return reproposeUntil !== null && today > reproposeUntil ? 'late' : null;
+}
+
+/** 답하는 쪽(7b)에서 본, 거절하면 상대가 고쳐서 다시 보낼 수 있는지: 요청이 남았고 바꾸려던 회차 중 가장 이른 원래 상환일 전날까지(F-CTR-27) */
+export function canRepropose(change: Pick<ChangeRequest, 'before' | 'after' | 'requestNo'>, requestsMax: number, today: string): boolean {
+  const dues = swapGroups(change).map(({ target }) => target.dueDate);
+  return change.requestNo < requestsMax && dues.length > 0 && dues.every((due) => today < due);
 }
 
 export const REASON_LABEL: Readonly<Record<ChangeRejectReason, string>> = { MORE_INSTALLMENTS: '회차가 늘어나요', DATE: '날짜', AMOUNT: '금액', OTHER: '기타' };
@@ -265,11 +333,14 @@ export function sendCopy(dialog: SendDialog, peer: string, limits: { changesMax:
     case 'repaying':
       return plain('결과를 기다리는 갚기가 있어요', '갚기 결과가 나오면 보낼 수 있어요.', '지금 일정 그대로예요.');
     case 'schedule':
-      return plain('일정을 다시 확인해 주세요', '요청은 가지 않았어요.', '그사이 회차나 남은 돈이 바뀌었을 수 있어요.', '지금 일정으로 다시 고쳐 주세요.');
+      return plain('일정을 다시 확인해 주세요', '요청은 가지 않았어요.', '날짜 순서나 금액이 맞지 않거나, 그사이 회차가 바뀌었을 수 있어요.', '지금 일정을 보고 다시 고쳐 주세요.');
     case 'unsure':
       return plain('아직 확인하지 못했어요', '요청이 가지 않았을 수 있어요.', '연결을 확인하고 다시 보내 주세요.');
   }
 }
+
+/** 피그마에 없음: 고치는 사이 남은 회차가 모두 끝남 */
+export const nothingToChangeCopy: DialogCopy = plain('바꿀 회차가 없어요', '남은 회차를 모두 갚았어요.');
 
 /** 7a a3. 다시 제안할 수 있을 때만 그 날을 말한다 */
 export function rejectedCopy(peer: string, reproposeUntil: string | null): DialogCopy {
@@ -282,10 +353,12 @@ export const withdrawCopy: DialogCopy = plain('요청을 거둘까요?', '거두
 /** 피그마에 없음: 거두기 결과를 모르고 요청은 아직 그대로 */
 export const withdrawUnsureCopy: DialogCopy = plain('아직 확인하지 못했어요', '요청이 거둬지지 않았을 수 있어요.', '연결을 확인하고 다시 눌러 주세요.');
 
-/** 7c a1, a2 */
-export function reproposeBlockCopy(block: 'late' | 'full', result: RejectedResult, requestsMax: number): DialogCopy {
+/** 7c a1, a2. ended 는 피그마에 없음 */
+export function reproposeBlockCopy(block: ReproposeBlock, result: RejectedResult, requestsMax: number): DialogCopy {
   if (block === 'full') return plain('더 보낼 수 없어요', `이번 변경에서 요청 ${requestsMax}번을 다 썼어요.`, '지금 일정 그대로예요.', '변경 횟수는 줄지 않았어요.');
-  return plain('다시 제안 기한이 지났어요', '지금 일정 그대로예요.', `${longDate(result.reproposeUntil ?? '')}이 지나 이번 변경이 끝났어요.`, '변경 횟수는 줄지 않았어요.');
+  if (block === 'ended') return plain('다시 제안할 수 없어요', '이 요청이 들어 있던 변경은 끝났어요.', '지금 일정은 약속에서 볼 수 있어요.');
+  const until = result.reproposeUntil ? `${longDate(result.reproposeUntil)}이` : '다시 제안할 수 있는 날이';
+  return plain('다시 제안 기한이 지났어요', '지금 일정 그대로예요.', `${until} 지나 이번 변경이 끝났어요.`, '변경 횟수는 줄지 않았어요.');
 }
 /** 7c a3. 변경을 끝내는 API 가 없어 피그마의 「이번 변경을 끝내면 다시 제안을 쓸 수 없어요」 대신 실제로 일어나는 일만 말한다 */
 export const keepCopy = (reproposeUntil: string | null): DialogCopy =>

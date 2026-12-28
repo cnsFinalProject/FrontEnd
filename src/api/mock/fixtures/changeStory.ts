@@ -13,6 +13,7 @@ import { sha256Hex } from '../../../lib/sha256.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type {
   AcceptChangeResponse,
+  ChangeGroup,
   ChangeLimits,
   ChangeRequest,
   ContractDetail,
@@ -78,16 +79,16 @@ const URL_TTL_MS = 5 * 60_000;
  * 개발 모드 ?devState= 값. 7a, 7c 는 /contract/1091/change, 7b 는 /contract/1092/change/review.
  * 7a 고치기부터(s1), 7a-live 보내고 8초 뒤 상대가 수락하고 서명, 7a-wait 답 기다림(s3), 7a-accepted 수락은 했고 상대 서명 전, 7a-sign 내 서명 차례(s4),
  * 7a-live-reject 보는 동안 거절(a3), 7a-live-expired 답 기한 지남(a4), 7a-open 보내면 이미 보낸 요청이 있음(a1), 7a-theirs 상대가 먼저 보냄(a1b),
- * 7a-fail 앱이 보내지 못함(a2), 7a-limit 3번 다 씀(a6), 7a-repaying 갚기 결과 기다림, 7a-stale 그사이 남은 돈이 바뀜, 7a-lost 저장되고 응답만 못 받음, 7a-lost-none 첫 요청이 서버에 닿지 않음, 7a-lost-503 저장됐는데 답이 503,
+ * 7a-fail 앱이 보내지 못함(a2), 7a-limit 3번 다 씀(a6), 7a-tight 이미 나눈 2-1회차와 2-2회차가 하루 차이라 2-1회차는 못 바꿈, 7a-applying 두 사람이 서명했는데 아직 수락됨, 7a-repaying 갚기 결과 기다림, 7a-stale 그사이 남은 돈이 바뀜, 7a-lost 저장되고 응답만 못 받음, 7a-lost-none 첫 요청이 서버에 닿지 않음, 7a-lost-503 저장됐는데 답이 503,
  * 7a-withdraw-late 거두는 사이 상대가 먼저 수락.
- * 7c 거절됨, 7c-noreason 이유 없음, 7c-postpone 미루기가 거절됨, 7c-again 두 번째 거절, 7c-late 다시 제안 기한 지남(a1), 7c-full 요청 3번 다 씀(a2).
+ * 7c 거절됨, 7c-noreason 이유 없음, 7c-postpone 미루기가 거절됨, 7c-again 두 번째 거절, 7c-late 다시 제안 기한이 지나 끝남(a1), 7c-full 요청 3번 다 씀(a2), 7c-old 끝난 변경 뒤 일정이 바뀜. 뒤 셋은 requestId 를 붙인다.
  * 7b 답하기(s1), 7b-postpone 날짜 미루기, 7b-nomessage 보낸 말 없음, 7b-sign 내 서명 차례(s3), 7b-signed 서명하고 상대를 기다림, 7b-expired a5, 7b-withdrawn a7, 7b-applied 새 일정,
  * 7b-a5 수락하면 기한 지남, 7b-repaying 수락하면 갚기 결과 기다림, 7b-balance 수락하면 남은 돈이 바뀜, 7b-lost, 7b-lost-none 위와 같음, 7b-503 저장 안 되고 답이 503, 7b-live-withdrawn 보는 동안 거둠, 7b-live-applied 상대까지 서명
  */
 export const CHANGE_SCENARIOS = [
   '7a', '7a-live', '7a-wait', '7a-accepted', '7a-sign', '7a-live-reject', '7a-live-expired', '7a-open', '7a-theirs', '7a-fail', '7a-limit', '7a-repaying', '7a-stale',
-  '7a-lost', '7a-lost-none', '7a-lost-503', '7a-withdraw-late',
-  '7c', '7c-noreason', '7c-postpone', '7c-again', '7c-late', '7c-full',
+  '7a-lost', '7a-lost-none', '7a-lost-503', '7a-withdraw-late', '7a-tight', '7a-applying',
+  '7c', '7c-noreason', '7c-postpone', '7c-again', '7c-late', '7c-full', '7c-old',
   '7b', '7b-postpone', '7b-nomessage', '7b-sign', '7b-signed', '7b-expired', '7b-withdrawn', '7b-applied', '7b-a5', '7b-repaying', '7b-balance', '7b-lost', '7b-lost-none', '7b-503',
   '7b-live-withdrawn', '7b-live-applied',
 ] as const;
@@ -123,6 +124,8 @@ const THIRD = item('3', '2027-03-31', 100_000);
 const BEFORE = [item('2', '2027-02-28', 100_000), THIRD];
 const SPLIT = [item('2-1', '2027-02-28', 72_000), item('2-2', '2027-03-05', 28_000), THIRD];
 const POSTPONED = [item('2', '2027-03-05', 100_000), THIRD];
+/** 이미 2회차를 나눈 일정. 2-1회차와 2-2회차가 하루 차이 */
+const TIGHT = [item('2-1', '2027-02-28', 72_000), item('2-2', '2027-03-01', 28_000), THIRD];
 const MESSAGE = '월급이 3월 5일에 들어와서, 2월 28일에 7만 2천 원 먼저 갚고 나머지는 3월 5일에 갚을게요.';
 
 function requestOf(patch: Partial<ChangeRequest> = {}): ChangeRequest {
@@ -156,7 +159,14 @@ const REJECTED: Partial<ChangeRequest> = { status: 'REJECTED', answeredAt: ACCEP
 const earlier = (requestNo: number): ChangeRequest =>
   requestOf({ ...REJECTED, changeId: CHANGE_STORY_REQUEST_ID - requestNo, requestNo, after: [item('2-1', '2027-02-28', 40_000 + requestNo * 10_000), item('2-2', '2027-03-05', 60_000 - requestNo * 10_000), THIRD] });
 
-type Start = { changes?: ChangeRequest[]; now?: string; signed?: boolean; unsigned?: boolean; live?: boolean };
+type Start = { changes?: ChangeRequest[]; now?: string; signed?: boolean; unsigned?: boolean; live?: boolean; ended?: boolean; later?: ChangeGroup };
+/** 7c-old: 거절된 요청 뒤 박도윤이 보낸 나누기를 수락해 일정이 바뀜 */
+const SPLIT_LATER: ChangeGroup = {
+  changeGroupId: 9201,
+  status: 'ACCEPTED',
+  reproposeUntil: null,
+  requests: [requestOf({ changeId: 9201, changeGroupId: 9201, requesterRole: 'LENDER', after: TIGHT, message: undefined, status: 'APPLIED', createdAt: '2027-02-12T01:00:00Z', answeredAt: '2027-02-12T02:00:00Z', appliedAt: '2027-02-12T03:00:00Z' })],
+};
 const STARTS: Partial<Record<ChangeScenario, Start>> = {
   '7a-wait': { changes: [requestOf()], now: WAITING_AT },
   '7a-withdraw-late': { changes: [requestOf()], now: WAITING_AT },
@@ -169,7 +179,9 @@ const STARTS: Partial<Record<ChangeScenario, Start>> = {
   '7c-noreason': { changes: [requestOf({ ...REJECTED, rejectReasonCode: null, rejectMessage: null })], now: LENDER_SIGNED_AT },
   '7c-postpone': { changes: [requestOf({ ...REJECTED, ...POSTPONE })], now: LENDER_SIGNED_AT },
   '7c-again': { changes: [earlier(1), requestOf({ ...REJECTED, requestNo: 2 })], now: LENDER_SIGNED_AT },
-  '7c-late': { changes: [requestOf(REJECTED)], now: REPROPOSE_LATE_AT },
+  '7c-late': { changes: [requestOf(REJECTED)], now: REPROPOSE_LATE_AT, ended: true },
+  '7c-old': { changes: [requestOf(REJECTED)], now: REPROPOSE_LATE_AT, ended: true, later: SPLIT_LATER },
+  '7a-applying': { changes: [requestOf(ACCEPTED)], now: BORROWER_SIGNED_AT },
   '7c-full': { changes: [earlier(1), earlier(2), requestOf({ ...REJECTED, requestNo: 3 })], now: LENDER_SIGNED_AT },
   '7b': { changes: [requestOf()] },
   '7b-postpone': { changes: [requestOf(POSTPONE)] },
@@ -192,7 +204,7 @@ export function setChangeScenario(scenario: ChangeScenario, clock = Date.now()):
   const changes = start.changes ?? [];
   const last = changes.at(-1);
   const again = last?.status === 'REJECTED' && changes.length < 3;
-  putMockChangeStory(contractId, changes, { unsigned: start.unsigned, reproposeUntil: again ? REPROPOSE_UNTIL : null });
+  putMockChangeStory(contractId, changes, { unsigned: start.unsigned, reproposeUntil: again && !start.ended ? REPROPOSE_UNTIL : null, ended: start.ended, later: start.later });
   if (start.signed) setMockMySignature(contractId, { role: 'LENDER', signedAt: LENDER_SIGNED_AT });
 }
 
@@ -246,6 +258,9 @@ export const changeStoryToday = (contractId: number): string | null => {
   return now === null ? null : kstDateOf(now);
 };
 
+/** 2회차를 이미 나눠 둔 상황 */
+const isSplitBefore = (scenario: ChangeScenario): boolean => scenario === '7a-tight' || scenario === '7c-old';
+
 /** API-CTR-02. 열린 요청과 할 일은 withMockChanges 가 얹는다. 내가 보낸 요청이 수락되면 새 판과 상대 서명은 여기서 준다 */
 export function changeStoryContract(contractId: number): ContractDetail | null {
   if (!isChangeStory(contractId)) return null;
@@ -254,11 +269,13 @@ export function changeStoryContract(contractId: number): ContractDetail | null {
   const applied = change?.status === 'APPLIED';
   const lender = contractId === CHANGE_ANSWER_CONTRACT_ID;
   const signOrder: PartyRole[] = ['LENDER', 'BORROWER'];
+  /** 이미 한 번 나눈 일정 */
+  const splitBefore = isSplitBefore(scenario);
   const newPaper = change?.status === 'ACCEPTED' && change.requesterRole === 'BORROWER' && !lender;
   const document = applied
     ? { version: PAPER_VERSION, signOrder, signatures: [{ role: 'LENDER' as const, signedAt: LENDER_SIGNED_AT }, { role: 'BORROWER' as const, signedAt: BORROWER_SIGNED_AT }] }
     : newPaper
-      ? { version: PAPER_VERSION, signOrder, signatures: isMockPeerUnsigned(contractId) ? [] : [{ role: 'LENDER' as const, signedAt: LENDER_SIGNED_AT }] }
+      ? { version: PAPER_VERSION, signOrder, signatures: isMockPeerUnsigned(contractId) ? [] : [{ role: 'LENDER' as const, signedAt: LENDER_SIGNED_AT }, ...(scenario === '7a-applying' ? [{ role: 'BORROWER' as const, signedAt: BORROWER_SIGNED_AT }] : [])] }
       : { version: 1, signOrder, signatures: signOrder.map((role) => ({ role, signedAt: CONCLUDED_AT })) };
   return {
     ...(lender ? baseContractAsLender : baseContract),
@@ -268,7 +285,7 @@ export function changeStoryContract(contractId: number): ContractDetail | null {
     pendingChange: null,
     document,
     concludedAt: CONCLUDED_AT,
-    changeLimits: { changesUsed: scenario === '7a-limit' ? 3 : applied ? 1 : 0, changesMax: 3, requestsInCurrent: 0, requestsMax: 3, splitsUsed: applied && change.type === 'SPLIT' ? 1 : 0, splitsMax: 3 },
+    changeLimits: { changesUsed: scenario === '7a-limit' ? 3 : applied || splitBefore ? 1 : 0, changesMax: 3, requestsInCurrent: 0, requestsMax: 3, splitsUsed: splitBefore || (applied && change.type === 'SPLIT') ? 1 : 0, splitsMax: 3 },
   };
 }
 
@@ -277,7 +294,7 @@ export function changeStoryList(contractId: number): InstallmentList | null {
   if (!isChangeStory(contractId)) return null;
   const { scenario, paidMore } = storyOf(contractId);
   const change = lastMockChange(contractId);
-  const open = change?.status === 'APPLIED' ? change.after : BEFORE;
+  const open = change?.status === 'APPLIED' ? change.after : isSplitBefore(scenario) ? TIGHT : BEFORE;
   const installments = [item('1', '2027-01-31', 100_000), ...open].map(({ label, dueDate, amount }, index): Installment => {
     const paid = index === 0 || (paidMore && label === '3');
     return {

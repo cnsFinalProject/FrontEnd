@@ -1,11 +1,12 @@
 // 7a s1 고치기(피그마 1208 프론트 1886:1681, 머리 말풍선 1953:235): 바꿀 회차 고르기, 회차 나누기 또는 날짜 미루기. 빌린 사람 화면, 주인 진성민(4.6.1)
 // 금액과 날짜는 그 자리에서 고친다. 앞 조각을 고치면 뒤 조각이 나머지가 된다. 합계가 다르면 합계 줄이 빨강이고 다음으로 갈 수 없다.
+// 새 날짜는 다음 안 끝난 회차보다 앞에서만 고른다. 붙어 있어 고를 날이 없는 방법은 탭을 끄고 까닭을 적는다(피그마에 없음).
 // 피그마의 「날짜와 금액 직접 고치기」는 여러 회차를 한꺼번에 고치는 7o(4.6.13)로 가는 버튼이라, 그 화면이 생길 때 넣는다.
 
 import { useState } from 'react';
 import { Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
-import { gapText, minDateOf, problemNote, withAmount, withDate, type ChangeDraft, type DraftProblem } from '@/domain/changeRequest';
+import { canChange, dateNote, gapText, maxDateOf, minDateOf, problemNote, roomNote, withAmount, withDate, type ChangeDraft, type DraftProblem } from '@/domain/changeRequest';
 import { installmentName, visibleInstallments } from '@/domain/contractDetail';
 import { longDate } from '@/domain/dates';
 import { moneyText } from '@/domain/money';
@@ -45,19 +46,24 @@ type Props = {
   draft: ChangeDraft;
   problem: DraftProblem | null;
   today: string;
+  /** 다음 안 끝난 회차의 날. 마지막 회차면 null */
+  nextDue: string | null;
   onPick: (label: string) => void;
   onChange: (draft: ChangeDraft) => void;
   onNext: () => void;
 };
 
-export function S1Edit({ peerName, limits, list, target, draft, problem, today, onPick, onChange, onNext }: Props) {
+export function S1Edit({ peerName, limits, list, target, draft, problem, today, nextDue, onPick, onChange, onNext }: Props) {
   /** 날짜를 고르는 칸. single 은 미루기 */
   const [dating, setDating] = useState<0 | 1 | 'single' | null>(null);
   /** 좁은 화면이면 회차 이름을 윗줄에 두어 날짜와 금액이 잘리지 않게 한다 */
   const narrow = useWindowDimensions().width < NARROW_WIDTH;
   const piece = dating === 'single' ? null : (dating ?? 0);
   const postponing = draft.type === 'POSTPONE';
-  const note = problemNote(problem);
+  const note = roomNote(target, today, nextDue) ?? problemNote(problem);
+  const types = TYPES.map((type) => ({ ...type, disabled: !canChange(target, type.value, today, nextDue) }));
+  /** 고를 날이 없음 */
+  const stuck = problem === 'ROOM';
   const total = sumAmount(draft.pieces);
   return (
     <>
@@ -102,7 +108,7 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
         어떻게 바꿀까요?
       </Text>
       <ReceivedPlate>
-        <Segmented options={TYPES} value={draft.type} onChange={(type) => onChange({ ...draft, type })} accessibilityLabel="바꾸는 방법" />
+        <Segmented options={types} value={draft.type} onChange={(type) => onChange({ ...draft, type })} accessibilityLabel="바꾸는 방법" />
         <Card>
           <View style={styles.editor}>
             <View style={styles.editorHead}>
@@ -114,7 +120,7 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
             {postponing ? (
               <View style={[styles.pieceRow, narrow && styles.pieceWrap]}>
                 <Text style={[styles.pieceName, narrow && styles.pieceNameWide]}>{installmentName(target.label)}</Text>
-                <DateBox name={installmentName(target.label)} date={draft.postponeTo} onPress={() => setDating('single')} />
+                <DateBox name={installmentName(target.label)} date={draft.postponeTo} disabled={stuck} onPress={() => setDating('single')} />
                 <View style={[styles.box, styles.boxLocked]}>
                   <Text style={[styles.boxAmount, styles.quiet]}>{moneyText(target.amount)}</Text>
                 </View>
@@ -127,7 +133,7 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
                   return (
                     <View key={name} style={[styles.pieceRow, narrow && styles.pieceWrap, index > 0 && styles.pickLine]}>
                       <Text style={[styles.pieceName, narrow && styles.pieceNameWide]}>{name}</Text>
-                      <DateBox name={name} date={dueDate} onPress={() => setDating(at)} />
+                      <DateBox name={name} date={dueDate} disabled={stuck} onPress={() => setDating(at)} />
                       <AmountBox name={name} amount={amount} onChange={(next) => onChange(withAmount(draft, at, next, target.amount))} />
                     </View>
                   );
@@ -156,7 +162,8 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
         title="새 날짜"
         value={dating === null ? null : dating === 'single' ? draft.postponeTo : draft.pieces[dating].dueDate}
         min={minDateOf(draft, target, dating === null ? null : piece, today)}
-        note="원래 날짜보다 앞당길 수는 없어요"
+        max={maxDateOf(piece, nextDue)}
+        note={dateNote(nextDue)}
         onPick={(date) => {
           onChange(dating === 'single' || dating === null ? { ...draft, postponeTo: date } : withDate(draft, dating, date));
           setDating(null);
@@ -167,10 +174,10 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
   );
 }
 
-function DateBox({ name, date, onPress }: { name: string; date: string; onPress: () => void }) {
+function DateBox({ name, date, disabled, onPress }: { name: string; date: string; disabled: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${name} 날짜, ${longDate(date)}`} accessibilityHint="눌러서 날짜를 골라요" style={({ pressed }) => [styles.box, pressed && styles.pressed]}>
-      <FitText style={styles.boxDate} boxStyle={styles.boxFit}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityState={{ disabled }} accessibilityRole="button" accessibilityLabel={`${name} 날짜, ${longDate(date)}`} accessibilityHint="눌러서 날짜를 골라요" style={({ pressed }) => [styles.box, disabled && styles.boxLocked, pressed && styles.pressed]}>
+      <FitText style={[styles.boxDate, disabled && styles.quiet]} boxStyle={styles.boxFit}>
         {longDate(date)}
       </FitText>
       <View style={styles.boxArrow} />

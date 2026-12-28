@@ -139,7 +139,7 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
       onSent={onSent}
       onLeave={leave}
       // 거절 결과에서 고치러 왔으면 그 화면으로
-      onBack={from ? () => setShown({ kind: 'rejected', result: rejectedResult(history.data, detail.myRole, from.changeId) ?? { change: from, reproposeUntil: null } }) : back}
+      onBack={from ? () => setShown({ kind: 'rejected', result: rejectedResult(history.data, detail.myRole, from.changeId) ?? { change: from, reproposeUntil: null, state: 'open' } }) : back}
       onReread={() => {
         void query.refetch();
         void list.refetch();

@@ -5,6 +5,7 @@
 // 시각은 약속 이야기의 시각(now)을 받아 쓴다. 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
+import { DAILY_LIMIT_WON } from '../../../domain/schedule.ts';
 import type {
   ChangeBatch,
   ChangeEndReason,
@@ -37,6 +38,10 @@ const changeMock = {
   batches: new Map<number, Batch>(),
   /** 약속마다 다시 요청할 수 있는 마지막 날 */
   repropose: new Map<number, string | null>(),
+  /** 다시 제안 기한이 지나 끝난 변경의 약속(목업 상황). 새로 보내면 새 변경이다 */
+  ended: new Set<number>(),
+  /** 그 뒤에 있었던 다른 변경(목업 상황, 이력에만 보인다) */
+  later: new Map<number, ChangeGroup>(),
   /** 목업 상황이 정한 남은 횟수(3번 다 씀 등) */
   limits: new Map<number, Partial<ChangeLimits>>(),
   /** 수락했지만 아직 상대가 새 차용증에 서명하지 않은 약속(목업 상황) */
@@ -52,6 +57,8 @@ export function resetChangeMock(): void {
   changeMock.changes.clear();
   changeMock.batches.clear();
   changeMock.repropose.clear();
+  changeMock.ended.clear();
+  changeMock.later.clear();
   changeMock.limits.clear();
   changeMock.unsigned.clear();
   changeMock.mySignatures.clear();
@@ -60,18 +67,24 @@ export function resetChangeMock(): void {
 /** 상대가 보낸 요청 하나를 그대로 둔다(7m 목업 상황, fixtures/bundleReceived.ts). 그 약속의 앞 요청과 내 서명은 지운다 */
 export function putMockChange(contractId: number, change: ChangeRequest): void {
   changeMock.changes.set(contractId, [change]);
+  changeMock.ended.delete(contractId);
+  changeMock.later.delete(contractId);
   changeMock.mySignatures.delete(contractId);
 }
 
 /**
  * 갚는 중 변경 이야기(7a, 7b, 7c, fixtures/changeStory.ts)를 처음 모습으로: 한 변경 안에서 오간 요청 모두와 다시 제안할 수 있는 마지막 날.
- * unsigned 는 수락한 상대가 새 차용증에 아직 서명하지 않음. 그 약속의 앞 요청, 서명, 남은 횟수는 지운다
+ * unsigned 는 수락한 상대가 새 차용증에 아직 서명하지 않음, ended 는 다시 제안 기한이 지나 변경이 끝남, later 는 그 뒤에 있었던 변경. 그 약속의 앞 요청, 서명, 남은 횟수는 지운다
  */
-export function putMockChangeStory(contractId: number, changes: ChangeRequest[], opts: { reproposeUntil?: string | null; unsigned?: boolean } = {}): void {
+export function putMockChangeStory(contractId: number, changes: ChangeRequest[], opts: { reproposeUntil?: string | null; unsigned?: boolean; ended?: boolean; later?: ChangeGroup } = {}): void {
   changeMock.changes.set(contractId, changes);
   changeMock.mySignatures.delete(contractId);
   changeMock.limits.delete(contractId);
   changeMock.repropose.set(contractId, opts.reproposeUntil ?? null);
+  if (opts.later) changeMock.later.set(contractId, opts.later);
+  else changeMock.later.delete(contractId);
+  if (opts.ended) changeMock.ended.add(contractId);
+  else changeMock.ended.delete(contractId);
   if (opts.unsigned) changeMock.unsigned.add(contractId);
   else changeMock.unsigned.delete(contractId);
 }
@@ -128,7 +141,7 @@ export function withMockChanges(detail: ContractDetail): ContractDetail {
   if (changes.length === 0 && !limits) return detail;
   const open = changes.find(isOpen) ?? null;
   const base = detail.changeLimits;
-  const changeLimits = base ? { ...base, requestsInCurrent: Math.max(base.requestsInCurrent, changes.length), ...limits } : base;
+  const changeLimits = base ? { ...base, requestsInCurrent: Math.max(base.requestsInCurrent, changeMock.ended.has(detail.contractId) ? 0 : changes.length), ...limits } : base;
   if (!open) return { ...detail, changeLimits };
   // 받은 요청(7m): 수락한 사람이 바로 먼저 서명한다. 다른 분의 답은 기다리지 않는다
   if (open.requesterRole !== detail.myRole && open.status === 'ACCEPTED') {
@@ -193,14 +206,19 @@ function check(detail: ContractDetail, list: InstallmentList, body: CreateChange
   // 그사이 갚아 남은 돈이 바뀐 것도 보내기에서는 이 오류로 온다(SCHEDULE_CHANGED 는 수락과 서명의 오류)
   if (total !== list.remaining) reject(id, 'SCHEDULE_INVALID', '새 일정의 합계가 남은 돈과 달라요.', 422);
   if (body.newSchedule.some((item) => item.dueDate < today)) reject(id, 'SCHEDULE_INVALID', '지난 날짜로는 바꿀 수 없어요.', 422);
-  const last = lastMockChange(id);
+  const { newSchedule } = body;
+  if (newSchedule.some(({ amount }) => amount <= 0 || amount > DAILY_LIMIT_WON)) reject(id, 'SCHEDULE_INVALID', '회차 금액을 확인해 주세요.', 422);
+  // 같은 날도 막는다(명세에는 「날짜 순서」만 있음, src/api/MISSING.md)
+  if (newSchedule.some((item, index) => index > 0 && item.dueDate <= newSchedule[index - 1].dueDate)) reject(id, 'SCHEDULE_INVALID', '회차 날짜의 순서가 맞지 않아요.', 422);
+  const last = changeMock.ended.has(id) ? null : lastMockChange(id);
   if (last && (last.status === 'REJECTED' || last.status === 'EXPIRED') && sameSchedule(last.after, body.newSchedule)) {
     reject(id, 'SAME_AS_REJECTED', '거절된 것과 같은 안이에요.', 422);
   }
 }
 
 function add(detail: ContractDetail, list: InstallmentList, body: CreateChangeRequest, now: string, role: PartyRole, batchId: number | null): ChangeRequest {
-  const before = listOf(detail.contractId);
+  // 끝난 변경 뒤에 보내면 새 변경의 첫 요청이다(목업 이력에는 새 변경만 남는다)
+  const before = changeMock.ended.delete(detail.contractId) ? [] : listOf(detail.contractId);
   changeMock.seq += 1;
   const change: ChangeRequest = {
     changeId: 6100 + changeMock.seq,
@@ -332,12 +350,15 @@ function groupStatus(requests: readonly ChangeRequest[]): ChangeGroup['status'] 
   return last === 'PENDING' || again ? 'OPEN' : 'ENDED';
 }
 
-/** API-CTR-33 변경 이력(이번 세션에 보낸 것만). 다시 요청 기한은 목업 상황이 정한 날 */
+/** API-CTR-33 변경 이력(이번 세션에 보낸 것만). 다시 요청 기한은 목업 상황이 정한 날이고, 다시 요청할 수 있을 때만 준다 */
 export function mockChangeHistory(detail: ContractDetail): ChangeHistory {
   const requests = listOf(detail.contractId);
   const limits = limitsOf(detail);
   if (requests.length === 0) return { groups: [], limits };
-  return { groups: [{ changeGroupId: requests[0].changeGroupId, status: groupStatus(requests), reproposeUntil: changeMock.repropose.get(detail.contractId) ?? null, requests }], limits };
+  const status = changeMock.ended.has(detail.contractId) ? 'ENDED' : groupStatus(requests);
+  const again = status === 'OPEN' && requests.at(-1)?.status !== 'PENDING';
+  const later = changeMock.later.get(detail.contractId);
+  return { groups: [...(later ? [later] : []), { changeGroupId: requests[0].changeGroupId, status, reproposeUntil: again ? (changeMock.repropose.get(detail.contractId) ?? null) : null, requests }], limits };
 }
 
 /** API-CTR-35 묶음 거두기. 확정 전이면 두 분이 모두 수락한 뒤에도 거둘 수 있다(새 차용증도 함께 없던 것으로) */

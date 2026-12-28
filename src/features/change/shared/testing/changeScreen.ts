@@ -48,7 +48,7 @@ export async function openChange(scenario: StoryMock.ChangeScenario, ready: (scr
   return screen;
 }
 
-async function rereadAll(screen: Screen): Promise<void> {
+export async function rereadAll(screen: Screen): Promise<void> {
   await screen.run(() => client.invalidateQueries({ queryKey: contractKeys.all }));
   await screen.wait(1_000);
 }

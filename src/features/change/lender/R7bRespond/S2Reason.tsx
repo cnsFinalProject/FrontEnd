@@ -1,10 +1,12 @@
 // 7b s2 거절 이유(피그마 1208 프론트 1898:3333, 머리 말풍선 1953:330): 이유 칩 넷(안 골라도 됨)과 덧붙이는 말 100자. 빌려준 사람 화면, 주인 진성민(4.6.2)
 // 쓰던 이유와 말은 부른 화면이 갖고 있어 돌아갔다가 다시 와도 남는다. 화면 기억에만 두고 기록이나 주소에 남기지 않는다.
 // 다시 보낼 수 있는 날(피그마 「2월 27일까지」)은 거절한 뒤 서버 이력에서만 알 수 있어, 여기서는 날짜 없이 말한다(src/api/MISSING.md).
+// 요청 3번째이거나 원래 상환일 전날이 지났으면 상대가 다시 보낼 수 없어 그 말을 뺀다(F-CTR-27).
 
 import { View } from 'react-native';
 
-import { REASON_LABEL } from '@/domain/changeRequest';
+import { canRepropose, REASON_LABEL } from '@/domain/changeRequest';
+import { kstDateOf } from '@/domain/dates';
 import { BundleButtons, BundleNote } from '@/features/helper/borrower/parts/BundleParts';
 import type { ReceivedData } from '@/features/helper/lender/R7mBundleReceived/hooks/useReceivedData';
 import { RECEIVED_STEP, ReceivedPage, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
@@ -26,6 +28,7 @@ type Props = { data: ReceivedData; draft: RejectDraft; onChange: (draft: RejectD
 
 export function S2Reason({ data, draft, onChange, disabled, onSend, onBack }: Props) {
   const { reason, message } = draft;
+  const again = canRepropose(data.change, data.limits?.requestsMax ?? 3, kstDateOf(data.now));
   return (
     <ReceivedPage step={RECEIVED_STEP.answer} onBack={onBack}>
       <View style={styles.bubbleHead}>
@@ -43,7 +46,7 @@ export function S2Reason({ data, draft, onChange, disabled, onSend, onBack }: Pr
           </View>
         </Card>
       </ReceivedPlate>
-      <BundleNote text={`거절해도 지금 일정 그대로예요\n${data.call}은 고쳐서 다시 보낼 수 있어요`} />
+      <BundleNote text={`거절해도 지금 일정 그대로예요${again ? `\n${data.call}은 고쳐서 다시 보낼 수 있어요` : ''}`} />
       <BundleButtons>
         <Button label="거절 보내기" onPress={onSend} disabled={disabled} />
         <View style={styles.below}>
