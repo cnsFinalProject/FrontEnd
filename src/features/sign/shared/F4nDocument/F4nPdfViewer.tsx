@@ -1,6 +1,6 @@
 // F4n s4 PDF 뷰어, 피그마 1208 프론트 2027:134(12.16 A1. 7n, 7d s2 가 같이 쓰는 부품), 주인 진성민
 // 주소 /contract/[id]/sign/document?pdf=판번호. 지금 판과 대체된 판을 모두 연다(F-CTR-20). ✕ 와 뒤로는 연 화면으로, 없으면 차용증 보기로.
-// PDF 는 받은 바이트로 그린다(src/ui/PdfView). 안드로이드는 앱 안에서 그릴 수 없어 다른 앱으로 여는 안내를 보인다(src/api/MISSING.md).
+// PDF 는 받은 바이트로 그린다(src/ui/PdfView). 그릴 수 없는 곳(휴대폰 웹, 그리는 부품이 없는 안드로이드 앱)은 받지 않고 안내만 보인다(src/lib/pdfFile.ts).
 // 아래 「PDF 내려받기」는 차용증 보기의 「내려받기」와 같다(송금 전 잠김). 이유 글을 버튼 아래에 두고, 보고 있는 동안 송금이 끝나면 풀린다.
 
 import { useIsFocused, useRouter } from 'expo-router';
@@ -25,7 +25,7 @@ import { useSavePaper } from './hooks/useSavePaper';
 import { usePaperContract, usePaperDenied, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { CloseMark, DownloadMark } from './parts/PaperIcons';
 
-/** 문서 자리 가운데 글(불러오는 중, 만드는 중, 못 불러옴, 안드로이드) */
+/** 문서 자리 가운데 글(불러오는 중, 만드는 중, 못 불러옴, 그릴 수 없는 기기) */
 function Notice({ text, busy, onRetry }: { text: string; busy?: boolean; onRetry?: () => void }) {
   return (
     <View style={styles.notice} accessibilityLiveRegion="polite">
