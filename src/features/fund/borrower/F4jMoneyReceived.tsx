@@ -54,6 +54,8 @@ export function F4jMoneyReceived({ contractId, money, peerCall, onPromise, onDoc
     refetchInterval: (query) => (gaveUp || complete(query.state.data) ? false : REREAD_MS),
   });
   const { denied } = useSeenRead(read, contractKeys.installments(contractId));
+  /** 마지막 읽기가 실패함. isError 는 받은 적 없는 값을 다시 읽는 동안 풀려, 3초마다 「불러오는 중」으로 깜빡인다 */
+  const failed = read.errorUpdatedAt > read.dataUpdatedAt;
   const settled = complete(read.data);
   useEffect(() => {
     if (settled || gaveUp) return;
@@ -109,7 +111,7 @@ export function F4jMoneyReceived({ contractId, money, peerCall, onPromise, onDoc
                     <Text style={styles.amount}>{moneyText(item.amount)}</Text>
                   </View>
                 ))}
-                {items.length > 0 ? null : gaveUp || read.isError ? (
+                {items.length > 0 ? null : gaveUp || failed ? (
                   <>
                     <Text style={styles.loading}>갚을 일정을 불러오지 못했어요</Text>
                     <Button kind="text" label="다시 불러오기" onPress={reload} />
