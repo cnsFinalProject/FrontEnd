@@ -1,7 +1,7 @@
 // 취소 요청 넷(API-CTR-24~27)이 실패로 끝났을 때: 다시 읽은 상세로 정말 안 됐는지 보고 토스트 글을 고른다, 주인 진성민(4.4.5)
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { CancelRequest, ContractDetail } from '../../../../../types/index.ts';
+import type { CancelRequest, ContractDetail } from '../../../../types/index.ts';
 
 type Kind = 'request' | 'accept' | 'reject' | 'withdraw';
 
