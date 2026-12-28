@@ -127,7 +127,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 ### 3-5. 같은 화면의 다른 예시는 파일 하나
 - **F6a와 F6g:** 둘 다 「앱으로 갚기」. 「2-2회차 3만원」과 「2회차 10만원」 예시일 뿐 → `F6aRepay/` 하나. 알림창 번호도 a1~a9로 같다(12.15 기준).
 - **F5b와 F6e:** 둘 다 「갚은 돈 들어옴」, 구역 모양이 같고 회차 번호만 다름 → `F5bMoneyIn.tsx` 하나.
-- **F9a와 F9b:** 둘 다 알림함. 위의 「받을 약속 / 갚을 약속」 탭 예시 → `F9Inbox.tsx` 하나.
+- **F9a와 F9b:** 둘 다 알림함. 피그마의 「받을 약속 / 갚을 약속」 두 칸을 12-28 사용자 결정으로 한 목록으로 바꿈 → `F9Inbox.tsx` 하나.
 
 ---
 
@@ -196,12 +196,12 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F1e | 홈, 약속 없음 | `home/shared/F1eHomeEmpty.tsx` | 1681:807 | 탁유진 |
 | F1f | 홈, 약속 있음 | `home/shared/F1fHome.tsx` | 1649:209 | 탁유진 |
 | F5f | 상환 캘린더 | `calendar/shared/F5fCalendar.tsx` | - | 탁유진 |
-| F9a, F9b | 알림함 (받을 약속 / 갚을 약속 탭) | `inbox/shared/F9Inbox.tsx` | 2353:51, 2357:51 | 탁유진 |
+| F9a, F9b | 알림함 (받을 약속, 갚을 약속, 내 계정 한 목록) | `inbox/shared/F9Inbox.tsx` | 2353:51, 2357:51 | 탁유진 |
 
 - 홈 주소 파일은 목록이 비면 F1e, 있으면 F1f를 그린다.
 - 홈 카드 한 장은 `home/shared/parts/ContractCard.tsx`. 카드 안 금액 색은 `roleColors`(8-2절)로 받을 돈 파랑, 갚을 돈 살구.
 - F5f(14번 묶음, 12.23): 달, 고른 날, 읽기는 `calendar/shared/hooks/useCalendarMonth.ts`, 조각은 `calendar/shared/parts/`(`MonthTile` 달력 타일, `PromiseTile` 그날 약속 한 건, `CalendarFailed` 못 불러옴, `CalendarArrow` ‹ ›). 글과 고르는 규칙은 `src/domain/calendar.ts`(테스트 있음), 한 달 칸 나누기는 공통 `src/ui/calendarMonth.ts`. 기준은 [frontend.md](frontend.md) 「상환 캘린더(F5f) 기준」.
-- F9a, F9b(16번 묶음, 12.23): 목록과 고른 칸, 칩은 `inbox/shared/hooks/useInboxView.ts`, 알림을 눌러 여는 일은 `useOpenNotice.ts`, 알림창은 `F9Inbox.dialogs.tsx`.
+- F9a, F9b(16번 묶음, 12.23. 한 목록 12.28): 목록과 고른 칩은 `inbox/shared/hooks/useInboxView.ts`, 알림 카드는 `parts/NoticeCard`, 알림을 눌러 여는 일은 `useOpenNotice.ts`, 알림창은 `F9Inbox.dialogs.tsx`.
 - 12.16 만듦(1번 묶음): 데이터 `home/shared/useHome.ts`(계약 목록 + 금액 요약 `src/api/repay.ts`), 카드 글과 셈 `src/domain/homeCards.ts`, 목록과 요약을 한 짝으로 바꾸는 규칙 `src/domain/homePair.ts`(12.17), 홈 안 조각 `home/shared/parts/`(`HomeHeader`, `BorrowButton`, `KindFilter`, `NameSlot` + `usePillPhase`, `ContractCard`, `HomeState`, 당겨서 새로 읽기 `useHomeRefresh`(12.17)). 기준과 숫자 세는 법은 [frontend.md](frontend.md) 「홈(F1e, F1f) 기준」.
 - 홈의 움직임(12.28): 주 버튼 노란 상자의 돌아가는 단어는 `home/shared/parts/useWordRoll.ts`, 이름 알약과 같이 쓰는 「동작 줄이기」 읽기는 `useReduceMotion.ts`.
 
@@ -289,7 +289,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F5a | 받을 약속 상세와 영수증 | lender | `contract/lender/F5aLenderDetail.tsx` | - |
 | F5c | 갚을 약속 상세 | borrower | `contract/borrower/F5cBorrowerDetail.tsx` | a1, a2 |
 
-- 같이 쓰는 조각(`contract/shared/parts/`, 12.21 4.5.1): `PeerHeader`(약속 카드: 이름 알약 또는 연체 알약, 남은 돈, 회차 막대, 작은 상태 알약), `InstallmentLedger`(회차 원장), `NextDueTile`(다음 받을 날, 다음에 갚을 날), `StateTile`(노란 상태 타일 「확인 중」, 「변경 요청 중」, 연체의 갚을 날과 답), `LinkTile`(차용증, 상환 일정 도우미), `DetailPlate`(판 하나로 묶음). 흰 타일 면은 `tile.styles.ts`. 화면이 보일 때마다 회차나 날짜 알림을 새로 읽는 훅 `contract/shared/hooks/useRereadOnFocus.ts` 는 연체 화면(F8b, F8d)도 같이 쓴다.
+- 같이 쓰는 조각(`contract/shared/parts/`, 12.21 4.5.1): `PeerHeader`(약속 카드: 이름 알약 또는 연체 알약, 남은 돈, 회차 막대, 작은 상태 알약), `InstallmentLedger`(회차 원장), `NextDueTile`(다음 받을 날, 다음에 갚을 날), `StateTile`(노란 상태 타일 「확인 중」, 「변경 요청 중」, 연체의 갚을 날과 답), `LinkTile`(차용증, 상환 일정 도우미), `DetailPlate`(판 하나로 묶음). 흰 타일 면은 `tile.styles.ts`. 화면이 보일 때마다 회차나 날짜 알림을 새로 읽는 훅 `contract/shared/hooks/useRereadOnFocus.ts` 는 연체 화면(F8b, F8d)도 같이 쓴다. 날짜 알림을 못 읽었을 때의 「다시 불러오기」 타일은 `done/shared/parts/ClosedParts` 의 `RetryTile`.
 - 들어옴(F5b, F6e, 4.5.2)도 이 조각을 쓴다: `PeerHeader` 에 막대 아래 글(`barNotes`)과 끝난 약속의 「완납」 알약, `NextDueTile` 에 아래 한 줄(`note`), `LinkTile` 은 영수증 줄로, `DetailFallback` 은 빈 틀 `frame="moneyIn"`(판 둘). 약속 카드 읽기 도구 글은 `shared/peerHeaderLabel.ts`(숨긴 막대 아래 글을 막대 순서대로 넣음, 7칸 이상이면 뺌, 테스트 있음). 막대 아래 글을 칸 폭에 맞추는 규칙(7칸 이상이면 뺌, 회차와 금액 사이에서만 줄바꿈, 9 까지 줄임)은 `src/domain/barNotes.ts`(테스트 있음), 그리기는 `src/ui/InstallmentBar`. 들어옴 값 훅은 시험용 부품 `repay/lender/hooks/testing/MoneyInProbe`(화면처럼 약속을 읽어 훅을 부름)로 돌려 보는 테스트(`useMoneyInData.test.ts`: 들어올 때 회차 새로 읽기, 본문 코드 없는 403, 404, 500, 완납 기다리기)가 있다.
 - 좁은 화면(폭 320 등)에서 잘리면 안 되는 한 줄 글은 `parts/FitText`(배율 셈 `fitScale.ts`, 테스트 있음)로 그린다: 약속 카드 큰 금액(`PeerHeader`), 문서 번호(`LinkTile code`, 「L-20261119-0042-2」, 「R-20270228-0002」). 칸이 모자랄 때만 글자를 줄이고 390 폭은 피그마 크기 그대로다. 회차 원장 날짜 줄과 `LinkTile` 설명 줄은 낱말 사이에서만 줄을 바꾼다(`textWrap`).
 - 화면 고르기는 `contract/shared/ContractDetailRoute.tsx`, 빈 틀과 a1, a2 는 `contract/shared/DetailFallback.tsx`(영수증도 같이 씀), 값은 `contract/shared/hooks/useDetailData.ts`, 가는 곳은 `useDetailLinks.ts`.
@@ -663,7 +663,7 @@ src/features/
   home/shared/      F1eHomeEmpty  F1fHome  parts/ContractCard
   calendar/shared/  F5fCalendar  hooks/useCalendarMonth  parts/ (MonthTile  PromiseTile  CalendarFailed  CalendarArrow)
   inbox/shared/     F9Inbox (F9a F9b)  hooks/ (useInboxView  useOpenNotice  useNearEnd)
-                    parts/ (HeadOtter  InboxTabs  CategoryChips  NoticeRow  EmptyTile  TextButton  InboxSkeleton)
+                    parts/ (HeadOtter  CategoryChips  NoticeCard  EmptyTile  TextButton  InboxSkeleton)
   connect/
     starter/        F2aChoose  F2aShowQr/  F2bInviteById/
     joiner/         F2cOpenInvite/  F2dScanQr/

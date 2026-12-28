@@ -422,6 +422,9 @@ export function answerStep(answer: OverdueAnswer): 'acked' | 'declined' {
 
 // ─── 약속 상세(F5a, F5c)의 연체 타일 ─────────────────────
 
+/** 날짜 알림을 한 번도 못 읽었을 때 상태 타일 아래 「다시 불러오기」 타일의 글(피그마에 없는 임시 문구, src/api/MISSING.md) */
+export const NOTES_READ_FAILED = '갚을 날 알림을\n불러오지 못했어요';
+
 /**
  * 타일이 말할 알림: 가장 최근 알림 하나. 그 알림의 회차가 지금은 밀려 있지 않으면 null
  * (모두 갚았거나 noteSettled, 새 일정으로 바뀌어 대체됨. 그 뒤 다른 회차가 밀렸을 때 옛 약속을 말하지 않게)
@@ -435,7 +438,7 @@ function tileNote(items: readonly OverdueNote[], late: readonly Installment[]): 
  * 약속 상세의 갚을 날과 답(F-TR-10 「상대는 약속 상세를 열 때 본다」). 모양은 노란 상태 타일 그대로이고, 피그마에 없는 임시 문구(src/api/MISSING.md).
  * 연체가 아니면 null. 빌려준 사람(F5a)은 받은 알림이 있을 때만 → F8d(재촉하는 버튼은 두지 않음).
  * 차용증 줄에도 「보기 ›」가 있어 배지의 읽기 글(label)은 「하린님이 알린 날 보기」로 가린다.
- * 빌린 사람(F5c)은 연체인 동안 늘 → F8b. items 가 없으면(읽는 중, 못 읽음) 알린 날이 없는 것과 같다
+ * 빌린 사람(F5c)은 연체인 동안 늘 → F8b. items 가 없으면(읽는 중, 못 읽음) 알린 날이 없는 것과 같고, 못 읽은 것은 NOTES_READ_FAILED 타일이 따로 알린다
  */
 export function overdueTile(
   items: readonly OverdueNote[] | undefined,
