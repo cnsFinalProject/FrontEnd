@@ -311,9 +311,9 @@ export function detailHeadline(list: InstallmentList, role: Role, today: string)
   return `${roleText[role].money}이\n${moneyTight(list.remaining)} 남았어요`;
 }
 
-/** 판 위 노란 상태 타일(피그마 F5a b2 2204:541, b3 2204:585, F5c b3, b4) */
+/** 판 위 노란 상태 타일(피그마 F5a b2 2204:541, b3 2204:585, F5c b3, b4). 연체 타일은 domain/overdue overdueTile 이 만든다 */
 export type StateTileView = {
-  /** 왼쪽 위 흰 라벨 「변경 요청 중」, 「확인 중」 */
+  /** 왼쪽 위 흰 라벨 「변경 요청 중」, 「확인 중」, 「연체」 */
   tag: string;
   /** Bold 17 */
   title: string;
@@ -321,9 +321,9 @@ export type StateTileView = {
   body: string | null;
   /** 마지막 줄 Medium 13 연한 글 「2/20 14:00까지 답이 없으면 원래 약속 그대로예요」. 없으면 null */
   note: string | null;
-  /** 오른쪽 위 배지. 누르면 그 화면으로 */
-  /** requestId = 받은 요청의 번호(change.changeId) */
-  link: { text: string; to: 'sentChange' } | { text: string; to: 'receivedChange'; requestId: number } | null;
+  /** 오른쪽 위 배지. 누르면 그 화면으로(overdue 는 연체 화면 F8b, F8d) */
+  /** requestId = 받은 요청의 번호(change.changeId). label = 배지의 읽기 글(없으면 text) */
+  link: { text: string; to: 'sentChange' | 'overdue'; label?: string } | { text: string; to: 'receivedChange'; requestId: number; label?: string } | null;
 };
 
 /** 갚기 확인 중 타일. 빌려준 사람 「하린님이 보낸 3만원을⏎은행이 확인하고 있어요」, 빌린 사람 「2회차 10만원 갚기를⏎확인하고 있어요」 */

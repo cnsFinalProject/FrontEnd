@@ -14,7 +14,7 @@ import { F8bOverdueNotice } from './borrower/F8bOverdueNotice/F8bOverdueNotice';
 import { F8dReasonReceived } from './lender/F8dReasonReceived';
 import { OverdueDevContext } from './shared/OverdueDevContext';
 
-/** 역할을 아직 모를 때 앱바 제목. 알림으로 들어오는 화면이라 빌린 사람 제목을 먼저 보인다 */
+/** 역할을 아직 모를 때(주소로 바로 엶) 앱바 제목. 약속 상세에서 들어오면 약속이 이미 있어 바로 그 역할의 화면이다 */
 const LOADING_TITLE = '연체 안내';
 
 function Fallback(props: RoleFallbackProps) {

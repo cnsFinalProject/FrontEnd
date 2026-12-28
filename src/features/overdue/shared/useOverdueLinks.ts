@@ -19,8 +19,8 @@ export function useOverdueLinks(contractId: number) {
       },
       /** 홈으로(쌓인 화면을 홈까지 닫음) */
       home: () => go(() => router.dismissTo('/(tabs)/home')),
-      /** 약속 상세(F5c, F5a) */
-      detail: () => go(() => router.push({ pathname: '/contract/[id]', params: { id } })),
+      /** 약속 상세(F5c, F5a). 상세에서 들어왔으면 그 상세로 돌아가고(같은 상세가 두 번 쌓이지 않게), 알림에서 왔으면 이 화면 자리에 연다 */
+      detail: () => go(() => router.dismissTo({ pathname: '/contract/[id]', params: { id } })),
       /** 앱으로 갚기(F6g) */
       repay: () => go(() => router.push({ pathname: '/contract/[id]/repay', params: { id } })),
       /**

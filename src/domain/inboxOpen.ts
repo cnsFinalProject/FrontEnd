@@ -57,11 +57,10 @@ export function contractIdOf(notice: Pick<Notice, 'contractId' | 'link'>, transf
   return [notice.contractId, notice.link?.params?.contractId, transfer?.contractId].find(isId) ?? null;
 }
 
-/** 회차(API-TR-03)까지 봐야 갈 곳을 아는 알림: 갚기 결과(회차 이름), 빌린 사람 연체(아직 밀렸는지), 들어온 돈(마지막에 받은 회차인지) */
+/** 회차(API-TR-03)까지 봐야 갈 곳을 아는 알림: 갚기 결과(회차 이름), 들어온 돈(마지막에 받은 회차인지) */
 export function needsInstallments(notice: Pick<Notice, 'type'>, contract: Pick<ContractDetail, 'myRole' | 'status'> | null, transfer: TransferStatus | null): boolean {
   if (transfer) return transfer.kind === 'REPAY' && (transfer.status === 'COMPLETED' || transfer.status === 'FAILED');
-  if (notice.type === 'REPAID') return contract?.myRole === 'LENDER' && moneyInShown(contract.status);
-  return notice.type === 'OVERDUE' && contract?.myRole === 'BORROWER' && contract.status === 'REPAYING';
+  return notice.type === 'REPAID' && contract?.myRole === 'LENDER' && moneyInShown(contract.status);
 }
 
 /**
@@ -136,7 +135,7 @@ function endedTarget(notice: Notice, contract: ContractDetail, installments: Ins
   return { kind: 'ended', contractId: id, body: `${why}\n기록은 끝난 약속에서 볼 수 있어요.` };
 }
 
-/** 상환 중인 약속 */
+/** 상환 중인 약속. 연체 알림(OVERDUE)은 두 사람 모두 약속 상세(F-NTF-03-2: 빌린 사람 F5c, 빌려준 사람 F5a). 연체 안내 F8b 는 F5c 의 연체 타일에서 연다 */
 function repayingTarget(notice: Notice, contract: ContractDetail, { installments }: NoticeFacts): NoticeTarget {
   const id = contract.contractId;
   const lender = contract.myRole === 'LENDER';
@@ -149,9 +148,6 @@ function repayingTarget(notice: Notice, contract: ContractDetail, { installments
   }
   if (notice.type === 'REPAID' && lender && isLastPaid(notice, installments)) return open(page.received(id));
   if (notice.type === 'OVERDUE_NOTE' && lender) return open(page.overdue(id));
-  if (notice.type === 'OVERDUE' && !lender && installments && visibleInstallments(installments.installments).some((item) => item.status === 'OVERDUE')) {
-    return open(page.overdue(id));
-  }
   return open(page.detail(id));
 }
 
