@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type * as DevState from '../../../../store/devState.ts';
-import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
 const overdueMock = real<{
@@ -19,6 +19,7 @@ const { clearNoteAttempts, openNoteAttempt } = real<{
   clearNoteAttempts: () => void;
   openNoteAttempt: (userId: number, contractId: number) => { body: { payDate: string } } | null;
 }>('store/overdueNoteAttempts');
+const { contractKeys } = real<{ contractKeys: { installments: (contractId: number) => readonly unknown[] } }>('api/contract');
 const { getMe, userKeys } = real<{ getMe: () => Promise<{ userId: number }>; userKeys: { me: readonly unknown[] } }>('api/user');
 
 const ROUTE = { path: 'features/overdue/OverdueScreen', name: 'OverdueScreen' };
@@ -363,4 +364,59 @@ test('묶음에 없는 목업 약속 1052 에서도 결과 모름 뒤 다시 보
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
   assert.ok(await sentPlate(screen), 's4');
   assert.deepEqual(payDates(1052), ['2026-12-20']);
+});
+
+/** 회차(API-TR-03) 읽기를 센다. holdFirst 면 첫 읽기는 그때의 값을 받아 놓고 release 를 부를 때 돌려준다(느린 인터넷) */
+function watchInstallments(client: ReturnType<typeof newClient>, holdFirst = false) {
+  const reads = { sent: 0, got: 0 };
+  let release = () => undefined as void;
+  const slow = new Promise<void>((resolve) => (release = resolve));
+  const queryKey = contractKeys.installments(1049);
+  client.setQueryDefaults(queryKey, {
+    persister: async (read, context) => {
+      reads.sent += 1;
+      const held = holdFirst && reads.sent === 1;
+      const value = await read(context);
+      reads.got += 1;
+      if (held) await slow;
+      return value;
+    },
+  });
+  return { reads, queryKey, release: () => release() };
+}
+
+for (const leave of ['다른 화면에 가려짐', '화면을 닫음'] as const) {
+  test(`첫 회차 읽기가 끝나기 전에 떠났다가(${leave}) 그사이 다 갚은 뒤 돌아오면, 그 읽기를 기다리지 않고 새로 읽어 b2(PR #124 리뷰)`, async () => {
+    const client = newClient();
+    const { reads, queryKey, release } = watchInstallments(client, true);
+    const cleared = (screen: Screen) => screen.canPress('약속 상세로') && !plate(screen, '연체 알림');
+    let screen = await openScreen(ROUTE, { contractId: 1049 }, client);
+    assert.ok(await screen.until(() => reads.got === 1));
+    if (leave === '화면을 닫음') await screen.close();
+    else await screen.run(() => setFocused(false));
+    overdueMock.setMockOverdueScenario('paid');
+    assert.equal(client.getQueryData(queryKey), undefined, '아직 읽은 값이 없다');
+    if (leave === '화면을 닫음') screen = await openScreen(ROUTE, { contractId: 1049 }, client);
+    else await screen.run(() => setFocused(true));
+    assert.ok(await screen.until(() => cleared(screen)), '새 값이 보인다');
+    // 버린 읽기의 옛 값이 뒤늦게 와도 덮지 않는다
+    await screen.run(release);
+    await screen.wait(400);
+    assert.ok(cleared(screen), '옛 값으로 돌아가지 않는다');
+    assert.equal(reads.sent, 2, '돌아와서 한 번만 새로 읽는다');
+  });
+}
+
+test('들어올 때 회차는 한 번만 읽는다: 읽은 값이 없을 때, 방금 읽은 값이 있을 때, 오래된 값이 있을 때', async () => {
+  const client = newClient();
+  const { reads, queryKey } = watchInstallments(client);
+  for (const age of [null, 0, 60_000]) {
+    if (age !== null) client.setQueryData(queryKey, client.getQueryData(queryKey), { updatedAt: Date.now() - age });
+    reads.sent = 0;
+    const screen = await openScreen(ROUTE, { contractId: 1049 }, client);
+    assert.ok(await screen.until(() => screen.canPress('방법 고르기')));
+    await screen.wait(600);
+    assert.equal(reads.sent, 1, `값의 나이 ${age}`);
+    await screen.close();
+  }
 });

@@ -48,6 +48,7 @@ import type { OverdueNote } from '@/types';
 import type { RoleScreenProps } from '@/ui/RoleRoute';
 
 import { DetailFallback } from '../../../contract/shared/DetailFallback';
+import { useRereadOnFocus } from '../../../contract/shared/hooks/useRereadOnFocus';
 import { OverdueDevContext } from '../../shared/OverdueDevContext';
 import { styles } from '../../shared/overdue.styles';
 import { useOverdueLinks } from '../../shared/useOverdueLinks';
@@ -96,13 +97,13 @@ export function F8bOverdueNotice({ contract }: RoleScreenProps) {
   const lateIds = list && late ? lateInstallments(list).map((item) => item.installmentId).join(',') : null;
   if (lateIds && lateIds !== seenIds) setSeenIds(lateIds);
 
-  // 다시 보이면 새로 읽는다(갚기, 일정 바꾸기에서 돌아옴)
+  // 다시 보이면 새로 읽는다(갚기, 일정 바꾸기에서 돌아옴). 상세는 이 화면이 그려질 때 이미 값이 있고, 회차는 첫 값이 오기 전일 수 있다
   useFocusEffect(
     useCallback(() => {
       void client.invalidateQueries({ queryKey: contractKeys.detail(contractId) });
-      void client.invalidateQueries({ queryKey: contractKeys.installments(contractId) });
     }, [client, contractId]),
   );
+  useRereadOnFocus(contractKeys.installments, contractId);
 
   const back = useCallback(() => {
     if (sending) return;

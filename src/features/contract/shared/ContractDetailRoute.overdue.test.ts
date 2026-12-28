@@ -127,6 +127,44 @@ test('상대의 답은 신호가 없어도 화면이 다시 보일 때 바로 �
   assert.deepEqual(reads, [1049, 1049]);
 });
 
+test('첫 알림 읽기가 끝나기 전에 떠났다가 상대가 답한 뒤 돌아오면, 그 읽기를 기다리지 않고 새로 읽는다(PR #124 리뷰)', async () => {
+  const queryKey = ['contracts', 'overdueNotes', 1049];
+  for (const leave of ['다른 화면에 가려짐', '화면을 닫음'] as const) {
+    reads.length = 0;
+    // 처음 보낸 읽기는 답하기 전 내역을 받아 놓고 늦게 돌려준다(느린 인터넷)
+    let sendOld = () => undefined as void;
+    const slow = new Promise<void>((resolve) => (sendOld = resolve));
+    let sent = 0;
+    const client = newClient();
+    client.setQueryDefaults(queryKey, {
+      persister: async (read, context) => {
+        sent += 1;
+        const first = sent === 1;
+        const answer = await read(context);
+        if (first) await slow;
+        return answer;
+      },
+    });
+    let screen = await openScreen(DETAIL, { contractId: 1049 }, client);
+    assert.ok(await screen.until(() => reads.length === 1), leave);
+    if (leave === '화면을 닫음') await screen.close();
+    else await screen.run(() => setFocused(false));
+    overdueMock.mockAnswerOverdueNote(8101, 'DECLINE');
+    assert.equal(client.getQueryData(queryKey), undefined, '아직 읽은 값이 없다');
+    if (leave === '화면을 닫음') screen = await openScreen(DETAIL, { contractId: 1049 }, client);
+    else await screen.run(() => setFocused(true));
+    const answered = '내가 알린 날, 3/5(금)에 갚겠다고 알렸어요, 도윤님이 3/5는 어렵다고 했어요';
+    assert.ok(await screen.until(() => tile(screen) === answered), `${leave}: 새 답이 보인다`);
+    // 버린 읽기의 옛 답이 뒤늦게 와도 덮지 않는다
+    await screen.run(sendOld);
+    await screen.wait(400);
+    assert.equal(tile(screen), answered, leave);
+    assert.deepEqual(reads, [1049, 1049], `${leave}: 돌아와서 한 번만 새로 읽는다`);
+    await closeScreens();
+    overdueMock.resetOverdueMock();
+  }
+});
+
 test('들어올 때 날짜 알림은 늘 한 번만 읽는다: 회차만 남아 있을 때, 방금 읽은 알림이 있을 때, 오래된 알림이 있을 때', async () => {
   const client = newClient();
   const first = await openScreen(DETAIL, { contractId: 1049 }, client);

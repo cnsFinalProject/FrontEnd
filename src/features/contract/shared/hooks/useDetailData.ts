@@ -6,11 +6,11 @@
 // 화면이 보이지 않거나 볼 수 없음(404, 403)이면 다시 읽기를 멈춘다. 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always).
 // 회차 다시 읽기가 볼 수 없음으로 끝나면 예전 data 가 남아 있어도 blocked 로 돌려준다(화면은 a2 를 먼저 그린다).
 // 날짜 알림은 밀린 회차가 있을 때만 읽고, 읽는 중이거나 못 읽어도 약속 상세를 막지 않는다(연체 타일 글만 달라짐, domain/overdue overdueTile).
-// 알림과 답은 실시간 신호로 오지 않아(F-TR-10) 화면이 보일 때마다 새로 읽는다(F8d 와 같은 방법).
+// 알림과 답은 실시간 신호로 오지 않아(F-TR-10) 화면이 보일 때마다 새로 읽는다(useRereadOnFocus, F8b, F8d 도 같이 씀).
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useFocusEffect, useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { contractKeys, useInstallments } from '@/api/contract';
 import { documentKeys, useContractDocuments } from '@/api/document';
@@ -37,6 +37,7 @@ import { overdueTile } from '@/domain/overdue';
 import type { Contract, InstallmentList } from '@/types';
 
 import { detailPollMs, paidReceiptWaitId, receiptArrived, receiptMissing, receiptWaitOver, type DetailRead } from './detailPoll';
+import { useRereadOnFocus } from './useRereadOnFocus';
 
 /** 회차 읽기의 마지막 결과. 읽기가 실패해도 예전 data 는 남으므로 상태(status)를 먼저 본다 */
 function readOf(state: { status: string; error: unknown }): DetailRead {
@@ -99,16 +100,8 @@ export function useDetailData(contract: Contract) {
   const confirming = confirmingId !== null;
   const late = list?.installments.some((item) => item.status === 'OVERDUE') ?? false;
   const notes = useOverdueNotes(contractId, { enabled: late });
-  const entering = useRef(true);
-  useFocusEffect(
-    useCallback(() => {
-      // 연체가 아니면 읽기가 꺼져 있어 요청이 나가지 않는다.
-      // 들어올 때는 위 읽기가 막 시작한 요청을 같이 써서 두 번 보내지 않는다. 다시 보일 때 돌던 요청은 옛 답일 수 있어 버리고 새로 보낸다
-      const cancelRefetch = !entering.current;
-      entering.current = false;
-      void queryClient.invalidateQueries({ queryKey: overdueKeys.notes(contractId) }, { cancelRefetch });
-    }, [contractId, queryClient]),
-  );
+  // 연체가 아니면 읽기가 꺼져 있어 요청이 나가지 않는다
+  useRereadOnFocus(overdueKeys.notes, contractId);
 
   /** 이미 기다린 회차(한도에 닿은 뒤 같은 회차로 또 읽지 않게) */
   const waited = useRef(new Set<number>());

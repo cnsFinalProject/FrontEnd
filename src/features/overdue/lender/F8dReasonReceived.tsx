@@ -51,6 +51,7 @@ import { StepCard } from '@/ui/StepCard';
 import { size } from '@/ui/theme';
 
 import { DetailFallback } from '../../contract/shared/DetailFallback';
+import { useRereadOnFocus } from '../../contract/shared/hooks/useRereadOnFocus';
 import { PeerHeader } from '../../contract/shared/parts/PeerHeader';
 import { BigDateTile } from '../shared/parts/BigDateTile';
 import { InfoRow } from '../shared/parts/InfoRow';
@@ -119,13 +120,14 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
     }
   }
 
+  // 상세는 이 화면이 그려질 때 이미 값이 있어 무효로 만들기만 해도 새로 읽는다. 회차와 내역은 첫 값이 오기 전일 수 있다
   useFocusEffect(
     useCallback(() => {
       void client.invalidateQueries({ queryKey: contractKeys.detail(contractId) });
-      void client.invalidateQueries({ queryKey: contractKeys.installments(contractId) });
-      void client.invalidateQueries({ queryKey: overdueKeys.notes(contractId) });
     }, [client, contractId]),
   );
+  useRereadOnFocus(contractKeys.installments, contractId);
+  useRereadOnFocus(overdueKeys.notes, contractId);
 
   /** 앱바 뒤로와 하드웨어 뒤로. 답을 보내는 동안은 떠나지 않는다 */
   const back = useCallback(() => {
