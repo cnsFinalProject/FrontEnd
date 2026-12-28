@@ -116,6 +116,25 @@ for (const [name, file, make] of [
   });
 }
 
+test('F2d s2: 「내 주계좌」는 내 정보로만 그리고, 못 읽었으면 줄을 숨긴 채 「맞아요」는 열어 둔다', async () => {
+  const users = real<Record<string, unknown>>('api/mock/fixtures/user');
+  const load = users.mockMe;
+  for (const broken of [false, true]) {
+    const contractId = scanned();
+    if (broken) users.mockMe = () => { throw { code: 'INTERNAL_ERROR', status: 500, message: '' }; };
+    try {
+      const screen = await openScreen(F2D, { contractId }, newClient());
+      assert.ok(await screen.until(() => screen.canPress('맞아요')));
+      await screen.wait(600);
+      assert.equal(screen.has('내 주계좌'), !broken);
+      assert.equal(screen.canPress('맞아요'), true);
+      await screen.close();
+    } finally {
+      users.mockMe = load;
+    }
+  }
+});
+
 test('F2d s2, s3: 첫 다시 읽기를 기다리는 동안 뒤로를 누르면 조용히 무시하지 않고 알리고, 읽은 뒤에는 끊기 확인창을 연다', async () => {
   for (const confirmed of [false, true]) {
     const contractId = scanned();

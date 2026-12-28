@@ -11,7 +11,7 @@ type Props = {
   /** 실명 전체 「박도윤」 */
   peerName: string;
   phoneMasked?: string | null;
-  /** 「모의은행 110-***-***730」. 없으면 줄을 숨김 */
+  /** 「모의은행 110-***-***730」. 내 정보를 아직 못 읽었거나 실패했으면 null(줄을 숨김) */
   myAccount: string | null;
 };
 

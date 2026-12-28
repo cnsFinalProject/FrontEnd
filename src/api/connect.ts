@@ -284,15 +284,15 @@ export function useCreateJoin() {
 export type ScanView = ScanResult & { receivedAt: number };
 
 /**
- * F2d s1 찍기. 응답(상대 이름, 휴대폰 일부, 내 주계좌, 찍은 시각)을 받은 순간 그 폰 시각과 함께 connectKeys.scan 에 넣는다.
- * 상세(API-CTR-02)에는 내 주계좌가 없어서, s2 「내 주계좌」는 useMe 를 먼저 쓰고 아직 못 읽었을 때 이 값으로 그린다. 토큰은 넣지 않는다
+ * F2d s1 찍기. 응답(상대 이름, 생년월일과 휴대폰 일부, 찍은 시각)을 받은 순간 그 폰 시각과 함께 connectKeys.scan 에 넣는다.
+ * 첫 상세(API-CTR-02)를 읽기 전 상대 이름과, 화면이 언제까지 붙잡을지에 쓴다. 토큰은 넣지 않는다
  */
 export function useScanQr() {
   const queryClient = useQueryClient();
   return useConnectMutation(async (token: string) => {
     const sentIn = sessionGeneration();
     const result = await scanQr(token);
-    // 그사이 계정이 바뀌었으면 앞 계정이 본 상대 이름, 주계좌를 남기지 않는다
+    // 그사이 계정이 바뀌었으면 앞 계정이 본 상대 이름을 남기지 않는다
     if (sentIn === sessionGeneration()) {
       queryClient.setQueryData<ScanView>(connectKeys.scan(result.contractId), { ...result, receivedAt: Date.now() });
     }
