@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.baroborrow.app",
       "adaptiveIcon": {
         "backgroundColor": "#d4d5d5",
         "foregroundImage": "./assets/brand/adaptive.png"
