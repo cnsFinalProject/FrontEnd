@@ -170,7 +170,7 @@ export type DevFlags = {
   // ─── 내 정보 F10 (src/api/mock/fixtures/user.ts, 탁유진) ───
   /** 바꿀 계좌 없음: 주계좌 후보(API-USR-06, purpose=CHANGE)가 빈 목록 → F10b 「바꿀 수 있는 다른 본인 계좌가 없어요」 */
   noAccountCandidates: boolean;
-  /** 계좌 등록 실패: 계좌 등록 시작(API-TR-11)이 UPSTREAM_UNAVAILABLE(503) → F10b 알림창 a2 「계좌를 등록하지 못했어요」 */
+  /** 계좌 등록 실패: 계좌 등록 시작(API-TR-11)이 UPSTREAM_UNAVAILABLE(503) → F10b a2, F1c a3(「가입 때 등록된 계좌 없음」과 같이) 「계좌를 등록하지 못했어요」 */
   accountRegisterFail: boolean;
   /** 이미 다른 아이디의 카카오: 카카오 연동(API-USR-15)이 KAKAO_ALREADY_LINKED(409) → F10c 알림창 a2 */
   kakaoAlreadyLinked: boolean;
@@ -213,6 +213,11 @@ export type DevFlags = {
   signupExpired: boolean;
   /** 은행 답이 늦음: API-USR-06(가입 후보) UPSTREAM_UNAVAILABLE(503) → F1c a2 */
   bankSlow: boolean;
+  /**
+   * 가입 때 등록된 계좌 없음: 가입 후보(API-USR-06 SIGNUP)가 빈 목록 → F1c 가 계좌 등록(API-TR-11 SIGNUP)을 저절로 보내고, 등록하면 그 계정 후보가 생긴다.
+   * F1c 를 열기 전에 켠다(계좌가 보인 뒤에 켜면 저절로 보내지 않고 「계좌 등록」 버튼). 가입 후보 목업만 읽어 선택 값이다
+   */
+  signupNoAccount?: boolean;
   /** 가입 마치기 실패: API-USR-08 UPSTREAM_UNAVAILABLE(503) → F1d a4. 끄고 「다시 시도」를 누르면 성공 */
   signupFinishFail: boolean;
   /**
@@ -283,7 +288,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   signedPdfFail: '차용증 PDF 받기 실패(F4n)',
   signedPdfExpired: '차용증 PDF 주소 만료(F4n)',
   noAccountCandidates: '바꿀 계좌 없음(F10b)',
-  accountRegisterFail: '계좌 등록 실패(F10b a2)',
+  accountRegisterFail: '계좌 등록 실패(F10b a2, F1c a3)',
   kakaoAlreadyLinked: '이미 다른 아이디의 카카오(F10c a2)',
   alertReadFail: '상환 알림 못 읽음(F10a, F10h)',
   alertSaveFail: '상환 알림 저장 못 함(F10a, F10h)',
@@ -301,6 +306,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   signupResultUnknown: '본인인증 결과 모름(F1b a8)',
   signupExpired: '가입 시간 지남(F1b)',
   bankSlow: '은행 답이 늦음(F1c a2)',
+  signupNoAccount: '가입 때 등록된 계좌 없음(F1c)',
   signupFinishFail: '가입 마치기 실패(F1d a4)',
   pinLocked: 'PIN 잠김(F1i a2, F10g)',
 };
@@ -378,6 +384,7 @@ const initialFlags: DevFlags = {
   signupResultUnknown: false,
   signupExpired: false,
   bankSlow: false,
+  signupNoAccount: false,
   signupFinishFail: false,
   pinLocked: false,
 };

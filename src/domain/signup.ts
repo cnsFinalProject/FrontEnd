@@ -135,7 +135,7 @@ export const FINISH_SUPERSEDED_TOAST = '다른 계정으로 로그인해서 가�
 
 /** 응답을 못 받아 서버에서 됐는지 모르는 오류(서버가 「못 했다」고 답한 503 은 빼고) */
 const FINISH_UNKNOWN = new Set(['NETWORK_ERROR', 'TIMEOUT', 'HTTP_502', 'HTTP_504']);
-/** 고른 계좌나 동의가 서버와 맞지 않음(후보가 바뀜, 약관 버전이 바뀜) */
+/** 고른 계좌나 동의가 서버와 맞지 않음(후보가 바뀜, 약관 버전이 바뀜). F1c 는 다시 읽은 후보가 남아 있을 때만 띄운다 */
 export const ACCOUNT_AGAIN_TOAST = '주계좌를 다시 골라 주세요';
 /** 오픈뱅킹 약관 버전이 바뀜(CONSENT_REQUIRED). F1c 로 돌아가 바뀐 약관만 다시 동의 */
 export const CONSENT_AGAIN_TOAST = '약관이 바뀌었어요, 다시 동의해 주세요';
@@ -151,6 +151,32 @@ export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' |
   if (code === 'UNAUTHENTICATED') return 'lost';
   if (code === 'SESSION_REPLACED') return 'replaced';
   return 'toast';
+}
+
+/**
+ * F1c 에 들어와 후보가 0개일 때 계좌 등록(API-TR-11 SIGNUP)을 저절로 보낼 차례인지.
+ * - loaded: 들어온 뒤 후보를 새로 읽어 성공함. 읽는 중이거나 실패했으면 false
+ * - used: 이 화면에서 이미 등록을 보냈거나 계좌를 한 번이라도 보였음. 저절로 보내는 것은 들어와서 한 번뿐이다
+ */
+export function shouldRegisterByItself({ loaded, count, used }: { loaded: boolean; count: number; used: boolean }): boolean {
+  return loaded && count === 0 && !used;
+}
+
+/** F1c s1 계좌 자리: account 계좌 타일, loading 도는 표시, loadFailed 「다시 불러오기」, none 계좌가 없음(「계좌 등록」) */
+export type AccountSpot = 'account' | 'loading' | 'loadFailed' | 'none';
+
+/** registering 은 계좌 등록을 보내는 중(보내기 직전 포함), reading 은 후보를 읽는 중, failed 는 마지막 후보 읽기가 실패함 */
+export function accountSpot({ count, registering, reading, failed }: { count: number; registering: boolean; reading: boolean; failed: boolean }): AccountSpot {
+  if (count > 0) return 'account';
+  if (registering || reading) return 'loading';
+  return failed ? 'loadFailed' : 'none';
+}
+
+/** F1c 에 띄울 알림창 하나. 등록하는 동안에는 없고, 등록 실패(a3)와 은행 답이 늦음(a2)이 같이 있으면 a3 만 */
+export function accountDialog({ registering, registerFailed, slow }: { registering: boolean; registerFailed: boolean; slow: boolean }): 'a2' | 'a3' | null {
+  if (registering) return null;
+  if (registerFailed) return 'a3';
+  return slow ? 'a2' : null;
 }
 
 /**
