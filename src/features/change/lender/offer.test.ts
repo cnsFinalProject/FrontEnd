@@ -97,18 +97,11 @@ test('막힘: 3번 다 씀, 상대가 먼저 보냄, 날짜나 합계가 안 맞
   assert.deepEqual(stale.navigations, []);
 });
 
-test('앞서 거절된 안 그대로는 보낼 수 없다', async () => {
-  const screen = await openChange('7f-rejected', editing);
-  const amounts = () => screen.parts('TextInput') as { onChangeText: (text: string) => void }[];
-  await screen.run(() => amounts()[0].onChangeText('72000'));
-  await screen.run(() => (screen.parts('Pressable') as { accessibilityLabel?: string; onPress: () => void }[]).find(({ accessibilityLabel }) => accessibilityLabel?.startsWith('2-2회차 날짜'))?.onPress());
-  await screen.run(() => (screen.parts('DateSheet')[0] as { onPick: (date: string) => void }).onPick('2027-03-05'));
+test('거절 결과에서 고치러 오면 거절된 안이 채워져 있고, 그대로는 보낼 수 없다', async () => {
+  const screen = await openChange('7p-reject', (one) => one.canPress('고쳐서 다시 보내기'));
+  await screen.press('고쳐서 다시 보내기');
+  assert.ok(editing(screen));
   await screen.press(NEXT);
   assert.ok(screen.has('거절된 안과 같아요'));
   assert.equal(screen.button(SEND), undefined);
-});
-
-test('보낸 요청이 열려 있으면 고치기를 열지 않는다', async () => {
-  const screen = await openChange('7f-wait', (one) => one.has('아직 만들지 않은 화면'));
-  assert.equal(screen.button(NEXT), undefined);
 });

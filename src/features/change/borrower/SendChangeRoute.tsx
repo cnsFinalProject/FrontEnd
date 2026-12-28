@@ -1,7 +1,7 @@
-// 일정 바꾸기 주소(/contract/[id]/change)의 갈래, 주인 진성민(4.6.1, 4.6.3, 4.6.4, 4.6.6)
+// 일정 바꾸기 주소(/contract/[id]/change)의 갈래, 주인 진성민(4.6.1, 4.6.3, 4.6.4, 4.6.6, 4.6.14)
 // 빌린 사람: 내가 보낸 요청이 열려 있으면 답 기다림과 서명(R7aWaiting), 마지막 요청이 거절됐고 다시 제안할 수 있으면 거절 결과(R7cRejected), 그 밖에는 고치기(R7aSendRequest).
 // 여러 약속을 묶어 보낸 요청이면 도우미(7k)로, 갚는 중이 아니면 약속 상세로 보낸다.
-// 빌려준 사람: 바꿔 주기(R7fOffer). 보낸 요청이 열려 있으면 7p 인데 아직 자리 표시다(4.6.14).
+// 빌려준 사람: 바꿔 주기(R7fOffer), 보낸 뒤에는 7p(R7pLenderChange, 거절 결과는 R7pRejected). 고르는 규칙은 같다.
 // 주소의 requestId 가 새 일정이 된 내 요청이면 두 역할 모두 변경 완료(7d).
 // 약속, 회차, 이력을 새로 읽은 뒤에만 고른다. 한 번 고른 화면은 서버 값이 바뀌어도 저절로 갈아 끼우지 않고, 그 화면이 까닭을 말하고 부른다.
 
@@ -12,7 +12,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { changeKeys, refreshAfterChange, useChangeHistory } from '@/api/change';
 import { apiError } from '@/api/client';
 import { contractKeys, useContract, useInstallments } from '@/api/contract';
-import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 import { openSchedule, rejectedResult, type RejectedResult } from '@/domain/changeRequest';
 import { peerCall } from '@/domain/contractDetail';
 import { DetailFallback } from '@/features/contract/shared/DetailFallback';
@@ -22,6 +21,8 @@ import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import type { ChangeRequest, ChangeType, Contract } from '@/types';
 
 import { R7fOffer } from '../lender/R7fOffer';
+import { R7pLenderChange } from '../lender/R7pLenderChange/R7pLenderChange';
+import { R7pRejected } from '../lender/R7pLenderChange/R7pRejected';
 import { SEND_TITLE } from '../shared/parts/ChangeParts';
 import { R7dChanged } from '../shared/R7dChanged';
 import { R7aSendRequest } from './R7aSendRequest/R7aSendRequest';
@@ -76,8 +77,7 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
     if (applied) setShown({ kind: 'done', change: applied });
     else if (mine) setShown({ kind: 'waiting', detail, change: pending });
     else if (ready) {
-      // 빌려준 사람의 거절 결과 화면은 7p 몫이다. 고치기에서 거절된 안과 같은지는 막는다
-      const result = pending || lender ? null : rejectedResult(history.data, detail.myRole, requestId);
+      const result = pending ? null : rejectedResult(history.data, detail.myRole, requestId);
       setShown(result ? { kind: 'rejected', result } : { kind: 'compose', from: null });
     }
   }
@@ -105,6 +105,7 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
     },
     [detail, toHelper],
   );
+  const onRevise = useCallback(({ change }: RejectedResult) => setShown({ kind: 'compose', from: change }), []);
   const onRejected = useCallback((result: RejectedResult) => setShown({ kind: 'rejected', result }), []);
 
   if (contractId === undefined || !detail || shown === null || denied || ((shown.kind === 'compose' || shown.kind === 'rejected') && !list.data)) {
@@ -126,13 +127,13 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
   }
 
   if (shown.kind === 'done') return <R7dChanged contractId={contractId} detail={detail} change={shown.change} onBack={back} />;
-  // TODO: 7p 빌려준 사람이 보낸 뒤의 답 기다림, 거두기, 거절 결과, 서명(진성민 4.6.14)
-  if (shown.kind === 'waiting' && lender) return <ScreenPlaceholder title="7p 빌려준 사람이 일정 바꿔 주기" owner="진성민" />;
+  if (shown.kind === 'waiting' && lender) return <R7pLenderChange key={shown.change.changeId} contractId={contractId} detail={shown.detail} change={shown.change} onRevise={onRevise} onLeave={leave} onBack={back} />;
   if (shown.kind === 'waiting') return <R7aWaiting key={shown.change.changeId} contractId={contractId} detail={shown.detail} change={shown.change} onRejected={onRejected} onLeave={leave} onBack={back} />;
   if (!list.data) return null;
   if (shown.kind === 'rejected') {
     const { result } = shown;
-    return <R7cRejected contractId={contractId} detail={detail} list={list.data} result={result} onRevise={() => setShown({ kind: 'compose', from: result.change })} onLeave={leave} onBack={back} />;
+    if (lender) return <R7pRejected contractId={contractId} detail={detail} list={list.data} result={result} onRevise={onRevise} onLeave={leave} onBack={back} />;
+    return <R7cRejected contractId={contractId} detail={detail} list={list.data} result={result} onRevise={() => onRevise(result)} onLeave={leave} onBack={back} />;
   }
   const { from } = shown;
   const compose = {
@@ -148,15 +149,10 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
       void list.refetch();
     },
     rereading: query.isFetching,
+    from,
+    // 거절 결과에서 고치러 왔으면 그 화면으로
+    onBack: from ? () => setShown({ kind: 'rejected', result: rejectedResult(history.data, detail.myRole, from.changeId) ?? { change: from, reproposeUntil: null, state: 'open' } }) : back,
   };
-  if (lender) return <R7fOffer {...compose} call={peerCall(detail.peer?.name)} onSeeSent={onSent} onBack={back} />;
-  return (
-    <R7aSendRequest
-      {...compose}
-      from={from}
-      onSent={onSent}
-      // 거절 결과에서 고치러 왔으면 그 화면으로
-      onBack={from ? () => setShown({ kind: 'rejected', result: rejectedResult(history.data, detail.myRole, from.changeId) ?? { change: from, reproposeUntil: null, state: 'open' } }) : back}
-    />
-  );
+  if (lender) return <R7fOffer {...compose} call={peerCall(detail.peer?.name)} onSeeSent={onSent} />;
+  return <R7aSendRequest {...compose} onSent={onSent} />;
 }

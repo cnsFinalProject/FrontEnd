@@ -1,5 +1,5 @@
 // 갚는 중 변경 목업(7a~7f, 7h), 주인 진성민(4.6.1~4.6.7). 피그마 「1208 프론트」 1258:9906, 1258:11076, 1258:11467, 7d, 7e, 7f, 7h 의 이야기다.
-// 약속 하나를 두 사람 쪽에서 본다: 1091 은 이하린(빌린 사람, 7a, 7c, 7h, 7d), 1092 는 박도윤(빌려준 사람, 7b, 7e, 7f, 7d-lender). 두 번호의 상태는 서로 이어지지 않는다.
+// 약속 하나를 두 사람 쪽에서 본다: 1091 은 이하린(빌린 사람, 7a, 7c, 7h, 7d), 1092 는 박도윤(빌려준 사람, 7b, 7e, 7f, 7p, 7d-lender). 두 번호의 상태는 따로지만, 상황 7f 로 보낸 요청은 1091 에도 생겨 7h 에서 답하고 서명하면 1092(7p)에 이어진다(syncPair).
 // 30만 원 3회, 1회차는 1월 31일에 냄, 2회차 2월 28일과 3회차 3월 31일은 10만 원씩. 변경은 아직 쓰지 않음(3번 남음).
 // 요청은 2월 10일 20:14 에 보내고 2월 11일 09:12 에 수락한다. 다시 온 제안(7e)은 2월 12일 10:00 에 와서 그날 밤 21:40 에 수락한다. 수락한 사람이 먼저 서명한다. 화면의 「지금」도 이야기 시각이고 실제 시계는 live 상황에서만 쓴다.
 // 요청은 fixtures/change.ts 에 두어 상세, 이력, 문서 목록에 다른 요청과 같은 길로 얹힌다. 여기는 이야기 값과 서버 처리(보내기, 거두기, 답, 서명)만 맡는다.
@@ -36,9 +36,11 @@ import {
   finishMockPaper,
   hasMockChangeStory,
   hasMockMySignature,
+  holdMockPeer,
   isMockPaperMaking,
   isMockPeerUnsigned,
   lastMockChange,
+  mockChangesOf,
   mockCreateChange,
   mockWithdrawChange,
   putMockChangeStory,
@@ -51,7 +53,7 @@ import { mockMyParty, ORIGINAL_COMMON_ARTICLES, ORIGINAL_NOTES, ORIGINAL_PREAMBL
 
 /** 이하린(빌린 사람) 쪽: 7a, 7c, 7d, 7h */
 export const CHANGE_SEND_CONTRACT_ID = 1091;
-/** 박도윤(빌려준 사람) 쪽: 7b, 7d-lender, 7e, 7f */
+/** 박도윤(빌려준 사람) 쪽: 7b, 7d-lender, 7e, 7f, 7p */
 export const CHANGE_ANSWER_CONTRACT_ID = 1092;
 /** 상황이 처음부터 둔 요청의 번호(7b 주소 requestId). 새로 보낸 요청은 6101~ */
 export const CHANGE_STORY_REQUEST_ID = 9101;
@@ -87,7 +89,7 @@ const LIVE_MS = 8_000;
 const URL_TTL_MS = 5 * 60_000;
 
 /**
- * 개발 모드 ?devState= 값. 7a, 7c, 7d, 7d-making 은 /contract/1091/change, 7f 는 /contract/1092/change, 7b, 7e, 7d-lender 는 /contract/1092/change/review, 7h, 7d-offer 는 /contract/1091/change/review. 7d 는 모두 requestId=9101 을 붙인다.
+ * 개발 모드 ?devState= 값. 7a, 7c, 7d, 7d-making 은 /contract/1091/change, 7f, 7p 는 /contract/1092/change, 7b, 7e, 7d-lender 는 /contract/1092/change/review, 7h, 7d-offer 는 /contract/1091/change/review. 7d 는 모두 requestId=9101 을 붙인다.
  * 7a 고치기부터(s1), 7a-live 보내고 8초 뒤 상대가 수락하고 서명, 7a-wait 답 기다림(s3), 7a-accepted 수락은 했고 상대 서명 전, 7a-sign 내 서명 차례(s4),
  * 7a-live-reject 보는 동안 거절(a3), 7a-live-expired 답 기한 지남(a4), 7a-open 보내면 이미 보낸 요청이 있음(a1), 7a-theirs 상대가 먼저 보냄(a1b),
  * 7a-fail 앱이 보내지 못함(a2), 7a-limit 3번 다 씀(a6), 7a-tight 이미 나눈 2-1회차와 2-2회차가 하루 차이라 2-1회차는 못 바꿈, 7a-applying 두 사람이 서명했는데 아직 수락됨, 7a-repaying 갚기 결과 기다림, 7a-stale 그사이 남은 돈이 바뀜, 7a-lost 저장되고 응답만 못 받음, 7a-lost-none 첫 요청이 서버에 닿지 않음, 7a-lost-503 저장됐는데 답이 503,
@@ -97,7 +99,10 @@ const URL_TTL_MS = 5 * 60_000;
  * 7b-a5 수락하면 기한 지남, 7b-repaying 수락하면 갚기 결과 기다림, 7b-balance 수락하면 남은 돈이 바뀜, 7b-lost, 7b-lost-none 위와 같음, 7b-503 저장 안 되고 답이 503, 7b-live-withdrawn 보는 동안 거둠, 7b-live-applied 상대까지 서명
  * 7d 변경 완료(내가 보낸 요청), 7d-making 새 차용증 PDF 를 만드는 중이고 8초 뒤 다 됨, 7d-lender 빌려준 사람 쪽, 7d-offer 받은 날짜 미루기를 수락해 바뀜.
  * 7e 다시 온 제안(s1), 7e-postpone 나누기를 거절했더니 미루기로 다시 옴, 7e-after-withdraw 앞 요청을 거두고 다시 보냄, 7e-sign 내 서명 차례, 7e-repaying 수락하면 갚기 결과 기다림.
- * 7f 바꿔 주기(s1), 7f-wait 보낸 뒤(7p 자리), 7f-open 보내면 이미 보낸 요청이 있음(a1), 7f-theirs a1b, 7f-repaying a2 와 배너, 7f-limit a3, 7f-stale a4, 7f-rejected 앞서 거절된 안이 있음, 7f-lost 저장되고 응답만 못 받음.
+ * 7f 바꿔 주기(s1), 7f-live 보내고 8초 뒤 상대가 수락하고 다시 8초 뒤 서명, 7f-open 보내면 이미 보낸 요청이 있음(a1), 7f-theirs a1b, 7f-repaying a2 와 배너, 7f-limit a3, 7f-stale a4, 7f-lost 저장되고 응답만 못 받음.
+ * 7p 답 기다림(s1), 7p-postpone 미뤄 주기(s4), 7p-live 8초 뒤 수락하고 다시 8초 뒤 서명, 7p-accepted 수락은 했고 상대 서명 전, 7p-sign 내 서명 차례(s6), 7p-sign-postpone s7,
+ * 7p-reject 거절됨, 7p-reject-noreason 이유 없음, 7p-reject-late 다시 보낼 기한이 지나 끝남, 7p-reject-full 요청 3번 다 씀(뒤 둘은 requestId=9101), 7p-live-reject 보는 동안 거절, 7p-live-expired 답 기한 지남(a2),
+ * 7p-live-sign-expired 서명 기한 지남, 7p-repaying 서명하면 갚기 결과 기다림, 7p-balance 서명하면 남은 돈이 바뀜, 7p-withdraw-late 거두는 사이 상대가 먼저 수락, 7p-withdraw-lost 거뒀는데 응답만 못 받음, 7p-withdraw-lost-none 거두기가 서버에 닿지 않음.
  * 7h 받은 제안(s1), 7h-postpone 날짜 미뤄 주기, 7h-again 다시 온 제안, 7h-sign, 7h-signed, 7h-live-applied, 7h-expired, 7h-withdrawn, 7h-repaying, 7h-balance, 7h-lost, 7h-lost-none 은 7b 의 같은 이름과 같은 뜻
  */
 export const CHANGE_SCENARIOS = [
@@ -108,7 +113,9 @@ export const CHANGE_SCENARIOS = [
   '7b-live-withdrawn', '7b-live-applied',
   '7d', '7d-making', '7d-lender', '7d-offer',
   '7e', '7e-postpone', '7e-after-withdraw', '7e-sign', '7e-repaying',
-  '7f', '7f-wait', '7f-open', '7f-theirs', '7f-repaying', '7f-limit', '7f-stale', '7f-rejected', '7f-lost',
+  '7f', '7f-live', '7f-open', '7f-theirs', '7f-repaying', '7f-limit', '7f-stale', '7f-lost',
+  '7p', '7p-postpone', '7p-live', '7p-accepted', '7p-sign', '7p-sign-postpone', '7p-reject', '7p-reject-noreason', '7p-reject-late', '7p-reject-full', '7p-live-reject', '7p-live-expired',
+  '7p-live-sign-expired', '7p-repaying', '7p-balance', '7p-withdraw-late', '7p-withdraw-lost', '7p-withdraw-lost-none',
   '7h', '7h-postpone', '7h-again', '7h-sign', '7h-signed', '7h-live-applied', '7h-expired', '7h-withdrawn', '7h-repaying', '7h-balance', '7h-lost', '7h-lost-none',
 ] as const;
 export type ChangeScenario = (typeof CHANGE_SCENARIOS)[number];
@@ -134,7 +141,7 @@ const usedIdentityIds = new Set<string>();
 
 export const isChangeStory = (contractId: number): contractId is StoryId => contractId === CHANGE_SEND_CONTRACT_ID || contractId === CHANGE_ANSWER_CONTRACT_ID;
 
-const storyIdOf = (scenario: ChangeScenario): StoryId => (/^7[bef]|^7d-lender/.test(scenario) ? CHANGE_ANSWER_CONTRACT_ID : CHANGE_SEND_CONTRACT_ID);
+const storyIdOf = (scenario: ChangeScenario): StoryId => (/^7[befp]|^7d-lender/.test(scenario) ? CHANGE_ANSWER_CONTRACT_ID : CHANGE_SEND_CONTRACT_ID);
 const timesOf = (scenario: ChangeScenario): Times => (scenario.startsWith('7e') ? RESENT_TIMES : TIMES);
 /** 수락한 사람. 새 차용증에 먼저 서명한다 */
 const acceptorOf = (change: Pick<ChangeRequest, 'requesterRole'>): PartyRole => (change.requesterRole === 'BORROWER' ? 'LENDER' : 'BORROWER');
@@ -185,6 +192,7 @@ const earlier = (requestNo: number): ChangeRequest =>
 /** 박도윤이 보낸 제안(7f, 7h) */
 const OFFER: Partial<ChangeRequest> = { requesterRole: 'LENDER', message: '월급날이 3월 5일이라고 해서, 2월 28일엔 7만 2천 원만 받을게요.' };
 const OFFER_POSTPONE: Partial<ChangeRequest> = { ...OFFER, type: 'POSTPONE', after: POSTPONED, message: '월급날이 3월 5일이라고 해서, 2회차는 3월 5일에 받을게요.' };
+const OFFER_REJECTED: Partial<ChangeRequest> = { ...OFFER, ...REJECTED, rejectMessage: '2월 28일에 10만 원 다 보낼 수 있어요.' };
 const APPLIED: Partial<ChangeRequest> = { ...ACCEPTED, status: 'APPLIED', appliedAt: SECOND_SIGNED_AT };
 const CLOSER = [item('2-1', '2027-02-28', 72_000), item('2-2', '2027-03-02', 28_000), THIRD];
 /** 앞 요청 하나(first) 뒤에 다시 온 두 번째 제안 */
@@ -243,9 +251,26 @@ const STARTS: Partial<Record<ChangeScenario, Start>> = {
   '7f-limit': { now: REQUESTED_AT },
   '7f-stale': { now: REQUESTED_AT },
   '7f-lost': { now: REQUESTED_AT },
-  '7f-wait': { changes: [requestOf(OFFER)], now: WAITING_AT },
   '7f-theirs': { changes: [requestOf()] },
-  '7f-rejected': { changes: [requestOf({ ...OFFER, ...REJECTED, rejectMessage: null })], now: FIRST_SIGNED_AT },
+  '7f-live': { now: REQUESTED_AT },
+  '7p': { changes: [requestOf(OFFER)], now: WAITING_AT },
+  '7p-postpone': { changes: [requestOf(OFFER_POSTPONE)], now: WAITING_AT },
+  '7p-live': { changes: [requestOf(OFFER)], now: WAITING_AT, live: true },
+  '7p-live-reject': { changes: [requestOf(OFFER)], now: WAITING_AT, live: true },
+  '7p-live-expired': { changes: [requestOf(OFFER)], now: WAITING_AT, live: true },
+  '7p-withdraw-late': { changes: [requestOf(OFFER)], now: WAITING_AT },
+  '7p-withdraw-lost': { changes: [requestOf(OFFER)], now: WAITING_AT },
+  '7p-withdraw-lost-none': { changes: [requestOf(OFFER)], now: WAITING_AT },
+  '7p-accepted': { changes: [requestOf({ ...OFFER, ...ACCEPTED })], now: ACCEPTED_AT, unsigned: true },
+  '7p-sign': { changes: [requestOf({ ...OFFER, ...ACCEPTED })], now: FIRST_SIGNED_AT },
+  '7p-sign-postpone': { changes: [requestOf({ ...OFFER_POSTPONE, ...ACCEPTED })], now: FIRST_SIGNED_AT },
+  '7p-live-sign-expired': { changes: [requestOf({ ...OFFER, ...ACCEPTED })], now: FIRST_SIGNED_AT, live: true },
+  '7p-repaying': { changes: [requestOf({ ...OFFER, ...ACCEPTED })], now: FIRST_SIGNED_AT },
+  '7p-balance': { changes: [requestOf({ ...OFFER, ...ACCEPTED })], now: FIRST_SIGNED_AT },
+  '7p-reject': { changes: [requestOf(OFFER_REJECTED)], now: FIRST_SIGNED_AT },
+  '7p-reject-noreason': { changes: [requestOf({ ...OFFER_REJECTED, rejectReasonCode: null, rejectMessage: null })], now: FIRST_SIGNED_AT },
+  '7p-reject-late': { changes: [requestOf(OFFER_REJECTED)], now: REPROPOSE_LATE_AT, ended: true },
+  '7p-reject-full': { changes: [requestOf({ ...earlier(1), ...OFFER }), requestOf({ ...earlier(2), ...OFFER }), requestOf({ ...OFFER_REJECTED, requestNo: 3 })], now: FIRST_SIGNED_AT },
   '7h': { changes: [requestOf(OFFER)], now: OPENED_AT },
   '7h-repaying': { changes: [requestOf(OFFER)], now: OPENED_AT },
   '7h-balance': { changes: [requestOf(OFFER)], now: OPENED_AT },
@@ -260,8 +285,30 @@ const STARTS: Partial<Record<ChangeScenario, Start>> = {
   '7h-withdrawn': { changes: [requestOf({ ...OFFER, status: 'WITHDRAWN', answeredAt: OPENED_AT })], now: OPENED_AT },
 };
 
+/** 상황 7f 로 보낸 뒤: 1092 의 요청이 1091 에도 있음 */
+let paired = false;
+/** 1091 에 옮긴 요청의 번호는 이만큼 크다(번호로 약속을 찾으므로 겹치지 않게) */
+const PAIR_GAP = 400;
+
+/** 한쪽에서 보내거나 답하거나 거두거나 서명한 것을 다른 쪽에 옮긴다 */
+function syncPair(from: StoryId): void {
+  if (!paired) return;
+  const sender = from === CHANGE_ANSWER_CONTRACT_ID;
+  const to = sender ? CHANGE_SEND_CONTRACT_ID : CHANGE_ANSWER_CONTRACT_ID;
+  const gap = sender ? PAIR_GAP : -PAIR_GAP;
+  const changes = mockChangesOf(from).map((one) => ({ ...one, changeId: one.changeId + gap, changeGroupId: one.changeGroupId + gap }));
+  const last = changes.at(-1);
+  // 이하린이 수락만 하고 아직 서명하지 않음
+  const unsigned = last?.status === 'ACCEPTED' && !hasMockMySignature(CHANGE_SEND_CONTRACT_ID);
+  putMockChangeStory(to, changes, { unsigned, reproposeUntil: last?.status === 'REJECTED' && changes.length < 3 ? REPROPOSE_UNTIL : null });
+  // 보낸 요청은 다음 날 아침에 연다
+  const now = last?.status === 'PENDING' && stories[from].now < OPENED_AT ? OPENED_AT : stories[from].now;
+  stories[to] = sender ? fresh('7h', now) : { ...stories[to], now };
+}
+
 /** 상황을 처음 모습으로 */
 export function setChangeScenario(scenario: ChangeScenario, clock = Date.now()): void {
+  paired = false;
   const contractId = storyIdOf(scenario);
   const lender = contractId === CHANGE_ANSWER_CONTRACT_ID;
   const start: Start = STARTS[scenario] ?? (scenario.startsWith('7b') ? { changes: [requestOf()] } : {});
@@ -294,11 +341,29 @@ function storyOf(contractId: StoryId, clock = Date.now()): Story {
       signMockPeer(contractId);
       story.now = FIRST_SIGNED_AT;
       break;
+    case '7f-live':
+    case '7p-live':
+      if (change.status === 'PENDING') {
+        answerMockChange(change.changeId, 'ACCEPTED', ACCEPTED_AT);
+        holdMockPeer(contractId);
+        story.now = ACCEPTED_AT;
+        story.turnAt = clock + LIVE_MS;
+      } else {
+        signMockPeer(contractId);
+        story.now = FIRST_SIGNED_AT;
+      }
+      break;
+    case '7p-live-sign-expired':
+      editMockChange(change.changeId, { status: 'EXPIRED', endReason: 'SIGN_EXPIRED' });
+      story.now = SIGN_DUE_AT;
+      break;
     case '7a-live-reject':
-      answerMockChange(change.changeId, 'REJECTED', ACCEPTED_AT, { code: 'DATE', reason: '2월 28일에 한 번에 받고 싶어요.', reproposeUntil: REPROPOSE_UNTIL });
+    case '7p-live-reject':
+      answerMockChange(change.changeId, 'REJECTED', ACCEPTED_AT, { code: 'DATE', reason: story.scenario === '7p-live-reject' ? '2월 28일에 10만 원 다 보낼 수 있어요.' : '2월 28일에 한 번에 받고 싶어요.', reproposeUntil: REPROPOSE_UNTIL });
       story.now = ACCEPTED_AT;
       break;
     case '7a-live-expired':
+    case '7p-live-expired':
       answerMockChange(change.changeId, 'EXPIRED', LATE_AT);
       story.now = LATE_AT;
       break;
@@ -450,7 +515,11 @@ export function mockStorySend(contractId: StoryId, body: CreateChangeRequest): {
   const detail = withMockChanges(changeStoryContract(contractId) as ContractDetail);
   const list = changeStoryList(contractId) as InstallmentList;
   const saved = mockCreateChange({ detail, list }, body, story.now, kstDateOf(Date.parse(story.now)));
-  if (story.scenario === '7a-live') story.turnAt = Date.now() + LIVE_MS;
+  if (story.scenario === '7f') {
+    paired = true;
+    syncPair(contractId);
+  }
+  if (story.scenario === '7a-live' || story.scenario === '7f-live') story.turnAt = Date.now() + LIVE_MS;
   if (once(story, '7a-lost', '7f-lost')) throw timeout();
   if (once(story, '7a-lost-503')) bounced();
   return saved;
@@ -464,11 +533,15 @@ export function changeStoryOfRequest(changeId: number): StoryId | null {
 /** API-CTR-30 */
 export function mockStoryWithdraw(contractId: StoryId, changeId: number): ChangeRequest {
   const story = storyOf(contractId);
-  if (once(story, '7a-withdraw-late')) {
+  if (once(story, '7a-withdraw-late', '7p-withdraw-late')) {
     answerMockChange(changeId, 'ACCEPTED', ACCEPTED_AT);
     story.now = FIRST_SIGNED_AT;
   }
-  return mockWithdrawChange(changeId, story.now);
+  if (once(story, '7p-withdraw-lost-none')) throw timeout();
+  const change = mockWithdrawChange(changeId, story.now);
+  syncPair(contractId);
+  if (once(story, '7p-withdraw-lost')) throw timeout();
+  return change;
 }
 
 /** 답할 수 있는 요청인지. 아니면 INVALID_STATE(답 기한이 지났으면 CHANGE_EXPIRED) */
@@ -482,6 +555,7 @@ function standing(contractId: StoryId): ChangeRequest {
 /** 저장한다. lost 면 응답만 끊긴다 */
 function answered(story: Story, changeId: number, patch: Partial<ChangeRequest>): ChangeRequest {
   const change = editMockChange(changeId, patch) as ChangeRequest;
+  syncPair(CHANGE_SEND_CONTRACT_ID);
   if (once(story, '7b-lost', '7h-lost')) throw timeout();
   return change;
 }
@@ -642,6 +716,11 @@ export function mockStorySign(contractId: StoryId, body: { version: number; docH
   const first = change?.requesterRole !== role;
   if (first ? hasMockMySignature(contractId) : change?.status === 'APPLIED') fail('ALREADY_SIGNED', '이미 서명했어요.');
   if (change?.status !== 'ACCEPTED' || isMockPeerUnsigned(contractId)) fail('INVALID_STATE', '지금은 서명할 수 없어요.');
+  if (story.scenario === '7p-repaying') fail('REPAYMENT_IN_PROGRESS', '결과를 기다리는 갚기가 있어요.', 409, { transferId: 'tr-mock-9101' });
+  if (story.scenario === '7p-balance') {
+    editMockChange(change.changeId, { status: 'EXPIRED', endReason: 'SCHEDULE_CHANGED' });
+    fail('SCHEDULE_CHANGED', '그사이 남은 돈이 바뀌었어요.');
+  }
   if (flags.signHashMismatch || body.docHash !== sha256Hex(mockStoryPaperBytes(contractId, body.version))) fail('HASH_MISMATCH', '원문이 바뀌었어요. 원문을 다시 열어 주세요.');
   if (flags.signIdentityMismatch || !body.identityVerificationId || usedIdentityIds.has(body.identityVerificationId)) fail('IDENTITY_MISMATCH', '본인 확인이 안 됐어요.', 403);
   usedIdentityIds.add(body.identityVerificationId);
@@ -652,6 +731,7 @@ export function mockStorySign(contractId: StoryId, body: { version: number; docH
     editMockChange((change as ChangeRequest).changeId, { status: 'APPLIED', appliedAt: times.second });
     story.now = times.second;
   }
+  syncPair(contractId);
   if (flags.signReplyLost) throw timeout();
   const mine = { role, signedAt: first ? times.first : times.second };
   const before = first ? [] : [{ role: acceptorOf(change), signedAt: times.first }];

@@ -1,4 +1,4 @@
-// 갚는 중 변경(7a~7f, 7h) 화면 시험 도우미(시험 전용): 상황을 두고 주소의 갈래를 연다. 시계는 F4f 도우미의 가짜 시계를 쓴다. 주인 진성민(4.6.1)
+// 갚는 중 변경(7a~7f, 7h, 7p) 화면 시험 도우미(시험 전용): 상황을 두고 주소의 갈래를 연다. 시계는 F4f 도우미의 가짜 시계를 쓴다. 주인 진성민(4.6.1)
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -49,7 +49,7 @@ export async function openChange(scenario: StoryMock.ChangeScenario, ready: (scr
   story.setChangeScenario(scenario);
   // 받은 쪽 주소(7b, 7e, 7h, 받은 요청의 7d)인지, 빌려준 사람의 약속(1092)인지
   const received = path ? path === 'review' : /^7[beh]|^7d-(lender|offer)/.test(scenario);
-  const contractId = /^7[bef]|^7d-lender/.test(scenario) ? ANSWER_ID : SEND_ID;
+  const contractId = /^7[befp]|^7d-lender/.test(scenario) ? ANSWER_ID : SEND_ID;
   const requestId = scenario.startsWith('7d') ? REQUEST_ID : undefined;
   const base = received ? { contractId, requestId } : { contractId, requestId, type: 'SPLIT' };
   client = newClient();
