@@ -8,7 +8,8 @@
 // 실제 API 에는 없는 개발용이다. 끝나면 계약 쿼리를 다시 읽어 열린 화면이 바로 바뀐다.
 // 「상대 한 단계(협상)」과 그 아래 작은 버튼(합의, 거절, 거둠, 24시간)은 지금 보는(없으면 마지막으로 연) 협상 화면의 계약에서 상대가 할 일을 한다
 // (src/api/mock/fixtures/negotiate.ts simulateNegotiatePeer). 그 아래 줄(그만둠, 다시 협상, 새 합의, 서명)은 서명 단계(F4) 상대가 할 일이다(sign.ts simulateSignPeer).
-// 「협상 목업 처음으로」는 협상 목업과 시작 번호(3001~, 서명 4001~)를 처음으로 되돌린다.
+// 다음 두 줄(취소 요청, 거둠, 동의, 거절 / 24시간, 도착, 반환)은 송금 단계(F4f) 상대와 은행이 할 일이다(fund.ts simulateFundPeer).
+// 「협상 목업 처음으로」는 협상 목업과 시작 번호(3001~, 서명 4001~, 송금 4021~)를 처음으로 되돌린다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
@@ -16,13 +17,16 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isApiError } from '@/api/client';
+import { isApiError, USE_MOCK } from '@/api/client';
 import { clearHandledInvites } from '@/api/connectRefresh';
 import { contractKeys, parseContractId } from '@/api/contract';
 import { latestConnectId, simulatePeer } from '@/api/mock/fixtures/connect';
+import { resetFundMock, simulateFundPeer, type PeerFundAction } from '@/api/mock/fixtures/fund';
 import { latestNegotiateId, resetConnectAndAdopted, resetNegotiateMock, simulateNegotiatePeer, type PeerNegotiateAction } from '@/api/mock/fixtures/negotiate';
 import { simulateSignPeer, type PeerSignAction } from '@/api/mock/fixtures/sign';
+import { fundKeys } from '@/api/fund';
 import { signKeys } from '@/api/sign';
+import { clearFundAttempts } from '@/store/fundAttempts';
 import { DEV_FLAG_LABELS, getDevFlags, useDevState, type DevFlag } from '@/store/devState';
 import { colors, fonts, radius, typography } from '@/ui/theme';
 import { toast } from '@/ui/toast';
@@ -43,6 +47,21 @@ const SIGN_ACTIONS: { action: PeerSignAction; label: string }[] = [
   { action: 'reopen', label: '다시 협상' },
   { action: 'reagree', label: '새 합의' },
   { action: 'sign', label: '서명' },
+];
+
+/** 송금 단계(F4f, F4i) 상대와 은행이 하는 일(작은 버튼). 두 줄로 나눠 그린다 */
+const FUND_ACTIONS: { action: PeerFundAction; label: string }[][] = [
+  [
+    { action: 'ask', label: '취소 요청' },
+    { action: 'withdraw', label: '거둠' },
+    { action: 'agree', label: '동의' },
+    { action: 'reject', label: '거절' },
+  ],
+  [
+    { action: 'expire', label: '24시간' },
+    { action: 'arrive', label: '도착' },
+    { action: 'return', label: '반환' },
+  ],
 ];
 
 export function DevStatePanel() {
@@ -81,7 +100,7 @@ export function DevStatePanel() {
   };
   /** 지금 보는 약속(주소의 번호). 캐시로 돌아온 화면은 목업을 다시 읽지 않아, 마지막으로 읽은 번호가 다른 약속일 수 있다 */
   const runPeer = (simulate: (contractId: number) => unknown) => {
-    const contractId = parseContractId(/^\/contract\/(\d+)\/(negotiate|sign)/.exec(pathname)?.[1]) ?? latestNegotiateId();
+    const contractId = parseContractId(/^\/contract\/(\d+)\/(negotiate|sign|fund)/.exec(pathname)?.[1]) ?? latestNegotiateId();
     if (contractId === null) {
       toast('지금은 상대가 할 일이 없어요', { sub: '먼저 협상이나 서명 화면을 열어 주세요' });
       return;
@@ -98,9 +117,14 @@ export function DevStatePanel() {
   };
   const stepNegotiate = (action: PeerNegotiateAction) => runPeer((contractId) => simulateNegotiatePeer(contractId, action, getDevFlags()));
   const stepSign = (action: PeerSignAction) => runPeer((contractId) => simulateSignPeer(contractId, action, getDevFlags()));
+  const stepFund = (action: PeerFundAction) => runPeer((contractId) => simulateFundPeer(contractId, action, getDevFlags()));
   const resetNegotiate = () => {
     resetNegotiateMock();
+    resetFundMock();
+    // 실제 API 에 붙은 개발 빌드에서는 진짜 송금의 시도 기억과 잠금이라 지우지 않는다
+    if (USE_MOCK) clearFundAttempts();
     queryClient.removeQueries({ queryKey: signKeys.all });
+    queryClient.removeQueries({ queryKey: fundKeys.all });
     void queryClient.invalidateQueries();
   };
   const resetConnect = () => {
@@ -160,6 +184,15 @@ export function DevStatePanel() {
               </Pressable>
             ))}
           </View>
+          {FUND_ACTIONS.map((line, index) => (
+            <View key={index} style={styles.actions}>
+              {line.map(({ action, label }) => (
+                <Pressable key={action} onPress={() => stepFund(action)} style={styles.action} accessibilityRole="button" accessibilityLabel={`송금 ${label}`}>
+                  <Text style={styles.resetText}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ))}
           <Pressable onPress={resetNegotiate} style={styles.reset} accessibilityRole="button">
             <Text style={styles.resetText}>협상 목업 처음으로</Text>
           </Pressable>
