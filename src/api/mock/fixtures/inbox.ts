@@ -1,6 +1,8 @@
 // 알림함(notification) 목업 데이터, 주인 탁유진(16번 F9a, F9b)
-// 모양: API 명세 v0.6 API-NTF-01~04. 글과 약속은 피그마 12.20 F9b s1, s2(로그인한 박도윤)와 F9a s1(이하린, 「이하린 알림함」 스위치)을 옮기고,
+// 모양: API 명세 v0.6.71 API-NTF-01~04. 글과 약속은 피그마 12.20 F9b s1, s2(로그인한 박도윤)와 F9a s1(이하린, 「이하린 알림함」 스위치)을 옮기고,
 // 날짜는 그 약속을 보이는 다른 목업(contract.ts, closedStory.ts, document.ts)의 값에 맞췄다(회차 나누기는 2/1 에 요청하고 수락, 체결은 2026-11-19).
+// 내 계정 알림(PIN 잠김, 다른 휴대폰 로그인)은 tab 과 category 가 null 이라 전체(ALL) 목록에만 있고, 안 읽은 수는 total 에만 든다.
+// PIN 잠김 알림을 누르면 내 정보의 pinLocked 를 새로 읽는다. 잠긴 모습은 「PIN 잠김」 스위치(pinLocked)를 켜고 본다.
 // 읽음은 앱을 다시 켜기 전까지 목업 안에 남는다. 처음으로는 resetInboxMock.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -22,18 +24,48 @@ export const mockInboxToday = (flags: InboxFlags): string => (flags.inboxBorrowe
 const HARIN_TRANSFER_ID = 7158;
 const YUNA_TRANSFER_ID = 7214;
 
-type Seed = Pick<Notice, 'notificationId' | 'category' | 'type' | 'title' | 'body' | 'createdAt'> & { contractId: number; transferId?: number; unread?: boolean };
+type Seed = Pick<Notice, 'notificationId' | 'category' | 'type' | 'title' | 'body' | 'createdAt'> & { contractId?: number; transferId?: number; link?: Notice['link']; unread?: boolean };
 
-const noticesFrom = (tab: InboxTab, seeds: readonly Seed[]): Notice[] =>
-  seeds.map(({ unread, transferId, ...seed }) => ({
+const noticesFrom = (tab: InboxTab | null, seeds: readonly Seed[]): Notice[] =>
+  seeds.map(({ unread, transferId, contractId, link, ...seed }) => ({
     ...seed,
     tab,
-    link: transferId ? { screen: 'TRANSFER_RESULT', params: { transferId } } : { screen: 'CONTRACT_DETAIL', params: { contractId: seed.contractId } },
+    contractId: contractId ?? null,
+    link: link ?? (transferId ? { screen: 'TRANSFER_RESULT', params: { transferId } } : contractId ? { screen: 'CONTRACT_DETAIL', params: { contractId } } : null),
     read: !unread,
   }));
 
-/** 박도윤(F9b): 받을 약속은 안 읽은 알림이 하나 있고(s1), 갚을 약속은 다 갚아 끝난 정유나 약속의 지난 알림(s2) */
+/** 내 계정 알림의 link. 화면 이름은 가안(API 명세 v0.6.71)이고, 앱은 type 으로 갈 곳을 정해 이 이름을 보지 않는다 */
+const ACCOUNT_LINK = { pin: { screen: 'PIN_RESET', params: {} }, password: { screen: 'PASSWORD_CHANGE', params: {} } };
+
+/** 다른 휴대폰 로그인 알림. 설명은 12-28 시안의 글 */
+const otherPhone = (notificationId: number, createdAt: string): Seed => ({
+  notificationId,
+  category: null,
+  type: 'SESSION_REPLACED',
+  title: '다른 휴대폰에서 로그인했어요',
+  body: '내가 아니면 비밀번호를 바꿔 주세요',
+  link: ACCOUNT_LINK.password,
+  createdAt,
+});
+
+const newestFirst = (a: Notice, b: Notice) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
+
+/** 박도윤(F9b): 받을 약속은 안 읽은 알림이 하나 있고(s1), 갚을 약속은 다 갚아 끝난 정유나 약속의 지난 알림(s2). 오늘 아침 PIN 잠김(안 읽음), 지난 다른 휴대폰 로그인 */
 const DOYUN_NOTICES: readonly Notice[] = [
+  ...noticesFrom(null, [
+    {
+      notificationId: 9402,
+      category: null,
+      type: 'PIN_LOCKED',
+      title: '5회 오류로 PIN이 잠겼어요',
+      body: '누르면 PIN을 다시 정할 수 있어요',
+      link: ACCOUNT_LINK.pin,
+      createdAt: '2027-03-01T00:12:00Z',
+      unread: true,
+    },
+    otherPhone(9401, '2027-02-10T12:40:00Z'),
+  ]),
   ...noticesFrom('LEND', [
     {
       notificationId: 9105,
@@ -49,8 +81,8 @@ const DOYUN_NOTICES: readonly Notice[] = [
       notificationId: 9104,
       category: 'REPAYMENT',
       type: 'OVERDUE',
-      title: '민재님 2회차 3만원 받을 날이 지났어요',
-      body: '2/17(수)에 받기로 했어요',
+      title: '민재님이 갚을 날이 지났어요',
+      body: '눌러서 약속 보기',
       contractId: MINJAE_CONTRACT_ID,
       createdAt: '2027-02-18T00:00:00Z',
     },
@@ -112,68 +144,71 @@ const DOYUN_NOTICES: readonly Notice[] = [
       createdAt: '2026-12-03T05:00:00Z',
     },
   ]),
-];
+].sort(newestFirst);
 
-/** 이하린(F9a s1): 갚을 약속만 있고 받을 약속은 비어 있다(s2) */
-const HARIN_NOTICES: readonly Notice[] = noticesFrom('BORROW', [
-  {
-    notificationId: 9306,
-    category: 'REPAYMENT',
-    type: 'DUE_ALERT',
-    title: '2-2회차 갚는 날까지 3일 남았어요',
-    body: '도윤님께 3만원, 3/5(금)',
-    contractId: BORROWER_CONTRACT_ID,
-    createdAt: '2027-03-02T00:00:00Z',
-    unread: true,
-  },
-  {
-    notificationId: 9305,
-    category: 'REPAYMENT',
-    type: 'REPAID',
-    title: '2-1회차 7만원을 다 갚았어요',
-    body: '영수증이 나왔어요',
-    contractId: BORROWER_CONTRACT_ID,
-    transferId: HARIN_TRANSFER_ID,
-    createdAt: '2027-02-28T11:05:42Z',
-    unread: true,
-  },
-  {
-    notificationId: 9304,
-    category: 'REPAYMENT',
-    type: 'ASSISTANT_SHORTFALL',
-    title: '2/28 갚을 돈이 모자라요',
-    body: '나만 보는 알림이에요.\n누르면 상환 일정 도우미가 열려요',
-    contractId: BORROWER_CONTRACT_ID,
-    createdAt: '2027-02-21T00:00:00Z',
-  },
-  {
-    notificationId: 9303,
-    category: 'CHANGE',
-    type: 'CHANGE_ACCEPTED',
-    title: '도윤님이 회차 나누기를 수락했어요',
-    body: '2-1회차 7만원 2/28, 2-2회차 3만원 3/5',
-    contractId: BORROWER_CONTRACT_ID,
-    createdAt: '2027-02-01T03:00:00Z',
-  },
-  {
-    notificationId: 9302,
-    category: 'TODO',
-    type: 'PEER_SIGNED',
-    title: '도윤님이 서명했어요. 하린님 차례예요',
-    body: '서명을 마친 약속이에요. 눌러서 약속 보기',
-    contractId: BORROWER_CONTRACT_ID,
-    createdAt: '2026-11-19T09:35:00Z',
-  },
-  {
-    notificationId: 9301,
-    category: 'TODO',
-    type: 'CONNECT_INVITED',
-    title: '도윤님이 약속 초대를 보냈어요',
-    body: '지금은 맺은 약속이에요. 눌러서 약속 보기',
-    contractId: BORROWER_CONTRACT_ID,
-    createdAt: '2026-11-18T10:20:00Z',
-  },
-]);
+/** 이하린(F9a s1): 갚을 약속만 있고 받을 약속은 없다. 지난 다른 휴대폰 로그인 하나 */
+const HARIN_NOTICES: readonly Notice[] = [
+  ...noticesFrom(null, [otherPhone(9403, '2027-02-14T01:30:00Z')]),
+  ...noticesFrom('BORROW', [
+    {
+      notificationId: 9306,
+      category: 'REPAYMENT',
+      type: 'DUE_ALERT',
+      title: '2-2회차 갚는 날까지 3일 남았어요',
+      body: '도윤님께 3만원, 3/5(금)',
+      contractId: BORROWER_CONTRACT_ID,
+      createdAt: '2027-03-02T00:00:00Z',
+      unread: true,
+    },
+    {
+      notificationId: 9305,
+      category: 'REPAYMENT',
+      type: 'REPAID',
+      title: '2-1회차 7만원을 다 갚았어요',
+      body: '영수증이 나왔어요',
+      contractId: BORROWER_CONTRACT_ID,
+      transferId: HARIN_TRANSFER_ID,
+      createdAt: '2027-02-28T11:05:42Z',
+      unread: true,
+    },
+    {
+      notificationId: 9304,
+      category: 'REPAYMENT',
+      type: 'ASSISTANT_SHORTFALL',
+      title: '2/28 갚을 돈이 모자라요',
+      body: '나만 보는 알림이에요.\n누르면 상환 일정 도우미가 열려요',
+      link: { screen: 'ASSISTANT', params: {} },
+      createdAt: '2027-02-21T00:00:00Z',
+    },
+    {
+      notificationId: 9303,
+      category: 'CHANGE',
+      type: 'CHANGE_ACCEPTED',
+      title: '도윤님이 회차 나누기를 수락했어요',
+      body: '2-1회차 7만원 2/28, 2-2회차 3만원 3/5',
+      contractId: BORROWER_CONTRACT_ID,
+      createdAt: '2027-02-01T03:00:00Z',
+    },
+    {
+      notificationId: 9302,
+      category: 'TODO',
+      type: 'PEER_SIGNED',
+      title: '도윤님이 서명했어요. 하린님 차례예요',
+      body: '서명을 마친 약속이에요. 눌러서 약속 보기',
+      contractId: BORROWER_CONTRACT_ID,
+      createdAt: '2026-11-19T09:35:00Z',
+    },
+    {
+      notificationId: 9301,
+      category: 'TODO',
+      type: 'CONNECT_INVITED',
+      title: '도윤님이 약속 초대를 보냈어요',
+      body: '지금은 맺은 약속이에요. 눌러서 약속 보기',
+      contractId: BORROWER_CONTRACT_ID,
+      createdAt: '2026-11-18T10:20:00Z',
+    },
+  ]),
+].sort(newestFirst);
 
 /** 위 알림이 가리키는 지난 송금(API-TR-05). 금액과 시각은 그 회차 영수증과 같다 */
 const pastTransfer = (transferId: number, transferNo: string, contractId: number, installmentId: number, amount: number, requestedAt: string, depositedAt: string): TransferStatus => ({
@@ -213,18 +248,18 @@ function currentNotices(flags: InboxFlags): Notice[] {
   return (flags.inboxBorrower ? HARIN_NOTICES : DOYUN_NOTICES).map((notice) => ({ ...notice, read: notice.read || readIds.has(notice.notificationId) }));
 }
 
-const inView = (tab: InboxTab, category: InboxCategory) => (notice: Notice) => notice.tab === tab && (category === 'ALL' || notice.category === category);
+const inView = (category: InboxCategory) => (notice: Notice) => category === 'ALL' || notice.category === category;
 
 function failRead(flags: InboxFlags): void {
   if (flags.inboxReadFail) throw apiError('UPSTREAM_UNAVAILABLE', '알림을 불러오지 못했어요.', 503);
 }
 
-export type InboxQuery = { tab: InboxTab; category?: InboxCategory; cursor?: string; size?: number };
+export type InboxQuery = { category?: InboxCategory; cursor?: string; size?: number };
 
-/** API-NTF-01. cursor 는 앞쪽 마지막 알림 번호. 한국 날짜로 묶고 새것부터 */
-export function mockInbox({ tab, category = 'ALL', cursor, size = 20 }: InboxQuery, flags: InboxFlags = {}): InboxPage {
+/** API-NTF-01. tab 을 안 보내면 전체. cursor 는 앞 페이지 마지막 알림 번호. 한국 날짜로 묶고 새것부터 */
+export function mockInbox({ category = 'ALL', cursor, size = 20 }: InboxQuery, flags: InboxFlags = {}): InboxPage {
   failRead(flags);
-  const all = currentNotices(flags).filter(inView(tab, category));
+  const all = currentNotices(flags).filter(inView(category));
   const start = cursor === undefined ? 0 : all.findIndex((notice) => String(notice.notificationId) === cursor) + 1;
   const items = all.slice(start, start + size);
   const groups: InboxPage['groups'] = [];
@@ -241,7 +276,7 @@ export function mockInbox({ tab, category = 'ALL', cursor, size = 20 }: InboxQue
 export function mockUnreadCount(flags: InboxFlags = {}): UnreadCount {
   failRead(flags);
   const unread = currentNotices(flags).filter((notice) => !notice.read);
-  const countOf = (tab: InboxTab, category: InboxCategory) => unread.filter(inView(tab, category)).length;
+  const countOf = (tab: InboxTab, category: InboxCategory) => unread.filter((notice) => notice.tab === tab && inView(category)(notice)).length;
   const row = (tab: InboxTab) => ({ total: countOf(tab, 'ALL'), todo: countOf(tab, 'TODO'), repayment: countOf(tab, 'REPAYMENT'), change: countOf(tab, 'CHANGE') });
   return { total: unread.length, byTab: { LEND: row('LEND'), BORROW: row('BORROW') } };
 }
@@ -254,10 +289,10 @@ export function mockReadNotice(notificationId: number, flags: InboxFlags = {}): 
   readIds.add(notificationId);
 }
 
-/** API-NTF-04 */
-export function mockReadAll({ tab, category }: ReadAllRequest, flags: InboxFlags = {}): ReadAllResponse {
+/** API-NTF-04. tab 을 안 보내면 전체 */
+export function mockReadAll({ category }: ReadAllRequest, flags: InboxFlags = {}): ReadAllResponse {
   if (flags.inboxReadAllFail) throw apiError('UPSTREAM_UNAVAILABLE', '읽음으로 바꾸지 못했어요.', 503);
-  const unread = currentNotices(flags).filter((notice) => !notice.read && inView(tab, category)(notice));
+  const unread = currentNotices(flags).filter((notice) => !notice.read && inView(category)(notice));
   for (const notice of unread) readIds.add(notice.notificationId);
   return { updated: unread.length };
 }

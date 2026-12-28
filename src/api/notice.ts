@@ -1,10 +1,10 @@
 // 알림(notification) API, 주인 탁유진
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 v0.6(12-15 사본) 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다.
-//   API-NTF-01 GET   /me/inbox                          알림함 한 쪽(칸, 칩, 다음 쪽). F9a, F9b
+//   API-NTF-01 GET   /me/inbox                          알림함 한 페이지(칩, 다음 페이지). F9a, F9b. tab 을 안 보내 받을 약속, 갚을 약속, 내 계정을 한 번에 받는다(v0.6.71)
 //   API-NTF-02 GET   /me/inbox/unread-count             안 읽은 수. 홈 종의 숫자, 알림함 말풍선
 //   API-NTF-03 PATCH /me/inbox/{notificationId}/read    알림 하나 읽음
-//   API-NTF-04 POST  /me/inbox/read-all                 지금 칸과 칩 모두 읽음
+//   API-NTF-04 POST  /me/inbox/read-all                 고른 칩 모두 읽음. tab 을 안 보낸다(v0.6.71)
 //   API-NTF-05 GET   /me/alert-settings                 상환 알림 설정(켜짐 여부, 며칠 전 알릴지). F10a 「상환 알림」, F10h 알림 설정(두 화면이 같은 값)
 //   API-NTF-06 PUT   /me/alert-settings                 상환 알림 켜기, 끄기
 
@@ -15,15 +15,15 @@ import { mockCall } from '@/api/mock';
 import { mockInbox, mockInboxToday, mockReadAll, mockReadNotice, mockUnreadCount, type InboxQuery } from '@/api/mock/fixtures/inbox';
 import { mockAlertSettings, mockUpdateAlertSettings } from '@/api/mock/fixtures/notice';
 import { kstDateOf } from '@/domain/dates';
-import { countAfterRead, noticesOf } from '@/domain/inbox';
+import { countAfterRead, countAfterReadAll, noticesOf } from '@/domain/inbox';
 import { sessionGeneration } from '@/lib/session';
 import { getDevFlags } from '@/store/devState';
-import type { AlertSettings, AlertSettingsUpdate, InboxCategory, InboxPage, InboxTab, Notice, ReadAllRequest, ReadAllResponse, UnreadCount } from '@/types';
+import type { AlertSettings, AlertSettingsUpdate, InboxCategory, InboxPage, Notice, ReadAllRequest, ReadAllResponse, UnreadCount } from '@/types';
 
-/** API-NTF-01 알림함 한 쪽. 한 쪽의 크기(size)는 서버 기본값을 쓴다 */
-export async function getInbox({ tab, category = 'ALL', cursor, size }: InboxQuery): Promise<InboxPage> {
-  if (USE_MOCK) return mockCall((flags) => mockInbox({ tab, category, cursor, size }, flags));
-  return request<InboxPage>('/me/inbox', { query: { tab, category, cursor, size } });
+/** API-NTF-01 알림함 한 페이지. 크기(size)는 서버 기본값을 쓴다 */
+export async function getInbox({ category = 'ALL', cursor, size }: InboxQuery): Promise<InboxPage> {
+  if (USE_MOCK) return mockCall((flags) => mockInbox({ category, cursor, size }, flags));
+  return request<InboxPage>('/me/inbox', { query: { category, cursor, size } });
 }
 
 /** API-NTF-02 안 읽은 수 */
@@ -38,7 +38,7 @@ export async function readNotice(notificationId: number): Promise<void> {
   return request<void>(`/me/inbox/${encodeURIComponent(String(notificationId))}/read`, { method: 'PATCH' });
 }
 
-/** API-NTF-04 지금 칸과 칩 모두 읽음 */
+/** API-NTF-04 고른 칩 모두 읽음 */
 export async function readAllNotices(body: ReadAllRequest): Promise<ReadAllResponse> {
   if (USE_MOCK) return mockCall((flags) => mockReadAll(body, flags));
   return request<ReadAllResponse>('/me/inbox/read-all', { method: 'POST', body });
@@ -66,7 +66,7 @@ export const noticeKeys = {
   /** 알림함 목록과 안 읽은 수 모두(읽음이 바뀌면 같이 새로 읽는다) */
   inbox: ['notice', 'inbox'] as const,
   inboxLists: ['notice', 'inbox', 'list'] as const,
-  inboxList: (tab: InboxTab, category: InboxCategory) => ['notice', 'inbox', 'list', tab, category] as const,
+  inboxList: (category: InboxCategory) => ['notice', 'inbox', 'list', category] as const,
   unreadCount: ['notice', 'inbox', 'unreadCount'] as const,
   /** 알림 하나 읽음(API-NTF-03) */
   readNotice: ['notice', 'readNotice'] as const,
@@ -138,13 +138,13 @@ export function useUpdateAlertSettings({ onSaved, onFailed }: AlertSaveResult = 
 // ─── 알림함 (API-NTF-01~04) ─────────────────────────────
 
 /**
- * 알림함 한 칸, 한 칩의 목록. 다음 쪽은 fetchNextPage 로 잇는다.
+ * 한 칩의 알림 목록. 다음 페이지는 fetchNextPage 로 잇는다.
  * 알림은 언제든 새로 오므로 열 때마다 다시 읽고, 인터넷이 끊겨도 읽기를 시작해 실패(a1)까지 간다(networkMode always)
  */
-export function useInbox(tab: InboxTab, category: InboxCategory, enabled = true) {
+export function useInbox(category: InboxCategory, enabled = true) {
   return useInfiniteQuery({
-    queryKey: noticeKeys.inboxList(tab, category),
-    queryFn: ({ pageParam }) => getInbox({ tab, category, cursor: pageParam }),
+    queryKey: noticeKeys.inboxList(category),
+    queryFn: ({ pageParam }) => getInbox({ category, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled,
@@ -217,7 +217,7 @@ export function useReadNotice() {
     mutationFn: (notice: Notice) => readNotice(notice.notificationId),
     networkMode: 'always',
     onMutate: ({ notificationId }) => readSent(queryClient, (notice) => notice.notificationId === notificationId),
-    onSuccess: (_done, notice, sent) => applyRead(queryClient, sent, (count) => countAfterRead(count, notice, 1)),
+    onSuccess: (_done, notice, sent) => applyRead(queryClient, sent, (count) => countAfterRead(count, notice)),
   });
   return (notice: Notice) => {
     const sending = queryClient.isMutating({ mutationKey: noticeKeys.readNotice, predicate: ({ state }) => (state.variables as Notice | undefined)?.notificationId === notice.notificationId });
@@ -225,23 +225,23 @@ export function useReadNotice() {
   };
 }
 
-/** 모두 읽음. 보낸 칸과 칩만 바꾸고, 성공한 뒤에만 점을 지운다. 계정이 바뀌었으면 결과를 버린다 */
+/** 모두 읽음. 고른 칩만 바꾸고(전체면 내 계정 알림까지), 성공한 뒤에만 점을 지운다. 계정이 바뀌었으면 결과를 버린다 */
 export function useReadAllNotices({ onDone, onFailed }: { onDone: (sent: ReadAllRequest) => void; onFailed: () => void }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: readAllNotices,
     networkMode: 'always',
-    onMutate: ({ tab, category }) => {
+    onMutate: ({ category }) => {
       const lists = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: noticeKeys.inboxLists });
-      const inView = (notice: Notice) => notice.tab === tab && (category === 'ALL' || notice.category === category);
+      const inView = (notice: Notice) => category === 'ALL' || notice.category === category;
       const seen = lists.flatMap(([, list]) => noticesOf(list?.pages ?? [])).filter(inView);
       const ids = new Set(seen.map((notice) => notice.notificationId));
-      // 그 사이 이어 읽은 옛 쪽도 읽음이 된다. 보낼 때 본 가장 최근 알림보다 뒤에 온 것만 새 알림으로 보고 안 읽음으로 둔다
+      // 그 사이 이어 읽은 옛 페이지도 읽음이 된다. 보낼 때 본 가장 최근 알림보다 뒤에 온 것만 새 알림으로 보고 안 읽음으로 둔다
       const newestAt = Math.max(...seen.map((notice) => Date.parse(notice.createdAt)));
       return readSent(queryClient, (notice) => inView(notice) && (ids.has(notice.notificationId) || Date.parse(notice.createdAt) <= newestAt));
     },
     onSuccess: async (_done, body, sent) => {
-      if (await applyRead(queryClient, sent, (count) => countAfterRead(count, body))) onDone(body);
+      if (await applyRead(queryClient, sent, (count) => countAfterReadAll(count, body.category))) onDone(body);
     },
     onError: (_error, _body, sent) => {
       if (sent?.generation === sessionGeneration()) onFailed();
