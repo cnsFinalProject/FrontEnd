@@ -32,6 +32,7 @@ import type {
 } from '../../../types/index.ts';
 import {
   answerMockChange,
+  appliedMockChanges,
   editMockChange,
   finishMockPaper,
   hasMockChangeStory,
@@ -42,6 +43,7 @@ import {
   lastMockChange,
   mockChangesOf,
   mockCreateChange,
+  mockPaperVersion,
   mockWithdrawChange,
   putMockChangeStory,
   setMockMySignature,
@@ -55,12 +57,15 @@ import { mockMyParty, ORIGINAL_COMMON_ARTICLES, ORIGINAL_NOTES, ORIGINAL_PREAMBL
 export const CHANGE_SEND_CONTRACT_ID = 1091;
 /** 박도윤(빌려준 사람) 쪽: 7b, 7d-lender, 7e, 7f, 7p */
 export const CHANGE_ANSWER_CONTRACT_ID = 1092;
-/** 상황이 처음부터 둔 요청의 번호(7b 주소 requestId). 새로 보낸 요청은 6101~ */
+/** 상황이 처음부터 둔 요청의 번호(주소 requestId). 요청 번호로 약속을 찾으므로 두 약속이 서로 다르다. 새로 보낸 요청은 6101~ */
 export const CHANGE_STORY_REQUEST_ID = 9101;
+export const CHANGE_ANSWER_REQUEST_ID = 9111;
+/** 1092 는 앞 요청들의 번호도 이만큼 크다(요청마다 번호가 달라야 지난 안을 찾는다) */
+const ANSWER_GAP = CHANGE_ANSWER_REQUEST_ID - CHANGE_STORY_REQUEST_ID;
 
 const FIRST_NO = 'L-20261119-0042';
-export const SECOND_NO = `${FIRST_NO}-2`;
-export const PAPER_VERSION = 2;
+/** 그 판의 차용증 번호 */
+export const paperNo = (version: number): string => (version === 1 ? FIRST_NO : `${FIRST_NO}-${version}`);
 const CONCLUDED_AT = '2026-11-19T09:40:00Z';
 const PAID_AT = '2027-01-31T05:07:22Z';
 /** 고치는 화면을 연 때 2월 10일 20:14(한국 시간), 답 기한은 하루 뒤 */
@@ -89,7 +94,7 @@ const LIVE_MS = 8_000;
 const URL_TTL_MS = 5 * 60_000;
 
 /**
- * 개발 모드 ?devState= 값. 7a, 7c, 7d, 7d-making 은 /contract/1091/change, 7f, 7p 는 /contract/1092/change, 7b, 7e, 7d-lender 는 /contract/1092/change/review, 7h, 7d-offer 는 /contract/1091/change/review. 7d 는 모두 requestId=9101 을 붙인다.
+ * 개발 모드 ?devState= 값. 7a, 7c, 7d, 7d-making 은 /contract/1091/change, 7f, 7p 는 /contract/1092/change, 7b, 7e, 7d-lender 는 /contract/1092/change/review, 7h, 7d-offer 는 /contract/1091/change/review. 끝난 요청은 requestId 를 붙인다(1091 은 9101, 1092 는 9111).
  * 7a 고치기부터(s1), 7a-live 보내고 8초 뒤 상대가 수락하고 서명, 7a-wait 답 기다림(s3), 7a-accepted 수락은 했고 상대 서명 전, 7a-sign 내 서명 차례(s4),
  * 7a-live-reject 보는 동안 거절(a3), 7a-live-expired 답 기한 지남(a4), 7a-open 보내면 이미 보낸 요청이 있음(a1), 7a-theirs 상대가 먼저 보냄(a1b),
  * 7a-fail 앱이 보내지 못함(a2), 7a-limit 3번 다 씀(a6), 7a-tight 이미 나눈 2-1회차와 2-2회차가 하루 차이라 2-1회차는 못 바꿈, 7a-applying 두 사람이 서명했는데 아직 수락됨, 7a-repaying 갚기 결과 기다림, 7a-stale 그사이 남은 돈이 바뀜, 7a-lost 저장되고 응답만 못 받음, 7a-lost-none 첫 요청이 서버에 닿지 않음, 7a-lost-503 저장됐는데 답이 503,
@@ -101,7 +106,7 @@ const URL_TTL_MS = 5 * 60_000;
  * 7e 다시 온 제안(s1), 7e-postpone 나누기를 거절했더니 미루기로 다시 옴, 7e-after-withdraw 앞 요청을 거두고 다시 보냄, 7e-sign 내 서명 차례, 7e-repaying 수락하면 갚기 결과 기다림.
  * 7f 바꿔 주기(s1), 7f-live 보내고 8초 뒤 상대가 수락하고 다시 8초 뒤 서명, 7f-open 보내면 이미 보낸 요청이 있음(a1), 7f-theirs a1b, 7f-repaying a2 와 배너, 7f-limit a3, 7f-stale a4, 7f-lost 저장되고 응답만 못 받음.
  * 7p 답 기다림(s1), 7p-postpone 미뤄 주기(s4), 7p-live 8초 뒤 수락하고 다시 8초 뒤 서명, 7p-accepted 수락은 했고 상대 서명 전, 7p-sign 내 서명 차례(s6), 7p-sign-postpone s7,
- * 7p-reject 거절됨, 7p-reject-noreason 이유 없음, 7p-reject-late 다시 보낼 기한이 지나 끝남, 7p-reject-full 요청 3번 다 씀(뒤 둘은 requestId=9101), 7p-live-reject 보는 동안 거절, 7p-live-expired 답 기한 지남(a2),
+ * 7p-reject 거절됨, 7p-reject-noreason 이유 없음, 7p-reject-late 다시 보낼 기한이 지나 끝남, 7p-reject-full 요청 3번 다 씀(뒤 둘은 requestId=9111), 7p-live-reject 보는 동안 거절, 7p-live-expired 답 기한 지남(a2),
  * 7p-live-sign-expired 서명 기한 지남, 7p-repaying 서명하면 갚기 결과 기다림, 7p-balance 서명하면 남은 돈이 바뀜, 7p-withdraw-late 거두는 사이 상대가 먼저 수락, 7p-withdraw-lost 거뒀는데 응답만 못 받음, 7p-withdraw-lost-none 거두기가 서버에 닿지 않음.
  * 7h 받은 제안(s1), 7h-postpone 날짜 미뤄 주기, 7h-again 다시 온 제안, 7h-sign, 7h-signed, 7h-live-applied, 7h-expired, 7h-withdrawn, 7h-repaying, 7h-balance, 7h-lost, 7h-lost-none 은 7b 의 같은 이름과 같은 뜻
  */
@@ -313,7 +318,7 @@ export function setChangeScenario(scenario: ChangeScenario, clock = Date.now()):
   const lender = contractId === CHANGE_ANSWER_CONTRACT_ID;
   const start: Start = STARTS[scenario] ?? (scenario.startsWith('7b') ? { changes: [requestOf()] } : {});
   stories[contractId] = { ...fresh(scenario, start.now ?? (lender ? OPENED_AT : REQUESTED_AT)), turnAt: start.live ? clock + LIVE_MS : 0 };
-  const changes = start.changes ?? [];
+  const changes = (start.changes ?? []).map((change) => (lender ? { ...change, changeId: change.changeId + ANSWER_GAP, changeGroupId: change.changeGroupId + ANSWER_GAP } : change));
   const last = changes.at(-1);
   const again = last?.status === 'REJECTED' && changes.length < 3;
   putMockChangeStory(contractId, changes, { unsigned: start.unsigned, reproposeUntil: again && !start.ended ? REPROPOSE_UNTIL : null, ended: start.ended, later: start.later, making: start.making });
@@ -393,34 +398,42 @@ export const changeStoryToday = (contractId: number): string | null => {
 /** 2회차를 이미 나눠 둔 상황 */
 const isSplitBefore = (scenario: ChangeScenario): boolean => scenario === '7a-tight' || scenario === '7c-old';
 
+/** 지금 차용증(두 사람이 서명한 마지막 판)의 서명. 바뀐 판은 수락한 사람이 먼저다 */
+const signedOf = (contractId: StoryId) => {
+  const change = appliedMockChanges(contractId).at(-1);
+  const times = timesOf(stories[contractId].scenario);
+  const first = change ? acceptorOf(change) : 'LENDER';
+  return [
+    { role: first, signedAt: change ? times.first : CONCLUDED_AT },
+    { role: acceptorOf({ requesterRole: first }), signedAt: change ? times.second : CONCLUDED_AT },
+  ];
+};
+
 /** API-CTR-02. 열린 요청과 할 일은 withMockChanges 가 얹는다. 내가 보낸 요청이 수락되면 새 판과 상대 서명은 여기서 준다 */
 export function changeStoryContract(contractId: number): ContractDetail | null {
   if (!isChangeStory(contractId)) return null;
   const { scenario } = storyOf(contractId);
   const change = lastMockChange(contractId);
-  const applied = change?.status === 'APPLIED';
+  const applied = appliedMockChanges(contractId);
   const lender = contractId === CHANGE_ANSWER_CONTRACT_ID;
   const first: PartyRole = change ? acceptorOf(change) : 'LENDER';
   const signOrder: PartyRole[] = [first, first === 'LENDER' ? 'BORROWER' : 'LENDER'];
   const times = timesOf(scenario);
-  const [firstSigned, secondSigned] = [{ role: signOrder[0], signedAt: times.first }, { role: signOrder[1], signedAt: times.second }];
   /** 이미 한 번 나눈 일정 */
   const splitBefore = isSplitBefore(scenario);
   const newPaper = change?.status === 'ACCEPTED' && change.requesterRole === myRoleOf(contractId);
-  const document = applied
-    ? { version: PAPER_VERSION, signOrder, signatures: [firstSigned, secondSigned] }
-    : newPaper
-      ? { version: PAPER_VERSION, signOrder, signatures: isMockPeerUnsigned(contractId) ? [] : [firstSigned, ...(scenario === '7a-applying' ? [secondSigned] : [])] }
-      : { version: 1, signOrder, signatures: signOrder.map((role) => ({ role, signedAt: CONCLUDED_AT })) };
+  const document = newPaper
+    ? { version: mockPaperVersion(contractId), signOrder, signatures: isMockPeerUnsigned(contractId) ? [] : [{ role: signOrder[0], signedAt: times.first }, ...(scenario === '7a-applying' ? [{ role: signOrder[1], signedAt: times.second }] : [])] }
+    : { version: applied.length + 1, signOrder: signedOf(contractId).map(({ role }) => role), signatures: signedOf(contractId) };
   return {
     ...(lender ? baseContractAsLender : baseContract),
     contractId,
-    contractNo: applied ? SECOND_NO : FIRST_NO,
+    contractNo: paperNo(applied.length + 1),
     myAction: 'WAIT_REPAYMENT',
     pendingChange: null,
     document,
     concludedAt: CONCLUDED_AT,
-    changeLimits: { changesUsed: scenario === '7a-limit' || scenario === '7f-limit' ? 3 : applied || splitBefore ? 1 : 0, changesMax: 3, requestsInCurrent: 0, requestsMax: 3, splitsUsed: splitBefore || (applied && change.type === 'SPLIT') ? 1 : 0, splitsMax: 3 },
+    changeLimits: { changesUsed: scenario === '7a-limit' || scenario === '7f-limit' ? 3 : applied.length + (splitBefore ? 1 : 0), changesMax: 3, requestsInCurrent: 0, requestsMax: 3, splitsUsed: applied.filter(({ type }) => type === 'SPLIT').length + (splitBefore ? 1 : 0), splitsMax: 3 },
   };
 }
 
@@ -428,8 +441,7 @@ export function changeStoryContract(contractId: number): ContractDetail | null {
 export function changeStoryList(contractId: number): InstallmentList | null {
   if (!isChangeStory(contractId)) return null;
   const { scenario, paidMore, happened } = storyOf(contractId);
-  const change = lastMockChange(contractId);
-  const open = change?.status === 'APPLIED' ? change.after : isSplitBefore(scenario) ? TIGHT : BEFORE;
+  const open = appliedMockChanges(contractId).at(-1)?.after ?? (isSplitBefore(scenario) ? TIGHT : BEFORE);
   const installments = [item('1', '2027-01-31', 100_000), ...open].map(({ label, dueDate, amount }, index): Installment => {
     const paid = index === 0 || (paidMore && label === '3');
     return {
@@ -451,13 +463,10 @@ export function changeStoryList(contractId: number): InstallmentList | null {
   return { principal: 300_000, paid, remaining: 300_000 - paid, installments, pendingRepayment: waiting, disbursedAt: CONCLUDED_AT };
 }
 
-/** 처음 차용증(API-DOC-02). 수락한 뒤의 새 차용증은 change.ts withMockChangeDocuments 가 얹는다 */
+/** 처음 차용증(API-DOC-02). 수락한 뒤의 새 차용증은 change.ts withMockChangeDocuments 가 얹고, 서명 기록은 지금 차용증 것이다 */
 export function changeStoryDocuments(contractId: number): DocumentList | undefined {
   if (!isChangeStory(contractId)) return undefined;
-  const { scenario } = storyOf(contractId);
-  const change = lastMockChange(contractId);
-  const applied = change?.status === 'APPLIED' ? change : null;
-  const times = timesOf(scenario);
+  storyOf(contractId);
   return {
     items: [
       {
@@ -476,9 +485,8 @@ export function changeStoryDocuments(contractId: number): DocumentList | undefin
       },
     ],
     signatureRecord: {
-      // 서명 기록은 지금 판 것만 준다
-      contractNo: applied ? SECOND_NO : FIRST_NO,
-      signatures: (['LENDER', 'BORROWER'] as const).map((role) => ({ role, name: mockMyParty(role).name, signedAt: !applied ? CONCLUDED_AT : role === acceptorOf(applied) ? times.first : times.second })),
+      contractNo: paperNo(appliedMockChanges(contractId).length + 1),
+      signatures: signedOf(contractId).map((one) => ({ ...one, name: mockMyParty(one.role).name })),
     },
   };
 }
@@ -516,7 +524,8 @@ export function mockStorySend(contractId: StoryId, body: CreateChangeRequest): {
   const list = changeStoryList(contractId) as InstallmentList;
   const saved = mockCreateChange({ detail, list }, body, story.now, kstDateOf(Date.parse(story.now)));
   if (story.scenario === '7f') {
-    paired = true;
+    // 한 번 새 일정이 된 뒤 다시 보낸 것은 옮기지 않는다(옮기면 1091 의 앞 새 일정이 지워진다)
+    paired = appliedMockChanges(contractId).length === 0;
     syncPair(contractId);
   }
   if (story.scenario === '7a-live' || story.scenario === '7f-live') story.turnAt = Date.now() + LIVE_MS;
@@ -582,7 +591,8 @@ export function mockStoryAccept(contractId: StoryId): AcceptChangeResponse {
   }
   story.now = times.accepted;
   const change = answered(story, changeId, { status: 'ACCEPTED', answeredAt: times.accepted, signDueAt: times.signDue });
-  return { change, newDocument: { contractNo: SECOND_NO, version: PAPER_VERSION, signOrder: [acceptorOf({ requesterRole }), requesterRole] } };
+  const version = mockPaperVersion(contractId);
+  return { change, newDocument: { contractNo: paperNo(version), version, signOrder: [acceptorOf({ requesterRole }), requesterRole] } };
 }
 
 /** API-CTR-32 */
@@ -605,7 +615,7 @@ const stampWords = (at: string) => `${dayWords(kstDateOf(Date.parse(at)))} ${for
 const won = (amount: number) => `${withComma(amount)}원`;
 
 /** 원문 글. 피그마 7a s4b 의 종이 글이고 실제 글은 서버 몫이다. 계약일은 날짜 대신 「두 사람 서명이 모두 끝난 날」(7m 목업과 같음) */
-function paperContent(change: ChangeRequest): OriginalContent {
+function paperContent(change: ChangeRequest, version: number): OriginalContent {
   const [doyun, harin] = [mockMyParty('LENDER'), mockMyParty('BORROWER')];
   const [asked, agreed] = change.requesterRole === 'BORROWER' ? [harin, doyun] : [doyun, harin];
   const kept = change.before.filter((old) => change.after.some((next) => next.label === old.label && next.dueDate === old.dueDate));
@@ -624,7 +634,7 @@ function paperContent(change: ChangeRequest): OriginalContent {
       { role: 'LENDER', name: doyun.name, birthDate: doyun.birthDate, phoneMasked: doyun.phoneMasked, identityVerified: true },
       { role: 'BORROWER', name: harin.name, birthDate: harin.birthDate, phoneMasked: harin.phoneMasked, identityVerified: true },
     ],
-    replaces: `이 차용증은 2026년 11월 19일 두 사람이 서명한 차용증 ${FIRST_NO}를 대체하며, 이전 차용증은 이 차용증 서명일부터 효력이 없다.`,
+    replaces: `이 차용증은 2026년 11월 19일 두 사람이 서명한 차용증 ${paperNo(version - 1)}를 대체하며, 이전 차용증은 이 차용증 서명일부터 효력이 없다.`,
     preamble: ORIGINAL_PREAMBLE,
     articles: [
       { no: 1, title: '차용일과 지급', body: '차용일은 2026년 11월 19일로 하며, 채권자는 채무자에게 위 금액을 이체하여 지급한다. 이체가 확인된 때 대여가 실행된 것으로 본다.' },
@@ -648,18 +658,18 @@ function paperContent(change: ChangeRequest): OriginalContent {
 function paperChange(contractId: StoryId, version: number): ChangeRequest {
   storyOf(contractId);
   const change = lastMockChange(contractId);
-  if (change?.status !== 'ACCEPTED' || version !== PAPER_VERSION) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
+  if (change?.status !== 'ACCEPTED' || version !== mockPaperVersion(contractId)) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
   return change;
 }
 
 const termsOf = (change: ChangeRequest) => ({ amount: 300_000, installments: change.after });
 
 /** 새 차용증 원문 「PDF」 바이트. 진짜 PDF 가 아니라 글을 이은 것(original.ts 와 같은 방식). 도우미가 보낸 요청(helperPaper.ts)도 쓴다 */
-export function changePaperBytes(change: ChangeRequest): Uint8Array {
-  return utf8Bytes(`%PDF-1.7 baroborrow mock change paper\n${JSON.stringify({ contractNo: SECOND_NO, terms: termsOf(change), content: paperContent(change) })}\n%%EOF`);
+export function changePaperBytes(change: ChangeRequest, version: number): Uint8Array {
+  return utf8Bytes(`%PDF-1.7 baroborrow mock change paper\n${JSON.stringify({ contractNo: paperNo(version), terms: termsOf(change), content: paperContent(change, version) })}\n%%EOF`);
 }
 
-export const mockStoryPaperBytes = (contractId: StoryId, version: number): Uint8Array => changePaperBytes(paperChange(contractId, version));
+export const mockStoryPaperBytes = (contractId: StoryId, version: number): Uint8Array => changePaperBytes(paperChange(contractId, version), version);
 
 /** API-DOC-01 type=ORIGINAL&version=n */
 export const mockStoryPaper = (contractId: StoryId, version: number, flags: DevFlags, clock = Date.now()): OriginalDocument =>
@@ -668,17 +678,17 @@ export const mockStoryPaper = (contractId: StoryId, version: number, flags: DevF
 /** 원문 응답. 원문 스위치(만드는 중, 지문 다름)는 처음 차용증과 같다 */
 export function changePaperOf(contractId: number, version: number, change: ChangeRequest, flags: DevFlags, clock = Date.now()): OriginalDocument {
   const ready = !flags.originalGenerating;
-  const hash = ready ? sha256Hex(changePaperBytes(change)) : null;
+  const hash = ready ? sha256Hex(changePaperBytes(change, version)) : null;
   return {
     documentId: 9182,
-    contractNo: SECOND_NO,
+    contractNo: paperNo(version),
     docHash: hash && flags.originalHashMismatch ? sha256Hex(utf8Bytes(`${hash}:other`)) : hash,
     url: ready ? `https://example.invalid/mock-original/${contractId}-${version}.pdf` : null,
     urlExpiresAt: ready ? new Date(clock + URL_TTL_MS).toISOString() : null,
     status: ready ? 'READY' : 'GENERATING',
     downloadable: false,
     terms: termsOf(change),
-    content: paperContent(change),
+    content: paperContent(change, version),
   };
 }
 
@@ -686,21 +696,20 @@ export function changePaperOf(contractId: number, version: number, change: Chang
 export function changeStorySigned(contractId: number, version: number, url: (documentId: number) => string, clock = Date.now()): SignedDocument | null {
   if (!isChangeStory(contractId)) return null;
   storyOf(contractId);
-  const change = lastMockChange(contractId);
-  const applied = change?.status === 'APPLIED' ? change : null;
-  if (version !== 1 && !(applied && version === PAPER_VERSION)) return null;
-  const old = version === 1;
-  const documentId = old ? 9180 + (contractId === CHANGE_ANSWER_CONTRACT_ID ? 1 : 0) : 9700 + (applied as ChangeRequest).changeId;
-  const making = !old && isMockPaperMaking(contractId);
+  const applied = appliedMockChanges(contractId);
+  const change = applied[version - 2];
+  if (version !== 1 && !change) return null;
+  const documentId = change ? 9700 + change.changeId : 9180 + (contractId === CHANGE_ANSWER_CONTRACT_ID ? 1 : 0);
+  const making = version === applied.length + 1 && change !== undefined && isMockPaperMaking(contractId);
   return {
     documentId,
-    contractNo: old ? FIRST_NO : SECOND_NO,
+    contractNo: paperNo(version),
     docHash: null,
     url: making ? null : url(documentId),
     urlExpiresAt: making ? null : new Date(clock + URL_TTL_MS).toISOString(),
     status: making ? 'GENERATING' : 'READY',
     downloadable: !making,
-    terms: old ? { amount: 300_000, installments: [item('1', '2027-01-31', 100_000), ...BEFORE] } : termsOf(applied as ChangeRequest),
+    terms: change ? termsOf(change) : { amount: 300_000, installments: [item('1', '2027-01-31', 100_000), ...BEFORE] },
   };
 }
 
@@ -735,5 +744,5 @@ export function mockStorySign(contractId: StoryId, body: { version: number; docH
   if (flags.signReplyLost) throw timeout();
   const mine = { role, signedAt: first ? times.first : times.second };
   const before = first ? [] : [{ role: acceptorOf(change), signedAt: times.first }];
-  return { status: 'REPAYING', contractNo: SECOND_NO, signatures: [...before, mine], disburseDueAt: null };
+  return { status: 'REPAYING', contractNo: paperNo(mockPaperVersion(contractId)), signatures: [...before, mine], disburseDueAt: null };
 }

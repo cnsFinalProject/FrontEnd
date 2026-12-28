@@ -202,6 +202,8 @@ test('응답은 못 받았지만 서버에는 등록됨: a3 「다시 하기」�
     assert.equal(sheet(screen), undefined);
     await closeScreens();
     setSegments('(auth)', 'account');
+    // 저절로 보내기는 로그인 하나에 한 번이라, 다시 열기 전에 새로 로그인한다
+    await session.saveTokens(TOKENS, 'PENDING');
   }
 });
 
@@ -379,6 +381,8 @@ test('은행 화면(테스트베드): 성공이면 후보를 다시 읽어 s1, �
     await closeScreens();
     answerRead = null;
     setSegments('(auth)', 'account');
+    // 저절로 보내기는 로그인 하나에 한 번이라, 다시 열기 전에 새로 로그인한다
+    await session.saveTokens(TOKENS, 'PENDING');
   }
 });
 
@@ -462,6 +466,8 @@ test('약관 원문이 위에 열려 있는 동안에는 저절로 보내지 않
     [() => ({ ...TESTBED_ANSWER }), () => toastText() === '은행 계좌 등록 화면은 아직 연결 전이에요' && screen.canPress('계좌 등록')],
   ] as const) {
     await closeScreens();
+    // 저절로 보내기는 로그인 하나에 한 번이라, 다시 열기 전에 새로 로그인한다
+    await session.saveTokens(TOKENS, 'PENDING');
     calls = [];
     answerRegister = answer;
     screen = await open();
@@ -556,4 +562,37 @@ test('F10b 는 그대로: CHANGE 로 등록하고, 테스트베드 안내는 「
   await shows(screen, '본인 명의 계좌만 쓸 수 있어요');
   assert.ok(await screen.until(() => screen.canPress('주계좌로 쓰기')));
   assert.deepEqual(calls, ['register:CHANGE', 'register:CHANGE', 'register:CHANGE', 'read']);
+});
+
+test('보내는 중에 닫혔다 같은 세션에서 다시 열리면 저절로 또 보내지 않고 「계좌 등록」. 새로 로그인하면 다시 한 번 저절로 보낸다(PR #134 리뷰)', async () => {
+  answerRead = () => ({ items: [] });
+  const first = await open();
+  assert.ok(await first.until(() => sending(first)), '보내는 중');
+  await first.close();
+  const again = await open();
+  assert.ok(await again.until(() => again.canPress('계좌 등록')));
+  await settle(again);
+  assert.equal(registers(), 1);
+  assert.ok(again.has(NONE));
+  assert.equal(sheet(again), undefined);
+  // 버튼은 후보부터 읽어, 그사이 등록된 계좌가 있으면 또 보내지 않는다
+  answerRead = null;
+  await again.press('계좌 등록');
+  await shows(again, ACCOUNT);
+  assert.equal(registers(), 1);
+  assert.equal(calls.at(-1), 'read');
+  await again.close();
+
+  for (const [name, change] of [
+    ['로그아웃 뒤 다시 가입', async () => { await session.clearTokens(); await session.saveTokens(TOKENS, 'PENDING'); }],
+    ['다른 계정', () => session.saveTokens({ ...TOKENS, accessToken: 'other' }, 'PENDING')],
+  ] as const) {
+    calls = [];
+    mock.resetUserMock();
+    await change();
+    const next = await open();
+    await shows(next, ACCOUNT);
+    assert.deepEqual(calls, ['read', 'register:SIGNUP', 'read'], name);
+    await next.close();
+  }
 });

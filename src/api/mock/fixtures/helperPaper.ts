@@ -8,8 +8,8 @@ import { sha256Hex } from '../../../lib/sha256.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type { ChangeRequest, OriginalDocument, SignResult } from '../../../types/index.ts';
 import type { MockPaperSign } from './bundleReceived.ts';
-import { editMockChange, isMockPeerUnsigned, lastMockChange } from './change.ts';
-import { changePaperBytes, changePaperOf, PAPER_VERSION, SECOND_NO } from './changeStory.ts';
+import { editMockChange, isMockPeerUnsigned, lastMockChange, mockPaperVersion } from './change.ts';
+import { changePaperBytes, changePaperOf, paperNo } from './changeStory.ts';
 import { HELPER_DOYUN_CONTRACT_ID, helperNewPaper, mockHelperNow } from './helper.ts';
 
 /** 서명에 쓴 포트원 인증 번호. 한 건은 서명 한 번에만 쓴다(API-CTR-22) */
@@ -19,11 +19,11 @@ export const isHelperPaper = (contractId: number): boolean => contractId === HEL
 
 function paperChange(contractId: number, version: number): ChangeRequest {
   const change = isHelperPaper(contractId) ? lastMockChange(contractId) : null;
-  if (change?.status !== 'ACCEPTED' || change.batchId !== null || version !== PAPER_VERSION) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
+  if (change?.status !== 'ACCEPTED' || change.batchId !== null || version !== mockPaperVersion(contractId)) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
   return change;
 }
 
-export const mockHelperPaperBytes = (contractId: number, version: number): Uint8Array => changePaperBytes(paperChange(contractId, version));
+export const mockHelperPaperBytes = (contractId: number, version: number): Uint8Array => changePaperBytes(paperChange(contractId, version), version);
 
 /** API-DOC-01 type=ORIGINAL&version=n */
 export const mockHelperPaper = (contractId: number, version: number, flags: DevFlags): OriginalDocument => changePaperOf(contractId, version, paperChange(contractId, version), flags);
@@ -40,5 +40,5 @@ export function mockHelperSign(contractId: number, body: MockPaperSign, flags: D
   usedIdentityIds.add(body.identityVerificationId);
   editMockChange(change.changeId, { status: 'APPLIED', appliedAt: mockHelperNow() });
   if (flags.signReplyLost) throw apiError('TIMEOUT', '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.', 0);
-  return { status: 'REPAYING', contractNo: SECOND_NO, signatures: helperNewPaper(contractId)?.signatures ?? [], disburseDueAt: null };
+  return { status: 'REPAYING', contractNo: paperNo(body.version), signatures: helperNewPaper(contractId)?.signatures ?? [], disburseDueAt: null };
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { changeMock, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, sheet, spy, tap, title, until } from '../shared/testing/changeScreen.ts';
+import { changeMock, leave, openChange, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, sheet, spy, story, tap, title, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -81,4 +81,30 @@ test('7c-full: 알림창을 닫으면 거절 이유를 볼 수 있고 다시 제
 test('7c-late: 번호 없이 열면 끝난 변경 대신 새로 고치기', async () => {
   const screen = await openChange('7c-late', (one) => one.canPress(NEXT));
   assert.equal(title(screen), undefined);
+});
+
+for (const step of ['고치기', '확인'] as const)
+  test(`7c 에서 다시 제안을 연 뒤 ${step} 화면에서 다시 제안 기한이 지나면 보내지 않고 알린다`, async () => {
+    const sends = spy('mockStorySend');
+    const screen = await openChange('7c', rejected);
+    await screen.press('고쳐서 다시 제안하기 (1/3)');
+    await screen.run(() => amounts(screen)[0].onChangeText('80000'));
+    if (step === '확인') await screen.press(NEXT);
+    Object.assign(story, { changeStoryToday: () => '2027-02-28' });
+    await screen.wait(61_000);
+    const send = '도윤님께 보내기 (2/3)';
+    if (step === '확인') await screen.press(send);
+    else if (screen.canPress(NEXT)) await screen.press(NEXT);
+    if (step === '확인') await until(screen, () => title(screen) === '다시 제안 기한이 지났어요');
+    assert.equal(screen.button(send) !== undefined, step === '확인');
+    assert.equal(sends.length, 0);
+  });
+
+test('7c 를 보는 사이 변경이 끝나면 새로 읽은 결과로 바꿔 다시 제안을 막는다', async () => {
+  const screen = await openChange('7c', rejected);
+  assert.equal(screen.canPress('고쳐서 다시 제안하기 (1/3)'), true);
+  changeMock.putMockChangeStory(SEND_ID, [changeMock.lastMockChange(SEND_ID)!], { ended: true });
+  await rereadAll(screen);
+  await until(screen, () => title(screen) === '다시 제안 기한이 지났어요');
+  assert.equal(screen.canPress('고쳐서 다시 제안하기 (1/3)'), false);
 });

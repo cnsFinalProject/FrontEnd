@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, reopen, REQUEST_ID, resetChangeTests, SEND_ID, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, reopen, ANSWER_REQUEST_ID, resetChangeTests, SEND_ID, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -157,7 +157,7 @@ test('거절됨: 이유, 다시 보낼 날과 횟수를 서버 값으로 보이�
 
 test('다시 보낼 수 없으면 까닭만 두고 버튼이 없다', async () => {
   for (const [scenario, why] of [['7p-reject-late', '다시 보낼 수 있는 기한이 지났어요'], ['7p-reject-full', '이번 변경에서 요청 3번을 다 썼어요']] as const) {
-    const screen = await openChange(scenario, (one) => one.has(why), { requestId: REQUEST_ID });
+    const screen = await openChange(scenario, (one) => one.has(why), { requestId: ANSWER_REQUEST_ID });
     assert.equal(screen.button(REVISE), undefined);
     assert.equal(screen.parts('InfoPill').length, 0);
   }

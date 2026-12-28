@@ -131,7 +131,8 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
   if (shown.kind === 'waiting') return <R7aWaiting key={shown.change.changeId} contractId={contractId} detail={shown.detail} change={shown.change} onRejected={onRejected} onLeave={leave} onBack={back} />;
   if (!list.data) return null;
   if (shown.kind === 'rejected') {
-    const { result } = shown;
+    // 보는 사이 이력을 다시 읽어 변경이 끝났으면 그 결과로 바꿔 보인다
+    const result = rejectedResult(history.data, detail.myRole, shown.result.change.changeId) ?? shown.result;
     if (lender) return <R7pRejected contractId={contractId} detail={detail} list={list.data} result={result} onRevise={onRevise} onLeave={leave} onBack={back} />;
     return <R7cRejected contractId={contractId} detail={detail} list={list.data} result={result} onRevise={() => onRevise(result)} onLeave={leave} onBack={back} />;
   }

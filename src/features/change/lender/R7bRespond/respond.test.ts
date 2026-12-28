@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, REQUEST_ID, rereadAll, resetChangeTests, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../../shared/testing/changeScreen.ts';
+import { ANSWER_ID, ANSWER_REQUEST_ID, apiError, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, rereadAll, resetChangeTests, sheet, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -55,7 +55,7 @@ test('거절: 고른 것만 한 번 보내고 토스트 뒤 약속 상세로. �
 test('거절 화면은 상대가 다시 보낼 수 있을 때만 그렇게 말한다', async () => {
   const again = async (patch: object) => {
     const screen = await openChange('7b', asked);
-    changeMock.editMockChange(REQUEST_ID, patch);
+    changeMock.editMockChange(ANSWER_REQUEST_ID, patch);
     await rereadAll(screen);
     await screen.press('거절하기');
     assert.ok(screen.has('거절해도 지금 일정 그대로예요'));
@@ -111,7 +111,7 @@ for (const [scenario, wanted] of [
   ['7b-withdrawn', /요청을 거뒀어요/],
 ] as const)
   test(`${scenario}: 끝난 요청으로 들어오면 까닭을 알리고 약속 상세로`, async () => {
-    const screen = await openChange(scenario, (one) => wanted.test(title(one) ?? ''), { requestId: REQUEST_ID });
+    const screen = await openChange(scenario, (one) => wanted.test(title(one) ?? ''), { requestId: ANSWER_REQUEST_ID });
     assert.equal(asked(screen), false);
     await tap(screen);
     assert.deepEqual(screen.navigations, [leave(ANSWER_ID)]);
@@ -129,4 +129,53 @@ test('수락하는 순간 답 기한이 지났으면 수락됐다고 하지 않�
   await tap(screen);
   await until(screen, () => /기한/.test(title(screen) ?? ''));
   assert.equal(signing(screen), false);
+});
+
+for (const [button, name] of [
+  ['수락하기', 'mockStoryAccept'],
+  ['거절하기', 'mockStoryReject'],
+] as const)
+  test(`${button}: 확인창을 연 채 답 기한이 지나면 창을 닫고 보내지 않는다`, async () => {
+    const calls = spy(name);
+    const screen = await openChange('7b', asked);
+    await screen.press(button);
+    if (button === '거절하기') await screen.press('거절 보내기');
+    const { onPress } = sheet(screen)!.primary;
+    assert.ok(onPress);
+    // 앱의 시계로만 지났고 서버는 아직 답 기다림이다
+    Object.assign(story, { changeStoryNow: () => Date.parse('2027-02-11T12:00:00Z') });
+    await until(screen, () => sheet(screen) === undefined, 20_000);
+    assert.equal(screen.canPress('수락하기') || screen.canPress('거절 보내기'), false);
+    assert.equal(calls.length, 0);
+  });
+
+test('서명했는데 상세의 문서가 아직 옛 판이어도 내 줄은 「내 차례」가 아니다', async () => {
+  const { withMockChanges } = changeMock;
+  Object.assign(changeMock, {
+    withMockChanges: (detail: Parameters<typeof withMockChanges>[0]) => ({ ...withMockChanges(detail), document: detail.document }),
+  });
+  const screen = await openChange('7b-signed', (one) => one.button('홈으로') !== undefined);
+  const mine = (screen.parts('Row') as { title: string; sub?: string; right?: unknown }[]).find((row) => row.title === '나 서명');
+  assert.deepEqual([mine?.sub, mine?.right], ['서명했어요', 'check']);
+});
+
+test('끝난 까닭을 찾던 이력이 볼 수 없음이면 제안을 감추고, 통신 오류로 되살리지 않다가 새로 읽히면 풀린다', async () => {
+  const { mockChangeHistory } = changeMock;
+  const failing = (code: string, status: number) =>
+    Object.assign(changeMock, {
+      mockChangeHistory: () => {
+        throw apiError(code, '', status);
+      },
+    });
+  const hidden = (one: Screen) => title(one) === '이 약속을 볼 수 없어요' && one.button('수락하기') === undefined;
+  const screen = await openChange('7b', asked);
+  failing('NOT_PARTY', 403);
+  changeMock.editMockChange(ANSWER_REQUEST_ID, { status: 'WITHDRAWN', answeredAt: '2027-02-11T00:12:00Z' });
+  await until(screen, () => hidden(screen), 12_000);
+  failing('NETWORK_ERROR', 0);
+  await rereadAll(screen);
+  assert.ok(hidden(screen), title(screen));
+  Object.assign(changeMock, { mockChangeHistory });
+  await rereadAll(screen);
+  await until(screen, () => /요청을 거뒀어요/.test(title(screen) ?? ''));
 });
