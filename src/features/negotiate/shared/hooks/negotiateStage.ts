@@ -54,8 +54,8 @@ function negotiatingSection(detail: StageInput): { section: NegotiateSection; co
   const mine = latest !== null && latest.proposerRole === detail.myRole;
   const live = latest !== null && latest.status === 'PROPOSED';
   if (detail.myAction === 'PROPOSE') {
-    // 상대 제안이 있었거나(역제안을 거둠) 2차 이상이면 다음 제안도 역제안
-    const counter = latest !== null && (!mine || latest.round > 1);
+    // 상대 제안이 있었거나(역제안을 거둠) 2차 이상이거나, 내 1차가 합의된 뒤 풀렸으면(API-CTR-21) 다음 제안은 역제안
+    const counter = latest !== null && (!mine || latest.round > 1 || latest.status === 'ACCEPTED');
     return { section: 'write', counter, peerWithdrew: false };
   }
   if (detail.myAction === 'RESPOND_OFFER' && latest && live && !mine) {

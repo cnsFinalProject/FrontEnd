@@ -78,6 +78,18 @@ for (const [name, id] of SIDES) {
     assert.deepEqual(filled(screen), EMPTY);
   });
 
+  test(`${name}: 1차 제안이 바로 합의된 뒤 풀어도 먼저 제안이 아니라 다시 보내기 글이다`, async () => {
+    const detail = reopened(id, { round: 1, proposerRole: 'BORROWER' });
+    const { terms } = detail.latestOffer!;
+    const screen = await open(detail);
+    assert.equal(filled(screen).dueDate, terms.dueDate);
+    const { lead, title } = screen.parts('BubbleHeader')[0] as { lead: { text: string }; title: string };
+    assert.equal(lead.text, '님에게 다시 보내요');
+    assert.equal(title, '다시\n내 차례예요');
+    assert.equal(screen.canPress(SEND), true);
+    assert.equal(screen.canPress('제안 보내기'), false);
+  });
+
   test(`${name}: 채운 날짜가 지났으면 그대로 보내지 않고, 기한을 다시 고르면 회차 날짜도 새로 나눈다`, async () => {
     const past = { amount: 300_000, dueDate: '2026-01-31', installments: [{ seq: 1, dueDate: '2025-12-31', amount: 100_000 }, { seq: 2, dueDate: '2026-01-31', amount: 200_000 }] };
     const screen = await open(reopened(id, { terms: past }));
