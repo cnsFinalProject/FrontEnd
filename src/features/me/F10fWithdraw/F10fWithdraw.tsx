@@ -17,6 +17,7 @@ import { contractKeys } from '@/api/contract';
 import { appToday, useHomeData } from '@/api/repay';
 import { isResultUnknown, WITHDRAW_STEPS, withdrawGuide, withdrawHeadTitle, withdrawStepIndex, type WithdrawStep } from '@/domain/accountManage';
 import { buildHomeCards, cardHref, type HomeCardView } from '@/domain/homeCards';
+import { returnToLogin } from '@/lib/sessionEnd';
 import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -77,7 +78,7 @@ export function F10fWithdraw() {
   function goStart() {
     setLeaving(true);
     disablePrevention();
-    router.replace('/(auth)/login');
+    returnToLogin();
   }
 
   const reload = () => {

@@ -7,6 +7,7 @@
 // - 목업 모드 테스트 인증 창(TestIdentityWindow, 탁유진): 포트원 키가 없을 때.
 // - 휴대폰 앱 포트원 창(PortOneIdentityWindow, 탁유진): 포트원 React Native SDK 웹뷰. 웹은 빈 자리(.web.tsx)라 웹 번들에 웹뷰가 들어가지 않는다.
 // 로그인이 끝났을 때(다른 기기 로그인, 재발급 거절) 로그인 화면으로 보내는 부품(SessionEndWatcher, 탁유진 4.1.4)도 여기 하나 둔다.
+// 로그인 없이 회원 화면을 열지 못하게 뿌리 Stack 의 모든 화면을 문(gateScreen, 탁유진 4.1.3)으로 감싼다.
 
 import { DoHyeon_400Regular } from '@expo-google-fonts/do-hyeon';
 import { Jua_400Regular } from '@expo-google-fonts/jua';
@@ -25,6 +26,7 @@ import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DevStatePanel } from '@/dev/DevStatePanel';
+import { gateScreen } from '@/features/auth/parts/MemberGate';
 import { PortOneIdentityWindow } from '@/features/auth/parts/PortOneIdentityWindow';
 import { SessionEndWatcher } from '@/features/auth/parts/SessionEndWatcher';
 import { TestIdentityWindow } from '@/features/auth/parts/TestIdentityWindow';
@@ -69,7 +71,7 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+        <Stack screenLayout={gateScreen} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
         <SessionEndWatcher />
         <TestIdentityWindow />
         <PortOneIdentityWindow />

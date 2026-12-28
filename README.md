@@ -62,7 +62,8 @@ npx expo run:android
 
 ```
 app/                          expo-router 화면 (파일 = 화면)
-  _layout.tsx                 진성민  Query, 안전 영역, 글꼴, DEV 스위치
+  _layout.tsx                 진성민  Query, 안전 영역, 글꼴, DEV 스위치, 로그인 문(4.1.3 탁유진)
+  index.tsx, +not-found.tsx   진성민, 탁유진  저장된 로그인으로 첫 화면 고르기, 없는 주소는 첫 화면으로
   (auth)/                     탁유진  F1a~F1m 로그인, 가입, PIN, 계정 찾기
   (tabs)/_layout.tsx          탁유진  하단 탭: 홈, 도우미, 캘린더, 내 정보
   (tabs)/home.tsx             탁유진  F1e, F1f
@@ -92,7 +93,7 @@ src/
   dev/                        진성민  DEV 패널, 화면 자리 표시, 부품 갤러리(/dev/ui)
   ui/                         진성민  디자인 토큰, 공통 부품
   ui/sign/                    진성민  서명 원문 SignDocument, 손서명칸 SignaturePad, 남은 횟수 ChangeQuota(아직 없음)
-  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts, 재발급 tokenRefresh.ts, 로그인 끝 sessionEnd.ts)
+  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts, 재발급 tokenRefresh.ts, 로그인 끝과 가입 덜 마침 sessionEnd.ts)
 assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
   brand/                              앱 아이콘, 파비콘, 로고(svg·png)
   otter/                              수달 그림 @2x·@3x
@@ -110,7 +111,7 @@ docs/                         진성민  문서 (design-tokens.md 포함, 디자
 | 값 | 동작 |
 | --- | --- |
 | `EXPO_PUBLIC_USE_MOCK=1` (기본) | `mockCall` 로 300ms 뒤 `src/api/mock/fixtures/` 데이터를 돌려준다. DEV 스위치(연체, 변경 요청 답 기다림, 네트워크 오류 등)를 반영한다 |
-| `EXPO_PUBLIC_USE_MOCK=0` (또는 값 없음) | `request()` 로 `EXPO_PUBLIC_API_BASE_URL` + `/api/v1` + 명세 Path 를 호출한다. 실패는 언제나 `{code, message, status}`(서버가 주면 `fieldErrors`, `details`, `traceId` 도)로 던진다 |
+| `EXPO_PUBLIC_USE_MOCK=0` (또는 값 없음) | `request()` 로 `EXPO_PUBLIC_API_BASE_URL` + `/api/v1` + 명세 Path 를 호출한다. 실패는 언제나 `{code, message, status}`(서버가 주면 `fieldErrors`, `details`, `traceId` 도)로 던진다. 주소는 https 여야 하고, http 는 내 컴퓨터(`localhost`, `127.x`, `[::1]`)와 개발 서버로 켠 앱의 같은 공유기 주소만 된다(그 밖은 보내지 않고 `INSECURE_API_BASE`. PIN, 서명, 갚기는 빌드한 앱에서 https 만) |
 
 `.env` 를 바꾼 뒤에는 개발 서버를 다시 켠다. 기본 목업은 시안 v2 이야기(이하린 ↔ 박도윤, 30만원 3회, 오늘 2027-02-19)다.
 

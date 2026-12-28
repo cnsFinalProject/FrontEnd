@@ -152,7 +152,7 @@ test('앱을 켤 때 남은 파일을 지우고, 로그인과 로그아웃 때�
   assert.equal(files.size, 0);
 
   leave();
-  await saveTokens({ accessToken: 'a', accessTokenExpiresAt: '', refreshToken: 'r', refreshTokenExpiresAt: '' });
+  await saveTokens({ accessToken: 'a', accessTokenExpiresAt: '', refreshToken: 'r', refreshTokenExpiresAt: '' }, 'ACTIVE');
   assert.equal(files.size, 0);
 
   let release = () => undefined as void;
@@ -169,7 +169,7 @@ test('앱을 켤 때 남은 파일을 지우고, 로그인과 로그아웃 때�
     leave();
     temp.clearPdfTemps();
     temp.removePdfTemp(`${folder}/view-900.pdf`);
-    await saveTokens({ accessToken: 'a', accessTokenExpiresAt: '', refreshToken: 'r', refreshTokenExpiresAt: '' });
+    await saveTokens({ accessToken: 'a', accessTokenExpiresAt: '', refreshToken: 'r', refreshTokenExpiresAt: '' }, 'ACTIVE');
     await clearTokens();
   }
 });

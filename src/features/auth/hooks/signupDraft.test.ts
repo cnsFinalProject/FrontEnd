@@ -21,7 +21,7 @@ test('로그인이나 로그아웃으로 세션이 바뀌면 고른 계좌와 �
   configureSessionStorage(createMemoryStorage());
   const consents = [{ termsId: 't1', version: 'v1', agreed: true as const }];
   saveSignupDraft({ account, consents }, sessionGeneration());
-  await saveTokens({ accessToken: 'a', refreshToken: 'r', accessTokenExpiresAt: '2027-01-01T00:00:00+09:00', refreshTokenExpiresAt: '2027-01-02T00:00:00+09:00' });
+  await saveTokens({ accessToken: 'a', refreshToken: 'r', accessTokenExpiresAt: '2027-01-01T00:00:00+09:00', refreshTokenExpiresAt: '2027-01-02T00:00:00+09:00' }, 'ACTIVE');
   assert.equal(readSignupDraft(), null);
   saveSignupDraft({ account, consents }, sessionGeneration());
   await clearTokens();
@@ -34,7 +34,7 @@ test('이전 세션에서 시작한 「주계좌 등록」이 늦게 끝나면 �
   configureSessionStorage(createMemoryStorage());
   const consents = [{ termsId: 't1', version: 'v1', agreed: true as const }];
   const startedIn = sessionGeneration();
-  await saveTokens(tokens);
+  await saveTokens(tokens, 'ACTIVE');
   assert.equal(saveSignupDraft({ account, consents }, startedIn), false);
   assert.equal(readSignupDraft(), null);
   assert.equal(saveSignupDraft({ account, consents }, sessionGeneration()), true);
@@ -48,7 +48,7 @@ test('F1d 가 들고 있던 표는 세션이 바뀌면 지금 표가 아니다(�
   saveSignupDraft({ account, consents }, sessionGeneration());
   const held = readSignupDraft();
   assert.equal(isCurrentSignupDraft(held), true);
-  await saveTokens(tokens);
+  await saveTokens(tokens, 'ACTIVE');
   assert.equal(isCurrentSignupDraft(held), false);
   saveSignupDraft({ account, consents }, sessionGeneration());
   assert.equal(isCurrentSignupDraft(held), false);

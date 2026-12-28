@@ -189,12 +189,14 @@ const anyValue: unknown = new Proxy(() => undefined, { get: (_target, key) => (k
 const stylesModule = new Proxy({}, { get: (_target, key) => (key === '__esModule' ? true : anyValue) });
 
 type RootState = { type: string; index: number; routes: { name: string; state?: RootState }[] };
-const ROOT_STATE: RootState = { type: 'stack', index: 1, routes: [{ name: '(tabs)' }, { name: 'contract' }] };
+/** 실제 expo-router 는 뿌리 스택을 __root 한 겹에 싸서 준다 */
+const wrapped = (state: RootState): RootState => ({ type: 'stack', index: 0, routes: [{ name: '__root', state }] });
+const ROOT_STATE = wrapped({ type: 'stack', index: 1, routes: [{ name: '(tabs)' }, { name: 'contract' }] });
 let rootState = ROOT_STATE;
 
 /** 쌓인 화면 모습(useRootNavigationState)을 바꾼다. 화면을 그리기 전에 부른다. closeScreens 가 되돌린다(탁유진 4.1.4 더함) */
 export function setRootState(state: RootState): void {
-  rootState = state;
+  rootState = wrapped(state);
 }
 
 const FAKES: Record<string, unknown> = {
@@ -382,6 +384,8 @@ export async function openScreen({ path, name }: ScreenFile, props: Props, clien
     back: () => run(() => (all('Page')[0] as { onBack: () => void }).onBack()),
     /** 안드로이드 뒤로, iOS 밀기를 화면이 가로채는지 */
     holdsBack: () => prevention.on,
+    /** 안드로이드 뒤로, iOS 밀기. 화면이 가로채면 그 화면이 할 일을, 아니면 앞 화면으로(탁유진 4.1.3 더함) */
+    deviceBack: () => run(() => (prevention.on ? prevention.onBack() : router.back())),
     /** 목업 응답(300ms)과 다시 읽기를 기다린다 */
     wait: (ms: number) =>
       React.act(async () => {
