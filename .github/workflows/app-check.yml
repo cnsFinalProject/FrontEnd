@@ -109,4 +109,5 @@ jobs:
           printf '%s\n' "$RAN" | sed '/^$/d' | sort > "$RUNNER_TEMP/ran.txt"
           echo "전체 $(wc -l < "$RUNNER_TEMP/all.txt")개, 돌린 것 $(wc -l < "$RUNNER_TEMP/ran.txt")개"
           # < 는 빠진 파일, > 는 두 번 돌았거나 목록에 없는 파일
+          # 테스트가 하나도 없거나 중간에 끝난 파일도 빠진 파일로 나온다.
           diff "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/ran.txt"
