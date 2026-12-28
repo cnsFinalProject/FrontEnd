@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, reopen, REQUEST_ID, resetChangeTests, SEND_ID, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, reopen, ANSWER_REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, sheet, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -157,7 +157,7 @@ test('거절됨: 이유, 다시 보낼 날과 횟수를 서버 값으로 보이�
 
 test('다시 보낼 수 없으면 까닭만 두고 버튼이 없다', async () => {
   for (const [scenario, why] of [['7p-reject-late', '다시 보낼 수 있는 기한이 지났어요'], ['7p-reject-full', '이번 변경에서 요청 3번을 다 썼어요']] as const) {
-    const screen = await openChange(scenario, (one) => one.has(why), { requestId: REQUEST_ID });
+    const screen = await openChange(scenario, (one) => one.has(why), { requestId: ANSWER_REQUEST_ID });
     assert.equal(screen.button(REVISE), undefined);
     assert.equal(screen.parts('InfoPill').length, 0);
   }
@@ -200,4 +200,87 @@ test('약속을 못 읽으면 거두기를 잠그고, 볼 수 없으면 내용�
   recover();
   const other = await openChange('7p', waiting);
   await hidesWhenDenied(other, () => waiting(other));
+});
+
+test('거두기 확인창을 연 채 답 기한이 지나면 창을 닫고 보내지 않는다', async () => {
+  const calls = spy('mockStoryWithdraw');
+  const screen = await openChange('7p', waiting);
+  await screen.press(WITHDRAW);
+  assert.equal(title(screen), '요청을 거둘까요?');
+  // 앱의 시계로만 지났고 서버는 아직 답 기다림이다
+  Object.assign(story, { changeStoryNow: () => Date.parse('2027-02-11T12:00:00Z') });
+  await until(screen, () => sheet(screen) === undefined, 20_000);
+  assert.equal(calls.length, 0);
+});
+
+test('거절 결과를 보는 사이 변경이 끝나면 다시 보내기를 거두고 까닭을 보인다', async () => {
+  const screen = await openChange('7p-reject', (one) => one.canPress(REVISE));
+  changeMock.putMockChangeStory(ANSWER_ID, [changeMock.lastMockChange(ANSWER_ID)!], { ended: true });
+  await rereadAll(screen);
+  await until(screen, () => screen.has('다시 보낼 수 있는 기한이 지났어요'));
+  assert.equal(screen.button(REVISE), undefined);
+  assert.equal(screen.has('2월 27일까지'), false);
+});
+
+for (const step of ['고치기', '확인'] as const)
+  test(`거절된 안을 고치던 ${step} 화면에서 다시 보낼 날이 지나면 보내지 않고 알린다`, async () => {
+    const sends = spy('mockStorySend');
+    const screen = await openChange('7p-reject', (one) => one.canPress(REVISE));
+    await screen.press(REVISE);
+    await screen.run(() => (screen.parts('TextInput') as { onChangeText: (text: string) => void }[])[0].onChangeText('60000'));
+    if (step === '확인') await screen.press('확인하러 가기');
+    Object.assign(story, { changeStoryToday: () => '2027-02-28' });
+    // 화면은 날짜를 1분마다 본다
+    await screen.wait(61_000);
+    await screen.press(step === '확인' ? '하린님께 보내기 (2/3)' : '확인하러 가기');
+    await until(screen, () => title(screen) === '다시 제안 기한이 지났어요');
+    assert.equal(sends.length, 0);
+  });
+
+test('고치기에서 뒤로 가면 거절 결과로 돌아간다', async () => {
+  const screen = await openChange('7p-reject', (one) => one.canPress(REVISE));
+  await screen.press(REVISE);
+  assert.ok(screen.canPress('확인하러 가기'));
+  await screen.back();
+  assert.ok(screen.canPress(REVISE));
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('이력을 읽는 동안에는 다시 보내기를 잠그고 남은 횟수를 말하지 않는다', async () => {
+  const screen = await openChange('7p-live-reject', () => true);
+  // 거절을 안 뒤 이력을 다시 읽는 짧은 사이를 본다
+  for (let turn = 0; turn < 400 && !screen.button(REVISE); turn += 1) await screen.wait(50);
+  assert.equal(screen.canPress(REVISE), false);
+  assert.equal(screen.parts('InfoPill').length, 0);
+  await until(screen, () => screen.canPress(REVISE));
+  assert.equal(screen.parts('InfoPill').length, 1);
+});
+
+test('요청 뒤 일정이 달라졌으면 지금 일정과 요청을 보낼 때의 일정을 나눈다', async () => {
+  const same = await openChange('7p-reject', (one) => one.canPress(REVISE));
+  assert.equal(same.has('요청을 보낼 때의 일정'), false);
+  const { changeStoryList } = story;
+  Object.assign(story, {
+    changeStoryList: (id: number) => {
+      const list = changeStoryList(id)!;
+      return { ...list, installments: list.installments.map((one) => (one.label === '3' ? { ...one, dueDate: '2027-04-10' } : one)) };
+    },
+  });
+  const screen = await openChange('7p-reject', (one) => one.canPress(REVISE));
+  assert.ok(screen.has('요청을 보낼 때의 일정'));
+  assert.equal(screen.parts('InstallmentList').length, 2);
+});
+
+test('상세의 문서가 아직 옛 판이어도 기다리다 띠로 알리고, 서명 줄은 하린님이 서명했다고 한다', async () => {
+  const { withMockChanges } = changeMock;
+  const old = { version: 1, signOrder: ['LENDER', 'BORROWER'], signatures: ['LENDER', 'BORROWER'].map((role) => ({ role, signedAt: '2026-11-19T09:40:00Z' })) };
+  Object.assign(changeMock, { withMockChanges: (detail: Parameters<typeof withMockChanges>[0]) => ({ ...withMockChanges(detail), document: old }) });
+  const screen = await openChange('7p-accepted', (one) => says(one, '하린님 서명을 기다려요'));
+  changeMock.signMockPeer(ANSWER_ID);
+  await until(screen, () => screen.parts('NoticeBar').length > 0, 12_000);
+  assert.equal(reading(screen), false);
+  await screen.run(() => (screen.parts('NoticeBar')[0] as { onPress: () => void }).onPress());
+  await until(screen, () => reading(screen));
+  const peer = (screen.parts('Row') as { title: string; sub?: string; right?: unknown }[]).find((row) => row.title === '이하린 서명');
+  assert.deepEqual([peer?.sub, peer?.right], ['서명했어요', 'check']);
 });

@@ -7,20 +7,22 @@ import type * as Client from '../../../../api/client.ts';
 import type * as StoryMock from '../../../../api/mock/fixtures/changeStory.ts';
 import type * as HelperMock from '../../../../api/mock/fixtures/helper.ts';
 import type * as DevState from '../../../../store/devState.ts';
-import type { ChangeRequest } from '../../../../types/index.ts';
+import type { ChangeRequest, ContractDetail } from '../../../../types/index.ts';
 import { closeScreens, real } from '../../../connect/shared/testing/renderScreen.ts';
 import { contractKeys, newClient, openScreen, resetEachTest, type Screen } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
 import { identityHost, layout, scrollTo, SIGN, VERIFY, watchToasts } from '../../../sign/shared/testing/signing.ts';
 
 type Fn = (...args: unknown[]) => unknown;
 export const story = real<typeof StoryMock & Record<string, Fn>>('api/mock/fixtures/changeStory');
-export const changeMock = real<{ lastMockChange: (id: number) => ChangeRequest | null; editMockChange: (id: number, patch: Partial<ChangeRequest>) => void }>('api/mock/fixtures/change');
-const { apiError } = real<typeof Client>('api/client');
+export const changeMock = real<{ withMockChanges: (detail: ContractDetail) => ContractDetail; mockChangeHistory: Fn; putMockChangeStory: (id: number, changes: ChangeRequest[], opts: { ended?: boolean }) => void; lastMockChange: (id: number) => ChangeRequest | null; editMockChange: (id: number, patch: Partial<ChangeRequest>) => void; signMockPeer: (id: number) => void }>('api/mock/fixtures/change');
+export const { apiError } = real<typeof Client>('api/client');
 const { useDevState } = real<typeof DevState>('store/devState');
 
 export const SEND_ID = story.CHANGE_SEND_CONTRACT_ID;
 export const ANSWER_ID = story.CHANGE_ANSWER_CONTRACT_ID;
+/** 상황이 처음부터 둔 요청: 7a, 7c 와 7b */
 export const REQUEST_ID = story.CHANGE_STORY_REQUEST_ID;
+export const ANSWER_REQUEST_ID = story.CHANGE_ANSWER_REQUEST_ID;
 const helper = real<typeof HelperMock>('api/mock/fixtures/helper');
 const assistant = real<{ mockHelperSource: (flags: DevState.DevFlags) => HelperMock.HelperSource }>('api/assistant');
 /** 목업의 약속 상세와 회차(요청 없이 바로) */
@@ -35,10 +37,12 @@ let client = newClient();
 export function resetChangeTests(): void {
   resetEachTest();
   const original = { ...story };
+  const originalChange = { ...changeMock };
   test.afterEach(() => {
     for (const stop of stops) stop();
     stops = [];
     Object.assign(story, original);
+    Object.assign(changeMock, originalChange);
     helper.resetHelperMock();
     useDevState.getState().reset();
   });
@@ -50,7 +54,7 @@ export async function openChange(scenario: StoryMock.ChangeScenario, ready: (scr
   // 받은 쪽 주소(7b, 7e, 7h, 받은 요청의 7d)인지, 빌려준 사람의 약속(1092)인지
   const received = path ? path === 'review' : /^7[beh]|^7d-(lender|offer)/.test(scenario);
   const contractId = /^7[befp]|^7d-lender/.test(scenario) ? ANSWER_ID : SEND_ID;
-  const requestId = scenario.startsWith('7d') ? REQUEST_ID : undefined;
+  const requestId = !scenario.startsWith('7d') ? undefined : contractId === ANSWER_ID ? ANSWER_REQUEST_ID : REQUEST_ID;
   const base = received ? { contractId, requestId } : { contractId, requestId, type: 'SPLIT' };
   client = newClient();
   const screen = await openScreen(received ? ANSWER : SEND, { ...base, ...props }, client);

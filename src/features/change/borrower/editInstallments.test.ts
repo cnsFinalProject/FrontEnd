@@ -186,3 +186,15 @@ test('셋으로 나눈 안이 거절됐으면 다시 제안할 때 7o 로 열고
   await tap(screen, 'secondary');
   assert.ok(screen.button(AGAIN));
 });
+
+test('7c 에서 7o 를 연 채 다시 제안 기한이 지나면 확인으로 가지 않고 알린다', async () => {
+  const sends = spy('mockStorySend');
+  const screen = await openChange('7c-direct', (one) => one.button('고쳐서 다시 제안하기 (1/3)') !== undefined);
+  await screen.press('고쳐서 다시 제안하기 (1/3)');
+  await pick(screen, '2-3회차', '2027-03-10');
+  Object.assign(story, { changeStoryToday: () => '2027-02-28' });
+  await screen.wait(61_000);
+  await screen.press(NEXT);
+  await until(screen, () => title(screen) === '다시 제안 기한이 지났어요');
+  assert.equal(sends.length, 0);
+});

@@ -199,6 +199,21 @@ test('도우미 알림은 약속을 읽지 못해도 그 약속의 도우미', (
   assert.equal(goes(notice('ASSISTANT_DRAFT_READY', { link: { screen: 'ASSISTANT', params: null } })), '/(tabs)/helper contractId=42 from=inbox');
 });
 
+test('약속 번호가 없는 도우미 알림(서버 모양)도 도우미를 연다', () => {
+  const none = { contractId: null, link: { screen: 'ASSISTANT', params: {} } };
+  assert.equal(goes(notice('ASSISTANT_SHORTFALL', none), { contract: null }), '/(tabs)/helper from=inbox');
+});
+
+test('내 계정 알림: 다른 휴대폰 로그인은 알림창, PIN 잠김은 아직 잠겨 있을 때만 알림창', () => {
+  const none = { tab: null, category: null, contractId: null, link: { screen: '모르는 이름', params: {} } }; // 갈 곳은 type 으로만 고른다
+  const target = (type: string, pinLocked?: boolean | null) => noticeTarget(notice(type, none), facts({ contract: null, pinLocked }));
+  assert.deepEqual(target('SESSION_REPLACED'), { kind: 'account', account: 'session' });
+  assert.deepEqual(target('PIN_LOCKED', true), { kind: 'account', account: 'pin' });
+  assert.deepEqual(target('PIN_LOCKED', false), { kind: 'pinFree' });
+  assert.deepEqual(target('PIN_LOCKED'), { kind: 'stay' }, '못 읽었으면 잠겼다고도 풀렸다고도 하지 않는다');
+  assert.deepEqual(target('NEW_ACCOUNT_KIND'), { kind: 'stay' });
+});
+
 test('완납 알림은 완납 화면. 서버가 아직 상환 중이면 약속 상세', () => {
   assert.equal(goes(notice('FULLY_PAID'), { contract: contract({ status: 'COMPLETED' }) }), '/contract/[id]/done view=paid');
   assert.equal(goes(notice('FULLY_PAID')), DETAIL);

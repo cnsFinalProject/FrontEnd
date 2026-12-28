@@ -6,6 +6,8 @@
 // 화면이 보이지 않거나 볼 수 없음(404, 403)이면 다시 읽기를 멈춘다. 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always).
 // 회차 다시 읽기가 볼 수 없음으로 끝나면 예전 data 가 남아 있어도 blocked 로 돌려준다(화면은 a2 를 먼저 그린다).
 // 날짜 알림은 밀린 회차가 있을 때만 읽고, 읽는 중이거나 못 읽어도 약속 상세를 막지 않는다(연체 타일 글만 달라짐, domain/overdue overdueTile).
+// 한 번도 못 읽었으면 상태 타일 아래 「갚을 날 알림을 불러오지 못했어요」와 「다시 불러오기」(notesRetry, PR #124 리뷰). 읽은 값이 있으면 다시 읽기가 실패해도
+// 그 값을 그대로 둔다(회차, 기억한 답과 같음). 볼 수 없음(403, 404)은 다시 읽어도 같아 알리지 않고, a2 는 지금처럼 회차 읽기가 정한다.
 // 알림과 답은 실시간 신호로 오지 않아(F-TR-10) 화면이 보일 때마다 새로 읽는다(useRereadOnFocus, F8b, F8d 도 같이 씀).
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -101,7 +103,11 @@ export function useDetailData(contract: Contract) {
   const late = list?.installments.some((item) => item.status === 'OVERDUE') ?? false;
   const notes = useOverdueNotes(contractId, { enabled: late });
   // 연체가 아니면 읽기가 꺼져 있어 요청이 나가지 않는다
-  useRereadOnFocus(overdueKeys.notes, contractId);
+  const rereadNotes = useRereadOnFocus(overdueKeys.notes, contractId);
+  // 값 없이 다시 읽는 동안 쿼리는 오류를 지우고 처음 읽는 상태가 된다. 그동안에도 「다시 불러오기」 자리가 사라지지 않게 마지막 결과를 둔다
+  const [notesFailed, setNotesFailed] = useState(false);
+  const notesFailedNow = notes.isPending ? notesFailed : !notes.data && !cannotSeeError(notes.error);
+  if (notesFailedNow !== notesFailed) setNotesFailed(notesFailedNow);
 
   /** 이미 기다린 회차(한도에 닿은 뒤 같은 회차로 또 읽지 않게) */
   const waited = useRef(new Set<number>());
@@ -184,5 +190,9 @@ export function useDetailData(contract: Contract) {
     peer: peerCall(peerName),
     today,
     confirming,
+    /** 날짜 알림(API-TR-10)을 지금 새로 읽는다. 같은 화면 안 구역에서 상세로 돌아올 때 */
+    rereadNotes,
+    /** 연체인데 날짜 알림을 한 번도 못 읽었을 때의 「다시 불러오기」. 아니면 null */
+    notesRetry: late && notesFailedNow ? { onRetry: () => void notes.refetch(), retrying: notes.isFetching } : null,
   };
 }

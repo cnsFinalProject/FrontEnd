@@ -12,7 +12,7 @@ import { Text, View } from 'react-native';
 
 import { apiError } from '@/api/client';
 import { useContractDocuments } from '@/api/document';
-import { useContractTransfers } from '@/api/fund';
+import { fundKeys, useContractTransfers } from '@/api/fund';
 import { useOfferRecord } from '@/api/negotiate';
 import { hasChangedPaper, signedPapers } from '@/domain/changedPapers';
 import { currentContractDocument } from '@/domain/contractDetail';
@@ -32,6 +32,7 @@ import { hangulWord, keepAll } from '@/ui/textWrap';
 import { toast } from '@/ui/toast';
 
 import { DetailFallback } from '../../../contract/shared/DetailFallback';
+import { useSeenRead } from '../../../done/shared/hooks/useSeenRead';
 import { A1Locked, NotSignedYet, SaveFailed } from './F4nDocument.dialogs';
 import { styles } from './F4nDocument.styles';
 import { useSavePaper } from './hooks/useSavePaper';
@@ -64,7 +65,8 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   useReadOnReturn(contractId, version);
   useReadOnArrival(contractId, contract.data?.status);
   const offers = useOfferRecord(contractId, item ? 'agreed' : null);
-  const transfers = useContractTransfers(contractId);
+  // 송금 기록만 볼 수 없음(403, 404)으로 끝나도 새로 읽힐 때까지 그 줄을 감춘다. 통신 오류뿐이면 보이던 줄을 둔다
+  const transfers = useSeenRead(useContractTransfers(contractId), fundKeys.transfers(contractId ?? 0));
   const saver = useSavePaper(contractId ?? 0, version, paperWord);
 
   const params = { id: String(contractId) };

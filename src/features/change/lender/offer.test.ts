@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, failReads, leave, openChange, reopen, REQUEST_ID, resetChangeTests, spy, tap, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, leave, openChange, reopen, ANSWER_REQUEST_ID, resetChangeTests, spy, tap, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -89,7 +89,7 @@ test('막힘: 3번 다 씀, 상대가 먼저 보냄, 날짜나 합계가 안 맞
   assert.deepEqual(limit.navigations, [leave(ANSWER_ID)]);
   const theirs = await openChange('7f-theirs', (one) => title(one) === '하린님이 보낸 요청이 있어요');
   await tap(theirs);
-  assert.deepEqual(theirs.navigations.at(-1)?.to, { pathname: '/contract/[id]/change/review', params: { id: String(ANSWER_ID), requestId: String(REQUEST_ID) } });
+  assert.deepEqual(theirs.navigations.at(-1)?.to, { pathname: '/contract/[id]/change/review', params: { id: String(ANSWER_ID), requestId: String(ANSWER_REQUEST_ID) } });
   const stale = await openChange('7f-stale', editing);
   await stale.press(NEXT);
   await stale.press(SEND);

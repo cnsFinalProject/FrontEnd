@@ -150,7 +150,9 @@ export function RespondChange({ contractId, detail, change: opened, look }: Resp
 
   const spec = ((): DialogSpec | null => {
     if (data.unread) return unreadSpec({ reread: data.reread, reading: data.reading, home });
-    const shown = shownDialog(dialog, view);
+    const now = shownDialog(dialog, view);
+    // 확인창을 연 채 답 기한이 지나면 창을 닫는다. 뒤의 버튼도 꺼져 있고, 끝난 까닭은 다시 읽은 뒤에 알린다
+    const shown = data.late && !data.sending && (now === 'accept' || now === 'reject') ? null : now;
     switch (shown) {
       case 'accept':
         return { ...acceptSingleCopy(change, named ? myCall : undefined), tag: '확인', primary: { label: '수락하고 서명하기', onPress: answer.accept, busy: data.sending }, secondary: back1, onClose: close };

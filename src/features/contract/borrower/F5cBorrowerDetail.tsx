@@ -6,6 +6,7 @@
 // 「기억한 답 ›」로 연다(피그마에 화살표가 없어 12.27 팀이 정한 자리. 주소 값 section=memory 로도 열린다). 「고치기」 → F5d, 「지우기」 → 토스트 + 되돌리기, 「도우미 끄기」 → a4.
 // 도우미는 빌려준 사람에게 보이지 않고 저절로 보내지 않는다. 상태: b1 오늘 갚는 날, b2 연체, b3 갚기 확인 중, b4 보낸 변경 요청 답 기다림.
 // 연체인 동안은 늘 상태 타일 「어떻게 할까요? ›」 → 연체 안내 F8b. 갚을 날을 알렸으면 그 날과 상대의 답도 이 타일이 보인다(domain/overdue overdueTile).
+// s2, s3 에서 상세로 돌아오면 그 답을 새로 읽는다. 같은 주소 안의 구역이라 화면이 다시 보일 때의 읽기가 돌지 않아서다(toDetail, PR #127 리뷰).
 // 머리 수달: 평소 동전, 연체 긁적이며 땀, 갚는 날 당일은 서류와 돈다발을 건네는 수달 140(12.20 F6a s1 2308:135, F6g s1 2339:167).
 // 한 번에 갚는 약속(살아 있는 회차가 하나, 12.20 F6b 2316:34 s1, b1 2316:1050, b2 2316:1236)은 글만 다르다(domain/contractDetail isOneShot):
 // 말풍선 「오늘은 5만원⏎한 번에 갚는 날이에요」, 막대 아래 「한 번에 5만원」, 알약 옆 「한 번에 갚는 약속이에요」, 다음에 갚을 날 「한 번에」,
@@ -56,6 +57,11 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
   const [agreed, setAgreed] = useState(false);
   const [dialog, setDialog] = useState<'on' | 'off' | null>(null);
   const { view, installments, blocked } = data;
+  /** s2, s3 에서 상세 구역으로. 그사이 상대가 답했을 수 있어 날짜 알림을 새로 읽는다 */
+  const toDetail = () => {
+    setSection('detail');
+    data.rereadNotes();
+  };
 
   // 볼 수 없음(403, 404)이 먼저: 예전 data 로 그리지 않는다
   if (blocked || !view) {
@@ -113,7 +119,7 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
             // 서버가 기억한 답을 다 지웠으므로 기다리던 지우기는 보내지 않는다
             removal.cancelAll();
             setDialog(null);
-            setSection('detail');
+            toDetail();
             toast('도우미를 껐어요');
           },
           onError: () => toast('도우미를 끄지 못했어요', { sub: '잠시 뒤 다시 꺼 주세요' }),
@@ -149,7 +155,7 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
         <Button label="도우미 켜기" onPress={() => setDialog('on')} disabled={!agreed} />
         {/* 「다음에 할게요」는 밑줄 없는 Bold 14 #5B6150(2243:2310). 공통 글자 버튼 모양은 그대로 두고 이 자리만 맞춘다 */}
         <Pressable
-          onPress={() => setSection('detail')}
+          onPress={toDetail}
           style={({ pressed }) => [styles.later, pressed && styles.laterPressed]}
           accessibilityRole="button"
           accessibilityLabel="다음에 할게요"
@@ -158,12 +164,12 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
         </Pressable>
       </View>
     ) : (
-      <Button label="약속 상세로" onPress={() => setSection('detail')} />
+      <Button label="약속 상세로" onPress={toDetail} />
     );
 
   // 구역을 바꾸면 맨 위부터 보이게 틀을 새로 그린다(key)
   return (
-    <Page key={section} title={TITLE} footer={footer} onBack={section === 'detail' ? links.back : () => setSection('detail')}>
+    <Page key={section} title={TITLE} footer={footer} onBack={section === 'detail' ? links.back : toDetail}>
       <View style={styles.content}>
         <BubbleHeader
           lead={{ kind: 'note', text: `${data.peer}과의 약속` }}
@@ -179,6 +185,7 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
               peerName={data.peerName}
               view={view}
               links={links}
+              notesRetry={data.notesRetry}
               extra={
                 <View>
                   <LinkTile

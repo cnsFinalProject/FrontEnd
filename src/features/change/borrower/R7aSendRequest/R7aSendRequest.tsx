@@ -22,6 +22,9 @@ import {
   nothingToChangeCopy,
   openSchedule,
   rejectedPlans,
+  rejectedResult,
+  reproposeBlock,
+  reproposeBlockCopy,
   sameSchedule,
   sendCopy,
   sendCount,
@@ -125,6 +128,11 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const waitingPay = lender && blocked === 'repaying';
   // 이미 막혀 있으면 들어오자마자 까닭을 알린다(a1, a1b, a6). 배너로 말하는 것은 뺀다
   const [dialog, setDialog] = useState<SendDialog | null>(waitingPay ? null : blocked);
+  // 거절 결과(7c, 7p)에서 왔으면 고치는 사이 다시 제안 기한이 지났는지 넘기기와 보내기 직전에 다시 본다(7c a1, a2)
+  const requestsMax = limits?.requestsMax ?? 3;
+  const rejected = from && rejectedResult(history, detail.myRole, from.changeId);
+  const stopped = rejected && reproposeBlock(rejected, requestsMax, today);
+  const [stopShown, setStopShown] = useState(false);
   /** 서버가 거절된 안과 같다고 한 일정 */
   const [refused, setRefused] = useState<ScheduleItem[] | null>(null);
   /** 보냈는데 약속을 다시 못 읽음. 다시 읽히면 저장됐는지 가린다 */
@@ -189,6 +197,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const submit = () => {
     if (!schedule || !draft || sending || unread) return;
     setDialog(null);
+    if (stopped) return setStopShown(true);
     // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있다. 고치기가 까닭을 보인다
     if (problem !== null) return setStep('edit');
     lastSent.current = schedule;
@@ -238,14 +247,17 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   };
   const spec: DialogSpec | null = unread
     ? unreadSpec({ reread: onReread, reading: rereading, home: () => go(goHome) })
-    : dialog
-      ? { ...(direct && dialog === 'schedule' ? directInvalidCopy : sendCopy(dialog, call, { changesMax: limits?.changesMax ?? 3, requestsMax: limits?.requestsMax ?? 3 }, lender)), tag: '예외', ...actions[dialog] }
+    : rejected && stopped && stopShown
+      ? { ...reproposeBlockCopy(stopped, rejected, requestsMax), tag: '예외', ...toDetail }
+      : dialog
+      ? { ...(direct && dialog === 'schedule' ? directInvalidCopy : sendCopy(dialog, call, { changesMax: limits?.changesMax ?? 3, requestsMax }, lender)), tag: '예외', ...actions[dialog] }
       : changed
         ? { ...directChangedCopy, tag: '예외', primary: { label: '확인', onPress: () => setChanged(false) }, onClose: () => setChanged(false) }
         : discarding
           ? { ...discardCopy, tag: '확인', primary: { label: '계속 고치기', onPress: () => setDiscarding(false) }, secondary: { label: '버리고 나가기', onPress: leaveDirect, danger: true }, onClose: () => setDiscarding(false) }
           : null;
   const toConfirm = () => {
+    if (stopped) return setStopShown(true);
     if (!blocked) return setStep('confirm');
     setDialog(blocked);
     onReread();

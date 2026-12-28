@@ -573,23 +573,26 @@ test('b8 수락했지만 내 서명 차례가 아님: 기다림 글과 「홈으
   assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/home' });
 });
 
-test('b8 서명할 차례: 남은 시간과 새 차용증 번호. 서명 버튼은 일정 바꾸기(7a)로 간다', async () => {
+test('b8 서명할 차례: 남은 시간과 새 차용증 번호. 새 차용증 줄은 눌리지 않는다', async () => {
   const screen = await openAt('b8', '서명할 차례');
   assert.ok(screen.has('도윤님이 수락했어요'));
   assert.ok(await screen.until(() => screen.has('21시간')));
   assert.ok(screen.has('도윤님 서명함') && screen.has('내 서명 남음'));
   assert.ok(await screen.until(() => screen.has('-0042-2')), '새 차용증 번호');
   assert.deepEqual(badges(screen).slice(0, 3), ['이번 차례', '새 회차', '그대로']);
+  // 새 차용증 보기(7n)가 생기기 전까지 새 차용증 줄은 글만 있고 눌리지 않는다(지금 차용증이 열리지 않게, PR #127 리뷰)
+  const row = screen.parts('View').find((part) => typeof part.accessibilityLabel === 'string' && /^새 차용증, .*-0042-2, 도윤님이 먼저 서명했어요$/.test(part.accessibilityLabel));
+  assert.ok(row && row.onPress === undefined, '새 차용증 줄');
+  const pressable = [...screen.parts('Badge'), ...screen.parts('Pressable')].filter((part) => part.onPress);
+  assert.ok(!pressable.some((part) => /차용증 보기|보기 ›/.test(String(part.accessibilityLabel ?? part.label))), '누를 곳이 없다');
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('b8 서명 버튼은 켜져 있고 일정 바꾸기(7a)로 간다', async () => {
+  const screen = await openAt('b8', '서명할 차례');
   assert.ok(able(screen, '새 차용증 보고 서명하기') && !screen.has(SIGN_NOT_READY));
-  const paper = (screen.parts('Badge') as PressProps[]).find((part) => part.accessibilityLabel === '새 차용증 보기');
-  assert.ok(paper);
-  await screen.run(() => paper.onPress?.());
-  assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/contract/[id]/sign/document', params: { id: '1071' } } }]);
-  // 나갔다 돌아온 뒤 서명으로
-  await screen.run(() => setFocused(false));
-  await screen.run(() => setFocused(true));
   await screen.press('새 차용증 보고 서명하기');
-  assert.deepEqual(screen.navigations.slice(1), [{ how: 'push', to: { pathname: '/contract/[id]/change', params: { id: '1071' } } }]);
+  assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/contract/[id]/change', params: { id: '1071' } } }]);
 });
 
 test('서명을 기다리는 사이 새 일정으로 바뀌면 약속 고르기로 가면서 회차도 새로 읽는다', async () => {

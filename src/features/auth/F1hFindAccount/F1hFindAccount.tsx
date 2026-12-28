@@ -5,6 +5,7 @@
 // 로그인한 채 왔으면(F10d, 주소 from=change) 로그인과 회원가입을 열지 않는다(4.2.2): 두 버튼과 a3 이 「비밀번호 바꾸기로 돌아가기」가 되어 F10d 로 돌아간다.
 //   from 은 F1h 이어서에도 넘긴다. 비밀번호를 새로 정하면 모든 로그인이 끝나므로 그 뒤 로그인으로 가는 것은 같다.
 //   모바일 웹은 인증 앱에서 돌아올 때 주소의 from 이 빠진다. 웹 로그인은 메모리에만 있어 그때는 실제로도 로그인이 풀려 있다.
+//   웹에서 새로 고치면 거꾸로 from 만 남고 로그인이 풀린다. 그래서 지금 로그인도 있을 때만 로그인한 채 온 것으로 본다(PR #133 리뷰). 목업은 로그인 없이도 화면을 열어 주소만 본다.
 // 알림창: 가입한 아이디 없음 a3. 창 실패나 취소, 서버가 인증을 받지 않음은 토스트 뒤 「본인인증 하기」로 다시.
 // 본인인증은 포트원 V2 창이다(12.19 결정, src/lib/identity.ts). 앱이 본인인증 ID 를 만들고, 창을 마치면 바로 API-USR-16, 17 을 부른다.
 //   모바일 웹은 인증 앱으로 갔다가 이 화면 주소로 돌아오고, 주소의 결과로 이어서 부른다(useIdentityReturn).
@@ -17,12 +18,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { isApiError } from '@/api/client';
+import { isApiError, USE_MOCK } from '@/api/client';
 import { type FoundAccount, useFindLoginId } from '@/api/auth';
 import { FIND_RESULT_UNKNOWN } from '@/api/findLoginIdStep';
 import { dotDateOf } from '@/domain/dates';
 import { acceptReturnedIdentity, CAN_SKIP_IDENTITY, IDENTITY_FAILED_TEXT, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { TEST_IDENTITY_PREFIX } from '@/lib/identityReturn';
+import { loginKindNow } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { useSingleFlight } from '@/lib/useSingleFlight';
@@ -63,8 +65,8 @@ function goPassword() {
 
 export function F1hFindAccount() {
   const { from } = useLocalSearchParams<{ from?: string }>();
-  /** 로그인한 채(F10d 에서) 왔는지 */
-  const signedIn = from === 'change';
+  /** 로그인한 채(F10d 에서) 왔고 그 로그인이 아직 있는지 */
+  const signedIn = from === 'change' && (USE_MOCK || (loginKindNow() ?? 'none') !== 'none');
   const [stage, setStage] = useState<Stage>('verify');
   /** 포트원 창을 여는 중 */
   const [opening, setOpening] = useState(false);

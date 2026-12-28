@@ -1,13 +1,14 @@
 // 알림을 누르면 갈 곳, 주인 탁유진(16번)
 // 알림은 지난 일이라, 누른 순간 새로 읽은 약속(API-CTR-02), 송금(API-TR-05), 회차(API-TR-03)를 보고 고른다. 총괄 결정 표는 docs/frontend.md 「알림함 기준」.
 // 서버 link 로 주소를 만들지 않는다. TRANSFER_RESULT 의 transferId 와 약속 번호만 쓰고, 모르는 종류는 약속 상세로 보낸다.
+// 약속 번호가 없는 알림은 도우미(ASSISTANT_*)와 내 계정(PIN 잠김, 다른 휴대폰 로그인)만 열린다.
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { ContractDetail, InstallmentList, Notice, TransferStatus } from '../types/index.ts';
 import { doneScreen } from './closed.ts';
 import { detailElsewhere, isOneShot, visibleInstallments } from './contractDetail.ts';
 import { cardDestination, cardHref } from './homeCards.ts';
-import { isHelperNotice } from './inbox.ts';
+import { accountNotice, isHelperNotice, type AccountNotice } from './inbox.ts';
 import { moneyTight } from './money.ts';
 import { latestPaid, moneyInShown } from './moneyIn.ts';
 import { repayAlertText } from './repay.ts';
@@ -30,8 +31,8 @@ const page = {
   repay: (id: number) => ({ pathname: '/contract/[id]/repay', params: { id: String(id) } }) as const,
   change: (id: number) => ({ pathname: '/contract/[id]/change', params: { id: String(id) } }) as const,
   review: (id: number, requestId: number) => ({ pathname: '/contract/[id]/change/review', params: { id: String(id), requestId: String(requestId) } }) as const,
-  /** 도우미(F5d, 7k). from 이 있으면 「닫기」와 앱바 뒤로가 알림함이다 */
-  helper: (id: number) => ({ pathname: '/(tabs)/helper', params: { contractId: String(id), from: 'inbox' } }) as const,
+  /** 도우미(F5d, 7k). from 이 있으면 「닫기」와 앱바 뒤로가 알림함이다. 서버의 도우미 알림에는 약속 번호가 없어, 도우미의 약속 고르기에서 미리 체크되는 약속이 없다 */
+  helper: (id: number | null) => ({ pathname: '/(tabs)/helper', params: { ...(id !== null && { contractId: String(id) }), from: 'inbox' } }) as const,
 };
 
 export type NoticeHref = ReturnType<(typeof page)[keyof typeof page]> | ReturnType<typeof cardHref>;
@@ -45,9 +46,13 @@ export type NoticeTarget =
    * again 은 은행이 돌려보낸 갚기(F6a a6)이고 그 회차를 지금 갚을 수 있을 때만 있는 버튼 이름: 「다시 갚기」 → 갚기 s2, 「나중에 갚기」 → 약속 상세
    */
   | { kind: 'failed'; contractId: number; title: string; body: string; again: { primary: string; secondary: string } | null }
+  /** 내 계정 알림의 알림창. pin 은 PIN 이 아직 잠겨 있을 때만 */
+  | { kind: 'account'; account: AccountNotice }
+  /** PIN 잠김 알림인데 이미 풀렸다 */
+  | { kind: 'pinFree' }
   /** 연결 단계에서 끊겨 끝난 약속 기록도 없다(done 주소가 홈으로 보내는 약속) */
   | { kind: 'disconnected' }
-  /** 갈 곳이 없는 알림. 읽음만 */
+  /** 갈 곳이 없거나, PIN 이 잠겼는지 읽지 못한 알림 */
   | { kind: 'stay' };
 
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -58,7 +63,7 @@ export function transferIdOf(notice: Pick<Notice, 'link'>): number | null {
   return isId(id) ? id : null;
 }
 
-/** 새로 읽을 약속. 도우미는 약속을 읽지 않고 바로 연다 */
+/** 새로 읽을 약속. 도우미와 내 계정 알림은 약속을 읽지 않는다 */
 export function contractIdOf(notice: Pick<Notice, 'contractId' | 'link'>, transfer: TransferStatus | null = null): number | null {
   return [notice.contractId, notice.link?.params?.contractId, transfer?.contractId].find(isId) ?? null;
 }
@@ -97,6 +102,8 @@ export type NoticeFacts = {
   contract: ContractDetail | null;
   transfer: TransferStatus | null;
   installments: InstallmentList | null;
+  /** 내 정보(API-USR-19)의 PIN 잠김. PIN 잠김 알림일 때만 읽는다 */
+  pinLocked?: boolean | null;
 };
 
 const open = (href: NoticeHref): NoticeTarget => ({ kind: 'open', href });
@@ -159,10 +166,13 @@ function repayingTarget(notice: Notice, contract: ContractDetail, { installments
 }
 
 export function noticeTarget(notice: Notice, facts: NoticeFacts): NoticeTarget {
-  const { contract, transfer } = facts;
+  const { contract, transfer, pinLocked } = facts;
+  const account = accountNotice(notice);
+  if (account === 'pin' && !pinLocked) return { kind: pinLocked === false ? 'pinFree' : 'stay' };
+  if (account) return { kind: 'account', account };
   const id = contractIdOf(notice, transfer);
-  if (id === null) return { kind: 'stay' };
   if (isHelperNotice(notice)) return open(page.helper(id));
+  if (id === null) return { kind: 'stay' };
   const result = transfer && transferTarget(id, transfer, facts);
   if (result) return result;
   // 약속을 읽지 못했으면 약속 상세가 불러오지 못함, 볼 수 없음을 알린다
