@@ -35,6 +35,8 @@ const changeMock = {
   batchSeq: 0,
   /** 약속마다 보낸 요청(보낸 순서) */
   changes: new Map<number, ChangeRequest[]>(),
+  /** 새 일정이 된(APPLIED) 앞 변경들의 요청(끝난 순서). 그 뒤 새 요청이 거절되거나 거둬져도 일정, 차용증, 쓴 횟수에 남는다 */
+  applied: new Map<number, ChangeRequest[][]>(),
   batches: new Map<number, Batch>(),
   /** 약속마다 다시 요청할 수 있는 마지막 날 */
   repropose: new Map<number, string | null>(),
@@ -55,6 +57,7 @@ export function resetChangeMock(): void {
   changeMock.seq = 0;
   changeMock.batchSeq = 0;
   changeMock.changes.clear();
+  changeMock.applied.clear();
   changeMock.batches.clear();
   changeMock.repropose.clear();
   changeMock.ended.clear();
@@ -67,6 +70,7 @@ export function resetChangeMock(): void {
 /** 상대가 보낸 요청 하나를 그대로 둔다(7m 목업 상황, fixtures/bundleReceived.ts). 그 약속의 앞 요청과 내 서명은 지운다 */
 export function putMockChange(contractId: number, change: ChangeRequest): void {
   changeMock.changes.set(contractId, [change]);
+  changeMock.applied.delete(contractId);
   changeMock.ended.delete(contractId);
   changeMock.later.delete(contractId);
   changeMock.mySignatures.delete(contractId);
@@ -78,6 +82,7 @@ export function putMockChange(contractId: number, change: ChangeRequest): void {
  */
 export function putMockChangeStory(contractId: number, changes: ChangeRequest[], opts: { reproposeUntil?: string | null; unsigned?: boolean; ended?: boolean; later?: ChangeGroup } = {}): void {
   changeMock.changes.set(contractId, changes);
+  changeMock.applied.delete(contractId);
   changeMock.mySignatures.delete(contractId);
   changeMock.limits.delete(contractId);
   changeMock.repropose.set(contractId, opts.reproposeUntil ?? null);
@@ -116,6 +121,18 @@ export function lastMockChange(contractId: number): ChangeRequest | null {
   return listOf(contractId).at(-1) ?? null;
 }
 
+const isApplied = (contractId: number): boolean => lastMockChange(contractId)?.status === 'APPLIED';
+
+/** 새 일정이 된 요청들(된 순서). n 번째가 차용증 n+1 판이다 */
+export function appliedMockChanges(contractId: number): ChangeRequest[] {
+  const before = (changeMock.applied.get(contractId) ?? []).map((requests) => requests[requests.length - 1]);
+  const last = lastMockChange(contractId);
+  return last?.status === 'APPLIED' ? [...before, last] : before;
+}
+
+/** 마지막 요청의 새 차용증 판 번호(수락하면 생긴다) */
+export const mockPaperVersion = (contractId: number): number => (changeMock.applied.get(contractId)?.length ?? 0) + 2;
+
 /** 마지막 요청이 상대가 보낸 것인지 */
 const isTheirs = (contractId: number, role: PartyRole): boolean => (lastMockChange(contractId)?.requesterRole ?? role) !== role;
 
@@ -144,7 +161,7 @@ export function withMockChanges(detail: ContractDetail): ContractDetail {
   if (changes.length === 0 && !limits) return detail;
   const open = changes.find(isOpen) ?? null;
   const base = detail.changeLimits;
-  const changeLimits = base ? { ...base, requestsInCurrent: Math.max(base.requestsInCurrent, changeMock.ended.has(detail.contractId) ? 0 : changes.length), ...limits } : base;
+  const changeLimits = base ? { ...base, requestsInCurrent: Math.max(base.requestsInCurrent, changeMock.ended.has(detail.contractId) || isApplied(detail.contractId) ? 0 : changes.length), ...limits } : base;
   if (!open) return { ...detail, changeLimits };
   // 받은 요청(7m): 수락한 사람이 바로 먼저 서명한다. 다른 분의 답은 기다리지 않는다
   if (open.requesterRole !== detail.myRole && open.status === 'ACCEPTED') {
@@ -164,10 +181,13 @@ export function withMockChanges(detail: ContractDetail): ContractDetail {
   return { ...detail, changeLimits, pendingChange: open, myAction };
 }
 
-/** 수락된 요청의 새 차용증(번호 끝에 판 번호). 원래 차용증은 두 사람이 서명할 때까지(APPLIED) 대체되지 않는다 */
+/** 수락된 요청과 앞서 새 일정이 된 요청의 새 차용증(번호 끝에 판 번호). 원래 차용증은 두 사람이 서명할 때까지(APPLIED) 대체되지 않는다 */
 export function withMockChangeDocuments(contractId: number, list: DocumentList | undefined): DocumentList | undefined {
-  const accepted = listOf(contractId).find((change) => change.status === 'ACCEPTED' || change.status === 'APPLIED');
-  if (!list || !accepted) return list;
+  const accepted = listOf(contractId).filter(({ status }) => status === 'ACCEPTED');
+  return list && [...appliedMockChanges(contractId), ...accepted].reduce(withPaper, list);
+}
+
+function withPaper(list: DocumentList, accepted: ChangeRequest): DocumentList {
   const signed = list.items.filter((item) => item.kind === 'SIGNED');
   const now = signed.reduce<DocumentItem | null>((last, item) => (!last || (item.version ?? 0) > (last.version ?? 0) ? item : last), null);
   if (!now) return list;
@@ -206,7 +226,7 @@ function check(detail: ContractDetail, list: InstallmentList, body: CreateChange
   if (limits && body.type === 'SPLIT' && limits.splitsUsed >= limits.splitsMax) reject(id, 'SPLIT_LIMIT_EXCEEDED', '회차를 3번 다 나눴어요.');
   // 상대가 보내 온 변경은 내가 보내면 끝나고 새 변경이 된다. 그 횟수와 거절된 안은 세지 않는다(API-CTR-29)
   const theirs = isTheirs(id, detail.myRole);
-  if (limits && !theirs && limits.requestsInCurrent >= limits.requestsMax) reject(id, 'REQUEST_LIMIT_EXCEEDED', '이번 변경은 요청을 3번 다 보냈어요.');
+  if (limits && !theirs && !isApplied(id) && limits.requestsInCurrent >= limits.requestsMax) reject(id, 'REQUEST_LIMIT_EXCEEDED', '이번 변경은 요청을 3번 다 보냈어요.');
   const total = body.newSchedule.reduce((sum, item) => sum + item.amount, 0);
   // 그사이 갚아 남은 돈이 바뀐 것도 보내기에서는 이 오류로 온다(SCHEDULE_CHANGED 는 수락과 서명의 오류)
   if (total !== list.remaining) reject(id, 'SCHEDULE_INVALID', '새 일정의 합계가 남은 돈과 달라요.', 422);
@@ -222,9 +242,14 @@ function check(detail: ContractDetail, list: InstallmentList, body: CreateChange
 }
 
 function add(detail: ContractDetail, list: InstallmentList, body: CreateChangeRequest, now: string, role: PartyRole, batchId: number | null): ChangeRequest {
-  // 끝난 변경이나 상대가 보내 온 변경 뒤에 내가 보내면 새 변경의 첫 요청이다(목업 이력에는 새 변경만 남는다)
+  // 끝난 변경, 새 일정이 된 변경이나 상대가 보내 온 변경 뒤에 내가 보내면 새 변경의 첫 요청이다(목업 이력에는 새 변경만 남는다)
   const mineAfterTheirs = role === detail.myRole && isTheirs(detail.contractId, role);
-  const before = changeMock.ended.delete(detail.contractId) || mineAfterTheirs ? [] : listOf(detail.contractId);
+  const applied = isApplied(detail.contractId);
+  if (applied) {
+    changeMock.applied.set(detail.contractId, [...(changeMock.applied.get(detail.contractId) ?? []), listOf(detail.contractId)]);
+    changeMock.mySignatures.delete(detail.contractId);
+  }
+  const before = changeMock.ended.delete(detail.contractId) || applied || mineAfterTheirs ? [] : listOf(detail.contractId);
   changeMock.seq += 1;
   const change: ChangeRequest = {
     changeId: 6100 + changeMock.seq,
@@ -364,7 +389,8 @@ export function mockChangeHistory(detail: ContractDetail): ChangeHistory {
   const status = changeMock.ended.has(detail.contractId) ? 'ENDED' : groupStatus(requests);
   const again = status === 'OPEN' && requests.at(-1)?.status !== 'PENDING';
   const later = changeMock.later.get(detail.contractId);
-  return { groups: [...(later ? [later] : []), { changeGroupId: requests[0].changeGroupId, status, reproposeUntil: again ? (changeMock.repropose.get(detail.contractId) ?? null) : null, requests }], limits };
+  const done = (changeMock.applied.get(detail.contractId) ?? []).map((past): ChangeGroup => ({ changeGroupId: past[0].changeGroupId, status: 'ACCEPTED', reproposeUntil: null, requests: past })).reverse();
+  return { groups: [...(later ? [later] : []), { changeGroupId: requests[0].changeGroupId, status, reproposeUntil: again ? (changeMock.repropose.get(detail.contractId) ?? null) : null, requests }, ...done], limits };
 }
 
 /** API-CTR-35 묶음 거두기. 확정 전이면 두 분이 모두 수락한 뒤에도 거둘 수 있다(새 차용증도 함께 없던 것으로) */

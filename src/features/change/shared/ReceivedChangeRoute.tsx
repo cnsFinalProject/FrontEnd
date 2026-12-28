@@ -11,7 +11,7 @@ import { router, useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
-import { refreshAfterChange, useChangeHistory } from '@/api/change';
+import { changeKeys, refreshAfterChange, useChangeHistory } from '@/api/change';
 import { apiError } from '@/api/client';
 import { contractKeys, useContract } from '@/api/contract';
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
@@ -37,11 +37,16 @@ export function ReceivedChangeRoute({ contractId, requestId }: Props) {
   const [cachedAt] = useState(query.dataUpdatedAt);
   const detail = query.dataUpdatedAt === cachedAt ? undefined : query.data;
   // 볼 수 없음(403, 404)이 한 번 오면 그 뒤 통신 오류로 끝나도 새로 읽힐 때까지 약속을 감춘다(DoneRoute 와 같음, 진성민 12.28)
-  const { denied } = useSeenRead(query, contractKeys.detail(contractId ?? 0));
+  const seenDetail = useSeenRead(query, contractKeys.detail(contractId ?? 0));
   /** 이 주소에서 고른 요청(7m, 7b) */
   const [bundle, setBundle] = useState<{ detail: Contract; change: ChangeRequest } | null>(null);
-  const inHistory = bundle === null && detail !== undefined && requestId !== undefined && detail.pendingChange?.changeId !== requestId;
+  /** 볼 요청의 번호. 고른 뒤에는 그 요청 */
+  const wanted = bundle?.change.changeId ?? requestId;
+  // 고른 뒤에도 같이 본다: 7m, 7b 가 끝난 까닭을 찾으려고 읽은 이력이 볼 수 없음이면 약속을 감춘다
+  const inHistory = detail !== undefined && wanted !== undefined && detail.pendingChange?.changeId !== wanted;
   const history = useChangeHistory(inHistory ? contractId : undefined);
+  const seenHistory = useSeenRead(history, changeKeys.history(inHistory && contractId !== undefined ? contractId : 0));
+  const denied = seenDetail.denied ?? seenHistory.denied;
   const pick = detail
     ? pickChange({ pending: detail.pendingChange, wanted: requestId, history: history.data, reading: history.isFetching })
     : null;
@@ -83,7 +88,7 @@ export function ReceivedChangeRoute({ contractId, requestId }: Props) {
         error={error}
         retrying={query.isFetching || history.isFetching}
         onBack={() => (router.canGoBack() ? router.back() : goHome())}
-        onRetry={() => void (historyError && !denied ? history.refetch() : query.refetch())}
+        onRetry={() => void (seenDetail.denied === null && (historyError || seenHistory.denied) ? history.refetch() : query.refetch())}
       />
     );
 

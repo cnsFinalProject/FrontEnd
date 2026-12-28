@@ -23,7 +23,8 @@ const { HELPER_DOYUN_CONTRACT_ID, HELPER_YUNA_CONTRACT_ID, helperStoryDocuments 
 const { RECEIVED_CONTRACT_ID, setReceivedScenario } = real<typeof Received>('api/mock/fixtures/bundleReceived');
 const { documentLists } = real<{ documentLists: Record<number, DocumentList> }>('api/mock/fixtures/document');
 const contractApi = real<{ getContract: (id: number) => Promise<ContractDetail>; getInstallments: (id: number) => Promise<InstallmentList> }>('api/contract');
-const { setTransferLogScenario } = real<typeof TransferLog>('api/mock/fixtures/transferLog');
+const transferLog = real<typeof TransferLog>('api/mock/fixtures/transferLog');
+const { setTransferLogScenario } = transferLog;
 const { useDevState } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof ToastStore>('ui/toast');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => unknown }>('api/client');
@@ -449,6 +450,31 @@ test('보고 있는 사이 송금이 도착하면 「송금 기록」 줄이 생
   await screen.run(() => setFocused(false));
   await screen.run(() => setFocused(true));
   assert.ok(await screen.until(() => reads() === before + 1));
+});
+
+test('송금 기록만 볼 수 없음이 오면 그 줄을 감추고, 통신 오류로 되살리지 않다가 새로 읽히면 보인다. 통신 오류뿐이면 그대로 둔다', async (t) => {
+  const { mockTransferLog } = transferLog;
+  t.after(() => void Object.assign(transferLog, { mockTransferLog }));
+  const fail = (code: string, status: number) =>
+    Object.assign(transferLog, {
+      mockTransferLog: () => {
+        throw apiError(code, '', status);
+      },
+    });
+  const client = newClient();
+  const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, client, 'web');
+  const line = () => (screen.parts('Pressable') as { accessibilityLabel?: string }[]).some((part) => part.accessibilityLabel?.startsWith('송금 기록'));
+  const reread = () => screen.run(() => client.refetchQueries({ queryKey: ['fund', 'transfers', MINJAE_CONTRACT_ID], exact: true }));
+  assert.ok(await screen.until(line));
+  for (const [code, status, shown] of [['NETWORK_ERROR', 0, true], ['NOT_PARTY', 403, false], ['NETWORK_ERROR', 0, false]] as const) {
+    fail(code, status);
+    await reread();
+    assert.ok(await screen.until(() => line() === shown), code);
+    assert.ok(pressable(screen, 'PDF 보기'));
+  }
+  Object.assign(transferLog, { mockTransferLog });
+  await reread();
+  assert.ok(await screen.until(line));
 });
 
 test('보고 있는 사이 약속이 취소되면 「송금이 끝나면 열려요」가 남지 않는다', async () => {
