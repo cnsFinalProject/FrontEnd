@@ -5,11 +5,12 @@
 //   1. 요청번호(Idempotency-Key)는 시도(RepayAttempt) 하나에 하나. 응답을 못 받으면 다시 보내지 않고 TR-05 나 TR-03 pendingRepayment 를 먼저 본다.
 //      회차 목록에서 그 회차가 이미 PAID 면 다시 보내지 않고 새로 읽은 약속 상세로 간다.
 //      조회로 알 수 없을 때만 같은 번호, 같은 내용으로 한 시도에 한 번만 다시 보낸다(attempt.resent). 새 번호로 다시 보내는 길은 없다.
-//   2. 다시 보낸 답 가운데 503, 429, 401, 본문 코드 없는 답, 5xx, 보내기 전에 앱이 멈춘 오류는 첫 요청의 결과가 아니다(resendErrorOutcome).
-//      결과를 모르는 채로 두고 a7 에서 조회로 계속 따라간다. 코드가 분명한 업무 답(예: 422 잔액 부족)은 같은 번호의 서버 답이라 그대로 보인다.
+//   2. 다시 보낸 답이 오류면 무엇이든 첫 요청의 결과를 모르는 채로 두고 조회로 계속 따라간다(첫 요청이 그사이 출금했을 수 있다).
+//      거절(RESEND_REFUSALS, 예: 422 잔액 부족)은 시도에 적어 두었다가(attempt.refusal) 3번의 60초가 지나도 흔적이 없을 때 보인다.
+//      401 은 결과를 모르는 채 로그인.
 //   3. 모든 보내기가 끝나고(attempt.inFlight 0) 마지막 보내기가 끝난 때부터 60초(가안 REPAY_NOT_RECEIVED_GRACE_MS)가 지난 뒤
 //      시작한 회차 목록 읽기에 결과 모르는 갚기가 없고 그 회차도 안 갚았으면, 서버가 받지 않은 것으로 보고 시도를 놓는다
-//      (notReceived, 공통 알림창 뒤 새 번호와 새 PIN 으로 다시). 그 전에는 a7 에서 조회로만 따라간다(늦게 닿은 요청으로 두 번 나가지 않게).
+//      (적어 둔 거절, 없으면 notReceived. 알림창 뒤 새 번호와 새 PIN 으로 다시). 그 전에는 a7 에서 조회로만 따라간다(늦게 닿은 요청으로 두 번 나가지 않게).
 //   4. 202 를 받으면 TR-05 를 1초마다 본다. COMPLETED 면 s4, FAILED 면 실패 이유별 알림창, 5초가 지나도 REQUESTED 나 CONFIRMING 이면 a7 화면.
 //   5. a7 에서는 3초마다 조용히 본다. 인터넷이 끊겨도 멈추지 않고, 화면을 떠나면(alive false) 멈춘다. 다시 보내기 버튼은 없다.
 //      조회가 401 이면 결과를 모르는 채 로그인으로(login unresolved, 화면이 토스트를 띄움).
@@ -38,6 +39,7 @@ export const REPAY_NOT_RECEIVED_GRACE_MS = 60_000;
  * 하루 이체 한도, 계좌 정지나 해지, PIN 확인 시간 지남, 이미 갚은 회차, 금액이 다름, 상환일 전, 앱이 보내지 못함, 서버가 받지 않음, 모르는 오류.
  * a10 「이미 다 갚은 약속이에요」는 F6b 에만 있다(2316:1317): 한 번에 갚는 약속에서 INSTALLMENT_NOT_PAYABLE 을 받고
  * 다시 읽은 약속이 완납(COMPLETED)일 때 화면 훅이 고른다(이 파일은 notPayable 표시만 붙인다)
+ * a9 「은행 연결이 잠시 안 돼요」는 지금 고르는 곳이 없다(아래 ERROR_ALERT, #112)
  */
 export type RepayAlert = 'a3' | 'a4' | 'a5' | 'a6' | 'a8' | 'a9' | 'a10' | 'common';
 
@@ -87,10 +89,12 @@ export type RepayAttempt = {
   sends: number;
   /** 마지막 보내기가 끝난 때(성공, 실패, 결과 모름 모두, 순서의 now 값). 보낸 적이 없으면 null */
   lastSendSettledAt: number | null;
+  /** 다시 보낸 답이 거절이었으면 그 결과. 60초가 지나도 흔적이 없을 때만 보인다 */
+  refusal: RepayOutcome | null;
 };
 
 export function newRepayAttempt(installmentId: number, key: string): RepayAttempt {
-  return { installmentId, key, inFlight: 0, resent: false, transferId: null, settled: false, outcome: null, sends: 0, lastSendSettledAt: null };
+  return { installmentId, key, inFlight: 0, resent: false, transferId: null, settled: false, outcome: null, sends: 0, lastSendSettledAt: null, refusal: null };
 }
 
 /** 시도의 결과를 정한다. 이미 정해졌으면 처음 결과를 그대로 둔다 */
@@ -106,13 +110,16 @@ function isFinal(outcome: RepayOutcome): boolean {
   return outcome.kind !== 'login' || !outcome.unresolved;
 }
 
-/** 서버 오류 코드 → 알림창(TR-04 오류 표). 여기 없는 코드는 아래 규칙으로 고른다 */
+/**
+ * 서버 오류 코드 → 알림창(TR-04 오류 표). 여기 없는 코드는 아래 규칙으로 고른다.
+ * UPSTREAM_UNAVAILABLE 은 넣지 않는다: 게이트웨이가 갚기 서비스에 닿지 못한 때와 닿았는데 답을 못 받은 때에 같은 코드를 줘서
+ * 돈이 나갔는지 알 수 없다. 다른 5xx 처럼 결과를 모름(unknown)으로 두고 조회부터 한다(#112)
+ */
 const ERROR_ALERT: Readonly<Record<string, RepayAlert>> = {
   INSUFFICIENT_BALANCE: 'a3',
   BANK_MAINTENANCE: 'a4',
   REPAYMENT_IN_PROGRESS: 'a5',
   SAME_ACCOUNT: 'a8',
-  UPSTREAM_UNAVAILABLE: 'a9',
 };
 
 /** 이미 갚은 회차. 공통 알림창(사용자 12-21 결정), 한 번에 갚는 약속이 완납이면 a10(11번 결정) */
@@ -144,7 +151,7 @@ function asApiError(error: unknown): ApiError | null {
 
 /**
  * 첫 갚기 요청(TR-04)이 오류로 끝났을 때 할 일. unknown 은 결과를 모름(서버가 받았는지 모름): 다시 보내지 말고 조회부터.
- * - 연결 끊김, 시간 초과(status 0), 본문 코드를 모르는 5xx, REQUEST_IN_PROGRESS, 모양을 모르는 오류 → unknown
+ * - 연결 끊김, 시간 초과(status 0), UPSTREAM_UNAVAILABLE, 본문 코드를 모르는 5xx, REQUEST_IN_PROGRESS, 모양을 모르는 오류 → unknown
  * - 보내기 전에 앱이 멈춘 오류 → 공통 알림창(서버에 가지 않음). 본문은 기본 글(message null)
  * - 401 → 로그인(첫 요청이 거절됐으니 결과를 모르는 갚기는 없다)
  */
@@ -165,9 +172,32 @@ export function repayErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkno
 }
 
 /**
+ * 다시 보낸 답 가운데 이유를 말해 주는 거절. 받자마자 보이지 않고, 60초가 지나도 목록에 흔적이 없을 때만 보인다(attempt.refusal).
+ * 서버가 번호와 진행 중인 갚기를 먼저 보더라도(명세 API-TR-04 처리 순서), 다시 보낸 요청이 그 검사를 지난 사이 첫 요청이 출금하면
+ * 줄어든 잔액이나 한도 때문에 INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED 가 올 수 있다. 바로 보이면 「빠져나간 돈은 없어요」가 거짓이 된다.
+ * 목록을 한 번 읽어 비어 있어도 첫 요청이 아직 저장 전일 수 있어, 받지 않음과 같은 60초 규칙을 쓴다
+ * 넣지 않은 것(이유로 보일 수 없음. 60초 뒤에도 흔적이 없으면 공통 알림창)
+ * - PIN_APPROVAL_INVALID: 첫 요청이 승인 토큰을 쓰고 REQUESTED 를 저장하기 전이면 온다(PR #119 탁유진)
+ * - REPAYMENT_IN_PROGRESS, INSTALLMENT_NOT_PAYABLE, INVALID_STATE: 처리 중이거나 이미 갚은 것이 첫 요청일 수 있다
+ * - REQUEST_IN_PROGRESS, IDEMPOTENCY_KEY_REUSED: 서버가 이 번호를 이미 받았다
+ * - 볼 수 없음(NOT_PARTY 등): 바로 뒤의 회차 목록 읽기가 같은 답을 주면 그때 정한다. 모르는 코드도 정하지 않는다
+ */
+const RESEND_REFUSALS: ReadonlySet<string> = new Set([
+  'INSUFFICIENT_BALANCE',
+  'DAILY_LIMIT_EXCEEDED',
+  'ACCOUNT_SUSPENDED',
+  'ACCOUNT_CLOSED',
+  'SAME_ACCOUNT',
+  'AMOUNT_MISMATCH',
+  'INSTALLMENT_NOT_DUE',
+  'ROLE_NOT_ALLOWED',
+]);
+
+/**
  * 같은 번호로 다시 보낸 요청이 오류로 끝났을 때 할 일(PR #69 진성민). 첫 요청을 서버가 받았는데 답을 잃었을 수 있어
- * 첫 요청의 결과가 아닌 답은 결과를 모름(unknown)으로 둔다: 연결 끊김, 503, 429, 그 밖의 5xx, 본문 코드 없는 답(HTTP_상태),
- * 보내기 전에 앱이 멈춘 오류. 401 은 결과를 모르는 채 로그인(login unresolved). 코드가 분명한 업무 답은 첫 요청과 같이 고른다
+ * 거절(RESEND_REFUSALS)만 첫 요청과 같이 고르고 나머지는 결과를 모름(unknown)으로 둔다. 연결 끊김, 429, 5xx 는 코드와 상관없이 모름이다.
+ * 거절도 첫 요청의 결과는 아니라서 trySend 가 시도에 적어만 두고, follow 가 흔적이 없는 것을 확인한 뒤 보인다
+ * 401 은 결과를 모르는 채 로그인(login unresolved)
  */
 export function resendErrorOutcome(error: unknown): RepayOutcome | { kind: 'unknown' } {
   const api = asApiError(error);
@@ -175,8 +205,7 @@ export function resendErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkn
   const { code, status } = api;
   if (status === 401) return { kind: 'login', unresolved: true };
   if (status === 0 || status === 429 || status >= 500) return { kind: 'unknown' };
-  if (!code || code.startsWith('HTTP_') || NOT_SENT_CODES.has(code)) return { kind: 'unknown' };
-  return repayErrorOutcome(error);
+  return RESEND_REFUSALS.has(code) ? repayErrorOutcome(error) : { kind: 'unknown' };
 }
 
 /** 송금 상태 하나를 보고: 끝났으면 그 결과, 아직이면 null */
@@ -237,6 +266,10 @@ async function trySend(deps: RepayDeps, attempt: RepayAttempt, turn: 'first' | '
   } catch (error) {
     const outcome = turn === 'first' ? repayErrorOutcome(error) : resendErrorOutcome(error);
     if (outcome.kind === 'unknown') return { kind: 'unknown' };
+    if (turn === 'resend' && isFinal(outcome)) {
+      attempt.refusal = outcome;
+      return { kind: 'unknown' };
+    }
     // 끝나는 답이면 보내기 수를 줄이기 전에 시도에 적는다(그 사이 다른 화면의 조회가 「받지 않음」으로 보지 않게)
     if (isFinal(outcome)) settleAttempt(attempt, outcome);
     return { kind: 'outcome', outcome };
@@ -283,9 +316,10 @@ function canResend(attempt: RepayAttempt): boolean {
 /**
  * 이 목록 읽기로 「서버가 받지 않음」을 정해도 되는지. before 는 읽기를 시작할 때의 보내기 모습과 시각.
  * 읽기를 시작할 때와 끝날 때 모두 보내기가 없고(그 사이 시작하거나 끝난 보내기도 없고), 마지막 보내기가 끝난 때부터
- * REPAY_NOT_RECEIVED_GRACE_MS 가 지난 뒤 시작한 읽기여야 한다
+ * REPAY_NOT_RECEIVED_GRACE_MS 가 지난 뒤 시작한 읽기여야 한다. 읽는 동안 다른 화면이 송금을 찾았으면(transferId) 빈 목록이어도 아니다
  */
 function notReceivedRead(attempt: RepayAttempt, before: { inFlight: number; sends: number; at: number }): boolean {
+  if (attempt.transferId !== null) return false;
   if (before.inFlight !== 0 || attempt.inFlight !== 0 || attempt.sends !== before.sends) return false;
   return attempt.lastSendSettledAt !== null && before.at - attempt.lastSendSettledAt >= REPAY_NOT_RECEIVED_GRACE_MS;
 }
@@ -294,18 +328,19 @@ function notReceivedRead(attempt: RepayAttempt, before: { inFlight: number; send
  * 갚기를 보내고(또는 들어올 때 본 갚기, 떠난 화면의 시도를) 결과가 날 때까지 지켜본다.
  * - send: 보내기 → 202 면 TR-05 를 1초마다. 결과를 모르면 TR-03 을 먼저 보고, 그 회차의 결과를 모르는 갚기가 있으면 그 송금을 본다.
  *   그 회차가 이미 PAID 면 새로 읽고 약속 상세로(refresh). 그래도 모르면 같은 번호, 같은 내용으로 한 번만 다시 보낸다.
- *   다시 보낸 답이 첫 결과가 아니면(503, 429, 코드 없음 등) 결과를 모르는 채 조회로 계속 따라간다.
+ *   다시 보낸 답이 오류면(거절 포함) 결과를 모르는 채 조회로 계속 따라간다.
  * - resume: 보내지 않고 조회로만 따라간다. 떠난 화면의 보내기가 늦게 202 를 받으면 그 송금 번호로 이어 간다.
  * - watch: 그 송금을 3초마다 본다. 송금이 없어졌는데 회차 목록에도 결과를 모르는 갚기가 없으면 새로 읽고 약속 상세로(refresh).
  * 시도가 있으면: 모든 보내기가 끝나고 마지막 보내기가 끝난 때부터 60초(REPAY_NOT_RECEIVED_GRACE_MS)가 지난 뒤 시작한 목록 읽기에
- * 흔적이 없고 회차도 안 갚았으면 notReceived(시도를 놓음). 그 전에는 조회로만 따라간다.
+ * 흔적이 없고 회차도 안 갚았으면 다시 보낸 답의 거절, 없으면 notReceived(시도를 놓음). 그 전에는 조회로만 따라간다.
  * 5초가 지나도 결과가 없으면 onSlow 를 한 번 부르고 3초 간격으로 바꾼다. 연결 오류는 결과가 아니라서 멈추지 않는다.
- * 끝나는 결과(stopped 와 결과를 모르는 로그인 말고)는 시도에 적는다
+ * 끝나는 결과(stopped 와 결과를 모르는 로그인 말고)는 시도에 적는다. 조회가 볼 수 없음(403, 404)으로 끝난 것은 갚기의 결과가 아니라서
+ * 시도를 놓지 않는다(첫 요청의 볼 수 없음은 trySend 가 이미 적었다)
  */
 export async function followRepay(deps: RepayDeps, start: RepayStart): Promise<RepayOutcome> {
   const attempt = start.attempt ?? null;
   const outcome = await follow(deps, start, attempt);
-  if (attempt && isFinal(outcome)) settleAttempt(attempt, outcome);
+  if (attempt && isFinal(outcome) && outcome.kind !== 'cannotSee') settleAttempt(attempt, outcome);
   return outcome;
 }
 
@@ -342,19 +377,23 @@ async function follow(deps: RepayDeps, start: RepayStart, attempt: RepayAttempt 
       const before = attempt ? { inFlight: attempt.inFlight, sends: attempt.sends, at: deps.now() } : null;
       const found = await readList(deps);
       if (attempt?.settled && attempt.outcome) return attempt.outcome;
+      const pending = found.kind === 'list' ? found.list.pendingRepayment : null;
+      const mine = pending?.installmentId === installmentId ? pending : null;
+      // 찾은 송금은 떠난 화면이 읽었어도 시도에 적는다(지금 보고 있는 화면이 그 송금으로 이어 간다)
+      if (mine && attempt && attempt.transferId === null) attempt.transferId = mine.transferId;
+      // 읽는 동안 화면을 떠났으면 이 목록으로 시도를 끝내지 않는다. 결과는 다시 들어온 화면이 본다
+      if (!deps.alive()) return { kind: 'stopped' };
       if (found.kind === 'cannotSee') return { kind: 'cannotSee' };
       if (found.kind === 'login') return { kind: 'login', unresolved: true };
       if (found.kind === 'list') {
-        const pending = found.list.pendingRepayment;
         const item = found.list.installments.find((one) => one.installmentId === installmentId);
-        if (pending && pending.installmentId === installmentId) {
-          transferId = pending.transferId;
+        if (mine) {
+          transferId = mine.transferId;
           known = true;
-          if (attempt && attempt.transferId === null) attempt.transferId = transferId;
         } else if (item?.status === 'PAID' || !attempt || known) {
           // 그 회차를 이미 갚음, 또는 지켜보던 갚기가 끝나 목록에서 사라짐: 새로 읽은 약속 상세가 결과를 보인다
           return { kind: 'refresh' };
-        } else if (start.kind === 'send' && canResend(attempt) && deps.alive()) {
+        } else if (start.kind === 'send' && canResend(attempt)) {
           // 조회로 알 수 없음: 같은 번호, 같은 내용으로 한 번만 다시 보내 첫 결과를 받는다
           const again = await trySend(deps, attempt, 'resend');
           if (again.kind === 'outcome') return again.outcome;
@@ -363,8 +402,8 @@ async function follow(deps: RepayDeps, start: RepayStart, attempt: RepayAttempt 
             known = true;
           }
         } else if (!pending && before && notReceivedRead(attempt, before)) {
-          // 모든 보내기가 끝나고 60초가 지난 뒤 읽은 목록에도 흔적이 없고 회차도 안 갚음: 서버가 받지 않았다
-          return { kind: 'notReceived' };
+          // 모든 보내기가 끝나고 60초가 지난 뒤 읽은 목록에도 흔적이 없고 회차도 안 갚음: 서버가 받지 않았다. 다시 보낸 답이 거절이었으면 그 이유를 보인다
+          return attempt.refusal ?? { kind: 'notReceived' };
         }
       }
     }
