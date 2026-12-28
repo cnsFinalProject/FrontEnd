@@ -29,7 +29,7 @@ test('웹: 기기 번호만 localStorage 에 두고 토큰은 메모리에만 �
   const local = fakeLocalStorage();
   configureSessionStorage(createWebStorage(() => local));
   const id = await getDeviceId();
-  await saveTokens(tokens);
+  await saveTokens(tokens, 'ACTIVE');
   assert.deepEqual([...local.data.keys()], [SESSION_KEYS.deviceId]);
   assert.equal(local.data.get(SESSION_KEYS.deviceId), id);
   assert.equal(await getAccessToken(), 'test-access');
@@ -44,7 +44,7 @@ test('웹: 브라우저가 저장소를 막아 localStorage 를 읽기만 해도
   const id = await getDeviceId();
   assert.ok(id.length > 0);
   assert.equal(await getDeviceId(), id);
-  await saveTokens(tokens);
+  await saveTokens(tokens, 'ACTIVE');
   assert.equal(await getAccessToken(), 'test-access');
 });
 

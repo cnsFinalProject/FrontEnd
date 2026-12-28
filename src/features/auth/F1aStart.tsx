@@ -23,15 +23,15 @@ import { toast } from '@/ui/toast';
 import { A1KakaoNotLinked, A2LoggedOutElsewhere } from './F1aStart.dialogs';
 import { fitOtterWidth, styles } from './F1aStart.styles';
 import { routeAfterLogin } from './hooks/loginForm';
+import { leaveAuthTo } from './hooks/restartAt';
 
 type Dialog = 'a1' | 'a2' | null;
 
-/** 카카오 로그인이 끝나면 홈으로(F1g goAfterLogin 과 같은 까닭으로 전역 router) */
+/** 카카오 로그인이 끝나면 홈으로(F1g goAfterLogin 과 같음) */
 function goAfterKakao(result: LoginResponse) {
   const next = routeAfterLogin(result);
   if (next === '/(tabs)/home' && result.replacedOtherDevice) toast('다른 기기의 로그인을 끊었어요');
-  if (router.canDismiss()) router.dismissAll();
-  router.replace(next);
+  leaveAuthTo(next);
 }
 
 export function F1aStart() {

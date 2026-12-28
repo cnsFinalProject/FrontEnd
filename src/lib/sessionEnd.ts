@@ -1,4 +1,4 @@
-// 로그인이 끝났을 때 할 일 한 곳, 주인 탁유진 (4.1.4)
+// 로그인이 끝났을 때, 가입을 덜 마친 계정일 때 할 일 한 곳, 주인 탁유진 (4.1.4, 4.1.3)
 // 서버가 세션이 끝났다고 답하면(요청의 401, 재발급 거절, 목업 스위치) reportSessionEnd 로 모인다. 토큰을 지우고, 화면 쪽 일(불러온 값 지우기, 로그인으로)은
 // 등록된 곳(src/features/auth/parts/SessionEndWatcher.tsx)에 맡긴다. 요청 여러 개가 같이 401 이어도 한 번만 한다.
 // 끝난 세션의 번호로만 움직인다. 그사이 로그아웃하거나 다른 계정으로 로그인했으면 아무것도 하지 않는다.
@@ -6,8 +6,8 @@
 
 import { clearTokensIf, onSessionChange, sessionGeneration } from './session.ts';
 
-/** 끝난 세션. generation 은 그 요청을 보낸 때의 세션 차례 번호, replaced 는 다른 기기에서 로그인해 끊겼는지 */
-export type SessionEnd = { generation: number; replaced: boolean };
+/** 끝난 세션. generation 은 그 요청을 보낸 때의 세션 차례 번호, replaced 는 다른 기기에서 로그인해 끊겼는지, signupExpired 는 가입 대기 기한이 지났는지 */
+export type SessionEnd = { generation: number; replaced: boolean; signupExpired?: boolean };
 
 /** 다른 기기에서 로그인해 끊겼으면 F1a 알림창 a2 「다시 로그인해 주세요」가 뜨는 주소 */
 export type LoginHref = '/(auth)/login' | { pathname: '/(auth)/login'; params: { reason: 'replaced' } };
@@ -28,8 +28,10 @@ export function screenHandlesSessionEnd(segments: readonly string[]): boolean {
 type Host = {
   /** 지금 보는 주소 조각(useSegments) */
   segments: () => readonly string[];
-  /** 불러온 값을 지우고 로그인으로 간다 */
-  goToLogin: (href: LoginHref) => void;
+  /** 불러온 값과 쌓인 화면을 지우고 로그인으로 간다. signupExpired 면 가입을 처음부터 하라고 알린다 */
+  goToLogin: (href: LoginHref, signupExpired: boolean) => void;
+  /** 쌓인 화면을 지우고 남은 가입 단계(F1c)로 간다 */
+  goToSignup: () => void;
 };
 
 let host: Host | null = null;
@@ -69,10 +71,21 @@ export function isSessionEndHandled(generation: number): boolean {
   return handled === generation;
 }
 
-async function finish({ generation, replaced }: SessionEnd): Promise<void> {
-  if ((await endSessionIf(generation)) === 'stay') return;
+async function finish(end: SessionEnd): Promise<void> {
+  // 한 차례 미룬 사이 사용자가 비밀번호 바꾸기 등을 시작했으면 그 일이 끝날 때까지 더 미룬다(whileUserEnds 가 다시 알리게 맡은 표시를 푼다)
+  if (userEnding > 0) {
+    if (handled === end.generation) handled = null;
+    waiting = end;
+    return;
+  }
+  const { generation, ...why } = end;
+  if ((await endSessionIf(generation)) !== 'stay') returnToLogin(why);
+}
+
+/** 쌓인 화면을 모두 걷고 로그인으로. 토큰을 스스로 지운 화면(로그아웃, 비밀번호 바꾸기, 탈퇴, 계좌 등록 401)도 이것으로 간다. 앞사람 화면이 아래에 남지 않게 */
+export function returnToLogin({ replaced = false, signupExpired = false }: Omit<Partial<SessionEnd>, 'generation'> = {}): void {
   setReturning(true);
-  host?.goToLogin(loginHref(replaced));
+  host?.goToLogin(loginHref(replaced), signupExpired);
 }
 
 /**
@@ -120,6 +133,30 @@ export async function whileUserEnds<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+// ─── 가입을 덜 마친 계정 ───
+
+let goingToSignup = false;
+
+/**
+ * 서버가 가입을 덜 마친 계정이라고 한 요청(403 ONBOARDING_INCOMPLETE). 보낸 세션이 그대로면 남은 가입 단계(F1c)로 보낸다. 여러 요청이 같이 막혀도 한 번만.
+ * 스스로 안내하는 연결 화면(주계좌 없음 a0)과 로그인, 가입 화면에서는 아무것도 하지 않는다
+ */
+export function reportSignupIncomplete(generation: number): void {
+  if (!host || goingToSignup || userEnding > 0 || generation !== sessionGeneration() || generation === handled) return;
+  const [group] = host.segments();
+  if (group === '(auth)' || group === 'connect') return;
+  goingToSignup = true;
+  setReturning(true);
+  host.goToSignup();
+}
+
+/** 보는 화면이 바뀔 때마다 SessionEndWatcher 가 부른다. 로그인, 가입 화면에 닿았으면 「돌아가는 중」을 풀어, 그 뒤 여는 화면이 뒤로를 막고 나중에 또 막힌 회원 화면을 다시 보낼 수 있게 한다 */
+export function screenChanged(segments: readonly string[]): void {
+  if (segments[0] !== '(auth)') return;
+  goingToSignup = false;
+  setReturning(false);
+}
+
 // ─── 로그인으로 돌아가는 중 ───
 
 let returning = false;
@@ -131,10 +168,13 @@ function setReturning(next: boolean): void {
   for (const listener of returningListeners) listener();
 }
 
-// 새로 로그인하면 풀린다
-onSessionChange(() => setReturning(false));
+// 새로 로그인하거나 로그인 화면에 닿으면(screenChanged) 풀린다
+onSessionChange(() => {
+  goingToSignup = false;
+  setReturning(false);
+});
 
-/** 세션이 끝나 로그인으로 돌아가는 중인지. 뒤로 가기를 막던 화면이 비켜 주는 데 쓴다(src/lib/usePreventRemove.ts) */
+/** 세션이 끝나 로그인으로(또는 남은 가입 단계로) 돌아가는 중인지. 뒤로 가기를 막던 화면이 비켜 주는 데 쓴다(src/lib/usePreventRemove.ts) */
 export function isReturningToLogin(): boolean {
   return returning;
 }

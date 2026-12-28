@@ -53,7 +53,7 @@ import { clearTermsReading } from '../hooks/termsReading';
 import { useTermsReading } from '../hooks/useTermsReading';
 import { A1ConfirmId, A2NotVerified, A3Underage, A4AlreadyJoined, A5IdTaken, A6PasswordRule, A7ResumeSignup, A8ResultUnknown } from './F1bSignup.dialogs';
 import { styles } from './F1bSignup.styles';
-import { forgetSignup, readSavedSignup, saveSignup } from './signupMemory';
+import { forgetSignup, markSignupUnsure, readSavedSignup, saveSignup } from './signupMemory';
 import { AccountStep } from './parts/AccountStep';
 import { DoneStep } from './parts/DoneStep';
 import { GuideStep } from './parts/GuideStep';
@@ -202,6 +202,7 @@ export function F1bSignup() {
           return done();
         }
         setTicket({ token: savedForId.token });
+        if (savedForId.unsure) unsureTicket.current = savedForId.token;
         setIdentityId(null);
         setStep('terms');
         return done();
@@ -358,7 +359,10 @@ export function F1bSignup() {
         onError: (error) => {
           const failure = identityFailure(codeOf(error), unsureTicket.current === ticket.token);
           // 한 번 모르게 된 결과는 그 뒤 다른 실패(429, 500 등)로 알게 되지 않는다. 새 가입 요청은 토큰이 달라 저절로 풀린다
-          if (failure === 'a8') unsureTicket.current = ticket.token;
+          if (failure === 'a8') {
+            unsureTicket.current = ticket.token;
+            markSignupUnsure(ticket.token);
+          }
           if (failure === 'a4') {
             const details = isApiError(error) ? error.details : undefined;
             setMaskedLoginId(typeof details?.maskedLoginId === 'string' ? details.maskedLoginId : undefined);

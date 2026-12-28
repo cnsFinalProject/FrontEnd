@@ -132,7 +132,8 @@ export function F1jResetPin() {
 
   /**
    * 로그인이 없으면 토스트 뒤 F1a 로 보내고 true. 있으면 false.
-   * 목업은 묻지 않는다: 첫 화면(app/index)이 아직 로그인 없이 홈으로 들어가고, 목업은 로그인 전을 박도윤으로 본다(다른 목업과 같음)
+   * 이 화면은 로그인 묶음에 있어 회원 화면의 문(MemberGate)이 막지 않으므로 스스로 본다.
+   * 목업은 묻지 않는다: 주소로 바로 열 수 있고, 로그인 전을 박도윤으로 본다(다른 목업과 같음)
    */
   const loginMissing = async () => {
     if (USE_MOCK || (await hasSession())) return false;

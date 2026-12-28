@@ -12,7 +12,7 @@ export function routeAfterLogin(result: { status: string }): '/(auth)/account' |
   return result.status === 'PENDING' ? '/(auth)/account' : '/(tabs)/home';
 }
 
-/** 가입 기한 지남(SIGNUP_EXPIRED). 명세 「가입을 처음부터 안내」라 서버 글 대신 이 글(진성민 리뷰, PR #19). 회원가입으로 보내기는 4.1.3 */
+/** 가입 기한 지남(SIGNUP_EXPIRED). 명세 「가입을 처음부터 안내」라 서버 글 대신 이 글(진성민 리뷰, PR #19) */
 export const SIGNUP_EXPIRED_TEXT = '가입 기한이 지났어요. 회원가입을 처음부터 해 주세요';
 
 /** 서버가 글을 주지 않았을 때 */
@@ -37,6 +37,11 @@ export function toLoginRequest(loginId: string, password: string): { loginId: st
  */
 export function isLoginFieldError(error: unknown): boolean {
   return isApiError(error) && error.code === 'LOGIN_FAILED';
+}
+
+/** 가입을 덜 마친 채 기한이 지난 계정인지. F1g 는 안내한 뒤 회원가입 F1b 로 보낸다 */
+export function isSignupExpired(error: unknown): boolean {
+  return isApiError(error) && error.code === 'SIGNUP_EXPIRED';
 }
 
 /**

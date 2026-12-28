@@ -1,8 +1,8 @@
 // 첫 진입 · 주인: 진성민
-// 세션(유진 담당)이 생기면 로그인 여부로 (auth) 또는 홈으로 보낸다. 지금은 홈으로.
+// 저장된 로그인으로 첫 화면을 고른다(탁유진 4.1.3): 없으면 F1a, 가입 대기면 F1c, 그 밖은 홈.
 
-import { Redirect } from 'expo-router';
+import { FirstScreen } from '@/features/auth/parts/FirstScreen';
 
 export default function Index() {
-  return <Redirect href="/(tabs)/home" />;
+  return <FirstScreen />;
 }
