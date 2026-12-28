@@ -1,5 +1,5 @@
 // 7d s2 약속 문서(피그마 1208 프론트 7d s2, 12.16): 지금 약속의 새 차용증과 대체된 이전 차용증. 두 역할이 같이 본다. 주인 진성민(4.6.4)
-// 「PDF 보기」는 F4n 의 PDF 뷰어로 그 판을 연다. 만드는 중이면 끄고, 일정은 이미 바뀌었다고 말한다(F-CTR-28).
+// 이전 차용증의 「PDF 보기」는 F4n 의 PDF 뷰어로 그 판을 연다. 지금 판은 새 차용증 보기(7n)로 가고, PDF 를 만드는 중이어도 열린다. 일정은 이미 바뀌었다고 말한다(F-CTR-28).
 
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
@@ -21,11 +21,11 @@ import { colors } from '@/ui/theme';
 import { styles as shared } from './parts/ChangeParts.styles';
 import { styles } from './R7dChanged.styles';
 
-type Props = { papers: readonly ChangedPaper[]; onOpen: (version: number) => void; onBack: () => void };
+type Props = { papers: readonly ChangedPaper[]; onOpen: (version: number) => void; /** 7n 새 차용증 보기 */ onOpenLive: () => void; onBack: () => void };
 
-const STATE_TEXT = { GENERATING: 'PDF를 만드는 중이에요. 일정은 이미 바뀌었어요', FAILED: 'PDF를 만들지 못했어요. 일정은 이미 바뀌었어요' } as const;
+export const STATE_TEXT = { GENERATING: 'PDF를 만드는 중이에요. 일정은 이미 바뀌었어요', FAILED: 'PDF를 만들지 못했어요. 일정은 이미 바뀌었어요' } as const;
 
-export function R7dPapers({ papers, onOpen, onBack }: Props) {
+export function R7dPapers({ papers, onOpen, onOpenLive, onBack }: Props) {
   // 주소가 같은 화면 안의 상태라 안드로이드 뒤로 키도 완료 화면으로 돌아가게 한다
   useFocusEffect(
     useCallback(() => {
@@ -52,9 +52,9 @@ export function R7dPapers({ papers, onOpen, onBack }: Props) {
                 <Text style={paper.name} accessibilityRole="header">
                   {live ? '새 차용증' : '이전 차용증'}
                 </Text>
-                <View style={[paper.pill, !live && styles.oldPill]}>
+                <View style={[paper.pill, !live && paper.oldPill]}>
                   {live ? <CheckMark size={14} color={colors.action} /> : null}
-                  <Text style={[paper.pillText, !live && styles.oldPillText]}>{live ? '지금 약속' : '대체됨'}</Text>
+                  <Text style={[paper.pillText, !live && paper.oldPillText]}>{live ? '지금 약속' : '대체됨'}</Text>
                 </View>
               </View>
               <View style={paper.numbers}>
@@ -68,9 +68,13 @@ export function R7dPapers({ papers, onOpen, onBack }: Props) {
                 </View>
               ))}
               <View style={styles.button}>
-                <PaperButton kind="primary" label="PDF 보기" accessibilityHint={docNo} off={status !== 'READY'} disabled={status !== 'READY' || version === null} onPress={() => version !== null && onOpen(version)} />
+                {live ? (
+                  <PaperButton kind="primary" label="새 차용증 보기" accessibilityHint={docNo} onPress={onOpenLive} />
+                ) : (
+                  <PaperButton kind="primary" label="PDF 보기" accessibilityHint={docNo} off={status !== 'READY'} disabled={status !== 'READY' || version === null} onPress={() => version !== null && onOpen(version)} />
+                )}
               </View>
-              {status !== 'READY' ? (
+              {status !== 'READY' && live ? (
                 <Text style={[styles.making, keepAll]} accessibilityLiveRegion="polite" {...hangulWord}>
                   {STATE_TEXT[status]}
                 </Text>

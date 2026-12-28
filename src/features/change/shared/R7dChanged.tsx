@@ -76,6 +76,7 @@ export function R7dChanged({ contractId, detail: first, change, title = SEND_TIT
 
   const leave = () => go(() => router.dismissTo({ pathname: '/contract/[id]', params: { id: String(contractId) } }));
   const openPdf = useCallback((version: number) => go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId), pdf: String(version) } })), [contractId, go]);
+  const openLive = useCallback(() => go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } })), [contractId, go]);
   const closePapers = useCallback(() => setShowPapers(false), [setShowPapers]);
 
   const item = seenDocuments.data?.items.find((one) => one.kind === 'SIGNED' && one.changeId === change.changeId);
@@ -106,7 +107,7 @@ export function R7dChanged({ contractId, detail: first, change, title = SEND_TIT
 
   if (showPapers && seenDocuments.data) {
     const names = lender ? { LENDER: myName, BORROWER: peerName } : { LENDER: peerName, BORROWER: myName };
-    return <R7dPapers papers={changedPapers(seenDocuments.data, change, names)} onOpen={openPdf} onBack={closePapers} />;
+    return <R7dPapers papers={changedPapers(seenDocuments.data, change, names)} onOpen={openPdf} onOpenLive={openLive} onBack={closePapers} />;
   }
 
   const appliedAt = parseDeadline(change.appliedAt);

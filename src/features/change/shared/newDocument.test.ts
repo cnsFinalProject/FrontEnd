@@ -1,0 +1,187 @@
+// 7n 새 차용증 보기를 실제 화면과 목업으로 돌려 본다(가짜 시계). 주소가 같은 F4nDocument 를 열어 본다. 주인 진성민(4.6.12)
+// 판마다 저마다의 조건을 그리는지, 만드는 중과 실패, 볼 수 없음, 내려받기를 본다. 글 고르기는 domain/changedPapers.test.ts.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type * as Client from '../../../api/client.ts';
+import type { DocumentList, SignedDocument } from '../../../types/index.ts';
+import { closeScreens, real } from '../../connect/shared/testing/renderScreen.ts';
+import { contractKeys, newClient, openScreen, type Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
+import { ANSWER_ID, failReads, resetChangeTests, SEND_ID, story, title, toasts, until } from './testing/changeScreen.ts';
+
+resetChangeTests();
+const { apiError } = real<typeof Client>('api/client');
+const api = real<{ getSignedDocument: (id: number, version: number) => Promise<SignedDocument> }>('api/document');
+/** 문서 목록과 변경 이력은 목업에서 바꾼다 */
+const mock = real<{ withMockChangeDocuments: (id: number, list?: DocumentList) => DocumentList | undefined; mockChangeHistory: unknown }>('api/mock/fixtures/change');
+const file = real<{ savePdfOnWeb: unknown; openPdfOutside: unknown }>('lib/pdfFile');
+const original = { ...api };
+const originalMock = { ...mock };
+const originalFile = { ...file };
+let handed: string[] = [];
+test.beforeEach(() => {
+  handed = [];
+  file.savePdfOnWeb = (_bytes: Uint8Array, name: string) => void handed.push(name);
+  file.openPdfOutside = async (url: string) => void handed.push(url);
+});
+test.afterEach(() => {
+  Object.assign(api, original);
+  Object.assign(mock, originalMock);
+  Object.assign(file, originalFile);
+});
+
+const PAPER = { path: 'features/sign/shared/F4nDocument/F4nDocument', name: 'F4nDocument' };
+type Part = { accessibilityLabel?: string; accessibilityState?: { checked?: boolean }; disabled?: boolean; onPress: () => void };
+const find = (screen: Screen, label: string) => (screen.parts('Pressable') as Part[]).find(({ accessibilityLabel }) => accessibilityLabel?.startsWith(label));
+const press = (screen: Screen, label: string) => screen.run(() => find(screen, label)!.onPress());
+const chips = (screen: Screen) => (screen.parts('Pressable') as Part[]).filter(({ accessibilityState }) => accessibilityState?.checked !== undefined).map(({ accessibilityLabel, accessibilityState }) => [accessibilityLabel?.split(',')[0], accessibilityState?.checked]);
+type Tile = { name: string; amount: string; paid?: string; badge?: { label: string }; children?: { name: string }[] };
+const tiles = (screen: Screen) => (screen.parts('InstallmentList')[0] as { items: Tile[] }).items;
+/** 머리의 작은 글과 큰 글 */
+const head = (screen: Screen) => screen.parts('BubbleHeader')[0] as { lead?: { text: string }; title: string } | undefined;
+const newPaper = (screen: Screen) => head(screen)?.lead?.text === '이전 차용증을 대체한 문서예요';
+const oldPaper = (screen: Screen) => head(screen)?.lead?.text === '지금은 효력이 없어요';
+let client = newClient();
+async function open(scenario: '7d' | '7d-lender' | '7d-offer' | '7d-making', ready: (screen: Screen) => boolean = (one) => newPaper(one) && one.parts('InstallmentList').length > 0): Promise<Screen> {
+  await closeScreens();
+  story.setChangeScenario(scenario);
+  client = newClient();
+  const screen = await openScreen(PAPER, { contractId: scenario === '7d-lender' ? ANSWER_ID : SEND_ID }, client);
+  await until(screen, () => ready(screen));
+  return screen;
+}
+
+test('지금 판: 무엇을 대체했는지, 낸 회차까지 바뀐 일정, 제안과 수락과 서명을 한 장에서 본다', async () => {
+  const screen = await open('7d');
+  await until(screen, () => head(screen)?.title === '2회차를 나눈\n새 차용증이에요' && screen.has('남은 일정'));
+  assert.deepEqual(chips(screen), [['새 차용증', true], ['이전 차용증', false]]);
+  for (const text of ['지금 약속', 'L-20261119-0042-2', '2027년 2월 11일 09:20 두 사람 서명', '2026년 11월 19일 두 사람이 서명한', '2월 11일 09:20부터 효력이 없어요', '이하린, 2월 10일 20:14', '박도윤, 2월 11일 09:12', '박도윤 09:15, 이하린 09:20']) assert.ok(screen.has(text), text);
+  assert.deepEqual(tiles(screen).map(({ name, paid, badge, children }) => [name, paid, badge?.label, children?.map((one) => one.name)]), [
+    ['1회차', '냈어요', undefined, undefined],
+    ['2회차', undefined, '둘로 나눴어요', ['2-1회차', '2-2회차']],
+    ['3회차', undefined, undefined, undefined],
+  ]);
+  assert.equal(screen.has('문서확인번호'), false);
+  assert.equal(screen.has('BR-'), false);
+});
+
+test('이전 차용증으로 바꾸면 그 판의 조건과 기록이고, 효력이 없다고 말한다. PDF 도 그 판이다', async () => {
+  const screen = await open('7d');
+  await press(screen, '이전 차용증');
+  await until(screen, () => oldPaper(screen) && screen.parts('InstallmentList').length > 0);
+  for (const text of ['2월 11일 09:20부터 대체됐어요', '대체됨', '이 차용증의 일정', '2026년 11월 19일 18:40 두 사람 서명']) assert.ok(screen.has(text), text);
+  assert.equal(screen.has('지금 약속'), false);
+  assert.deepEqual(tiles(screen).map(({ name, amount }) => [name, amount]), [['1회차', '10만 원'], ['2회차', '10만 원'], ['3회차', '10만 원']]);
+  assert.ok(find(screen, '협상 기록'));
+  await press(screen, 'PDF 보기');
+  assert.deepEqual(screen.navigations.at(-1)?.to, { pathname: '/contract/[id]/sign/document', params: { id: String(SEND_ID), pdf: '1' } });
+  await press(screen, '새 차용증');
+  await until(screen, () => newPaper(screen));
+  assert.deepEqual(chips(screen), [['새 차용증', true], ['이전 차용증', false]]);
+});
+
+test('빌려준 사람은 받았다고, 미뤄 준 변경은 미룬 새 차용증이라고 말한다', async () => {
+  const lender = await open('7d-lender');
+  await until(lender, () => tiles(lender)[0].paid === '받았어요');
+  const offer = await open('7d-offer');
+  await until(offer, () => head(offer)?.title === '2회차를 미룬\n새 차용증이에요');
+});
+
+test('두 번 눌러도 한 번 내려받고, 지금 판과 이전 판의 토스트가 다르다', async () => {
+  const messages = toasts();
+  const screen = await open('7d');
+  const { onPress } = find(screen, '내려받기')!;
+  await screen.run(() => {
+    onPress();
+    onPress();
+  });
+  await until(screen, () => messages.length > 0);
+  assert.equal(handed.length, 1);
+  assert.match(messages[0], /^새 차용증 PDF를/);
+  await press(screen, '이전 차용증');
+  await until(screen, () => oldPaper(screen) && find(screen, '내려받기')?.disabled === false);
+  await press(screen, '내려받기');
+  await until(screen, () => messages.length > 1);
+  assert.match(messages[1], /^차용증 PDF를/);
+});
+
+test('PDF 를 만드는 중이어도 일정은 보이고, 다 되면 한 번 알린다', async () => {
+  const messages = toasts();
+  const screen = await open('7d-making');
+  assert.ok(screen.has('PDF를 만드는 중이에요. 일정은 이미 바뀌었어요'));
+  assert.equal(find(screen, 'PDF 만드는 중')?.disabled, true);
+  await until(screen, () => messages.length > 0, 20_000);
+  await screen.wait(5_000);
+  assert.deepEqual(messages, ['새 차용증 PDF가 준비됐어요']);
+  assert.equal(find(screen, 'PDF 보기')?.disabled, false);
+});
+
+test('PDF 를 만들지 못했으면 일정은 바뀌었다고 말하고 버튼을 끈다', async () => {
+  mock.withMockChangeDocuments = (id, before) => {
+    const list = originalMock.withMockChangeDocuments(id, before)!;
+    return { ...list, items: list.items.map((item) => (item.version === 2 ? { ...item, status: 'FAILED' as const } : item)) };
+  };
+  api.getSignedDocument = async (id, version) => ({ ...(await original.getSignedDocument(id, version)), ...(version === 2 ? { url: null } : {}) });
+  const screen = await open('7d');
+  assert.ok(screen.has('PDF를 만들지 못했어요. 일정은 이미 바뀌었어요'));
+  assert.deepEqual([find(screen, 'PDF 보기')?.disabled, find(screen, '내려받기')?.disabled], [true, true]);
+});
+
+test('변경 이력을 못 읽거나 이력이 차용증의 조건과 다르면 조건만 그린다', async () => {
+  mock.mockChangeHistory = () => {
+    throw apiError('NETWORK_ERROR', '', 0);
+  };
+  const screen = await open('7d');
+  await screen.wait(500);
+  assert.equal(head(screen)?.title, '회차를 나눈\n새 차용증이에요');
+  assert.ok(screen.has('이 차용증의 일정'));
+  assert.deepEqual(tiles(screen).map(({ name }) => name), ['1회차', '2-1회차', '2-2회차', '3회차']);
+  assert.equal(screen.has('제안'), false);
+});
+
+test('고른 판을 못 읽으면 화면을 닫지 않고 그 자리에서 다시 읽는다', async () => {
+  const screen = await open('7d');
+  api.getSignedDocument = async (id, version) => (version === 1 ? Promise.reject(apiError('NETWORK_ERROR', '', 0)) : original.getSignedDocument(id, version));
+  await press(screen, '이전 차용증');
+  await until(screen, () => screen.has('이 차용증을 불러오지 못했어요'));
+  assert.equal(find(screen, 'PDF 보기')?.disabled, true);
+  assert.equal(chips(screen).length, 2);
+  Object.assign(api, original);
+  await screen.press('다시 불러오기');
+  await until(screen, () => screen.parts('InstallmentList').length > 0 && tiles(screen).length === 3);
+});
+
+test('세 판이면 칩이 셋이고, 대체한 때는 바로 다음 판의 서명이다', async () => {
+  mock.withMockChangeDocuments = (id, before) => {
+    const list = originalMock.withMockChangeDocuments(id, before)!;
+    const second = list.items.find(({ version }) => version === 2)!;
+    return { ...list, items: [...list.items.map((item) => ({ ...item, superseded: true })), { ...second, documentId: 9999, version: 3, changeId: 77, docNo: 'L-20261119-0042-3', signedAt: '2027-02-20T01:00:00Z' }] };
+  };
+  api.getSignedDocument = async (id, version) => original.getSignedDocument(id, Math.min(version, 2));
+  const screen = await open('7d');
+  assert.deepEqual(chips(screen).map(([name]) => name), ['새 차용증', '2번째 차용증', '처음 차용증']);
+  await press(screen, '2번째 차용증');
+  await until(screen, () => screen.has('2월 20일 10:00부터 대체됐어요'));
+  await press(screen, '처음 차용증');
+  await until(screen, () => screen.has('2월 11일 09:20부터 대체됐어요'));
+});
+
+test('볼 수 없음이 오면 고른 판까지 감추고, 그 뒤 통신 오류로 되살리지 않는다', async () => {
+  const screen = await open('7d');
+  await press(screen, '이전 차용증');
+  await until(screen, () => oldPaper(screen));
+  const reread = () => screen.run(() => client.invalidateQueries({ queryKey: contractKeys.all }));
+  const hidden = () => title(screen) === '이 약속을 볼 수 없어요' && !oldPaper(screen) && !screen.has('L-20261119');
+  const recover = failReads('NOT_PARTY', 403);
+  await reread();
+  await until(screen, hidden);
+  recover();
+  const reconnect = failReads();
+  await reread();
+  await screen.wait(1_000);
+  assert.ok(hidden(), title(screen));
+  reconnect();
+  await reread();
+  await until(screen, () => oldPaper(screen));
+});

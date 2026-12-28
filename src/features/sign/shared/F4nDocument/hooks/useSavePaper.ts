@@ -19,8 +19,9 @@ import { type DeniedWatch, watchDenied } from '../../../../repay/shared/hooks/wa
 import { withSignedPdf } from './signedPdf';
 import { readSignedPaper } from './useSignedPaper';
 
-export const PAPER_SAVED = '차용증 PDF를 내려받았어요';
-export const PAPER_OPENED = '차용증 PDF를 열었어요';
+/** 토스트. name 은 「차용증」, 7n 의 지금 판은 「새 차용증」 */
+const savedText = (name: string) => `${name} PDF를 내려받았어요`;
+const openedText = (name: string) => `${name} PDF를 열었어요`;
 
 /**
  * 약속 전체(watchDenied)에 더해 고른 판 하나만 볼 수 없게 된 것(404 DOCUMENT_NOT_FOUND 등)도 지켜본다. watchDenied 는 문서 하나만 없는 것을 거부로 보지 않지만
@@ -43,7 +44,7 @@ function watchPaper(client: QueryClient, contractId: number, version: number): D
   return { denied: () => refused || whole.denied(), stop: () => (stop(), whole.stop()) };
 }
 
-export function useSavePaper(contractId: number, version: number | null) {
+export function useSavePaper(contractId: number, version: number | null, name = '차용증') {
   const client = useQueryClient();
   const focused = useIsFocused();
   const once = useSingleFlight();
@@ -83,7 +84,7 @@ export function useSavePaper(contractId: number, version: number | null) {
           if (result.kind === 'locked') setLocked(true);
           if (result.kind !== 'done') return;
           if (result.value) savePdfOnWeb(result.value, `${result.doc.contractNo}.pdf`);
-          toast(web ? PAPER_SAVED : PAPER_OPENED);
+          toast(web ? savedText(name) : openedText(name));
         })
         .catch((error: unknown) => {
           // 로그인이 끝난 것은 공통 처리가 로그인으로 보낸다. 다른 읽기가 먼저 알아 캐시를 비우면 이 읽기는 취소로 끝난다. 실패 알림창을 겹치지 않는다

@@ -143,6 +143,8 @@ const myRoleOf = (contractId: StoryId): PartyRole => (contractId === CHANGE_ANSW
 // ─── 일정과 요청 ─────────────────────────────────────────
 
 const item = (label: string, dueDate: string, amount: number): ScheduleItem => ({ label, dueDate, amount });
+/** 낸 1회차. 서명한 차용증의 조건은 낸 회차까지 전체 일정이다(API-DOC-01 terms) */
+const FIRST = item('1', '2027-01-31', 100_000);
 const THIRD = item('3', '2027-03-31', 100_000);
 const BEFORE = [item('2', '2027-02-28', 100_000), THIRD];
 const SPLIT = [item('2-1', '2027-02-28', 72_000), item('2-2', '2027-03-05', 28_000), THIRD];
@@ -631,7 +633,7 @@ export function changeStorySigned(contractId: number, version: number, url: (doc
     urlExpiresAt: making ? null : new Date(clock + URL_TTL_MS).toISOString(),
     status: making ? 'GENERATING' : 'READY',
     downloadable: !making,
-    terms: old ? { amount: 300_000, installments: [item('1', '2027-01-31', 100_000), ...BEFORE] } : termsOf(applied as ChangeRequest),
+    terms: old ? { amount: 300_000, installments: [FIRST, ...BEFORE] } : { amount: 300_000, installments: [FIRST, ...(applied as ChangeRequest).after] },
   };
 }
 

@@ -21,7 +21,7 @@ import { styles } from './ChangeParts.styles';
 
 type Props = {
   change: Pick<ChangeRequest, 'before' | 'after'>;
-  installments: readonly Installment[] | undefined;
+  installments: readonly Pick<Installment, 'label' | 'dueDate' | 'amount' | 'status'>[] | undefined;
   /** 낸 회차 글: 빌린 사람 「냈어요」, 빌려준 사람 「받았어요」 */
   paidWord: string;
   rejected?: boolean;
