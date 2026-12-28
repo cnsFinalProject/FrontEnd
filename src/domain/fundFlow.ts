@@ -205,7 +205,10 @@ async function sendOnce(deps: FundDeps, attempt: FundAttempt): Promise<FundOutco
   const again = attempt.resent;
   attempt.inFlight = true;
   try {
-    attempt.requestNo = (await deps.send!(attempt.key)).requestNo;
+    const { requestNo } = await deps.send!(attempt.key);
+    // 202 인데 번호가 없으면(명세에 없는 답) 접수됐는지 모르므로 답을 잃은 것과 같게 둔다
+    if (typeof requestNo !== 'string' || requestNo === '') throw new Error('송금 번호가 없음');
+    attempt.requestNo = requestNo;
   } catch (error) {
     const outcome = again ? resendErrorOutcome(error) : sendErrorOutcome(error);
     const code = asApiError(error)?.code;
@@ -238,6 +241,13 @@ async function readOnce<T>(read: () => Promise<T>, missing?: ReadonlySet<string>
 
 /** 아직 만들어지지 않은 송금. 본문 코드가 없는 404 도 같게 본다(갚기와 같음) */
 const TRANSFER_MISSING: ReadonlySet<string> = new Set(['TRANSFER_NOT_FOUND', 'HTTP_404']);
+
+/** 송금 결과 한 번. 200 인데 본문이 비었거나 상태가 없으면 읽지 못한 것으로 본다(명세에 없는 답이라 처리 중이나 실패로 정하지 않고 약속 상태도 본다) */
+async function readTransfer(deps: FundDeps, requestNo: string): Promise<TransferStatus> {
+  const transfer = (await deps.transfer(requestNo)) as TransferStatus | null | undefined;
+  if (typeof transfer?.status !== 'string') throw new Error('송금 결과 본문이 비었음');
+  return transfer;
+}
 
 /** 보내고(또는 보내지 않고) 결과가 날 때까지 지켜본다 */
 export async function followFund(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
@@ -275,7 +285,7 @@ async function follow(deps: FundDeps, start: FundStart): Promise<FundOutcome> {
     const goneBefore = goneTimes;
     goneTimes = 0;
     if (attempt?.requestNo) {
-      const read = await readOnce(() => deps.transfer(attempt.requestNo as string), TRANSFER_MISSING);
+      const read = await readOnce(() => readTransfer(deps, attempt.requestNo as string), TRANSFER_MISSING);
       if (!deps.alive()) return { kind: 'stopped' };
       if (read && 'outcome' in read) return read.outcome;
       const found = read && 'value' in read ? transferOutcome(read.value) : null;

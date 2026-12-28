@@ -93,6 +93,94 @@ test('F4j: 송금 전에 읽어 둔 빈 회차를 쓰지 않고, 못 읽으면 �
   assert.ok(await screen.until(() => screen.has('10만 원씩 3번'), 2_000));
 });
 
+type Installments = Awaited<ReturnType<typeof ContractMock.getInstallments>>;
+/** 도착한 약속의 F4j 만 연다(F4i 가 도착 때 하는 목록 다시 읽기 없이 F4j 의 읽기만 본다). read 는 회차 목업을 대신한다. reads 는 읽은 횟수 */
+async function openArrived(read: (real: () => Installments) => Installments, run: (screen: Screen, reads: () => number) => Promise<void>, client = newClient()) {
+  const api = real<Record<string, unknown>>('api/mock/fixtures/negotiate');
+  const load = api.negotiatedInstallments as (...args: unknown[]) => Installments;
+  let count = 0;
+  // 목업은 약속 상세를 읽을 때 시작 번호의 약속을 만든다
+  assert.equal(stored(ids.waitArrived).status, 'REPAYING');
+  api.negotiatedInstallments = (...args: unknown[]) => {
+    count += 1;
+    return read(() => load(...args));
+  };
+  try {
+    const nothing = () => undefined;
+    const props = { contractId: ids.waitArrived, money: '30만 원', peerCall: '도윤님', onPromise: nothing, onDocument: nothing, onHome: nothing };
+    await run(await openScreen({ path: 'features/fund/borrower/F4jMoneyReceived', name: 'F4jMoneyReceived' }, props, client), () => count);
+  } finally {
+    api.negotiatedInstallments = load;
+  }
+}
+const FAILED = '갚을 일정을 불러오지 못했어요';
+
+test('F4j: 회차 조회가 계속 5xx 면 다시 읽는 동안에도 「다시 불러오기」가 남아 있고, 읽히면 일정을 보인다', async () => {
+  let broken = true;
+  await openArrived((load) => {
+    if (broken) throw { code: 'INTERNAL_ERROR', status: 500, message: '' };
+    return load();
+  }, async (screen, reads) => {
+    assert.ok(await screen.until(() => screen.has(FAILED), 2_000));
+    const before = reads();
+    for (let i = 0; i < 200; i += 1) {
+      await screen.wait(50);
+      assert.ok(screen.has(FAILED) && screen.canPress('다시 불러오기') && !screen.has('불러오는 중이에요'), `${i * 50}ms`);
+    }
+    assert.ok(reads() >= before + 2);
+    broken = false;
+    await screen.press('다시 불러오기');
+    assert.ok(await screen.until(() => screen.has('10만 원씩 3번'), 1_000));
+  });
+});
+
+test('F4j: 회차가 비어 있으면 30초까지만 다시 읽고 멈춘다. 「다시 불러오기」를 누르면 다시 30초', async () => {
+  await openArrived((load) => ({ ...load(), installments: [], disbursedAt: null }), async (screen, reads) => {
+    await screen.wait(29_000);
+    assert.ok(reads() >= 8);
+    assert.ok(screen.has('불러오는 중이에요'));
+    await screen.wait(2_000);
+    assert.ok(screen.has(FAILED));
+    const stopped = reads();
+    await screen.wait(30_000);
+    assert.equal(reads(), stopped);
+    await screen.press('다시 불러오기');
+    await screen.wait(10_000);
+    assert.ok(reads() >= stopped + 3);
+    await screen.wait(22_000);
+    const again = reads();
+    await screen.wait(30_000);
+    assert.equal(reads(), again);
+    assert.ok(screen.has(FAILED));
+  });
+});
+
+test('F4j: 도착 시각만 오고 회차가 비어 있으면 다 읽은 것으로 보지 않고 다시 읽는다', async () => {
+  let ready = false;
+  await openArrived((load) => (ready ? load() : { ...load(), installments: [] }), async (screen) => {
+    assert.ok(await screen.until(() => rows(screen).some((title) => /\d\d:\d\d 도착/.test(title)), 1_000));
+    assert.ok(screen.has('불러오는 중이에요'));
+    ready = true;
+    assert.ok(await screen.until(() => screen.has('10만 원씩 3번'), 4_000));
+  });
+});
+
+test('F4j: 받은 지 얼마 안 된 회차가 캐시에 있어도 열 때 새로 읽는다', async () => {
+  const client = newClient();
+  await openArrived((load) => load(), async (screen) => {
+    assert.ok(await screen.until(() => screen.has('10만 원씩 3번'), 1_000));
+    await screen.close();
+  }, client);
+  const key = contractKeys.installments(ids.waitArrived);
+  const old = client.getQueryData<Installments>(key)!;
+  client.setQueryData(key, { ...old, installments: old.installments.slice(0, 2) });
+  await openArrived((load) => load(), async (screen, reads) => {
+    assert.ok(screen.has('10만 원씩 2번'));
+    assert.ok(await screen.until(() => screen.has('10만 원씩 3번'), 1_000));
+    assert.equal(reads(), 1);
+  }, client);
+});
+
 // ─── 차용증(s3) ───
 
 test('s3 차용증: 서명 둘, 내려받기 꺼짐, 원문은 F4n. 뒤로는 s1, 안드로이드 뒤로도 같다', async () => {

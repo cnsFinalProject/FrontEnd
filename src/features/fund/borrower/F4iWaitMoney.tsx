@@ -92,8 +92,9 @@ export function F4iWaitMoney({ contractId, detail, updatedAt, reloading, stale, 
     return (
       <>
         {swipeOn}
-        <F4jMoneyReceived contractId={contractId} money={money} peerCall={peerCall} onPromise={toDetail} onDocument={toDocument} onHome={goHome} />
-        <CancelTooLate visible={focused && cancel.tooLate} peerCall={peerCall} money={money} onSchedule={toDetail} onClose={cancel.clearNotice} />
+        <F4jMoneyReceived contractId={contractId} money={money} peerCall={peerCall} onPromise={toDetail} onDocument={toDocument} onHome={goHome}>
+          <CancelTooLate visible={focused && cancel.tooLate} peerCall={peerCall} money={money} onSchedule={toDetail} onClose={cancel.clearNotice} />
+        </F4jMoneyReceived>
       </>
     );
   }

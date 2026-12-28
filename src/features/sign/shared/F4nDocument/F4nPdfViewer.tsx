@@ -55,8 +55,9 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
   const making = isMaking(doc);
   const pdf = usePaperPdf(contractId, version, shows && doc !== undefined && !making);
   const saver = useSavePaper(contractId, version);
-  /** 받았지만 그리지 못함(앱 웹뷰) */
-  const [broken, setBroken] = useState(false);
+  /** 받았지만 그리지 못한 바이트(앱). 다시 받은 것은 새 바이트라 다시 그려 본다 */
+  const [brokenBytes, setBrokenBytes] = useState<typeof pdf.data>(undefined);
+  const broken = brokenBytes !== undefined && brokenBytes === pdf.data;
 
   const close = () =>
     go(() => {
@@ -75,11 +76,10 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
   if (noPaper) return <DetailFallback title="차용증 보기" error={null} onRetry={() => undefined} retrying={false} onBack={close} />;
 
   const reload = () => {
-    setBroken(false);
     if (doc === undefined) void paper.refetch();
     else void pdf.refetch();
   };
-  const failed = !making && ((paper.isError && doc === undefined && !paper.isFetching) || (pdf.isError && !pdf.isFetching) || broken);
+  const failed = !making && ((paper.isError && doc === undefined && !paper.isFetching) || (pdf.isError && !pdf.isFetching) || (broken && !pdf.isFetching));
   const locked = Boolean(doc && !doc.downloadable);
   const lock = doc && locked && contract.data ? lockText(contract.data.status, doc.terms.amount, shows) : null;
   const docNo = doc?.contractNo ?? item?.docNo;
@@ -93,8 +93,8 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
     if (doc && !shows) {
       return <Notice text={locked ? '이 휴대폰에서는 앱 안에서 PDF를 볼 수 없어요' : '이 휴대폰에서는 앱 안에서 PDF를 볼 수 없어요. 아래 버튼을 누르면 다른 앱으로 열어요'} />;
     }
-    if (!pdf.data) return <Notice busy text="PDF를 불러오는 중이에요" />;
-    return <PdfView bytes={pdf.data} label="차용증 PDF" hideToolbar={locked} onError={() => setBroken(true)} />;
+    if (!pdf.data || broken) return <Notice busy text="PDF를 불러오는 중이에요" />;
+    return <PdfView bytes={pdf.data} label="차용증 PDF" hideToolbar={locked} onError={() => setBrokenBytes(pdf.data)} />;
   };
 
   return (

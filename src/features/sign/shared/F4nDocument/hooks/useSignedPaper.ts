@@ -3,7 +3,7 @@
 // 송금이 끝나기를 기다리는 동안(내려받기 잠김)은 보일 때 5초마다 차용증과 약속을 다시 읽어, 뷰어를 연 채로도 풀린다.
 // 화면으로 돌아오면 약속, 문서 목록과 함께 다시 읽는다(useReadOnReturn). 그사이 송금, 취소, 새 차용증 서명이 있었을 수 있다. 주소가 든 값이라 화면이 없으면 바로 지운다(gcTime 0).
 
-import { type QueryClient, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { hashKey, type Query, type QueryClient, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
@@ -66,12 +66,30 @@ export function useSignedPaper(contractId: number | undefined, version: number |
 
 type PaperReads = { contract: UseQueryResult<ContractDetail, Error>; documents: UseQueryResult<DocumentList, Error>; paper: UseQueryResult<SignedRead, Error> };
 
+/** 차용증 보기나 뷰어가 본 볼 수 없음: 캐시의 읽기마다 그 오류와, 그때 갖고 있던 내용을 받은 때. 캐시에서 지워지면 같이 없어진다 */
+const refusals = new WeakMap<Query, { at: number; error: Error }>();
+
+/**
+ * useSeenRead 의 거부를 F4n 의 두 화면이 나눠 쓴다. useSeenRead 는 그 화면이 본 것만 기억해, 거부 뒤 통신 오류가 온 다음 새로 연 뷰어
+ * (준비 토스트의 「PDF 보기」)는 아래 깔린 차용증 보기가 붙들고 있는 옛 내용을 그린다. 새로 성공하면 받은 때가 달라 풀린다
+ */
+function useSharedDenied<T>(query: UseQueryResult<T, Error>, queryKey: readonly unknown[]): Error | null {
+  const cached = useQueryClient().getQueryCache().get(hashKey(queryKey));
+  const { denied } = useSeenRead(query, queryKey);
+  const at = query.dataUpdatedAt;
+  useEffect(() => {
+    if (cached && denied) refusals.set(cached, { at, error: denied });
+  }, [cached, denied, at]);
+  const kept = cached ? refusals.get(cached) : undefined;
+  return denied ?? (kept?.at === at ? kept.error : null);
+}
+
 /** 세 읽기 가운데 볼 수 없음으로 끝난 것. 그 뒤 다른 오류(인터넷 끊김 등)로 끝나도 그 읽기가 새로 성공할 때까지 그대로다(F9e 와 같은 useSeenRead) */
 export function usePaperDenied(contractId: number | undefined, version: number | null, { contract, documents, paper }: PaperReads): Error | null {
   const id = contractId ?? 0;
-  const { denied: noContract } = useSeenRead(contract, contractKeys.detail(id));
-  const { denied: noList } = useSeenRead(documents, documentKeys.list(id));
-  const { denied: noSigned } = useSeenRead(paper, signedPaperKeys.detail(id, version ?? 0));
+  const noContract = useSharedDenied(contract, contractKeys.detail(id));
+  const noList = useSharedDenied(documents, documentKeys.list(id));
+  const noSigned = useSharedDenied(paper, signedPaperKeys.detail(id, version ?? 0));
   return noContract ?? noList ?? noSigned;
 }
 

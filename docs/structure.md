@@ -679,7 +679,7 @@ src/features/
   fund/
     lender/         F4fSendMoney/
     borrower/       F4iWaitMoney  F4jMoneyReceived  hooks/useWaitCancel  parts/WaitPaper
-    shared/         FundRoute(주소에서 F4f, F4i 고르기)  CancelAnswer.dialogs(F4f a7, a8 = F4i a3, a4)  parts/FundTiles  hooks/fundStage  hooks/cancelResult  hooks/repaySplit  F4oTransferLog
+    shared/         FundRoute(주소에서 F4f, F4i 고르기)  CancelAnswer.dialogs(F4f a7, a8 = F4i a3, a4)  parts/FundTiles  parts/NoContract  hooks/fundStage  hooks/cancelResult  hooks/repaySplit  F4oTransferLog
   contract/
     lender/         F5aLenderDetail
     borrower/       F5cBorrowerDetail  hooks/useMemoryDelete  hooks/memoryDeleteQueue

@@ -68,19 +68,22 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
       else router.replace({ pathname: '/contract/[id]', params });
     });
 
-  // 이 화면이 보일 때 만드는 중을 본 뒤 준비되면 한 번 알린다. 뷰어 등 다른 화면에서 준비된 것을 이미 봤으면 알리지 않는다
+  const denied = usePaperDenied(contractId, version, { contract, documents, paper });
+
+  // 이 화면이 보일 때 만드는 중을 본 그 판이 준비되면 한 번 알린다. 뷰어 등 다른 화면에서 준비된 것을 이미 봤거나 볼 수 없음(a2)이면 알리지 않는다
   const making = isMaking(paper.data);
   const ready = paper.data !== undefined && !making;
-  const sawMaking = useRef(false);
+  /** 만드는 중을 본 판 번호 */
+  const sawMaking = useRef<number | null>(null);
   const announce = useEffectEvent(() => toast(PAPER_READY, { action: { label: 'PDF 보기', onPress: openPdf } }));
   useEffect(() => {
-    if (making && focused) sawMaking.current = true;
-    if (!ready || !sawMaking.current) return;
-    sawMaking.current = false;
-    if (focused) announce();
-  }, [making, ready, focused]);
+    if (making && focused) sawMaking.current = version;
+    if (!ready || sawMaking.current === null) return;
+    const same = sawMaking.current === version;
+    sawMaking.current = null;
+    if (same && focused && !denied) announce();
+  }, [making, ready, focused, version, denied]);
 
-  const denied = usePaperDenied(contractId, version, { contract, documents, paper });
   const missing = documents.isSuccess && !item && documents.isFetchedAfterMount && !documents.isFetching;
   if (contractId === undefined || denied || !contract.data || !item || paper.data === undefined) {
     // 차용증이 없던 옛 목록만 남고 다시 읽기가 실패했으면 그것도 못 읽은 것이다
