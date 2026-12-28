@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 
+import type * as Received from '../../../../api/mock/fixtures/bundleReceived.ts';
 import type * as Change from '../../../../api/mock/fixtures/change.ts';
 import type * as Contract from '../../../../api/mock/fixtures/contract.ts';
 import type * as Helper from '../../../../api/mock/fixtures/helper.ts';
@@ -67,6 +68,7 @@ const { BORROWER_CONTRACT_ID, LENDER_CONTRACT_ID, MINJAE_CONTRACT_ID } = real<ty
 const { NEGOTIATE_SEED_IDS, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { seedMockChange, answerMockChange, resetChangeMock } = real<typeof Change>('api/mock/fixtures/change');
 const { HELPER_DOYUN_CONTRACT_ID, HELPER_YUNA_CONTRACT_ID, helperStoryDocuments } = real<typeof Helper>('api/mock/fixtures/helper');
+const { RECEIVED_CONTRACT_ID, setReceivedScenario } = real<typeof Received>('api/mock/fixtures/bundleReceived');
 const { documentLists } = real<{ documentLists: Record<number, DocumentList> }>('api/mock/fixtures/document');
 const contractApi = real<{ getContract: (id: number) => Promise<ContractDetail>; getInstallments: (id: number) => Promise<InstallmentList> }>('api/contract');
 const { useDevState } = real<typeof DevState>('store/devState');
@@ -531,6 +533,181 @@ test('볼 수 없음이 온 뒤 다시 읽기가 통신 오류로 끝나도 새�
       }
       useDevState.getState().reset();
     }
+  }
+});
+
+test('볼 수 없음이 온 뒤 새로 연 뷰어도 새로 읽어 성공할 때까지 a2 다(준비 토스트의 「PDF 보기」). 아래 깔린 차용증 보기가 캐시를 쓰고 있어도 같다', async () => {
+  const id = BORROWER_CONTRACT_ID;
+  for (const key of [['contracts', 'detail', id], ['documents', 'contract', id], ['documents', 'paper', id, 2]]) {
+    const name = key.join('/');
+    const client = newClient();
+    const paper = await openScreen(PAPER, { contractId: id }, client, 'web');
+    assert.ok(await ready(paper), name);
+    const reread = () => paper.run(() => client.refetchQueries({ queryKey: key, exact: true }));
+    if (key[1] === 'paper') api.getSignedDocument = async () => Promise.reject(apiError('NOT_PARTY', '', 403));
+    else useDevState.setState({ notParty: true });
+    await reread();
+    assert.ok(await paper.until(() => sheetTitle(paper) === '이 약속을 볼 수 없어요'), `${name} 거부`);
+    // 그 뒤 우리 서버만 닿지 않는다. PDF 저장소는 주소만 있으면 준다
+    api.getSignedDocument = saved.getSignedDocument;
+    useDevState.setState({ notParty: false, networkError: true });
+    api.fetchSignedBytes = async () => new Uint8Array(1);
+    await reread();
+    assert.ok(await paper.until(() => (client.getQueryState(key)?.error as { code?: string } | null)?.code === 'NETWORK_ERROR'), name);
+
+    const viewer = await openScreen(VIEWER, { contractId: id, version: 2 }, client, 'web');
+    for (let passed = 0; passed < 800; passed += 50) {
+      assert.equal(viewer.parts('PdfView').length, 0, `${name} 뷰어`);
+      await viewer.wait(50);
+    }
+    assert.ok(viewer.sheets().some((sheet) => sheet.visible && sheet.title === '이 약속을 볼 수 없어요'), `${name} a2`);
+
+    useDevState.setState({ networkError: false });
+    await reread();
+    assert.ok(await viewer.until(() => viewer.sheets().every((sheet) => !sheet.visible)), `${name} 새로 읽으면 풀림`);
+    // 차용증이 거부된 동안에는 PDF 도 받지 못했으므로 다시 불러온다
+    if (viewer.canPress('다시 불러오기')) await viewer.press('다시 불러오기');
+    assert.ok(await viewer.until(() => viewer.parts('PdfView').length === 1), `${name} 새로 읽으면 보임`);
+    await closeScreens();
+    Object.assign(api, { fetchSignedBytes: saved.fetchSignedBytes });
+    useDevState.getState().reset();
+  }
+});
+
+test('볼 수 없음이면 그 사이 PDF 가 준비돼도 토스트로 알리지 않는다', async () => {
+  const id = BORROWER_CONTRACT_ID;
+  const paperKey = ['documents', 'paper', id, 2];
+  useDevState.setState({ signedPdfMaking: true });
+  const client = newClient();
+  const screen = await openScreen(PAPER, { contractId: id }, client, 'web');
+  assert.ok(await screen.until(() => Boolean(pressable(screen, 'PDF 만드는 중'))));
+  useDevState.setState({ notParty: true });
+  await screen.run(() => client.refetchQueries({ queryKey: ['contracts', 'detail', id], exact: true }));
+  assert.ok(await screen.until(() => sheetTitle(screen) === '이 약속을 볼 수 없어요'));
+  useDevState.setState({ signedPdfMaking: false });
+  await screen.run(() => client.refetchQueries({ queryKey: paperKey, exact: true }));
+  assert.ok(await screen.until(() => client.getQueryData<SignedDocument>(paperKey)?.url != null));
+  await screen.wait(50);
+  assert.deepEqual(toasts.messages, []);
+});
+
+test('준비 토스트는 만드는 중을 본 그 판만: 다른 판으로 바뀌었는데 이미 준비돼 있으면 알리지 않는다', async () => {
+  const id = BORROWER_CONTRACT_ID;
+  const key = ['documents', 'contract', id];
+  const store = documentLists[id];
+  const both = store.items;
+  const client = newClient();
+  api.getSignedDocument = async (contractId: number, version: number) => ({ ...(await readSigned(contractId, version)), ...(version === 1 ? { status: 'GENERATING', url: null } : {}) });
+  // 1판만 있던 때로 연다: 1판은 만드는 중, 새로 생긴 2판은 이미 준비됨
+  store.items = both.filter((item) => item.kind !== 'SIGNED' || item.version === 1).map((item) => ({ ...item, superseded: false }));
+  try {
+    const screen = await openScreen(PAPER, { contractId: id }, client, 'web');
+    assert.ok(await screen.until(() => Boolean(pressable(screen, 'PDF 만드는 중'))));
+    store.items = both;
+    await screen.run(() => client.refetchQueries({ queryKey: key, exact: true }));
+    assert.ok(await ready(screen));
+    await screen.wait(50);
+    assert.deepEqual(toasts.messages, []);
+  } finally {
+    store.items = both;
+  }
+});
+
+test('내려받는 사이 로그인이 끝나면(401) 실패 알림창을 띄우지 않는다. 다른 401 은 띄운다', async () => {
+  for (const [code, sheet] of [['SESSION_REPLACED', undefined], ['UNAUTHENTICATED', undefined], ['HTTP_401', '차용증 PDF를 내려받지 못했어요']] as const) {
+    for (const file of [PAPER, VIEWER]) {
+      const screen = await openScreen(file, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'web');
+      assert.ok(await screen.until(() => (file === PAPER ? Boolean(pressable(screen, 'PDF 보기')) : screen.parts('PdfView').length === 1)));
+      let asked = 0;
+      api.getSignedDocument = async () => ((asked += 1), Promise.reject(apiError(code, '', 401)));
+      await (file === PAPER ? tap(screen, '내려받기') : screen.press('PDF 내려받기'));
+      assert.ok(await screen.until(() => asked > 0));
+      await screen.wait(100);
+      assert.deepEqual([sheetTitle(screen), handed, toasts.messages], [sheet, [], []], `${file.name} ${code}`);
+      await screen.close();
+      api.getSignedDocument = saved.getSignedDocument;
+    }
+  }
+});
+
+test('내려받는 사이 다른 읽기가 로그인 끝을 먼저 알아 캐시를 비워도 실패 알림창을 띄우지 않는다', async () => {
+  for (const file of [PAPER, VIEWER]) {
+    const client = newClient();
+    const screen = await openScreen(file, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'web');
+    assert.ok(await screen.until(() => (file === PAPER ? Boolean(pressable(screen, 'PDF 보기')) : screen.parts('PdfView').length === 1)));
+    await (file === PAPER ? tap(screen, '내려받기') : screen.press('PDF 내려받기'));
+    await screen.run(() => client.clear());
+    await screen.wait(50);
+    assert.deepEqual([sheetTitle(screen), handed, toasts.messages], [undefined, [], []], file.name);
+    await screen.close();
+  }
+});
+
+test('뷰어: 그리지 못한 PDF 는 「다시 불러오기」 동안에도, 다시 받기가 실패해도 다시 그리지 않는다. 새로 받으면 한 번에 보인다', async () => {
+  const key = ['documents', 'paperPdf', MINJAE_CONTRACT_ID, 1];
+  // 받을 때마다 새 배열이다(fetchSignedBytes, structuralSharing false)
+  const good = () => new Uint8Array([2]);
+  const bad = () => new Uint8Array([1]);
+  let answer = async () => bad();
+  api.fetchSignedBytes = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return answer();
+  };
+  const client = newClient();
+  const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'ios');
+  const drawn = () => screen.parts('PdfView').map((part) => part.bytes);
+  const failed = () => screen.has('PDF를 불러오지 못했어요');
+  const breakIt = () => screen.run(() => (screen.parts('PdfView')[0].onError as () => void)());
+  /** 누르고, 받는 동안은 불러오는 중만 보인다 */
+  const reload = async (name: string) => {
+    await screen.press('다시 불러오기');
+    await screen.wait(20);
+    assert.deepEqual([client.getQueryState(key)?.fetchStatus, drawn(), failed(), screen.has('PDF를 불러오는 중이에요')], ['fetching', [], false, true], name);
+    assert.ok(await screen.until(() => client.getQueryState(key)?.fetchStatus === 'idle'), name);
+    await screen.wait(20);
+  };
+  assert.ok(await screen.until(() => drawn().length === 1));
+  await breakIt();
+  assert.deepEqual([drawn(), failed()], [[], true]);
+
+  // 두 번 이어 실패해도 옛 바이트를 그리지 않는다
+  answer = async () => Promise.reject(apiError('NETWORK_ERROR', '', 0));
+  for (const name of ['첫 실패', '둘째 실패']) {
+    await reload(name);
+    assert.deepEqual([drawn(), failed()], [[], true], name);
+  }
+  // 같은 바이트가 와도 새로 받은 것은 한 번 그려 보고, 또 못 그리면 실패로 돌아온다
+  answer = async () => bad();
+  await reload('같은 바이트');
+  assert.deepEqual([drawn(), failed()], [[bad()], false]);
+  await breakIt();
+  assert.deepEqual([drawn(), failed()], [[], true]);
+  answer = async () => good();
+  await reload('새 바이트');
+  assert.deepEqual([drawn(), failed()], [[good()], false]);
+});
+
+test('묶음 조정 요청을 받은 약속(7m 1081): 차용증을 열고 PDF 까지 본다. 새 일정이 적용되면 새 차용증과 이전 차용증이 저마다의 조건이다', async () => {
+  const id = RECEIVED_CONTRACT_ID;
+  const old = [['1', 40_000], ['2', 40_000], ['3', 40_000]];
+  const split = [['1', 40_000], ['2-1', 22_000], ['2-2', 18_000], ['3', 40_000]];
+  for (const [scenario, versions] of [['7m', [old]], ['7m-sign', [old]], ['7m-signed', [old]], ['7m-applied', [old, split]]] as const) {
+    setReceivedScenario(scenario);
+    const signed = (await readList(id)).items.filter((item) => item.kind === 'SIGNED' && item.signedAt !== null);
+    assert.equal(signed.length, versions.length, scenario);
+    for (const [index, rows] of versions.entries()) {
+      const doc = await readSigned(id, index + 1);
+      assert.deepEqual([doc.contractNo, doc.terms.amount, doc.terms.installments.map((row) => [row.label, row.amount])], [signed[index].docNo, 120_000, rows], `${scenario} ${index + 1}판`);
+      const viewer = await openScreen(VIEWER, { contractId: id, version: index + 1 }, newClient(), 'web');
+      assert.ok(await viewer.until(() => viewer.parts('PdfView').length === 1), `${scenario} ${index + 1}판 뷰어`);
+      await viewer.close();
+    }
+    const paper = await openScreen(PAPER, { contractId: id }, newClient(), 'web');
+    assert.ok(await ready(paper), scenario);
+    assert.ok(paper.has(signed.at(-1)?.docNo as string), scenario);
+    await paper.close();
+    // 없는 판과 두 사람이 서명하기 전인 새 판은 주지 않는다
+    await assert.rejects(readSigned(id, versions.length + 1), { code: 'VERSION_NOT_FOUND' }, scenario);
   }
 });
 
