@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import type { CreateChangeRequest } from '../../../types/index.ts';
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, failReads, identity, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, failReads, hidesWhenDenied, identity, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -56,6 +56,19 @@ test('응답을 잃음: 저장돼 있으면 기다림으로, 아니면 모른다
   await send(none);
   await until(none, () => title(none) === '아직 확인하지 못했어요');
   assert.equal(sends.length, 2);
+});
+
+test('답이 503 이어도 안 갔다고 하지 않는다: 약속을 먼저 읽어 저장된 요청을 찾는다', async () => {
+  const sends = spy('mockStorySend');
+  const screen = await openChange('7a-lost-503', editing);
+  await send(screen);
+  await until(screen, () => waiting(screen));
+  assert.equal(sends.length, 1);
+});
+
+test('기다리는 사이 볼 수 없음이 오면 감추고 통신 오류로 되살리지 않는다', async () => {
+  const screen = await openChange('7a-wait', waiting);
+  await hidesWhenDenied(screen, () => waiting(screen));
 });
 
 test('보낸 뒤 약속도 못 읽으면 다시 불러오게만 하고, 읽히면 저장된 요청을 찾는다', async () => {

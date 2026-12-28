@@ -7,14 +7,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { refreshAfterChange, useChangeHistory } from '@/api/change';
+import { changeKeys, refreshAfterChange, useChangeHistory } from '@/api/change';
 import { apiError } from '@/api/client';
-import { useContract, useInstallments } from '@/api/contract';
+import { contractKeys, useContract, useInstallments } from '@/api/contract';
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
-import { cannotSeeError } from '@/domain/cannotSee';
 import { openSchedule, rejectedResult, type RejectedResult } from '@/domain/changeRequest';
 import { DetailFallback } from '@/features/contract/shared/DetailFallback';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
+import { useSeenRead } from '@/features/done/shared/hooks/useSeenRead';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import type { ChangeRequest, ChangeType, Contract } from '@/types';
 
@@ -42,6 +42,11 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
   const query = useContract(contractId, { networkMode: 'always', refetchOnMount: 'always' });
   const list = useInstallments(contractId, { networkMode: 'always', refetchOnMount: 'always' });
   const history = useChangeHistory(contractId);
+  // 볼 수 없음(403, 404)이 한 번 오면 그 뒤 통신 오류로 끝나도 새로 읽힐 때까지 약속을 감춘다(FundRoute, F4n 과 같음)
+  const seenDetail = useSeenRead(query, contractKeys.detail(contractId ?? 0));
+  const seenList = useSeenRead(list, contractKeys.installments(contractId ?? 0));
+  const seenHistory = useSeenRead(history, changeKeys.history(contractId ?? 0));
+  const denied = seenDetail.denied ?? seenList.denied ?? seenHistory.denied;
   const [shown, setShown] = useState<Shown | null>(null);
   // 들어올 때 캐시에 있던 값으로는 고르지 않는다. 고른 뒤에는 다시 읽기가 실패해도 고치던 화면을 닫지 않는다
   const read = ({ isFetchedAfterMount, isError }: { isFetchedAfterMount: boolean; isError: boolean }) => isFetchedAfterMount && !isError;
@@ -93,13 +98,12 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
   );
   const onRejected = useCallback((result: RejectedResult) => setShown({ kind: 'rejected', result }), []);
 
-  const blocked = query.isError && cannotSeeError(query.error);
   const lender = detail?.myRole === 'LENDER';
   // TODO: 7f 빌려준 사람이 먼저 바꾸자고 하기(진성민)
-  if (lender && !blocked) return <ScreenPlaceholder title="7f 조건 바꿔 주기 요청" owner="진성민" />;
+  if (lender && !denied) return <ScreenPlaceholder title="7f 조건 바꿔 주기 요청" owner="진성민" />;
 
-  if (contractId === undefined || !detail || shown === null || blocked || (shown.kind !== 'waiting' && !list.data)) {
-    const error = contractId === undefined ? NOT_FOUND : away ? null : (query.error ?? list.error ?? history.error);
+  if (contractId === undefined || !detail || shown === null || denied || (shown.kind !== 'waiting' && !list.data)) {
+    const error = contractId === undefined ? NOT_FOUND : away ? null : (denied ?? query.error ?? list.error ?? history.error);
     const reading = query.isFetching || list.isFetching || history.isFetching;
     return (
       <DetailFallback

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import type * as LogMock from '../../../api/mock/fixtures/transferLog.ts';
 import { real } from '../../connect/shared/testing/renderScreen.ts';
-import { bubble, ids, newClient, openScreen, peer, resetEachTest, type Screen, sheetTitle, useDevState } from '../lender/F4fSendMoney/testing/fundScreen.ts';
+import { bubble, fundKeys, ids, newClient, openScreen, peer, resetEachTest, type Screen, sheetTitle, useDevState } from '../lender/F4fSendMoney/testing/fundScreen.ts';
 
 const { setTransferLogScenario } = real<typeof LogMock>('api/mock/fixtures/transferLog');
 resetEachTest();
@@ -13,8 +13,8 @@ test.beforeEach(() => setTransferLogScenario(undefined));
 
 const LOG = { path: 'features/fund/shared/F4oTransferLog', name: 'F4oTransferLog' };
 const plain = (screen: Screen) => bubble(screen).replace(/\s/g, ' ');
-async function open(contractId: number | undefined) {
-  const screen = await openScreen(LOG, { contractId }, newClient());
+async function open(contractId: number | undefined, client = newClient()) {
+  const screen = await openScreen(LOG, { contractId }, client);
   assert.ok(await screen.until(() => bubble(screen) !== '' || sheetTitle(screen) !== undefined));
   return screen;
 }
@@ -41,6 +41,24 @@ test('되돌아오면 돌려받았다고 알린다. 다시 읽기가 실패하�
   await screen.run(() => useDevState.setState({ networkError: false }));
   assert.ok(await screen.until(() => plain(screen) === '30만 원을 돌려받았어요', 11_000));
   assert.ok(screen.has('내 주계좌로 돌려받았어요'));
+});
+
+test('보는 사이 볼 수 없음이 오면 기록을 감추고, 그 뒤 통신 오류에도 그대로다가 새로 읽히면 다시 보인다', async () => {
+  const client = newClient();
+  const screen = await open(1042, client);
+  const again = async (flags: { notParty: boolean; networkError: boolean }) => {
+    useDevState.setState(flags);
+    await screen.run(() => client.invalidateQueries({ queryKey: fundKeys.transfers(1042) }));
+    await screen.wait(1_000);
+  };
+  const hidden = () => sheetTitle(screen) === '이 약속을 볼 수 없어요' && !screen.has('들어갔어요');
+  await again({ notParty: true, networkError: false });
+  assert.ok(hidden());
+  await again({ notParty: false, networkError: true });
+  assert.equal((client.getQueryState(fundKeys.transfers(1042))?.error as { code?: string } | null)?.code, 'NETWORK_ERROR');
+  assert.ok(hidden());
+  await again({ notParty: false, networkError: false });
+  assert.equal(plain(screen), '30만 원을 보냈어요');
 });
 
 test('빌린 사람은 받는 사람 말로 보고, 보내기 전이면 기록이 없다고 한다', async () => {

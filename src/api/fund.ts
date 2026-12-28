@@ -20,6 +20,7 @@ import { mockCurrentLoginId } from '@/api/mock/fixtures/auth';
 import { isStoryContract } from '@/api/mock/fixtures/contract';
 import * as store from '@/api/mock/fixtures/fund';
 import { mockTransferLog, setTransferLogScenario } from '@/api/mock/fixtures/transferLog';
+import { cannotSeeError } from '@/domain/cannotSee';
 import { isWaiting } from '@/domain/transferLog';
 import { sendToSecureBase } from '@/lib/secureTransport';
 import { sessionGeneration } from '@/lib/session';
@@ -95,14 +96,14 @@ export const fundKeys = {
 /** 결과를 모르는 송금이 있는 동안 다시 읽는 간격(실시간 연결 4.1.5 전). F4i 와 같은 5초 */
 const TRANSFERS_POLL_MS = 5_000;
 
-/** API-TR-06 송금 기록. 들어올 때 꼭 새로 읽고, 확인 중인 송금이 있으면 5초마다 다시 읽는다 */
+/** API-TR-06 송금 기록. 들어올 때 꼭 새로 읽고, 확인 중인 송금이 있으면 5초마다 다시 읽는다. 볼 수 없음(403, 404)이 오면 멈춘다 */
 export function useContractTransfers(contractId: number | undefined) {
   return useQuery({
     queryKey: fundKeys.transfers(contractId ?? 0),
     queryFn: () => getContractTransfers(contractId as number),
     enabled: contractId !== undefined,
     refetchOnMount: 'always',
-    refetchInterval: ({ state }) => (state.data?.items.some(isWaiting) ? TRANSFERS_POLL_MS : false),
+    refetchInterval: ({ state }) => (!cannotSeeError(state.error) && state.data?.items.some(isWaiting) ? TRANSFERS_POLL_MS : false),
   });
 }
 

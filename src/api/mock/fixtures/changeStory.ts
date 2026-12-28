@@ -78,17 +78,17 @@ const URL_TTL_MS = 5 * 60_000;
  * 개발 모드 ?devState= 값. 7a, 7c 는 /contract/1091/change, 7b 는 /contract/1092/change/review.
  * 7a 고치기부터(s1), 7a-live 보내고 8초 뒤 상대가 수락하고 서명, 7a-wait 답 기다림(s3), 7a-accepted 수락은 했고 상대 서명 전, 7a-sign 내 서명 차례(s4),
  * 7a-live-reject 보는 동안 거절(a3), 7a-live-expired 답 기한 지남(a4), 7a-open 보내면 이미 보낸 요청이 있음(a1), 7a-theirs 상대가 먼저 보냄(a1b),
- * 7a-fail 저장 안 됨(a2), 7a-limit 3번 다 씀(a6), 7a-repaying 갚기 결과 기다림, 7a-stale 그사이 남은 돈이 바뀜, 7a-lost 저장되고 응답만 못 받음, 7a-lost-none 첫 요청이 서버에 닿지 않음,
+ * 7a-fail 앱이 보내지 못함(a2), 7a-limit 3번 다 씀(a6), 7a-repaying 갚기 결과 기다림, 7a-stale 그사이 남은 돈이 바뀜, 7a-lost 저장되고 응답만 못 받음, 7a-lost-none 첫 요청이 서버에 닿지 않음, 7a-lost-503 저장됐는데 답이 503,
  * 7a-withdraw-late 거두는 사이 상대가 먼저 수락.
  * 7c 거절됨, 7c-noreason 이유 없음, 7c-postpone 미루기가 거절됨, 7c-again 두 번째 거절, 7c-late 다시 제안 기한 지남(a1), 7c-full 요청 3번 다 씀(a2).
  * 7b 답하기(s1), 7b-postpone 날짜 미루기, 7b-nomessage 보낸 말 없음, 7b-sign 내 서명 차례(s3), 7b-signed 서명하고 상대를 기다림, 7b-expired a5, 7b-withdrawn a7, 7b-applied 새 일정,
- * 7b-a5 수락하면 기한 지남, 7b-repaying 수락하면 갚기 결과 기다림, 7b-balance 수락하면 남은 돈이 바뀜, 7b-lost, 7b-lost-none 위와 같음, 7b-live-withdrawn 보는 동안 거둠, 7b-live-applied 상대까지 서명
+ * 7b-a5 수락하면 기한 지남, 7b-repaying 수락하면 갚기 결과 기다림, 7b-balance 수락하면 남은 돈이 바뀜, 7b-lost, 7b-lost-none 위와 같음, 7b-503 저장 안 되고 답이 503, 7b-live-withdrawn 보는 동안 거둠, 7b-live-applied 상대까지 서명
  */
 export const CHANGE_SCENARIOS = [
   '7a', '7a-live', '7a-wait', '7a-accepted', '7a-sign', '7a-live-reject', '7a-live-expired', '7a-open', '7a-theirs', '7a-fail', '7a-limit', '7a-repaying', '7a-stale',
-  '7a-lost', '7a-lost-none', '7a-withdraw-late',
+  '7a-lost', '7a-lost-none', '7a-lost-503', '7a-withdraw-late',
   '7c', '7c-noreason', '7c-postpone', '7c-again', '7c-late', '7c-full',
-  '7b', '7b-postpone', '7b-nomessage', '7b-sign', '7b-signed', '7b-expired', '7b-withdrawn', '7b-applied', '7b-a5', '7b-repaying', '7b-balance', '7b-lost', '7b-lost-none',
+  '7b', '7b-postpone', '7b-nomessage', '7b-sign', '7b-signed', '7b-expired', '7b-withdrawn', '7b-applied', '7b-a5', '7b-repaying', '7b-balance', '7b-lost', '7b-lost-none', '7b-503',
   '7b-live-withdrawn', '7b-live-applied',
 ] as const;
 export type ChangeScenario = (typeof CHANGE_SCENARIOS)[number];
@@ -329,6 +329,9 @@ export function changeStoryDocuments(contractId: number): DocumentList | undefin
 
 const timeout = () => apiError('TIMEOUT', '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.', 0);
 
+/** 게이트웨이의 503. 저장됐는지 모른다 */
+const bounced = (): never => fail('UPSTREAM_UNAVAILABLE', '잠시 뒤 다시 시도해 주세요.', 503);
+
 function fail(code: string, message: string, status = 409, details?: Record<string, unknown>): never {
   const error = apiError(code, message, status);
   if (details) error.details = details;
@@ -346,7 +349,7 @@ function once(story: Story, ...scenarios: ChangeScenario[]): boolean {
 export function mockStorySend(contractId: StoryId, body: CreateChangeRequest): { change: ChangeRequest; limits: ChangeLimits } {
   const story = storyOf(contractId);
   if (once(story, '7a-lost-none')) throw timeout();
-  if (once(story, '7a-fail')) fail('UPSTREAM_UNAVAILABLE', '지금은 보낼 수 없어요. 잠시 뒤 다시 보내 주세요.', 503);
+  if (once(story, '7a-fail')) fail('TOKEN_REFRESH_FAILED', '지금은 보낼 수 없어요.', 0);
   if (once(story, '7a-stale')) story.paidMore = true;
   // 다른 기기에서 먼저 보낸 요청
   if (once(story, '7a-open')) putMockChangeStory(contractId, [requestOf()]);
@@ -355,6 +358,7 @@ export function mockStorySend(contractId: StoryId, body: CreateChangeRequest): {
   const saved = mockCreateChange({ detail, list }, body, story.now, kstDateOf(Date.parse(story.now)));
   if (story.scenario === '7a-live') story.turnAt = Date.now() + LIVE_MS;
   if (once(story, '7a-lost')) throw timeout();
+  if (once(story, '7a-lost-503')) bounced();
   return saved;
 }
 
@@ -392,6 +396,7 @@ function answered(story: Story, changeId: number, patch: Partial<ChangeRequest>)
 export function mockStoryAccept(contractId: StoryId): AcceptChangeResponse {
   const story = storyOf(contractId);
   if (once(story, '7b-lost-none')) throw timeout();
+  if (once(story, '7b-503')) bounced();
   const { changeId } = standing(contractId);
   if (once(story, '7b-a5')) {
     story.now = LATE_AT;
@@ -411,6 +416,7 @@ export function mockStoryAccept(contractId: StoryId): AcceptChangeResponse {
 export function mockStoryReject(contractId: StoryId, body: RejectChangeRequest): ChangeRequest {
   const story = storyOf(contractId);
   if (once(story, '7b-lost-none')) throw timeout();
+  if (once(story, '7b-503')) bounced();
   const { changeId } = standing(contractId);
   answerMockChange(changeId, 'REJECTED', story.now, { code: body.reasonCode ?? null, reason: body.message, reproposeUntil: REPROPOSE_UNTIL });
   return answered(story, changeId, {});

@@ -369,8 +369,8 @@ export function readFailure(error: unknown): Failed {
 /** 수락, 거절, 수락 취소를 보내기 전 화면 */
 const FROM: Readonly<Record<AnswerKind, readonly ReceivedView[]>> = { accept: ['respond'], reject: ['respond'], undo: ['sign', 'signed'] };
 
-/** 답이 실패한 뒤 할 일. fresh 는 실패 뒤 다시 읽은 화면(모르면 null) */
-export function answerFailure(kind: AnswerKind, error: unknown, fresh: ReceivedView | null, unread: boolean): AnswerFailure {
+/** 답이 실패한 뒤 할 일. fresh 는 실패 뒤 다시 읽은 화면(모르면 null). doubt503 이면 503 도 결과 모름으로 본다(7b, 진성민 12.28) */
+export function answerFailure(kind: AnswerKind, error: unknown, fresh: ReceivedView | null, unread: boolean, doubt503 = false): AnswerFailure {
   const failed = readFailure(error);
   // 남은 돈이 바뀐 요청은 서버가 끝낸다(API-CTR-31). 다시 읽으면 「끝남」이라 까닭을 먼저 말한다
   if (failed.code === 'SCHEDULE_CHANGED') return 'balance';
@@ -378,7 +378,7 @@ export function answerFailure(kind: AnswerKind, error: unknown, fresh: ReceivedV
   if (fresh !== null && !FROM[kind].includes(fresh)) return 'moved';
   if (failed.code === 'CHANGE_EXPIRED') return 'expired';
   if (failed.code === 'REPAYMENT_IN_PROGRESS') return 'repaying';
-  return failed.unknown ? 'unsure' : 'other';
+  return failed.unknown || (doubt503 && failed.unavailable) ? 'unsure' : 'other';
 }
 
 /** 서명 실패 뒤 할 일. recheck 잠시 뒤 약속을 한 번 더 읽기, retry 같은 인증으로 다시, identity 새 인증, document 원문 다시 받기 */

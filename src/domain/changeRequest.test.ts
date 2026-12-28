@@ -83,7 +83,7 @@ test('다시 제안 기한은 그날까지, 요청 3번째 거절이면 끝', ()
   assert.equal(reproposeBlock({ ...result, change: change({ requestNo: 3 }) }, 3, '2027-02-27'), 'full');
 });
 
-test('보내기 실패: 결과를 모르면 저장된 요청과 견주고, 503 만 저장 안 됨으로 본다', () => {
+test('보내기 실패: 결과를 모르면 저장된 요청과 견주고, 503 도 결과 모름이고 앱이 못 보낸 것만 저장 안 됨으로 본다', () => {
   const lost = apiError('TIMEOUT', '', 0);
   const mine = change({ status: 'PENDING' });
   const fresh = (pendingChange: ChangeRequest | null, status = 'REPAYING') => ({ status, myRole: 'BORROWER', pendingChange }) as Parameters<typeof sendFailure>[2];
@@ -92,7 +92,11 @@ test('보내기 실패: 결과를 모르면 저장된 요청과 견주고, 503 �
   assert.equal(sendFailure(lost, mine.after, fresh(null), false), 'unsure');
   assert.equal(sendFailure(lost, mine.after, fresh(null), true), 'unread');
   assert.equal(sendFailure(lost, mine.after, fresh({ ...mine, requesterRole: 'LENDER' }), false), 'theirs');
-  assert.equal(sendFailure(apiError('UPSTREAM_UNAVAILABLE', '', 503), mine.after, fresh(null), false), 'failed');
+  const bounced = apiError('UPSTREAM_UNAVAILABLE', '', 503);
+  assert.equal(sendFailure(bounced, mine.after, fresh(null), false), 'unsure');
+  assert.equal(sendFailure(bounced, mine.after, fresh(mine), false), 'sent');
+  assert.equal(sendFailure(apiError('TOKEN_REFRESH_FAILED', '', 0), mine.after, fresh(null), false), 'failed');
+  assert.equal(withdrawFailure(bounced, true, false), 'unsure');
   assert.equal(sendFailure(apiError('GATEWAY_TIMEOUT', '', 504), mine.after, fresh(null), false), 'unsure');
   assert.equal(sendFailure(apiError('SAME_AS_REJECTED', '', 409), mine.after, fresh(null), false), 'same');
   assert.equal(sendFailure(lost, mine.after, fresh(null, 'COMPLETED'), false), 'moved');

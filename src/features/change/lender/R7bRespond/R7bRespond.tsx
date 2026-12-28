@@ -78,6 +78,7 @@ export function R7bRespond({ contractId, detail, change: opened }: Props) {
     onRejected: () => undefined,
     onRejectFailed: () => undefined,
     quiet: true,
+    doubt503: true,
   });
 
   // 더 볼 것이 없는 요청: 새 일정으로 바뀜, 내가 거절함, 어디서도 못 찾음

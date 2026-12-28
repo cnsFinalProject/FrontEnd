@@ -8,7 +8,7 @@ import type * as StoryMock from '../../../../api/mock/fixtures/changeStory.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type { ChangeRequest } from '../../../../types/index.ts';
 import { closeScreens, real } from '../../../connect/shared/testing/renderScreen.ts';
-import { newClient, openScreen, resetEachTest, type Screen } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
+import { contractKeys, newClient, openScreen, resetEachTest, type Screen } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
 import { identityHost, layout, scrollTo, SIGN, VERIFY, watchToasts } from '../../../sign/shared/testing/signing.ts';
 
 type Fn = (...args: unknown[]) => unknown;
@@ -24,6 +24,7 @@ const SEND = { path: 'features/change/borrower/SendChangeRoute', name: 'SendChan
 const ANSWER = { path: 'features/change/shared/ReceivedChangeRoute', name: 'ReceivedChangeRoute' };
 
 let stops: (() => void)[] = [];
+let client = newClient();
 /** 시험 파일마다 처음에 한 번 부른다 */
 export function resetChangeTests(): void {
   resetEachTest();
@@ -41,11 +42,29 @@ export async function openChange(scenario: StoryMock.ChangeScenario, ready: (scr
   story.setChangeScenario(scenario);
   const lender = scenario.startsWith('7b');
   const base = lender ? { contractId: ANSWER_ID, requestId: undefined } : { contractId: SEND_ID, requestId: undefined, type: 'SPLIT' };
-  const screen = await openScreen(lender ? ANSWER : SEND, { ...base, ...props }, newClient());
+  client = newClient();
+  const screen = await openScreen(lender ? ANSWER : SEND, { ...base, ...props }, client);
   assert.ok(await screen.until(() => ready(screen)), scenario);
   return screen;
 }
 
+async function rereadAll(screen: Screen): Promise<void> {
+  await screen.run(() => client.invalidateQueries({ queryKey: contractKeys.all }));
+  await screen.wait(1_000);
+}
+/** 보는 사이 볼 수 없음이 오면 감추고, 그 뒤 통신 오류에도 그대로 둔다. 새로 읽히면 다시 보인다. shown 은 약속 내용이 보이는지 */
+export async function hidesWhenDenied(screen: Screen, shown: () => boolean): Promise<void> {
+  const hidden = () => title(screen) === '이 약속을 볼 수 없어요' && !shown();
+  const recover = failReads('NOT_PARTY', 403);
+  await until(screen, hidden, 12_000);
+  recover();
+  const reconnect = failReads();
+  await rereadAll(screen);
+  assert.ok(hidden(), title(screen));
+  reconnect();
+  await rereadAll(screen);
+  await until(screen, shown);
+}
 /** 목업 함수를 무엇으로 몇 번 불렀는지 */
 export function spy(name: string): unknown[][] {
   const calls: unknown[][] = [];
@@ -58,12 +77,12 @@ export function spy(name: string): unknown[][] {
   });
   return calls;
 }
-/** 약속 다시 읽기가 실패한다. 돌려준 함수를 부르면 다시 된다 */
-export function failReads(): () => void {
+/** 약속 다시 읽기가 실패한다(기본은 연결 끊김). 돌려준 함수를 부르면 다시 된다 */
+export function failReads(code = 'NETWORK_ERROR', status = 0): () => void {
   const { changeStoryContract } = story;
   Object.assign(story, {
     changeStoryContract: () => {
-      throw apiError('NETWORK_ERROR', '', 0);
+      throw apiError(code, '', status);
     },
   });
   return () => void Object.assign(story, { changeStoryContract });

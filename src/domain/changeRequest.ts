@@ -4,9 +4,10 @@
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { ChangeHistory, ChangeRejectReason, ChangeRequest, ChangeType, Contract, Installment, PartyRole, RejectChangeRequest, ScheduleItem } from '../types/index.ts';
-import { readFailure, type DialogCopy } from './bundleReceived.ts';
+import { readFailure, type DialogCopy, type Failed } from './bundleReceived.ts';
 import { installmentName } from './contractDetail.ts';
 import { longDate } from './dates.ts';
+import { NOT_SENT_CODES } from './fundFlow.ts';
 import { piecesWord, swapGroups } from './helperBundle.ts';
 import { moneyText } from './money.ts';
 import { formatDeadline, parseDeadline } from './remaining.ts';
@@ -151,7 +152,7 @@ export const REASON_LABEL: Readonly<Record<ChangeRejectReason, string>> = { MORE
 
 /**
  * sent 저장돼 있음(응답만 잃음), mine 이미 보낸 요청이 있음(a1), theirs 상대 요청이 있음(a1b), limit 3번 다 씀(a6), splits 나누기를 다 씀, requests 이번 변경의 요청을 다 씀,
- * repaying 결과를 기다리는 갚기, schedule 회차가 바뀌었거나 새 일정이 안 맞음, same 거절된 안과 같음, failed 저장 안 됨이 확실(a2), unsure 결과를 모르고 약속은 그대로,
+ * repaying 결과를 기다리는 갚기, schedule 회차가 바뀌었거나 새 일정이 안 맞음, same 거절된 안과 같음, failed 앱이 보내지 못함(a2), unsure 결과를 모르고 약속은 그대로,
  * unread 약속도 다시 못 읽음, moved 갚는 중이 아님, other 서버 글
  */
 export type SendFailure = 'sent' | 'mine' | 'theirs' | 'limit' | 'splits' | 'requests' | 'repaying' | 'schedule' | 'same' | 'failed' | 'unsure' | 'unread' | 'moved' | 'other';
@@ -165,6 +166,9 @@ const SEND_CODES: Readonly<Record<string, SendFailure>> = {
   SAME_AS_REJECTED: 'same',
 };
 
+/** 결과를 모르는 실패. 503 도 넣는다: 게이트웨이가 약속 서비스에 닿지 못한 때와 닿았는데 답을 못 받은 때에 같은 코드를 준다(갚기 #112, #119 와 같음) */
+const unsureResult = ({ unknown, unavailable }: Failed): boolean => unknown || unavailable;
+
 /** fresh 는 실패 뒤 다시 읽은 약속. unread 면 다시 읽지 못함 */
 export function sendFailure(error: unknown, sent: readonly ScheduleItem[], fresh: Pick<Contract, 'status' | 'myRole' | 'pendingChange'> | undefined, unread: boolean): SendFailure {
   const failed = readFailure(error);
@@ -172,11 +176,11 @@ export function sendFailure(error: unknown, sent: readonly ScheduleItem[], fresh
   const pending = fresh.pendingChange;
   if (pending) {
     if (pending.requesterRole !== fresh.myRole) return 'theirs';
-    return failed.unknown && sameSchedule(pending.after, sent) ? 'sent' : 'mine';
+    return unsureResult(failed) && sameSchedule(pending.after, sent) ? 'sent' : 'mine';
   }
   if (fresh.status !== 'REPAYING') return 'moved';
-  if (failed.unavailable) return 'failed';
-  if (failed.unknown) return 'unsure';
+  if (failed.code !== null && NOT_SENT_CODES.has(failed.code)) return 'failed';
+  if (unsureResult(failed)) return 'unsure';
   return (failed.code !== null && SEND_CODES[failed.code]) || 'other';
 }
 
@@ -184,8 +188,7 @@ export function sendFailure(error: unknown, sent: readonly ScheduleItem[], fresh
 export function withdrawFailure(error: unknown, still: boolean, unread: boolean): 'unread' | 'moved' | 'unsure' | 'other' {
   if (unread) return 'unread';
   if (!still) return 'moved';
-  const failed = readFailure(error);
-  return failed.unknown ? 'unsure' : 'other';
+  return unsureResult(readFailure(error)) ? 'unsure' : 'other';
 }
 
 // ─── 글 ─────────────────────────────────────────────────

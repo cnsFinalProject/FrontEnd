@@ -7,9 +7,8 @@ import { useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { apiError } from '@/api/client';
-import { useContract } from '@/api/contract';
-import { useContractTransfers } from '@/api/fund';
-import { cannotSeeError } from '@/domain/cannotSee';
+import { contractKeys, useContract } from '@/api/contract';
+import { fundKeys, useContractTransfers } from '@/api/fund';
 import { peerCall } from '@/domain/contractDetail';
 import { type LogStep, type LogTile, transferLogView } from '@/domain/transferLog';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
@@ -22,6 +21,7 @@ import { hangulWord, keepAll } from '@/ui/textWrap';
 import { colors, size } from '@/ui/theme';
 
 import { DetailFallback } from '../../contract/shared/DetailFallback';
+import { useSeenRead } from '../../done/shared/hooks/useSeenRead';
 import { styles } from './F4oTransferLog.styles';
 
 export const TRANSFER_LOG_TITLE = '송금 기록';
@@ -99,8 +99,10 @@ export function F4oTransferLog({ contractId }: { contractId: number | undefined 
     });
 
   const reads = [contract, log];
-  // 볼 수 없음(403, 404)이면 예전 값이 남아 있어도 그리지 않는다
-  const denied = reads.find((read) => read.isError && cannotSeeError(read.error))?.error;
+  // 볼 수 없음(403, 404)이 한 번 오면 그 뒤 통신 오류로 끝나도 새로 읽힐 때까지 예전 값을 그리지 않는다(FundRoute, F4n 과 같음)
+  const seenContract = useSeenRead(contract, contractKeys.detail(contractId ?? 0));
+  const seenLog = useSeenRead(log, fundKeys.transfers(contractId ?? 0));
+  const denied = seenContract.denied ?? seenLog.denied;
   if (contractId === undefined || denied || !contract.data || !log.data) {
     const failed = reads.find((read) => read.isError && read.data === undefined)?.error;
     return (

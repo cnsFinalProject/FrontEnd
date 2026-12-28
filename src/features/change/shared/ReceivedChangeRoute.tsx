@@ -13,12 +13,12 @@ import { StyleSheet, Text } from 'react-native';
 
 import { refreshAfterChange, useChangeHistory } from '@/api/change';
 import { apiError } from '@/api/client';
-import { useContract } from '@/api/contract';
+import { contractKeys, useContract } from '@/api/contract';
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 import { pickChange } from '@/domain/bundleReceived';
-import { cannotSeeError } from '@/domain/cannotSee';
 import { DetailFallback } from '@/features/contract/shared/DetailFallback';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
+import { useSeenRead } from '@/features/done/shared/hooks/useSeenRead';
 import { R7bRespond } from '@/features/change/lender/R7bRespond/R7bRespond';
 import { R7mBundleReceived } from '@/features/helper/lender/R7mBundleReceived/R7mBundleReceived';
 import type { ChangeRequest, Contract } from '@/types';
@@ -36,6 +36,8 @@ export function ReceivedChangeRoute({ contractId, requestId }: Props) {
   // 들어올 때 캐시에 있던 약속은 쓰지 않는다
   const [cachedAt] = useState(query.dataUpdatedAt);
   const detail = query.dataUpdatedAt === cachedAt ? undefined : query.data;
+  // 볼 수 없음(403, 404)이 한 번 오면 그 뒤 통신 오류로 끝나도 새로 읽힐 때까지 약속을 감춘다(DoneRoute 와 같음, 진성민 12.28)
+  const { denied } = useSeenRead(query, contractKeys.detail(contractId ?? 0));
   /** 이 주소에서 고른 요청(7m, 7b) */
   const [bundle, setBundle] = useState<{ detail: Contract; change: ChangeRequest } | null>(null);
   const inHistory = bundle === null && detail !== undefined && requestId !== undefined && detail.pendingChange?.changeId !== requestId;
@@ -67,14 +69,13 @@ export function ReceivedChangeRoute({ contractId, requestId }: Props) {
     else router.dismissTo({ pathname: '/contract/[id]', params: { id: String(contractId) } });
   }, [bundle, client, contractId, focused, misplaced, openByMe]);
 
-  const blocked = query.isError && cannotSeeError(query.error);
-  if (contractId !== undefined && bundle && !blocked) {
+  if (contractId !== undefined && bundle && !denied) {
     const Received = bundle.change.batchId != null ? R7mBundleReceived : R7bRespond;
     return <Received contractId={contractId} detail={bundle.detail} change={bundle.change} />;
   }
 
   const missing = contractId === undefined ? NOT_FOUND : null;
-  const error = missing ?? (blocked || !detail ? query.error : historyError);
+  const error = missing ?? (denied ?? (detail ? historyError : query.error));
   if (error || pick?.state !== 'ready' || lender || misplaced)
     return (
       <DetailFallback
@@ -82,7 +83,7 @@ export function ReceivedChangeRoute({ contractId, requestId }: Props) {
         error={error}
         retrying={query.isFetching || history.isFetching}
         onBack={() => (router.canGoBack() ? router.back() : goHome())}
-        onRetry={() => void (historyError && !blocked ? history.refetch() : query.refetch())}
+        onRetry={() => void (historyError && !denied ? history.refetch() : query.refetch())}
       />
     );
 

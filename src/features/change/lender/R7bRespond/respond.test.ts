@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, failReads, identity, leave, openChange, REQUEST_ID, resetChangeTests, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../../shared/testing/changeScreen.ts';
+import { ANSWER_ID, failReads, hidesWhenDenied, identity, leave, openChange, REQUEST_ID, resetChangeTests, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -66,6 +66,19 @@ test('수락 응답을 잃음: 저장돼 있으면 서명으로, 아니면 모�
   assert.equal(accepts.length, 2);
   await tap(none);
   assert.equal(asked(none), true);
+});
+
+test('답이 503 이면 모른다고 알리고, 볼 수 없음이 오면 감춘 채 통신 오류로 되살리지 않는다', async () => {
+  const accepts = spy('mockStoryAccept');
+  const messages = toasts();
+  const screen = await openChange('7b-503', asked);
+  await screen.press('수락하기');
+  await tap(screen);
+  await until(screen, () => title(screen) === '아직 확인하지 못했어요');
+  assert.equal(accepts.length, 1);
+  assert.deepEqual(messages, []);
+  await tap(screen);
+  await hidesWhenDenied(screen, () => asked(screen));
 });
 
 test('답한 뒤 약속을 못 읽으면 버튼을 막고, 읽히면 그 결과로', async () => {
