@@ -21,6 +21,7 @@ import { mockMyParty } from '@/api/mock/fixtures/original';
 import * as store from '@/api/mock/fixtures/sign';
 import { mockSignChangePaper, RECEIVED_CONTRACT_ID } from '@/api/mock/fixtures/bundleReceived';
 import { isChangeStory, mockStorySign } from '@/api/mock/fixtures/changeStory';
+import { isHelperPaper, mockHelperSign } from '@/api/mock/fixtures/helperPaper';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
 import { useMe } from '@/api/user';
 import { buildMultipart } from '@/lib/multipart';
@@ -69,10 +70,14 @@ export function signRequestBody(input: SignRequest): { data: Uint8Array; content
  */
 export async function submitSignature(contractId: number, input: SignRequest): Promise<SignResult> {
   if (USE_MOCK) {
-    // 갚는 중 변경의 새 차용증(7a, 7b)과 묶음 조정의 새 차용증(7m)은 그 목업이 맡는다. 실제와 같이 세 칸만 넘긴다
+    // 갚는 중 변경의 새 차용증(7a, 7b, 도우미가 보낸 1071)과 묶음 조정의 새 차용증(7m)은 그 목업이 맡는다. 실제와 같이 세 칸만 넘긴다
     if (isChangeStory(contractId)) {
       const { version, docHash, identityVerificationId } = input;
       return mockCall((flags) => mockStorySign(contractId, { version, docHash, identityVerificationId }, flags));
+    }
+    if (isHelperPaper(contractId)) {
+      const { version, docHash, identityVerificationId } = input;
+      return mockCall((flags) => mockHelperSign(contractId, { version, docHash, identityVerificationId }, flags));
     }
     if (contractId === RECEIVED_CONTRACT_ID) {
       const { version, docHash, identityVerificationId } = input;

@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { CreateChangeRequest } from '../../../types/index.ts';
+import type { CreateChangeRequest, SignedDocument } from '../../../types/index.ts';
+import { real } from '../../connect/shared/testing/renderScreen.ts';
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, failReads, hidesWhenDenied, identity, leave, openChange, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, HELPER_ID, hidesWhenDenied, identity, leave, openChange, openHelperChange, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, signPaper, source, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -212,4 +213,54 @@ test('빌려준 사람이 열면 보내는 화면도 요청도 없다', async ()
   const screen = await openChange('7a', (one) => one.has('아직 만들지 않은 화면'), { contractId: ANSWER_ID });
   assert.equal(screen.button(NEXT), undefined);
   assert.equal(sends.length, 0);
+});
+
+test('상대가 보낸 안을 내가 거절한 뒤 보내면 새 변경이다: 상대의 안과 횟수를 내 것으로 세지 않는다', async () => {
+  const sends = spy('mockStorySend');
+  // 미루기의 처음 값이 상대가 보냈던 3월 7일과 같다
+  const screen = await openChange('7a-after-theirs', editing, { type: 'POSTPONE' });
+  await screen.press(NEXT);
+  assert.equal(screen.has('거절된 안과 같아요'), false);
+  await screen.press(SEND);
+  await until(screen, () => waiting(screen));
+  assert.equal((sends[0][1] as CreateChangeRequest).newSchedule[0].dueDate, '2027-03-07');
+  const sent = changeMock.lastMockChange(SEND_ID);
+  assert.deepEqual([sent?.requestNo, sent?.requesterRole], [1, 'BORROWER']);
+  assert.notEqual(sent?.changeGroupId, REQUEST_ID);
+});
+
+test('확인 화면에서 자정을 넘겨 날짜가 안 맞으면 보내지 않고 고치기로 돌려보내 까닭을 보인다', async () => {
+  const sends = spy('mockStorySend');
+  const screen = await openChange('7a', editing);
+  await screen.press(NEXT);
+  // 앞 조각이 2월 28일이라 3월 1일이 되면 고를 수 없는 날이다
+  Object.assign(story, { changeStoryToday: () => '2027-03-01' });
+  await screen.wait(61_000);
+  await screen.press(SEND);
+  await until(screen, () => screen.has('날짜를 다시 골라 주세요'));
+  assert.equal(screen.canPress(NEXT), false);
+  assert.equal(sends.length, 0);
+});
+
+test('도우미 b8 에서 온 약속(1071): 새 차용증 원문을 읽고 서명하면 새 일정과 새 차용증이 된다', async () => {
+  const { helperSigned } = real<{ helperSigned: (id: number, version: number, url: () => string) => SignedDocument }>('api/mock/fixtures/signedPaper');
+  const host = identity();
+  const messages = toasts();
+  // 답을 기다리는 동안의 남은 시간은 도우미 이야기 시각으로 센다
+  const wait = await openHelperChange('s5', waiting);
+  assert.equal((wait.parts('CountdownRow')[0] as { now: number }).now, Date.parse('2027-02-21T03:01:00Z'));
+  const screen = await openHelperChange('b8', (one) => one.button('원문 보고 서명하기') !== undefined);
+  const { after, before } = changeMock.lastMockChange(HELPER_ID)!;
+  await signPaper(screen);
+  await until(screen, () => screen.navigations.length > 0);
+  assert.equal(host.opened, 1);
+  assert.deepEqual(screen.navigations, [leave(HELPER_ID)]);
+  assert.equal(messages.length, 1);
+  const [contract, list] = [source().detail(HELPER_ID)!, source().list(HELPER_ID)!];
+  const [first, second] = [1, 2].map((version) => helperSigned(HELPER_ID, version, () => ''));
+  assert.deepEqual([contract.contractNo, contract.document?.version, contract.document?.signatures.length, contract.pendingChange], ['L-20261119-0042-2', 2, 2, null]);
+  const rows = (items: readonly { label: string; dueDate: string; amount: number }[]) => items.slice(1).map(({ label, dueDate, amount }) => ({ label, dueDate, amount }));
+  assert.deepEqual(rows(list.installments), after);
+  assert.equal(list.remaining, 200_000);
+  assert.deepEqual([rows(first.terms.installments), rows(second.terms.installments)], [before, after]);
 });

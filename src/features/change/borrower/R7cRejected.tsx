@@ -1,6 +1,6 @@
 // 7c 거절 결과와 다시 제안(피그마 1208 프론트 1258:11467, s1 1904:5006, 12.16). 빌린 사람 화면, 주인 진성민(4.6.3)
 // 주소 없이 /contract/[id]/change 안의 상태다. 거절 이유, 다시 제안할 수 있는 마지막 날, 요청 횟수는 서버 이력(API-CTR-33) 값이고 없는 줄은 그리지 않는다.
-// 다시 제안 기한이 지났으면 a1, 요청 3번을 다 썼으면 a2 로 알리고 약속 상세로 보낸다. 다시 제안은 7a 를 거절된 안으로 채워 연다.
+// 다시 제안 기한이 지났으면 a1, 요청 3번을 다 썼으면 a2 로 알린다. 닫으면 거절 이유를 볼 수 있고 다시 제안만 꺼져 있다. 다시 제안은 7a 를 거절된 안으로 채워 연다.
 // 요청 뒤 일정이 달라졌으면(끝난 변경을 번호로 열었을 때) 지금 회차를 「지금 일정」으로, 요청의 일정과 거절된 안은 「요청을 보낼 때의 일정」으로 따로 보인다.
 // 「지금 일정대로 갚을게요」는 변경을 끝내는 API 가 없어 서버에 아무것도 보내지 않는다. 기한이 지나면 서버가 끝낸다(src/api/MISSING.md).
 
@@ -51,6 +51,8 @@ export function R7cRejected({ contractId, detail, list, result, onRevise, onLeav
   const requestsMax = detail.changeLimits?.requestsMax ?? 3;
   const block = reproposeBlock(result, requestsMax, appToday(useNow(CLOCK_MS), contractId));
   const [asking, setAsking] = useState(false);
+  /** 막힌 까닭(a1, a2)을 읽고 닫음. 거절 이유를 볼 수 있게 화면에 남는다 */
+  const [read, setRead] = useState(false);
   const reason = change.rejectReasonCode ? REASON_LABEL[change.rejectReasonCode] : null;
   const said = change.rejectMessage?.trim() || null;
   const until = reproposeUntil && longDate(reproposeUntil);
@@ -61,8 +63,11 @@ export function R7cRejected({ contractId, detail, list, result, onRevise, onLeav
   const moved = !sameSchedule(now, change.before);
 
   const close = () => setAsking(false);
+  const stay = () => setRead(true);
   const spec: DialogSpec | null = block
-    ? { ...reproposeBlockCopy(block, result, requestsMax), tag: '예외', primary: { label: '약속 보기', onPress: onLeave }, onClose: onLeave }
+    ? read
+      ? null
+      : { ...reproposeBlockCopy(block, result, requestsMax), tag: '예외', primary: { label: '약속 보기', onPress: onLeave }, secondary: { label: '닫기', onPress: stay }, onClose: stay }
     : asking
       ? { ...keepCopy(reproposeUntil), tag: '확인', primary: { label: '지금 일정대로 갚기', onPress: onLeave }, secondary: { label: '돌아가기', onPress: close }, onClose: close }
       : null;
@@ -110,7 +115,7 @@ export function R7cRejected({ contractId, detail, list, result, onRevise, onLeav
             )}
           />
           <View style={styles.under}>
-            <Button label="지금 일정대로 갚을게요" kind="text" onPress={() => setAsking(true)} />
+            <Button label="지금 일정대로 갚을게요" kind="text" onPress={() => (block ? onLeave() : setAsking(true))} />
           </View>
         </BundleButtons>
       </Page>

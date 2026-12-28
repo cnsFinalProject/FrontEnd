@@ -33,7 +33,7 @@ import { DetailFallback } from '../../../contract/shared/DetailFallback';
 import { A1Locked, NotSignedYet, SaveFailed } from './F4nDocument.dialogs';
 import { styles } from './F4nDocument.styles';
 import { useSavePaper } from './hooks/useSavePaper';
-import { usePaperContract, usePaperDenied, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
+import { usePaperContract, usePaperDenied, useReadOnArrival, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { PaperCard } from './parts/PaperCard';
 import { RecordCard } from './parts/RecordCard';
 
@@ -54,6 +54,7 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   const version = item?.version ?? null;
   const paper = useSignedPaper(contractId, version, contract.data?.status);
   useReadOnReturn(contractId, version);
+  useReadOnArrival(contractId, contract.data?.status);
   const offers = useOfferRecord(contractId, item ? 'agreed' : null);
   const transfers = useContractTransfers(contractId);
   const saver = useSavePaper(contractId ?? 0, version);

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import type * as Client from '../../../../api/client.ts';
 import type * as StoryMock from '../../../../api/mock/fixtures/changeStory.ts';
+import type * as HelperMock from '../../../../api/mock/fixtures/helper.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type { ChangeRequest } from '../../../../types/index.ts';
 import { closeScreens, real } from '../../../connect/shared/testing/renderScreen.ts';
@@ -20,6 +21,11 @@ const { useDevState } = real<typeof DevState>('store/devState');
 export const SEND_ID = story.CHANGE_SEND_CONTRACT_ID;
 export const ANSWER_ID = story.CHANGE_ANSWER_CONTRACT_ID;
 export const REQUEST_ID = story.CHANGE_STORY_REQUEST_ID;
+const helper = real<typeof HelperMock>('api/mock/fixtures/helper');
+const assistant = real<{ mockHelperSource: (flags: DevState.DevFlags) => HelperMock.HelperSource }>('api/assistant');
+/** 목업의 약속 상세와 회차(요청 없이 바로) */
+export const source = () => assistant.mockHelperSource(useDevState.getState());
+export const HELPER_ID = helper.HELPER_DOYUN_CONTRACT_ID;
 const SEND = { path: 'features/change/borrower/SendChangeRoute', name: 'SendChangeRoute' };
 const ANSWER = { path: 'features/change/shared/ReceivedChangeRoute', name: 'ReceivedChangeRoute' };
 
@@ -33,6 +39,7 @@ export function resetChangeTests(): void {
     for (const stop of stops) stop();
     stops = [];
     Object.assign(story, original);
+    helper.resetHelperMock();
     useDevState.getState().reset();
   });
 }
@@ -44,6 +51,17 @@ export async function openChange(scenario: StoryMock.ChangeScenario, ready: (scr
   const base = lender ? { contractId: ANSWER_ID, requestId: undefined } : { contractId: SEND_ID, requestId: undefined, type: 'SPLIT' };
   client = newClient();
   const screen = await openScreen(lender ? ANSWER : SEND, { ...base, ...props }, client);
+  assert.ok(await screen.until(() => ready(screen)), scenario);
+  return screen;
+}
+
+/** 도우미가 보낸 요청이 있는 약속(s5 답 기다림, b8 내 서명 차례)을 7a 로 연다 */
+export async function openHelperChange(scenario: 's5' | 'b8', ready: (screen: Screen) => boolean): Promise<Screen> {
+  await closeScreens();
+  helper.setMockHelperScenario(scenario);
+  // 상황은 도우미가 마지막 실행을 읽을 때 만들어진다
+  helper.mockAssistantLatest(false, source());
+  const screen = await openScreen(SEND, { contractId: HELPER_ID, requestId: undefined, type: 'SPLIT' }, newClient());
   assert.ok(await screen.until(() => ready(screen)), scenario);
   return screen;
 }

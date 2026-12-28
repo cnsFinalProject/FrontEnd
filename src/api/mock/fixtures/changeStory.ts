@@ -53,8 +53,8 @@ export const CHANGE_ANSWER_CONTRACT_ID = 1092;
 export const CHANGE_STORY_REQUEST_ID = 9101;
 
 const FIRST_NO = 'L-20261119-0042';
-const SECOND_NO = `${FIRST_NO}-2`;
-const PAPER_VERSION = 2;
+export const SECOND_NO = `${FIRST_NO}-2`;
+export const PAPER_VERSION = 2;
 const CONCLUDED_AT = '2026-11-19T09:40:00Z';
 const PAID_AT = '2027-01-31T05:07:22Z';
 /** 고치는 화면을 연 때 2월 10일 20:14(한국 시간), 답 기한은 하루 뒤 */
@@ -80,14 +80,14 @@ const URL_TTL_MS = 5 * 60_000;
  * 7a 고치기부터(s1), 7a-live 보내고 8초 뒤 상대가 수락하고 서명, 7a-wait 답 기다림(s3), 7a-accepted 수락은 했고 상대 서명 전, 7a-sign 내 서명 차례(s4),
  * 7a-live-reject 보는 동안 거절(a3), 7a-live-expired 답 기한 지남(a4), 7a-open 보내면 이미 보낸 요청이 있음(a1), 7a-theirs 상대가 먼저 보냄(a1b),
  * 7a-fail 앱이 보내지 못함(a2), 7a-limit 3번 다 씀(a6), 7a-tight 이미 나눈 2-1회차와 2-2회차가 하루 차이라 2-1회차는 못 바꿈, 7a-applying 두 사람이 서명했는데 아직 수락됨, 7a-repaying 갚기 결과 기다림, 7a-stale 그사이 남은 돈이 바뀜, 7a-lost 저장되고 응답만 못 받음, 7a-lost-none 첫 요청이 서버에 닿지 않음, 7a-lost-503 저장됐는데 답이 503,
- * 7a-withdraw-late 거두는 사이 상대가 먼저 수락.
+ * 7a-withdraw-late 거두는 사이 상대가 먼저 수락, 7a-after-theirs 상대가 보낸 요청(2회차를 3월 7일로)을 내가 거절한 뒤.
  * 7c 거절됨, 7c-noreason 이유 없음, 7c-postpone 미루기가 거절됨, 7c-again 두 번째 거절, 7c-late 다시 제안 기한이 지나 끝남(a1), 7c-full 요청 3번 다 씀(a2), 7c-old 끝난 변경 뒤 일정이 바뀜. 뒤 셋은 requestId 를 붙인다.
  * 7b 답하기(s1), 7b-postpone 날짜 미루기, 7b-nomessage 보낸 말 없음, 7b-sign 내 서명 차례(s3), 7b-signed 서명하고 상대를 기다림, 7b-expired a5, 7b-withdrawn a7, 7b-applied 새 일정,
  * 7b-a5 수락하면 기한 지남, 7b-repaying 수락하면 갚기 결과 기다림, 7b-balance 수락하면 남은 돈이 바뀜, 7b-lost, 7b-lost-none 위와 같음, 7b-503 저장 안 되고 답이 503, 7b-live-withdrawn 보는 동안 거둠, 7b-live-applied 상대까지 서명
  */
 export const CHANGE_SCENARIOS = [
   '7a', '7a-live', '7a-wait', '7a-accepted', '7a-sign', '7a-live-reject', '7a-live-expired', '7a-open', '7a-theirs', '7a-fail', '7a-limit', '7a-repaying', '7a-stale',
-  '7a-lost', '7a-lost-none', '7a-lost-503', '7a-withdraw-late', '7a-tight', '7a-applying',
+  '7a-lost', '7a-lost-none', '7a-lost-503', '7a-withdraw-late', '7a-tight', '7a-applying', '7a-after-theirs',
   '7c', '7c-noreason', '7c-postpone', '7c-again', '7c-late', '7c-full', '7c-old',
   '7b', '7b-postpone', '7b-nomessage', '7b-sign', '7b-signed', '7b-expired', '7b-withdrawn', '7b-applied', '7b-a5', '7b-repaying', '7b-balance', '7b-lost', '7b-lost-none', '7b-503',
   '7b-live-withdrawn', '7b-live-applied',
@@ -175,6 +175,7 @@ const STARTS: Partial<Record<ChangeScenario, Start>> = {
   '7a-accepted': { changes: [requestOf(ACCEPTED)], now: ACCEPTED_AT, unsigned: true },
   '7a-sign': { changes: [requestOf(ACCEPTED)], now: LENDER_SIGNED_AT },
   '7a-theirs': { changes: [requestOf({ requesterRole: 'LENDER', message: '3월 5일에 나머지를 줘도 괜찮아요.' })], now: OPENED_AT },
+  '7a-after-theirs': { changes: [requestOf({ ...REJECTED, ...POSTPONE, requesterRole: 'LENDER', after: [item('2', '2027-03-07', 100_000), THIRD], message: undefined, rejectMessage: null })], now: LENDER_SIGNED_AT },
   '7c': { changes: [requestOf(REJECTED)], now: LENDER_SIGNED_AT },
   '7c-noreason': { changes: [requestOf({ ...REJECTED, rejectReasonCode: null, rejectMessage: null })], now: LENDER_SIGNED_AT },
   '7c-postpone': { changes: [requestOf({ ...REJECTED, ...POSTPONE })], now: LENDER_SIGNED_AT },
@@ -448,6 +449,10 @@ const won = (amount: number) => `${withComma(amount)}원`;
 
 /** 원문 글. 피그마 7a s4b 의 종이 글이고 실제 글은 서버 몫이다. 계약일은 날짜 대신 「두 사람 서명이 모두 끝난 날」(7m 목업과 같음) */
 function paperContent(change: ChangeRequest): OriginalContent {
+  const at = (iso: string | null | undefined) => {
+    const time = new Date(Date.parse(iso ?? change.createdAt) + 9 * 3_600_000).toISOString();
+    return `${dayWords(time.slice(0, 10))} ${time.slice(11, 16)}`;
+  };
   const [doyun, harin] = [mockMyParty('LENDER'), mockMyParty('BORROWER')];
   const kept = change.before.filter((old) => change.after.some((next) => next.label === old.label && next.dueDate === old.dueDate));
   const rows = swapGroups(change).flatMap(({ target, rows: next }) =>
@@ -474,7 +479,7 @@ function paperContent(change: ChangeRequest): OriginalContent {
       {
         no: 5,
         title: '체결 방식',
-        body: `이 계약은 ${harin.name}의 변경 요청(2027년 2월 10일 20:14)과 ${doyun.name}의 수락(2027년 2월 11일 09:12)을 거쳐 각자의 기기에서 본인인증 후 전자서명하는 방식으로 체결한다.`,
+        body: `이 계약은 ${harin.name}의 변경 요청(${at(change.createdAt)})과 ${doyun.name}의 수락(${at(change.answeredAt)})을 거쳐 각자의 기기에서 본인인증 후 전자서명하는 방식으로 체결한다.`,
       },
       { no: 6, title: '지금까지 거래', body: '채무자는 2026년 11월 19일 300,000원을 빌렸다. 1회차 100,000원은 2027년 1월 31일에 갚았고 남은 돈은 200,000원이다.' },
       { no: 7, title: '바뀐 내용', body: '' },
@@ -495,17 +500,21 @@ function paperChange(contractId: StoryId, version: number): ChangeRequest {
 
 const termsOf = (change: ChangeRequest) => ({ amount: 300_000, installments: change.after });
 
-/** 새 차용증 원문 「PDF」 바이트. 진짜 PDF 가 아니라 글을 이은 것(original.ts 와 같은 방식) */
-export function mockStoryPaperBytes(contractId: StoryId, version: number): Uint8Array {
-  const change = paperChange(contractId, version);
+/** 새 차용증 원문 「PDF」 바이트. 진짜 PDF 가 아니라 글을 이은 것(original.ts 와 같은 방식). 도우미가 보낸 요청(helperPaper.ts)도 쓴다 */
+export function changePaperBytes(change: ChangeRequest): Uint8Array {
   return utf8Bytes(`%PDF-1.7 baroborrow mock change paper\n${JSON.stringify({ contractNo: SECOND_NO, terms: termsOf(change), content: paperContent(change) })}\n%%EOF`);
 }
 
-/** API-DOC-01 type=ORIGINAL&version=n. 원문 스위치(만드는 중, 지문 다름)는 처음 차용증과 같다 */
-export function mockStoryPaper(contractId: StoryId, version: number, flags: DevFlags, clock = Date.now()): OriginalDocument {
-  const change = paperChange(contractId, version);
+export const mockStoryPaperBytes = (contractId: StoryId, version: number): Uint8Array => changePaperBytes(paperChange(contractId, version));
+
+/** API-DOC-01 type=ORIGINAL&version=n */
+export const mockStoryPaper = (contractId: StoryId, version: number, flags: DevFlags, clock = Date.now()): OriginalDocument =>
+  changePaperOf(contractId, version, paperChange(contractId, version), flags, clock);
+
+/** 원문 응답. 원문 스위치(만드는 중, 지문 다름)는 처음 차용증과 같다 */
+export function changePaperOf(contractId: number, version: number, change: ChangeRequest, flags: DevFlags, clock = Date.now()): OriginalDocument {
   const ready = !flags.originalGenerating;
-  const hash = ready ? sha256Hex(mockStoryPaperBytes(contractId, version)) : null;
+  const hash = ready ? sha256Hex(changePaperBytes(change)) : null;
   return {
     documentId: 9182,
     contractNo: SECOND_NO,
