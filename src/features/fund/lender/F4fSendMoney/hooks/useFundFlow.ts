@@ -2,8 +2,8 @@
 // idle(상세로 고른 s1, s1b) → pin(s2) → sending(s2 보내는 중) → waiting(확인 중) → arrived(s4)
 //   - PIN 이 맞으면 시도(새 요청번호)를 하나 열고 보낸다. 답을 잃으면 같은 번호, 같은 토큰으로 한 번만 다시 보낸다. 끝나지 않은 앞 시도가 있으면 보내지 않고 그 결과를 확인한다.
 //   - 승인 토큰은 보내는 함수 안에만 둔다(상태, 주소, 저장소, 쿼리 저장소, 시도 기억에 넣지 않음).
-//   - 주계좌가 없으면(내 정보 primaryAccount null) PIN 을 받지 않고 a0 을 띄운다(askAccount). PIN 이 맞은 뒤에도 내 정보를 새로 읽어 주계좌가 있을 때만 시도를 열고 보낸다.
-//     새로 읽지 못하면 보내지 않고 s1 로 돌아간다. 아직 시도가 없어 돈이 나갔는지 모르는 상태가 되지 않는다.
+//   - 주계좌가 없으면(내 정보 primaryAccount 가 null 이거나 빠짐) PIN 을 받지 않고 a0 을 띄운다(askAccount). PIN 이 맞은 뒤에도 내 정보를 새로 읽어 주계좌가 있을 때만 시도를 열고 보낸다.
+//     새로 읽지 못하거나 그사이 취소 요청이 온 것을 알면 보내지 않고 s1 로 돌아간다. 아직 시도가 없어 돈이 나갔는지 모르는 상태가 되지 않는다.
 //   - 화면을 떠나거나 계정이 바뀌면(세션 차례 번호) 확인을 멈추고 어떤 요청도 더 보내지 않는다.
 //   - 실패한 뒤에는 새로 읽은 상세가 올 때까지 보내기를 잠근다(locked). 송금 결과로 안 실패면 약속이 처리 중에서 돌아올 때까지 잠근다.
 //     그 밖에는 새로 읽은 상세가 처리 중이면 다른 송금이라 확인 중으로 간다.
@@ -84,6 +84,11 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, hasAccount, 
   const following = useRef(false);
   /** PIN 이 맞은 뒤 보내기 전에 내 정보를 새로 읽는 중 */
   const checkingAccount = useRef(false);
+  /** 지금 상세의 단계. 내 정보를 새로 읽는 사이 바뀌었는지 보내기 직전에 본다 */
+  const stageNow = useRef(stage);
+  useEffect(() => {
+    stageNow.current = stage;
+  }, [stage]);
   /** a0 「주계좌를 먼저 등록해 주세요」 */
   const [askAccount, setAskAccount] = useState(false);
   /** 확인하는 중인 시도 */
@@ -254,6 +259,11 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, hasAccount, 
         (me) => {
           checkingAccount.current = false;
           if (!alive.current || generation !== sessionGeneration()) return;
+          // 그사이 취소 요청이 왔거나 다른 기기에서 보냈으면 그 단계의 화면을 보인다
+          if (stageNow.current !== 'ready') {
+            setStep('idle');
+            return;
+          }
           if (me.primaryAccount) {
             send(approval, received);
             return;

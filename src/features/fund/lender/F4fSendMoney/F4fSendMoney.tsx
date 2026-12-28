@@ -63,7 +63,7 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
 
   const cancelSending = useCancelSending(contractId);
   const unread = useFundUnread(contractId, updatedAt);
-  const hasAccount = me.primaryAccount !== null;
+  const hasAccount = Boolean(me.primaryAccount);
   const flow = useFundFlow({ contractId, userId: me.userId, stage, updatedAt, hasAccount, canSend: amount !== undefined && !cancelSending && !unread });
 
   const [dialog, setDialog] = useState<'ask' | 'agree' | null>(null);

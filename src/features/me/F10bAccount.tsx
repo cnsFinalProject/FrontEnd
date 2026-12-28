@@ -56,6 +56,8 @@ export function F10bAccount() {
   /** a2 계좌 등록 실패 창 */
   const [registerFailed, setRegisterFailed] = useState(false);
   const [pickedRef, setPickedRef] = useState<string | null>(null);
+  /** 확인 창을 연 때 쓰던 주계좌가 없었는지(처음 등록). 등록 중 내 정보에 새 주계좌가 들어와도 창과 결과 글이 바꾸기로 뒤집히지 않게 잡아 둔다 */
+  const [first, setFirst] = useState(false);
   /** 확인 창에 띄운 계좌. 창을 연 순간의 계좌를 잡아 두고, 바꾸기도 이 계좌로 보낸다 */
   const [target, setTarget] = useState<AccountView | null>(null);
 
@@ -93,11 +95,14 @@ export function F10bAccount() {
   // F10a 로 돌아간다. 주소로 바로 열어 스택에 F10a 가 없으면 F10a 로 바꾼다(dismissTo)
   const backToMe = () => router.dismissTo('/(tabs)/me');
 
+  const openConfirm = () => {
+    setFirst(!me.data?.primaryAccount);
+    setTarget(picked ?? null);
+  };
+
   const confirmChange = () => {
     if (!target || targetGone || unsure) return;
     const sent = target;
-    /** 쓰던 주계좌가 없었는지 */
-    const first = !me.data?.primaryAccount;
     change.mutate(
       { candidateId: sent.accountRef },
       {
@@ -114,13 +119,15 @@ export function F10bAccount() {
             const now = queryClient.getQueryState<Me>(userKeys.me);
             if (!now || now.status === 'error') {
               setUnsure(true);
-              toast('주계좌가 바뀌었는지 확인하지 못했어요', { sub: '지금 계좌를 다시 불러와 주세요' });
+              toast(first ? '주계좌가 등록됐는지 확인하지 못했어요' : '주계좌가 바뀌었는지 확인하지 못했어요', { sub: '지금 계좌를 다시 불러와 주세요' });
             } else if (now.data?.primaryAccount?.accountRef === sent.accountRef) {
               backToMe();
               toast(first ? '주계좌를 등록했어요' : '주계좌를 바꿨어요');
-            } else toast('주계좌는 그대로예요', { sub: '지금 계좌를 다시 불러왔어요' });
-          } else if (code && STALE_CANDIDATE.has(code)) toast('이 계좌로는 바꿀 수 없어요', { sub: '목록을 다시 불러왔어요' });
-          else if (code === 'CONSENT_REQUIRED') toast('오픈뱅킹 동의를 다시 받아야 해요', { sub: '지금 주계좌는 그대로예요' });
+            } else if (first) toast('주계좌를 등록하지 못했어요', { sub: '잠시 뒤 다시 해 주세요' });
+            else toast('주계좌는 그대로예요', { sub: '지금 계좌를 다시 불러왔어요' });
+          } else if (code && STALE_CANDIDATE.has(code)) toast(first ? '이 계좌는 등록할 수 없어요' : '이 계좌로는 바꿀 수 없어요', { sub: '목록을 다시 불러왔어요' });
+          else if (code === 'CONSENT_REQUIRED') toast('오픈뱅킹 동의를 다시 받아야 해요', { sub: first ? '동의한 뒤 다시 등록해 주세요' : '지금 주계좌는 그대로예요' });
+          else if (first) toast('주계좌를 등록하지 못했어요', { sub: '잠시 뒤 다시 해 주세요' });
           else toast('주계좌를 바꾸지 못했어요', { sub: '지금 주계좌는 그대로예요' });
         },
       },
@@ -244,11 +251,11 @@ export function F10bAccount() {
                 </View>
                 {unsure ? (
                   <View style={styles.message}>
-                    <Text style={styles.messageText}>주계좌가 바뀌었는지 먼저 확인해 주세요</Text>
+                    <Text style={styles.messageText}>{first ? '주계좌가 등록됐는지 먼저 확인해 주세요' : '주계좌가 바뀌었는지 먼저 확인해 주세요'}</Text>
                     <Button kind="text" label="지금 계좌 다시 불러오기" busy={rechecking} onPress={recheck} />
                   </View>
                 ) : null}
-                <Button label="주계좌로 쓰기" disabled={unsure || change.isPending} onPress={() => setTarget(picked ?? null)} />
+                <Button label="주계좌로 쓰기" disabled={unsure || change.isPending} onPress={openConfirm} />
               </>
             )}
           </MePlate>
@@ -257,7 +264,7 @@ export function F10bAccount() {
       <A1ChangeAccount
         visible={target !== null && !unsure && (!targetGone || change.isPending)}
         account={target ?? undefined}
-        first={!current}
+        first={first}
         busy={change.isPending}
         onClose={() => setTarget(null)}
         onChange={confirmChange}
