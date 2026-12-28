@@ -3,28 +3,15 @@
 // 화면이 안 보이면(다른 탭) 멈춘다. 기기의 「동작 줄이기」가 켜져 있으면 바꾸지 않는다(reduceMotion, 카드가 무엇을 보일지는 NameSlot 이 정함).
 
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { useCallback, useState } from 'react';
+
+import { useReduceMotion } from './useReduceMotion';
 
 export const PILL_INTERVAL_MS = 3_000;
 
 export function usePillPhase(): { showStatus: boolean; reduceMotion: boolean } {
   const [showStatus, setShowStatus] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((value) => {
-        if (alive) setReduceMotion(value);
-      })
-      .catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => {
-      alive = false;
-      subscription.remove();
-    };
-  }, []);
+  const reduceMotion = useReduceMotion();
 
   useFocusEffect(
     useCallback(() => {

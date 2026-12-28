@@ -1,0 +1,135 @@
+// F1h 계정 찾기를 로그인하지 않고(F1a, F1g) 열었을 때와 로그인한 채(F10d 비밀번호 바꾸기, 주소 from=change) 열었을 때 갈 곳이 다른지
+// 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진 (4.2.2)
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+
+import type * as AuthMock from '../../../api/mock/fixtures/auth.ts';
+import type * as TestIdentity from '../../../lib/testIdentity.ts';
+import type * as DevState from '../../../store/devState.ts';
+import { closeScreens, openScreen, query, real, setCanGoBack, setSearchParams } from '../../connect/shared/testing/renderScreen.ts';
+
+const { useDevState } = real<typeof DevState>('store/devState');
+const { resetAuthMock } = real<typeof AuthMock>('api/mock/fixtures/auth');
+const { closeTestIdentityWindow, registerTestIdentityHost } = real<typeof TestIdentity>('lib/testIdentity');
+
+const LOGIN_ID = { how: 'dismissTo', to: '/(auth)/login-id' };
+const PASSWORD = { how: 'dismissTo', to: '/(tabs)/me/password', options: { withAnchor: true } };
+const FIND_SIGNED_IN = { pathname: '/(auth)/find', params: { from: 'change' } };
+const BACK_LABEL = '비밀번호 바꾸기로 돌아가기';
+
+type Screen = Awaited<ReturnType<typeof openScreen>>;
+type Action = { label: string; onPress: () => void };
+type Sheet = { title: string; body: string; primary: Action; secondary?: Action };
+
+let unhost: () => void;
+beforeEach(() => {
+  resetAuthMock();
+  unhost = registerTestIdentityHost();
+});
+afterEach(async () => {
+  await closeScreens();
+  unhost();
+  useDevState.getState().reset();
+});
+
+const open = (path: string, name: string) => openScreen({ path, name }, {}, new query.QueryClient({ defaultOptions: { queries: { retry: false } } }));
+
+/** 본인인증까지 마친다. from 은 온 곳(없으면 로그인 전) */
+async function verified(from?: string): Promise<Screen> {
+  setSearchParams({ from });
+  const screen = await open('features/auth/F1hFindAccount/F1hFindAccount', 'F1hFindAccount');
+  await screen.press('본인인증 하기');
+  await screen.run(() => closeTestIdentityWindow(true));
+  return screen;
+}
+const found = async (screen: Screen) => assert.ok(await screen.until(() => screen.canPress('비밀번호도 재설정')));
+
+test('로그인하지 않고 찾았으면 「이 아이디로 로그인」, 「그냥 로그인할게요」가 F1g 로 간다', async () => {
+  const screen = await verified();
+  await found(screen);
+  await screen.press('이 아이디로 로그인');
+  await screen.press('비밀번호도 재설정');
+  await screen.press('그냥 로그인할게요');
+  assert.deepEqual(screen.navigations, [LOGIN_ID, LOGIN_ID]);
+});
+
+test('로그인한 채(F10d) 찾았으면 로그인 화면을 열지 않고, 두 버튼 모두 「비밀번호 바꾸기로 돌아가기」로 온 화면에 돌아간다', async () => {
+  const screen = await verified('change');
+  await found(screen);
+  assert.equal(screen.button('이 아이디로 로그인'), undefined);
+  await screen.press(BACK_LABEL);
+  await screen.press('비밀번호도 재설정');
+  assert.equal(screen.button('그냥 로그인할게요'), undefined);
+  await screen.press(BACK_LABEL);
+  assert.deepEqual(screen.navigations, [PASSWORD, PASSWORD]);
+});
+
+test('로그인한 채 연 것은 새 비밀번호 화면(F1h 이어서)과 거기서 다시 찾을 때도 이어진다', async () => {
+  const screen = await verified('change');
+  await found(screen);
+  await screen.press('비밀번호도 재설정');
+  await screen.press('새 비밀번호 설정');
+  const { to } = screen.navigations[0] as { to: { pathname: string; params: Record<string, string> } };
+  assert.equal(to.pathname, '/(auth)/new-password');
+  assert.equal(to.params.from, 'change');
+  await closeScreens();
+
+  // 재설정 표가 없어 a2 「아이디가 기억 안 나요」 → 다시 F1h. 온 화면이 없을 때의 뒤로도 F1h
+  for (const [from, href] of [
+    ['change', FIND_SIGNED_IN],
+    [undefined, '/(auth)/find'],
+  ] as const) {
+    setSearchParams({ flow: 'gone', from });
+    setCanGoBack(false);
+    const next = await open('features/auth/F1hFindAccount/F1hNewPassword', 'F1hNewPassword');
+    await next.back();
+    await next.run(() => (next.sheet() as Sheet).primary.onPress());
+    assert.deepEqual(next.navigations, [
+      { how: 'replace', to: href },
+      { how: 'replace', to: href },
+    ]);
+    await closeScreens();
+  }
+});
+
+test('a3 가입한 아이디 없음: 로그인 전이면 「회원가입」, 로그인한 채면 가입 대신 비밀번호 바꾸기로 돌아간다', async () => {
+  useDevState.setState({ accountNotFound: true });
+  const before = await verified();
+  assert.ok(await before.until(() => before.sheet() !== undefined));
+  assert.equal((before.sheet() as Sheet).primary.label, '회원가입');
+  await before.run(() => (before.sheet() as Sheet).primary.onPress());
+  assert.deepEqual(before.navigations, [{ how: 'replace', to: '/(auth)/signup' }]);
+  await closeScreens();
+
+  const screen = await verified('change');
+  assert.ok(await screen.until(() => screen.sheet() !== undefined));
+  const sheet = screen.sheet() as Sheet;
+  assert.equal(sheet.title, '가입한 아이디가 없어요');
+  assert.ok(!sheet.body.includes('가입부터'));
+  assert.deepEqual([sheet.primary.label, sheet.secondary?.label], ['다시 확인하기', BACK_LABEL]);
+  await screen.run(() => sheet.secondary?.onPress());
+  assert.deepEqual(screen.navigations, [PASSWORD]);
+});
+
+test('앱바 뒤로: 온 화면이 있으면 그리로, 없으면(새로고침) 로그인한 채면 비밀번호 바꾸기, 아니면 F1a', async () => {
+  for (const [from, away] of [
+    ['change', PASSWORD],
+    [undefined, { how: 'replace', to: '/(auth)/login' }],
+  ] as const) {
+    setSearchParams({ from });
+    const screen = await open('features/auth/F1hFindAccount/F1hFindAccount', 'F1hFindAccount');
+    await screen.back();
+    setCanGoBack(false);
+    await screen.back();
+    assert.deepEqual(screen.navigations, [{ how: 'back' }, away]);
+    await closeScreens();
+  }
+});
+
+test('F10d 의 「지금 비밀번호가 기억 안 나요」는 로그인한 채 왔다는 표시를 달고 F1h 를 연다', async () => {
+  const screen = await open('features/me/F10dPassword', 'F10dPassword');
+  const link = screen.parts('Pressable').find((part) => part.accessibilityHint === '계정 찾기로 가요') as { onPress: () => void };
+  await screen.run(() => link.onPress());
+  assert.deepEqual(screen.navigations, [{ how: 'push', to: FIND_SIGNED_IN }]);
+});

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type * as DevState from '../../../store/devState.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setFocused } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
 const overdueMock = real<{
@@ -79,7 +79,7 @@ test('정상 「알겠어요」 → s2, 두 번 눌러도 한 번, 약속 보기
   assert.ok(screen.has('하린님이 날짜를 고치면 옛 알림도 남아요'));
   assert.equal(overdueMock.mockOverdueNotes(1061)[0].answer, 'ACK');
   await screen.press('약속 보기');
-  assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]', params: { id: '1061' } } });
+  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: { pathname: '/contract/[id]', params: { id: '1061' } } });
 });
 
 test('「거절하기」 → a1 확인 → s3 거절했어요(약속 조건은 그대로, 다음 회차)', async () => {
@@ -299,4 +299,68 @@ test('a1 이 떠 있는 동안 새 알림이 오면 창이 닫히고 보내지 �
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
   assert.ok(await screen.until(() => plate(screen, '거절했어요')), 's3');
   assert.deepEqual(posts, [{ noteId: fresh, answer: 'DECLINE' }]);
+});
+
+/** 회차(API-TR-03)와 날짜 알림(API-TR-10) 읽기를 센다. holdFirst 로 고른 쪽의 첫 읽기는 그때의 값을 받아 놓고 release 를 부를 때 돌려준다(느린 인터넷) */
+function watchReads(client: ReturnType<typeof newClient>, holdFirst?: 'installments' | 'notes') {
+  const sent = { installments: 0, notes: 0 };
+  const got = { installments: 0, notes: 0 };
+  let release = () => undefined as void;
+  const slow = new Promise<void>((resolve) => (release = resolve));
+  const keys = { installments: contractKeys.installments(1061), notes: repayApi.overdueKeys.notes(1061) };
+  for (const name of ['installments', 'notes'] as const) {
+    client.setQueryDefaults(keys[name], {
+      persister: async (read, context) => {
+        sent[name] += 1;
+        const held = name === holdFirst && sent[name] === 1;
+        const value = await read(context);
+        got[name] += 1;
+        if (held) await slow;
+        return value;
+      },
+    });
+  }
+  return { sent, got, keys, release: () => release() };
+}
+
+for (const [name, label, change, changed] of [
+  ['notes', '날짜 알림', () => void resend(), (screen: Screen) => bubbleTitle(screen) === '3/8(월)에\n갚을 수 있대요'],
+  ['installments', '회차', () => overdueMock.setMockOverdueScenario('paid'), (screen: Screen) => screen.has('이미 받은 회차라 답하지 않아도 돼요')],
+] as const) {
+  for (const leave of ['다른 화면에 가려짐', '화면을 닫음'] as const) {
+    test(`첫 ${label} 읽기가 끝나기 전에 떠났다가(${leave}) 그사이 값이 바뀐 뒤 돌아오면, 그 읽기를 기다리지 않고 새로 읽는다(PR #124 리뷰)`, async () => {
+      const client = newClient();
+      const reads = watchReads(client, name);
+      let screen = await open(null, client);
+      assert.ok(await screen.until(() => reads.got.installments === 1 && reads.got.notes === 1));
+      if (leave === '화면을 닫음') await screen.close();
+      else await screen.run(() => setFocused(false));
+      change();
+      assert.equal(client.getQueryData(reads.keys[name]), undefined, '아직 읽은 값이 없다');
+      if (leave === '화면을 닫음') screen = await openScreen(ROUTE, { contractId: 1061 }, client);
+      else await screen.run(() => setFocused(true));
+      assert.ok(await screen.until(() => changed(screen)), '새 값이 보인다');
+      // 버린 읽기의 옛 값이 뒤늦게 와도 덮지 않는다
+      await screen.run(reads.release);
+      await screen.wait(400);
+      assert.ok(changed(screen), '옛 값으로 돌아가지 않는다');
+      assert.equal(reads.sent[name], 2, '돌아와서 한 번만 새로 읽는다');
+    });
+  }
+}
+
+test('들어올 때 회차와 날짜 알림은 한 번씩만 읽는다: 읽은 값이 없을 때, 방금 읽은 값이 있을 때, 오래된 값이 있을 때', async () => {
+  const client = newClient();
+  const reads = watchReads(client);
+  for (const age of [null, 0, 60_000]) {
+    for (const queryKey of Object.values(reads.keys)) {
+      if (age !== null) client.setQueryData(queryKey, client.getQueryData(queryKey), { updatedAt: Date.now() - age });
+    }
+    Object.assign(reads.sent, { installments: 0, notes: 0 });
+    const screen = await openScreen(ROUTE, { contractId: 1061 }, client);
+    assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+    await screen.wait(600);
+    assert.deepEqual(reads.sent, { installments: 1, notes: 1 }, `값의 나이 ${age}`);
+    await screen.close();
+  }
 });

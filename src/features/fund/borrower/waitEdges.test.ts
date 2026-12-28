@@ -112,6 +112,60 @@ test('거두려다 거절된 뒤 다시 요청했으면, 그 거절을 못 본 �
   assert.equal(sheetTitle(screen), TOO_LATE);
 });
 
+test('막혔던 송금이 되돌아오고 상대가 취소를 요청한 뒤 다시 보냈으면, 옛 취소 실패로 a6 을 띄우지 않는다', async () => {
+  const { screen, client } = await open(ids.waiting);
+  await screen.press('취소 요청하기');
+  peer(ids.waiting, 'send');
+  await tapPrimary(screen);
+  assert.ok(await screen.until(() => bubble(screen).includes('보내고 있어요'), 1_000));
+  // 다시 읽기 사이에 되돌아오고 요청까지 와서 s1 을 거치지 않는다
+  peer(ids.waiting, 'return');
+  peer(ids.waiting, 'ask');
+  await refetch(screen, client, ids.waiting);
+  assert.ok(await screen.until(() => sheetTitle(screen) === '도윤님이 취소하자고 해요', 1_000));
+  const reject = fundMock.rejectCancel;
+  const fake = (...args: Parameters<typeof reject>) => {
+    const answer = reject(...args);
+    peer(ids.waiting, 'send');
+    return answer;
+  };
+  await swapped('rejectCancel', fake, async () => {
+    await tapPrimary(screen);
+    await arrive(screen);
+  });
+  assert.equal(sheetTitle(screen), undefined);
+});
+
+test('취소가 송금에 막힌 뒤 첫 다시 읽기가 실패해도, 다음에 읽은 상태로 a6 을 띄울지 정한다', async () => {
+  for (const after of ['sending', 'returned', 'asked'] as const) {
+    const { screen, client } = await open(ids.waiting);
+    await screen.press('취소 요청하기');
+    peer(ids.waiting, 'send');
+    const blocked = () => {
+      useDevState.setState({ networkError: true });
+      throw { code: 'FUNDING_IN_PROGRESS', status: 409, message: '' };
+    };
+    await swapped('requestCancel', blocked, async () => {
+      await tapPrimary(screen);
+      assert.ok(await screen.until(() => sheetTitle(screen) === '불러오지 못했어요', 1_000), after);
+    });
+    if (after !== 'sending') peer(ids.waiting, 'return');
+    if (after === 'asked') peer(ids.waiting, 'ask');
+    useDevState.setState({ networkError: false });
+    await tapPrimary(screen);
+    const next = { sending: '보내고 있어요', returned: '보낼 차례예요', asked: '답해 주세요' }[after];
+    assert.ok(await screen.until(() => sheetTitle(screen) !== '불러오지 못했어요' && bubble(screen).includes(next), 1_000), after);
+    if (after === 'asked') peer(ids.waiting, 'withdraw');
+    if (after !== 'sending') peer(ids.waiting, 'send');
+    await refetch(screen, client, ids.waiting);
+    await arrive(screen);
+    assert.equal(sheetTitle(screen), after === 'sending' ? TOO_LATE : undefined, after);
+    await closeScreens();
+    fundMock.resetFundMock();
+    real<{ resetNegotiateMock: () => void }>('api/mock/fixtures/negotiate').resetNegotiateMock();
+  }
+});
+
 // ─── a5 는 거둔 사람에게 뜨지 않는다 ───
 
 test('거두기가 5xx 로 끝나고 늦게 처리되면, 한참 뒤 돌아와 다시 거두다 4xx 로 막혀도 거절됐다고 하지 않는다', async () => {
@@ -315,4 +369,65 @@ test('캐시에 있던 약속으로 F4i 를 연 뒤 첫 다시 읽기가 실패�
   assert.ok(await screen.until(() => screen.has('최신 내용을 불러오지 못했어요'), 8_000));
   assert.ok(bubble(screen).includes('보낼 차례예요'));
   assert.ok(screen.canPress('취소 요청하기'));
+});
+
+// ─── 캐시로 다시 열기 ───
+
+/** F4i 를 열어 캐시에 남기고 나간다 */
+async function leaveCached(id: number) {
+  const client = newClient();
+  await (await open(id, client)).screen.close();
+  return client;
+}
+
+test('캐시에 보내는 중으로 남은 약속을 도착한 뒤 다시 열면 F4j 가 아니라 약속 상세로 간다', async () => {
+  for (const away of [0, 31_000]) {
+    const client = await leaveCached(ids.waitSending);
+    await pass(away);
+    peer(ids.waitSending, 'arrive');
+    const { screen } = await open(ids.waitSending, client);
+    assert.ok(await screen.until(() => screen.navigations.length > 0 || arrived(screen), 6_000));
+    assert.ok(!arrived(screen), String(away));
+    assert.deepEqual(moved(screen), ['/contract/[id]'], String(away));
+    await closeScreens();
+    fundMock.resetFundMock();
+    real<{ resetNegotiateMock: () => void }>('api/mock/fixtures/negotiate').resetNegotiateMock();
+  }
+});
+
+test('캐시로 다시 열어도 새로 읽은 상태가 아직 보내는 중이면, 보는 도중 도착할 때 F4j 로 바뀐다', async () => {
+  const client = await leaveCached(ids.waitSending);
+  const { screen } = await open(ids.waitSending, client);
+  await screen.wait(1_000);
+  peer(ids.waitSending, 'arrive');
+  await arrive(screen);
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('캐시로 다시 연 뒤 첫 읽기가 실패하면 F4i 를 두고, 다시 읽혀 이미 도착했으면 약속 상세로 간다', async () => {
+  const client = await leaveCached(ids.waitSending);
+  peer(ids.waitSending, 'arrive');
+  useDevState.setState({ networkError: true });
+  const { screen } = await open(ids.waitSending, client);
+  assert.ok(await screen.until(() => screen.has('최신 내용을 불러오지 못했어요'), 8_000));
+  assert.ok(bubble(screen).includes('보내고 있어요'));
+  useDevState.setState({ networkError: false });
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.navigations.length > 0 || arrived(screen), 1_000));
+  assert.deepEqual(moved(screen), ['/contract/[id]']);
+});
+
+test('첫 읽기가 실패한 F4i 에서 취소를 요청했다가 이미 도착한 것을 알면, 상세로 넘기지 않고 F4j 에서 a6 을 띄운다', async () => {
+  const client = await leaveCached(ids.waiting);
+  useDevState.setState({ networkError: true });
+  const { screen } = await open(ids.waiting, client);
+  assert.ok(await screen.until(() => screen.has('최신 내용을 불러오지 못했어요'), 8_000));
+  peer(ids.waiting, 'send');
+  peer(ids.waiting, 'arrive');
+  useDevState.setState({ networkError: false });
+  await screen.press('취소 요청하기');
+  await tapPrimary(screen);
+  await arrive(screen);
+  assert.equal(sheetTitle(screen), TOO_LATE);
+  assert.deepEqual(screen.navigations, []);
 });

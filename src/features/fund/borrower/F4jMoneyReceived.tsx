@@ -48,6 +48,8 @@ type Props = {
 export function F4jMoneyReceived({ contractId, money, peerCall, onPromise, onDocument, onHome, children }: Props) {
   /** 다시 읽기를 그만둠. 「다시 불러오기」를 누르면 처음부터 */
   const [gaveUp, setGaveUp] = useState(false);
+  /** 한 번이라도 그만둠. 다시 읽는 동안에도 안내와 버튼을 일정이 올 때까지 남긴다 */
+  const [late, setLate] = useState(false);
   const read = useInstallments(contractId, {
     networkMode: 'always',
     refetchOnMount: 'always',
@@ -59,7 +61,10 @@ export function F4jMoneyReceived({ contractId, money, peerCall, onPromise, onDoc
   const settled = complete(read.data);
   useEffect(() => {
     if (settled || gaveUp) return;
-    const timer = setTimeout(() => setGaveUp(true), REREAD_LIMIT_MS);
+    const timer = setTimeout(() => {
+      setGaveUp(true);
+      setLate(true);
+    }, REREAD_LIMIT_MS);
     return () => clearTimeout(timer);
   }, [settled, gaveUp]);
   const reload = () => {
@@ -111,7 +116,7 @@ export function F4jMoneyReceived({ contractId, money, peerCall, onPromise, onDoc
                     <Text style={styles.amount}>{moneyText(item.amount)}</Text>
                   </View>
                 ))}
-                {items.length > 0 ? null : gaveUp || failed ? (
+                {items.length > 0 ? null : late || failed ? (
                   <>
                     <Text style={styles.loading}>갚을 일정을 불러오지 못했어요</Text>
                     <Button kind="text" label="다시 불러오기" onPress={reload} />

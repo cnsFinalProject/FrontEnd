@@ -4,7 +4,7 @@
 // → s2 「2 새 계좌」(본인 명의 후보, 「주계좌로 쓰기」) → a1 「주계좌를 바꿀까요?」 → 「바꾸기」 → F10a + 토스트 「주계좌를 바꿨어요」.
 // 데이터: 내 정보(API-USR-19), 계좌 등록(API-TR-11 CHANGE), 후보(API-USR-06 purpose=CHANGE), 바꾸기(API-USR-07, PIN 없음), 약속 건수(API-CTR-01 ACTIVE totalCount).
 // 명세 v0.6.35(12-18, 백엔드 요청): 순서는 TR-11(CHANGE) → USR-06(CHANGE) → USR-07. 새 계좌는 등록이 끝나야 후보에 생긴다(12-16 「등록 없음」 결정을 바꿈).
-// TR-11 응답의 authorizeUrl 이 null 이면(MOCK) 바로 s2, 있으면(TESTBED) 금융결제원 화면을 열고 API-TR-12 결과를 받는 자리(hooks/testbedRegistration, P7 에서 채움).
+// TR-11 응답의 authorizeUrl 이 null 이면(MOCK) 바로 s2, 있으면(TESTBED) 금융결제원 화면을 열고 API-TR-12 결과를 받는 자리(lib/testbedRegistration, P7 에서 채움).
 // 실패 나누기(백엔드 답 12-18): 503, 500, 네트워크, 시간 초과, 결과 FAILED, TESTBED 인데 authorizeUrl 없음 → a2(피그마 2194:624). 401 → 로그인. 금융결제원 화면을 그냥 닫으면 알림창 없이 그 자리.
 // 보낸 뒤 세션이 바뀌었으면(로그아웃, 다른 계정 로그인) 그 결과로 화면을 바꾸지 않는다(PR #39 코드레빗).
 // 12.17 사용자 결정: 바꿀 수 있는 다른 계좌가 없으면 s2 에 안내 한 줄만(버튼 없음).
@@ -23,6 +23,7 @@ import { useAccountCandidates, useMe, userKeys, useSetPrimaryAccount } from '@/a
 import { accountChangeNote, registerBroken, registerFailure } from '@/domain/me';
 import { sessionGeneration } from '@/lib/session';
 import { returnToLogin } from '@/lib/sessionEnd';
+import { openTestbedRegistration } from '@/lib/testbedRegistration';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { AccountView, Me } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -34,7 +35,6 @@ import { toast } from '@/ui/toast';
 import { A1ChangeAccount, A2RegisterFailed } from './F10bAccount.dialogs';
 import { styles } from './F10bAccount.styles';
 import { endRegisterSession } from './hooks/registerSession';
-import { openTestbedRegistration } from './hooks/testbedRegistration';
 import { AccountCard } from './parts/AccountCard';
 import { MePlate } from './parts/MePlate';
 
@@ -175,7 +175,7 @@ export function F10bAccount() {
           // MOCK: registered=true, 금융결제원 화면 없이 바로 s2
           if (!result.authorizeUrl) return openCandidates();
           // TESTBED: 금융결제원 화면 → API-TR-12 → 딥링크 결과. 성공이면 s2, 실패면 a2, 그냥 닫으면 그 자리
-          const outcome = await openTestbedRegistration(result);
+          const outcome = await openTestbedRegistration(result, '모의 은행에서만 바꿀 수 있어요');
           if (sessionGeneration() !== sentIn) return;
           if (outcome === 'SUCCESS') openCandidates();
           else if (outcome === 'FAILED') setRegisterFailed(true);

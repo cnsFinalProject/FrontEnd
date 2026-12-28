@@ -65,9 +65,16 @@ export function useMe() {
 /**
  * 주계좌 후보. enabled 가 true 일 때만 읽는다(F10b 는 「주계좌 바꾸기」를 누른 뒤).
  * 인터넷이 끊겨도 요청을 시작해 오류 안내를 거치게 한다(networkMode always). 기본(online)이면 다시 읽기가 멈춰 F1c 「주계좌 등록」이 잠긴 채 남는다(PR #37 코드레빗)
+ * 가입(SIGNUP)은 화면을 열 때마다 새로 읽는다. F1c 가 전에 읽은 빈 목록을 보고 계좌 등록을 또 보내지 않게(4.2.2)
  */
 export function useAccountCandidates(purpose: AccountCandidatePurpose, enabled = true) {
-  return useQuery({ queryKey: userKeys.candidates(purpose), queryFn: () => listAccountCandidates(purpose), enabled, networkMode: 'always' });
+  return useQuery({
+    queryKey: userKeys.candidates(purpose),
+    queryFn: () => listAccountCandidates(purpose),
+    enabled,
+    networkMode: 'always',
+    refetchOnMount: purpose === 'SIGNUP' ? 'always' : true,
+  });
 }
 
 /**

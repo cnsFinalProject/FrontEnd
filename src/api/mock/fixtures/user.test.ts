@@ -122,6 +122,26 @@ test('가입 후보: 「은행 답이 늦음」이면 UPSTREAM_UNAVAILABLE(503)'
   assert.throws(() => mockAccountCandidates({ ...off, bankSlow: true }, 'SIGNUP'), { code: 'UPSTREAM_UNAVAILABLE', status: 503 });
 });
 
+test('「가입 때 등록된 계좌 없음」: 계좌 등록(API-TR-11 SIGNUP) 전에는 가입 후보가 없고, 등록한 계정에만 생긴다. 가입 완료도 그 계정 후보로 본다 (F1c)', () => {
+  resetUserMock();
+  const flags = { ...off, noMainAccount: true, signupNoAccount: true };
+  const consents = MOCK_OPENBANKING_TERMS.map(({ termsId, version }) => ({ termsId, version, agreed: true as const }));
+  const finish = () => mockCompleteSignup(flags, { pin: '582917', pinConfirm: '582917', candidateId: 'acc-doyun-01', consents }, 'doyun_park');
+  assert.deepEqual(mockAccountCandidates(flags, 'SIGNUP').items, []);
+  assert.throws(finish, { code: 'ACCOUNT_NOT_CANDIDATE' });
+  assert.throws(() => mockRegisterAccount({ ...flags, accountRegisterFail: true }, { purpose: 'SIGNUP' }), { code: 'UPSTREAM_UNAVAILABLE', status: 503 });
+  assert.deepEqual(mockAccountCandidates(flags, 'SIGNUP').items, []);
+
+  mockRegisterAccount(flags, { purpose: 'SIGNUP' }, 'someone_else');
+  assert.deepEqual(mockAccountCandidates(flags, 'SIGNUP').items, []);
+  assert.deepEqual(mockRegisterAccount(flags, { purpose: 'SIGNUP' }), { mode: 'MOCK', registered: true, authorizeUrl: null, state: null, expiresAt: null });
+  assert.deepEqual(mockAccountCandidates(flags, 'SIGNUP').items, mockAccountCandidates(off, 'SIGNUP').items);
+  // 가입 등록은 F10b 의 새 계좌를 만들지 않는다
+  assert.deepEqual(mockAccountCandidates(off, 'CHANGE').items, []);
+  resetUserMock();
+  assert.deepEqual(mockAccountCandidates(flags, 'SIGNUP').items, []);
+});
+
 test('PIN 규칙에 쓰는 생년월일은 넘긴 계정 것이다(가입한 사람이면 그 사람, 아니면 박도윤)', () => {
   resetUserMock();
   resetSignupMock();

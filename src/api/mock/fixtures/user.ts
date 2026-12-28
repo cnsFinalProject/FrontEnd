@@ -5,6 +5,7 @@
 // 명세 v0.6.35(12-18): F10b 는 계좌 등록(API-TR-11 CHANGE)이 끝나야 새 계좌가 후보(API-USR-06 CHANGE)에 생긴다.
 // 목업도 같다: 등록 전 CHANGE 후보는 빈 목록, 등록 뒤에는 새솔저축은행(B). 등록은 MOCK 모드라 웹뷰 없이 바로 끝난다(registered=true).
 // 12.18 가입 마무리(F1c, F1d): 가입 후보(SIGNUP)는 미리 등록된 주계좌 1개(명세 API-USR-06), 가입 완료(API-USR-08) 목업을 더했다.
+// 12.28 「가입 때 등록된 계좌 없음」 스위치를 켜면 가입 후보도 계좌 등록(API-TR-11 SIGNUP)을 한 뒤에만 생긴다(F1c 앞 계좌 등록).
 // 이 목업에서 가입한 사람(signup.ts mockSignupPerson)으로 로그인해 있으면 내 정보는 그 사람으로 준다(가입 대기면 PENDING).
 // 가입하다가 박도윤(doyun_park)으로 로그인하면 박도윤으로 준다(auth.ts mockCurrentLoginId, PR #37 리뷰).
 // 주계좌, 카카오 연동, 계좌 등록(CHANGE)은 아이디마다 따로 둔다. 두 계정을 번갈아 로그인해도 서로의 값을 덮지 않는다(PR #37 코드레빗, #39 진성민님 리뷰).
@@ -77,6 +78,8 @@ type AccountState = {
   kakaoLinked: boolean;
   /** API-TR-11(CHANGE)로 다른 은행 계좌를 등록했는지. 등록 전에는 CHANGE 후보가 없다(명세 v0.6.35) */
   changeRegistered: boolean;
+  /** API-TR-11(SIGNUP)로 계좌를 등록했는지. 「가입 때 등록된 계좌 없음」 스위치에서만 본다 */
+  signupRegistered: boolean;
 };
 
 /** 목업 안에서 바뀐 값. 키는 로그인 아이디 */
@@ -92,7 +95,7 @@ function stateOf(loginId: string | null): AccountState {
   const key = loginId ?? DOYUN.loginId;
   let found = userMock.get(key);
   if (!found) {
-    found = { primaryAccountRef: doyunMainAccount.accountRef, kakaoLinked: doyunMe.kakaoLinked, changeRegistered: false };
+    found = { primaryAccountRef: doyunMainAccount.accountRef, kakaoLinked: doyunMe.kakaoLinked, changeRegistered: false, signupRegistered: false };
     userMock.set(key, found);
   }
   return found;
@@ -148,11 +151,13 @@ function baseMe(flags: DevFlags): Me {
 /**
  * API-USR-06 주계좌 후보. CHANGE 는 그 계정이 계좌 등록(API-TR-11 CHANGE)을 한 뒤에만, 지금 주계좌를 뺀 본인 명의 계좌(F10b s2).
  * 등록 전이나 「바꿀 계좌 없음」이면 빈 목록, 「주계좌 없음」(가입 대기)이면 전부 준다.
- * SIGNUP(F1c)은 미리 등록된 주계좌 1개(명세). 「은행 답이 늦음」이면 UPSTREAM_UNAVAILABLE(503, F1c a2)
+ * SIGNUP(F1c)은 미리 등록된 주계좌 1개(명세). 「은행 답이 늦음」이면 UPSTREAM_UNAVAILABLE(503, F1c a2),
+ * 「가입 때 등록된 계좌 없음」이면 그 계정(loginId)이 계좌 등록(API-TR-11 SIGNUP)을 한 뒤에만 준다
  */
-export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidatePurpose): AccountCandidates {
+export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidatePurpose, loginId: string | null = mockCurrentLoginId()): AccountCandidates {
   if (purpose === 'SIGNUP') {
     if (flags.bankSlow) throw apiError('UPSTREAM_UNAVAILABLE', '은행이 아직 답을 주지 않았어요.', 503);
+    if (flags.signupNoAccount && !stateOf(loginId).signupRegistered) return { items: [] };
     return { items: [doyunMainAccount] };
   }
   if (flags.noAccountCandidates) return { items: [] };
@@ -164,9 +169,9 @@ export function mockAccountCandidates(flags: DevFlags, purpose: AccountCandidate
 
 /**
  * API-TR-11 계좌 등록 시작(MOCK 모드). 웹뷰 없이 바로 registered=true.
- * CHANGE 는 다른 은행 계좌(B)를 등록해 그 뒤 CHANGE 후보에 생긴다. 몇 번 불러도 결과가 같다.
+ * CHANGE 는 다른 은행 계좌(B)를 등록해 그 뒤 CHANGE 후보에 생긴다. SIGNUP 은 가입 후보(A)가 생긴다. 몇 번 불러도 결과가 같다.
  * sentBy: 요청을 보낸 때 로그인한 아이디. 응답을 기다리는 사이 다른 계정으로 바뀌어도 보낸 계정에만 남긴다(PR #39 코드레빗, 가입 완료 목업과 같음)
- * 「계좌 등록 실패」 스위치면 UPSTREAM_UNAVAILABLE(503) → F10b a2
+ * 「계좌 등록 실패」 스위치면 UPSTREAM_UNAVAILABLE(503) → F10b a2, F1c a3
  */
 export function mockRegisterAccount(
   flags: DevFlags,
@@ -175,6 +180,7 @@ export function mockRegisterAccount(
 ): AccountRegistrationResponse {
   if (flags.accountRegisterFail) throw apiError('UPSTREAM_UNAVAILABLE', '계좌를 등록하지 못했어요.', 503);
   if (body.purpose === 'CHANGE') stateOf(sentBy).changeRegistered = true;
+  else stateOf(sentBy).signupRegistered = true;
   return { mode: 'MOCK', registered: true, authorizeUrl: null, state: null, expiresAt: null };
 }
 
@@ -219,7 +225,7 @@ export function mockCompleteSignup(flags: DevFlags, body: CompleteSignupRequest,
     throw apiError('PIN_POLICY', '쓸 수 없는 PIN 이에요.', 422);
   }
   if (body.pin !== body.pinConfirm) throw apiError('PIN_CONFIRM_MISMATCH', 'PIN 이 서로 달라요.', 422);
-  const candidate = mockAccountCandidates(flags, 'SIGNUP').items.find((account) => account.accountRef === body.candidateId);
+  const candidate = mockAccountCandidates(flags, 'SIGNUP', sentBy).items.find((account) => account.accountRef === body.candidateId);
   if (!candidate) throw apiError('ACCOUNT_NOT_CANDIDATE', '고를 수 없는 계좌예요.', 422);
   for (const terms of MOCK_OPENBANKING_TERMS) {
     const agreed = body.consents.find((item) => item.termsId === terms.termsId);

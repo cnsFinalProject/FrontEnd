@@ -8,6 +8,7 @@ import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
 import { USE_MOCK } from '@/api/client';
 import { FIRST_SCREEN, isPublicScreen } from '@/features/auth/hooks/entry';
 import { loginKindNow, readLoginKind } from '@/lib/session';
+import { toast } from '@/ui/toast';
 
 type GateArgs = { route: { name: string }; children: ReactElement };
 
@@ -19,9 +20,10 @@ export function gateScreen({ route, children }: GateArgs): ReactElement {
 /**
  * 들어올 때 한 번 본다. 로그인이 없으면 화면을 그리지 않고(서버도 부르지 않는다) F1a 로 보낸다.
  * 열린 뒤에 로그인이 끝나는 것은 보지 않는다. 그 이동은 세션 끝(src/lib/sessionEnd.ts)이 맡는다.
- * 가입 대기도 들여보낸다. 회원 API 가 403 ONBOARDING_INCOMPLETE 를 주면 그때 F1c 로 간다
+ * 가입 대기도 들여보낸다. 회원 API 가 403 ONBOARDING_INCOMPLETE 를 주면 그때 F1c 로 간다.
+ * notice 는 F1a 로 보낼 때 띄울 글. 로그인 묶음에 있어 뿌리의 문이 막지 않는 F1j 가 스스로 감쌀 때 쓴다(4.2.2)
  */
-export function MemberGate({ children }: { children: ReactNode }) {
+export function MemberGate({ children, notice }: { children: ReactNode; notice?: string }) {
   const [open, setOpen] = useState(() => (loginKindNow() ?? 'none') !== 'none');
   const focused = useIsFocused();
   useEffect(() => {
@@ -30,12 +32,14 @@ export function MemberGate({ children }: { children: ReactNode }) {
     let alive = true;
     void readLoginKind().then((kind) => {
       if (!alive) return;
-      if (kind === 'none') router.replace(FIRST_SCREEN.none);
-      else setOpen(true);
+      if (kind === 'none') {
+        if (notice) toast(notice);
+        router.replace(FIRST_SCREEN.none);
+      } else setOpen(true);
     });
     return () => {
       alive = false;
     };
-  }, [open, focused]);
+  }, [open, focused, notice]);
   return open ? children : null;
 }

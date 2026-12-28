@@ -8,7 +8,7 @@ import type * as InboxMock from '../../../api/mock/fixtures/inbox.ts';
 import type { mockCall as MockCall } from '../../../api/mock/index.ts';
 import type * as Session from '../../../lib/session.ts';
 import type * as DevState from '../../../store/devState.ts';
-import type { InboxPage, Notice } from '../../../types/index.ts';
+import type { InboxPage, InstallmentList, Notice } from '../../../types/index.ts';
 import type * as Toast from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real, setCanGoBack, setFocused, setSegments } from '../../connect/shared/testing/renderScreen.ts';
 
@@ -505,7 +505,7 @@ test('목업 알림마다 가는 곳', async () => {
       await visit(harin, '서명했어요'),
       await visit(harin, '초대를 보냈어요'),
     ],
-    ['/contract/[id] 42', '/contract/[id]/receipt/[no] 42 2-1 inbox', '/(tabs)/helper 42', '/contract/[id] 42', '/contract/[id] 42', '/contract/[id] 42'],
+    ['/contract/[id] 42', '/contract/[id]/receipt/[no] 42 2-1 inbox', '/(tabs)/helper 42 inbox', '/contract/[id] 42', '/contract/[id] 42', '/contract/[id] 42'],
   );
   await closeScreens();
   useDevState.setState({ inboxBorrower: false });
@@ -692,19 +692,21 @@ test('새 일정으로 바뀐 알림은 약속만이 아니라 회차, 문서 �
   for (const key of old) assert.equal(client.getQueryState(key)?.isInvalidated, true, key.join());
 });
 
-test('도우미 알림은 그 약속이 미리 체크된 도우미를 연다', async () => {
+test('도우미 알림은 그 약속이 미리 체크된 도우미를 열고, 「닫기」는 알림함으로 돌아온다', async () => {
   const inbox = await openHarin();
   await tap(inbox, '모자라요');
-  const { pathname, params } = (await wentTo(inbox))[0].to as { pathname: string; params: { contractId: string } };
+  const { pathname, params } = (await wentTo(inbox))[0].to as { pathname: string; params: { contractId: string; from: string } };
   assert.equal(pathname, '/(tabs)/helper');
   await closeScreens();
   // 개발 모드가 아닌 시험에서는 도우미 목업에 이 약속(42)을 직접 알려 준다
   const { mockHelperSource } = real<{ mockHelperSource: (flags: object) => unknown }>('api/assistant');
   helperMock.setMockHelperEntry(Number(params.contractId), mockHelperSource({}));
-  const helper = await openScreen({ path: 'features/helper/borrower/F5dHelper/F5dHelper', name: 'F5dHelper' }, { tabSpace: 0, contractId: Number(params.contractId) }, newClient());
+  const helper = await openScreen({ path: 'features/helper/borrower/F5dHelper/F5dHelper', name: 'F5dHelper' }, { tabSpace: 0, contractId: Number(params.contractId), from: params.from }, newClient());
   const checked = () => (helper.parts('Pressable') as { accessibilityState?: { checked?: boolean }; accessibilityLabel?: string }[]).filter((part) => part.accessibilityState?.checked).map((part) => part.accessibilityLabel);
   assert.ok(await helper.until(() => checked().length === 1));
   assert.match(checked()[0] ?? '', /박도윤/);
+  await tap(helper, '닫기');
+  assert.deepEqual(await wentTo(helper), [{ how: 'dismissTo', to: '/(tabs)/inbox' }]);
 });
 
 test('읽음을 보내는 사이 다시 눌러도 한 번만 보낸다', async () => {
@@ -747,6 +749,51 @@ test('보내지 못한 갚기: 이유 알림창과 「약속 보기」', async (
   assert.equal(primary.label, '약속 보기');
   await screen.run(() => primary.onPress());
   assert.deepEqual(screen.navigations.map(({ to }) => to), [{ pathname: '/contract/[id]', params: { id: '1044' } }]);
+});
+
+test('은행이 돌려보낸 갚기: 지금 갚을 수 있으면 「다시 갚기」는 갚기 화면, 「나중에 갚기」는 약속 상세, 덮개로 닫으면 알림함 그대로', async () => {
+  onlyNotice({ tab: 'BORROW', type: 'REPAY_RETURNED', contractId: 1044, link: { screen: 'TRANSFER_RESULT', params: { transferId: 7999 } } });
+  const past = original.mockPastTransfer(7214);
+  assert.ok(past);
+  mocks.mockPastTransfer = () => ({ ...past, transferId: 7999, contractId: 1044, installmentId: 4401, status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED' });
+  let payable = true;
+  turns.withMockRepays = (...args) => {
+    const list = withMockRepays(...args) as InstallmentList;
+    return { ...list, installments: list.installments.map((item) => (item.installmentId === 4401 ? { ...item, payable } : item)) };
+  };
+  type Sheet = { title: string; primary: { label: string; onPress: () => void }; secondary: { label: string; onPress: () => void }; onClose: () => void };
+  const opened = async () => {
+    const screen = await openInbox();
+    await tap(screen, '시험 알림');
+    assert.ok(await screen.until(() => screen.sheet() !== undefined));
+    return { screen, shown: screen.sheet() as unknown as Sheet };
+  };
+  const labels = ({ primary, secondary }: Sheet) => [primary.label, secondary.label];
+  const to = (screen: Screen) => screen.navigations.map(({ how, to: href }) => ({ how, to: href }));
+
+  const repay = await opened();
+  assert.deepEqual(labels(repay.shown), ['다시 갚기', '나중에 갚기']);
+  await repay.screen.run(() => repay.shown.primary.onPress());
+  assert.deepEqual(to(repay.screen), [{ how: 'push', to: { pathname: '/contract/[id]/repay', params: { id: '1044' } } }]);
+  assert.equal(repay.screen.sheet(), undefined);
+  await closeScreens();
+
+  const later = await opened();
+  await later.screen.run(() => later.shown.secondary.onPress());
+  assert.deepEqual(to(later.screen), [{ how: 'push', to: { pathname: '/contract/[id]', params: { id: '1044' } } }]);
+  await closeScreens();
+
+  const closed = await opened();
+  await closed.screen.run(() => closed.shown.onClose());
+  assert.deepEqual([closed.screen.navigations.length, closed.screen.sheet()], [0, undefined]);
+  await closeScreens();
+
+  payable = false;
+  const locked = await opened();
+  assert.equal(locked.shown.title, repay.shown.title);
+  assert.deepEqual(labels(locked.shown), ['약속 보기', '닫기'], '갚을 날 전이면 갚기로 보내지 않는다');
+  await locked.screen.run(() => locked.shown.secondary.onPress());
+  assert.deepEqual([locked.screen.navigations.length, locked.screen.sheet()], [0, undefined]);
 });
 
 test('여는 사이 화면을 떠났거나 계정이 바뀌면 열지 않는다', async () => {

@@ -16,6 +16,7 @@ import { styles } from './F1eHomeEmpty.styles';
 import { BorrowButton } from './parts/BorrowButton';
 import { HomeHeader } from './parts/HomeHeader';
 import { useHomeRefresh } from './parts/useHomeRefresh';
+import { useReduceMotion } from './parts/useReduceMotion';
 
 type Props = {
   /** 다시 읽기. 둘 다 됐으면 true */
@@ -27,6 +28,7 @@ export function F1eHomeEmpty({ onRefresh }: Props) {
   const tabSpace = useTabBarSpace();
   const go = useNavigateOnce();
   const { refreshing, refresh } = useHomeRefresh(onRefresh);
+  const reduceMotion = useReduceMotion();
   return (
     <ScrollView
       style={styles.root}
@@ -44,7 +46,7 @@ export function F1eHomeEmpty({ onRefresh }: Props) {
           </Text>
           <Text style={styles.sub}>빌려줄 때도, 빌릴 때도 여기서 시작해요</Text>
           <View style={styles.button}>
-            <BorrowButton onPress={() => go(() => router.push('/connect'))} />
+            <BorrowButton onPress={() => go(() => router.push('/connect'))} reduceMotion={reduceMotion} />
           </View>
         </View>
       </View>
