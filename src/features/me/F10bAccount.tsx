@@ -96,13 +96,15 @@ export function F10bAccount() {
   const confirmChange = () => {
     if (!target || targetGone || unsure) return;
     const sent = target;
+    /** 쓰던 주계좌가 없었는지 */
+    const first = !me.data?.primaryAccount;
     change.mutate(
       { candidateId: sent.accountRef },
       {
         onSuccess: () => {
           setTarget(null);
           backToMe();
-          toast('주계좌를 바꿨어요');
+          toast(first ? '주계좌를 등록했어요' : '주계좌를 바꿨어요');
         },
         onError: (error) => {
           setTarget(null);
@@ -115,7 +117,7 @@ export function F10bAccount() {
               toast('주계좌가 바뀌었는지 확인하지 못했어요', { sub: '지금 계좌를 다시 불러와 주세요' });
             } else if (now.data?.primaryAccount?.accountRef === sent.accountRef) {
               backToMe();
-              toast('주계좌를 바꿨어요');
+              toast(first ? '주계좌를 등록했어요' : '주계좌를 바꿨어요');
             } else toast('주계좌는 그대로예요', { sub: '지금 계좌를 다시 불러왔어요' });
           } else if (code && STALE_CANDIDATE.has(code)) toast('이 계좌로는 바꿀 수 없어요', { sub: '목록을 다시 불러왔어요' });
           else if (code === 'CONSENT_REQUIRED') toast('오픈뱅킹 동의를 다시 받아야 해요', { sub: '지금 주계좌는 그대로예요' });
@@ -209,7 +211,8 @@ export function F10bAccount() {
             </View>
           )}
           <Text style={styles.note}>{accountChangeNote(active.data?.totalCount)}</Text>
-          <Button label="주계좌 바꾸기" disabled={!current} busy={registering || loadingCandidates} onPress={startChange} />
+          {/* 주계좌가 없는 회원(F4f a0 에서 옴)도 같은 순서로 등록한다 */}
+          <Button label={me.data && !current ? '주계좌 등록하기' : '주계좌 바꾸기'} disabled={!me.data} busy={registering || loadingCandidates} onPress={startChange} />
         </MePlate>
 
         {choosing ? (
@@ -254,6 +257,7 @@ export function F10bAccount() {
       <A1ChangeAccount
         visible={target !== null && !unsure && (!targetGone || change.isPending)}
         account={target ?? undefined}
+        first={!current}
         busy={change.isPending}
         onClose={() => setTarget(null)}
         onChange={confirmChange}

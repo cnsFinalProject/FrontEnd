@@ -2,6 +2,8 @@
 // idle(상세로 고른 s1, s1b) → pin(s2) → sending(s2 보내는 중) → waiting(확인 중) → arrived(s4)
 //   - PIN 이 맞으면 시도(새 요청번호)를 하나 열고 보낸다. 답을 잃으면 같은 번호, 같은 토큰으로 한 번만 다시 보낸다. 끝나지 않은 앞 시도가 있으면 보내지 않고 그 결과를 확인한다.
 //   - 승인 토큰은 보내는 함수 안에만 둔다(상태, 주소, 저장소, 쿼리 저장소, 시도 기억에 넣지 않음).
+//   - 주계좌가 없으면(내 정보 primaryAccount null) PIN 을 받지 않고 a0 을 띄운다(askAccount). PIN 이 맞은 뒤에도 내 정보를 새로 읽어 주계좌가 있을 때만 시도를 열고 보낸다.
+//     새로 읽지 못하면 보내지 않고 s1 로 돌아간다. 아직 시도가 없어 돈이 나갔는지 모르는 상태가 되지 않는다.
 //   - 화면을 떠나거나 계정이 바뀌면(세션 차례 번호) 확인을 멈추고 어떤 요청도 더 보내지 않는다.
 //   - 실패한 뒤에는 새로 읽은 상세가 올 때까지 보내기를 잠근다(locked). 송금 결과로 안 실패면 약속이 처리 중에서 돌아올 때까지 잠근다.
 //     그 밖에는 새로 읽은 상세가 처리 중이면 다른 송금이라 확인 중으로 간다.
@@ -14,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { contractKeys, getContract } from '@/api/contract';
 import { disburseLoan, getTransferByRequestNo } from '@/api/fund';
+import { getMe, userKeys } from '@/api/user';
 import { approvalLapseMs, type FundAlert, type FundDeps, type FundOutcome, type FundStart, failureMayBeOld, followFund, isFailure, isFinal } from '@/domain/fundFlow';
 import { approvalAlive } from '@/domain/pinCheck';
 import { REPAY_SLOW_POLL_MS } from '@/domain/repayFlow';
@@ -23,7 +26,7 @@ import { onSessionChange, sessionGeneration } from '@/lib/session';
 import { isSessionEndHandled } from '@/lib/sessionEnd';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { beginFundAttempt, closeFundAttempt, fundHoldLeft, onFundAttemptsCleared, openFundAttempt } from '@/store/fundAttempts';
-import type { PinApprovalResponse, TransferStatus } from '@/types';
+import type { Me, PinApprovalResponse, TransferStatus } from '@/types';
 import { toast } from '@/ui/toast';
 
 import type { FundStage } from '../../../shared/hooks/fundStage';
@@ -60,9 +63,9 @@ async function followSafely(deps: FundDeps, start: FundStart, onBroken: () => vo
   }
 }
 
-type Input = { contractId: number; userId: number; stage: FundStage; updatedAt: number; canSend: boolean };
+type Input = { contractId: number; userId: number; stage: FundStage; updatedAt: number; hasAccount: boolean; canSend: boolean };
 
-export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: Input) {
+export function useFundFlow({ contractId, userId, stage, updatedAt, hasAccount, canSend }: Input) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const alive = useAliveRef();
@@ -79,6 +82,10 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
   const [held, setHeld] = useState(() => fundHoldLeft(userId, contractId, steadyNow()) > 0);
   /** 보내거나 확인하는 중. 하나가 끝나기 전에는 새로 시작하지 않는다 */
   const following = useRef(false);
+  /** PIN 이 맞은 뒤 보내기 전에 내 정보를 새로 읽는 중 */
+  const checkingAccount = useRef(false);
+  /** a0 「주계좌를 먼저 등록해 주세요」 */
+  const [askAccount, setAskAccount] = useState(false);
   /** 확인하는 중인 시도 */
   const watched = useRef<FundStart['attempt']>(null);
 
@@ -88,6 +95,13 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
   if (alert !== null && (landed || (stage === 'cancelled' && (alert.alert === 'a12' || alert.alert === 'notReceived')))) setAlert(null);
   // PIN 을 누르는 사이 취소 요청이 왔거나 약속이 취소되면 PIN 을 거두고 그 화면을 보인다
   if (step === 'pin' && stage !== 'ready') setStep('idle');
+  // PIN 을 누르는 사이 주계좌가 없어진 것을 알아도 거두고 a0
+  if (step === 'pin' && stage === 'ready' && !hasAccount) {
+    setStep('idle');
+    setAskAccount(true);
+  }
+  // 취소 요청을 다루고 돌아왔을 때 a0 이 저절로 다시 뜨지 않게
+  if (askAccount && stage !== 'ready') setAskAccount(false);
 
   useEffect(() => {
     if (!held) return;
@@ -199,23 +213,22 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
   }, [contractId, follow, mustWatch, userId]);
 
   const toPin = useCallback(() => {
-    if (canSend && !held && lockedAt === null && stage === 'ready') setStep((now) => (now === 'idle' ? 'pin' : now));
-  }, [canSend, held, lockedAt, stage]);
+    if (!canSend || held || lockedAt !== null || stage !== 'ready') return;
+    if (hasAccount) setStep((now) => (now === 'idle' ? 'pin' : now));
+    else setAskAccount(true);
+  }, [canSend, hasAccount, held, lockedAt, stage]);
 
   const backToReady = useCallback(() => setStep((now) => (now === 'pin' ? 'idle' : now)), []);
 
-  /** PIN 이 맞음. 같은 순간 두 번 불려도 시도가 하나라 한 번만 보낸다 */
-  const onApproved = useCallback(
-    (approval: PinApprovalResponse) => {
-      if (step !== 'pin' || following.current || generation !== sessionGeneration()) return;
-      const received = clockNow();
+  /** 승인 토큰으로 시도를 열고 보낸다 */
+  const send = useCallback(
+    (approval: PinApprovalResponse, received: ReturnType<typeof clockNow>) => {
       const lapsesAt = (received.mono ?? received.wall) + approvalLapseMs(approval.expiresAt, received.wall);
       const attempt = beginFundAttempt(userId, contractId, newRequestKey, lapsesAt, steadyNow());
       if (!attempt) {
         setStep('waiting');
         return;
       }
-      setStep('sending');
       follow(
         { kind: 'send', attempt },
         {
@@ -227,7 +240,37 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
         },
       );
     },
-    [contractId, follow, generation, step, userId],
+    [contractId, follow, userId],
+  );
+
+  /** PIN 이 맞음. 주계좌가 아직 있는지 새로 읽고 보낸다. 같은 순간 두 번 불려도 시도가 하나라 한 번만 보낸다 */
+  const onApproved = useCallback(
+    (approval: PinApprovalResponse) => {
+      if (step !== 'pin' || following.current || checkingAccount.current || generation !== sessionGeneration()) return;
+      const received = clockNow();
+      checkingAccount.current = true;
+      setStep('sending');
+      void getMe().then(
+        (me) => {
+          checkingAccount.current = false;
+          if (!alive.current || generation !== sessionGeneration()) return;
+          if (me.primaryAccount) {
+            send(approval, received);
+            return;
+          }
+          queryClient.setQueryData<Me>(userKeys.me, me);
+          setStep('idle');
+          setAskAccount(true);
+        },
+        () => {
+          checkingAccount.current = false;
+          if (!alive.current || generation !== sessionGeneration()) return;
+          setStep('idle');
+          toast('내 주계좌를 불러오지 못했어요', { sub: '돈은 나가지 않았어요. 다시 보내 주세요' });
+        },
+      );
+    },
+    [alive, generation, queryClient, send, step],
   );
 
   /** 화면에 그릴 단계. 보는 도중 상세로 먼저 안 것(처리 중, 도착)도 반영한다 */
@@ -244,6 +287,9 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
     accepted: accepted || stage === 'sending',
     locked: lockedAt !== null,
     held,
+    /** a0. 주계좌가 생기면 내려간다 */
+    askAccount: askAccount && !hasAccount,
+    closeAskAccount: useCallback(() => setAskAccount(false), []),
     toPin,
     backToReady,
     onApproved,
