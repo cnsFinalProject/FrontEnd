@@ -54,9 +54,7 @@ async function openScreen(...args: Parameters<typeof openRealClock>): ReturnType
   const screen = await openRealClock(...args);
   if (!clockOn) return screen;
   const wait = async (ms: number) => {
-    const waited = screen.wait(ms);
-    await pass(ms);
-    await waited;
+    await Promise.all([screen.wait(ms), pass(ms)]);
   };
   const until = async (done: () => boolean, ms = 5_000) => {
     for (let passed = 0; passed < ms && !done(); passed += 50) await wait(50);
