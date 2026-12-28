@@ -1,5 +1,5 @@
-// 일정 바꾸기 주소(/contract/[id]/change)의 갈래, 주인 진성민(4.6.1)
-// 빌린 사람: 내가 보낸 요청이 열려 있으면 답 기다림과 서명(R7aWaiting), 그 밖에는 고치기(R7aSendRequest). 거절 결과(7c)는 4.6.3.
+// 일정 바꾸기 주소(/contract/[id]/change)의 갈래, 주인 진성민(4.6.1, 4.6.3)
+// 빌린 사람: 내가 보낸 요청이 열려 있으면 답 기다림과 서명(R7aWaiting), 마지막 요청이 거절됐고 다시 제안할 수 있으면 거절 결과(R7cRejected), 그 밖에는 고치기(R7aSendRequest).
 // 여러 약속을 묶어 보낸 요청이면 도우미(7k)로, 갚는 중이 아니면 약속 상세로 보낸다. 빌려준 사람의 7f 는 아직 자리 표시(4.6.x).
 // 약속, 회차, 이력을 새로 읽은 뒤에만 고른다. 한 번 고른 화면은 서버 값이 바뀌어도 저절로 갈아 끼우지 않고, 그 화면이 까닭을 말하고 부른다.
 
@@ -12,7 +12,7 @@ import { apiError } from '@/api/client';
 import { useContract, useInstallments } from '@/api/contract';
 import { ScreenPlaceholder } from '@/dev/ScreenPlaceholder';
 import { cannotSeeError } from '@/domain/cannotSee';
-import { openSchedule } from '@/domain/changeRequest';
+import { openSchedule, rejectedResult, type RejectedResult } from '@/domain/changeRequest';
 import { DetailFallback } from '@/features/contract/shared/DetailFallback';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
@@ -21,6 +21,7 @@ import type { ChangeRequest, ChangeType, Contract } from '@/types';
 import { SEND_TITLE } from '../shared/parts/ChangeParts';
 import { R7aSendRequest } from './R7aSendRequest/R7aSendRequest';
 import { R7aWaiting } from './R7aSendRequest/R7aWaiting';
+import { R7cRejected } from './R7cRejected';
 
 const NOT_FOUND = apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
 
@@ -28,11 +29,13 @@ type Props = {
   contractId: number | undefined;
   /** 주소 값 type. 없거나 모르는 값이면 회차 나누기 */
   type: ChangeType;
+  /** 거절된 요청을 바로 볼 때(끝난 변경이어도 이유를 보인다) */
+  requestId: number | undefined;
 };
 
-type Shown = { kind: 'compose'; from: ChangeRequest | null } | { kind: 'waiting'; detail: Contract; change: ChangeRequest };
+type Shown = { kind: 'compose'; from: ChangeRequest | null } | { kind: 'waiting'; detail: Contract; change: ChangeRequest } | { kind: 'rejected'; result: RejectedResult };
 
-export function SendChangeRoute({ contractId, type }: Props) {
+export function SendChangeRoute({ contractId, type, requestId }: Props) {
   const client = useQueryClient();
   const focused = useIsFocused();
   const go = useNavigateOnce();
@@ -59,7 +62,10 @@ export function SendChangeRoute({ contractId, type }: Props) {
           : null;
   if (shown === null && detail && borrower && away === null) {
     if (mine) setShown({ kind: 'waiting', detail, change: pending });
-    else if (ready) setShown({ kind: 'compose', from: null });
+    else if (ready) {
+      const result = pending ? null : rejectedResult(history.data, detail.myRole, requestId);
+      setShown(result ? { kind: 'rejected', result } : { kind: 'compose', from: null });
+    }
   }
 
   const leave = useCallback(() => {
@@ -85,6 +91,7 @@ export function SendChangeRoute({ contractId, type }: Props) {
     },
     [detail, toHelper],
   );
+  const onRejected = useCallback((result: RejectedResult) => setShown({ kind: 'rejected', result }), []);
 
   const blocked = query.isError && cannotSeeError(query.error);
   const lender = detail?.myRole === 'LENDER';
@@ -109,8 +116,12 @@ export function SendChangeRoute({ contractId, type }: Props) {
     );
   }
 
-  if (shown.kind === 'waiting') return <R7aWaiting key={shown.change.changeId} contractId={contractId} detail={shown.detail} change={shown.change} onRejected={leave} onLeave={leave} onBack={back} />;
+  if (shown.kind === 'waiting') return <R7aWaiting key={shown.change.changeId} contractId={contractId} detail={shown.detail} change={shown.change} onRejected={onRejected} onLeave={leave} onBack={back} />;
   if (!list.data) return null;
+  if (shown.kind === 'rejected') {
+    const { result } = shown;
+    return <R7cRejected contractId={contractId} detail={detail} list={list.data} result={result} onRevise={() => setShown({ kind: 'compose', from: result.change })} onLeave={leave} onBack={back} />;
+  }
   const { from } = shown;
   return (
     <R7aSendRequest
@@ -123,7 +134,8 @@ export function SendChangeRoute({ contractId, type }: Props) {
       from={from}
       onSent={onSent}
       onLeave={leave}
-      onBack={back}
+      // 거절 결과에서 고치러 왔으면 그 화면으로
+      onBack={from ? () => setShown({ kind: 'rejected', result: rejectedResult(history.data, detail.myRole, from.changeId) ?? { change: from, reproposeUntil: null } }) : back}
       onReread={() => {
         void query.refetch();
         void list.refetch();
