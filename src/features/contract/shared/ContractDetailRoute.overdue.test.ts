@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as DevState from '../../../store/devState.ts';
 import { closeScreens, openScreen, query, real, setFocused } from '../../connect/shared/testing/renderScreen.ts';
 
 type Notes = { noteId: number; payDate: string; answer: string | null }[];
@@ -15,6 +16,8 @@ const overdueMock = real<{
   mockListOverdueNotes: (contractId: number) => unknown;
   mockAnswerOverdueNote: (noteId: number, answer: string) => unknown;
 }>('api/mock/fixtures/overdue');
+
+const { useDevState } = real<typeof DevState>('store/devState');
 
 /** 내역 읽기(API-TR-10)가 불린 약속 번호. 실제 목업을 그대로 부르고 세기만 한다 */
 const reads: number[] = [];
@@ -47,6 +50,7 @@ test.beforeEach(() => countReads(mockListOverdueNotes));
 test.afterEach(async () => {
   await closeScreens();
   overdueMock.resetOverdueMock();
+  useDevState.getState().reset();
   reads.length = 0;
 });
 
@@ -217,4 +221,91 @@ test('같은 약속 두 쪽: 1049 가 F8b 에서 알리면 1061 상세에 보이
   const seen = await openScreen(DETAIL, { contractId: 1049 }, newClient());
   assert.ok(await seen.until(() => tile(seen)?.startsWith('내가 알린 날') === true));
   assert.equal(tile(seen), '내가 알린 날, 3/8(월)에 갚겠다고 알렸어요, 도윤님이 알겠다고 했어요');
+});
+
+const pressable = (screen: Screen, name: string) => (screen.parts('Pressable') as Labeled[]).find((part) => part.accessibilityLabel === name);
+const tap = async (screen: Screen, name: string) => {
+  assert.ok(await screen.until(() => pressable(screen, name) !== undefined), name);
+  await screen.run(() => pressable(screen, name)?.onPress());
+};
+const NOTES_FAILED = '갚을 날 알림을\n불러오지 못했어요';
+const failReads = (code: string, status: number) =>
+  countReads(() => {
+    throw { code, message: '', status };
+  });
+
+test('같은 주소 안의 구역(기억한 답, 도우미 켜기 동의)에서 상세로 돌아와도 상대의 답을 새로 읽는다(PR #127 리뷰)', async () => {
+  for (const [name, helperOff, enter, leave] of [
+    ['「약속 상세로」', false, '기억한 답 보기', (screen: Screen) => screen.press('약속 상세로')],
+    ['기억한 답에서 뒤로', false, '기억한 답 보기', (screen: Screen) => screen.back()],
+    ['「다음에 할게요」', true, '상환 일정 도우미 열기', (screen: Screen) => tap(screen, '다음에 할게요')],
+  ] as const) {
+    useDevState.setState({ helperOff });
+    reads.length = 0;
+    const screen = await openScreen(DETAIL, { contractId: 1049 }, newClient());
+    assert.ok(await screen.until(() => tile(screen)?.endsWith('도윤님은 아직 답하지 않았어요') === true), name);
+    if (helperOff) {
+      const open = () => (screen.parts('Badge') as Badge[]).find((part) => part.accessibilityLabel === enter);
+      // 설정을 읽는 동안의 누름은 무시되므로 열릴 때까지 누른다
+      for (let tries = 0; tries < 20 && open(); tries += 1) {
+        await screen.run(() => open()?.onPress());
+        await screen.wait(50);
+      }
+    } else await tap(screen, enter);
+    assert.equal(tile(screen), undefined, `${name}: 다른 구역`);
+    overdueMock.mockAnswerOverdueNote(8101, 'DECLINE');
+    await leave(screen);
+    assert.ok(await screen.until(() => tile(screen)?.endsWith('도윤님이 3/5는 어렵다고 했어요') === true), name);
+    await screen.wait(400);
+    assert.deepEqual(reads, [1049, 1049], `${name}: 돌아와서 한 번만`);
+    await closeScreens();
+    overdueMock.resetOverdueMock();
+  }
+});
+
+test('날짜 알림을 한 번도 못 읽었으면 알리고 「다시 불러오기」로 읽는다. 읽는 동안에도 그 자리가 남는다(PR #124 리뷰)', async () => {
+  for (const [contractId, answered] of [
+    [1061, '하린님이 알렸어요, 3/5(금)에 갚겠다고 했어요'],
+    [1049, '내가 알린 날, 3/5(금)에 갚겠다고 알렸어요, 도윤님은 아직 답하지 않았어요'],
+  ] as const) {
+    reads.length = 0;
+    failReads('UPSTREAM_UNAVAILABLE', 503);
+    const screen = await openScreen(DETAIL, { contractId }, newClient());
+    assert.ok(await screen.until(() => screen.has(NOTES_FAILED)));
+    // 다시 실패하면 그대로 남는다
+    await tap(screen, '다시 불러오기');
+    assert.ok(await screen.until(() => (pressable(screen, '다시 불러오기') as { disabled?: boolean } | undefined)?.disabled === true), '읽는 중');
+    assert.ok(screen.has(NOTES_FAILED));
+    assert.ok(await screen.until(() => reads.length === 2 && !(pressable(screen, '다시 불러오기') as { disabled?: boolean }).disabled));
+    countReads(mockListOverdueNotes);
+    await tap(screen, '다시 불러오기');
+    assert.ok(await screen.until(() => tile(screen) === answered));
+    assert.ok(!screen.has(NOTES_FAILED));
+    assert.deepEqual(reads, [contractId, contractId, contractId]);
+    await closeScreens();
+  }
+});
+
+test('읽은 알림이 있으면 다시 읽기가 실패해도 그 알림을 그대로 두고, 볼 수 없음(403, 404)은 다시 불러오라고 하지 않는다', async () => {
+  const screen = await openScreen(DETAIL, { contractId: 1049 }, newClient());
+  assert.ok(await screen.until(() => tile(screen)?.startsWith('내가 알린 날') === true));
+  const before = tile(screen);
+  failReads('UPSTREAM_UNAVAILABLE', 503);
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => reads.length === 2));
+  await screen.wait(400);
+  assert.equal(tile(screen), before);
+  assert.ok(!screen.has(NOTES_FAILED));
+  await closeScreens();
+  for (const [code, status] of [['NOT_PARTY', 403], ['HTTP_404', 404]] as const) {
+    reads.length = 0;
+    failReads(code, status);
+    const blocked = await openScreen(DETAIL, { contractId: 1049 }, newClient());
+    assert.ok(await blocked.until(() => reads.length === 1));
+    await blocked.wait(400);
+    assert.ok(!blocked.has(NOTES_FAILED), code);
+    assert.equal(tile(blocked), '연체, 같이 방법을 찾아봐요', code);
+    await closeScreens();
+  }
 });

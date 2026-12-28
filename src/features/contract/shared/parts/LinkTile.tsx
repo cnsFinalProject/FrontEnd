@@ -1,6 +1,6 @@
 // 아이콘 원 + 제목 + 설명 두 줄 + 오른쪽 배지(「보기 ›」, 「열기 ›」) 타일: 차용증, 상환 일정 도우미, 주인 탁유진
 // 피그마 12.18 F5a 2204:120 「차용증」, 12.19 F5c 2243:2197 「상환 일정 도우미」(제목 옆 「AI 도우미」 표시 #FFF1C2).
-// 배지만 누를 수 있다(누르는 자리를 피그마와 같게).
+// 배지만 누를 수 있다(누르는 자리를 피그마와 같게). 열 곳이 아직 없으면 배지 없이 그린다(F5d b8 새 차용증).
 // 문서 번호(code, 「L-20261119-0042-2」, 「R-20270228-0002」)는 한 줄로 두고 칸이 모자라면 글자를 줄인다(FitText).
 // 11(CODE_MIN_FONT) 아래로는 줄이지 않고, 11 로도 안 들어가면 하이픈 바로 뒤에서만 두 줄로 나눈다(「R-20270228-」 / 「0002」).
 // 제목과 설명 줄은 낱말 중간에서 끊지 않는다(keepAll, hangulWord). 자리가 모자라면 제목 옆 표시가 아래 줄로 내려간다. 390 폭에서는 피그마 그대로 한 줄이다.
@@ -16,6 +16,13 @@ import { colors, size } from '@/ui/theme';
 import { FitText } from './FitText';
 import { CODE_MIN_FONT, styles } from './LinkTile.styles';
 
+type Action = {
+  action: string;
+  onPress: () => void;
+  /** 배지 읽기 글. 예: 「차용증 보기」 */
+  actionLabel: string;
+};
+
 type Props = {
   icon: 'document' | 'calendar';
   title: string;
@@ -25,11 +32,7 @@ type Props = {
   code?: string | null;
   /** 설명 줄(번호 아래). 없는 줄은 빼고 그린다 */
   lines?: readonly (string | null)[];
-  action: string;
-  onPress: () => void;
-  /** 배지 읽기 글. 예: 「차용증 보기」 */
-  actionLabel: string;
-};
+} & (Action | { [K in keyof Action]?: undefined });
 
 export function LinkTile({ icon, title, mark, code, lines = [], action, onPress, actionLabel }: Props) {
   const text = lines.filter((line): line is string => Boolean(line));
@@ -58,7 +61,7 @@ export function LinkTile({ icon, title, mark, code, lines = [], action, onPress,
           </Text>
         ))}
       </View>
-      <Badge label={action} onPress={onPress} accessibilityLabel={actionLabel} />
+      {action ? <Badge label={action} onPress={onPress} accessibilityLabel={actionLabel} /> : null}
     </View>
   );
 }

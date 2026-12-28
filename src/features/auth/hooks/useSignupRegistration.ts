@@ -1,5 +1,6 @@
 // F1c 계좌 등록(API-TR-11 purpose=SIGNUP) 보내기, 주인 탁유진 (4.2.2)
 // 들어와 읽은 후보가 0개면 저절로 한 번 보내고, 그 뒤에는 「계좌 등록」이나 a3 「다시 하기」를 누를 때만 보낸다(피그마 F1c 「들어오면 → 계좌 등록(화면 없음) → s1」).
+// 보냈다는 표시는 화면 밖에도 둔다(sentSession). 보내는 중에 화면이 닫혔다 같은 세션에서 다시 열리면(웹 뒤로 가기) 저절로 또 보내지 않고 「계좌 등록」을 보인다(PR #134 리뷰).
 // 누를 때는 후보부터 새로 읽는다. 응답만 못 받고 서버에는 등록됐을 수 있어, 계좌가 있으면 또 보내지 않고 s1(결과를 모르면 조회부터, AGENTS.md 4). 읽기가 실패해도 보내지 않는다.
 // 등록이 끝나면 후보를 다시 읽는다. MOCK 은 바로, TESTBED 는 은행 화면(lib/testbedRegistration)이 성공으로 닫히거나 그냥 닫힌 뒤.
 // 실패 나누기는 F10b 와 같은 registerFailure(domain/me): a3, 가입 기한 지남, 로그인이 끝남, 다른 기기 로그인. 뒤의 셋은 F1c 후보 읽기 실패와 같은 곳으로 간다.
@@ -35,10 +36,16 @@ type Options = {
   once: ReturnType<typeof useSingleFlight>;
 };
 
+/**
+ * 계좌 등록을 마지막으로 보낸 세션의 차례 번호(sessionGeneration). 번호만 둔다(이름, 토큰은 두지 않음).
+ * 로그인할 때마다 번호가 달라져, 다른 계정이나 로그아웃 뒤 다시 가입은 처음부터 한 번 저절로 보낸다
+ */
+let sentSession: number | null = null;
+
 export function useSignupRegistration({ openedIn, loaded, count, readAgain, once }: Options) {
   const { mutateAsync } = useRegisterAccount();
-  /** 저절로 보낼 차례를 썼는지: 이미 보냈거나 계좌를 보였음 */
-  const [used, setUsed] = useState(false);
+  /** 저절로 보낼 차례를 썼는지: 이미 보냈거나(이 세션에서 앞서 연 화면이 보낸 것도) 계좌를 보였음 */
+  const [used, setUsed] = useState(() => sentSession === openedIn);
   /** 누른 뒤 후보 읽기, 등록 요청부터 은행 화면이 닫히고 후보를 다시 읽을 때까지 참(once 잠금과 같은 기간) */
   const [registering, setRegistering] = useState(false);
   /** a3 계좌를 등록하지 못했어요 */
@@ -100,6 +107,7 @@ export function useSignupRegistration({ openedIn, loaded, count, readAgain, once
         });
         return;
       }
+      sentSession = sentIn;
       setUsed(true);
       setFailed(false);
       setRegistering(true);

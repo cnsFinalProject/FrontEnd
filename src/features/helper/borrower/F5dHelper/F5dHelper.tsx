@@ -45,7 +45,6 @@ type Props = HelperParams & {
 const DIALOG_CLOSE_MS = 350;
 
 const contractPath = (contractId: number) => ({ pathname: '/contract/[id]' as const, params: { id: String(contractId) } });
-const openPaper = (contractId: number) => router.push({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } });
 const openChange = (contractId: number) => router.push({ pathname: '/contract/[id]/change', params: { id: String(contractId) } });
 
 /** 묶음의 새 차용증 서명. 주소 파일이 아직 없어 7k 가 버튼을 잠근다(domain/helper signScreens). 화면이 생기면 `as Href` 를 뺀다 */
@@ -378,7 +377,6 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
           nameOf={nameOf}
           tabSpace={tabSpace}
           onHome={() => go(goHome)}
-          onOpenPaper={(id) => go(() => openPaper(id))}
           // 약속 하나의 새 차용증 서명은 일정 바꾸기(7a, 진성민)가 맡는다. 생기기 전에는 b8 이 버튼을 잠근다(domain/helper signScreens)
           onSign={(id) => go(() => openChange(id))}
         />

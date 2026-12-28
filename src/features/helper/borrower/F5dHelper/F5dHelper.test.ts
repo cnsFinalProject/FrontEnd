@@ -587,11 +587,12 @@ test('b8 서명할 차례: 남은 시간과 새 차용증 번호. 서명 화면�
   const sign = screen.button('새 차용증 보고 서명하기') as { faded?: boolean; accessibilityHint?: string };
   assert.deepEqual([sign.faded, sign.accessibilityHint], [true, SIGN_NOT_READY]);
   assert.deepEqual(screen.navigations, []);
-  // 새 차용증 보기는 서명이 아니라서 그대로 열린다
-  const paper = (screen.parts('Badge') as PressProps[]).find((part) => part.accessibilityLabel === '새 차용증 보기');
-  assert.ok(paper);
-  await screen.run(() => paper.onPress?.());
-  assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/contract/[id]/sign/document', params: { id: '1071' } } }]);
+  // 새 차용증 보기(7n)가 생기기 전까지 새 차용증 줄은 글만 있고 눌리지 않는다(지금 차용증이 열리지 않게, PR #127 리뷰)
+  const row = screen.parts('View').find((part) => typeof part.accessibilityLabel === 'string' && /^새 차용증, .*-0042-2, 도윤님이 먼저 서명했어요$/.test(part.accessibilityLabel));
+  assert.ok(row && row.onPress === undefined, '새 차용증 줄');
+  const pressable = [...screen.parts('Badge'), ...screen.parts('Pressable')].filter((part) => part.onPress);
+  assert.ok(!pressable.some((part) => /차용증|보기/.test(String(part.accessibilityLabel ?? part.label))), '누를 곳이 없다');
+  assert.deepEqual(screen.navigations, []);
 });
 
 test('b8 서명 화면이 있을 때: 버튼이 켜지고 일정 바꾸기(7a)로 간다', async () => {
