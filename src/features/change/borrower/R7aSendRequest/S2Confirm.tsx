@@ -24,6 +24,8 @@ import { styles } from './R7aSendRequest.styles';
 const MESSAGE_MAX = 100;
 
 type Props = {
+  /** 빌려준 사람이 바꿔 줌(7f s2) */
+  lender: boolean;
   peerName: string;
   /** 「도윤님」, 「하린님」 */
   call: string;
@@ -41,14 +43,14 @@ type Props = {
   onBack: () => void;
 };
 
-export function S2Confirm({ peerName, call, myCall, limits, plan, installments, message, onMessage, same, sending, disabled, onSend, onBack }: Props) {
+export function S2Confirm({ lender, peerName, call, myCall, limits, plan, installments, message, onMessage, same, sending, disabled, onSend, onBack }: Props) {
   const again = limits && limits.requestsInCurrent > 0 ? ` (${Math.min(limits.requestsInCurrent + 1, limits.requestsMax)}/${limits.requestsMax})` : '';
   const label = `${call}께 보내기${again}`;
   return (
     <>
       <ReceivedHead look="paper" lead={{ kind: 'person', name: peerName, text: '님에게 이렇게 보내요' }} title={'이대로\n보낼까요?'} limits={limits} />
       <ReceivedPlate>
-        <BeforeAfter change={plan} installments={installments} paidWord="냈어요" />
+        <BeforeAfter change={plan} installments={installments} paidWord={lender ? '받았어요' : '냈어요'} giving={lender} />
         <Card>
           <View style={styles.message}>
             <Field label={`${call}께 보낼 말`} value={message} onChangeText={onMessage} multiline maxLength={MESSAGE_MAX} showCount placeholder="안 써도 돼요" disabled={sending} />

@@ -9,6 +9,9 @@ import {
   answerQuestion,
   canChange,
   canRepropose,
+  changedPlaces,
+  changedTitle,
+  comparedPlaces,
   draftFor,
   draftFromPlan,
   draftProblem,
@@ -16,12 +19,16 @@ import {
   maxDateOf,
   minDateOf,
   newScheduleOf,
+  nextDayRow,
   nextDueOf,
+  offerTitle,
+  previousRequest,
   rejectedPlans,
   rejectedResult,
   rejectSingleCopy,
   reproposeBlock,
   reproposeBlockCopy,
+  resentTitle,
   roomNote,
   sameSchedule,
   sendFailure,
@@ -186,4 +193,46 @@ test('7b 글: 실제로 보내는 것만 말하고 가운데 점을 쓰지 않�
   assert.equal(rejectSingleCopy('하린님', {}).lines.length, 1);
   assert.match(rejectSingleCopy('하린님', { reasonCode: 'DATE' }).lines[1].text, /거절 이유가 가요/);
   assert.doesNotMatch(JSON.stringify(acceptSingleCopy(change())), /·/);
+});
+
+const split = (first: number, date: string) => [{ label: '2-1', dueDate: '2027-02-28', amount: first }, { label: '2-2', dueDate: date, amount: 100_001 - first }, third];
+const moved = [{ ...second, dueDate: '2027-03-05' }, third];
+
+test('다시 온 제안은 바로 앞 요청과 견준다. 이력에 없거나 첫 요청이면 견주지 않는다', () => {
+  const requests = [1, 2, 3].map((requestNo) => change({ changeId: requestNo, requestNo }));
+  const history = { groups: [{ changeGroupId: 9, status: 'ENDED' as const, reproposeUntil: null, requests: [change({ changeId: 90, requestNo: 1 })] }, { changeGroupId: 1, status: 'OPEN' as const, reproposeUntil: null, requests }] };
+  assert.equal(previousRequest(history, { changeId: 3 })?.changeId, 2);
+  assert.equal(previousRequest(history, { changeId: 1 }), null);
+  assert.equal(previousRequest(history, { changeId: 77 }), null);
+  assert.equal(previousRequest(undefined, { changeId: 3 }), null);
+});
+
+test('지난 안과 달라진 날짜와 금액만 말하고, 방법이 다르면 방법을 말한다', () => {
+  const past = { before: open, after: split(72_000, '2027-03-05') };
+  const values = (now: typeof past) => comparedPlaces(past, now).map(({ label, lead, old, next, tail }) => [label, lead, old, next, tail]);
+  assert.deepEqual(values({ before: open, after: split(72_000, '2027-03-02') }), [['날짜', '2-2회차', '3월 5일', '3월 2일', null], ['금액', null, null, null, '지난 안과 같아요']]);
+  assert.deepEqual(values({ before: open, after: split(80_000, '2027-03-05') }).map(([label, lead, , , tail]) => [label, lead, tail]), [['날짜', null, '지난 안과 같아요'], ['금액', '2-1회차', null], ['금액', '2-2회차', null]]);
+  assert.deepEqual(values({ before: open, after: moved })[0], ['방법', null, '2회차 둘로 나눠요', '2회차 미뤄요', null]);
+  assert.equal(resentTitle(past, { before: open, after: split(72_000, '2027-03-02') }), '2-2회차를 당겨서\n다시 보냈어요');
+  assert.equal(resentTitle(past, { before: open, after: split(72_000, '2027-03-07') }), '2-2회차를 미뤄서\n다시 보냈어요');
+  for (const now of [split(80_000, '2027-03-02'), moved]) assert.equal(resentTitle(past, { before: open, after: now }), '일정을 고쳐서\n다시 보냈어요');
+  assert.equal(resentTitle(null, past), '일정을 고쳐서\n다시 보냈어요');
+});
+
+test('받은 제안의 머리 글과 바뀐 곳', () => {
+  assert.equal(offerTitle({ before: open, after: split(72_000, '2027-03-05') }), '2회차를 둘로\n나눠 받겠대요');
+  assert.equal(offerTitle({ before: open, after: moved }), '2회차를 3월 5일로\n미뤄 주겠대요');
+  assert.deepEqual(changedPlaces({ before: open, after: split(72_000, '2027-03-05') }).map(({ label, lead }) => [label, lead]), [['금액', '2월 28일'], ['날짜', '2-2회차']]);
+  assert.equal(changedPlaces({ before: open, after: moved })[1].tail?.endsWith('그대로예요'), true);
+  assert.equal(changedTitle({ before: open, after: moved }), '2회차 일정이\n바뀌었어요');
+});
+
+test('바뀐 뒤 다음 날: 역할 말, 오늘, 지남, 다 갚음', () => {
+  const row = (dueDate: string, status: 'SCHEDULED' | 'OVERDUE' | 'PAID' = 'SCHEDULED') => ({ installmentId: 1, label: '2-1', dueDate, amount: 72_000, status, overdueDays: 0, paidAt: null, payable: false, receiptDocumentId: null });
+  const other = row('2027-03-31');
+  const list = (first: ReturnType<typeof row>) => [first, { ...other, installmentId: 2, label: '3' }];
+  assert.deepEqual(nextDayRow(list(row('2027-02-28')), 'LENDER', '2027-02-11'), { title: '다음 받을 날 2월 28일', sub: '2-1회차 7만 2천 원, 17일 남았어요' });
+  assert.ok(nextDayRow(list(row('2027-02-28')), 'BORROWER', '2027-02-28')?.sub.endsWith('오늘이에요'));
+  assert.ok(nextDayRow(list(row('2027-02-28', 'OVERDUE')), 'BORROWER', '2027-03-02')?.sub.endsWith('2일 지났어요'));
+  assert.equal(nextDayRow([row('2027-02-28', 'PAID')], 'BORROWER', '2027-03-02'), null);
 });

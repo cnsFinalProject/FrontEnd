@@ -32,6 +32,8 @@ export type SummaryText = {
   title: string;
   /** 낸 회차 글 「냈어요」, 「받았어요」 */
   paidWord: string;
+  /** 빌려준 사람이 낸 안(7h) */
+  giving?: boolean;
   /** 바뀐 일정 아래 안내 */
   note: string;
 };
@@ -46,7 +48,7 @@ type Props = SummaryText & {
   onLater: () => void;
 };
 
-export function NewPaperSummary({ data, installments, title, paidWord, note, waiting = false, disabled, onRead, onLater }: Props) {
+export function NewPaperSummary({ data, installments, title, paidWord, giving, note, waiting = false, disabled, onRead, onLater }: Props) {
   const { detail, change, paper, paperVersion, call, peerName } = data;
   const { myRole, document } = detail;
   const myName = useMyName(myRole);
@@ -102,7 +104,7 @@ export function NewPaperSummary({ data, installments, title, paidWord, note, wai
         바뀐 일정
       </Text>
       <ReceivedPlate>
-        <BeforeAfter change={change} installments={installments} paidWord={paidWord} />
+        <BeforeAfter change={change} installments={installments} paidWord={paidWord} giving={giving} />
       </ReceivedPlate>
       <BundleNote text={note} />
       <BundleButtons>

@@ -1,13 +1,13 @@
-// 갚는 중 변경(7a 보내기, 7b 답하기, 7c 거절 결과)의 셈과 글, 주인 진성민(4.6.1~4.6.3)
-// 받는 쪽의 화면 고르기와 답 실패는 묶음 요청(7m)과 규칙이 같아 bundleReceived.ts 를 쓴다. 여기는 고치기, 보내기, 7a 와 7b 의 글만 맡는다.
+// 갚는 중 변경(7a, 7f 보내기, 7b, 7e, 7h 답하기, 7c 거절 결과, 7d 완료)의 셈과 글, 주인 진성민(4.6.1~4.6.7)
+// 받는 쪽의 화면 고르기와 답 실패는 묶음 요청(7m)과 규칙이 같아 bundleReceived.ts 를 쓴다. 여기는 고치기, 보내기, 견주기와 묶음이 아닌 변경의 글만 맡는다.
 // 새 일정의 합계는 남은 돈 그대로이고, 원래 날짜보다 앞당길 수 없다(F-CTR-26). 서버가 다시 검사한다(API-CTR-29 SCHEDULE_INVALID).
 // 새 날짜는 다음 안 끝난 회차보다 앞이어야 한다(SCHEDULE_INVALID 의 날짜 순서). 같은 날과 마지막 회차의 끝은 명세에 없어 같은 날은 막고 마지막 회차는 끝을 두지 않는다(src/api/MISSING.md).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { ChangeHistory, ChangeRejectReason, ChangeRequest, ChangeType, Contract, Installment, PartyRole, RejectChangeRequest, ScheduleItem } from '../types/index.ts';
 import { readFailure, type DialogCopy, type Failed } from './bundleReceived.ts';
-import { installmentName } from './contractDetail.ts';
-import { longDate } from './dates.ts';
+import { installmentName, nextDue } from './contractDetail.ts';
+import { daysBetween, longDate } from './dates.ts';
 import { NOT_SENT_CODES } from './fundFlow.ts';
 import { piecesWord, swapGroups } from './helperBundle.ts';
 import { moneyText } from './money.ts';
@@ -274,6 +274,16 @@ const deadlineText = (at: string | null | undefined): string | null => {
 export const badgeOf = (target: ScheduleItem, rows: readonly ScheduleItem[]): string =>
   rows.length > 1 ? `${piecesWord(rows.length)} 나눠요` : rows[0] && rows[0].dueDate !== target.dueDate ? '미뤄요' : '바꿔요';
 
+/** 7h s1 머리 「2회차를 둘로 나눠 받겠대요」, 「2회차를 3월 5일로 미뤄 주겠대요」 */
+export function offerTitle(plan: Plan): string {
+  const [group, another] = swapGroups(plan);
+  if (!group || another) return '일정을 바꿔\n주겠대요';
+  const name = installmentName(group.target.label);
+  if (group.rows.length > 1) return `${name}를 ${piecesWord(group.rows.length)}\n나눠 받겠대요`;
+  const [row] = group.rows;
+  return row && row.dueDate > group.target.dueDate ? `${name}를 ${longDate(row.dueDate)}로\n미뤄 주겠대요` : '일정을 바꿔\n주겠대요';
+}
+
 /** 7b s1 머리 「2회차를 둘로 나눠 받을까요?」 */
 export function answerQuestion(plan: Plan): string {
   const [group, another] = swapGroups(plan);
@@ -284,8 +294,8 @@ export function answerQuestion(plan: Plan): string {
   return row ? `${name}를 ${longDate(row.dueDate)}에\n받을까요?` : '일정을 이렇게\n바꿀까요?';
 }
 
-/** 7b a1 */
-export function acceptSingleCopy(plan: Plan): DialogCopy {
+/** 7b a1. signer 를 주면(7e, 7h) 내 이름과 서명 기한 24시간을 말한다 */
+export function acceptSingleCopy(plan: Plan, signer?: string): DialogCopy {
   const [group, another] = swapGroups(plan);
   const lead = !group || another ? '일정을 이렇게 바꿔요' : `${installmentName(group.target.label)}를 이렇게 ${group.rows.length > 1 ? '나눠요' : '미뤄요'}`;
   return {
@@ -293,7 +303,7 @@ export function acceptSingleCopy(plan: Plan): DialogCopy {
     lines: [
       { text: lead },
       ...swapGroups(plan).flatMap(({ rows }) => rows.map((row) => ({ text: `${longDate(row.dueDate)} ${moneyText(row.amount)}`, strong: true }))),
-      { text: '새 차용증에 내가 먼저 서명해요.' },
+      ...(signer ? [{ text: `새 차용증에 ${signer}이 먼저 서명해요.` }, { text: '수락하고 24시간 안에 서명해요.' }] : [{ text: '새 차용증에 내가 먼저 서명해요.' }]),
     ],
   };
 }
@@ -312,11 +322,21 @@ export function endedSingleCopy(change: Pick<ChangeRequest, 'endReason'>): Dialo
   return plain('이번 요청이 끝났어요', '지금 일정 그대로예요.', why);
 }
 
+/** 7h a5. 내가 보낸 갚기의 결과를 기다림(7b, 7e 는 bundleReceived 의 repayingCopy) */
+export const myRepayingCopy: DialogCopy = plain('결과를 기다리는 갚기가 있어요', '보낸 갚기 결과가 나오면 수락할 수 있어요.', '거절은 지금도 할 수 있어요.');
+export const myRepayingSignCopy: DialogCopy = plain('결과를 기다리는 갚기가 있어요', '보낸 갚기 결과가 나오면 서명할 수 있어요.');
+
 export type SendDialog =
   | 'mine' | 'theirs' | 'failed' | 'limit' | 'splits' | 'requests' | 'repaying' | 'schedule' | 'unsure';
 
-/** 7a s1, s2 의 알림창 글. a1, a1b, a2, a6 은 피그마, 나머지는 피그마에 없어 새로 쓴다 */
-export function sendCopy(dialog: SendDialog, peer: string, limits: { changesMax: number; requestsMax: number }): DialogCopy {
+/** 7a, 7f 의 알림창 글. 피그마에 있는 것(a1, a1b, a2, a6, 7f a2~a4)은 그대로, 나머지는 피그마에 없어 새로 쓴다. lender 면 빌려준 사람(7f) 글 */
+export function sendCopy(dialog: SendDialog, peer: string, limits: { changesMax: number; requestsMax: number }, lender = false): DialogCopy {
+  if (lender) {
+    if (dialog === 'limit') return plain('더 바꿀 수 없어요', `이 약속은 변경 ${limits.changesMax}번을 다 썼어요.`, '지금 일정대로 받아요.');
+    if (dialog === 'splits') return plain('더 나눌 수 없어요', '이 약속은 회차 나누기를 다 썼어요.', '날짜 미뤄 주기로 바꿔 주세요.');
+    if (dialog === 'repaying') return plain('결과를 기다리는 갚기가 있어요', `${peer}이 보낸 돈을 확인하는 중이에요.`, '결과가 나오면 보낼 수 있어요.');
+    if (dialog === 'schedule') return plain('일정을 보내지 못했어요', '합계나 날짜가 맞지 않아요.', '지금 일정을 보고 다시 고쳐 주세요.');
+  }
   switch (dialog) {
     case 'mine':
       return plain('지금은 보낼 수 없어요', '답을 기다리는 요청이 이미 있어요.', '답이 오거나 요청을 거두면 다시 보낼 수 있어요.');
@@ -340,7 +360,7 @@ export function sendCopy(dialog: SendDialog, peer: string, limits: { changesMax:
 }
 
 /** 피그마에 없음: 고치는 사이 남은 회차가 모두 끝남 */
-export const nothingToChangeCopy: DialogCopy = plain('바꿀 회차가 없어요', '남은 회차를 모두 갚았어요.');
+export const nothingToChangeCopy = (lender: boolean): DialogCopy => plain('바꿀 회차가 없어요', lender ? '남은 회차를 모두 받았어요.' : '남은 회차를 모두 갚았어요.');
 
 /** 7a a3. 다시 제안할 수 있을 때만 그 날을 말한다 */
 export function rejectedCopy(peer: string, reproposeUntil: string | null): DialogCopy {
@@ -364,12 +384,94 @@ export function reproposeBlockCopy(block: ReproposeBlock, result: RejectedResult
 export const keepCopy = (reproposeUntil: string | null): DialogCopy =>
   plain('다시 제안하지 않을까요?', '지금 일정대로 갚아요.', reproposeUntil && `${longDate(reproposeUntil)}까지는 마음이 바뀌면 다시 제안할 수 있어요.`);
 
-/** 7b 거절 뒤 토스트(a6) 둘째 줄. 서버 이력이 준 날이 있을 때만 날짜를 말한다 */
-export const rejectedSub = (peer: string, reproposeUntil: string | null): string =>
-  reproposeUntil ? `${peer}은 ${longDate(reproposeUntil)}까지 고쳐서 다시 보낼 수 있어요` : '지금 일정 그대로예요';
+/** 7b, 7e, 7h 거절 뒤 토스트 둘째 줄. 서버 이력이 준 날이 있을 때만 날짜를 말한다. last 면 남은 요청이 한 번뿐 */
+export const rejectedSub = (peer: string, reproposeUntil: string | null, last = false): string =>
+  reproposeUntil ? `${peer}은 ${longDate(reproposeUntil)}까지 ${last ? '마지막으로 한 번 더' : '고쳐서 다시'} 보낼 수 있어요` : '지금 일정 그대로예요';
 
 /** 7a s3 「2월 10일 20:14에 보냈어요」 */
 export const sentAtText = (createdAt: string): string | null => {
   const at = deadlineText(createdAt);
   return at && `${at}에 보냈어요`;
 };
+
+// ─── 견주기(7e, 7h) ─────────────────────────────────────
+
+/** 같은 변경 안에서 이 요청 바로 앞에 간 요청(지난 안). 첫 요청이거나 이력에 없으면 null */
+export function previousRequest(history: Pick<ChangeHistory, 'groups'> | undefined, change: Pick<ChangeRequest, 'changeId'>): ChangeRequest | null {
+  const requests = history?.groups.find((group) => group.requests.some(({ changeId }) => changeId === change.changeId))?.requests ?? [];
+  const mine = requests.find(({ changeId }) => changeId === change.changeId);
+  return requests.filter(({ requestNo }) => mine !== undefined && requestNo < mine.requestNo).sort((a, b) => b.requestNo - a.requestNo)[0] ?? null;
+}
+
+/** 견준 한 줄: 앞말, 지운 값, 새 값(형광), 뒷말. next 가 없으면 바뀌지 않았다는 말(tail)만 */
+export type PlaceLine = { key: string; label: string; lead: string | null; old: string | null; next: string | null; tail: string | null };
+
+const sameLabels = (a: readonly ScheduleItem[], b: readonly ScheduleItem[]) => a.length === b.length && a.every(({ label }, index) => label === b[index].label);
+const waysOf = (plan: Plan): string => swapGroups(plan).map(({ target, rows }) => `${installmentName(target.label)} ${badgeOf(target, rows)}`).join(', ');
+
+/** 7e 「지난 안에서 바뀐 곳」. 회차 모양이 같으면 날짜와 금액을, 다르면(나누기 → 미루기 등) 방법과 지난 안의 새 회차를 말한다 */
+export function comparedPlaces(past: Plan, now: Plan): PlaceLine[] {
+  if (!sameLabels(past.after, now.after)) {
+    const old = swapGroups(past).flatMap(({ rows }) => rows.map((row) => `${longDate(row.dueDate)} ${moneyText(row.amount)}`)).join(', ');
+    return [
+      { key: 'way', label: '방법', lead: null, old: waysOf(past), next: waysOf(now), tail: null },
+      { key: 'past', label: '지난 안', lead: null, old: null, next: null, tail: old },
+    ];
+  }
+  const same = (label: string): PlaceLine => ({ key: label, label, lead: null, old: null, next: null, tail: '지난 안과 같아요' });
+  const pairs = now.after.map((item, index) => ({ item, old: past.after[index], name: installmentName(item.label) }));
+  const dates = pairs.filter(({ item, old }) => item.dueDate !== old.dueDate).map(({ item, old, name }): PlaceLine => ({ key: `날짜${item.label}`, label: '날짜', lead: name, old: longDate(old.dueDate), next: longDate(item.dueDate), tail: null }));
+  const amounts = pairs.filter(({ item, old }) => item.amount !== old.amount).map(({ item, old, name }): PlaceLine => ({ key: `금액${item.label}`, label: '금액', lead: name, old: moneyText(old.amount), next: moneyText(item.amount), tail: null }));
+  return [...(dates.length > 0 ? dates : [same('날짜')]), ...(amounts.length > 0 ? amounts : [same('금액')])];
+}
+
+/** 7h 「바뀐 곳」: 지금 일정과 받은 안 */
+export function changedPlaces(plan: Plan): PlaceLine[] {
+  return swapGroups(plan).flatMap(({ target, rows }) => {
+    const day = longDate(target.dueDate);
+    const [only] = rows;
+    if (rows.length === 1 && only.dueDate !== target.dueDate) {
+      const amount = only.amount === target.amount ? { old: null, next: null, tail: `${moneyText(target.amount)} 그대로예요` } : { old: moneyText(target.amount), next: moneyText(only.amount), tail: null };
+      return [
+        { key: `날짜${only.label}`, label: '날짜', lead: installmentName(only.label), old: day, next: longDate(only.dueDate), tail: null },
+        { key: `금액${only.label}`, label: '금액', lead: null, ...amount },
+      ];
+    }
+    return rows.flatMap((row): PlaceLine[] => {
+      if (row.dueDate !== target.dueDate) return [{ key: `날짜${row.label}`, label: '날짜', lead: installmentName(row.label), old: null, next: longDate(row.dueDate), tail: moneyText(row.amount) }];
+      return row.amount === target.amount ? [] : [{ key: `금액${row.label}`, label: '금액', lead: day, old: moneyText(target.amount), next: moneyText(row.amount), tail: null }];
+    });
+  });
+}
+
+/** 7e s1 머리 「2-2회차를 당겨서 다시 보냈어요」. 날짜 하나만 바뀐 때만 회차를 말한다. 당김은 지난 안보다 앞이라는 뜻이다(원래 날짜보다 앞은 아님) */
+export function resentTitle(past: Plan | null, now: Plan): string {
+  const pairs = past && sameLabels(past.after, now.after) ? now.after.map((item, index) => ({ item, old: past.after[index] })) : [];
+  const [moved, another] = pairs.filter(({ item, old }) => item.dueDate !== old.dueDate);
+  if (!moved || another || pairs.some(({ item, old }) => item.amount !== old.amount)) return '일정을 고쳐서\n다시 보냈어요';
+  return `${installmentName(moved.item.label)}를 ${moved.item.dueDate < moved.old.dueDate ? '당겨서' : '미뤄서'}\n다시 보냈어요`;
+}
+
+// ─── 바뀐 뒤(7d) ────────────────────────────────────────
+
+/** 7d s1 머리 「2회차 일정이 바뀌었어요」 */
+export function changedTitle(plan: Plan): string {
+  const [group, another] = swapGroups(plan);
+  return `${group && !another ? installmentName(group.target.label) : '약속'} 일정이\n바뀌었어요`;
+}
+
+/** 바뀐 뒤 배지 「둘로 나눴어요」, 「미뤘어요」 */
+export const doneBadgeOf = (target: ScheduleItem, rows: readonly ScheduleItem[]): string =>
+  rows.length > 1 ? `${piecesWord(rows.length)} 나눴어요` : rows[0] && rows[0].dueDate !== target.dueDate ? '미뤘어요' : '바꿨어요';
+
+/** 7d 첫 행 「다음 갚을 날 2월 28일 / 2-1회차 7만 2천 원, 17일 남았어요」. 남은 회차가 없으면 null */
+export function nextDayRow(installments: readonly Installment[], role: PartyRole, today: string): { title: string; sub: string } | null {
+  const next = nextDue(installments, today);
+  if (!next) return null;
+  const days = daysBetween(today, next.dueDate);
+  const when = days > 0 ? `${days}일 남았어요` : days === 0 ? '오늘이에요' : `${-days}일 지났어요`;
+  return { title: `다음 ${role === 'LENDER' ? '받을' : '갚을'} 날 ${longDate(next.dueDate)}`, sub: `${next.name} ${moneyText(next.amountWon)}, ${when}` };
+}
+
+/** 7d 안내 「변경 횟수 1번을 썼어요. 2번 남음」 */
+export const usedText = ({ changesUsed, changesMax }: { changesUsed: number; changesMax: number }): string => `변경 횟수 ${changesUsed}번을 썼어요. ${Math.max(0, changesMax - changesUsed)}번 남음`;

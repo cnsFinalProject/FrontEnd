@@ -2,7 +2,7 @@
 // 상태는 서버 값으로만 고른다. 읽기, 서명, 끝난 까닭 찾기는 받은 쪽(7m)의 훅을 그대로 쓴다(useReceivedData, useChangeSign): 보는 동안 5초마다 약속을 읽는다.
 // 수락한 상대가 먼저 서명해야 내 차례다. 상대가 수락만 했으면 아직 기다림이고, 이때는 거둘 수 없다(API-CTR-30 은 답 기다림에서만).
 // 보는 사이 내 차례가 되면 화면을 바꾸지 않고 띠로 알리고, 누르면 서명으로 간다. 처음부터 내 차례면 바로 서명을 연다.
-// 끝난 요청: 거절 a3 → 7c, 답 기한 a4, 내가 거둠 → 토스트 뒤 약속 상세, 두 사람 서명이 끝남 → 토스트 뒤 약속 상세(완료 화면 7d 는 4.6.4).
+// 끝난 요청: 거절 a3 → 7c, 답 기한 a4, 내가 거둠 → 토스트 뒤 약속 상세, 두 사람 서명이 끝남 → 변경 완료(7d).
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
@@ -12,7 +12,7 @@ import { View } from 'react-native';
 import { changeKeys, useChangeHistory, useChangeSend } from '@/api/change';
 import { contractKeys, useInstallments } from '@/api/contract';
 import { useMyName } from '@/api/sign';
-import { appliedToast, balanceChangedCopy, messageOf, repayingCopy, type ReceivedDialog } from '@/domain/bundleReceived';
+import { balanceChangedCopy, messageOf, repayingCopy, type ReceivedDialog } from '@/domain/bundleReceived';
 import { endedSingleCopy, noAnswerCopy, rejectedCopy, rejectedResult, sentAtText, withdrawCopy, withdrawFailure, withdrawUnsureCopy, type RejectedResult } from '@/domain/changeRequest';
 import { peerCall } from '@/domain/contractDetail';
 import { toastConnectError } from '@/features/connect/shared/connectErrors';
@@ -33,6 +33,7 @@ import { NoticeBar } from '@/ui/NoticeBar';
 import { toast } from '@/ui/toast';
 
 import { BeforeAfter } from '../../shared/parts/BeforeAfter';
+import { R7dChanged } from '../../shared/R7dChanged';
 import { CenterHead, ChangeSheet, MessageCard, SEND_STEPS, SEND_TITLE, unreadSpec, type DialogSpec } from '../../shared/parts/ChangeParts';
 import { styles } from '../../shared/parts/ChangeParts.styles';
 import { signSpec } from '../../shared/parts/signDialogs';
@@ -89,18 +90,16 @@ export function R7aWaiting({ contractId, detail: first, change: opened, onReject
     },
   });
 
-  // 더 볼 것이 없는 요청: 새 일정으로 바뀜, 거둠, 어디서도 못 찾음
-  const applied = view === 'applied';
+  // 더 볼 것이 없는 요청: 거둠, 어디서도 못 찾음. 새 일정으로 바뀌었으면 7d 를 그린다
   const withdrawn = view === 'ended' && change.status === 'WITHDRAWN';
-  const over = (applied || withdrawn || data.missing) && !data.sending;
+  const over = (withdrawn || data.missing) && !data.sending;
   const left = useRef(false);
   useEffect(() => {
     if (!focused || !over || left.current) return;
     left.current = true;
-    if (applied) toast(appliedToast(call).message, { sub: '두 사람 서명이 끝나 새 차용증이 됐어요' });
     if (withdrawn) toast('요청을 거뒀어요', { sub: '지금 일정 그대로예요' });
     onLeave();
-  }, [applied, call, focused, onLeave, over, withdrawn]);
+  }, [focused, onLeave, over, withdrawn]);
 
   const home = () => go(goHome);
   const close = () => setAsking(null);
@@ -140,6 +139,7 @@ export function R7aWaiting({ contractId, detail: first, change: opened, onReject
   })();
   const sheet = <ChangeSheet spec={spec} />;
 
+  if (view === 'applied') return <R7dChanged contractId={contractId} detail={detail} change={change} onBack={onBack} />;
   if (signing)
     return (
       <>

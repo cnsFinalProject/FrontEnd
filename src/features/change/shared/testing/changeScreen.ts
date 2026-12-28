@@ -1,4 +1,4 @@
-// 갚는 중 변경(7a, 7b, 7c) 화면 시험 도우미(시험 전용): 상황을 두고 주소의 갈래를 연다. 시계는 F4f 도우미의 가짜 시계를 쓴다. 주인 진성민(4.6.1)
+// 갚는 중 변경(7a~7f, 7h) 화면 시험 도우미(시험 전용): 상황을 두고 주소의 갈래를 연다. 시계는 F4f 도우미의 가짜 시계를 쓴다. 주인 진성민(4.6.1)
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -37,13 +37,16 @@ export function resetChangeTests(): void {
   });
 }
 
-export async function openChange(scenario: StoryMock.ChangeScenario, ready: (screen: Screen) => boolean, props: object = {}): Promise<Screen> {
+export async function openChange(scenario: StoryMock.ChangeScenario, ready: (screen: Screen) => boolean, props: object = {}, path?: 'send' | 'review'): Promise<Screen> {
   await closeScreens();
   story.setChangeScenario(scenario);
-  const lender = scenario.startsWith('7b');
-  const base = lender ? { contractId: ANSWER_ID, requestId: undefined } : { contractId: SEND_ID, requestId: undefined, type: 'SPLIT' };
+  // 받은 쪽 주소(7b, 7e, 7h, 받은 요청의 7d)인지, 빌려준 사람의 약속(1092)인지
+  const received = path ? path === 'review' : /^7[beh]|^7d-(lender|offer)/.test(scenario);
+  const contractId = /^7[bef]|^7d-lender/.test(scenario) ? ANSWER_ID : SEND_ID;
+  const requestId = scenario.startsWith('7d') ? REQUEST_ID : undefined;
+  const base = received ? { contractId, requestId } : { contractId, requestId, type: 'SPLIT' };
   client = newClient();
-  const screen = await openScreen(lender ? ANSWER : SEND, { ...base, ...props }, client);
+  const screen = await openScreen(received ? ANSWER : SEND, { ...base, ...props }, client);
   assert.ok(await screen.until(() => ready(screen)), scenario);
   return screen;
 }
@@ -53,9 +56,11 @@ export async function rereadAll(screen: Screen): Promise<void> {
   await screen.wait(1_000);
 }
 /** 보는 사이 볼 수 없음이 오면 감추고, 그 뒤 통신 오류에도 그대로 둔다. 새로 읽히면 다시 보인다. shown 은 약속 내용이 보이는지 */
-export async function hidesWhenDenied(screen: Screen, shown: () => boolean): Promise<void> {
+export async function hidesWhenDenied(screen: Screen, shown: () => boolean, reread = false): Promise<void> {
   const hidden = () => title(screen) === '이 약속을 볼 수 없어요' && !shown();
   const recover = failReads('NOT_PARTY', 403);
+  // 저절로 다시 읽지 않는 화면(7d)
+  if (reread) await rereadAll(screen);
   await until(screen, hidden, 12_000);
   recover();
   const reconnect = failReads();

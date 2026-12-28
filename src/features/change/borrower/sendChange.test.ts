@@ -121,11 +121,12 @@ test('기다리는 사이 상대가 수락하고 서명하면 띠로 알리고, 
   assert.equal(screen.button('원문 보고 서명하기'), undefined);
   await screen.run(() => bar()?.onPress());
   await signPaper(screen);
-  await until(screen, () => screen.navigations.length > 0);
+  await until(screen, () => screen.has('일정이\n바뀌었어요'));
   assert.equal(host.opened, 1);
   assert.equal(signs.length, 1);
+  assert.deepEqual(messages, []);
+  await screen.press('약속 보기');
   assert.deepEqual(screen.navigations, [leave(SEND_ID)]);
-  assert.equal(messages.length, 1);
 });
 
 test('다음 회차와 붙은 회차는 고를 날이 없어 막고, 날짜는 다음 회차 전날까지만', async () => {
@@ -206,10 +207,12 @@ test('답 기한이 지나면 a4 뒤 약속 상세로', async () => {
   assert.deepEqual(late.navigations, [leave(SEND_ID)]);
 });
 
-test('빌려준 사람이 열면 보내는 화면도 요청도 없다', async () => {
+test('빌려준 사람이 답할 요청이 있는데 열면 보내지 않고 받은 요청을 알린다', async () => {
   const sends = spy('mockStorySend');
   story.setChangeScenario('7b');
-  const screen = await openChange('7a', (one) => one.has('아직 만들지 않은 화면'), { contractId: ANSWER_ID });
-  assert.equal(screen.button(NEXT), undefined);
+  const screen = await openChange('7a', (one) => title(one) === '하린님이 보낸 요청이 있어요', { contractId: ANSWER_ID });
+  await tap(screen, 'secondary');
+  await screen.press(NEXT);
+  assert.equal(title(screen), '하린님이 보낸 요청이 있어요');
   assert.equal(sends.length, 0);
 });

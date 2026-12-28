@@ -18,11 +18,11 @@ export const SEND_TITLE = '일정 바꾸기';
 export const SEND_STEPS = ['고치기', '확인', '답 기다림', '새 차용증'] as const;
 
 /** 가운데 수달과 큰 문장(7a s3 phone, 7c s1 comfort) */
-export function CenterHead({ pose, width, title, sub }: { pose: ComponentProps<typeof Otter>['pose']; width: number; title: string; sub: string | null }) {
+export function CenterHead({ pose, width, title, sub, large = false }: { pose: ComponentProps<typeof Otter>['pose']; width: number; title: string; sub: string | null; /** 7d 의 큰 제목 */ large?: boolean }) {
   return (
     <View style={styles.center}>
       <Otter pose={pose} place="center" width={width} />
-      <Text style={[styles.centerTitle, keepAll]} accessibilityRole="header" {...hangulWord}>
+      <Text style={[styles.centerTitle, large && styles.centerTitleLg, keepAll]} accessibilityRole="header" {...hangulWord}>
         {title}
       </Text>
       {sub ? (

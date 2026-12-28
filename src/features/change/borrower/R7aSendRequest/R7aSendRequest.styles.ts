@@ -47,6 +47,9 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   boxLocked: { justifyContent: 'flex-end', borderColor: colors.fieldLine, backgroundColor: colors.field },
+  /** 7f 미루기의 「지금」 줄 */
+  boxStart: { justifyContent: 'flex-start' },
+  struck: { textDecorationLine: 'line-through' },
   boxDate: { ...typography.toastTitle, flexShrink: 1, color: colors.ink },
   boxFit: { flex: 1 },
   boxAmountLong: { ...typography.fieldText },

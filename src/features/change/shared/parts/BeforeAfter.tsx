@@ -1,11 +1,12 @@
 // 갚는 중 변경의 회차 칸: 낸 회차, 바꾸는 회차(줄 긋고 새 일정을 줄기로), 그대로인 회차, 그리고 「남은 돈」 줄. 주인 진성민(4.6.1)
-// 피그마 1208 프론트 7a s2 1886:1788, s3 1886:1863, 7b s1 1898:3227, 7c s1 1904:5006. 7a, 7b, 7c 가 같이 쓴다.
+// 피그마 1208 프론트 7a s2 1886:1788, s3 1886:1863, 7b s1 1898:3227, 7c s1 1904:5006. 7a~7h 가 같이 쓴다.
 // 바꾸기 전과 뒤(before, after)는 서버 요청의 값이고 안 끝난 회차만 있어, 낸 회차는 회차 목록(API-TR-03)에서 가져온다. 못 읽었으면 낸 회차 칸만 빠진다.
 // rejected 면 지금 일정이 살아 있고 거절된 안을 회색 줄기에 줄 그어 보인다(7c).
 
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { badgeOf } from '@/domain/changeRequest';
+import { badgeOf, doneBadgeOf } from '@/domain/changeRequest';
 import { installmentName } from '@/domain/contractDetail';
 import { longDate } from '@/domain/dates';
 import { swapGroups } from '@/domain/helperBundle';
@@ -24,11 +25,19 @@ type Props = {
   /** 낸 회차 글: 빌린 사람 「냈어요」, 빌려준 사람 「받았어요」 */
   paidWord: string;
   rejected?: boolean;
+  /** 이미 바뀐 뒤(7d): 배지가 「둘로 나눴어요」 */
+  done?: boolean;
+  /** 빌려준 사람이 낸 안(7f, 7h): 미루기는 「미뤄 줘요」이고 그 회차 칸에서 옛 날짜에 줄을 긋는다 */
+  giving?: boolean;
+  /** 지난 안의 새 회차(7e). 날짜가 달라진 새 회차는 지난 날짜에 줄을 긋는다 */
+  past?: readonly ScheduleItem[];
+  /** 회차 칸과 「남은 돈」 사이에 넣을 칸(견준 곳) */
+  children?: ReactNode;
 };
 
 const lineOf = (item: ScheduleItem) => ({ key: `${item.label}-${item.dueDate}`, name: installmentName(item.label), date: longDate(item.dueDate), amount: moneyText(item.amount) });
 
-export function BeforeAfter({ change, installments, paidWord, rejected = false }: Props) {
+export function BeforeAfter({ change, installments, paidWord, rejected = false, done = false, giving = false, past, children }: Props) {
   const groups = swapGroups(change);
   const paid = (installments ?? []).filter(({ status, label }) => status === 'PAID' && !change.before.some((item) => item.label === label));
   const items: Tile[] = [
@@ -36,11 +45,18 @@ export function BeforeAfter({ change, installments, paidWord, rejected = false }
     ...change.before.map((item): Tile => {
       const group = groups.find(({ target }) => target === item);
       if (!group) return lineOf(item);
+      const [only] = group.rows;
+      if (giving && !rejected && group.rows.length === 1 && only.amount === item.amount) {
+        return { ...lineOf(item), oldDate: longDate(item.dueDate), date: longDate(only.dueDate), badge: { label: done ? '미뤄 줬어요' : '미뤄 줘요', tone: 'split' } };
+      }
       return {
         ...lineOf(item),
         strike: !rejected,
-        badge: rejected ? { label: '거절된 안', tone: 'rejected' } : { label: badgeOf(item, group.rows), tone: 'split' },
-        children: group.rows.map(lineOf),
+        badge: rejected ? { label: '거절된 안', tone: 'rejected' } : { label: (done ? doneBadgeOf : badgeOf)(item, group.rows), tone: 'split' },
+        children: group.rows.map((row) => {
+          const old = past?.find(({ label }) => label === row.label);
+          return old && old.dueDate !== row.dueDate ? { ...lineOf(row), oldDate: longDate(old.dueDate) } : lineOf(row);
+        }),
         childTone: rejected ? 'rejected' : 'new',
       };
     }),
@@ -49,6 +65,7 @@ export function BeforeAfter({ change, installments, paidWord, rejected = false }
   return (
     <View style={styles.schedule}>
       <InstallmentList items={items} />
+      {children}
       <Card>
         <View style={styles.sum}>
           <SumRow label="남은 돈" amount={moneyText(before)} ok={sumAmount(change.after) === before} okText="그대로예요" badText="달라져요" />

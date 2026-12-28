@@ -12,6 +12,7 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { apiError, request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { withMockChangeDocuments } from '@/api/mock/fixtures/change';
+import { changeStorySigned } from '@/api/mock/fixtures/changeStory';
 import { closedStoryCertificate, closedStoryDocuments, closedStoryPayoff, closedStoryReceipt, closedStorySigned } from '@/api/mock/fixtures/closedStory';
 import { isStoryContract } from '@/api/mock/fixtures/contract';
 import { documentLists, mockDocumentUrl, receiptContracts, receiptDocuments } from '@/api/mock/fixtures/document';
@@ -201,6 +202,7 @@ function mockSigned(contractId: number, version: number, flags: DevFlags): Signe
   return (
     closedStorySigned(contractId, version, mockDocumentUrl) ??
     mockStorySigned(contractId, version, mockDocumentUrl) ??
+    changeStorySigned(contractId, version, mockDocumentUrl) ??
     helperSigned(contractId, version, mockDocumentUrl) ??
     concludedSigned(contractId, version, mockDocumentUrl, flags) ??
     mockFail('VERSION_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404)

@@ -402,6 +402,8 @@ export const typography = {
   title: { fontFamily: fonts.jua, fontSize: 21, letterSpacing: -0.2 },
   /** 구역 큰 문장 한두 줄 (12.15 결 F4e, F4f Jua 24) */
   headline: { fontFamily: fonts.jua, fontSize: 24, lineHeight: 31.2, letterSpacing: -0.2 },
+  /** 변경 완료 가운데 두 줄 제목 「2회차 일정이 바뀌었어요」 Jua 28 (12.15 7d s1) */
+  changedTitle: { fontFamily: fonts.jua, fontSize: 28, lineHeight: 35, letterSpacing: -0.2 },
   /** 끝 화면 가운데 두 줄 제목 「서명을 멈추고 협상을 끝냈어요」 Jua 30 (12.15 F4b 1856:2009) */
   endTitle: { fontFamily: fonts.jua, fontSize: 30, lineHeight: 39, letterSpacing: -0.2 },
   /** 말풍선 본문, 알림창 제목 (457회) */
@@ -1122,6 +1124,8 @@ export const borderWidth = {
 
 /** 흐림 */
 export const opacity = {
+  /** 대체된 이전 차용증 카드 (12.16 7d s2 78%) */
+  replaced: 0.78,
   /** 잠긴 숫자판 (12.10 F1i 보내는 중 1649:1296 35%), 꺼진 스위치도 같게(피그마에 꺼진 스위치 없음) */
   locked: 0.35,
   /** 못 누르는 버튼과 아직 못 쓰는 타일 (12.18 F5a b2 2204:575 「일정 바꾸자고 하기」, b4 2204:636 「PDF 만드는 중」 40%) */

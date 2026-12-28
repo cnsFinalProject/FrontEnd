@@ -25,13 +25,16 @@ import { SumRow } from '@/ui/SumRow';
 import { hangulWord, keepAll } from '@/ui/textWrap';
 import { colors } from '@/ui/theme';
 
+import { RepayingRow } from '../../shared/parts/RepayingRow';
 import { styles as shared } from '../../shared/parts/ChangeParts.styles';
 import { styles } from './R7aSendRequest.styles';
 
-const TYPES: readonly { value: ChangeType; label: string }[] = [
-  { value: 'SPLIT', label: '회차 나누기' },
-  { value: 'POSTPONE', label: '날짜 미루기' },
-];
+/** 7a(빌린 사람)와 7f(빌려준 사람, 12.16)의 글 */
+const WORDS = {
+  borrower: { lead: '님께 갚을 돈', title: '어느 회차를\n바꿀까요?', how: '어떻게 바꿀까요?', paid: '냈어요', SPLIT: '회차 나누기', POSTPONE: '날짜 미루기', split: '나눠 갚을 일정', postpone: '미뤄서 갚을 일정' },
+  lender: { lead: '님께 받을 돈', title: '어느 회차를\n바꿔 줄까요?', how: '어떻게 바꿔 줄까요?', paid: '받았어요', SPLIT: '나눠 받기', POSTPONE: '날짜 미뤄 주기', split: '나눠 받을 일정', postpone: '미뤄 줄 날짜' },
+} as const;
+const TYPES: readonly ChangeType[] = ['SPLIT', 'POSTPONE'];
 
 /** 이보다 좁으면 날짜 칸과 금액 칸이 이름 옆에 다 들어가지 않는다 */
 const NARROW_WIDTH = 360;
@@ -39,6 +42,10 @@ const NARROW_WIDTH = 360;
 const LONG_AMOUNT = 9;
 
 type Props = {
+  /** 빌려준 사람이 바꿔 줌(7f s1) */
+  lender: boolean;
+  /** 결과를 기다리는 갚기가 있음(7f): 배너를 두고 다음으로 가지 못한다 */
+  repaying: boolean;
   peerName: string;
   limits: ChangeLimits | null;
   list: InstallmentList;
@@ -53,7 +60,8 @@ type Props = {
   onNext: () => void;
 };
 
-export function S1Edit({ peerName, limits, list, target, draft, problem, today, nextDue, onPick, onChange, onNext }: Props) {
+export function S1Edit({ lender, repaying, peerName, limits, list, target, draft, problem, today, nextDue, onPick, onChange, onNext }: Props) {
+  const words = WORDS[lender ? 'lender' : 'borrower'];
   /** 날짜를 고르는 칸. single 은 미루기 */
   const [dating, setDating] = useState<0 | 1 | 'single' | null>(null);
   /** 좁은 화면이면 회차 이름을 윗줄에 두어 날짜와 금액이 잘리지 않게 한다 */
@@ -61,14 +69,15 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
   const piece = dating === 'single' ? null : (dating ?? 0);
   const postponing = draft.type === 'POSTPONE';
   const note = roomNote(target, today, nextDue) ?? problemNote(problem);
-  const types = TYPES.map((type) => ({ ...type, disabled: !canChange(target, type.value, today, nextDue) }));
+  const types = TYPES.map((value) => ({ value, label: words[value], disabled: !canChange(target, value, today, nextDue) }));
   /** 고를 날이 없음 */
   const stuck = problem === 'ROOM';
   const total = sumAmount(draft.pieces);
   return (
     <>
-      <ReceivedHead look="paper" lead={{ kind: 'person', name: peerName, text: `님께 갚을 돈 ${moneyText(list.remaining)}` }} title={'어느 회차를\n바꿀까요?'} limits={limits} />
+      <ReceivedHead look="paper" lead={{ kind: 'person', name: peerName, text: `${words.lead} ${moneyText(list.remaining)}` }} title={words.title} limits={limits} />
       <ReceivedPlate>
+        {repaying ? <RepayingRow until="보낼" /> : null}
         <Card>
           <View style={styles.pick} accessibilityRole="radiogroup" accessibilityLabel="바꿀 회차">
             {visibleInstallments(list.installments).map((item, index) => {
@@ -84,7 +93,7 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
                   disabled={paid}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on, disabled: paid }}
-                  accessibilityLabel={[name, date, late ? '기한이 지났어요' : null, paid ? '냈어요' : moneyText(item.amount)].filter(Boolean).join(', ')}
+                  accessibilityLabel={[name, date, late ? '기한이 지났어요' : null, paid ? words.paid : moneyText(item.amount)].filter(Boolean).join(', ')}
                   style={({ pressed }) => [styles.pickRow, index > 0 && styles.pickLine, on && styles.pickOn, pressed && styles.pressed]}
                 >
                   <View style={[styles.radio, on && styles.radioOn]}>{on ? <CheckMark size={14} color={colors.surface} /> : null}</View>
@@ -92,7 +101,7 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
                   <Text style={[styles.pickDate, late && styles.pickLate, paid && styles.quiet]}>{date}</Text>
                   {paid ? (
                     <View style={styles.paidChip}>
-                      <Text style={styles.paidText}>냈어요</Text>
+                      <Text style={styles.paidText}>{words.paid}</Text>
                     </View>
                   ) : (
                     <Text style={[styles.pickAmount, on && styles.pickNameOn]}>{moneyText(item.amount)}</Text>
@@ -105,24 +114,35 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
       </ReceivedPlate>
 
       <Text style={[shared.heading, keepAll]} accessibilityRole="header">
-        어떻게 바꿀까요?
+        {words.how}
       </Text>
       <ReceivedPlate>
         <Segmented options={types} value={draft.type} onChange={(type) => onChange({ ...draft, type })} accessibilityLabel="바꾸는 방법" />
         <Card>
           <View style={styles.editor}>
             <View style={styles.editorHead}>
-              <Text style={styles.editorTitle}>{postponing ? '미뤄서 갚을 일정' : '나눠 갚을 일정'}</Text>
+              <Text style={styles.editorTitle}>{postponing ? words.postpone : words.split}</Text>
               <View style={styles.newChip}>
                 <Text style={styles.newChipText}>변경안</Text>
               </View>
             </View>
+            {postponing && lender ? (
+              <View style={[styles.pieceRow, narrow && styles.pieceWrap]} accessible accessibilityLabel={`지금 ${longDate(target.dueDate)}, ${moneyText(target.amount)}`}>
+                <Text style={[styles.pieceName, styles.quiet, narrow && styles.pieceNameWide]}>지금</Text>
+                <View style={[styles.box, styles.boxLocked, styles.boxStart]}>
+                  <Text style={[styles.boxDate, styles.quiet, styles.struck]}>{longDate(target.dueDate)}</Text>
+                </View>
+                <View style={[styles.box, styles.boxLocked]}>
+                  <Text style={[styles.boxAmount, styles.quiet]}>{moneyText(target.amount)}</Text>
+                </View>
+              </View>
+            ) : null}
             {postponing ? (
-              <View style={[styles.pieceRow, narrow && styles.pieceWrap]}>
+              <View style={[styles.pieceRow, narrow && styles.pieceWrap, lender && styles.pickLine]}>
                 <Text style={[styles.pieceName, narrow && styles.pieceNameWide]}>{installmentName(target.label)}</Text>
                 <DateBox name={installmentName(target.label)} date={draft.postponeTo} disabled={stuck} onPress={() => setDating('single')} />
                 <View style={[styles.box, styles.boxLocked]}>
-                  <Text style={[styles.boxAmount, styles.quiet]}>{moneyText(target.amount)}</Text>
+                  <Text style={[styles.boxAmount, !lender && styles.quiet]}>{moneyText(target.amount)}</Text>
                 </View>
               </View>
             ) : (
@@ -143,6 +163,11 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
                 </View>
               </>
             )}
+            {postponing && lender ? (
+              <View style={styles.pickLine}>
+                <SumRow label="금액" amount={moneyText(target.amount)} ok okText="그대로예요" />
+              </View>
+            ) : null}
           </View>
         </Card>
       </ReceivedPlate>
@@ -155,7 +180,7 @@ export function S1Edit({ peerName, limits, list, target, draft, problem, today, 
         앞당길 수는 없어요. 변경 횟수는 수락될 때만 줄어요
       </Text>
       <BundleButtons>
-        <Button label="확인하러 가기" onPress={onNext} disabled={problem !== null} />
+        <Button label="확인하러 가기" onPress={onNext} disabled={problem !== null || repaying} />
       </BundleButtons>
       <DateSheet
         visible={dating !== null}

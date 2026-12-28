@@ -26,6 +26,7 @@ export const styles = StyleSheet.create({
   nameSmall: { ...typography.toastTitle },
   nameChange: { color: colors.repay },
   date: { ...typography.note, color: colors.dateText },
+  oldDate: { color: colors.faint, textDecorationLine: 'line-through' },
   amount: { ...typography.scheduleAmount, color: colors.ink },
   strike: { ...typography.toastTitle, color: colors.faint, textDecorationLine: 'line-through' },
   strikeSmall: { ...typography.bodyStrong },
