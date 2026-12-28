@@ -19,6 +19,7 @@ import type {
   EndNegotiationRequest,
   EndNegotiationResult,
   EndReason,
+  InstallmentList,
   Offer,
   OfferHistory,
   OfferRequest,
@@ -29,6 +30,7 @@ import type {
 } from '../../../types/index.ts';
 import { getConnectContract, harinFirstOffer, OFFER_TTL_MS, resetConnectMock } from './connect.ts';
 import { contractFixtures, doyunAsPeer, harinAsPeer, homeInstallmentLists, isStoryContract } from './contract.ts';
+import { advanceFund, FUND_SEED_IDS, fundedInstallments, fundSeed, fundSeedRole, resetFundStory } from './fundStory.ts';
 import { ALL_CHECKED, SIGN_SEED_IDS, signSeed, signSeedRole } from './signSeeds.ts';
 
 /** 두 사람 합쳐 역제안 5번 (API-CTR-15, F-CTR-12) */
@@ -90,7 +92,7 @@ export const NEGOTIATE_SEED_IDS = {
   recordOnlyWithdrawn: 3207,
 } as const;
 
-const SEED_IDS = new Set<number>([...Object.values(NEGOTIATE_SEED_IDS), ...Object.values(SIGN_SEED_IDS)]);
+const SEED_IDS = new Set<number>([...Object.values(NEGOTIATE_SEED_IDS), ...Object.values(SIGN_SEED_IDS), ...Object.values(FUND_SEED_IDS)]);
 
 type NegotiateRecord = { detail: ContractDetail; offers: Offer[] };
 
@@ -104,6 +106,7 @@ export function resetNegotiateMock(): void {
   records = new Map();
   nextOfferId = 100;
   lastViewedId = null;
+  resetFundStory();
 }
 
 /**
@@ -390,7 +393,7 @@ function seed(contractId: number, now: number): NegotiateRecord | null {
     case ids.endedPeerDeniedByMe:
       return endedSeed(contractId, 'BORROWER', 'PEER_DENIED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), o2], now, 4);
     default:
-      return recordSeed(contractId, now) ?? signSeed(contractId, seedDetail(contractId, signSeedRole(contractId), now), [o1, o2, o3], now);
+      return recordSeed(contractId, now) ?? fundSeed(contractId, seedDetail(contractId, fundSeedRole(contractId), now), [o1, o2, o3], now) ?? signSeed(contractId, seedDetail(contractId, signSeedRole(contractId), now), [o1, o2, o3], now);
   }
 }
 
@@ -413,10 +416,11 @@ export function ended(detail: ContractDetail, endReason: EndReason, endedByRole:
 /**
  * 스위치와 시계를 반영한 지금 상태. 답 기한(turnExpiresAt)이 지나면 EXPIRED 로 끝난다. 저장된 값은 바꾸지 않는다.
  * 「역제안 5번 다 씀」은 서명 단계에도 건다(마지막 역제안에 합의해 남은 수가 0 인 서명 단계, F4c 「다시 협상」 막힘)
+ * 두 사람 서명 뒤에는 송금 결과와 24시간 자동 취소를 반영한다(fundStory.ts advanceFund)
  */
 function view({ detail }: Pick<NegotiateRecord, 'detail'>, flags: DevFlags, now: number): ContractDetail {
   if (detail.status === 'SIGNING') return flags.counterUsedUp ? { ...detail, counterRemaining: 0 } : detail;
-  if (detail.status !== 'NEGOTIATING') return detail;
+  if (detail.status !== 'NEGOTIATING') return advanceFund(detail, now);
   const end = detail.turnExpiresAt ? Date.parse(detail.turnExpiresAt) : NaN;
   if (!Number.isNaN(end) && now >= end) return ended(detail, 'EXPIRED', null, detail.turnExpiresAt as string);
   if (flags.counterUsedUp) return { ...detail, counterRemaining: 0 };
@@ -461,6 +465,11 @@ export function peekNegotiateContract(contractId: number, flags: DevFlags, now =
 /** 협상 목업이 가진 계약인지(회차 조회 목업이 빈 회차를 줄 때) */
 export function isNegotiateContract(contractId: number): boolean {
   return records.has(contractId) || SEED_IDS.has(contractId);
+}
+
+/** 대여 송금이 도착한 계약의 회차(API-TR-03 목업). 도착 전이면 null */
+export function negotiatedInstallments(contractId: number, flags: DevFlags, now = Date.now()): InstallmentList | null {
+  return fundedInstallments(peekNegotiateContract(contractId, flags, now), now);
 }
 
 /** 마지막으로 읽은 협상 계약 번호. 없으면 null */
@@ -688,7 +697,7 @@ function toSigning(record: NegotiateRecord, detail: ContractDetail, offer: Offer
   });
 }
 
-/** 서명 목업(sign.ts)이 이 저장소의 계약을 읽고 바꾼다. change 가 던지면 저장하지 않는다 */
+/** 서명 목업(sign.ts)과 송금 목업(fund.ts)이 이 저장소의 계약을 읽고 바꾼다. change 가 던지면 저장하지 않는다 */
 export function changeStoredContract(contractId: number, flags: DevFlags, now: number, change: (detail: ContractDetail) => ContractDetail): ContractDetail {
   const record = adopt(contractId, flags, now);
   return save(record, change(view(record, flags, now)));

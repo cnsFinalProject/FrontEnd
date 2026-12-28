@@ -85,4 +85,5 @@ export const styles = StyleSheet.create({
   unread: { ...typography.homeSub, color: colors.muted, textAlign: 'center', paddingVertical: spacing.gutter },
   note: { ...typography.noteMd, color: colors.muted, textAlign: 'center', marginTop: spacing.base, paddingHorizontal: spacing.gutter },
   buttons: { paddingHorizontal: layout.bottomButtonX, paddingTop: 18 },
+  reason: { ...typography.rowPill, color: colors.muted, textAlign: 'center', marginBottom: spacing.m },
 });

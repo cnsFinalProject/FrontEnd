@@ -145,8 +145,23 @@ test('a7 은행이 확인하고 있어요 단계(F6a 2308:1718)', () => {
       ['도윤님 계좌에 도착', '도윤님 주계좌에 들어가면 끝나요', 'todo'],
     ],
   );
-  // 송금 상태를 아직 못 읽었으면 시각 없이
-  assert.equal(checkingView({ amount: 30_000, peerName: doyunAsPeer.name, sentAt: null }).steps[0].sub, '내 주계좌에서 3만원');
+  assert.deepEqual(view.note, { main: '결과는 알림으로 알려 드릴게요', sub: '돈이 두 번 나가지 않아요. 이 화면을 닫아도 괜찮아요' });
+});
+
+test('a7 송금 기록을 확인하기 전에는 「보냈어요」도, 알림을 준다는 말도 하지 않는다(가안 글, PR #119)', () => {
+  for (const sentAt of [null, undefined, '']) {
+    const view = checkingView({ amount: 30_000, peerName: doyunAsPeer.name, sentAt });
+    assert.deepEqual(view.bubble, { lead: '도윤님께 3만원 갚기', title: '결과를 확인하고\n있어요' });
+    assert.deepEqual(
+      view.steps.map((step) => [step.title, step.sub, step.state]),
+      [
+        ['보냈는지 확인하고 있어요', '내 주계좌에서 3만원', 'now'],
+        ['은행 확인', '도윤님 계좌에 들어가는지 확인', 'todo'],
+        ['도윤님 계좌에 도착', '도윤님 주계좌에 들어가면 끝나요', 'todo'],
+      ],
+    );
+    assert.deepEqual(view.note, { main: '갚기 결과를 아직 확인하지 못했어요', sub: '화면을 닫았다면 갚기를 다시 열어 확인해 주세요' });
+  }
 });
 
 test('알림창 글은 이번 회차 금액과 받는 사람으로(F6a a3~a9)', () => {

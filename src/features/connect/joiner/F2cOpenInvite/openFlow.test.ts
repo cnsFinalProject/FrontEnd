@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import type * as AuthMock from '../../../../api/mock/fixtures/auth.ts';
 import type * as ConnectMock from '../../../../api/mock/fixtures/connect.ts';
+import type * as NegotiateMock from '../../../../api/mock/fixtures/negotiate.ts';
 import type * as Session from '../../../../lib/session.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type * as Toast from '../../../../ui/toast.ts';
@@ -12,6 +13,7 @@ import { closeScreens, openScreen, query, real } from '../../shared/testing/rend
 
 const connect = real<typeof ConnectMock>('api/mock/fixtures/connect');
 const { MOCK_LOGIN, resetAuthMock } = real<typeof AuthMock>('api/mock/fixtures/auth');
+const { changeStoredContract, resetNegotiateMock, simulateNegotiatePeer } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const session = real<typeof Session>('lib/session');
 const { getDevFlags, useDevState } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof Toast>('ui/toast');
@@ -24,6 +26,10 @@ const ID = connect.MOCK_INVITE_CONTRACT_ID;
 const LENDER_ID = connect.MOCK_LENDER_INVITE_CONTRACT_ID;
 const ACCEPT = '맞아요, 시작할게요';
 const DECLINE = '제 상대가 아니에요';
+const TERMS = { pathname: '/contract/[id]/negotiate', params: { id: String(ID) } };
+const DETAIL = { pathname: '/contract/[id]', params: { id: String(ID) } };
+/** 로그인 전 화면이 아래에 남지 않게 스택을 비우고 홈, 그 위에 to */
+const overLogin = (to: typeof TERMS) => [{ how: 'dismissAll' }, { how: 'replace', to: '/(tabs)/home' }, { how: 'push', to }];
 const HOME = { how: 'dismissTo', to: '/(tabs)/home' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
 
@@ -56,6 +62,7 @@ async function logIn(screen: Screen, password = MOCK_LOGIN.password) {
 
 test.beforeEach(async () => {
   connect.resetConnectMock();
+  resetNegotiateMock();
   resetAuthMock();
   session.configureSessionStorage(session.createMemoryStorage());
   useToastStore.setState({ current: null });
@@ -82,6 +89,40 @@ test('로그인 전: 초대를 읽지 않고 보낸 사람도 보이지 않는�
   await screen.back();
   assert.deepEqual(screen.navigations, [{ how: 'dismissAll' }, { how: 'replace', to: '/(tabs)/home' }]);
 });
+
+test('여기서 로그인한 뒤 연 협상은 아래의 로그인 전 화면까지 비우고 홈 위에 연다', async () => {
+  const screen = await openScreen(OPEN, { contractId: ID }, newClient());
+  assert.ok(await screen.until(() => screen.canPress('로그인하기')));
+  await logIn(screen);
+  assert.ok(await screen.until(() => screen.canPress(ACCEPT)));
+  await screen.press(ACCEPT);
+  assert.ok(await screen.until(() => screen.canPress('조건 쓰기')));
+  await screen.press('조건 쓰기');
+  assert.deepEqual(screen.navigations, overLogin(TERMS));
+});
+
+// 협상 종료(24시간 지남)는 협상 화면으로, 서명한 뒤 취소된 약속은 약속 상세로 저절로 넘긴다
+for (const [name, to, advance] of [
+  ['협상', TERMS, () => simulateNegotiatePeer(ID, 'expire', getDevFlags())],
+  ['약속 상세', DETAIL, () => changeStoredContract(ID, getDevFlags(), Date.now(), (detail) => ({ ...detail, status: 'CANCELLED', endReason: 'CANCEL_AGREED', myAction: 'NONE' }))],
+] as const) {
+  test(`이미 나아간 약속(${name}): 연 곳을 남기고 넘기고, 여기서 로그인했으면 로그인 전 화면까지 비우고 홈 위에 연다`, async () => {
+    connect.acceptInvite(ID, getDevFlags());
+    advance();
+    await signIn();
+    const opened = await openScreen(OPEN, { contractId: ID }, newClient());
+    assert.ok(await opened.until(() => opened.navigations.length > 0));
+    assert.deepEqual(opened.navigations, [{ how: 'replace', to }]);
+    await opened.close();
+
+    session.configureSessionStorage(session.createMemoryStorage());
+    const late = await openScreen(OPEN, { contractId: ID }, newClient());
+    assert.ok(await late.until(() => late.canPress('로그인하기')));
+    await logIn(late);
+    assert.ok(await late.until(() => late.navigations.length > 0));
+    assert.deepEqual(late.navigations, overLogin(to));
+  });
+}
 
 test('로그인 실패는 비밀번호 칸 아래에만, 가입을 덜 마친 계정은 남은 가입 단계로', async () => {
   const client = newClient();
@@ -115,7 +156,11 @@ test('받기: 두 번 눌러도 한 번, s3 에서 「조건 쓰기」 → 협�
   assert.equal(connect.getConnectContract(ID, getDevFlags())?.version, 2);
   assert.equal(toastText(), undefined);
   await screen.press('조건 쓰기');
-  assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/negotiate', params: { id: String(ID) } } }]);
+  // 홈까지 돌아간 뒤 연다: 협상의 뒤로는 홈(shared/goNegotiate.ts)
+  assert.deepEqual(screen.navigations, [
+    { how: 'dismissTo', to: '/(tabs)/home' },
+    { how: 'push', to: { pathname: '/contract/[id]/negotiate', params: { id: String(ID) } } },
+  ]);
   await screen.close();
 
   const again = await openScreen(OPEN, { contractId: ID }, client);
@@ -323,6 +368,7 @@ test('홈 목록의 답이 늦어도 받기와 거절은 기다리지 않는다'
   await accepted.close();
   const declined = await openConfirm(client, LENDER_ID);
   await declined.press(DECLINE);
+  assert.equal(sheet(declined)?.body, '하린님 화면에도 거절했다고 보여요.\n이 초대는 다시 열 수 없어요.');
   await declined.run(() => sheet(declined)?.primary.onPress());
   assert.ok(await declined.until(() => declined.navigations.length > 0, 3_000));
   assert.deepEqual(declined.navigations, [HOME]);

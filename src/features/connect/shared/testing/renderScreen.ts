@@ -188,6 +188,30 @@ const FakeSvg = React.forwardRef(function FakeSvg(props: Props, ref: React.Ref<u
 const anyValue: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : anyValue) });
 const stylesModule = new Proxy({}, { get: (_target, key) => (key === '__esModule' ? true : anyValue) });
 
+/**
+ * 기기의 「동작 줄이기」. 화면을 그리기 전에는 바로, 그린 뒤면 run 안에서 부른다. closeScreens 가 끈다(탁유진 홈 돌아가는 단어 더함).
+ * listeners 는 화면이 듣고 있는 함수(화면을 닫으면 비어야 한다)
+ */
+export const motion = { reduce: false, listeners: new Set<(reduce: boolean) => void>() };
+export function setReduceMotion(reduce: boolean): void {
+  motion.reduce = reduce;
+  for (const listener of motion.listeners) listener(reduce);
+}
+
+/** 움직이는 값. 움직임은 바로 끝난 것으로 친다. interpolate 는 어느 값을 보는지만 남긴다 */
+export class FakeAnimatedValue {
+  value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+  setValue(value: number): void {
+    this.value = value;
+  }
+  interpolate(): { from: FakeAnimatedValue } {
+    return { from: this };
+  }
+}
+
 type RootState = { type: string; index: number; routes: { name: string; state?: RootState }[] };
 /** 실제 expo-router 는 뿌리 스택을 __root 한 겹에 싸서 준다 */
 const wrapped = (state: RootState): RootState => ({ type: 'stack', index: 0, routes: [{ name: '__root', state }] });
@@ -221,6 +245,20 @@ const FAKES: Record<string, unknown> = {
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 1, fontScale: 1 }),
     // 손서명칸. 받은 설정(onPanResponderGrant 등)을 panHandlers 에 그대로 실어, 시험이 그 View 를 찾아 손가락 움직임을 흉내 낸다(4.4.3(2/2) 더함)
     PanResponder: { create: (config: unknown) => ({ panHandlers: { panConfig: config } }) },
+    // 홈의 이름 알약과 돌아가는 단어(탁유진 홈 돌아가는 단어 더함)
+    AccessibilityInfo: {
+      isReduceMotionEnabled: () => Promise.resolve(motion.reduce),
+      addEventListener: (_event: string, listener: (reduce: boolean) => void) => {
+        motion.listeners.add(listener);
+        return { remove: () => void motion.listeners.delete(listener) };
+      },
+    },
+    Easing: { bezier: () => (t: number) => t },
+    Animated: {
+      View: fakeComponent('AnimatedView'),
+      Value: FakeAnimatedValue,
+      timing: (value: FakeAnimatedValue, { toValue }: { toValue: number }) => ({ start: () => value.setValue(toValue), stop: () => undefined }),
+    },
   }),
   'react-native-svg': fakeModule({ default: FakeSvg }),
   'expo-router': fakeModule({
@@ -337,6 +375,7 @@ export async function closeScreens(): Promise<void> {
   rootState = ROOT_STATE;
   address.params = {};
   address.focused = true;
+  motion.reduce = false;
   tabListeners.clear();
 }
 

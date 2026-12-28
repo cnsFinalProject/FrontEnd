@@ -1,4 +1,5 @@
-// F1b 가입 중 가입 요청 토큰(30분)이 만료됐을 때를 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진 (4.1.4)
+// F1b 가입 중 가입 요청 토큰(30분)이 만료됐을 때(4.1.4), 가입 요청이 끝난 알림창을 닫을 때(4.2.2)를
+// 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -19,7 +20,7 @@ const LOST_TOAST = '가입 정보를 확인하지 못했어요, 로그인해서 
 const TO_LOGIN = { how: 'replace', to: '/(auth)/login-id' };
 
 type Screen = Awaited<ReturnType<typeof openScreen>>;
-type Sheet = { title: string; primary: { label: string; onPress: () => void } };
+type Sheet = { title: string; primary: { label: string; onPress: () => void }; onClose: () => void };
 const toastText = () => useToastStore.getState().current?.message;
 const fail = (code: string, status: number) => () => {
   throw { code, message: '로그인이 만료됐어요. 다시 로그인해 주세요.', status };
@@ -162,3 +163,19 @@ test('본인인증 확인의 답을 잃은 뒤(a8) 다시 확인할 때 만료�
   assert.deepEqual(screen.navigations, [TO_LOGIN]);
   assert.equal(toastText(), LOST_TOAST);
 });
+
+for (const [code, status, title] of [
+  ['UNDERAGE', 403, '아직 가입할 수 없어요'],
+  ['DUPLICATE_IDENTITY', 409, '이미 가입한 계정이 있어요'],
+] as const) {
+  test(`「${title}」 창을 바깥이나 뒤로로 닫으면 끝난 가입 화면에 남지 않고 F1a 로 간다`, async () => {
+    const screen = await openTerms();
+    mock.mockSubmitIdentity = fail(code, status);
+    await verify(screen);
+    const sheet = () => screen.sheet() as Sheet | undefined;
+    assert.ok(await screen.until(() => sheet()?.title === title), title);
+    await screen.run(() => sheet()?.onClose());
+    assert.equal(screen.sheet(), undefined);
+    assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(auth)/login' }]);
+  });
+}

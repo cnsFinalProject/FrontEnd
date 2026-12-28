@@ -9,4 +9,6 @@ export const styles = StyleSheet.create({
   body: { paddingHorizontal: layout.plateX, paddingTop: spacing.md, gap: spacing.lg },
   loading: { minHeight: size.touch * 2, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.md },
+  /** 계좌가 없을 때 「계좌 등록」은 흰 버튼이라 글과 더 띄운다(피그마에 없음, MISSING.md) */
+  emptyAccount: { gap: spacing.md },
 });

@@ -17,7 +17,8 @@ export const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
     gap: spacing.m,
   },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.s },
+  // 좁은 화면에 글자까지 크면 배지가 라벨 아래 줄로 내려가 겹치지 않는다(LinkTile 과 같게)
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.s },
   tag: {
     height: 26,
     borderRadius: radius.pill,

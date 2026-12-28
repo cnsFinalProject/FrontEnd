@@ -8,6 +8,7 @@ import {
   formProblem,
   formTerms,
   maxCountOf,
+  refillTerms,
   resetAmounts,
   setAmount,
   setCount,
@@ -15,6 +16,7 @@ import {
   setInstallmentAmount,
 } from './offerForm.ts';
 import { scheduleFromDue } from '../../../../domain/schedule.ts';
+import type { Offer } from '../../../../types/index.ts';
 
 const TODAY = '2026-12-17';
 
@@ -83,6 +85,19 @@ test('같은 빌릴 돈이나 기한을 다시 정하면 고친 회차 금액을
   assert.deepEqual(amounts(setAmount(form, 600_000, TODAY)), [200_000, 200_000, 200_000]);
   assert.deepEqual(amounts(setDueDate(form, '2027-03-31', TODAY)), [100_000, 100_000, 100_000]);
   assert.deepEqual(amounts(resetAmounts(form)), [100_000, 100_000, 100_000]);
+});
+
+test('다시 채울 조건: 내가 거둔 제안과 풀린 합의안만. 첫 회차만 지난 조건도 그대로는 보낼 수 없다', () => {
+  const terms = { amount: 300_000, dueDate: '2027-04-30', installments: scheduleFromDue(300_000, '2027-04-30', 3) };
+  const refill = (status: Offer['status'], proposerRole: Offer['proposerRole']) => refillTerms({ status, proposerRole, terms }, 'BORROWER');
+  assert.equal(refill('ACCEPTED', 'BORROWER'), terms);
+  assert.equal(refill('ACCEPTED', 'LENDER'), terms);
+  assert.equal(refill('WITHDRAWN', 'BORROWER'), terms);
+  assert.equal(refill('WITHDRAWN', 'LENDER'), null);
+  for (const status of ['PROPOSED', 'REJECTED', 'COUNTERED', 'EXPIRED'] as const) assert.equal(refill(status, 'BORROWER'), null, status);
+  assert.equal(refillTerms(null, 'BORROWER'), null);
+  assert.equal(formProblem(formFromTerms(terms), '2027-02-27'), null);
+  assert.equal(formProblem(formFromTerms(terms), '2027-02-28'), 'PAST_DATE');
 });
 
 test('같은 기한을 다시 정해도 그사이 날이 지나 회차가 남은 달보다 많으면 다시 나눈다', () => {

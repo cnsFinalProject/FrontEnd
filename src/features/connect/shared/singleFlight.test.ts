@@ -81,7 +81,7 @@ test('F2d: 찍기, 맞아요, 아니에요(거절), 끊기 요청은 모두 한 
   assert.ok(helperUsesOnce(source, 'endByMe'));
   assert.deepEqual(mutatesOutsideOnce(source, ['endByMe']), []);
   // 요청 없이 옮기기만 하는 「조건 쓰기」는 useNavigateOnce
-  assert.match(source, /navigateOnce\(\(\) => leave\(\(\) => router\.replace\(\{ pathname: '\/contract\/\[id\]\/negotiate'/);
+  assert.match(source, /navigateOnce\(\(\) => leave\(\(\) => goNegotiate\(contractId\)\)\)/);
 });
 
 test('F2a: QR 닫기(끊기), 새 QR, 맞아요, 아니에요, 연결 끊기 요청은 모두 once 안에서만 보낸다', () => {

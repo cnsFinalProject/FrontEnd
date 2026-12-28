@@ -9,10 +9,10 @@ import type { CancelCopy } from '../shared/parts/SignDialogs';
 import { SafetyCheck } from '../shared/SafetyCheck/SafetyCheck';
 import type { SignScreenProps } from '../shared/signScreen';
 
-/** a2(1258:30688). F4c 의 서명 전 「약속 취소」도 이 글 */
+/** a2(1258:30688). F4c 의 서명 전 「약속 취소」도 이 글. 알림은 가지 않고 열어 둔 화면만 바뀌어(F-CTR-14) 피그마 「알려요」 대신 「보여요」 */
 export const lenderCancelCopy = (peerCall: string): CancelCopy => ({
   title: '약속을 취소할까요?',
-  body: `${peerCall}님에게도 협상이 끝났다고 알려요. 다시 하려면 처음부터 해요.`,
+  body: `${peerCall}님 화면에도 협상이 끝났다고 보여요. 다시 하려면 처음부터 해요.`,
   confirm: '약속 취소',
   keep: '그만두기',
 });

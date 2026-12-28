@@ -71,6 +71,14 @@ test('거둔 뒤: 내가 거두면 다시 쓰기(1차를 거두면 첫 제안, �
   assert.equal(peerWithdrewWhileAnswering(null, peerWithdrew), false);
 });
 
+test('합의를 푼 뒤: 내 1차 제안이 합의됐던 것이어도 다음 제안은 역제안이고, 다른 상태의 1차는 그대로 첫 제안이다', () => {
+  const write = (latestOffer: Offer) => stageOf({ myAction: 'PROPOSE', latestOffer });
+  assert.deepEqual(write(offer(1, 'BORROWER', 'ACCEPTED')), { kind: 'section', section: 'write', counter: true, peerWithdrew: false });
+  for (const status of ['PROPOSED', 'WITHDRAWN', 'REJECTED', 'COUNTERED', 'EXPIRED'] as const) {
+    assert.deepEqual(write(offer(1, 'BORROWER', status)), { kind: 'section', section: 'write', counter: false, peerWithdrew: false }, status);
+  }
+});
+
 test('F3f s3 다시 내 차례: 내가 거둔 제안이 있고 다시 보낼 수 있을 때만', () => {
   const mine = offer(2, 'LENDER', 'WITHDRAWN');
   const back = { ...base, myRole: 'LENDER' as const, latestOffer: mine, counterRemaining: 4 };

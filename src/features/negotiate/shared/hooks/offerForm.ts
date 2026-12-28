@@ -15,7 +15,7 @@ import {
   scheduleFromDue,
   type OfferTermsProblem,
 } from '../../../../domain/schedule.ts';
-import type { OfferInstallment, OfferTerms } from '../../../../types/index.ts';
+import type { Offer, OfferInstallment, OfferTerms, PartyRole } from '../../../../types/index.ts';
 
 export type OfferFormState = {
   /** 아직 안 적었으면 null */
@@ -30,7 +30,18 @@ export type OfferFormState = {
 /** 피그마 F3a s1 기본 회차 수 */
 export const DEFAULT_COUNT = 3;
 
-/** 채운 조건으로 시작(역제안, 거둔 제안 다시 쓰기). 없으면 빈 칸(첫 제안) */
+/**
+ * 쓰기 구역(내 차례)을 열 때 칸에 채울 조건. 내가 거둔 제안(WITHDRAWN)과, 다시 협상(API-CTR-21)으로 풀린 합의안(ACCEPTED, 누가 보냈든)만 채운다.
+ * 상대가 거둔 제안은 볼 수 없는 것이고(F-CTR-12), 그 밖의 상태는 합의한 조건인지 알 수 없어 빈 칸으로 둔다.
+ * 지난 날짜가 있어도 그대로 채운다. 보내기는 formProblem 이 막고, 기한이나 회차 수를 다시 고르면 날짜를 새로 나눈다
+ */
+export function refillTerms(latest: Pick<Offer, 'proposerRole' | 'status' | 'terms'> | null | undefined, myRole: PartyRole): OfferTerms | null {
+  if (!latest) return null;
+  const withdrawnByMe = latest.status === 'WITHDRAWN' && latest.proposerRole === myRole;
+  return withdrawnByMe || latest.status === 'ACCEPTED' ? latest.terms : null;
+}
+
+/** 채운 조건으로 시작(역제안, refillTerms). 없으면 빈 칸(첫 제안) */
 export function formFromTerms(terms: OfferTerms | null | undefined): OfferFormState {
   if (!terms) return { amount: null, dueDate: null, count: DEFAULT_COUNT, installments: [] };
   return {

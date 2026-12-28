@@ -440,7 +440,7 @@ PIN, 스위치, 계좌 칩. 근거는 피그마 「1208 프론트」 12.10 판 F
 | 배지 | `size.smallBadge`, `shadow.badge`, `colors.badgeQuiet`, `colors.dueBadgeSoft` | 28, 두께 2 rgba(78,87,56,0.1), #F3F4EC, #FCEFC2 | 「영수증 ›」「보기 ›」(올리브 연한 면), 「이번 차례」「확인 중」(노랑), 「예정」, 영수증 번호(회색). 부품 `Badge`(2204:93, 2204:109, 2204:117) |
 | 회차 원장 | `size.ledgerRow`, `ledgerBarWidth`, `ledgerBar`, `typography.ledgerName`, `colors.ledgerLine` | 줄 60, 막대 8x30, Bold 15 / 18, 점선 1.5 #E2E4D4 | 2204:85. 점선은 부품 `DashedLine`(svg) |
 | 다음 회차 | `typography.amountNext`, `size.well`, `colors.well` | Black 24 / 29, 파인 줄 44 #F4F5EC | 「다음 받을 날」 타일(2204:76), 「받는 곳 \| 내 주계좌」(2204:81) |
-| 노란 상태 타일 | `gradients.stateTile`, `shadow.stateTile`, `colors.stateSub`, `colors.stateLine` | #FFF8DC → #FCEFC2, 두께 3 #E8D49A, 셋째 줄 #8A6A1C | 「변경 요청 중」(2204:541), 「확인 중」(2204:585). 「오늘 갚아요」 한 칸 알약 테두리도 `stateLine`(12.19 F5c b1 2243:2659) |
+| 노란 상태 타일 | `gradients.stateTile`, `shadow.stateTile`, `colors.stateSub`, `colors.stateLine` | #FFF8DC → #FCEFC2, 두께 3 #E8D49A, 셋째 줄 #8A6A1C | 「변경 요청 중」(2204:541), 「확인 중」(2204:585), 연체 타일(「연체」, 「내가 알린 날」, 피그마에 없음). 「오늘 갚아요」 한 칸 알약 테두리도 `stateLine`(12.19 F5c b1 2243:2659) |
 | 약속 카드 작은 알약 | `size.smallPill` | 30, r15, 테두리 1.5 | 「상환 중 \| D-4」(2204:70) |
 | 차용증, 도우미 타일 | `size.docIcon` | 원 40 #F3F4EC | 문서 그림 16x20 선 2(2204:121), 도우미는 달력 그림 |
 | 영수증 | `size.receiptRow`, `size.wellLg` | 줄 40, 남은 돈 파인 줄 60 | 2327:164, 2327:191. 금액 Black 38(`typography.amount`), 남은 돈 Black 22(`amountMd`) |

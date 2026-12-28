@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  app-check:
-    name: app-check
+  static:
+    name: 타입 검사, 린트, 웹 빌드
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -31,7 +31,83 @@ jobs:
         run: npm run typecheck
       - name: 린트
         run: npm run lint
-      - name: 테스트
-        run: npm test
       - name: Expo 웹 빌드
         run: npm run build:web
+
+  test:
+    name: 테스트 ${{ matrix.shard }}/${{ strategy.job-total }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 개수를 바꾸면 아래 outputs 와 app-check 의 RAN 도 함께 바꾼다.
+        shard: [1, 2, 3, 4]
+    outputs:
+      ran-1: ${{ steps.ran.outputs.ran-1 }}
+      ran-2: ${{ steps.ran.outputs.ran-2 }}
+      ran-3: ${{ steps.ran.outputs.ran-3 }}
+      ran-4: ${{ steps.ran.outputs.ran-4 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # npm test 뒤에 -- 로 붙인 --test-shard 는 오류 없이 무시되어 전체가 돈다. 그래서 --node-options 로 넘긴다.
+      - name: 테스트
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: >-
+          npm test --node-options="--test-shard=$SHARD
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=./.github/scripts/ran-files-reporter.mjs --test-reporter-destination=ran-files.txt"
+      - name: 돌린 테스트 파일 목록 넘기기
+        id: ran
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          {
+            echo "ran-$SHARD<<END_OF_LIST"
+            cat ran-files.txt
+            echo "END_OF_LIST"
+          } >> "$GITHUB_OUTPUT"
+
+  # 나눠 돌린 결과를 기존 검사 이름 하나로 모은다.
+  app-check:
+    name: app-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [static, test]
+    if: ${{ always() }}
+    steps:
+      - name: 모든 검사가 성공했는지 확인
+        env:
+          STATIC: ${{ needs.static.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "타입 검사, 린트, 웹 빌드: $STATIC / 테스트: $TEST"
+          test "$STATIC" = success
+          test "$TEST" = success
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: 빠지거나 두 번 돈 테스트 파일이 없는지 확인
+        env:
+          RAN: |
+            ${{ needs.test.outputs.ran-1 }}
+            ${{ needs.test.outputs.ran-2 }}
+            ${{ needs.test.outputs.ran-3 }}
+            ${{ needs.test.outputs.ran-4 }}
+        run: |
+          export LC_ALL=C
+          # package.json 의 test 가 도는 범위와 같게 둔다.
+          git -c core.quotePath=false ls-files ':(glob)src/**/*.test.ts' | sort > "$RUNNER_TEMP/all.txt"
+          printf '%s\n' "$RAN" | sed '/^$/d' | sort > "$RUNNER_TEMP/ran.txt"
+          echo "전체 $(wc -l < "$RUNNER_TEMP/all.txt")개, 돌린 것 $(wc -l < "$RUNNER_TEMP/ran.txt")개"
+          # < 는 빠진 파일, > 는 두 번 돌았거나 목록에 없는 파일
+          # 테스트가 하나도 없거나 중간에 끝난 파일도 빠진 파일로 나온다.
+          diff "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/ran.txt"
