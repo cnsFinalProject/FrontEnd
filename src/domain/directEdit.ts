@@ -94,12 +94,21 @@ export function addRow(rows: readonly DirectRow[]): DirectRow[] {
 }
 export const canAddRow = (rows: readonly DirectRow[]): boolean => rows.length < MAX_INSTALLMENTS;
 
-/** 더한 회차를 뺀다. 그래서 모자라는 만큼은 나눴던 원래 회차에 되돌린다 */
+/** 더한 회차를 뺀다. 그래서 모자라는 만큼은 나눴던 원래 회차에 되돌린다. 날짜를 안 골라 어느 회차를 나눴는지 모르면 원래보다 줄어든 회차부터 원래 금액까지 채운다 */
 export function removeRow(open: readonly ScheduleItem[], rows: readonly DirectRow[], key: string, total: number): DirectRow[] {
   const gone = rows.find((row) => row.key === key);
   if (!gone || gone.label !== null) return [...rows];
   const rest = rows.filter((row) => row !== gone);
-  const back = Math.min(gone.amount, Math.max(0, total - sumAmount(rest)));
+  let back = Math.min(gone.amount, Math.max(0, total - sumAmount(rest)));
+  if (gone.dueDate === null)
+    return rest.map((row) => {
+      const origin = open.find(({ label }) => label === row.label);
+      // 이미 나눈 회차면 나눈 조각까지 더해 본다
+      const held = origin ? sumAmount(arrange(open, rest).filter(({ sendLabel }) => sendLabel === origin.label || sendLabel?.startsWith(`${origin.label}-`))) : 0;
+      const fill = origin ? Math.min(back, Math.max(0, origin.amount - held)) : 0;
+      back -= fill;
+      return fill > 0 ? { ...row, amount: row.amount + fill } : row;
+    });
   const mine = arrange(open, rows).find((row) => row.key === key)?.sendLabel;
   const owner = open.find(({ label }) => mine?.startsWith(`${label}-`))?.label;
   return rest.map((row) => (row.label !== null && row.label === owner ? { ...row, amount: row.amount + back } : row));

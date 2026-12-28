@@ -26,6 +26,10 @@ test('빌려준 사람이 보낸 요청이면 이름이 바뀌고, 모르는 값
   assert.deepEqual(papers[0].lines, [{ label: '제안', value: '박도윤, 2월 10일 20:14' }]);
 });
 
+test('판 번호가 더 높아도 지금 효력이 있는 판을 맨 앞에 둔다', () => {
+  assert.deepEqual(signedPapers([paper(1), paper(3), paper(2, { superseded: false })]).map(({ version }) => version), [2, 3, 1]);
+});
+
 const three = signedPapers([paper(1), paper(2, { changeId: 6 }), paper(3, { superseded: false, changeId: 7 }), paper(4, { signedAt: null })]);
 
 test('바꾼 적이 없는 차용증 한 장이면 7n 이 아니다. 판 이름은 두 판이면 이전, 셋부터는 처음과 몇 번째', () => {
@@ -43,6 +47,9 @@ test('대체한 때와 대체된 때는 바로 옆 판의 서명 시각이다. �
   assert.equal(replacedText(three, three[1]), '2월 13일 09:20부터 대체됐어요');
   assert.equal(replacedText(three, three[2]), '2월 12일 09:20부터 대체됐어요');
   assert.equal(replacedText([paper(1)], paper(1)), '새 차용증으로 대체됐어요');
+  // 서버가 앞 판을 대체됐다고 하지 않았으면 효력이 없다고 말하지 않는다
+  const kept = [paper(2, { superseded: false, changeId: 7 }), paper(1, { superseded: false })];
+  assert.equal(replacesText(kept, kept[0]), null);
 });
 
 const line = (label: string, dueDate: string, amount: number, status: LedgerRow['status'] = 'SCHEDULED'): LedgerRow => ({ label, dueDate, amount, status });

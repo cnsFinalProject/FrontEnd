@@ -53,6 +53,8 @@ import { S2Confirm } from './S2Confirm';
 
 /** 날짜가 바뀌는 것(고를 수 있는 첫날)을 보는 간격 */
 const CLOCK_MS = 60_000;
+/** 버튼을 누른 순간의 날짜. 화면의 시계는 1분마다 가므로 누르는 함수 안에서만 부른다 */
+const dayNow = (contractId: number): string => appToday(Date.now(), contractId);
 
 type Props = {
   contractId: number;
@@ -88,7 +90,10 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const alive = useAliveRef();
   const go = useNavigateOnce();
   const single = useSingleFlight();
-  const today = appToday(useNow(CLOCK_MS), contractId);
+  const ticked = appToday(useNow(CLOCK_MS), contractId);
+  /** 버튼을 누른 순간의 날짜. 화면의 시계가 아직 자정을 안 넘겼어도 이날로 까닭을 보인다 */
+  const [pressedDay, setPressedDay] = useState('');
+  const today = pressedDay > ticked ? pressedDay : ticked;
   const call = peerCall(detail.peer?.name);
   const peerName = detail.peer?.name ?? '상대';
   const myCall = peerCall(useMyName(detail.myRole));
@@ -135,7 +140,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const [stopped, setStopped] = useState<ReproposeBlock | null>(null);
   /** 화면의 시계는 1분마다 가서, 누른 순간의 날짜로 다시 본다. 막혔으면 알리고 true */
   const stopIfOver = (): boolean => {
-    const block = rejected && reproposeBlock(rejected, requestsMax, appToday(Date.now(), contractId));
+    const block = rejected && reproposeBlock(rejected, requestsMax, dayNow(contractId));
     if (block) setStopped(block);
     return Boolean(block);
   };
@@ -146,10 +151,17 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const lastSent = useRef<ScheduleItem[]>([]);
 
   const target = open.find(({ label }) => label === draft?.label);
-  const wrong = direct && directProblem(open, direct.rows, list.remaining, today);
-  const draftWrong = draft && target ? draftProblem(target, draft, today, nextDueOf(open, target.label)) : 'DATE';
+  const wrongOn = (day: string) => direct && directProblem(open, direct.rows, list.remaining, day);
+  const draftWrongOn = (day: string) => (draft && target ? draftProblem(target, draft, day, nextDueOf(open, target.label)) : 'DATE');
+  const wrong = wrongOn(today);
+  const draftWrong = draftWrongOn(today);
   const schedule = direct ? directSchedule(open, direct.rows) : draft && newScheduleOf(open, draft);
-  const problem = direct ? wrong : draftWrong;
+  /** 넘기기와 보내기 직전에 누른 순간의 날짜로 다시 본다. 고칠 것이 있으면 true */
+  const outdated = (): boolean => {
+    const day = dayNow(contractId);
+    setPressedDay(day);
+    return (direct ? wrongOn(day) : draftWrongOn(day)) !== null;
+  };
 
   const send = useChangeSend(contractId, {
     onDone: (_kind, change) => {
@@ -205,7 +217,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
     setDialog(null);
     if (stopIfOver()) return;
     // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있다. 고치기가 까닭을 보인다
-    if (problem !== null) return setStep('edit');
+    if (outdated()) return setStep('edit');
     lastSent.current = schedule;
     const text = message.trim();
     single((done) =>
@@ -263,7 +275,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
           ? { ...discardCopy, tag: '확인', primary: { label: '계속 고치기', onPress: () => setDiscarding(false) }, secondary: { label: '버리고 나가기', onPress: leaveDirect, danger: true }, onClose: () => setDiscarding(false) }
           : null;
   const toConfirm = () => {
-    if (stopIfOver()) return;
+    if (stopIfOver() || outdated()) return;
     if (!blocked) return setStep('confirm');
     setDialog(blocked);
     onReread();

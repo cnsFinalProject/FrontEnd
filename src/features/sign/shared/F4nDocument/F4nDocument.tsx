@@ -1,6 +1,6 @@
 // F4n 차용증 보기(두 사람 같음), 피그마 1208 프론트 F4n 1258:15446 s1 차용증 + s3 체결 기록 2027:23(12.16 A1), 주인 진성민
 // 주소 /contract/[id]/sign/document. 약속 상세(F5a, F5c)의 차용증 「보기 ›」 등에서 온다. 기능명세 F-CTR-09, 19, 20, 21.
-// 읽는 것: 약속(API-CTR-02), 문서 목록과 서명 기록(API-DOC-02), 지금 차용증(API-DOC-01 SIGNED), 오간 제안 수(API-CTR-17), 송금 기록 줄(API-TR-06).
+// 읽는 것: 약속(API-CTR-02), 문서 목록과 서명 기록(API-DOC-02), 지금 차용증(API-DOC-01 SIGNED), 오간 제안 수(API-CTR-17), 송금 기록 줄(API-TR-06), 바꾼 약속이면 변경 이력(API-CTR-33)과 회차(API-TR-03).
 // 지금 차용증 = 두 사람이 서명한, 대체되지 않은 마지막 판. 갚는 중 바꾼 약속이면 새 차용증 보기(7n, change/shared/R7nNewDocument)로 그리고 칩으로 판을 고른다.
 // 돈과 일정은 이 차용증의 조건(API-DOC-01 terms)으로만 그린다. 내려받기는 서버 downloadable 로만 연다(송금 전 잠김, 누르면 a1).
 // PDF 를 만드는 중이면 3초마다 다시 읽고, 다 되면 토스트 「차용증 PDF가 준비됐어요」 + 「PDF 보기」. 「PDF 보기」는 같은 주소에 pdf 값(판 번호)을 붙여 뷰어(F4nPdfViewer)를 연다.
@@ -11,6 +11,8 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { apiError } from '@/api/client';
+import { changeKeys, useChangeHistory } from '@/api/change';
+import { contractKeys, useInstallments } from '@/api/contract';
 import { useContractDocuments } from '@/api/document';
 import { fundKeys, useContractTransfers } from '@/api/fund';
 import { useOfferRecord } from '@/api/negotiate';
@@ -62,7 +64,7 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   const paperWord = changed && item === live ? '새 차용증' : '차용증';
   const version = item?.version ?? null;
   const paper = useSignedPaper(contractId, version, contract.data?.status);
-  useReadOnReturn(contractId, version);
+  useReadOnReturn(contractId, version, changed);
   useReadOnArrival(contractId, contract.data?.status);
   const offers = useOfferRecord(contractId, item ? 'agreed' : null);
   // 송금 기록만 볼 수 없음(403, 404)으로 끝나도 새로 읽힐 때까지 그 줄을 감춘다. 통신 오류뿐이면 보이던 줄을 둔다
@@ -79,7 +81,12 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
       else router.replace({ pathname: '/contract/[id]', params });
     });
 
-  const denied = usePaperDenied(contractId, version, { contract, documents, paper });
+  // 7n 만 읽는 변경 이력과 회차도 볼 수 없음이면 화면을 감춘다. 통신 오류뿐이면 차용증의 조건만 그린다
+  const changedId = changed ? contractId : undefined;
+  const history = useSeenRead(useChangeHistory(changedId), changeKeys.history(contractId ?? 0));
+  const installments = useSeenRead(useInstallments(changedId, { networkMode: 'always', refetchOnMount: 'always' }), contractKeys.installments(contractId ?? 0));
+  const paperDenied = usePaperDenied(contractId, version, { contract, documents, paper });
+  const denied = paperDenied ?? (changed ? (history.denied ?? installments.denied) : null);
 
   // 이 화면이 보일 때 만드는 중을 본 그 판이 준비되면 한 번 알린다. 뷰어 등 다른 화면에서 준비된 것을 이미 봤거나 볼 수 없음(a2)이면 알리지 않는다
   const making = isMaking(paper.data);
@@ -135,6 +142,8 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
         <R7nNewDocument
           contract={contract.data}
           list={documents.data}
+          history={history.data}
+          installments={installments.data?.installments}
           papers={papers}
           item={item}
           doc={doc}

@@ -135,6 +135,47 @@ test('지난 회차는 오늘부터 다시 고르게 한다', async () => {
   assert.equal(screen.canPress(NEXT), false);
 });
 
+test('확인 화면에서 자정을 넘기면 화면의 시계가 가기 전에 눌러도 지난 날짜를 보내지 않는다', async () => {
+  const sends = spy('mockStorySend');
+  const nextDay = () => Object.assign(story, { changeStoryToday: () => '2027-03-06' });
+  const direct7o = await openDirect('7a-late');
+  await press(direct7o, '2-2회차 빼기');
+  await direct7o.press(NEXT);
+  nextDay();
+  await direct7o.press('도윤님께 보내기');
+  assert.ok(direct(direct7o));
+  assert.ok(direct7o.has('2회차 날짜가 지났어요'));
+  assert.equal(direct7o.canPress(NEXT), false);
+  Object.assign(story, { changeStoryToday: () => '2027-03-05' });
+  const screen = await openChange('7a-late', editing);
+  await screen.press(NEXT);
+  nextDay();
+  await screen.press('도윤님께 보내기');
+  assert.ok(editing(screen));
+  assert.ok(screen.has('날짜를 다시 골라 주세요'));
+  assert.equal(sends.length, 0);
+});
+
+test('확인으로 넘길 때도 누른 순간의 날짜로 본다', async () => {
+  const screen = await openDirect('7a-late');
+  await press(screen, '2-2회차 빼기');
+  Object.assign(story, { changeStoryToday: () => '2027-03-06' });
+  await screen.press(NEXT);
+  assert.ok(direct(screen));
+  assert.ok(screen.has('2회차 날짜가 지났어요'));
+});
+
+test('날짜를 고르기 전의 새 회차를 빼도 적은 금액이 원래 회차로 돌아간다', async () => {
+  const screen = await openDirect('7a');
+  await press(screen, '회차 더하기');
+  await write(screen, '3회차', '60000');
+  await write(screen, '새 회차', '40000');
+  await press(screen, '새 회차 빼기');
+  // 고치던 칸이라 원 단위 숫자로 보인다
+  assert.equal(amount(screen, '3회차').value, '100000');
+  assert.equal(screen.canPress(NEXT), true);
+});
+
 test('서버가 새 일정을 거절하면 7o 로 돌아와 고치게 하고 표는 그대로다', async () => {
   const screen = await openDirect('7a');
   const real = story.mockStorySend;

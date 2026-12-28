@@ -6,8 +6,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { useChangeHistory } from '@/api/change';
-import { useInstallments } from '@/api/contract';
 import { useMyName } from '@/api/sign';
 import { changedLedger, changedPapers, changeOf, newPaperTitle, paperName, replacedText, replacesText } from '@/domain/changedPapers';
 import { moneyText } from '@/domain/money';
@@ -15,7 +13,7 @@ import { isLiveContract, NEW_PAPER_WAITS, scheduleItems, signatureText } from '@
 import { styles as paper } from '@/features/sign/shared/F4nDocument/F4nDocument.styles';
 import { PaperCard, type PaperDownload } from '@/features/sign/shared/F4nDocument/parts/PaperCard';
 import { styles as record } from '@/features/sign/shared/F4nDocument/parts/RecordCard.styles';
-import type { ContractDetail, DocumentItem, DocumentList, SignedDocument } from '@/types';
+import type { ChangeHistory, ContractDetail, DocumentItem, DocumentList, Installment, SignedDocument } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -38,6 +36,9 @@ const twoLines = (text: string): string => text.replace('. ', '.\n');
 type Props = {
   contract: ContractDetail;
   list: DocumentList;
+  /** 못 읽었으면 undefined. 그때는 차용증의 조건만 그린다 */
+  history: ChangeHistory | undefined;
+  installments: readonly Installment[] | undefined;
   /** 두 사람이 서명한 판들. 지금 판이 맨 앞 */
   papers: readonly DocumentItem[];
   /** 고른 판 */
@@ -58,20 +59,18 @@ type Props = {
   firstRecord: ReactNode;
 };
 
-export function R7nNewDocument({ contract, list, papers, item, doc, failed, waits, download, saving, onPick, onRetry, onView, onDownload, firstRecord }: Props) {
-  const history = useChangeHistory(contract.contractId);
-  const installments = useInstallments(contract.contractId, { networkMode: 'always', refetchOnMount: 'always' });
+export function R7nNewDocument({ contract, list, history, installments, papers, item, doc, failed, waits, download, saving, onPick, onRetry, onView, onDownload, firstRecord }: Props) {
   const myName = useMyName(contract.myRole);
   const peerName = contract.peer?.name ?? '상대';
   const lender = contract.myRole === 'LENDER';
 
   const live = item === papers[0];
-  const change = changeOf(history.data, item);
+  const change = changeOf(history, item);
   const names = lender ? { LENDER: myName, BORROWER: peerName } : { LENDER: peerName, BORROWER: myName };
   const signatures = signatureText(list.signatureRecord, item);
   const lines = (change && changedPapers(list, change, names).find(({ version }) => version === item.version)?.lines) ?? (signatures ? [{ label: '서명', value: signatures }] : []);
   const current = live && isLiveContract(contract.status);
-  const ledger = doc && current ? changedLedger(doc.terms, change, installments.data?.installments) : null;
+  const ledger = doc && current ? changedLedger(doc.terms, change, installments) : null;
   const state: PaperDownload =
     doc === undefined ? { kind: 'reading' } : download.kind !== 'making' ? download : item.status === 'FAILED' ? { kind: 'failed', text: live ? twoLines(STATE_TEXT.FAILED) : 'PDF를 만들지 못했어요' } : live ? { kind: 'making', text: twoLines(STATE_TEXT.GENERATING) } : download;
   return (

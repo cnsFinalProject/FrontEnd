@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { ScheduleItem } from '../types/index.ts';
-import { addRow, arrange, dateRange, directFromPlan, directGap, directNote, directProblem, directRows, directSchedule, directType, removeRow, type DirectRow } from './directEdit.ts';
+import { addRow, arrange, canAddRow, dateRange, directFromPlan, directGap, directNote, directProblem, directRows, directSchedule, directType, removeRow, type DirectRow } from './directEdit.ts';
 
 const item = (label: string, dueDate: string, amount: number): ScheduleItem => ({ label, dueDate, amount });
 const OPEN = [item('2', '2027-02-28', 100_000), item('3', '2027-03-31', 100_000)];
@@ -26,6 +26,9 @@ test('7a 에서 고치던 안을 가져오면 첫 조각이 원래 회차이고 
   assert.equal(directRows(OPEN, [OPEN[0]]), null);
   assert.equal(directRows(OPEN, [...OPEN, item('4', '2027-04-30', 1)]), null);
   assert.equal(directFromPlan([OPEN[1]], { before: OPEN, after: OPEN }), null);
+  // 회차 번호는 같아도 그사이 금액이나 날짜가 바뀌었으면 거절된 안을 이어받지 않는다
+  assert.equal(directFromPlan([OPEN[0], { ...OPEN[1], dueDate: '2027-04-05' }], { before: OPEN, after: OPEN }), null);
+  assert.deepEqual(directFromPlan(OPEN, { before: OPEN, after: OPEN }), start());
 });
 
 test('더한 회차는 날짜로 자리와 이름을 정한다', () => {
@@ -70,6 +73,7 @@ test('날짜는 원래 날짜부터 다음 회차 전날까지', () => {
   // 앞 회차를 3회차의 원래 날 뒤로 미뤘으면 그다음 날부터
   assert.equal(dateRange(OPEN, set(set(start(), '3', { dueDate: '2027-04-20' }), '2', { dueDate: '2027-04-10' }), '3', TODAY).min, '2027-04-11');
   assert.deepEqual(dateRange(OPEN, addRow(start()), 'new-1', TODAY), { min: '2027-02-28', blockedBy: null });
+  assert.deepEqual(dateRange(OPEN, addRow(start()), 'new-1', '2027-03-05'), { min: '2027-03-05', blockedBy: null });
   // 지난 회차는 오늘부터. 다음 회차가 오늘이면 고를 날이 없어 먼저 미뤄야 할 회차를 알린다
   assert.deepEqual(dateRange(OPEN, start(), '2', '2027-03-05'), { min: '2027-03-05', max: '2027-03-30', blockedBy: null });
   assert.equal(dateRange(OPEN, start(), '2', '2027-03-31').blockedBy, '3');
@@ -82,5 +86,19 @@ test('더한 회차를 빼면 모자라는 만큼만 나눴던 회차로 돌아�
   assert.deepEqual(removeRow(OPEN, split, 'new-1', TOTAL), start());
   assert.deepEqual(removeRow(OPEN, added('2027-03-05', 28_000), 'new-1', TOTAL), start());
   assert.deepEqual(removeRow(OPEN, split, '2', TOTAL), split);
+  // 날짜를 안 고른 새 회차: 줄어든 회차부터 원래 금액까지만 채운다. 안 줄였으면 그대로
+  const lowered = set(set(start(), '2', { amount: 70_000 }), '3', { amount: 80_000 });
+  assert.deepEqual(removeRow(OPEN, added(null, 50_000, lowered), 'new-1', TOTAL), start());
+  assert.deepEqual(removeRow(OPEN, added(null, 40_000, lowered), 'new-1', TOTAL).map(({ amount }) => amount), [100_000, 90_000]);
+  assert.deepEqual(removeRow(OPEN, added(null, 50_000), 'new-1', TOTAL), start());
+  const again = set(addRow(set(split, '3', { amount: 60_000 })), 'new-2', { amount: 40_000 });
+  assert.deepEqual(removeRow(OPEN, again, 'new-2', TOTAL), split);
   assert.deepEqual(addRow(addRow(start())).map(({ key }) => key), ['2', '3', 'new-1', 'new-2']);
+});
+
+test('회차는 36회까지 더한다', () => {
+  let rows = start();
+  while (rows.length < 35) rows = addRow(rows);
+  assert.equal(canAddRow(rows), true);
+  assert.equal(canAddRow(addRow(rows)), false);
 });

@@ -72,6 +72,8 @@ test('이전 차용증으로 바꾸면 그 판의 조건과 기록이고, 효력
   await until(screen, () => oldPaper(screen) && screen.parts('InstallmentList').length > 0);
   for (const text of ['2월 11일 09:20부터 대체됐어요', '대체됨', '이 차용증의 일정', '2026년 11월 19일 18:40 두 사람 서명']) assert.ok(screen.has(text), text);
   assert.equal(screen.has('지금 약속'), false);
+  assert.equal(head(screen)?.title, '대체된\n이전 차용증이에요');
+  assert.equal(screen.has('남은 일정'), false);
   assert.deepEqual(tiles(screen).map(({ name, amount }) => [name, amount]), [['1회차', '10만 원'], ['2회차', '10만 원'], ['3회차', '10만 원']]);
   assert.ok(find(screen, '협상 기록'));
   await press(screen, 'PDF 보기');
@@ -162,7 +164,10 @@ test('세 판이면 칩이 셋이고, 대체한 때는 바로 다음 판의 서�
   const screen = await open('7d');
   assert.deepEqual(chips(screen).map(([name]) => name), ['새 차용증', '2번째 차용증', '처음 차용증']);
   await press(screen, '2번째 차용증');
-  await until(screen, () => screen.has('2월 20일 10:00부터 대체됐어요'));
+  await until(screen, () => screen.has('2월 20일 10:00부터 대체됐어요') && screen.parts('InstallmentList').length > 0);
+  // 갚는 중 바꾼 판이라 변경 이력이 있어도, 효력이 없는 판에는 남은 일정을 그리지 않는다
+  assert.ok(screen.has('이 차용증의 일정'));
+  assert.equal(screen.has('남은 일정'), false);
   await press(screen, '처음 차용증');
   await until(screen, () => screen.has('2월 11일 09:20부터 대체됐어요'));
 });
@@ -184,4 +189,30 @@ test('볼 수 없음이 오면 고른 판까지 감추고, 그 뒤 통신 오류
   reconnect();
   await reread();
   await until(screen, () => oldPaper(screen));
+});
+
+test('변경 이력이나 회차만 볼 수 없음이어도 감추고, 그 뒤 통신 오류로 되살리지 않는다', async () => {
+  const { changeStoryList } = story;
+  const targets: [object, string, unknown][] = [[mock, 'mockChangeHistory', originalMock.mockChangeHistory], [story, 'changeStoryList', changeStoryList]];
+  for (const [owner, name, before] of targets) {
+    const screen = await open('7d');
+    const fail = (code: string, status: number) =>
+      Object.assign(owner, {
+        [name]: () => {
+          throw apiError(code, '', status);
+        },
+      });
+    const reread = () => screen.run(() => client.invalidateQueries({ queryKey: contractKeys.all }));
+    const hidden = () => title(screen) === '이 약속을 볼 수 없어요' && !newPaper(screen) && !screen.has('L-20261119');
+    fail('NOT_PARTY', 403);
+    await reread();
+    await until(screen, hidden);
+    fail('NETWORK_ERROR', 0);
+    await reread();
+    await screen.wait(1_000);
+    assert.ok(hidden(), name);
+    Object.assign(owner, { [name]: before });
+    await reread();
+    await until(screen, () => newPaper(screen));
+  }
 });
