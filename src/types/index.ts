@@ -913,6 +913,28 @@ export type TransferStatus = {
 };
 
 /**
+ * 송금 기록 한 줄(명세 이름 TransferRecord, API-TR-06 GET /contracts/{contractId}/transfers 의 items[]). 4.4.11 F4o, 진성민이 더함(PR 제목에 [types]).
+ * 계좌번호는 오지 않는다. fromLabel, toLabel 은 「내 주계좌」, 「박도윤님 주계좌」 같은 이름표
+ */
+export type TransferRecord = {
+  transferId: number;
+  transferNo: string;
+  kind: 'DISBURSE' | 'REPAY';
+  amount: number;
+  status: TransferState;
+  requestedAt: string;
+  withdrawnAt: string | null;
+  depositedAt: string | null;
+  fromLabel: string;
+  toLabel: string;
+  /** 빠져나갔던 돈을 보낸 계좌로 돌려받음(status 는 FAILED) */
+  returned: boolean;
+};
+
+/** API-TR-06 응답 */
+export type TransferRecordList = { items: TransferRecord[] };
+
+/**
  * API-TR-04 POST /installments/{installmentId}/repay 요청 본문(10번 F6a, 탁유진이 더함, PR 제목에 [types]).
  * 헤더 Idempotency-Key(UUID) 가 함께 가야 한다. 금액은 그 회차 금액(API-TR-03 installment.amount)을 그대로 보낸다. 계좌는 보내지 않는다
  */

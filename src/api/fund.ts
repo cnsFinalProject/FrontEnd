@@ -2,6 +2,7 @@
 // 경로 기준: API 명세 초안 v0.6.64. 앞의 /api/v1 은 client.ts 가 붙인다.
 //   API-CTR-23 POST /contracts/{contractId}/disburse         대여 송금(헤더 Idempotency-Key, 본문 approvalToken 만, 202 requestNo)
 //   API-TR-13  GET  /transfer-requests/{requestNo}           요청 번호로 송금 결과
+//   API-TR-06  GET  /contracts/{contractId}/transfers         송금 기록(F4o, 4.4.11). 대여 송금과 갚기가 함께 온다
 //   API-CTR-24 POST /contracts/{contractId}/cancel-requests  취소 요청
 //   API-CTR-25 POST /cancel-requests/{requestId}/accept      취소에 동의
 //   API-CTR-26 POST /cancel-requests/{requestId}/reject      취소 거절
@@ -13,13 +14,16 @@ import { type QueryClient, skipToken, useIsMutating, useMutation, useQuery, useQ
 
 import { API_BASE_URL, isApiError, request, USE_MOCK } from '@/api/client';
 import { refreshAfterConnectChange, unreadSince } from '@/api/connectRefresh';
-import { contractKeys } from '@/api/contract';
-import { mockCall } from '@/api/mock';
+import { contractKeys, findMockContract, mockInstallmentList } from '@/api/contract';
+import { mockCall, mockFail } from '@/api/mock';
 import { mockCurrentLoginId } from '@/api/mock/fixtures/auth';
+import { isStoryContract } from '@/api/mock/fixtures/contract';
 import * as store from '@/api/mock/fixtures/fund';
+import { mockTransferLog, setTransferLogScenario } from '@/api/mock/fixtures/transferLog';
+import { isWaiting } from '@/domain/transferLog';
 import { sendToSecureBase } from '@/lib/secureTransport';
 import { sessionGeneration } from '@/lib/session';
-import type { CancelAccepted, CancelRequestResult, DisburseAccepted, DisburseRequest, RealtimeSignal, TransferStatus } from '@/types';
+import type { CancelAccepted, CancelRequestResult, DisburseAccepted, DisburseRequest, RealtimeSignal, TransferRecordList, TransferStatus } from '@/types';
 
 /**
  * API-CTR-23 대여 송금. PIN 승인 한 번에 한 번만 부른다. 금액과 계좌는 서버가 정해 보내지 않는다.
@@ -46,6 +50,24 @@ export async function getTransferByRequestNo(requestNo: string): Promise<Transfe
   return request<TransferStatus>(`/transfer-requests/${encodeURIComponent(requestNo)}`);
 }
 
+/** API-TR-06 송금 기록. NOT_PARTY(403) */
+export async function getContractTransfers(contractId: number): Promise<TransferRecordList> {
+  if (USE_MOCK) {
+    return mockCall((flags) => {
+      if (flags.notParty && isStoryContract(contractId)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
+      const detail = findMockContract(contractId, flags);
+      if (!detail) return mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+      return mockTransferLog(detail, mockInstallmentList(contractId, flags));
+    });
+  }
+  return request<TransferRecordList>(`/contracts/${encodeURIComponent(String(contractId))}/transfers`);
+}
+
+/** 개발 모드 목업에서만: 주소의 ?devState= 로 송금 기록 상황을 고른다. 값이 없으면 약속 목업 그대로 */
+export function setTransferLogDevState(value: string | undefined): void {
+  if (USE_MOCK && __DEV__) setTransferLogScenario(value);
+}
+
 export type CancelAction = { kind: 'request' } | { kind: 'accept' | 'reject' | 'withdraw'; requestId: number };
 
 /** API-CTR-24~27. INVALID_STATE, FUNDING_IN_PROGRESS, CANCEL_ALREADY_OPEN(409), NOT_REQUEST_RECEIVER(403) */
@@ -64,10 +86,25 @@ export async function sendCancelAction(contractId: number, action: CancelAction)
 
 export const fundKeys = {
   all: ['fund'] as const,
+  transfers: (contractId: number) => ['fund', 'transfers', contractId] as const,
   cancel: (contractId: number) => ['fund', 'cancel', contractId] as const,
   /** 취소 요청 뒤 상세를 다시 읽지 못했으면 그때 남은 상세를 받은 시각, 읽었으면 null */
   unread: (contractId: number) => ['fund', 'unread', contractId] as const,
 };
+
+/** 결과를 모르는 송금이 있는 동안 다시 읽는 간격(실시간 연결 4.1.5 전). F4i 와 같은 5초 */
+const TRANSFERS_POLL_MS = 5_000;
+
+/** API-TR-06 송금 기록. 들어올 때 꼭 새로 읽고, 확인 중인 송금이 있으면 5초마다 다시 읽는다 */
+export function useContractTransfers(contractId: number | undefined) {
+  return useQuery({
+    queryKey: fundKeys.transfers(contractId ?? 0),
+    queryFn: () => getContractTransfers(contractId as number),
+    enabled: contractId !== undefined,
+    refetchOnMount: 'always',
+    refetchInterval: ({ state }) => (state.data?.items.some(isWaiting) ? TRANSFERS_POLL_MS : false),
+  });
+}
 
 /** 취소 요청, 동의, 거절, 거두기. 다음 화면은 다시 읽은 상세로 고른다. onFailed 는 상세를 다시 읽은 뒤에 불린다 */
 export function useCancelAction(contractId: number, onFailed: (error: unknown, action: CancelAction) => void) {

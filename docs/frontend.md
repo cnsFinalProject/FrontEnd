@@ -357,9 +357,10 @@ type ChangeRequest = {
 | F4c s4 체결 · F4e s2 서명 끝, 빌려준 사람 | 「30만 원 보내러 가기」(피그마 1859:2119, 1864:115 띄어 씀. 12.18 새 판의 `moneyTight` 가 아님) | `/contract/[id]/fund` (F4f) | `id` |
 | F4f s2 PIN | 「PIN을 잊었어요」 | F1j s1 (`(auth)`) | 없음 |
 | F4f s1 「나중에 보낼게요」, 확인 중 「홈에서 기다리기」, s4 「홈으로」, 앱바 뒤로 | 누름 | `/(tabs)/home` | 없음 |
-| F4f s4 도착 | 「보낸 기록 보기」 | `/contract/[id]/fund/transfers` (F4o, 아직 자리 표시) | `id` |
+| F4f s4 도착 | 「보낸 기록 보기」 | `/contract/[id]/fund/transfers` (F4o) | `id` |
 | F4f 약속이 취소됐어요 | 「끝난 약속 보기」 | `/contract/[id]/done` (F9e) | `id` |
-| F4o | 「약속 보기」 | `/contract/[id]` (F5a s1) | `id` |
+| F4n 차용증 보기 | 「송금 기록 ›」(도착한 송금이 있을 때) | `/contract/[id]/fund/transfers` (F4o) | `id` |
+| F4o | 앱바 뒤로 | 연 화면. 주소로 바로 열었으면 `/contract/[id]` | `id` |
 | F4i 송금 기다림 | 「홈에서 기다리기」, 앱바 뒤로, a9 「홈으로」 | `/(tabs)/home` | 없음 |
 | F4i s1 | 「차용증」 줄 / s3 「원문 보기」 / s3 앱바 뒤로, 안드로이드 뒤로 | 같은 주소의 s3 / `/contract/[id]/sign/document` (F4n) / s1 | `id` |
 | F4i 보는 중 | 약속이 `REPAYING` 이 됨 | 자동: 같은 주소에서 F4j(취소 요청이 그 송금에 막혔으면 위에 a6) | - |
@@ -590,6 +591,16 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - F4f, F4i 화면은 5초마다 상세를 다시 읽는다. 실시간 연결(4.1.5)이 생기면 `fundSignalKeys`(RT-10 `UNSENT_24H` 등)로 다시 읽는다. 24시간이 지났는지는 앱 시계로 정하지 않고 서버가 준 `CANCELLED` 로만 안다.
 - 확인 중인 갚기는 회차를 갚음으로 바꾸지 않는다. 상대에게도 알리지 않는다.
 - 반환이 끝날 때까지 약속은 「송금 대기(처리 중)」이고, 이 동안 다시 보내기와 취소를 열지 않는다.
+
+### 송금 기록(F4o) 기준
+
+주소 `/contract/[id]/fund/transfers`(4.4.11), 피그마 1258:15689(판 2024:25, 확인 중 2024:45, 다시 보냄 2024:122). API-TR-06 `useContractTransfers`(`src/api/fund.ts`), 글과 줄은 `src/domain/transferLog.ts`.
+
+- 대여 송금(`kind` `DISBURSE`)만 최근 것부터 보인다. 갚기는 회차 목록과 영수증에서 본다.
+- `REQUESTED`, `CONFIRMING` 은 확인 중이다. 나간 시각이 없으면 나갔다고도 하지 않는다. 확인 중인 송금이 있으면 5초마다 다시 읽고, 다시 읽지 못하면 화면은 그대로 두고 안내 글만 바꾼다.
+- 돌려받았다는 말은 `returned` 가 참일 때만 한다. 돌려받은 시각은 API 에 없어 적지 않는다.
+- 빌린 사람 화면은 피그마에 없어 같은 판을 받는 사람 말(「도윤님 주계좌에서 나갔어요 / 내 주계좌에 들어왔어요」)로 그린다.
+- 개발 모드 목업: `/contract/1042/fund/transfers?devState=값`(빌린 사람은 42). 값은 `done`, `confirming`, `resent`, `returned`, `failed`, `empty`. 값이 없으면 송금 목업(4021~4046)은 그 약속에서 보낸 송금 그대로다.
 
 ### 갚기 화면(F6a, F6g) 기준
 

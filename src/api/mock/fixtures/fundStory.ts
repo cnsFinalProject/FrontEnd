@@ -3,7 +3,7 @@
 // 시각은 실제 시계로 잰다. 상태를 읽는 순간 송금 결과와 24시간 자동 취소(F-CTR-23)를 반영한다.
 // 이 파일은 node --test 로도 읽고 negotiate.ts 가 불러오므로 '@/' 별칭을 쓰지 않고 negotiate.ts 를 불러오지 않는다.
 
-import type { CancelRequest, ContractDetail, InstallmentList, Offer, PartyRole, TransferStatus } from '../../../types/index.ts';
+import type { CancelRequest, ContractDetail, InstallmentList, Offer, PartyRole, TransferRecord, TransferStatus } from '../../../types/index.ts';
 import { ALL_CHECKED } from './signSeeds.ts';
 
 /** 박도윤 → 이하린 30만 원. 주소 /contract/4021/fund 처럼 연다. 4021~ 은 보내는 박도윤(F4f), 4041~ 은 받는 이하린(F4i, F4j) 쪽. 4021 은 끝까지 잘 되는 송금 */
@@ -140,6 +140,26 @@ export function transferStatusOf(requestNo: string, now: number): TransferStatus
     withdrawnAt: failed ? null : at(item.requestedAt),
     depositedAt: ended && !failed ? at(item.settleAt as number) : null,
   };
+}
+
+/** API-TR-06 에 나올 이 약속의 송금 모두(계좌 이름표는 transferLog.ts 가 붙인다). 돌려받은 송금은 나간 시각이 있다 */
+export function transferRecordsOf(contractId: number, now: number): Omit<TransferRecord, 'fromLabel' | 'toLabel'>[] {
+  return [...transfers.values()].flatMap((item) => {
+    const status = item.contractId === contractId ? transferStatusOf(item.requestNo, now) : null;
+    if (!status) return [];
+    const returned = status.failureCode === RETURNED.code;
+    return {
+      transferId: status.transferId,
+      transferNo: status.transferNo,
+      kind: status.kind,
+      amount: status.amount,
+      status: status.status,
+      requestedAt: status.requestedAt,
+      withdrawnAt: returned ? status.requestedAt : (status.withdrawnAt ?? null),
+      depositedAt: status.depositedAt ?? null,
+      returned,
+    };
+  });
 }
 
 /** 취소된 상세로. 열린 취소 요청은 닫힌다 */
