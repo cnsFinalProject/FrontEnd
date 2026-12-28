@@ -102,7 +102,7 @@ export function appToday(now = Date.now(), contractId?: number): string {
  * idempotencyKey 는 이 시도의 요청번호(src/lib/requestKey.ts). 결과를 모르면 같은 번호, 같은 본문으로만 다시 보낸다(domain/repayFlow).
  * 본문의 금액은 그 회차의 서버 금액 그대로, 승인 토큰은 화면 메모리에만 둔다. 승인 토큰이 든 요청이라 PIN 과 같이 https 로만 보낸다.
  * 오류: ROLE_NOT_ALLOWED, PIN_APPROVAL_INVALID, AMOUNT_MISMATCH, REPAYMENT_IN_PROGRESS(details.transferId), INSTALLMENT_NOT_PAYABLE,
- * INSTALLMENT_NOT_DUE(details.dueDate), INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED, BANK_MAINTENANCE, SAME_ACCOUNT, UPSTREAM_UNAVAILABLE
+ * INSTALLMENT_NOT_DUE(details.dueDate), INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED, BANK_MAINTENANCE, SAME_ACCOUNT, UPSTREAM_UNAVAILABLE(결과 모름, 조회부터)
  */
 export async function repayInstallment(installmentId: number, body: RepayRequest, idempotencyKey: string): Promise<RepayAccepted> {
   if (USE_MOCK) {

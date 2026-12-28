@@ -225,8 +225,8 @@ export function nextTurnView(list: InstallmentList, today: string): { title: str
 /** a7 단계 하나. done 끝남, now 지금, todo 아직 */
 export type CheckingStep = { title: string; sub: string; state: 'done' | 'now' | 'todo' };
 
-/** a7 「은행이 확인하고 있어요」 화면(F6a 2308:1718) */
-export type CheckingView = { bubble: { lead: string; title: string }; steps: CheckingStep[] };
+/** a7 「은행이 확인하고 있어요」 화면(F6a 2308:1718). note 는 단계 아래 안내 두 줄 */
+export type CheckingView = { bubble: { lead: string; title: string }; steps: CheckingStep[]; note: { main: string; sub: string } };
 
 /** 「03.05 18:40」(한국 시각). 잘못된 값은 빈 글 */
 function monthDayTime(at: string | null | undefined): string {
@@ -234,19 +234,33 @@ function monthDayTime(at: string | null | undefined): string {
 }
 
 /**
- * sentAt: 보낸 시각(송금 상태의 요청 시각). 아직 송금 상태를 못 읽었으면(응답을 잃음) null: 시각 없이 「내 주계좌에서 3만원」
+ * sentAt: 보낸 시각(송금 상태의 요청 시각). 아직 송금 기록을 확인하지 못했으면(응답을 잃음) null: 서버가 받지 않았을 수도 있어
+ * 「보냈어요」, 「은행이 확인하고 있어요」, 「결과는 알림으로 알려 드릴게요」라고 하지 않는다(피그마에 없는 가안 글, src/api/MISSING.md, PR #119)
  */
 export function checkingView(input: { amount: number; peerName: string | null | undefined; sentAt: string | null | undefined }): CheckingView {
   const money = moneyTight(input.amount);
   const sir = peerSir(input.peerName);
   const when = monthDayTime(input.sentAt);
+  const arrival: CheckingStep = { title: `${sir} 계좌에 도착`, sub: `${sir} 주계좌에 들어가면 끝나요`, state: 'todo' };
+  if (!input.sentAt) {
+    return {
+      bubble: { lead: `${sir}께 ${money} 갚기`, title: '결과를 확인하고\n있어요' },
+      steps: [
+        { title: '보냈는지 확인하고 있어요', sub: `내 주계좌에서 ${money}`, state: 'now' },
+        { title: '은행 확인', sub: `${sir} 계좌에 들어가는지 확인`, state: 'todo' },
+        arrival,
+      ],
+      note: { main: '갚기 결과를 아직 확인하지 못했어요', sub: '화면을 닫았다면 갚기를 다시 열어 확인해 주세요' },
+    };
+  }
   return {
     bubble: { lead: `${sir}께 보낸 ${money}`, title: '은행이 확인하고\n있어요' },
     steps: [
       { title: '보냈어요', sub: when ? `${when}, 내 주계좌에서 ${money}` : `내 주계좌에서 ${money}`, state: 'done' },
       { title: '은행이 확인하고 있어요', sub: `${sir} 계좌에 들어가는지 확인 중`, state: 'now' },
-      { title: `${sir} 계좌에 도착`, sub: `${sir} 주계좌에 들어가면 끝나요`, state: 'todo' },
+      arrival,
     ],
+    note: { main: '결과는 알림으로 알려 드릴게요', sub: '돈이 두 번 나가지 않아요. 이 화면을 닫아도 괜찮아요' },
   };
 }
 
@@ -290,6 +304,7 @@ export function repayAlertText(
     case 'a8':
       return { title: '보내는 계좌와 받는 계좌가 같아요', body: `내 주계좌와 ${sir} 주계좌가 같아요.\n빠져나간 돈은 없어요.\n내 정보에서 주계좌를 확인해 주세요.`, primary: '확인' };
     case 'a9':
+      // 지금은 고르는 곳이 없다: 503 UPSTREAM_UNAVAILABLE 은 돈이 나갔는지 몰라 조회부터 한다(repayFlow ERROR_ALERT, #112)
       return { title: '은행 연결이 잠시 안 돼요', body: '은행과 연결이 잠시 끊겨서 보내지 못했어요.\n빠져나간 돈은 없어요.\n잠시 뒤에 다시 갚아 주세요.', primary: '확인' };
     case 'a10':
       return { title: '이미 다 갚은 약속이에요', body: '이 약속은 이미 다 갚아서 끝났어요.\n빠져나간 돈은 없어요.', primary: '끝난 약속 보기', secondary: '홈으로' };
