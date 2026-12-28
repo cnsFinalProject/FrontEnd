@@ -1,6 +1,6 @@
 // 서명한 차용증(API-DOC-01 SIGNED, API-DOC-02) 목업 가운데 서명 흐름으로 체결한 약속의 것과 목업 PDF, 주인 진성민
 // 상환 중, 끝난 약속의 차용증은 이미 repayStory.ts, closedStory.ts 에 있다. 여기는 협상 목업 저장소에서 체결(CONCLUDED)까지 간 약속:
-//   도우미 이야기 약속 1071, 1072(helper.ts)의 차용증도 여기서 준다.
+//   도우미 이야기 약속 1071, 1072(helper.ts)와 묶음 조정 요청을 받은 약속 1081(bundleReceived.ts)의 차용증도 여기서 준다.
 //   /contract/3201/sign/document(맺은 약속 시작 번호, 송금 전이라 내려받기 잠김), 4005 등에서 서명을 마친 뒤.
 // 목업 PDF 는 앱의 받기, 보기, 내려받기를 실제 PDF 로 돌려 보려고 바이트를 직접 만든다. 글꼴을 넣지 않아 보는 기기의 한글 글꼴로 그려진다.
 // 생년월일, 휴대폰 번호, 지문은 넣지 않고 「목업 문서」라고 적는다.
@@ -10,6 +10,8 @@ import { summaryLines } from '../../../domain/originalPaper.ts';
 import { moneyText } from '../../../domain/money.ts';
 import { type DevFlags, useDevState } from '../../../store/devState.ts';
 import type { ContractDetail, ContractStatus, DocumentItem, DocumentList, PartyRole, SignedDocument } from '../../../types/index.ts';
+import { receivedStoryTerms } from './bundleReceived.ts';
+import { withMockChangeDocuments } from './change.ts';
 import { helperStoryDocuments, helperStoryList } from './helper.ts';
 import { getNegotiateContract } from './negotiate.ts';
 import { mockMyParty } from './original.ts';
@@ -79,10 +81,14 @@ export function concludedSigned(contractId: number, version: number, url: (docum
   };
 }
 
-/** API-DOC-01 SIGNED 도우미 이야기 약속(1071, 1072). 문서 목록에 있는 판만, 조건은 지금 회차. 아니면 null */
+/**
+ * API-DOC-01 SIGNED 도우미 이야기 약속(1071, 1072)과 묶음 조정 요청을 받은 약속(1081). 문서 목록에 있고 두 사람이 서명한 판만. 아니면 null.
+ * 조건은 1071, 1072 는 지금 회차, 새 일정이 적용되는 1081 은 그 판의 일정
+ */
 export function helperSigned(contractId: number, version: number, url: (documentId: number) => string, now = Date.now()): SignedDocument | null {
-  const item = helperStoryDocuments(contractId)?.items.find((one) => one.kind === 'SIGNED' && one.version === version);
-  const rows = helperStoryList(contractId)?.installments.filter((row) => row.status !== 'SUPERSEDED');
+  const list = withMockChangeDocuments(contractId, helperStoryDocuments(contractId));
+  const item = list?.items.find((one) => one.kind === 'SIGNED' && one.version === version && one.signedAt !== null);
+  const rows = receivedStoryTerms(contractId, version) ?? helperStoryList(contractId)?.installments.filter((row) => row.status !== 'SUPERSEDED');
   if (!item || !rows) return null;
   return {
     documentId: item.documentId,
