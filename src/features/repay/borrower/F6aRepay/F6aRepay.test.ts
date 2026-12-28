@@ -233,6 +233,7 @@ test('5초가 지나도 결과가 없으면 a7 화면(다시 보내기 버튼 �
   assert.ok(await screen.until(() => plate(screen, '진행 상황'), 8_000), 'a7');
   assert.equal(pageTitle(screen), '갚기', 'a7 화면만 앱바 제목 「갚기」(2308:1734)');
   assert.ok(screen.has('은행이 확인하고 있어요'));
+  assert.ok(screen.has('보냈어요') && screen.has('결과는 알림으로 알려 드릴게요'), '송금 기록을 확인한 뒤의 글');
   assert.ok(screen.button('약속 상세로'));
   assert.equal(screen.button('3만원 보내기'), undefined);
   const installments = () => client.getQueryState<{ pendingRepayment: unknown }>(['contracts', 'installments', 1046]);
@@ -270,6 +271,8 @@ test('503 이 되풀이되면 a9 대신 a7, 떠났다 다시 들어와도 s2 가
   await sendWithPin(screen);
   assert.ok(await screen.until(() => sheetTitle(screen) !== undefined || plate(screen, '진행 상황'), 8_000));
   assert.equal(sheetTitle(screen), undefined);
+  assert.ok(screen.has('보냈는지 확인하고 있어요') && screen.has('갚기 결과를 아직 확인하지 못했어요'));
+  assert.ok(!screen.has('보냈어요') && !screen.has('결과는 알림으로 알려 드릴게요'), '송금 기록이 없으면 보냈다고, 알림을 준다고 하지 않는다');
   await screen.press('약속 상세로');
   await closeScreens();
   const back = await openScreen(ROUTE, { contractId: 1046 }, newClient());

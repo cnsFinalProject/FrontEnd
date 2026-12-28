@@ -5,8 +5,9 @@
 //   1. 요청번호(Idempotency-Key)는 시도(RepayAttempt) 하나에 하나. 응답을 못 받으면 다시 보내지 않고 TR-05 나 TR-03 pendingRepayment 를 먼저 본다.
 //      회차 목록에서 그 회차가 이미 PAID 면 다시 보내지 않고 새로 읽은 약속 상세로 간다.
 //      조회로 알 수 없을 때만 같은 번호, 같은 내용으로 한 시도에 한 번만 다시 보낸다(attempt.resent). 새 번호로 다시 보내는 길은 없다.
-//   2. 다시 보낸 답 가운데 503, 429, 401, 본문 코드 없는 답, 5xx, 보내기 전에 앱이 멈춘 오류는 첫 요청의 결과가 아니다(resendErrorOutcome).
-//      결과를 모르는 채로 두고 a7 에서 조회로 계속 따라간다. 코드가 분명한 업무 답(예: 422 잔액 부족)은 같은 번호의 서버 답이라 그대로 보인다.
+//   2. 다시 보낸 답은 첫 요청도 거절됐을 답(RESEND_REFUSALS, 예: 422 잔액 부족)만 그대로 보인다(resendErrorOutcome).
+//      나머지(503, 429, 본문 코드 없는 답, 승인 토큰이 이미 쓰인 PIN_APPROVAL_INVALID, 모르는 코드 등)는 첫 요청의 결과를 모르는 채로 두고
+//      a7 에서 조회로 계속 따라간다. 401 은 결과를 모르는 채 로그인.
 //   3. 모든 보내기가 끝나고(attempt.inFlight 0) 마지막 보내기가 끝난 때부터 60초(가안 REPAY_NOT_RECEIVED_GRACE_MS)가 지난 뒤
 //      시작한 회차 목록 읽기에 결과 모르는 갚기가 없고 그 회차도 안 갚았으면, 서버가 받지 않은 것으로 보고 시도를 놓는다
 //      (notReceived, 공통 알림창 뒤 새 번호와 새 PIN 으로 다시). 그 전에는 a7 에서 조회로만 따라간다(늦게 닿은 요청으로 두 번 나가지 않게).
@@ -169,9 +170,30 @@ export function repayErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkno
 }
 
 /**
+ * 다시 보낸 답으로도 믿는 거절. 서버는 요청번호와 진행 중인 갚기를 먼저 보고(명세 API-TR-04 처리 순서) 그 뒤에 이 답을 준다.
+ * - 잔액, 한도, 계좌 정지나 해지, 같은 계좌: 접수된 첫 요청이 있으면 앞에서 걸려 여기까지 오지 않는다
+ * - 금액 다름, 상환일 전, 갚을 사람이 아님: 회차 금액과 상환일, 역할은 바뀌지 않아(일정이 바뀌면 새 회차) 같은 내용인 첫 요청도 거절된다
+ * 넣지 않은 것(첫 요청 때문에 왔을 수 있어 결과를 모름)
+ * - PIN_APPROVAL_INVALID: 첫 요청이 승인 토큰을 쓰고 REQUESTED 를 저장하기 전이면 온다(PR #119 탁유진)
+ * - REPAYMENT_IN_PROGRESS, INSTALLMENT_NOT_PAYABLE, INVALID_STATE: 처리 중이거나 이미 갚은 것이 첫 요청일 수 있다
+ * - REQUEST_IN_PROGRESS, IDEMPOTENCY_KEY_REUSED: 서버가 이 번호를 이미 받았다
+ * - 볼 수 없음(NOT_PARTY 등): 바로 뒤의 회차 목록 읽기가 같은 답을 주면 그때 정한다. 모르는 코드도 정하지 않는다
+ */
+const RESEND_REFUSALS: ReadonlySet<string> = new Set([
+  'INSUFFICIENT_BALANCE',
+  'DAILY_LIMIT_EXCEEDED',
+  'ACCOUNT_SUSPENDED',
+  'ACCOUNT_CLOSED',
+  'SAME_ACCOUNT',
+  'AMOUNT_MISMATCH',
+  'INSTALLMENT_NOT_DUE',
+  'ROLE_NOT_ALLOWED',
+]);
+
+/**
  * 같은 번호로 다시 보낸 요청이 오류로 끝났을 때 할 일(PR #69 진성민). 첫 요청을 서버가 받았는데 답을 잃었을 수 있어
- * 첫 요청의 결과가 아닌 답은 결과를 모름(unknown)으로 둔다: 연결 끊김, 503, 429, 그 밖의 5xx, 본문 코드 없는 답(HTTP_상태),
- * 보내기 전에 앱이 멈춘 오류. 401 은 결과를 모르는 채 로그인(login unresolved). 코드가 분명한 업무 답은 첫 요청과 같이 고른다
+ * 확실한 거절(RESEND_REFUSALS)만 첫 요청과 같이 고르고 나머지는 결과를 모름(unknown)으로 둔다. 연결 끊김, 429, 5xx 는 코드와 상관없이 모름이다.
+ * 401 은 결과를 모르는 채 로그인(login unresolved)
  */
 export function resendErrorOutcome(error: unknown): RepayOutcome | { kind: 'unknown' } {
   const api = asApiError(error);
@@ -179,8 +201,7 @@ export function resendErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkn
   const { code, status } = api;
   if (status === 401) return { kind: 'login', unresolved: true };
   if (status === 0 || status === 429 || status >= 500) return { kind: 'unknown' };
-  if (!code || code.startsWith('HTTP_') || NOT_SENT_CODES.has(code)) return { kind: 'unknown' };
-  return repayErrorOutcome(error);
+  return RESEND_REFUSALS.has(code) ? repayErrorOutcome(error) : { kind: 'unknown' };
 }
 
 /** 송금 상태 하나를 보고: 끝났으면 그 결과, 아직이면 null */
@@ -298,7 +319,7 @@ function notReceivedRead(attempt: RepayAttempt, before: { inFlight: number; send
  * 갚기를 보내고(또는 들어올 때 본 갚기, 떠난 화면의 시도를) 결과가 날 때까지 지켜본다.
  * - send: 보내기 → 202 면 TR-05 를 1초마다. 결과를 모르면 TR-03 을 먼저 보고, 그 회차의 결과를 모르는 갚기가 있으면 그 송금을 본다.
  *   그 회차가 이미 PAID 면 새로 읽고 약속 상세로(refresh). 그래도 모르면 같은 번호, 같은 내용으로 한 번만 다시 보낸다.
- *   다시 보낸 답이 첫 결과가 아니면(503, 429, 코드 없음 등) 결과를 모르는 채 조회로 계속 따라간다.
+ *   다시 보낸 답이 확실한 거절이 아니면(503, 429, 코드 없음, 승인 토큰이 이미 쓰임 등) 결과를 모르는 채 조회로 계속 따라간다.
  * - resume: 보내지 않고 조회로만 따라간다. 떠난 화면의 보내기가 늦게 202 를 받으면 그 송금 번호로 이어 간다.
  * - watch: 그 송금을 3초마다 본다. 송금이 없어졌는데 회차 목록에도 결과를 모르는 갚기가 없으면 새로 읽고 약속 상세로(refresh).
  * 시도가 있으면: 모든 보내기가 끝나고 마지막 보내기가 끝난 때부터 60초(REPAY_NOT_RECEIVED_GRACE_MS)가 지난 뒤 시작한 목록 읽기에
