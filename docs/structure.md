@@ -203,6 +203,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F5f(14번 묶음, 12.23): 달, 고른 날, 읽기는 `calendar/shared/hooks/useCalendarMonth.ts`, 조각은 `calendar/shared/parts/`(`MonthTile` 달력 타일, `PromiseTile` 그날 약속 한 건, `CalendarFailed` 못 불러옴, `CalendarArrow` ‹ ›). 글과 고르는 규칙은 `src/domain/calendar.ts`(테스트 있음), 한 달 칸 나누기는 공통 `src/ui/calendarMonth.ts`. 기준은 [frontend.md](frontend.md) 「상환 캘린더(F5f) 기준」.
 - F9a, F9b(16번 묶음, 12.23): 목록과 고른 칸, 칩은 `inbox/shared/hooks/useInboxView.ts`, 알림을 눌러 여는 일은 `useOpenNotice.ts`, 알림창은 `F9Inbox.dialogs.tsx`.
 - 12.16 만듦(1번 묶음): 데이터 `home/shared/useHome.ts`(계약 목록 + 금액 요약 `src/api/repay.ts`), 카드 글과 셈 `src/domain/homeCards.ts`, 목록과 요약을 한 짝으로 바꾸는 규칙 `src/domain/homePair.ts`(12.17), 홈 안 조각 `home/shared/parts/`(`HomeHeader`, `BorrowButton`, `KindFilter`, `NameSlot` + `usePillPhase`, `ContractCard`, `HomeState`, 당겨서 새로 읽기 `useHomeRefresh`(12.17)). 기준과 숫자 세는 법은 [frontend.md](frontend.md) 「홈(F1e, F1f) 기준」.
+- 홈의 움직임(12.28): 주 버튼 노란 상자의 돌아가는 단어는 `home/shared/parts/useWordRoll.ts`, 이름 알약과 같이 쓰는 「동작 줄이기」 읽기는 `useReduceMotion.ts`.
 
 ### 4-3. 연결 `connect/` (주인 진성민)
 

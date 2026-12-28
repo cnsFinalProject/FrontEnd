@@ -24,9 +24,8 @@ type Props = {
   reduceMotion: boolean;
 };
 
-const DURATION = 450;
-const EASING = Easing.bezier(0.3, 0.7, 0.2, 1);
-const NATIVE = Platform.OS !== 'web';
+/** 위로 미는 움직임. 주 버튼의 돌아가는 단어(useWordRoll)도 같은 빠르기를 쓴다 */
+export const SLIDE_UP = { duration: 450, easing: Easing.bezier(0.3, 0.7, 0.2, 1), useNativeDriver: Platform.OS !== 'web' };
 
 export function NameSlot({ role, name, pill, showStatus, reduceMotion }: Props) {
   const wantStatus = name === null || (reduceMotion ? pill.tone === 'overdue' : showStatus);
@@ -48,7 +47,7 @@ export function NameSlot({ role, name, pill, showStatus, reduceMotion }: Props) 
       return;
     }
     progress.setValue(0);
-    const animation = Animated.timing(progress, { toValue: 1, duration: DURATION, easing: EASING, useNativeDriver: NATIVE });
+    const animation = Animated.timing(progress, { toValue: 1, ...SLIDE_UP });
     animation.start();
     return () => animation.stop();
   }, [shown, reduceMotion, progress]);
