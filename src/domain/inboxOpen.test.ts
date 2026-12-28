@@ -28,7 +28,7 @@ const contract = (more: Partial<ContractDetail> = {}): ContractDetail =>
 const lender = (more: Partial<ContractDetail> = {}) => contract({ myRole: 'LENDER', ...more });
 const change = (requesterRole: 'LENDER' | 'BORROWER', batchId: number | null = null) => ({ changeId: 31, requesterRole, status: 'PENDING', batchId }) as ChangeRequest;
 
-const turn = (label: string, status: Installment['status'], installmentId = 5) => ({ installmentId, label, status, dueDate: '2027-03-05', amount: 30_000 }) as Installment;
+const turn = (label: string, status: Installment['status'], installmentId = 5, payable = false) => ({ installmentId, label, status, dueDate: '2027-03-05', amount: 30_000, payable }) as Installment;
 const list = (...installments: Installment[]) => ({ installments }) as InstallmentList;
 const transfer = (more: Partial<TransferStatus> = {}): TransferStatus => ({
   transferId: 7,
@@ -69,12 +69,26 @@ test('갚기 실패, 돌려받음: 갚기 화면의 이유 글과 「약속 보�
   assert.ok(alert.kind === 'failed');
   assert.equal(alert.title, '주계좌에 돈이 부족해요');
   assert.equal(alert.contractId, ID);
+  assert.equal(alert.again, null);
   const returned = noticeTarget(result('REPAY_RETURNED'), facts({ transfer: transfer({ status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED' }), installments: unpaid }));
   assert.ok(returned.kind === 'failed' && returned.body.includes('2-2회차는 아직 안 갚은 그대로예요'));
   const unknown = noticeTarget(result('REPAY_FAILED'), facts({ transfer: transfer({ status: 'FAILED', failureCode: 'NEW_CODE', failureMessage: '서버 문장' }), installments: unpaid }));
   assert.ok(unknown.kind === 'failed' && unknown.body === '서버 문장');
   assert.equal(goes(result('REPAY_RETURNED'), { transfer: failed, installments: list(turn('2-2', 'PAID')) }), DETAIL);
   assert.equal(goes(result('REPAY_FAILED'), { transfer: failed, contract: contract({ status: 'COMPLETED' }) }), 'ended', '끝난 약속이면 b4');
+});
+
+test('은행이 돌려보낸 갚기(a6): 그 회차를 지금 갚을 수 있을 때만 「다시 갚기」, 「나중에 갚기」. 다른 갚기 실패는 갚을 수 있어도 「약속 보기」', () => {
+  const again = (failureCode: string | null, payable: boolean, status: Installment['status'] = 'SCHEDULED') => {
+    const alert = noticeTarget(result('REPAY_RETURNED'), facts({ transfer: transfer({ status: 'FAILED', failureCode }), installments: list(turn('2-2', status, 5, payable)) }));
+    assert.ok(alert.kind === 'failed', `${failureCode}`);
+    return alert.again;
+  };
+  const both = { primary: '다시 갚기', secondary: '나중에 갚기' };
+  assert.deepEqual(again('DEPOSIT_REJECTED_RETURNED', true), both);
+  assert.deepEqual(again('DEPOSIT_REJECTED_RETURNED', true, 'OVERDUE'), both);
+  assert.equal(again('DEPOSIT_REJECTED_RETURNED', false), null, '갚을 날 전이거나 잠김');
+  for (const code of ['INSUFFICIENT_BALANCE', 'BANK_MAINTENANCE', 'ACCOUNT_SUSPENDED', 'NEW_CODE', null]) assert.equal(again(code, true), null, `${code}`);
 });
 
 test('갚기 실패인데 그 회차를 모르거나 다시 갚는 중이면 「아직 안 갚은 그대로」라고 말하지 않고 약속 상세', () => {
@@ -91,9 +105,9 @@ test('대여 송금 결과: 성공이면 약속 상세, 실패면 서버 문장,
   const sent = transfer({ kind: 'DISBURSE', installmentId: null, amount: 300_000 });
   assert.equal(goes(result('DISBURSED', { tab: 'LEND' }), { contract: lender(), transfer: sent }), DETAIL);
   const failed = noticeTarget(result('DISBURSE_FAILED'), facts({ contract: lender({ status: 'CONCLUDED' }), transfer: { ...sent, status: 'FAILED', failureCode: 'ACCOUNT_SUSPENDED', failureMessage: '주계좌가 정지돼 보낼 수 없어요.' } }));
-  assert.deepEqual(failed, { kind: 'failed', contractId: ID, title: '돈을 보내지 못했어요', body: '주계좌가 정지돼 보낼 수 없어요.' });
+  assert.deepEqual(failed, { kind: 'failed', contractId: ID, title: '돈을 보내지 못했어요', body: '주계좌가 정지돼 보낼 수 없어요.', again: null });
   const returned = noticeTarget(result('DISBURSE_FAILED'), facts({ contract: lender({ status: 'CONCLUDED' }), transfer: { ...sent, status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED' } }));
-  assert.ok(returned.kind === 'failed' && returned.title === '30만원을 돌려드렸어요');
+  assert.ok(returned.kind === 'failed' && returned.title === '30만원을 돌려드렸어요' && returned.again === null);
   assert.equal(goes(result('RETURN_HELD'), { contract: lender({ status: 'DISBURSING' }), transfer: { ...sent, status: 'CONFIRMING' } }), '/contract/[id]/fund');
 });
 
@@ -177,13 +191,13 @@ test('변경: 받은 요청이면 답하는 화면과 요청 번호, 보낸 요�
 });
 
 test('여러 약속을 묶은 변경 요청: 보낸 쪽은 모두의 답이 보이는 도우미, 받은 쪽은 답하는 화면(그 주소가 7m 을 고른다)', () => {
-  assert.equal(goes(notice('CHANGE_ACCEPTED'), { contract: contract({ pendingChange: change('BORROWER', 6501) }) }), '/(tabs)/helper contractId=42');
+  assert.equal(goes(notice('CHANGE_ACCEPTED'), { contract: contract({ pendingChange: change('BORROWER', 6501) }) }), '/(tabs)/helper contractId=42 from=inbox');
   assert.equal(goes(notice('CHANGE_PROPOSED'), { contract: lender({ pendingChange: change('BORROWER', 6501) }) }), '/contract/[id]/change/review requestId=31');
 });
 
 test('도우미 알림은 약속을 읽지 못해도 그 약속의 도우미', () => {
-  assert.equal(goes(notice('ASSISTANT_SHORTFALL'), { contract: null }), '/(tabs)/helper contractId=42');
-  assert.equal(goes(notice('ASSISTANT_DRAFT_READY', { link: { screen: 'ASSISTANT', params: null } })), '/(tabs)/helper contractId=42');
+  assert.equal(goes(notice('ASSISTANT_SHORTFALL'), { contract: null }), '/(tabs)/helper contractId=42 from=inbox');
+  assert.equal(goes(notice('ASSISTANT_DRAFT_READY', { link: { screen: 'ASSISTANT', params: null } })), '/(tabs)/helper contractId=42 from=inbox');
 });
 
 test('완납 알림은 완납 화면. 서버가 아직 상환 중이면 약속 상세', () => {

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as Helper from '../../../../domain/helper.ts';
 import type { ChangeBatch } from '../../../../types/index.ts';
 import { closeScreens, openScreen, pressHardwareBack, query, real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 
@@ -22,6 +23,8 @@ const { useToastStore } = real<{ useToastStore: { getState: () => { current: { m
 const draftMock = helperMock as unknown as { mockAssistantLatest: (...args: unknown[]) => { draft: { status: string } | null; lastRejection: unknown } };
 const { clearTokens } = real<{ clearTokens: () => Promise<void> }>('lib/session');
 const { keepUnits } = real<{ keepUnits: (text: string) => string }>('ui/textWrap');
+/** 묶음 서명 화면이 있는지. 화면이 아직 없어 기본값은 꺼짐이고, 가는 길의 시험은 켜고 돌린다 */
+const { signScreens, SIGN_NOT_READY } = real<typeof Helper>('domain/helper');
 const changeApi = real<Record<'createChangeBatch' | 'cancelChangeBatch' | 'getChangeBatch', (...args: unknown[]) => Promise<unknown>>>('api/change');
 const assistantApi = real<{ getAssistantLatest: () => Promise<unknown>; reviseAssistantDraft: (draftId: string, text: string, key: string) => Promise<unknown> }>('api/assistant');
 const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (...args: unknown[]) => Promise<unknown> }>('api/contract');
@@ -80,11 +83,22 @@ async function openAt(scenario: string, ready: (screen: Screen) => boolean, prop
 }
 const open7j = (scenario = '7j', props?: Record<string, unknown>) => openAt(scenario, on7j, props);
 const open7k = (scenario: string, title: string) => openAt(scenario, (screen) => bubble(screen) === title && !screen.has('불러오는 중이에요'));
+const SIGN = '원문 보고 두 장 서명하기';
+/** 버튼이 흐리지도 잠기지도 않음 */
+const able = (screen: Screen, label: string) => screen.canPress(label) && !(screen.button(label) as { faded?: boolean }).faded;
+/** 묶음 서명 화면이 생긴 것처럼 켜고 7k s3 를 연다 */
+async function open7kSign(scenario = '7k-all') {
+  signScreens.batch = true;
+  const screen = await open7k(scenario, '새 차용증에\n서명해 주세요');
+  assert.ok(able(screen, SIGN) && !screen.has(SIGN_NOT_READY), '켜면 눌리고 까닭 글이 없다');
+  return screen;
+}
 
 test.afterEach(async () => {
   await closeScreens();
   for (const [module] of originals) restore(module);
   useToastStore.setState({ current: null });
+  signScreens.batch = false;
   helperMock.resetHelperMock();
   useHelperSeen.getState().reset();
 });
@@ -438,11 +452,28 @@ test('하단 탭을 숨긴 동안 TabBar 는 아무것도 그리지 않고, 다�
   assert.equal(tabs.parts('Pressable').length, 2);
 });
 
-test('뒤로: 들어온 약속 상세나 연체 화면으로, 없으면 홈. 안드로이드 뒤로도 같다', async () => {
+test('알림함에서 연 7k: 뒤로는 알림함, 「홈으로」는 홈. 7l 의 뒤로도 알림함', async () => {
+  const props = { contractId: DOYUN, from: 'inbox' };
+  const waiting = await openAt('7k', (screen) => bubble(screen) === '답을 기다려요' && !screen.has('불러오는 중이에요'), props);
+  await waiting.back();
+  assert.deepEqual(waiting.navigations, [{ how: 'dismissTo', to: '/(tabs)/inbox' }]);
+  await closeScreens();
+  const home = await openAt('7k', (screen) => bubble(screen) === '답을 기다려요' && !screen.has('불러오는 중이에요'), props);
+  await home.press('홈으로');
+  assert.deepEqual(home.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+  await closeScreens();
+  const ended = await openAt('7l', (screen) => screen.has('도우미가 다시 짜지 않아요'), props);
+  await ended.back();
+  assert.deepEqual(ended.navigations, [{ how: 'dismissTo', to: '/(tabs)/inbox' }]);
+});
+
+test('뒤로: 들어온 약속 상세, 연체 화면, 알림함으로, 없으면 홈. 안드로이드 뒤로도 같다', async () => {
   const cases = [
     [{}, '/(tabs)/home'],
     [{ contractId: DOYUN }, { pathname: '/contract/[id]', params: { id: String(DOYUN) } }],
     [{ contractId: DOYUN, from: 'overdue' }, { pathname: '/contract/[id]/overdue', params: { id: String(DOYUN) } }],
+    [{ contractId: DOYUN, from: 'inbox' }, '/(tabs)/inbox'],
+    [{ from: 'inbox' }, '/(tabs)/inbox'],
   ] as const;
   for (const [props, to] of cases) {
     const screen = await open7j('7j', props);
@@ -478,41 +509,56 @@ test('7k 한 분만 수락: 답 상태와 남은 시간, 취소하면 수락까�
 
 test('7k 모두 수락했지만 상대 서명이 남음: 서명 버튼이 없고 기다린다고 말한다', async () => {
   const screen = await open7k('7k-wait-sign', '서명을\n기다려요');
-  assert.equal(screen.button('원문 보고 두 장 서명하기'), undefined);
+  assert.equal(screen.button(SIGN), undefined);
   assert.ok(screen.has('수락했어요') && screen.has('수락하고 서명했어요'));
 });
 
-test('7k 내 서명 차례: 새 차용증 두 장, 첫 약속 원문으로 간다. 취소 확인은 a6', async () => {
+test('7k 내 서명 차례인데 서명 화면이 아직 없음(지금 기본값): 서명 버튼만 흐리게 잠그고 까닭을 보인다', async () => {
+  assert.equal(signScreens.batch, false, '묶음 서명 화면이 생기면 이 시험을 지우고 true 로');
   const screen = await open7k('7k-all', '새 차용증에\n서명해 주세요');
+  assert.ok(screen.has(SIGN_NOT_READY));
+  const sign = screen.button(SIGN) as { faded?: boolean; accessibilityHint?: string };
+  assert.deepEqual([sign.faded, sign.accessibilityHint], [true, SIGN_NOT_READY]);
+  assert.ok(able(screen, '요청 취소하기'));
+  await screen.press('나중에 하기');
+  assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+  // 흐린 버튼은 실제 Button 에서 눌리지 않는다
+  await closeScreens();
+  const button = await openScreen({ path: 'ui/Button', name: 'Button' }, { ...sign, renderLabel: undefined }, newClient());
+  assert.deepEqual((button.parts('Pressable') as PressProps[]).map((part) => part.disabled), [true]);
+});
+
+test('7k 내 서명 차례(서명 화면이 있을 때): 새 차용증 두 장, 묶음 서명 화면으로 간다. 취소 확인은 a6', async () => {
+  const screen = await open7kSign();
   assert.ok(await screen.until(() => screen.has('-0042-2') && screen.has('-0031-2')), '새 차용증 번호 둘');
   assert.ok(screen.has('0 / 2장 서명') && screen.has('새 차용증 2장'));
   await screen.press('요청 취소하기');
   assert.ok(body(screen).startsWith('두 분 수락과 서명까지 모두 취소돼요.'));
   assert.equal(sheet(screen)?.secondary?.label, '닫기');
   await screen.run(() => sheet(screen)?.secondary?.onPress());
-  await screen.press('원문 보고 두 장 서명하기');
+  await screen.press(SIGN);
   assert.ok(await screen.until(() => screen.navigations.length > 0));
-  assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]/sign/document', params: { id: String(DOYUN) } } });
+  assert.deepEqual(screen.navigations, [{ how: 'push', to: `/change-batch/${changeMock.lastMockChange(DOYUN)?.batchId}/sign` }]);
 });
 
 test('7k a3 결과를 기다리는 갚기가 있으면 서명하러 가지 않는다. 묶음을 못 읽어도 가지 않는다', async () => {
-  const screen = await open7k('7k-a3', '새 차용증에\n서명해 주세요');
-  await screen.press('원문 보고 두 장 서명하기');
+  const screen = await open7kSign('7k-a3');
+  await screen.press(SIGN);
   assert.ok(await screen.until(() => sheet(screen)?.title === '결과를 기다리는 갚기가 있어요'));
   assert.ok(body(screen).startsWith('도윤님 약속에'));
   assert.deepEqual(screen.navigations, []);
   await closeScreens();
-  const blind = await open7k('7k-all', '새 차용증에\n서명해 주세요');
+  const blind = await open7kSign();
   failBatch();
-  await blind.press('원문 보고 두 장 서명하기');
+  await blind.press(SIGN);
   assert.ok(await blind.until(() => sheet(blind)?.title === '연결이 잠시 끊겼어요'));
   assert.deepEqual(blind.navigations, []);
 });
 
 test('7k 서명하러 가려는 사이 묶음이 끝났으면 가지 않고 7l', async () => {
-  const screen = await open7k('7k-all', '새 차용증에\n서명해 주세요');
+  const screen = await open7kSign();
   changeMock.answerMockChange(changeId(YUNA), 'EXPIRED', AT, { endReason: 'SIGN_EXPIRED' });
-  await screen.press('원문 보고 두 장 서명하기');
+  await screen.press(SIGN);
   assert.ok(await screen.until(() => screen.has('도우미가 다시 짜지 않아요')));
   assert.deepEqual(screen.navigations, []);
   assert.equal(sheet(screen), undefined);
@@ -520,7 +566,7 @@ test('7k 서명하러 가려는 사이 묶음이 끝났으면 가지 않고 7l',
 
 for (const slow of ['묶음', '회차'] as const) {
   test(`7k 서명하러 가기 전 확인: ${slow} 응답이 늦는 사이 다시 읽기가 끝난 묶음을 봤으면 앞에 읽은 값으로 덮지도, 가지도 않는다`, async () => {
-    const screen = await open7k('7k-all', '새 차용증에\n서명해 주세요');
+    const screen = await open7kSign();
     let release = () => undefined as void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -532,7 +578,7 @@ for (const slow of ['묶음', '회차'] as const) {
     };
     if (slow === '묶음') changeApi.getChangeBatch = late(changeApi.getChangeBatch);
     else contractApi.getInstallments = late(contractApi.getInstallments);
-    await screen.press('원문 보고 두 장 서명하기');
+    await screen.press(SIGN);
     await screen.wait(500);
     changeMock.answerMockChange(changeId(YUNA), 'EXPIRED', AT, { endReason: 'SIGN_EXPIRED' });
     assert.ok(await screen.until(() => screen.has('도우미가 다시 짜지 않아요'), 10_000));
@@ -549,7 +595,7 @@ for (const slow of ['묶음', '회차'] as const) {
 }
 
 test('7k 서명하러 가기 전 확인: 약속 응답이 늦는 사이 다시 읽기가 더 새 약속(수락 취소)을 봤으면 덮지도, 가지도 않는다', async () => {
-  const screen = await open7k('7k-all', '새 차용증에\n서명해 주세요');
+  const screen = await open7kSign();
   const read = contractApi.getContract;
   let release = () => undefined as void;
   const gate = new Promise<void>((resolve) => {
@@ -564,7 +610,7 @@ test('7k 서명하러 가기 전 확인: 약속 응답이 늦는 사이 다시 �
     if (late) await gate;
     return value;
   };
-  await screen.press('원문 보고 두 장 서명하기');
+  await screen.press(SIGN);
   await screen.wait(500);
   assert.equal(calls, 2);
   changeMock.undoMockAccept(changeId(YUNA));
@@ -794,7 +840,7 @@ test('거절로 끝난 묶음 뒤 새 요청안: 유나님 약속을 다시 못 
 
 for (const [name, scenario, title] of [['취소', '7k', '답을 기다려요'], ['서명하러 가기 전 확인', '7k-all', '새 차용증에\n서명해 주세요']] as const) {
   test(`7k ${name} 도중 로그아웃이나 계정 바뀜: 화면도 토스트도 바뀌지 않는다`, async () => {
-    const screen = await open7k(scenario, title);
+    const screen = await (scenario === '7k' ? open7k(scenario, title) : open7kSign());
     const read = changeApi.getChangeBatch;
     const cancelled = changeApi.cancelChangeBatch;
     let release = () => undefined as void;
@@ -815,7 +861,7 @@ for (const [name, scenario, title] of [['취소', '7k', '답을 기다려요'], 
         await gate;
         return batch;
       };
-      await screen.press('원문 보고 두 장 서명하기');
+      await screen.press(SIGN);
       await screen.wait(500);
     }
     await clearTokens();
@@ -1250,7 +1296,7 @@ test('7k 를 보는 동안 묶음이 확정됐는데 요청안은 아직 보냄:
   const wrong: boolean[] = [];
   const watch = (ms: number) =>
     screen.until(() => {
-      wrong.push(!onPick(screen) || Boolean(sheet(screen)) || Boolean(screen.button('요청 취소하기')) || Boolean(screen.button('원문 보고 두 장 서명하기')) || Boolean(screen.button(SEND)));
+      wrong.push(!onPick(screen) || Boolean(sheet(screen)) || Boolean(screen.button('요청 취소하기')) || Boolean(screen.button(SIGN)) || Boolean(screen.button(SEND)));
       return false;
     }, ms);
   await watch(1_500);

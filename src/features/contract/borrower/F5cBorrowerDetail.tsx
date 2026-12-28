@@ -2,8 +2,8 @@
 // s1 약속 상세: 머리 말풍선 「도윤님과의 약속 / 갚을 돈이 13만원 남았어요」, 판(상태 타일, 약속 카드, 다음에 갚을 날 + 변경 요청 남은 횟수,
 // 회차 원장, 상환 일정 도우미, 차용증), 「상환 알림 설정은 내 정보에서 ›」(F10h), 아래 고정 「일정 바꾸기 요청」(7a) + 「2-2회차 3만원 갚기」(F6a, F6g).
 // 갚기 버튼은 서버 payable 로만 켠다. 꺼져 있으면 흐리게 + 이유(상환일 전 「3/5(금)부터 갚을 수 있어요」, 12.19 결정).
-// 도우미 「열기 ›」: 켜져 있으면 F5d, 꺼져 있으면 s2 켜기 동의(→ a3 → 켜짐, F5d). s3 기억한 답은 주소 값 section=memory 로 연다
-// (s3 로 들어오는 화살표가 피그마에 아직 없어 들어오는 길은 팀 확인). 「고치기」 → F5d, 「지우기」 → 토스트 + 되돌리기, 「도우미 끄기」 → a4.
+// 도우미 「열기 ›」: 켜져 있으면 F5d, 꺼져 있으면 s2 켜기 동의(→ a3 → 켜짐, F5d). s3 기억한 답은 도우미가 켜져 있을 때만 도우미 줄 바로 아래
+// 「기억한 답 ›」로 연다(피그마에 화살표가 없어 12.27 팀이 정한 자리. 주소 값 section=memory 로도 열린다). 「고치기」 → F5d, 「지우기」 → 토스트 + 되돌리기, 「도우미 끄기」 → a4.
 // 도우미는 빌려준 사람에게 보이지 않고 저절로 보내지 않는다. 상태: b1 오늘 갚는 날, b2 연체, b3 갚기 확인 중, b4 보낸 변경 요청 답 기다림.
 // 머리 수달: 평소 동전, 연체 긁적이며 땀, 갚는 날 당일은 서류와 돈다발을 건네는 수달 140(12.20 F6a s1 2308:135, F6g s1 2339:167).
 // 한 번에 갚는 약속(살아 있는 회차가 하나, 12.20 F6b 2316:34 s1, b1 2316:1050, b2 2316:1236)은 글만 다르다(domain/contractDetail isOneShot):
@@ -179,15 +179,23 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
               view={view}
               links={links}
               extra={
-                <LinkTile
-                  icon="calendar"
-                  title="상환 일정 도우미"
-                  mark="AI 도우미"
-                  lines={['갚는 날이 빠듯하면', '미리 챙겨 드려요']}
-                  action="열기 ›"
-                  actionLabel="상환 일정 도우미 열기"
-                  onPress={openHelper}
-                />
+                <View>
+                  <LinkTile
+                    icon="calendar"
+                    title="상환 일정 도우미"
+                    mark="AI 도우미"
+                    lines={['갚는 날이 빠듯하면', '미리 챙겨 드려요']}
+                    action="열기 ›"
+                    actionLabel="상환 일정 도우미 열기"
+                    onPress={openHelper}
+                  />
+                  {/* 꺼져 있으면 기억한 답도, 끌 것도 없다 */}
+                  {settings.data?.enabled ? (
+                    <Pressable onPress={() => setSection('memory')} style={styles.link} accessibilityRole="button" accessibilityLabel="기억한 답 보기">
+                      <Text style={styles.linkText}>기억한 답 ›</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               }
             />
             <Pressable onPress={links.notifications} style={styles.link} accessibilityRole="link" accessibilityLabel="상환 알림 설정은 내 정보에서">
