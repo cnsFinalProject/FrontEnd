@@ -102,11 +102,13 @@ test('정상: s3 날짜와 사정 → 미리보기(금액 없음) → a1 「알�
   await screen.press('3/5에 갚겠다고 알리기');
   assert.equal(sheetTitle(screen), '이 날짜로 알릴까요?');
   const confirm = screen.sheet() as SheetProps;
+  assert.equal(confirm.body, '3/5(금)에 갚겠다는 말이\n도윤님 화면에도 보여요.\n약속 조건은 그대로예요.');
   await screen.run(() => {
     confirm.primary.onPress();
     confirm.primary.onPress();
   });
   assert.ok(await screen.until(() => plate(screen, '알린 내용')), 's4');
+  assert.equal(bubbleTitle(screen), '도윤님 화면에도\n보여요');
   assert.ok(screen.has('3/5(금)'));
   assert.ok(screen.has('3/1(월)'), '알린 날(서버 createdAt)');
   assert.ok(screen.has('3/5 전에 갚아도 돼요.\n날짜를 고치면 옛 알림도 남아요.'));
@@ -193,7 +195,7 @@ test('b2 연체가 풀림: 만세 말풍선, 남은 돈, 「약속 상세로」'
   assert.ok(await screen.until(() => plate(screen, '남은 돈')));
   assert.equal(bubbleTitle(screen), '2회차를 갚아서\n연체가 풀렸어요');
   await screen.press('약속 상세로');
-  assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]', params: { id: '1049' } } });
+  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: { pathname: '/contract/[id]', params: { id: '1049' } } });
 });
 
 test('a3 약속을 불러오지 못함: 알림창, 「홈으로」', async () => {

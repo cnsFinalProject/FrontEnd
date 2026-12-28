@@ -143,12 +143,11 @@ test('들어온 돈: 늦게 온 알림은 받은 회차가 하나뿐일 때만, 
   assert.equal(goes(at('2027-02-28T12:05:00Z'), two), DETAIL, '둘 가운데 어느 것인지 모름');
 });
 
-test('연체와 사정 알림', () => {
+test('연체 알림은 두 사람 모두 약속 상세(F-NTF-03-2: 빌린 사람 F5c, 빌려준 사람 F5a), 사정 알림은 빌려준 사람만 F8d', () => {
   const late = list(turn('2', 'OVERDUE'));
   assert.equal(goes(notice('OVERDUE', { tab: 'LEND' }), { contract: lender(), installments: late }), DETAIL);
-  assert.equal(goes(notice('OVERDUE'), { installments: late }), '/contract/[id]/overdue');
-  assert.equal(goes(notice('OVERDUE'), { installments: list(turn('2', 'PAID')) }), DETAIL, '그 뒤에 갚음');
-  assert.equal(goes(notice('OVERDUE')), DETAIL, '회차를 못 읽음');
+  assert.equal(goes(notice('OVERDUE'), { installments: late }), DETAIL, '밀린 회차가 있어도 F8b 로 바로 가지 않는다');
+  assert.equal(goes(notice('OVERDUE')), DETAIL);
   assert.equal(goes(notice('OVERDUE_NOTE', { tab: 'LEND' }), { contract: lender() }), '/contract/[id]/overdue');
   assert.equal(goes(notice('OVERDUE_NOTE_ANSWERED')), DETAIL);
 });
@@ -226,7 +225,7 @@ test('회차는 필요한 알림에만 읽는다', () => {
   assert.equal(needsInstallments(result('REPAID'), contract(), transfer()), true);
   assert.equal(needsInstallments(result('REPAY_STARTED'), contract(), transfer({ status: 'CONFIRMING' })), false);
   assert.equal(needsInstallments(result('DISBURSED'), lender(), transfer({ kind: 'DISBURSE' })), false);
-  assert.equal(needsInstallments(notice('OVERDUE'), contract(), null), true);
+  assert.equal(needsInstallments(notice('OVERDUE'), contract(), null), false);
   assert.equal(needsInstallments(notice('OVERDUE'), lender(), null), false);
   assert.equal(needsInstallments(notice('DUE_ALERT'), contract(), null), false);
   assert.equal(needsInstallments(notice('REPAID'), lender(), null), true);

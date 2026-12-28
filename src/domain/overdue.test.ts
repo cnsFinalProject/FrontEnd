@@ -13,9 +13,11 @@ import {
   clearedNames,
   compareView,
   confirmBody,
+  ackedBubble,
   confirmingBand,
   dayOf,
   declineBody,
+  declinedBubble,
   findSentNote,
   greeting,
   latestNote,
@@ -28,6 +30,7 @@ import {
   olderNoteText,
   optionViews,
   overdueAlertAt,
+  overdueTile,
   overdueView,
   payDateAllowed,
   payDateRange,
@@ -164,7 +167,7 @@ test('s2 다섯 방법 글(피그마 그대로), 도우미 배지는 「AI 도�
       ['회차 나누기 요청', '2회차를 둘로 나눠요.\n도윤님이 수락하고 서명하면 바뀌어요'],
       ['날짜 미루기 요청', '2회차 날짜를 미뤄요.\n도윤님이 수락하고 서명하면 바뀌어요'],
       ['상환 일정 도우미', '갚을 일정을 같이 짜 드려요'],
-      ['날짜만 알리기', '조건은 그대로 두고, 갚을 날만 도윤님께 알려요'],
+      ['날짜만 알리기', '조건은 그대로 두고, 갚을 날만 도윤님 화면에 보여요'],
     ],
   );
   assert.equal(options[3].mark, 'AI 도우미');
@@ -186,7 +189,7 @@ test('「도윤님께 가는 말」: 날짜와 회차, 사정(마침표 붙임).
   assert.doesNotMatch(noteMessage('2027-03-05', '2회차', '월급'), /만원|원/);
   assert.equal(sendLabel('2027-03-05'), '3/5에 갚겠다고 알리기');
   assert.equal(sendLabel(null), '갚겠다고 알리기');
-  assert.equal(confirmBody('2027-03-05', '박도윤'), '3/5(금)에 갚겠다고 도윤님께 알려요.\n약속 조건은 그대로예요.');
+  assert.equal(confirmBody('2027-03-05', '박도윤'), '3/5(금)에 갚겠다는 말이\n도윤님 화면에도 보여요.\n약속 조건은 그대로예요.');
 });
 
 test('알림 시각: 한국 시간 오전/오후, 연체 알림은 상환일 다음 날 9:00', () => {
@@ -235,7 +238,7 @@ test('b3 띠: 결과를 모르는 갚기의 회차와 금액(서버 값)', () =>
 
 test('s4 알린 내용: 서버가 돌려준 알림 그대로', () => {
   const view = sentView(note, '박도윤');
-  assert.deepEqual(view.bubble, { lead: '2회차 갚을 날', title: '도윤님께\n알렸어요' });
+  assert.deepEqual(view.bubble, { lead: '2회차 갚을 날', title: '도윤님 화면에도\n보여요' });
   assert.equal(view.payDate, '3/5(금)');
   assert.equal(view.sentDay, '3/1(월)');
   assert.equal(view.owed, '2회차 10만원');
@@ -259,7 +262,9 @@ test('F8d 답: 이미 답함 줄, 거절 확인 글', () => {
   assert.equal(answeredText({ answer: 'ACK', answeredAt: '2027-03-01T02:00:00Z' }), '3/1에 「알겠어요」로 답했어요');
   assert.equal(answeredText({ answer: 'DECLINE', answeredAt: '2027-03-01T02:00:00Z' }), '3/1에 「거절하기」로 답했어요');
   assert.equal(answeredText({ answer: null, answeredAt: null }), null);
-  assert.equal(declineBody(note, '이하린'), '하린님께 「3/5는 어려워요」라고 가요.\n약속 조건은 그대로고, 2회차는 연체 그대로예요.');
+  assert.equal(declineBody(note, '이하린'), '하린님 화면에 「3/5는 어려워요」라고 보여요.\n약속 조건은 그대로고, 2회차는 연체 그대로예요.');
+  assert.deepEqual(ackedBubble(note, '이하린'), { lead: '하린님 화면에도 보여요', title: '3/5까지\n기다릴게요' });
+  assert.deepEqual(declinedBubble(note), { lead: '2회차 받을 날', title: '3/5는 어렵다고\n답했어요' });
 });
 
 test('F8d b3: 알림의 회차를 모두 받았으면(PAID) 답하지 않아도 됨, 띠 글', () => {
@@ -268,6 +273,50 @@ test('F8d b3: 알림의 회차를 모두 받았으면(PAID) 답하지 않아도 
   assert.equal(noteSettled(note, paid), true);
   assert.deepEqual(settledBand(note, paid, '이하린'), { title: '2회차 10만원을 받았어요\n연체가 풀렸어요', sub: '하린님이 3/1에 2회차를 갚았어요' });
   assert.deepEqual(nextScheduled(late, '2027-03-01'), { name: '3회차', value: '3/31(수), 10만원' });
+});
+
+test('약속 상세 연체 타일, 빌려준 사람(F5a): 받은 알림이 있을 때만, 내 답은 답했을 때만 → F8d', () => {
+  const link = { text: '보기 ›', to: 'overdue', label: '하린님이 알린 날 보기' };
+  const tile = { tag: '하린님이 알렸어요', title: '3/5(금)에 갚겠다고 했어요', body: null, note: null, link };
+  assert.deepEqual(overdueTile([note], late, 'lender', '이하린'), tile);
+  assert.deepEqual(overdueTile([{ ...note, answer: 'ACK' }], late, 'lender', '이하린'), { ...tile, body: '알겠다고 답했어요' });
+  assert.deepEqual(overdueTile([{ ...note, answer: 'DECLINE' }], late, 'lender', '이하린'), { ...tile, body: '어렵다고 답했어요' });
+  assert.equal(overdueTile([note], late, 'lender', null)?.tag, '상대방이 알렸어요');
+  assert.equal(overdueTile([note], late, 'lender', null)?.link?.label, '상대방이 알린 날 보기');
+  assert.equal(overdueTile([], late, 'lender', '이하린'), null, '알림이 없으면 재촉할 것도 없다');
+  assert.equal(overdueTile(undefined, late, 'lender', '이하린'), null, '읽는 중, 못 읽음');
+});
+
+test('약속 상세 연체 타일, 빌린 사람(F5c): 연체면 늘 F8b 로 가는 길, 알린 날과 상대의 답', () => {
+  const link = { text: '어떻게 할까요? ›', to: 'overdue' };
+  const plain = { tag: '연체', title: '같이 방법을 찾아봐요', body: null, note: null, link };
+  assert.deepEqual(overdueTile(undefined, late, 'borrower', '박도윤'), plain, '읽는 중, 못 읽음');
+  assert.deepEqual(overdueTile([], late, 'borrower', '박도윤'), plain);
+  const tile = { tag: '내가 알린 날', title: '3/5(금)에 갚겠다고 알렸어요', body: '도윤님은 아직 답하지 않았어요', note: null, link };
+  assert.deepEqual(overdueTile([note], late, 'borrower', '박도윤'), tile);
+  assert.deepEqual(overdueTile([{ ...note, answer: 'ACK' }], late, 'borrower', '박도윤'), { ...tile, body: '도윤님이 알겠다고 했어요' });
+  assert.deepEqual(overdueTile([{ ...note, answer: 'DECLINE' }], late, 'borrower', '박도윤'), { ...tile, body: '도윤님이 3/5는 어렵다고 했어요' });
+  assert.equal(overdueTile([note], late, 'borrower', undefined)?.body, '상대방은 아직 답하지 않았어요');
+  // 고쳐서 다시 알리면 새 알림만 본다(앞 알림의 답은 말하지 않음)
+  const resent: OverdueNote = { ...note, noteId: 8102, payDate: '2027-03-08', createdAt: '2027-03-01T11:30:00Z' };
+  assert.deepEqual(overdueTile([resent, { ...note, answer: 'DECLINE' }], late, 'borrower', '박도윤'), { ...tile, title: '3/8(월)에 갚겠다고 알렸어요' });
+});
+
+test('약속 상세 연체 타일: 연체가 아니면 없음. 알린 회차를 갚았거나 새 일정으로 바뀌고 다른 회차가 밀렸으면 옛 알림은 말하지 않는다', () => {
+  const turn2 = (over: Partial<Installment>, ...more: Installment[]): InstallmentList => ({
+    ...late,
+    installments: [...late.installments.map((one) => (one.label === '2' ? { ...one, overdueDays: 0, payable: false, ...over } : one)), ...more],
+  });
+  const other = item({ installmentId: 4904, label: '2-1', dueDate: '2027-03-12', status: 'OVERDUE', overdueDays: 1, paidAt: null, payable: true });
+  const cases: [string, InstallmentList, InstallmentList][] = [
+    ['갚음', turn2({ status: 'PAID', paidAt: '2027-03-01T03:00:00Z' }), turn2({ status: 'PAID', paidAt: '2027-03-01T03:00:00Z' }, other)],
+    ['새 일정', turn2({ status: 'SUPERSEDED' }), turn2({ status: 'SUPERSEDED' }, other)],
+  ];
+  for (const [name, clear, lateAgain] of cases) {
+    for (const role of ['lender', 'borrower'] as const) assert.equal(overdueTile([note], clear, role, '박도윤'), null, `${name}, 연체 풀림`);
+    assert.equal(overdueTile([note], lateAgain, 'lender', '이하린'), null, `${name}, 다른 회차가 밀림`);
+    assert.equal(overdueTile([note], lateAgain, 'borrower', '박도윤')?.tag, '연체', `${name}, 다른 회차가 밀림`);
+  }
 });
 
 test('보내기 오류 갈래: 연결 끊김과 5xx 는 결과 모름, 이미 답함과 연체 아님은 새로 읽기, 그 밖은 안내', () => {

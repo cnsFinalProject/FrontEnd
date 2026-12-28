@@ -79,7 +79,7 @@ test('정상 「알겠어요」 → s2, 두 번 눌러도 한 번, 약속 보기
   assert.ok(screen.has('하린님이 날짜를 고치면 옛 알림도 남아요'));
   assert.equal(overdueMock.mockOverdueNotes(1061)[0].answer, 'ACK');
   await screen.press('약속 보기');
-  assert.deepEqual(screen.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]', params: { id: '1061' } } });
+  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: { pathname: '/contract/[id]', params: { id: '1061' } } });
 });
 
 test('「거절하기」 → a1 확인 → s3 거절했어요(약속 조건은 그대로, 다음 회차)', async () => {
