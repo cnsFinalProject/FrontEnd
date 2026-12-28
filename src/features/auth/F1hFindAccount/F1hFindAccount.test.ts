@@ -5,12 +5,15 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import type * as AuthMock from '../../../api/mock/fixtures/auth.ts';
+import type * as Session from '../../../lib/session.ts';
 import type * as TestIdentity from '../../../lib/testIdentity.ts';
 import type * as DevState from '../../../store/devState.ts';
 import { closeScreens, openScreen, query, real, setCanGoBack, setSearchParams } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
 const { resetAuthMock } = real<typeof AuthMock>('api/mock/fixtures/auth');
+const client = real<{ USE_MOCK: boolean }>('api/client');
+const session = real<typeof Session>('lib/session');
 const { closeTestIdentityWindow, registerTestIdentityHost } = real<typeof TestIdentity>('lib/testIdentity');
 
 const LOGIN_ID = { how: 'dismissTo', to: '/(auth)/login-id' };
@@ -29,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await closeScreens();
+  client.USE_MOCK = true;
   unhost();
   useDevState.getState().reset();
 });
@@ -132,4 +136,33 @@ test('F10d 의 「지금 비밀번호가 기억 안 나요」는 로그인한 �
   const link = screen.parts('Pressable').find((part) => part.accessibilityHint === '계정 찾기로 가요') as { onPress: () => void };
   await screen.run(() => link.onPress());
   assert.deepEqual(screen.navigations, [{ how: 'push', to: FIND_SIGNED_IN }]);
+});
+
+test('실제 API: 주소에 from=change 가 남아 있어도 로그인이 풀렸으면(웹 새로고침) 로그인 전처럼, 로그인이 있으면 돌아가기로(PR #133 리뷰)', async () => {
+  const later = new Date(Date.now() + 3_600_000).toISOString();
+  const tokens = { accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later };
+  for (const [name, prepare, signedIn] of [
+    ['아직 읽지 않음', async () => undefined, false],
+    ['로그인 풀림', () => session.hasSession(), false],
+    ['로그인 있음', () => session.saveTokens(tokens, 'ACTIVE'), true],
+  ] as const) {
+    session.configureSessionStorage(session.createMemoryStorage());
+    await prepare();
+    const screen = await verified('change');
+    await found(screen);
+    // 찾기까지는 목업으로 하고, 그 뒤 그리는 버튼만 실제 API 로 본다
+    client.USE_MOCK = false;
+    await screen.press('비밀번호도 재설정');
+    await screen.press(signedIn ? BACK_LABEL : '그냥 로그인할게요');
+    assert.equal(screen.button(signedIn ? '그냥 로그인할게요' : BACK_LABEL), undefined, name);
+    await screen.back();
+    await screen.press(signedIn ? BACK_LABEL : '이 아이디로 로그인');
+    assert.equal(screen.button(signedIn ? '이 아이디로 로그인' : BACK_LABEL), undefined, name);
+    setCanGoBack(false);
+    await screen.back();
+    const to = signedIn ? PASSWORD : LOGIN_ID;
+    assert.deepEqual(screen.navigations, [to, to, signedIn ? PASSWORD : { how: 'replace', to: '/(auth)/login' }], name);
+    await closeScreens();
+    client.USE_MOCK = true;
+  }
 });
