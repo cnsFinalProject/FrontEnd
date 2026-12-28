@@ -63,6 +63,30 @@ export function putMockChange(contractId: number, change: ChangeRequest): void {
   changeMock.mySignatures.delete(contractId);
 }
 
+/**
+ * 갚는 중 변경 이야기(7a, 7b, 7c, fixtures/changeStory.ts)를 처음 모습으로: 한 변경 안에서 오간 요청 모두와 다시 제안할 수 있는 마지막 날.
+ * unsigned 는 수락한 상대가 새 차용증에 아직 서명하지 않음. 그 약속의 앞 요청, 서명, 남은 횟수는 지운다
+ */
+export function putMockChangeStory(contractId: number, changes: ChangeRequest[], opts: { reproposeUntil?: string | null; unsigned?: boolean } = {}): void {
+  changeMock.changes.set(contractId, changes);
+  changeMock.mySignatures.delete(contractId);
+  changeMock.limits.delete(contractId);
+  changeMock.repropose.set(contractId, opts.reproposeUntil ?? null);
+  if (opts.unsigned) changeMock.unsigned.add(contractId);
+  else changeMock.unsigned.delete(contractId);
+}
+
+/** 그 약속의 요청을 이 목업에 둔 적이 있는지(빈 목록이어도 참). 다른 목업이 모두 지우면 거짓 */
+export const hasMockChangeStory = (contractId: number): boolean => changeMock.changes.has(contractId);
+
+/** 상대가 새 차용증에 서명함(목업 상황) */
+export function signMockPeer(contractId: number): void {
+  changeMock.unsigned.delete(contractId);
+}
+
+/** 상대가 새 차용증에 아직 서명하지 않았는지(목업 상황) */
+export const isMockPeerUnsigned = (contractId: number): boolean => changeMock.unsigned.has(contractId);
+
 /** 받은 요청을 수락한 내가 새 차용증에 서명함. null 이면 서명을 거둠(수락 취소, 끝남) */
 export function setMockMySignature(contractId: number, signature: DocumentSignature | null): void {
   if (signature) changeMock.mySignatures.set(contractId, signature);

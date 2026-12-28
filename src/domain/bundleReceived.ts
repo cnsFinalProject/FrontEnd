@@ -355,10 +355,10 @@ export type AnswerKind = 'accept' | 'reject' | 'undo';
  */
 export type AnswerFailure = 'unread' | 'moved' | 'unsure' | 'repaying' | 'balance' | 'expired' | 'other';
 
-type Failed = { code: string | null; unknown: boolean; unavailable: boolean; inProgress: boolean };
+export type Failed = { code: string | null; unknown: boolean; unavailable: boolean; inProgress: boolean };
 
 /** 오류를 나눈다. 503 만 저장 안 함이 확실하고(504 는 아님), 끊김, 시간 초과, 본문 코드 없는 다른 5xx 는 결과 모름(signSubmit.ts 와 같은 기준) */
-function readFailure(error: unknown): Failed {
+export function readFailure(error: unknown): Failed {
   const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
   const unavailable = status !== 504 && (code === 'UPSTREAM_UNAVAILABLE' || (status === 503 && code === 'HTTP_503'));
   const bare = typeof status === 'number' && status >= 500 && typeof code === 'string' && code.startsWith('HTTP_');

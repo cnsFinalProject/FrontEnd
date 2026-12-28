@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native';
 
+import { NewPaperSummary, type SummaryText } from '@/features/change/shared/parts/NewPaperSummary';
 import { reachedEnd } from '@/features/sign/shared/hooks/signSubmit';
 import { PORTONE_READY } from '@/lib/portone';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
@@ -20,7 +21,14 @@ import { S4Paper } from './S4Paper';
 import { S4bRead } from './S4bRead';
 import { S4cVerify } from './S4cVerify';
 
-type Props = { data: ReceivedData; sign: ReturnType<typeof useChangeSign>; onHome: () => void; onBack: () => void };
+/** 묶음이 아닌 변경(7a s4, 7b s3, 진성민 12.28)이 바꾸는 것: 앱바와 진행바, 원문 위 요약, 원문 서명 줄의 상대 차례 글. 없으면 7m 그대로 */
+export type SignLook = {
+  page: { title: string; steps: readonly string[]; step: number };
+  summary: SummaryText;
+  peerWait: string;
+};
+
+type Props = { data: ReceivedData; sign: ReturnType<typeof useChangeSign>; onHome: () => void; onBack: () => void; look?: SignLook };
 
 /** 펼친 원문을 화면 위에서 조금 띄워 보인다 */
 const SCROLL_GAP = 12;
@@ -33,7 +41,7 @@ function isMobileWebPortOne(): boolean {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent ?? '');
 }
 
-export function SignNewPaper({ data, sign, onHome, onBack }: Props) {
+export function SignNewPaper({ data, sign, onHome, onBack, look }: Props) {
   const { contractId, paperVersion } = data;
   const doc = useChangePaper(contractId, paperVersion);
   const { height: windowHeight } = useWindowDimensions();
@@ -137,27 +145,30 @@ export function SignNewPaper({ data, sign, onHome, onBack }: Props) {
   const noVersion = paperVersion === null;
   const state = noVersion ? { kind: data.papersFailed ? ('failed' as const) : ('loading' as const) } : doc.state;
 
+  const page = look?.page ?? { step: RECEIVED_STEP.paper };
+  const summary = {
+    disabled: data.closed || data.unread,
+    onRead: () => {
+      setOpened(true);
+      scrollToPaper(true);
+    },
+    onLater: onHome,
+  };
+
   if (verifying)
     return (
-      <ReceivedPage step={RECEIVED_STEP.paper} onBack={goBack} scrollRef={scrollRef}>
+      <ReceivedPage {...page} onBack={goBack} scrollRef={scrollRef}>
         <S4cVerify busy={sign.busy} disabled={data.closed || data.sending || data.unread} onVerify={sign.verify} onBack={backToRead} />
       </ReceivedPage>
     );
   return (
-    <ReceivedPage step={RECEIVED_STEP.paper} onBack={goBack} scrollRef={scrollRef} onScroll={onScroll}>
-      <S4Paper
-        data={data}
-        disabled={data.closed || data.unread}
-        onRead={() => {
-          setOpened(true);
-          scrollToPaper(true);
-        }}
-        onLater={onHome}
-      />
+    <ReceivedPage {...page} onBack={goBack} scrollRef={scrollRef} onScroll={onScroll}>
+      {look ? <NewPaperSummary data={data} {...look.summary} {...summary} /> : <S4Paper data={data} {...summary} />}
       {opened ? (
         <View onLayout={placePaper}>
           <S4bRead
             data={data}
+            peerWait={look?.peerWait}
             original={doc.original}
             state={state}
             busy={noVersion ? data.papersReading : doc.busy}

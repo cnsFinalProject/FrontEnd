@@ -12,7 +12,7 @@
 //   API-CTR-37 GET  /change-batches/{batchId}            묶음 상태(사람마다)
 //   API-DOC-01 GET  /contracts/{contractId}/document?type=ORIGINAL&version=n  변경 새 차용증의 서명 전 원문, 7m
 // 보내기(CTR-29, 34)와 답(CTR-31, 32, 36)에는 명세에 요청번호가 없다. 결과를 모르면 다시 보내지 않고 먼저 읽어서 확인한다(src/api/MISSING.md).
-// 목업은 fixtures/change.ts(요청 저장), fixtures/helper.ts(도우미 상황), fixtures/bundleReceived.ts(받은 요청 1081). 보내기 응답을 받은 뒤 다시 읽기는 부른 화면이 한다.
+// 목업은 fixtures/change.ts(요청 저장), fixtures/helper.ts(도우미 상황), fixtures/bundleReceived.ts(받은 요청 1081), fixtures/changeStory.ts(7a, 7b, 7c 1091과 1092). 보내기 응답을 받은 뒤 다시 읽기는 부른 화면이 한다.
 
 import { type QueryClient, skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -33,6 +33,20 @@ import {
   receivedStoryNow,
   setReceivedScenario,
 } from '@/api/mock/fixtures/bundleReceived';
+import {
+  changeScenarioOf,
+  changeStoryNow,
+  changeStoryOfRequest,
+  isChangeScenario,
+  isChangeStory,
+  mockStoryAccept,
+  mockStoryPaper,
+  mockStoryPaperBytes,
+  mockStoryReject,
+  mockStorySend,
+  mockStoryWithdraw,
+  setChangeScenario,
+} from '@/api/mock/fixtures/changeStory';
 import { mockCancelBatch, mockChangeBatch, mockChangeHistory, mockWithdrawChange } from '@/api/mock/fixtures/change';
 import { beforeWithdraw, mockHelperNow, mockSendBatch, mockSendChange } from '@/api/mock/fixtures/helper';
 import { refreshDetailAfterSign } from '@/api/sign';
@@ -60,7 +74,7 @@ const idOf = (id: number) => encodeURIComponent(String(id));
  * (SCHEDULE_CHANGED 는 수락 API-CTR-31 과 서명 API-CTR-22 의 오류). 회차를 다시 읽어야 까닭을 안다
  */
 export async function createChange(contractId: number, body: CreateChangeRequest): Promise<CreateChangeResponse> {
-  if (USE_MOCK) return mockCall((flags) => mockSendChange(contractId, body, mockHelperSource(flags)));
+  if (USE_MOCK) return mockCall((flags) => (isChangeStory(contractId) ? mockStorySend(contractId, body) : mockSendChange(contractId, body, mockHelperSource(flags))));
   return request<CreateChangeResponse>(`/contracts/${idOf(contractId)}/changes`, { method: 'POST', body });
 }
 
@@ -68,6 +82,8 @@ export async function createChange(contractId: number, body: CreateChangeRequest
 export async function withdrawChange(changeId: number): Promise<ChangeRequest> {
   if (USE_MOCK) {
     return mockCall(() => {
+      const story = changeStoryOfRequest(changeId);
+      if (story) return mockStoryWithdraw(story, changeId);
       beforeWithdraw(changeId);
       return mockWithdrawChange(changeId, mockHelperNow());
     });
@@ -156,13 +172,23 @@ export function useChangeBatch(batchId: number | undefined, refetchInterval: num
 
 /** API-CTR-31 수락. 오류: INVALID_STATE, CHANGE_EXPIRED, REPAYMENT_IN_PROGRESS(details.transferId), SCHEDULE_CHANGED(그 요청은 끝남), UPSTREAM_UNAVAILABLE */
 export async function acceptChange(changeId: number): Promise<AcceptChangeResponse> {
-  if (USE_MOCK) return mockCall(() => mockAcceptChange(changeId));
+  if (USE_MOCK) {
+    return mockCall(() => {
+      const story = changeStoryOfRequest(changeId);
+      return story ? mockStoryAccept(story) : mockAcceptChange(changeId);
+    });
+  }
   return request<AcceptChangeResponse>(`/changes/${idOf(changeId)}/accept`, { method: 'POST' });
 }
 
 /** API-CTR-32 거절. 이유와 말은 없으면 칸을 뺀다. 오류: INVALID_STATE, CHANGE_EXPIRED */
 export async function rejectChange(changeId: number, body: RejectChangeRequest): Promise<ChangeRequest> {
-  if (USE_MOCK) return mockCall(() => mockRejectChange(changeId, body));
+  if (USE_MOCK) {
+    return mockCall(() => {
+      const story = changeStoryOfRequest(changeId);
+      return story ? mockStoryReject(story, body) : mockRejectChange(changeId, body);
+    });
+  }
   const { change } = await request<{ change: ChangeRequest }>(`/changes/${idOf(changeId)}/reject`, { method: 'POST', body });
   return change;
 }
@@ -176,7 +202,7 @@ export async function cancelAcceptChange(changeId: number): Promise<ChangeReques
 
 /** API-DOC-01 변경 새 차용증(version 2 이상)의 서명 전 원문. 만드는 중이면 GENERATING 이거나 409 DOCUMENT_GENERATING */
 export async function getChangePaper(contractId: number, version: number): Promise<OriginalDocument> {
-  if (USE_MOCK) return mockCall((flags) => mockChangePaper(contractId, version, flags));
+  if (USE_MOCK) return mockCall((flags) => (isChangeStory(contractId) ? mockStoryPaper(contractId, version, flags) : mockChangePaper(contractId, version, flags)));
   return request<OriginalDocument>(`/contracts/${idOf(contractId)}/document`, { query: { type: 'ORIGINAL', version } });
 }
 
@@ -184,7 +210,7 @@ export async function getChangePaper(contractId: number, version: number): Promi
 export async function fetchChangePaperBytes(contractId: number, version: number, url: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   throwIfAborted(signal);
   if (!USE_MOCK) return fetchOriginalBytes(contractId, url, signal);
-  const bytes = await mockCall((flags) => (flags.originalFetchFail ? mockFail('NETWORK_ERROR', '원문을 받지 못했어요.', 0) : Array.from(mockChangePaperBytes(contractId, version))));
+  const bytes = await mockCall((flags) => (flags.originalFetchFail ? mockFail('NETWORK_ERROR', '원문을 받지 못했어요.', 0) : Array.from(isChangeStory(contractId) ? mockStoryPaperBytes(contractId, version) : mockChangePaperBytes(contractId, version))));
   return Uint8Array.from(bytes);
 }
 
@@ -207,15 +233,26 @@ async function sendAnswer(client: QueryClient, answer: ChangeAnswer): Promise<Ch
   return change;
 }
 
+/** 받은 요청에 답하기(7b, 7m) */
+export const useChangeAnswer = (contractId: number, options: ChangeAnswerOptions) => useChangeRequest<ChangeAnswer>(contractId, sendAnswer, options);
+
+/** 내가 보내는 것(7a): 변경 요청(API-CTR-29)과 요청 거두기(30). 보낼 말이 있어 본문은 sealOnce 로 감싼다. 요청번호가 없어 결과를 모르면 상세부터 읽는다 */
+export type ChangeSend = { kind: 'send'; body: Sealed<CreateChangeRequest> } | { kind: 'withdraw'; changeId: number };
+
+export const useChangeSend = (contractId: number, options: RequestOptions<ChangeSend['kind']>) =>
+  useChangeRequest<ChangeSend>(contractId, async (_client, value) => (value.kind === 'send' ? (await createChange(contractId, value.body())).change : withdrawChange(value.changeId)), options);
+
+type RequestOptions<K> = { onDone: (kind: K, change: ChangeRequest) => void; onFailed: (kind: K, error: unknown) => void };
+
 /**
- * 받은 요청에 답하기. 요청 중인지와 다시 못 읽었다는 표시는 쿼리 저장소에 있어 화면을 나갔다 와도 버튼이 잠겨 있다(sign.ts 와 같은 방식).
+ * 변경 요청에 관한 보내기 하나. 요청 중인지와 다시 못 읽었다는 표시는 쿼리 저장소에 있어 화면을 나갔다 와도 버튼이 잠겨 있다(sign.ts 와 같은 방식).
  * 끝나면(성공, 실패 모두) 상세를 다시 읽은 뒤 알린다. 보낸 뒤 로그아웃이나 계정 전환이 있었으면 늦은 응답을 버린다. 저절로 다시 보내지 않는다
  */
-export function useChangeAnswer(contractId: number, { onDone, onFailed }: ChangeAnswerOptions) {
+function useChangeRequest<V extends { kind: string }>(contractId: number, send: (client: QueryClient, value: V) => Promise<ChangeRequest>, { onDone, onFailed }: RequestOptions<V['kind']>) {
   const client = useQueryClient();
   return useMutation({
     mutationKey: changeKeys.answer(contractId),
-    mutationFn: (answer: ChangeAnswer) => sendAnswer(client, answer),
+    mutationFn: (value: V) => send(client, value),
     networkMode: 'always',
     retry: false,
     onMutate: () => ({ generation: sessionGeneration() }),
@@ -257,14 +294,20 @@ export function useNewDocument(changeId: number): NewContractDocument | undefine
   return useQuery<NewContractDocument>({ queryKey: changeKeys.newDocument(changeId), queryFn: skipToken, staleTime: Infinity }).data;
 }
 
-/** 화면의 「지금」. 목업의 받은 요청 약속(1081)은 이야기 시각에 멈춰 있다 */
+/** 화면의 「지금」. 목업의 받은 요청 약속(1081)과 변경 이야기 약속(1091, 1092)은 이야기 시각에 멈춰 있다 */
 export function receivedNow(contractId: number, now: number): number {
-  return USE_MOCK ? (receivedStoryNow(contractId) ?? now) : now;
+  return USE_MOCK ? (receivedStoryNow(contractId) ?? changeStoryNow(contractId) ?? now) : now;
 }
 
-/** 개발 모드 목업에서만: 주소의 ?devState= 로 받은 요청 상황을 고른다. 상황이 바뀌면 true(부르는 쪽이 그 약속의 캐시를 비운다) */
+/** 개발 모드 목업에서만: 주소의 ?devState= 로 변경 요청 상황(7a, 7b, 7c, 7m)을 고른다. 상황이 바뀌면 true(부르는 쪽이 그 약속의 캐시를 비운다) */
 export function setReceivedDevState(value: string | undefined): boolean {
-  if (!USE_MOCK || !__DEV__ || value === undefined || !isReceivedScenario(value) || value === receivedScenario()) return false;
+  if (!USE_MOCK || !__DEV__ || value === undefined) return false;
+  if (isChangeScenario(value)) {
+    if (value === changeScenarioOf(value)) return false;
+    setChangeScenario(value);
+    return true;
+  }
+  if (!isReceivedScenario(value) || value === receivedScenario()) return false;
   setReceivedScenario(value);
   return true;
 }
