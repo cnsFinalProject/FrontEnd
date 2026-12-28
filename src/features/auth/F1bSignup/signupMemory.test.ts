@@ -37,7 +37,7 @@ test('가입 요청 메모리: 다시 읽지 않아도 30분이 되면 타이머
 test('가입 요청 메모리: 로그인하거나 로그아웃하면 지운다', async () => {
   configureSessionStorage(createMemoryStorage());
   saveSignup(sample, 1_000);
-  await saveTokens({ accessToken: 'a', refreshToken: 'r', accessTokenExpiresAt: '2027-01-01T00:00:00+09:00', refreshTokenExpiresAt: '2027-01-02T00:00:00+09:00' });
+  await saveTokens({ accessToken: 'a', refreshToken: 'r', accessTokenExpiresAt: '2027-01-01T00:00:00+09:00', refreshTokenExpiresAt: '2027-01-02T00:00:00+09:00' }, 'ACTIVE');
   assert.equal(readSavedSignup(1_000), null);
 
   saveSignup(sample, 1_000);

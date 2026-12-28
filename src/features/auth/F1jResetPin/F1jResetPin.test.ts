@@ -31,7 +31,7 @@ beforeEach(async () => {
   pinMock.resetPinMock();
   session.configureSessionStorage(session.createMemoryStorage());
   const later = new Date(Date.now() + 3_600_000).toISOString();
-  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later });
+  await session.saveTokens({ accessToken: 'a', accessTokenExpiresAt: later, refreshToken: 'r', refreshTokenExpiresAt: later }, 'ACTIVE');
   useToastStore.setState({ current: null });
   setSegments('(auth)', 'reset-pin');
   unhost = registerTestIdentityHost();

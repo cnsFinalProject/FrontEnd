@@ -2,7 +2,7 @@
 // client.ts 는 파일을 읽을 때 주소와 목업 여부를 정하므로, 값을 넣은 뒤에 읽는다.
 
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, test } from 'node:test';
+import { afterEach, beforeEach, mock, test } from 'node:test';
 
 import type * as Auth from '../api/auth.ts';
 import { closeScreens, openScreen, query, real } from '../features/connect/shared/testing/renderScreen.ts';
@@ -18,11 +18,11 @@ const { hostSessionEnd } = real<typeof SessionEnd>('lib/sessionEnd');
 const auth = real<typeof Auth>('api/auth');
 const { getMe } = real<{ getMe: () => Promise<unknown> }>('api/user');
 
-/** 비밀번호 바꾸기, 탈퇴 훅을 앱처럼 부품 안에서 부른다 */
-type Ending = Record<'change' | 'withdraw', { mutateAsync: (body: unknown) => Promise<unknown> }>;
+/** 비밀번호 바꾸기, 탈퇴, 가입 훅을 앱처럼 부품 안에서 부른다 */
+type Ending = Record<'change' | 'withdraw' | 'identity' | 'finish', { mutateAsync: (body: unknown) => Promise<unknown> }>;
 let hooks: Ending;
 (auth as unknown as Record<string, unknown>).EndingProbe = function EndingProbe() {
-  hooks = { change: auth.useChangePassword(), withdraw: auth.useWithdraw() } as Ending;
+  hooks = { change: auth.useChangePassword(), withdraw: auth.useWithdraw(), identity: auth.useConfirmSignupIdentity(), finish: auth.useCompleteSignup() } as Ending;
   return null;
 };
 
@@ -45,7 +45,7 @@ beforeEach(async () => {
   answers = {};
   answerRefresh = () => json(200, { tokens: pair('new') });
   session.configureSessionStorage(session.createMemoryStorage());
-  unhost = hostSessionEnd({ segments: () => ['(tabs)', 'me'], goToLogin: (href) => void went.push(href) });
+  unhost = hostSessionEnd({ segments: () => ['(tabs)', 'me'], goToLogin: (href) => void went.push(href), goToSignup: () => assert.fail() });
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     const headers = init.headers as Record<string, string>;
     assert.ok(headers['X-Device-Id']);
@@ -56,7 +56,7 @@ beforeEach(async () => {
     if (headers.Authorization === 'Bearer old-access') return json(401, { code: 'TOKEN_EXPIRED', message: '로그인이 만료됐어요. 다시 로그인해 주세요.' });
     return new Response(null, { status: 204 });
   }) as typeof fetch;
-  await session.saveTokens(pair('old'));
+  await session.saveTokens(pair('old'), 'ACTIVE');
 });
 afterEach(async () => {
   await closeScreens();
@@ -74,6 +74,28 @@ test('만료된 채 로그아웃: 재발급 → 새 토큰으로 서버 로그�
     'POST /api/v1/auth/logout Bearer new-access -',
   ]);
   assert.equal(await session.hasSession(), false);
+});
+
+test('재발급은 gateway 의 10초보다 오래(15초) 기다린다. 먼저 끊으면 서버만 토큰을 바꿔 로그인이 풀린다', async () => {
+  let signal: AbortSignal | null | undefined;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const sent = new Promise<void>((started) => {
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        signal = init.signal;
+        started();
+        return new Promise<Response>((_resolve, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+      }) as typeof fetch;
+    });
+    const lost = assert.rejects(auth.refreshTokens('old-refresh'), { code: 'TIMEOUT' });
+    await sent;
+    mock.timers.tick(14_999);
+    assert.equal(signal?.aborted, false);
+    mock.timers.tick(1);
+    await lost;
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('다른 기기 로그인으로 끝난 뒤 로그아웃: 「다른 기기」 안내로 보내지 않고 토큰만 지운다', async () => {
@@ -111,6 +133,24 @@ for (const [name, path, end] of [
     assert.deepEqual(went, []);
   });
 }
+
+test('가입: 본인인증이 되면 가입 대기로, 가입을 마치면 회원으로 기기에 저장한다. 다시 켜도 그대로', async () => {
+  const storage = session.createMemoryStorage();
+  session.configureSessionStorage(storage);
+  answers['/me/identity'] = async () => json(200, { tokens: pair('signup'), status: 'PENDING', nextStep: 'ACCOUNT' });
+  answers['/me/pin'] = async () => json(200, { tokens: pair('member'), status: 'ACTIVE' });
+  const screen = await openScreen({ path: 'api/auth', name: 'EndingProbe' }, {}, new query.QueryClient());
+  for (const [send, kind, token] of [
+    [() => hooks.identity.mutateAsync({ signupToken: 'request', identityVerificationId: 'test-1' }), 'pending', 'signup-access'],
+    [() => hooks.finish.mutateAsync({}), 'member', 'member-access'],
+  ] as const) {
+    await screen.run(send);
+    await screen.wait(5);
+    session.configureSessionStorage(storage);
+    assert.equal(await session.readLoginKind(), kind);
+    assert.equal(await session.getAccessToken(), token);
+  }
+});
 
 test('로그아웃 재발급이 503 이어도 이 기기에서는 로그아웃한다', async () => {
   answerRefresh = () => json(503, { code: 'UPSTREAM_UNAVAILABLE', message: '' });

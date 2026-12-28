@@ -1,0 +1,265 @@
+// 첫 화면, 로그인 문, 가입 대기 안내를 실제 모드(가짜 서버 fetch)로 돌려 본다. 주인 탁유진 (4.1.3)
+// 목업 모드는 SessionEndWatcher.test.ts, 어느 화면이 막히는지는 hooks/entry.test.ts 가 본다.
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+
+import React from 'react';
+
+import type * as Session from '../../../lib/session.ts';
+import type * as Toast from '../../../ui/toast.ts';
+import { closeScreens, openScreen, query, real, setFocused, setRootState, setSegments } from '../../connect/shared/testing/renderScreen.ts';
+
+process.env.EXPO_PUBLIC_USE_MOCK = '0';
+process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.example.com';
+
+const session = real<typeof Session>('lib/session');
+const { request } = real<{ request: (path: string) => Promise<unknown> }>('api/client');
+const { useToastStore } = real<typeof Toast>('ui/toast');
+real<{ installSession: () => void }>('lib/sessionSetup').installSession();
+
+/** 문 안에서 서버를 부르는 회원 화면 흉내 */
+const gate = real<Record<string, unknown> & { gateScreen: (args: { route: { name: string }; children: React.ReactElement }) => React.ReactElement }>('features/auth/parts/MemberGate');
+function Member() {
+  React.useEffect(() => void request('/me').catch(() => undefined), []);
+  return null;
+}
+gate.Gated = ({ name }: { name: string }) => gate.gateScreen({ route: { name }, children: React.createElement(Member) });
+
+const pair = { accessToken: 'a', accessTokenExpiresAt: '2027-02-19T10:15:00+09:00', refreshToken: 'r', refreshTokenExpiresAt: '2027-03-05T10:00:00+09:00' };
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+const INCOMPLETE = () => json(403, { code: 'ONBOARDING_INCOMPLETE', message: '가입을 마저 해 주세요.', details: { nextStep: 'ACCOUNT' } });
+const EXPIRED = '가입 기한이 지났어요. 회원가입을 처음부터 해 주세요';
+const LOGIN = { how: 'replace', to: '/(auth)/login' };
+const TO_ACCOUNT = [{ how: 'dismissAll' }, { how: 'replace', to: '/(auth)/account' }];
+
+const originalFetch = globalThis.fetch;
+let storage: Session.SessionStorage;
+let calls: string[];
+let answer: (path: string) => Response;
+
+beforeEach(() => {
+  storage = session.createMemoryStorage();
+  session.configureSessionStorage(storage);
+  useToastStore.setState({ current: null });
+  calls = [];
+  answer = () => json(200, {});
+  globalThis.fetch = (async (url: string) => {
+    const path = new URL(url).pathname.replace('/api/v1', '');
+    calls.push(path);
+    return answer(path);
+  }) as typeof fetch;
+});
+afterEach(async () => {
+  await closeScreens();
+  globalThis.fetch = originalFetch;
+});
+
+const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** 앱을 껐다 켠 것처럼 저장소를 다시 읽게 한다 */
+const restart = (from = storage) => session.configureSessionStorage(from);
+const openFirst = () => openScreen({ path: '../app/index', name: 'default' }, {}, newClient());
+const openGate = (name: string) => openScreen({ path: 'features/auth/parts/MemberGate', name: 'Gated' }, { name }, newClient());
+const watch = () => openScreen({ path: 'features/auth/parts/SessionEndWatcher', name: 'SessionEndWatcher' }, {}, newClient());
+
+// ─── 첫 화면 ───
+
+for (const [name, prepare, href] of [
+  ['로그인이 없으면 F1a', async () => undefined, '/(auth)/login'],
+  ['가입 대기면 남은 가입 단계 F1c', () => session.saveTokens(pair, 'PENDING'), '/(auth)/account'],
+  ['가입을 마쳤으면 홈', () => session.saveTokens(pair, 'ACTIVE'), '/(tabs)/home'],
+  ['가입 대기 표시가 없던 때 저장한 로그인도 홈', () => storage.set(session.SESSION_KEYS.tokens, JSON.stringify(pair)), '/(tabs)/home'],
+] as const) {
+  test(`첫 화면: ${name}. 서버에 묻지 않는다`, async () => {
+    await prepare();
+    restart();
+    const screen = await openFirst();
+    await screen.until(() => screen.parts('Redirect').length > 0);
+    assert.deepEqual(screen.parts('Redirect').map((part) => part.href), [href]);
+    assert.deepEqual(calls, []);
+  });
+}
+
+test('첫 화면: 저장소를 읽는 동안에는 아무 데로도 가지 않고, 읽기가 실패하면 F1a', async () => {
+  const reads: ((error: Error) => void)[] = [];
+  restart({ ...storage, get: () => new Promise((_resolve, reject) => void reads.push(reject)) });
+  const screen = await openFirst();
+  assert.deepEqual(screen.parts('Redirect'), []);
+  await screen.run(() => reads.forEach((fail) => fail(new Error('읽기 실패'))));
+  await screen.wait(5);
+  assert.deepEqual(screen.parts('Redirect').map((part) => part.href), ['/(auth)/login']);
+});
+
+test('없는 주소는 첫 화면으로', async () => {
+  const screen = await openScreen({ path: '../app/+not-found', name: 'default' }, {}, newClient());
+  assert.deepEqual(screen.parts('Redirect').map((part) => part.href), ['/']);
+});
+
+// ─── 로그인 문 ───
+
+test('문: 로그인 없이 회원 화면을 열면 화면도 요청도 없이 F1a 로 한 번 간다', async () => {
+  for (const name of ['(tabs)', 'contract/[id]/index', 'connect/index', 'new-screen']) {
+    restart();
+    const screen = await openGate(name);
+    await screen.wait(20);
+    assert.deepEqual(screen.navigations, [LOGIN], name);
+    assert.deepEqual(calls, [], name);
+    await closeScreens();
+  }
+});
+
+test('문: 로그인, 가입, 받은 초대, 개발용 화면은 로그인 없이 열린다', async () => {
+  for (const name of ['(auth)', 'connect/open/[contractId]', 'index', '+not-found', 'dev/ui']) {
+    calls = [];
+    const screen = await openGate(name);
+    await screen.wait(20);
+    assert.deepEqual(screen.navigations, [], name);
+    assert.deepEqual(calls, ['/me'], name);
+    await closeScreens();
+  }
+});
+
+test('문: 로그인했으면(가입 대기도) 연다. 열린 뒤 로그인이 끝나도 문이 또 옮기지 않는다', async () => {
+  for (const status of ['ACTIVE', 'PENDING'] as const) {
+    calls = [];
+    await session.saveTokens(pair, status);
+    restart();
+    const screen = await openGate('(tabs)');
+    await screen.wait(20);
+    assert.deepEqual(calls, ['/me'], status);
+    await screen.run(() => session.clearTokens());
+    await screen.run(() => setFocused(false));
+    await screen.run(() => setFocused(true));
+    await screen.wait(20);
+    assert.deepEqual(screen.navigations, [], status);
+    await closeScreens();
+  }
+});
+
+test('문: 막힌 화면이 가려져 있으면 기다리고, 그사이 로그인했으면 보일 때 연다', async () => {
+  setFocused(false);
+  const screen = await openGate('(tabs)');
+  await screen.wait(20);
+  assert.deepEqual(screen.navigations, []);
+  await session.saveTokens(pair, 'ACTIVE');
+  await screen.run(() => setFocused(true));
+  await screen.wait(20);
+  assert.deepEqual(screen.navigations, []);
+  assert.deepEqual(calls, ['/me']);
+});
+
+// ─── 가입을 덜 마친 계정(403 ONBOARDING_INCOMPLETE) ───
+
+test('403 ONBOARDING_INCOMPLETE: 회원 화면이면 쌓인 화면을 걷고 F1c 로. 여러 요청이 막혀도 한 번, 로그인은 그대로', async () => {
+  await session.saveTokens(pair, 'ACTIVE');
+  setSegments('(tabs)', 'home');
+  const screen = await watch();
+  answer = INCOMPLETE;
+  await Promise.all(['/me', '/contracts'].map((path) => assert.rejects(request(path), { code: 'ONBOARDING_INCOMPLETE', details: { nextStep: 'ACCOUNT' } })));
+  assert.deepEqual(screen.navigations, TO_ACCOUNT);
+  assert.equal(await session.hasSession(), true);
+  // 가입을 마치지 않고 회원 화면을 또 열면 또 보낸다
+  await screen.run(() => setSegments('(auth)', 'account'));
+  await screen.run(() => setSegments('contract', '[id]'));
+  await assert.rejects(request('/contracts/42'));
+  assert.deepEqual(screen.navigations, [...TO_ACCOUNT, ...TO_ACCOUNT]);
+});
+
+test('403 ONBOARDING_INCOMPLETE: 스스로 안내하는 연결 화면과 로그인, 가입 화면에는 끼어들지 않는다', async () => {
+  await session.saveTokens(pair, 'ACTIVE');
+  const screen = await watch();
+  answer = INCOMPLETE;
+  for (const segments of [['connect'], ['connect', 'open', '[contractId]'], ['(auth)', 'account'], ['(auth)', 'reset-pin']]) {
+    await screen.run(() => setSegments(...segments));
+    await assert.rejects(request('/me'));
+  }
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('403 ONBOARDING_INCOMPLETE: 답이 오는 사이 다른 계정으로 로그인했으면 그 계정의 화면을 옮기지 않는다', async () => {
+  await session.saveTokens(pair, 'ACTIVE');
+  setSegments('(tabs)', 'home');
+  const screen = await watch();
+  let release: () => void = () => undefined;
+  const late = new Promise<void>((resolve) => (release = resolve));
+  globalThis.fetch = (async () => {
+    await late;
+    return INCOMPLETE();
+  }) as typeof fetch;
+  const sent = assert.rejects(request('/me'));
+  await screen.wait(5);
+  await session.saveTokens({ ...pair, accessToken: 'other' }, 'ACTIVE');
+  release();
+  await sent;
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('다른 403 은 화면을 옮기지 않는다', async () => {
+  await session.saveTokens(pair, 'ACTIVE');
+  setSegments('(tabs)', 'home');
+  const screen = await watch();
+  answer = () => json(403, { code: 'FORBIDDEN', message: '' });
+  await assert.rejects(request('/contracts/42'));
+  assert.deepEqual(screen.navigations, []);
+});
+
+// ─── 가입 기한 지남 ───
+
+test('쓰는 중 재발급이 410 이면 토큰을 지우고 로그인으로 가며 가입을 처음부터 하라고 알린다', async () => {
+  await session.saveTokens(pair, 'PENDING');
+  setSegments('(tabs)', 'home');
+  const screen = await watch();
+  answer = (path) => (path === '/auth/token/refresh' ? json(410, { code: 'SIGNUP_EXPIRED', message: '' }) : json(401, { code: 'TOKEN_EXPIRED', message: '' }));
+  await assert.rejects(request('/me'), { code: 'SIGNUP_EXPIRED' });
+  await screen.until(() => screen.navigations.length > 0);
+  assert.deepEqual(screen.navigations, [{ how: 'dismissAll' }, LOGIN]);
+  assert.equal(useToastStore.getState().current?.message, EXPIRED);
+  assert.equal(await session.hasSession(), false);
+});
+
+for (const [name, status, code, message, went] of [
+  ['가입 기한이 지난 계정이면 알리고 회원가입으로', 410, 'SIGNUP_EXPIRED', EXPIRED, [{ how: 'replace', to: '/(auth)/signup' }]],
+  ['그 밖의 실패는 그 자리에 머문다', 429, 'RATE_LIMITED', '너무 많이 시도했어요', []],
+] as const) {
+  test(`F1g 로그인: ${name}`, async () => {
+    const screen = await openScreen({ path: 'features/auth/F1gLoginWithId', name: 'F1gLoginWithId' }, {}, newClient());
+    for (const label of ['아이디', '비밀번호']) {
+      const field = screen.parts('Field').find((part) => part.label === label) as { onChangeText: (text: string) => void };
+      await screen.run(() => field.onChangeText('test1234'));
+    }
+    answer = () => json(status, { code, message });
+    await screen.press('로그인');
+    assert.ok(await screen.until(() => useToastStore.getState().current !== null));
+    assert.equal(useToastStore.getState().current?.message, message);
+    assert.deepEqual(screen.navigations, went);
+  });
+}
+
+// ─── 로그인한 뒤 ───
+
+test('로그인이 되면 홈으로, 가입 대기 계정이면 F1c 로 가고 표시도 저장한다. 회원 화면이 깔려 있으면 모두 걷고, 로그인 전에 연 초대 F2c 만 있으면 남긴다', async () => {
+  const INVITE = 'connect/open/[contractId]';
+  for (const [status, href, kind, below, levels] of [
+    ['ACTIVE', '/(tabs)/home', 'member', ['contract/[id]/index'], 2],
+    ['PENDING', '/(auth)/account', 'pending', ['contract/[id]/index'], 2],
+    ['ACTIVE', '/(tabs)/home', 'member', [INVITE], 1],
+    ['ACTIVE', '/(tabs)/home', 'member', ['(tabs)', INVITE], 2],
+  ] as const) {
+    // 앞 화면(below) 위에 연 로그인 묶음 안에서 F1a → F1g
+    setRootState({ type: 'stack', index: below.length, routes: [...below.map((name) => ({ name })), { name: '(auth)', state: { type: 'stack', index: 1, routes: [{ name: 'login' }, { name: 'login-id' }] } }] });
+    const client = newClient();
+    await openScreen({ path: 'features/auth/parts/SessionEndWatcher', name: 'SessionEndWatcher' }, {}, client);
+    const screen = await openScreen({ path: 'features/auth/F1gLoginWithId', name: 'F1gLoginWithId' }, {}, client);
+    for (const label of ['아이디', '비밀번호']) {
+      const field = screen.parts('Field').find((part) => part.label === label) as { onChangeText: (text: string) => void };
+      await screen.run(() => field.onChangeText('test1234'));
+    }
+    answer = () => json(200, { tokens: pair, status, nextStep: 'NONE', replacedOtherDevice: false });
+    await screen.press('로그인');
+    await screen.until(() => screen.navigations.length > 0);
+    assert.deepEqual(screen.navigations, [...Array.from({ length: levels }, () => ({ how: 'dismissAll' })), { how: 'replace', to: href }]);
+    restart();
+    assert.equal(await session.readLoginKind(), kind);
+    await closeScreens();
+  }
+});
