@@ -127,6 +127,10 @@ test('F2d s2: 「내 주계좌」는 내 정보로만 그리고, 못 읽었으�
       assert.ok(await screen.until(() => screen.canPress('맞아요')));
       await screen.wait(600);
       assert.equal(screen.has('내 주계좌'), !broken);
+      // 상대와 맞춰 보는 값은 「…」로 자르지 않는다
+      const values = screen.parts('Text').filter((part) => typeof part.children === 'string' && (part.children === '박도윤' || part.children.includes('***')));
+      assert.equal(values.length, broken ? 2 : 3);
+      assert.ok(values.every((part) => part.numberOfLines === undefined));
       assert.equal(screen.canPress('맞아요'), true);
       await screen.close();
     } finally {
