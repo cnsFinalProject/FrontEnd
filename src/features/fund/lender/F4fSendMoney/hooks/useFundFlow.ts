@@ -5,6 +5,7 @@
 //   - 화면을 떠나거나 계정이 바뀌면(세션 차례 번호) 확인을 멈추고 어떤 요청도 더 보내지 않는다.
 //   - 실패한 뒤에는 새로 읽은 상세가 올 때까지 보내기를 잠근다(locked). 송금 결과로 안 실패면 약속이 처리 중에서 돌아올 때까지 잠근다.
 //     그 밖에는 새로 읽은 상세가 처리 중이면 다른 송금이라 확인 중으로 간다.
+//   - 확인하는 순서에서 생각하지 못한 오류가 나도 결과를 모르는 것이라 시도를 놓지 않고, 보내지 않고 확인만 다시 시작한다.
 //   - 보낸 요청이 늦게 닿을 수 있으면 승인 토큰이 끝날 때까지 새 PIN 을 받지 않는다(held).
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -15,6 +16,7 @@ import { contractKeys, getContract } from '@/api/contract';
 import { disburseLoan, getTransferByRequestNo } from '@/api/fund';
 import { approvalLapseMs, type FundAlert, type FundDeps, type FundOutcome, type FundStart, failureMayBeOld, followFund, isFailure, isFinal } from '@/domain/fundFlow';
 import { approvalAlive } from '@/domain/pinCheck';
+import { REPAY_SLOW_POLL_MS } from '@/domain/repayFlow';
 import { clockNow, elapsedMs } from '@/lib/elapsedClock';
 import { newRequestKey } from '@/lib/requestKey';
 import { onSessionChange, sessionGeneration } from '@/lib/session';
@@ -44,6 +46,19 @@ const steadyNow = () => {
 };
 
 const toastUnresolved = () => toast('송금 결과를 아직 확인하지 못했어요', { sub: '다시 로그인한 뒤 약속에서 확인해 주세요' });
+
+/** followFund 와 같고, 생각하지 못한 오류가 나면 결과를 모르는 것으로 두고 확인 중(onBroken)으로 바꿔 잠시 뒤 확인만 다시 시작한다. 시도는 그대로고 다시 보내지 않는다 */
+async function followSafely(deps: FundDeps, start: FundStart, onBroken: () => void): Promise<FundOutcome> {
+  for (let next = start; ; next = { kind: 'watch', attempt: start.attempt }) {
+    try {
+      return await followFund(deps, next);
+    } catch {
+      if (!deps.alive()) return { kind: 'stopped' };
+      onBroken();
+      await sleep(REPAY_SLOW_POLL_MS);
+    }
+  }
+}
 
 type Input = { contractId: number; userId: number; stage: FundStage; updatedAt: number; canSend: boolean };
 
@@ -150,7 +165,8 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
           setSlow(true);
         },
       };
-      void followFund(deps, start).then(async (first) => {
+      const toWaiting = () => setStep('waiting');
+      void followSafely(deps, start, toWaiting).then(async (first) => {
         const { attempt } = start;
         const toldElsewhere = () => attempt !== null && openFundAttempt(userId, contractId) !== attempt;
         let outcome = first;
@@ -161,7 +177,7 @@ export function useFundFlow({ contractId, userId, stage, updatedAt, canSend }: I
           if (!live() || toldElsewhere() || (attempt && !failureMayBeOld(attempt))) break;
           // 가려진 사이 앞 요청이 늦게 닿았거나 다른 기기에서 다시 보냈을 수 있다. 약속을 새로 읽어 아직 그대로일 때만 알리고, 못 읽는 동안은 확인 중으로 둔다
           setStep('waiting');
-          outcome = await followFund(deps, { kind: 'watch', attempt });
+          outcome = await followSafely(deps, { kind: 'watch', attempt }, toWaiting);
         }
         following.current = false;
         if (!live()) return;

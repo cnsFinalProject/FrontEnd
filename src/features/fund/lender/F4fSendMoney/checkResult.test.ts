@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
+import { query, real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 import { bubble, clearFundAttempts, closeFundAttempt, contractKeys, fundMock, getDevFlags, ids, MOCK_PIN, mockDisburseCount, open, openFundAttempt, pass, peer, primary, resetEachTest, resetNegotiateMock, rows, SEND, sendMoney, session, sheetTitle, stored, swapped, toasts, useDevState } from './testing/fundScreen.ts';
 
 resetEachTest();
@@ -192,11 +192,10 @@ test('가려지거나 나간 사이 앞 요청이 늦게 닿아 도착했으면,
             await look(9_000);
             if (offline && !now.has('하린님 주계좌에 들어갔어요')) {
               assert.equal(now.button(SEND), undefined, name);
-              // 다시 들어왔는데 상세부터 못 읽으면 길잡이(FundRoute)가 「불러오지 못했어요」를 그린다
-              if (!leaves) assert.equal(bubble(now), '보낸 결과를 확인하고 있어요', name);
-              else assert.ok(now.button('다시 불러오기'), name);
+              // 다시 들어와 첫 다시 읽기가 실패해도 F4f 를 내리지 않고 확인을 이어 간다
+              assert.equal(bubble(now), '보낸 결과를 확인하고 있어요', name);
+              assert.equal(now.button('다시 불러오기'), undefined, name);
               useDevState.setState({ networkError: false });
-              if (now.button('다시 불러오기')) await now.press('다시 불러오기');
               await look(9_000);
             }
             assert.ok(now.has('하린님 주계좌에 들어갔어요'), name);
@@ -318,6 +317,108 @@ test('송금 번호를 받은 뒤 결과 조회가 안 되는 동안은 돌아�
     await screen.run(() => primary(screen).onPress());
     assert.ok(await screen.until(() => screen.canPress(SEND)));
     assert.equal(mockDisburseCount(), 1);
+  });
+});
+
+test('API-TR-13 이 200 인데 본문이 비면 확인 중에 멈추지 않는다. 못 보냈다고도 하지 않고, 도착은 약속으로, 까닭은 다시 읽히면 안다', async () => {
+  const { transferByRequestNo } = fundMock;
+  let empty = true;
+  await swapped('transferByRequestNo', (requestNo: string) => (empty ? null : transferByRequestNo(requestNo)), async () => {
+    const arrives = await open(ids.ready);
+    await sendMoney(arrives.screen);
+    assert.ok(await arrives.screen.until(() => arrives.screen.has('하린님 주계좌에 들어갔어요'), 14_000));
+    assert.equal(mockDisburseCount(), 1);
+    await arrives.screen.close();
+    const { screen } = await open(ids.returned);
+    await sendMoney(screen);
+    await screen.wait(12_000);
+    assert.equal(stored(ids.returned).status, 'CONCLUDED');
+    await screen.run(() => (screen.sheet() as { onClose: () => void }).onClose());
+    await screen.wait(210_000);
+    assert.equal(screen.sheet(), undefined);
+    assert.equal(bubble(screen), '은행 답을 기다리고 있어요');
+    assert.equal(screen.button(SEND), undefined);
+    assert.ok(openFundAttempt(1, ids.returned));
+    empty = false;
+    assert.ok(await screen.until(() => String(screen.sheet()?.body).includes('돌려드렸어요')));
+    assert.equal(mockDisburseCount(), 2);
+  });
+});
+
+test('확인하다 생각하지 못한 오류가 나도 시도를 놓지 않고, 다시 보내지 않고 확인만 이어 s4', async () => {
+  const { screen } = await open(ids.slow);
+  await sendMoney(screen);
+  assert.ok(await screen.until(() => Boolean(openFundAttempt(1, ids.slow)?.requestNo)));
+  const attempt = openFundAttempt(1, ids.slow)!;
+  const { requestNo } = attempt;
+  let broken = true;
+  Object.defineProperty(attempt, 'requestNo', {
+    configurable: true,
+    get: () => {
+      if (broken) throw new TypeError('시험: 생각하지 못한 오류');
+      return requestNo;
+    },
+  });
+  await screen.wait(9_000);
+  assert.equal(bubble(screen), '은행 답을 기다리고 있어요');
+  assert.equal(screen.button(SEND), undefined);
+  assert.equal(sheetTitle(screen), undefined);
+  assert.equal(openFundAttempt(1, ids.slow), attempt);
+  broken = false;
+  assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요'), 14_000));
+  assert.equal(mockDisburseCount(), 1);
+});
+
+/** 캐시에 남은 약속으로 F4f 를 다시 연 뒤 첫 다시 읽기를 error 로 실패하게 한다. recover 를 부르면 다시 읽힌다 */
+async function openStale(error: { code: string; status: number }, run: (screen: Awaited<ReturnType<typeof open>>['screen'], readFailed: () => boolean, recover: () => void) => Promise<void>) {
+  const client = new query.QueryClient({ defaultOptions: { queries: { retry: 2, retryDelay: 1_000, staleTime: 30_000 } } });
+  await (await open(ids.ready, client)).screen.close();
+  await pass(31_000);
+  const negotiate = real<Record<string, unknown>>('api/mock/fixtures/negotiate');
+  const read = negotiate.getNegotiateContract as (...args: unknown[]) => unknown;
+  negotiate.getNegotiateContract = () => {
+    throw { ...error, message: '' };
+  };
+  const recover = () => void (negotiate.getNegotiateContract = read);
+  try {
+    const { screen } = await open(ids.ready, client);
+    await run(screen, () => client.getQueryState(contractKeys.detail(ids.ready))?.status === 'error', recover);
+  } finally {
+    recover();
+  }
+}
+
+test('캐시로 들어와 보내는 중에 첫 다시 읽기가 실패해도 F4f 를 내리지 않고, 같은 번호로 한 번 다시 보내 s4', async () => {
+  const sent: string[] = [];
+  const { disburse } = fundMock;
+  await swapped('disburse', (...args: Parameters<typeof disburse>) => {
+    sent.push(`${args[1].approvalToken} ${args[2]}`);
+    if (sent.length === 1) throw { code: 'NETWORK_ERROR', status: 0, message: '' };
+    return disburse(...args);
+  }, () =>
+    openStale({ code: 'NETWORK_ERROR', status: 0 }, async (screen, readFailed, recover) => {
+      await sendMoney(screen);
+      assert.ok(await screen.until(() => sent.length === 1));
+      assert.equal(readFailed(), false);
+      assert.ok(await screen.until(readFailed));
+      await screen.wait(100);
+      assert.equal(screen.button('다시 불러오기'), undefined);
+      assert.equal(screen.button(SEND), undefined);
+      assert.equal(sent.length, 1);
+      recover();
+      assert.ok(await screen.until(() => screen.has('하린님 주계좌에 들어갔어요'), 14_000));
+      assert.equal(sent.length, 2);
+      assert.equal(sent[0], sent[1]);
+    }),
+  );
+});
+
+test('캐시로 F4f 를 열었어도 첫 다시 읽기가 볼 수 없음이면 약속을 찾을 수 없다고 한다', async () => {
+  await openStale({ code: 'CONTRACT_NOT_FOUND', status: 404 }, async (screen, readFailed) => {
+    assert.ok(screen.canPress(SEND));
+    assert.ok(await screen.until(readFailed));
+    assert.ok(await screen.until(() => screen.has('약속을 찾을 수 없어요')));
+    assert.equal(screen.button(SEND), undefined);
   });
 });
 

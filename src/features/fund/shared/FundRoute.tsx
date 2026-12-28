@@ -35,12 +35,12 @@ export function FundRoute({ contractId }: { contractId: number | undefined }) {
   const me = useQuery({ queryKey: userKeys.me, queryFn: getMe, networkMode: 'always' });
   const gate = useEntryGate(contractId, contract);
   const missing = contractId === undefined || cannotSeeError(contract.error);
-  const detail = gate === 'open' ? contract.data : undefined;
+  /** F4f 를 한 번이라도 열었는지. 연 뒤에는 첫 다시 읽기가 실패해도 F4f 를 내리지 않는다(보내는 중이면 결과 확인과 한 번 다시 보내기가 끊긴다) */
+  const [opened, setOpened] = useState(false);
+  const detail = gate === 'open' || opened ? contract.data : undefined;
   const lender = detail?.myRole === 'LENDER';
   const stage = detail ? fundStage(detail) : null;
 
-  /** F4f 를 한 번이라도 열었는지 */
-  const [opened, setOpened] = useState(false);
   const opens = lender && me.data !== undefined && stage !== null && (isLiveFundStage(stage) || openFundAttempt(me.data.userId, detail.contractId) !== null);
   if (opens && !opened) setOpened(true);
   const leaves = !missing && stage !== null && (stage === 'elsewhere' || (!isLiveFundStage(stage) && (!lender || (me.data !== undefined && !opened && !opens))));

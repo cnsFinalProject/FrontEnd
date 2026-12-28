@@ -566,6 +566,23 @@ test('송금 번호가 있는데 결과 조회가 잠깐 안 되면, 약속이 �
   }
 });
 
+test('결과 조회가 200 인데 본문이 비면 읽지 못한 것으로 본다: 도착은 약속으로 알고, 보내기 전으로 보여도 까닭이 읽힐 때까지 기다린다', async () => {
+  for (const body of [undefined, null, '', {}]) {
+    const arrived = world({ send: accepted, transfer: () => body as unknown as TransferStatus, status: () => 'REPAYING' });
+    assert.deepEqual(await arrived.run(send()), { kind: 'done', transfer: null }, String(body));
+    const start = send();
+    const back = world({
+      send: accepted,
+      transfer: () => (back.clock.now < LAPSE + 30_000 ? (body as unknown as TransferStatus) : transfer({ status: 'FAILED', failureCode: 'DEPOSIT_REJECTED_RETURNED' })),
+      status: () => 'CONCLUDED',
+    });
+    const outcome = await back.run(start);
+    assert.ok(outcome.kind === 'alert' && outcome.alert === 'a6', String(body));
+    assert.ok(back.clock.now >= LAPSE + 30_000);
+    assert.equal(back.calls.send.length, 1);
+  }
+});
+
 test('결과 조회가 안 돼도 약속 상태로 분명한 것(도착, 취소)은 바로 안다', async () => {
   for (const [status, kind] of [['REPAYING', 'done'], ['COMPLETED', 'done'], ['CANCELLED', 'cancelled']] as const) {
     const w = world({ send: accepted, transfer: down, status: () => status });
