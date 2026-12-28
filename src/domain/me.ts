@@ -34,7 +34,7 @@ export function holderText(name: string): string {
 }
 
 /**
- * 계좌 등록(API-TR-11) 실패를 어떻게 다룰지(백엔드 답 12-18, 공통 규칙).
+ * 계좌 등록(API-TR-11) 실패를 어떻게 다룰지(백엔드 답 12-18, 공통 규칙). F10b 와 F1c 가 같이 쓴다. a2 는 F10b 번호이고 F1c 에서는 같은 글의 a3 이다.
  * - a2: UPSTREAM_UNAVAILABLE(503), 서버 오류(500 등), 네트워크 오류, 시간 초과, 그 밖의 모르는 오류 → 「계좌를 등록하지 못했어요」
  * - a2Bug: 400(purpose 빠짐 같은 앱 실수) → a2 로 막고 오류 코드만 로그에 남긴다
  * - login: UNAUTHENTICATED(401) → 로그인으로(a2 아님)
