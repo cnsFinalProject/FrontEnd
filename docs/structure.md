@@ -342,11 +342,11 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 화면 | 쪽 | 파일 | 알림창 |
 |---|---|---|---|---|
-| 7a | 변경 요청 보내기 | borrower | `change/borrower/R7aSendRequest/` (큰 화면) | a1~a7 |
-| 7c | 거절 결과와 다시 제안 | borrower | `change/borrower/R7cRejected.tsx` | - |
+| 7a | 변경 요청 보내기 | borrower | `change/borrower/R7aSendRequest/` (큰 화면: `S1Edit`, `S2Confirm`, 보낸 뒤 `R7aWaiting`) | a1~a6 |
+| 7c | 거절 결과와 다시 제안 | borrower | `change/borrower/R7cRejected.tsx` | a1~a3 |
 | 7h | 날짜 미뤄 주기, 나눠 받기 제안 받기 | borrower | `change/borrower/R7hOfferReceived/` (큰 화면) | a1~a4 |
 | 7o | 회차 직접 고치기 | borrower | `change/borrower/R7oEditInstallments.tsx` | a1, a2 |
-| 7b | 받은 변경 제안에 답하기 | lender | `change/lender/R7bRespond/` (큰 화면) | a1, a3~a5 |
+| 7b | 받은 변경 제안에 답하기 | lender | `change/lender/R7bRespond/` (큰 화면: `S1Proposal`, `S2Reason`) | a1, a3~a7 |
 | 7e | 다시 온 제안 받기 | lender | `change/lender/R7eResent/` (큰 화면) | a1~a3 |
 | 7f | 조건 바꿔 주기 요청 | lender | `change/lender/R7fOffer.tsx` | a1~a5 |
 | 7p | 빌려준 사람이 일정 바꿔 주기 | lender | `change/lender/R7pLenderChange/` (큰 화면) | a1~a4 |
@@ -356,6 +356,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 피그마 7d, 7n 제목은 「변경 합의서」지만 화면 글자는 이미 「새 차용증」이다(기능명세 v0.15부터 합의서 없음). 코드 이름도 `NewDocument`.
 - 바뀌기 전 / 후 회차 비교 카드는 `change/shared/parts/BeforeAfter.tsx`(7a, 7b, 7d, 7e, 7h, 7n).
 - 7a와 7b는 12.12에 새 차용증 서명 구역이 늘었다(7a s4b 원문 읽기, s4c 본인인증과 서명 / 7b s3b 원문 읽기, s3c 본인인증과 서명). 7b는 구역 5개라 큰 화면이다.
+- 7a, 7b, 7c 는 12.16 판으로 만들었다(4.6.1~4.6.3). 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a, 7b, 7c) 기준」.
 
 ### 4-12. 도우미 `helper/` (주인 탁유진)
 
@@ -370,7 +371,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 F5d b3 「도우미가 챙길 약속이 없어요」(`F5dHelper/B3Empty.tsx`, 12.22 피그마 b3. 따로 두려던 `helper/shared/HelperEmpty.tsx` 는 만들지 않음).
 - F5d 는 12.22 판(2444:71)으로 만들었다(15번 묶음). 화면은 `S1Pick`~`S5Sent`, `B1Consent`, `B2Fine`, `B3Empty`, `B8Sign`, 알림창은 `F5dHelper.dialogs.tsx`, 읽기와 요청은 `hooks/useHelperData`, `useHelperActions`, 들어온 주소 값은 `hooks/useHelperEntry`. 화면 고르기와 글은 `src/domain/helper.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「도우미 화면(F5d) 기준」.
 - 7j, 7k, 7l 은 12.16 판(1258:43296, 1258:43809, 1258:44258)으로 만들었다(17번 묶음). 새 주소는 없고 `/(tabs)/helper` 안에서 `F5dHelper.tsx` 가 고른다. 약속이 두 개 이상이면 늘 이 셋이고, F5d 의 b9, b10 은 앱에 없다(12.24 결정). 같이 쓰는 것은 `helper/borrower/parts/`(`BundlePage` 앱바 틀과 머리 말풍선, `BundleParts` 사람 알약과 상태 칩, 회차 줄기, `BottomSheet` 아래 시트, `bundleDialogCopy` 알림창 글), 글과 상태는 `src/domain/helperBundle.ts`(테스트 있음), 하단 탭 숨기기는 `src/ui/tabBarHidden.ts`. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정(7j, 7k, 7l) 기준」.
-- 7m 은 12.16 판(1258:13851)으로 만들었다(18번 묶음). 주소는 7b 와 같은 `/contract/[id]/change/review` 이고 `change/shared/ReceivedChangeRoute.tsx` 가 요청의 `batchId` 로 7m 과 7b(아직 자리 표시)를 고른다. 화면 고르기와 글은 `src/domain/bundleReceived.ts`(테스트 있음), 읽기와 요청은 `hooks/useReceivedData`, `useReceivedAnswer`, 원문과 서명은 `useChangePaper`, `useChangeSign`. 7b 는 `parts/ReceivedParts.tsx` 의 회차 칸, 바뀐 곳, 합계, 보낸 말과 위 훅 셋을 같이 쓸 수 있다. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정 요청 받기(7m) 기준」.
+- 7m 은 12.16 판(1258:13851)으로 만들었다(18번 묶음). 주소는 7b 와 같은 `/contract/[id]/change/review` 이고 `change/shared/ReceivedChangeRoute.tsx` 가 요청의 `batchId` 로 7m 과 7b 를 고른다. 화면 고르기와 글은 `src/domain/bundleReceived.ts`(테스트 있음), 읽기와 요청은 `hooks/useReceivedData`, `useReceivedAnswer`, 원문과 서명은 `useChangePaper`, `useChangeSign`. 7a 와 7b 도 `parts/ReceivedParts.tsx` 의 화면 틀과 위 훅, `SignNewPaper` 를 같이 쓴다. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정 요청 받기(7m) 기준」.
 - F5d 도우미는 만든다. 근거: 기능명세 v0.25 F-AI-01~05 포함(필수), WBS 4.5.4. 정해지지 않은 것은 미정 사항 F-AI-01~04.
 - 7j~7m 묶음 조정은 만든다. 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
 - `helper/` 주인은 탁유진이다(7j~7m 포함). 12.22 조정: AI 화면은 탁유진이 디자인과 구현을 모두 맡기로 했다(12.15 조정에서는 진성민). WBS 4.5.4(F5d)와 4.6.8~4.6.11(7j~7m) 담당 칸도 12.22 에 탁유진으로 맞췄다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
@@ -478,7 +479,7 @@ export function A2DailyLimit(props: DialogProps) { … }
 | `document.ts`(차용증과 영수증 문서 API-DOC-01~04) | 진성민 | 있음(4.5.1 탁유진이 DOC-02, 03 먼저, 4.4.3 에서 DOC-01 서명 전 원문) |
 | `negotiate.ts` | 진성민 | 있음(4.3.5). 협상 API-CTR-15~19 와 훅 |
 | `assistant.ts`(도우미 API-AI) | 탁유진 | 있음(4.5.3 약속 상세 F5c s2, s3 에서 탁유진이 먼저 만듦). 12.22 조정으로 주인도 탁유진. 도우미 실행 API-AI-03~08 은 15번 F5d 에서 더함. 서버에 아직 없어 목업 |
-| `change.ts`(갚는 중 변경 API-CTR-29, 30, 33, 34, 35, 37) | 진성민 | 15번 F5d 가 쓰는 만큼 탁유진이 먼저 만듦(보내기, 거두기, 이력, 묶음). 답하기와 서명은 7번대 화면에서 더한다. 서버에 아직 없어 목업 |
+| `change.ts`(갚는 중 변경 API-CTR-29, 30, 33, 34, 35, 37) | 진성민 | 15번 F5d 가 쓰는 만큼 탁유진이 먼저 만듦(보내기, 거두기, 이력, 묶음). 답하기와 서명은 18번(7m)과 4.6.1~4.6.3(7a, 7b, 7c)에서 더함. 서버에 아직 없어 목업 |
 | `fund.ts` | 진성민 | 있음(4.4.5). 대여 송금 API-CTR-23, 요청 번호로 결과 API-TR-13, 송금 전 취소 API-CTR-24~27 |
 
 - 차용증과 영수증 문서(API-DOC-01~04)는 서명(진성민)과 영수증, 끝난 약속(탁유진)이 같이 쓴다. 파일은 `document.ts` 하나, 주인은 진성민(12.15 조정).
@@ -698,7 +699,7 @@ src/features/
     shared/         DoneRoute  F9dClosedList  F9eClosedDetail  ClosedFallback  hooks/useClosedData  hooks/usePaidOffDocs  hooks/useClosedPdf  hooks/useSignedPdf  hooks/useClosedLinks  hooks/useRereadClosedLists  hooks/useClosedDevState  parts/PaidOffCertificate  parts/PaidOffPlates  parts/ClosedCard  parts/DocumentRows  parts/EndedRecord  parts/ClosedParts  parts/DateBox
   change/
     lender/         R7bRespond/  R7eResent/  R7fOffer  R7pLenderChange/
-    borrower/       R7aSendRequest/  R7cRejected  R7hOfferReceived/  R7oEditInstallments
+    borrower/       SendChangeRoute  R7aSendRequest/  R7cRejected  R7hOfferReceived/  R7oEditInstallments
     shared/         R7dChanged  R7nNewDocument  parts/BeforeAfter
   helper/
     lender/         R7mBundleReceived/
