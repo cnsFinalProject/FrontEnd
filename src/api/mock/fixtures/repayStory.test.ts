@@ -201,6 +201,20 @@ test('목업 상황: 응답을 잃음(lost)은 서버가 처리했고, 같은 �
   assert.equal(mockRepay(flags, 4605, body, KEY, base42, T0 + 200).transferId, pending?.transferId);
 });
 
+test('목업 상황: lost-503 은 서버가 처리했는데 첫 답만 503, a9 는 처리하지 않았고 다시 보내도 503(#112)', () => {
+  fresh('lost-503');
+  const body = { approvalToken: approve(4605), amount: 30_000 };
+  rejectsWith(() => mockRepay(flags, 4605, body, KEY, base42, T0), 'UPSTREAM_UNAVAILABLE', 503);
+  const pending = (repayStoryList(F6A_CONTRACT_ID, T0 + 100) as InstallmentList).pendingRepayment;
+  assert.ok(pending);
+  assert.equal(mockRepay(flags, 4605, body, KEY, base42, T0 + 200).transferId, pending?.transferId);
+
+  fresh('a9');
+  const again = { approvalToken: approve(4605), amount: 30_000 };
+  for (const at of [T0, T0 + 200]) rejectsWith(() => mockRepay(flags, 4605, again, KEY, base42, at), 'UPSTREAM_UNAVAILABLE', 503);
+  assert.equal((repayStoryList(F6A_CONTRACT_ID, T0 + 300) as InstallmentList).pendingRepayment, null);
+});
+
 test('목업 상황: 서버에 닿지 않음(unsent)은 아무것도 남지 않고, 같은 번호로 다시 보내면 처리된다', () => {
   fresh('unsent');
   const body = { approvalToken: approve(4605), amount: 30_000 };
