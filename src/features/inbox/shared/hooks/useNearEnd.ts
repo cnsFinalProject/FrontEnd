@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 
-/** 끝에서 이만큼 남으면 다음 쪽을 읽는다(알림 네 줄쯤) */
+/** 끝에서 이만큼 남으면 다음 페이지를 읽는다 */
 const NEAR = 400;
 
 export function useNearEnd() {

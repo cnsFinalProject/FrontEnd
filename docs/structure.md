@@ -127,7 +127,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 ### 3-5. 같은 화면의 다른 예시는 파일 하나
 - **F6a와 F6g:** 둘 다 「앱으로 갚기」. 「2-2회차 3만원」과 「2회차 10만원」 예시일 뿐 → `F6aRepay/` 하나. 알림창 번호도 a1~a9로 같다(12.15 기준).
 - **F5b와 F6e:** 둘 다 「갚은 돈 들어옴」, 구역 모양이 같고 회차 번호만 다름 → `F5bMoneyIn.tsx` 하나.
-- **F9a와 F9b:** 둘 다 알림함. 위의 「받을 약속 / 갚을 약속」 탭 예시 → `F9Inbox.tsx` 하나.
+- **F9a와 F9b:** 둘 다 알림함. 피그마의 「받을 약속 / 갚을 약속」 두 칸을 12-28 사용자 결정으로 한 목록으로 바꿈 → `F9Inbox.tsx` 하나.
 
 ---
 
@@ -196,12 +196,12 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F1e | 홈, 약속 없음 | `home/shared/F1eHomeEmpty.tsx` | 1681:807 | 탁유진 |
 | F1f | 홈, 약속 있음 | `home/shared/F1fHome.tsx` | 1649:209 | 탁유진 |
 | F5f | 상환 캘린더 | `calendar/shared/F5fCalendar.tsx` | - | 탁유진 |
-| F9a, F9b | 알림함 (받을 약속 / 갚을 약속 탭) | `inbox/shared/F9Inbox.tsx` | 2353:51, 2357:51 | 탁유진 |
+| F9a, F9b | 알림함 (받을 약속, 갚을 약속, 내 계정 한 목록) | `inbox/shared/F9Inbox.tsx` | 2353:51, 2357:51 | 탁유진 |
 
 - 홈 주소 파일은 목록이 비면 F1e, 있으면 F1f를 그린다.
 - 홈 카드 한 장은 `home/shared/parts/ContractCard.tsx`. 카드 안 금액 색은 `roleColors`(8-2절)로 받을 돈 파랑, 갚을 돈 살구.
 - F5f(14번 묶음, 12.23): 달, 고른 날, 읽기는 `calendar/shared/hooks/useCalendarMonth.ts`, 조각은 `calendar/shared/parts/`(`MonthTile` 달력 타일, `PromiseTile` 그날 약속 한 건, `CalendarFailed` 못 불러옴, `CalendarArrow` ‹ ›). 글과 고르는 규칙은 `src/domain/calendar.ts`(테스트 있음), 한 달 칸 나누기는 공통 `src/ui/calendarMonth.ts`. 기준은 [frontend.md](frontend.md) 「상환 캘린더(F5f) 기준」.
-- F9a, F9b(16번 묶음, 12.23): 목록과 고른 칸, 칩은 `inbox/shared/hooks/useInboxView.ts`, 알림을 눌러 여는 일은 `useOpenNotice.ts`, 알림창은 `F9Inbox.dialogs.tsx`.
+- F9a, F9b(16번 묶음, 12.23. 한 목록 12.28): 목록과 고른 칩은 `inbox/shared/hooks/useInboxView.ts`, 알림 카드는 `parts/NoticeCard`, 알림을 눌러 여는 일은 `useOpenNotice.ts`, 알림창은 `F9Inbox.dialogs.tsx`.
 - 12.16 만듦(1번 묶음): 데이터 `home/shared/useHome.ts`(계약 목록 + 금액 요약 `src/api/repay.ts`), 카드 글과 셈 `src/domain/homeCards.ts`, 목록과 요약을 한 짝으로 바꾸는 규칙 `src/domain/homePair.ts`(12.17), 홈 안 조각 `home/shared/parts/`(`HomeHeader`, `BorrowButton`, `KindFilter`, `NameSlot` + `usePillPhase`, `ContractCard`, `HomeState`, 당겨서 새로 읽기 `useHomeRefresh`(12.17)). 기준과 숫자 세는 법은 [frontend.md](frontend.md) 「홈(F1e, F1f) 기준」.
 - 홈의 움직임(12.28): 주 버튼 노란 상자의 돌아가는 단어는 `home/shared/parts/useWordRoll.ts`, 이름 알약과 같이 쓰는 「동작 줄이기」 읽기는 `useReduceMotion.ts`.
 
@@ -662,7 +662,7 @@ src/features/
   home/shared/      F1eHomeEmpty  F1fHome  parts/ContractCard
   calendar/shared/  F5fCalendar  hooks/useCalendarMonth  parts/ (MonthTile  PromiseTile  CalendarFailed  CalendarArrow)
   inbox/shared/     F9Inbox (F9a F9b)  hooks/ (useInboxView  useOpenNotice  useNearEnd)
-                    parts/ (HeadOtter  InboxTabs  CategoryChips  NoticeRow  EmptyTile  TextButton  InboxSkeleton)
+                    parts/ (HeadOtter  CategoryChips  NoticeCard  EmptyTile  TextButton  InboxSkeleton)
   connect/
     starter/        F2aChoose  F2aShowQr/  F2bInviteById/
     joiner/         F2cOpenInvite/  F2dScanQr/
