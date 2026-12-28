@@ -32,7 +32,7 @@ PR 대상은 `develop`, 제목은 작업 이슈 제목과 같게 쓴다. 본문�
 
 ## 자동 검사와 사람 리뷰
 
-- [pr-rules](.github/workflows/pr-rules.yml)는 브랜치 형식과 PR 본문의 이슈 연결(`Closes #`)을 검사한다. `develop` → `main` 배포 PR은 검사를 건너뛴다. [app-check](.github/workflows/app-check.yml)는 `npm ci` 뒤 typecheck, lint, test와 Expo 웹 빌드(`npm run build:web`)를 돌린다.
+- [pr-rules](.github/workflows/pr-rules.yml)는 브랜치 형식과 PR 본문의 이슈 연결(`Closes #`)을 검사한다. `develop` → `main` 배포 PR은 검사를 건너뛴다. [app-check](.github/workflows/app-check.yml)는 typecheck, lint와 Expo 웹 빌드(`npm run build:web`)를 한 job에서, test를 넷으로 나눈 job(`테스트 1/4`~`4/4`)에서 동시에 돌린다. 마지막 `app-check` job은 모두 성공했고 빠지거나 두 번 돈 테스트 파일이 없을 때만 통과한다. 실패하면 나뉜 job의 로그를 본다.
 - [CodeRabbit 설정](.coderabbit.yaml)은 한국어 리뷰, 일반 PR 자동 리뷰, 역할·버전·금융 요청·개인정보 관련 기준을 정의한다. Draft를 Ready for review로 바꾼 뒤 PR에서 봇의 리뷰 상태를 확인한다. 리뷰가 없으면 저장소의 GitHub App 접근 권한과 PR 대상 브랜치 설정을 확인한다.
 - 봇이 지적한 문제는 요구사항과 실제 코드로 재현해 고친다. 제안이 맞지 않으면 해당 계약이나 테스트를 근거로 답한다. 작성자 외 FE 한 명이 결과를 확인하고 승인한다. 배포나 워크플로 변경은 인프라 담당자와도 확인한다.
 - 문서만 바꾼 PR은 상대 링크, 기능 ID·화면 번호, 예시 명령과 설정 파일을 검증한다. 요구사항·범위가 바뀌면 결정 이슈의 결론과 관련 문서를 함께 갱신한다.
