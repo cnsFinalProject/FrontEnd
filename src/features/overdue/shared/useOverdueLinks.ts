@@ -23,10 +23,7 @@ export function useOverdueLinks(contractId: number) {
       detail: () => go(() => router.dismissTo({ pathname: '/contract/[id]', params: { id } })),
       /** 앱으로 갚기(F6g) */
       repay: () => go(() => router.push({ pathname: '/contract/[id]/repay', params: { id } })),
-      /**
-       * 일정 바꾸기 요청(7a). 나누기, 미루기는 종류를 주소 값으로 넘긴다(7a 화면이 아직 자리 화면이라 받는 쪽은 그 묶음에서 잇는다).
-       * TODO(결정필요): 7a 가 type 주소 값을 받을지, 첫 화면에서 다시 고르게 할지(진성민 7a 묶음)
-       */
+      /** 일정 바꾸기 요청(7a). 나누기, 미루기는 종류를 주소 값으로 넘기고, 7a 가 그 탭을 켠 채로 연다 */
       change: (type?: ChangeType) => go(() => router.push({ pathname: '/contract/[id]/change', params: type ? { id, type } : { id } })),
       /** 상환 일정 도우미(F5d). 이 약속이 체크된 채로, 연체 안내에서 왔다고 알린다(Miro AI1) */
       helper: () => go(() => router.push({ pathname: '/(tabs)/helper', params: { contractId: id, from: 'overdue' } })),

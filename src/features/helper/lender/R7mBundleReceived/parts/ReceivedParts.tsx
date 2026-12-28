@@ -25,12 +25,15 @@ const STEPS = ['제안 보기', '답하기', '새 차용증'] as const;
 export const RECEIVED_STEP = { view: 0, answer: 1, paper: 2 } as const;
 
 type PageProps = Pick<ComponentProps<typeof Page>, 'children' | 'scrollRef' | 'onScroll'> & {
-  step: (typeof RECEIVED_STEP)[keyof typeof RECEIVED_STEP];
+  step: number;
   onBack: () => void;
+  /** 앱바 글과 진행바 칸. 기본은 받은 쪽(7b, 7m). 보낸 쪽 7a 가 바꾼다(진성민 12.28) */
+  title?: string;
+  steps?: readonly string[];
 };
 
 /** 앱바 「일정 바꾸기 요청」과 진행바. 안드로이드 뒤로 키도 앱바 뒤로와 같다 */
-export function ReceivedPage({ step, onBack, children, ...scroll }: PageProps) {
+export function ReceivedPage({ step, onBack, title = '일정 바꾸기 요청', steps = STEPS, children, ...scroll }: PageProps) {
   useFocusEffect(
     useCallback(() => {
       const listening = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -41,7 +44,7 @@ export function ReceivedPage({ step, onBack, children, ...scroll }: PageProps) {
     }, [onBack]),
   );
   return (
-    <Page title="일정 바꾸기 요청" onBack={onBack} progress={<StepProgress steps={STEPS} current={step} />} {...scroll}>
+    <Page title={title} onBack={onBack} progress={<StepProgress steps={steps} current={step} />} {...scroll}>
       {children}
     </Page>
   );

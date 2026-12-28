@@ -1,6 +1,6 @@
 // F4n 차용증 보기(두 사람 같음), 피그마 1208 프론트 F4n 1258:15446 s1 차용증 + s3 체결 기록 2027:23(12.16 A1), 주인 진성민
 // 주소 /contract/[id]/sign/document. 약속 상세(F5a, F5c)의 차용증 「보기 ›」 등에서 온다. 기능명세 F-CTR-09, 19, 20, 21.
-// 읽는 것: 약속(API-CTR-02), 문서 목록과 서명 기록(API-DOC-02), 지금 차용증(API-DOC-01 SIGNED), 오간 제안 수(API-CTR-17).
+// 읽는 것: 약속(API-CTR-02), 문서 목록과 서명 기록(API-DOC-02), 지금 차용증(API-DOC-01 SIGNED), 오간 제안 수(API-CTR-17), 송금 기록 줄(API-TR-06).
 // 지금 차용증 = 두 사람이 서명한, 대체되지 않은 마지막 판. 갚는 중 바꾼 새 차용증도 같은 모양으로 그린다(바뀐 내용, 대체된 판은 7n 4.6.12).
 // 돈과 일정은 이 차용증의 조건(API-DOC-01 terms)으로만 그린다. 내려받기는 서버 downloadable 로만 연다(송금 전 잠김, 누르면 a1).
 // PDF 를 만드는 중이면 3초마다 다시 읽고, 다 되면 토스트 「차용증 PDF가 준비됐어요」 + 「PDF 보기」. 「PDF 보기」는 같은 주소에 pdf 값(판 번호)을 붙여 뷰어(F4nPdfViewer)를 연다.
@@ -12,10 +12,12 @@ import { Text, View } from 'react-native';
 
 import { apiError } from '@/api/client';
 import { useContractDocuments } from '@/api/document';
+import { fundKeys, useContractTransfers } from '@/api/fund';
 import { useOfferRecord } from '@/api/negotiate';
 import { currentContractDocument } from '@/domain/contractDetail';
 import { moneyText } from '@/domain/money';
 import { connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, NEW_PAPER_WAITS, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
+import { transferLine } from '@/domain/transferLog';
 import { canShowPdf } from '@/lib/pdfFile';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -28,10 +30,11 @@ import { hangulWord, keepAll } from '@/ui/textWrap';
 import { toast } from '@/ui/toast';
 
 import { DetailFallback } from '../../../contract/shared/DetailFallback';
+import { useSeenRead } from '../../../done/shared/hooks/useSeenRead';
 import { A1Locked, NotSignedYet, SaveFailed } from './F4nDocument.dialogs';
 import { styles } from './F4nDocument.styles';
 import { useSavePaper } from './hooks/useSavePaper';
-import { usePaperContract, usePaperDenied, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
+import { usePaperContract, usePaperDenied, useReadOnArrival, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { PaperCard } from './parts/PaperCard';
 import { RecordCard } from './parts/RecordCard';
 
@@ -52,7 +55,10 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   const version = item?.version ?? null;
   const paper = useSignedPaper(contractId, version, contract.data?.status);
   useReadOnReturn(contractId, version);
+  useReadOnArrival(contractId, contract.data?.status);
   const offers = useOfferRecord(contractId, item ? 'agreed' : null);
+  // 송금 기록만 볼 수 없음(403, 404)으로 끝나도 새로 읽힐 때까지 그 줄을 감춘다. 통신 오류뿐이면 보이던 줄을 둔다
+  const transfers = useSeenRead(useContractTransfers(contractId), fundKeys.transfers(contractId ?? 0));
   const saver = useSavePaper(contractId ?? 0, version);
 
   const params = { id: String(contractId) };
@@ -137,6 +143,8 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
           signatures={signatureText(documents.data?.signatureRecord ?? null, item)}
           offers={offersText(offers.data?.items, contract.data.myRole)}
           onHistory={() => go(() => router.push({ pathname: '/contract/[id]/negotiate/history', params }))}
+          transfer={transferLine(transfers.data?.items)}
+          onTransfers={() => go(() => router.push({ pathname: '/contract/[id]/fund/transfers', params }))}
         />
       </View>
       {lock ? (
