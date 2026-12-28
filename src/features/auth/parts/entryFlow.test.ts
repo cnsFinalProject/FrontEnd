@@ -8,7 +8,7 @@ import React from 'react';
 
 import type * as Session from '../../../lib/session.ts';
 import type * as Toast from '../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real, setFocused, setRootState, setSegments } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setFocused, setRootState, setSearchParams, setSegments } from '../../connect/shared/testing/renderScreen.ts';
 
 process.env.EXPO_PUBLIC_USE_MOCK = '0';
 process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.example.com';
@@ -145,6 +145,64 @@ test('문: 막힌 화면이 가려져 있으면 기다리고, 그사이 로그�
   await screen.run(() => setFocused(true));
   await screen.wait(20);
   assert.deepEqual(screen.navigations, []);
+  assert.deepEqual(calls, ['/me']);
+});
+
+// ─── 새 PIN 설정 F1j(로그인 묶음에 있지만 로그인한 채 쓰는 화면) ───
+
+const NEEDS_LOGIN = '로그인이 풀렸어요. 다시 로그인한 뒤 새 PIN을 정해 주세요.';
+/** 인증 앱을 다녀와 주소에 붙은 결과(시험 값) */
+const RETURNED = { transactionType: 'IDENTITY_VERIFICATION', identityVerificationId: 'test-entry' };
+const openResetPin = () => openScreen({ path: 'features/auth/F1jResetPin/F1jResetPin', name: 'F1jResetPin' }, {}, newClient());
+/** 뜬 토스트 글을 모은다 */
+function watchToasts() {
+  const shown: (string | undefined)[] = [];
+  const stop = useToastStore.subscribe(({ current }) => void shown.push(current?.message));
+  return { shown, stop };
+}
+
+for (const [name, params] of [
+  ['그냥 열면', {}],
+  ['인증 앱을 다녀와 열려도', RETURNED],
+  ['인증 앱에서 취소하고 와도', { ...RETURNED, code: 'FAILURE_TYPE_PG' }],
+] as const) {
+  test(`F1j 를 로그인 없이 ${name} 본인인증을 시키지 않고, 한 번 알리고 한 번만 F1a 로 간다`, async () => {
+    setSearchParams(params);
+    const { shown, stop } = watchToasts();
+    const screen = await openResetPin();
+    await screen.wait(20);
+    stop();
+    assert.equal(screen.button('본인인증 하기'), undefined);
+    assert.deepEqual(shown, [NEEDS_LOGIN]);
+    assert.deepEqual(screen.navigations, [LOGIN]);
+    assert.deepEqual(calls, []);
+  });
+}
+
+test('F1j: 로그인을 확인하는 동안에는 본인인증 버튼을 누를 수 없고, 로그인이 있으면 그대로 열린다', async () => {
+  await session.saveTokens(pair, 'ACTIVE');
+  let release: () => void = () => undefined;
+  const slow = new Promise<void>((resolve) => (release = resolve));
+  restart({ ...storage, get: async (key) => (await slow, storage.get(key)) });
+  const screen = await openResetPin();
+  assert.equal(screen.canPress('본인인증 하기'), false);
+  await screen.run(release);
+  assert.ok(await screen.until(() => screen.canPress('본인인증 하기')));
+  assert.equal(useToastStore.getState().current, null);
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('F1j: 연 뒤 본인인증을 하는 사이 로그인이 없어졌으면 확인을 보내지 않고 F1a 로 간다', async () => {
+  await session.saveTokens(pair, 'ACTIVE');
+  const screen = await openResetPin();
+  assert.ok(await screen.until(() => screen.canPress('본인인증 하기')));
+  await screen.run(() => session.clearTokens());
+  // 같은 결과는 앱에서 한 번만 받으므로 위 시험과 다른 값
+  await screen.run(() => setSearchParams({ ...RETURNED, identityVerificationId: 'test-entry-later' }));
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  await screen.wait(20);
+  assert.deepEqual(screen.navigations, [LOGIN]);
+  assert.equal(useToastStore.getState().current?.message, NEEDS_LOGIN);
   assert.deepEqual(calls, ['/me']);
 });
 

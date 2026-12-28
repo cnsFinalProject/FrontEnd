@@ -94,7 +94,7 @@ export function A3Underage({ visible, onClose }: { visible: boolean; onClose: ()
   );
 }
 
-/** a4 DUPLICATE_IDENTITY. 「이 아이디로 로그인」 → F1g, 「비밀번호를 잊었어요」 → F1h s1 */
+/** a4 DUPLICATE_IDENTITY. 「이 아이디로 로그인」 → F1g, 「비밀번호를 잊었어요」 → F1h s1, 바깥이나 뒤로 → F1a(가입 요청이 끝나 여기서 더 할 것이 없음) */
 export function A4AlreadyJoined({
   visible,
   maskedLoginId,

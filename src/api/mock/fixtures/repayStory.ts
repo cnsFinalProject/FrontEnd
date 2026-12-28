@@ -277,12 +277,14 @@ export function repayStoryToday(contractId: number): string | null {
 
 /**
  * done 정상(2.4초 뒤 완료), a3 잔액 부족, a4 은행 점검, a5 앞의 갚기 처리 중(먼저 누른 갚기가 10초 뒤 끝남), a6 돈이 돌아옴,
- * a7 5초 넘게 확인 중이다가 11초 뒤 완료, a7-returned 11초 뒤 돌려보냄, held 반환 보류(확인 중 계속), a8 같은 계좌, a9 은행 연결 안 됨,
+ * a7 5초 넘게 확인 중이다가 11초 뒤 완료, a7-returned 11초 뒤 돌려보냄, held 반환 보류(확인 중 계속), a8 같은 계좌,
+ * a9 서버가 받지 않고 503 UPSTREAM_UNAVAILABLE(같은 번호로 다시 보내도 503. a7 에서 조회하다 1분쯤 뒤 공통 알림창, #112),
  * common 하루 이체 한도(공통 알림창), suspended 계좌 정지(202 뒤 실패, 공통 알림창), paid 이미 갚은 회차(약속은 그대로),
  * a10 다른 기기에서 먼저 다 갚음(그 갚기를 끝난 송금으로 만들어 회차는 PAID, 약속은 완납. 이번 요청은 INSTALLMENT_NOT_PAYABLE, F6b a10),
- * lost 서버는 받았는데 응답을 잃음(조회로 이어 감), unsent 서버에 닿지 않음(조회 뒤 같은 번호로 다시 보냄)
+ * lost 서버는 받았는데 응답을 잃음(조회로 이어 감), lost-503 서버는 받았는데 첫 답이 503 UPSTREAM_UNAVAILABLE(조회로 이어 감, #112),
+ * unsent 서버에 닿지 않음(조회 뒤 같은 번호로 다시 보냄)
  */
-export const REPAY_SCENARIOS = ['done', 'a3', 'a4', 'a5', 'a6', 'a7', 'a7-returned', 'held', 'a8', 'a9', 'a10', 'common', 'suspended', 'paid', 'lost', 'unsent'] as const;
+export const REPAY_SCENARIOS = ['done', 'a3', 'a4', 'a5', 'a6', 'a7', 'a7-returned', 'held', 'a8', 'a9', 'a10', 'common', 'suspended', 'paid', 'lost', 'lost-503', 'unsent'] as const;
 export type RepayScenario = (typeof REPAY_SCENARIOS)[number];
 
 export function isRepayScenario(value: unknown): value is RepayScenario {
@@ -335,7 +337,7 @@ const repayMock = {
   perContract: new Map<number, number>(),
   /** 요청번호 → 첫 내용과 첫 결과 */
   keys: new Map<string, { fingerprint: string; result: RepayAccepted | ApiError }>(),
-  /** 응답을 한 번 잃은 요청번호(lost, unsent) */
+  /** 응답을 한 번 잃은 요청번호(lost, lost-503, unsent) */
   dropped: new Set<string>(),
   /** 다 갚은 회차 → 갚은 시각, 영수증, 목업 시계로 끝난 때(완납을 늦게 바꾸는 데 씀) */
   paid: new Map<number, { paidAt: string; receiptDocumentId: number; doneAtMs: number }>(),
@@ -853,12 +855,15 @@ function processRepay(
   if (scenario === 'common') throw apiError('DAILY_LIMIT_EXCEEDED', '오늘 보낼 수 있는 돈(1,000만원)을 넘었어요.\n내일 다시 갚아 주세요.', 422);
   if (scenario === 'a4') throw apiError('BANK_MAINTENANCE', '은행 점검 중이에요.', 503);
   if (scenario === 'a8') throw apiError('SAME_ACCOUNT', '보내는 계좌와 받는 계좌가 같아요.', 422);
-  if (scenario === 'a9') throw apiError('UPSTREAM_UNAVAILABLE', '은행과 연결이 잠시 끊겼어요.', 503);
+  if (scenario === 'a9') throw upstreamUnavailable();
   // 승인 토큰 사용(한 번만, 그 회차의 REPAY 용도만)
   if (!spendMockApproval(body.approvalToken, 'REPAY', installmentId, now)) throw apiError('PIN_APPROVAL_INVALID', 'PIN 확인 시간이 지났어요. PIN을 다시 눌러 주세요.', 403);
   const transfer = makeTransfer(contractId, list, item, PLAN_OF[scenario] ?? PLANS.done, now);
   return { transferId: transfer.base.transferId, status: 'REQUESTED' };
 }
+
+/** 게이트웨이의 503. 서버가 처리했는지는 이 답으로 알 수 없다 */
+const upstreamUnavailable = () => apiError('UPSTREAM_UNAVAILABLE', '은행과 연결이 잠시 끊겼어요.', 503);
 
 const lostConnection = () => apiError('NETWORK_ERROR', '인터넷 연결을 확인해 주세요.', 0);
 
@@ -902,9 +907,9 @@ export function mockRepay(
   }
   repayMock.keys.set(key, { fingerprint, result });
   // 서버는 받았는데 응답을 잃음: 이 번호의 처음 한 번
-  if (scenario === 'lost' && !repayMock.dropped.has(key)) {
+  if ((scenario === 'lost' || scenario === 'lost-503') && !repayMock.dropped.has(key)) {
     repayMock.dropped.add(key);
-    throw lostConnection();
+    throw scenario === 'lost' ? lostConnection() : upstreamUnavailable();
   }
   return replay(result);
 }

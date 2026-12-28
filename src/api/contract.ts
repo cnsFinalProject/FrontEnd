@@ -11,7 +11,7 @@ import { keepPreviousData, type UseQueryOptions, useQuery } from '@tanstack/reac
 import { request, USE_MOCK } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
-import { getNegotiateContract, isNegotiateContract, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
+import { getNegotiateContract, isNegotiateContract, negotiatedInstallments, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
 import { receivedStoryContract, receivedStoryList } from '@/api/mock/fixtures/bundleReceived';
 import { withMockChanges } from '@/api/mock/fixtures/change';
 import { helperStoryContract, helperStoryList } from '@/api/mock/fixtures/helper';
@@ -154,9 +154,9 @@ export type ContractScope = 'ACTIVE' | 'CLOSED';
 const MOCK_UPDATED_AT = `${MOCK_TODAY}T01:00:00Z`;
 
 /** 목업 카드. 상환 중이면 그 약속의 원금과 회차 수, 합의 전후(서명 대기 등)면 마지막 제안 금액 */
-function toMockCard(detail: ContractDetail, updatedAt: string): ContractCard {
+function toMockCard(detail: ContractDetail, updatedAt: string, flags: DevFlags): ContractCard {
   const repaying = detail.status === 'REPAYING';
-  const list = repaying ? (homeInstallmentLists[detail.contractId] ?? baseInstallmentList) : null;
+  const list = repaying ? (homeInstallmentLists[detail.contractId] ?? negotiatedInstallments(detail.contractId, flags) ?? baseInstallmentList) : null;
   const offer = detail.latestOffer?.terms ?? null;
   return {
     contractId: detail.contractId,
@@ -206,10 +206,10 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
               // 홈은 로그인한 박도윤 쪽 약속만. 42(이하린 쪽)는 상세 주소로만 연다
               ...contractFixtures
                 .filter((contract) => contract.contractId !== BORROWER_CONTRACT_ID)
-                .map((contract) => toMockCard(findMockContract(contract.contractId, flags) ?? contract, MOCK_UPDATED_AT)),
+                .map((contract) => toMockCard(findMockContract(contract.contractId, flags) ?? contract, MOCK_UPDATED_AT, flags)),
               // 협상 목업으로 옮겨 온 계약은 그쪽 상태로(협상 시작 번호 3001~ 은 주소로만 연다)
               ...listConnectContracts(flags).map(({ detail, updatedAt }) =>
-                toMockCard(peekNegotiateContract(detail.contractId, flags) ?? detail, updatedAt),
+                toMockCard(peekNegotiateContract(detail.contractId, flags) ?? detail, updatedAt, flags),
               ),
             ];
       return { items, nextCursor: null, totalCount: items.length };
@@ -239,6 +239,9 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
   // 끝난 약속 목업(F9c, F9e, 13번)
   const closed = closedStoryInstallments(contractId);
   if (closed) return closed;
+  // 대여 송금이 도착한 협상 목업 계약(F4f 4021 등)
+  const funded = negotiatedInstallments(contractId, flags);
+  if (funded) return funded;
   if (!isStoryContract(contractId)) {
     // 연결, 협상 단계 계약은 아직 회차가 없다. 명세에 이때의 응답이 없어 빈 회차로 둔다(src/api/MISSING.md)
     const known =

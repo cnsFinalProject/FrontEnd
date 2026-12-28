@@ -43,11 +43,17 @@ export function useHome() {
 
   const { refetch: refetchList } = list;
   const { refetch: refetchSummary } = summary;
-  /** 둘 다 다시 읽는다. 둘 다 됐으면 true(앞 결과가 있으면 실패해도 화면은 앞 값을 그대로 보이므로, 알림은 부른 쪽이 띄운다) */
+  const { refetch: refetchMe } = me;
+  const nameFailed = me.isError && !me.data;
+  /**
+   * 둘 다 다시 읽는다. 둘 다 됐으면 true(앞 결과가 있으면 실패해도 화면은 앞 값을 그대로 보이므로, 알림은 부른 쪽이 띄운다).
+   * 이름을 못 읽은 채 끝났으면 같이 다시 읽는다. 이름은 결과에 넣지 않고 기다리지도 않는다(약속 숫자는 새것이라)
+   */
   const refetch = useCallback(async () => {
+    if (nameFailed) void refetchMe();
     const results = await Promise.all([refetchList(), refetchSummary()]);
     return results.every((result) => !result.isError);
-  }, [refetchList, refetchSummary]);
+  }, [refetchList, refetchSummary, refetchMe, nameFailed]);
 
   return {
     views,

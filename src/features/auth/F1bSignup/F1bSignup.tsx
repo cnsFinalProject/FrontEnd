@@ -605,7 +605,7 @@ export function F1bSignup() {
       <A6PasswordRule visible={dialog === 'a6'} onRetry={retryPassword} />
       <A2NotVerified visible={dialog === 'a2'} onRetry={retryIdentity} onClose={() => setDialog(null)} />
       <A3Underage visible={dialog === 'a3'} onClose={later} />
-      <A4AlreadyJoined visible={dialog === 'a4'} maskedLoginId={maskedLoginId} onLogin={goLoginId} onForgot={goFind} onClose={() => setDialog(null)} />
+      <A4AlreadyJoined visible={dialog === 'a4'} maskedLoginId={maskedLoginId} onLogin={goLoginId} onForgot={goFind} onClose={later} />
       <A7ResumeSignup visible={dialog === 'a7'} loginId={result?.resumeLoginId ?? ''} onResume={goAccount} />
       <A8ResultUnknown visible={dialog === 'a8'} busy={confirmIdentity.isPending} onRecheck={recheck} onLater={later} />
     </Page>

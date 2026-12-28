@@ -1,10 +1,11 @@
-// 연체 안내(F8b)와 사정 알림 받기(F8d)에 그릴 값과 글, 주인 탁유진(12번)
+// 연체 안내(F8b)와 사정 알림 받기(F8d)에 그릴 값과 글, 약속 상세(F5a, F5c)의 연체 타일(overdueTile), 주인 탁유진(12번)
 // 근거: 피그마 1208 프론트 12.20 F8b 2342:48(s1~s4, a1~a3, b1~b4), F8d 2349:49(s1~s3, a1~a3, b1~b3), 기능명세 F-TR-08, F-TR-10.
 // 밀린 회차, 연체 일수, 금액, 갚을 수 있는지, 변경 횟수는 서버 값이다(API-TR-03, API-CTR-02). 날짜 알림은 API-TR-10 그대로다.
+// 날짜 알림과 답은 카카오톡, 알림함, 실시간 신호로 가지 않는다(F-TR-10). 상대는 약속 상세를 열 때 보므로 「알려요」 대신 「도윤님 화면에도 보여요」라고 쓴다(12-27 팀 결정, 임시 문구 src/api/MISSING.md).
 // 이 파일은 고르고 글로 바꾸기만 한다. 「도윤님께 가는 말」 미리보기 글(message)만 앱이 만들어 서버로 보낸다(금액은 넣지 않음, 피그마 메모).
 // 이 파일은 node --test 로 바로 돌리므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { ChangeRequest, CreateOverdueNoteRequest, Installment, InstallmentList, OverdueAnswer, OverdueNote, OverdueNoteInstallment } from '../types/index.ts';
+import type { ChangeRequest, CreateOverdueNoteRequest, Installment, InstallmentList, OverdueAnswer, OverdueNote, OverdueNoteInstallment, Role } from '../types/index.ts';
 import { changeBlockReason, installmentName, nextDue, overdueDaysOf, peerCall, visibleInstallments, type NextDueView, type StateTileView } from './contractDetail.ts';
 import { kstDateOf, shortDate, shortDateWithDay } from './dates.ts';
 import { moneyTight } from './money.ts';
@@ -153,7 +154,7 @@ export function optionViews(view: OverdueView, peerName: string | null | undefin
     { key: 'postpone', title: '날짜 미루기 요청', desc: `${view.names} 날짜를 미뤄요.\n${peer}이 수락하고 서명하면 바뀌어요` },
     // 배지는 피그마대로 「AI 도우미」(F5c, F5d 와 같은 글)
     { key: 'helper', title: '상환 일정 도우미', desc: '갚을 일정을 같이 짜 드려요', mark: 'AI 도우미' },
-    { key: 'notify', title: '날짜만 알리기', desc: `조건은 그대로 두고, 갚을 날만 ${peer}께 알려요` },
+    { key: 'notify', title: '날짜만 알리기', desc: `조건은 그대로 두고, 갚을 날만 ${peer} 화면에 보여요` },
   ];
 }
 
@@ -248,7 +249,7 @@ export function sendLabel(payDate: string | null): string {
 
 /** a1 확인 창 본문(2342:510 근처) */
 export function confirmBody(payDate: string, peerName: string | null | undefined): string {
-  return `${shortDateWithDay(payDate)}에 갚겠다고 ${peerCall(peerName)}께 알려요.\n약속 조건은 그대로예요.`;
+  return `${shortDateWithDay(payDate)}에 갚겠다는 말이\n${peerCall(peerName)} 화면에도 보여요.\n약속 조건은 그대로예요.`;
 }
 
 /** a2 보내기 실패 본문 */
@@ -273,7 +274,7 @@ export function sentView(note: OverdueNote, peerName: string | null | undefined)
   const names = noteNames(note.installments);
   const amount = moneyTight(note.installments.reduce((sum, item) => sum + item.amount, 0));
   return {
-    bubble: { lead: `${names} 갚을 날`, title: `${peerCall(peerName)}께\n알렸어요` },
+    bubble: { lead: `${names} 갚을 날`, title: `${peerCall(peerName)} 화면에도\n보여요` },
     payDate: shortDateWithDay(note.payDate),
     sentDay: dayOf(note.createdAt),
     reason: note.reason,
@@ -388,12 +389,12 @@ export function owedText(note: OverdueNote): string {
 
 /** s2 알겠다고 했어요(2349:322) */
 export function ackedBubble(note: OverdueNote, peerName: string | null | undefined): { lead: string; title: string } {
-  return { lead: `${peerCall(peerName)}께 알렸어요`, title: `${shortDate(note.payDate)}까지\n기다릴게요` };
+  return { lead: `${peerCall(peerName)} 화면에도 보여요`, title: `${shortDate(note.payDate)}까지\n기다릴게요` };
 }
 
 /** s3 거절했어요(2349:357) */
 export function declinedBubble(note: OverdueNote): { lead: string; title: string } {
-  return { lead: `${noteNames(note.installments)} 받을 날`, title: `${shortDate(note.payDate)}는 어렵다고\n알렸어요` };
+  return { lead: `${noteNames(note.installments)} 받을 날`, title: `${shortDate(note.payDate)}는 어렵다고\n답했어요` };
 }
 
 /** s3 표의 다음 회차 줄 「3회차 | 3/31(수), 10만원」(2349:373). 밀린 회차 다음 예정 회차, 없으면 null */
@@ -406,7 +407,7 @@ export function nextScheduled(list: InstallmentList, today: string): { name: str
 
 /** a1 거절 확인 본문(2349:404) */
 export function declineBody(note: OverdueNote, peerName: string | null | undefined): string {
-  return `${peerCall(peerName)}께 「${shortDate(note.payDate)}는 어려워요」라고 가요.\n약속 조건은 그대로고, ${noteNames(note.installments)}는 연체 그대로예요.`;
+  return `${peerCall(peerName)} 화면에 「${shortDate(note.payDate)}는 어려워요」라고 보여요.\n약속 조건은 그대로고, ${noteNames(note.installments)}는 연체 그대로예요.`;
 }
 
 /** a2 답 보내기 실패 본문(2349:658) */
@@ -417,6 +418,49 @@ export function answerFailBody(peerName: string | null | undefined): string {
 /** 답한 알림에서 고를 구역: 알겠어요 s2, 거절하기 s3 */
 export function answerStep(answer: OverdueAnswer): 'acked' | 'declined' {
   return answer === 'ACK' ? 'acked' : 'declined';
+}
+
+// ─── 약속 상세(F5a, F5c)의 연체 타일 ─────────────────────
+
+/**
+ * 타일이 말할 알림: 가장 최근 알림 하나. 그 알림의 회차가 지금은 밀려 있지 않으면 null
+ * (모두 갚았거나 noteSettled, 새 일정으로 바뀌어 대체됨. 그 뒤 다른 회차가 밀렸을 때 옛 약속을 말하지 않게)
+ */
+function tileNote(items: readonly OverdueNote[], late: readonly Installment[]): OverdueNote | null {
+  const note = latestNote(items);
+  return note?.installments.some((owed) => late.some((item) => item.installmentId === owed.installmentId)) ? note : null;
+}
+
+/**
+ * 약속 상세의 갚을 날과 답(F-TR-10 「상대는 약속 상세를 열 때 본다」). 모양은 노란 상태 타일 그대로이고, 피그마에 없는 임시 문구(src/api/MISSING.md).
+ * 연체가 아니면 null. 빌려준 사람(F5a)은 받은 알림이 있을 때만 → F8d(재촉하는 버튼은 두지 않음).
+ * 차용증 줄에도 「보기 ›」가 있어 배지의 읽기 글(label)은 「하린님이 알린 날 보기」로 가린다.
+ * 빌린 사람(F5c)은 연체인 동안 늘 → F8b. items 가 없으면(읽는 중, 못 읽음) 알린 날이 없는 것과 같다
+ */
+export function overdueTile(
+  items: readonly OverdueNote[] | undefined,
+  list: Pick<InstallmentList, 'installments'>,
+  myRole: Role,
+  peerName: string | null | undefined,
+): StateTileView | null {
+  const late = lateInstallments(list);
+  if (late.length === 0) return null;
+  const note = tileNote(items ?? [], late);
+  const peer = peerCall(peerName);
+  if (myRole === 'lender') {
+    if (!note) return null;
+    const body = note.answer === 'ACK' ? '알겠다고 답했어요' : note.answer === 'DECLINE' ? '어렵다고 답했어요' : null;
+    return { tag: `${peer}이 알렸어요`, title: `${shortDateWithDay(note.payDate)}에 갚겠다고 했어요`, body, note: null, link: { text: '보기 ›', to: 'overdue', label: `${peer}이 알린 날 보기` } };
+  }
+  const link = { text: '어떻게 할까요? ›', to: 'overdue' } as const;
+  if (!note) return { tag: '연체', title: '같이 방법을 찾아봐요', body: null, note: null, link };
+  const body =
+    note.answer === 'ACK'
+      ? `${peer}이 알겠다고 했어요`
+      : note.answer === 'DECLINE'
+        ? `${peer}이 ${shortDate(note.payDate)}는 어렵다고 했어요`
+        : `${peer}은 아직 답하지 않았어요`;
+  return { tag: '내가 알린 날', title: `${shortDateWithDay(note.payDate)}에 갚겠다고 알렸어요`, body, note: null, link };
 }
 
 // ─── 보내기 결과 ───────────────────────────────────────

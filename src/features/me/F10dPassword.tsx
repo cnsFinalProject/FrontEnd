@@ -34,8 +34,9 @@ import { PasswordInput } from './parts/PasswordInput';
 const STEPS = ['지금 비밀번호', '새 비밀번호'] as const;
 const MISMATCH = '새 비밀번호와 달라요, 다시 입력해 주세요';
 
+/** from=change: 로그인한 채 왔으므로 F1h 가 로그인 화면 대신 이 화면으로 돌려보낸다(4.2.2) */
 function goFindAccount() {
-  router.push('/(auth)/find');
+  router.push({ pathname: '/(auth)/find', params: { from: 'change' } });
 }
 
 export function F10dPassword() {

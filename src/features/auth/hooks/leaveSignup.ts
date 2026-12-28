@@ -19,6 +19,12 @@ function goTo(place: SignupExit, toLogin: () => void) {
   router.replace(place === 'account' ? '/(auth)/account' : '/(tabs)/home');
 }
 
+/** 가입 전용 토큰이 끝남(401). 로그인하면 남은 단계부터 이어간다(F1c 후보 읽기, 계좌 등록) */
+export function leaveLost(): void {
+  toast(SIGNUP_LOST_TOAST);
+  router.replace('/(auth)/login-id');
+}
+
 /**
  * 가입 대기 기한 지남(SIGNUP_EXPIRED). sessionAt 은 그 요청을 보낸(화면을 연) 세션의 차례 번호.
  * 그 세션이면 가입 전용 토큰을 지우고 F1a, 그사이 다른 계정으로 로그인했으면 그 계정이 갈 곳(가입 대기면 F1c, 아니면 홈)
@@ -34,13 +40,11 @@ export function leaveExpired(sessionAt: number): void {
 
 /**
  * 보낸 뒤 세션이 바뀜(다른 계정 로그인, 로그아웃): 이전 가입의 결과로 새 세션의 화면을 옮기지 않고 지금 세션이 갈 곳으로.
- * 세션이 없으면(로그아웃) 로그인해서 이어 가게 아이디 로그인으로(PR #37 코드레빗)
+ * 세션이 없으면(로그아웃) 로그인해서 이어 가게 아이디 로그인으로(PR #37 코드레빗). 이동을 부르면 끝난다.
+ * still 이 거짓이면(내 정보를 읽는 사이 화면이 사라짐) 늦게 옮기지 않는다. 주지 않으면 늘 옮긴다
  */
-export function leaveForCurrentSession(): void {
-  void placeOfCurrentSession(getMe).then((place) =>
-    goTo(place, () => {
-      toast(SIGNUP_LOST_TOAST);
-      router.replace('/(auth)/login-id');
-    }),
-  );
+export function leaveForCurrentSession(still: () => boolean = () => true): Promise<void> {
+  return placeOfCurrentSession(getMe).then((place) => {
+    if (still()) goTo(place, leaveLost);
+  });
 }

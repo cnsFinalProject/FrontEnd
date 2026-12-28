@@ -102,7 +102,16 @@ export function BundleNote({ text }: { text: string }) {
   );
 }
 
-/** 판 아래 버튼 자리(좌우 20) */
-export function BundleButtons({ children }: { children: ReactNode }) {
-  return <View style={styles.buttons}>{children}</View>;
+/** 판 아래 버튼 자리(좌우 20). reason 은 버튼이 흐린 까닭 한 줄(F5d 아래 버튼 묶음, 약속 상세 F5a 와 같은 글 모양) */
+export function BundleButtons({ reason, children }: { reason?: string | null; children: ReactNode }) {
+  return (
+    <View style={styles.buttons}>
+      {reason ? (
+        <Text style={[styles.reason, keepAll]} {...hangulWord}>
+          {reason}
+        </Text>
+      ) : null}
+      {children}
+    </View>
+  );
 }

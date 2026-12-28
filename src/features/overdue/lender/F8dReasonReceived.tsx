@@ -10,7 +10,7 @@
 //   a2 가 떠 있는 동안 새로 읽은 내역에 그 알림의 답이 보이면 창을 닫는다: 고른 답이면 s2, s3, 다른 답이면 b2.
 // a1 이 떠 있는 동안 새 알림이 오거나, 그 알림에 이미 답했거나(b2), 회차를 받으면(b3) 창을 닫는다(보내지 않음).
 // 보내는 동안에는 앱바 뒤로와 하드웨어 뒤로를 모두 받지 않는다.
-// 들어오는 길은 알림뿐이다(12-22 총괄 결정 1, 알림함 F9b 의 사정 알림, domain/inboxOpen). 화면이 다시 보이면 상세, 회차, 내역을 새로 읽는다.
+// 들어오는 길: 약속 상세 F5a 의 연체 타일 「보기 ›」(F-TR-10 은 알림을 보내지 않아 상세를 열 때 본다). 알림함의 사정 알림이 오면 그것도(domain/inboxOpen). 화면이 다시 보이면 상세, 회차, 내역을 새로 읽는다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useFocusEffect } from 'expo-router';
@@ -51,6 +51,7 @@ import { StepCard } from '@/ui/StepCard';
 import { size } from '@/ui/theme';
 
 import { DetailFallback } from '../../contract/shared/DetailFallback';
+import { useRereadOnFocus } from '../../contract/shared/hooks/useRereadOnFocus';
 import { PeerHeader } from '../../contract/shared/parts/PeerHeader';
 import { BigDateTile } from '../shared/parts/BigDateTile';
 import { InfoRow } from '../shared/parts/InfoRow';
@@ -119,13 +120,14 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
     }
   }
 
+  // 상세는 이 화면이 그려질 때 이미 값이 있어 무효로 만들기만 해도 새로 읽는다. 회차와 내역은 첫 값이 오기 전일 수 있다
   useFocusEffect(
     useCallback(() => {
       void client.invalidateQueries({ queryKey: contractKeys.detail(contractId) });
-      void client.invalidateQueries({ queryKey: contractKeys.installments(contractId) });
-      void client.invalidateQueries({ queryKey: overdueKeys.notes(contractId) });
     }, [client, contractId]),
   );
+  useRereadOnFocus(contractKeys.installments, contractId);
+  useRereadOnFocus(overdueKeys.notes, contractId);
 
   /** 앱바 뒤로와 하드웨어 뒤로. 답을 보내는 동안은 떠나지 않는다 */
   const back = useCallback(() => {
@@ -258,7 +260,7 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
           <View style={shared.content}>
             <BubbleHeader lead={{ kind: 'note', text: bubble.lead }} title={bubble.title} otter="peekSweat" otterWidth={size.otterHand} otterSide="right" />
             <StepCard header={{ index: 3, total: STEP_COUNT, title: '거절했어요' }}>
-              <BigDateTile title={`${peer}께 알렸어요`} big="약속 조건은 그대로예요" kind="sentence">
+              <BigDateTile title={`${peer} 화면에도 보여요`} big="약속 조건은 그대로예요" kind="sentence">
                 <InfoRow label={`${peer}이 갚겠다고 한 날`} value={compareView(note).after} noLine />
                 {owedRow}
                 {next ? <InfoRow label={next.name} value={next.value} /> : null}
