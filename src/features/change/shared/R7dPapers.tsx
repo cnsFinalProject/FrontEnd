@@ -79,7 +79,7 @@ export function R7dPapers({ papers, onOpen, onBack }: Props) {
           </View>
         ))}
       </ReceivedPlate>
-      <BundleNote text={'이전 차용증도 지우지 않고 언제든 열 수 있어요\nPDF 아래 문서확인번호로 원본인지 확인해요'} />
+      <BundleNote text="이전 차용증도 지우지 않고 언제든 열 수 있어요" />
     </Page>
   );
 }

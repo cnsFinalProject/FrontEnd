@@ -2,7 +2,7 @@
 // 고치기, 확인, 보내기의 규칙은 7a 와 같아(F-CTR-26 두 사람 같은 규칙) 그 화면을 그대로 쓰고, 글만 약속의 내 역할로 고른다.
 // 보내면 토스트로 알리고 약속 상세로 간다. 보낸 뒤의 답 기다림, 거두기, 거절 결과, 서명은 7p(4.6.14)가 맡는다.
 
-import type { ComponentProps } from 'react';
+import { useCallback, type ComponentProps } from 'react';
 
 import { formatDeadline, parseDeadline } from '@/domain/remaining';
 import type { ChangeRequest } from '@/types';
@@ -13,10 +13,11 @@ import { R7aSendRequest } from '../borrower/R7aSendRequest/R7aSendRequest';
 type Props = Omit<ComponentProps<typeof R7aSendRequest>, 'onSent' | 'from'> & { /** 「하린님」 */ call: string };
 
 export function R7fOffer({ call, onLeave, ...rest }: Props) {
-  const sent = (change: ChangeRequest) => {
+  // 응답을 잃었다가 저장된 것을 본 때는 이 함수가 바뀔 때마다 다시 불린다. 같은 함수로 둬야 토스트가 한 번이다
+  const sent = useCallback((change: ChangeRequest) => {
     const until = parseDeadline(change.expiresAt);
     toast(`${call}께 보냈어요`, { sub: until === null ? '답을 기다려요' : `${formatDeadline(until)}까지 답을 기다려요` });
     onLeave();
-  };
+  }, [call, onLeave]);
   return <R7aSendRequest {...rest} from={null} onSent={sent} onLeave={onLeave} />;
 }

@@ -68,7 +68,7 @@ export function S1Edit({ lender, repaying, peerName, limits, list, target, draft
   const narrow = useWindowDimensions().width < NARROW_WIDTH;
   const piece = dating === 'single' ? null : (dating ?? 0);
   const postponing = draft.type === 'POSTPONE';
-  const note = roomNote(target, today, nextDue) ?? problemNote(problem);
+  const note = roomNote(target, today, nextDue, lender) ?? problemNote(problem);
   const types = TYPES.map((value) => ({ value, label: words[value], disabled: !canChange(target, value, today, nextDue) }));
   /** 고를 날이 없음 */
   const stuck = problem === 'ROOM';

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, leave, openChange, REQUEST_ID, resetChangeTests, spy, tap, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, leave, openChange, reopen, REQUEST_ID, resetChangeTests, spy, tap, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -39,6 +39,41 @@ test('응답을 잃었는데 저장돼 있으면 다시 보내지 않고 보냈�
   await until(screen, () => screen.navigations.length > 0);
   assert.equal(sends.length, 1);
   assert.deepEqual(messages, ['하린님께 보냈어요']);
+});
+
+test('응답을 잃고 약속도 못 읽다가 다시 읽으니 저장돼 있으면 토스트와 이동은 한 번이다', async () => {
+  const messages = toasts();
+  const screen = await openChange('7f-lost', editing);
+  await screen.press(NEXT);
+  const recover = failReads();
+  await screen.press(SEND);
+  await until(screen, () => title(screen) === '불러오지 못했어요');
+  recover();
+  await tap(screen);
+  await until(screen, () => screen.navigations.length > 0);
+  await screen.wait(3_000);
+  assert.deepEqual(messages, ['하린님께 보냈어요']);
+  assert.deepEqual(screen.navigations, [leave(ANSWER_ID)]);
+});
+
+test('하린님의 제안을 거절한 뒤 보내면 새 변경이다: 같은 안도 막지 않고 횟수도 붙이지 않는다', async () => {
+  const received = await openChange('7b', (one) => one.canPress('거절하기'));
+  await received.press('거절하기');
+  await received.press('거절 보내기');
+  await tap(received);
+  await until(received, () => received.navigations.length > 0);
+  const theirs = changeMock.lastMockChange(ANSWER_ID)!;
+  const screen = await reopen(false);
+  await until(screen, () => editing(screen));
+  await screen.run(() => (screen.parts('TextInput') as { onChangeText: (text: string) => void }[])[0].onChangeText(String(theirs.after[0].amount)));
+  await screen.run(() => (screen.parts('Pressable') as { accessibilityLabel?: string; onPress: () => void }[]).find(({ accessibilityLabel }) => accessibilityLabel?.startsWith('2-2회차 날짜'))?.onPress());
+  await screen.run(() => (screen.parts('DateSheet')[0] as { onPick: (date: string) => void }).onPick(theirs.after[1].dueDate));
+  await screen.press(NEXT);
+  assert.equal(screen.has('거절된 안과 같아요'), false);
+  await screen.press(SEND);
+  await until(screen, () => screen.navigations.length > 0);
+  const mine = changeMock.lastMockChange(ANSWER_ID)!;
+  assert.deepEqual([mine.requesterRole, mine.requestNo, mine.after], ['LENDER', 1, theirs.after]);
 });
 
 test('갚기 결과를 기다리면 알림창 없이 배너를 두고 다음으로 가지 못한다', async () => {

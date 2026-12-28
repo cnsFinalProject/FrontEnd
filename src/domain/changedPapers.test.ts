@@ -16,7 +16,8 @@ test('지금 판이 맨 앞이고 대체된 판은 새것부터. 제안과 수�
   const papers = changedPapers(list([paper(1), paper(2), paper(3, { superseded: false, changeId: 7 })]), change, names);
   assert.deepEqual(papers.map(({ version, live }) => [version, live]), [[3, true], [2, false], [1, false]]);
   assert.deepEqual(papers[0].lines.slice(0, 2), [{ label: '제안', value: '이하린, 2월 10일 20:14' }, { label: '수락', value: '박도윤, 2월 11일 09:12' }]);
-  assert.deepEqual(papers[1].lines, [{ label: '문서확인번호', value: 'BR-2' }]);
+  assert.deepEqual(papers[1].lines, []);
+  assert.doesNotMatch(JSON.stringify(papers), /문서확인번호|BR-/);
 });
 
 test('빌려준 사람이 보낸 요청이면 이름이 바뀌고, 모르는 값의 줄과 서명 전 문서는 없다', () => {

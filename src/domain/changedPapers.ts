@@ -1,5 +1,5 @@
 // 7d s2 「약속 문서」의 차용증 카드: 지금 약속의 차용증과 대체된 이전 차용증들. 주인 진성민(4.6.4)
-// 모두 서버 값이다(문서 목록 API-DOC-02, 요청 API-CTR-33). 모르는 줄은 만들지 않는다. 이전 차용증의 금액과 회차 수(피그마 「30만 원, 3회」)는 목록에 없어 그리지 않는다(src/api/MISSING.md).
+// 모두 서버 값이다(문서 목록 API-DOC-02, 요청 API-CTR-33). 모르는 줄은 만들지 않는다. 문서확인번호는 차용증 보기(F4n)처럼 보이지 않는다(12.08). 이전 차용증의 금액과 회차 수(피그마 「30만 원, 3회」)는 목록에 없어 그리지 않는다(src/api/MISSING.md).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import type { ChangeRequest, DocumentItem, DocumentList, PartyRole } from '../types/index.ts';
@@ -37,7 +37,6 @@ export function changedPapers(list: DocumentList, change: ChangeRequest, names: 
         ['제안', mine ? whoWhen(names[change.requesterRole], change.createdAt) : null],
         ['수락', mine ? whoWhen(names[acceptor], change.answeredAt) : null],
         ['서명', item === live ? signatureText(list.signatureRecord, item) : null],
-        ['문서확인번호', item.verifyCode],
       ] as const;
       return {
         key: String(item.documentId),

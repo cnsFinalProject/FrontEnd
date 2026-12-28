@@ -39,15 +39,19 @@ const lineOf = (item: ScheduleItem) => ({ key: `${item.label}-${item.dueDate}`, 
 
 export function BeforeAfter({ change, installments, paidWord, rejected = false, done = false, giving = false, past, children }: Props) {
   const groups = swapGroups(change);
-  const paid = (installments ?? []).filter(({ status, label }) => status === 'PAID' && !change.before.some((item) => item.label === label));
+  const settled = (installments ?? []).filter(({ status }) => status === 'PAID');
+  const paid = settled.filter(({ label }) => ![...change.before, ...change.after].some((item) => item.label === label));
+  /** 바뀐 뒤에 낸 회차(7d 를 나중에 다시 열었을 때) */
+  const since = (item: ScheduleItem) => done && settled.some(({ label }) => label === item.label);
+  const mark = (item: ScheduleItem) => (since(item) ? { paid: paidWord } : {});
   const items: Tile[] = [
     ...paid.map((item) => ({ ...lineOf(item), paid: paidWord })),
     ...change.before.map((item): Tile => {
       const group = groups.find(({ target }) => target === item);
-      if (!group) return lineOf(item);
+      if (!group) return { ...lineOf(item), ...mark(item) };
       const [only] = group.rows;
       if (giving && !rejected && group.rows.length === 1 && only.amount === item.amount) {
-        return { ...lineOf(item), oldDate: longDate(item.dueDate), date: longDate(only.dueDate), badge: { label: done ? '미뤄 줬어요' : '미뤄 줘요', tone: 'split' } };
+        return { ...lineOf(item), ...mark(only), oldDate: longDate(item.dueDate), date: longDate(only.dueDate), badge: { label: done ? '미뤄 줬어요' : '미뤄 줘요', tone: 'split' } };
       }
       return {
         ...lineOf(item),
@@ -55,7 +59,7 @@ export function BeforeAfter({ change, installments, paidWord, rejected = false, 
         badge: rejected ? { label: '거절된 안', tone: 'rejected' } : { label: (done ? doneBadgeOf : badgeOf)(item, group.rows), tone: 'split' },
         children: group.rows.map((row) => {
           const old = past?.find(({ label }) => label === row.label);
-          return old && old.dueDate !== row.dueDate ? { ...lineOf(row), oldDate: longDate(old.dueDate) } : lineOf(row);
+          return old && old.dueDate !== row.dueDate ? { ...lineOf(row), oldDate: longDate(old.dueDate) } : { ...lineOf(row), ...mark(row) };
         }),
         childTone: rejected ? 'rejected' : 'new',
       };
@@ -66,11 +70,14 @@ export function BeforeAfter({ change, installments, paidWord, rejected = false, 
     <View style={styles.schedule}>
       <InstallmentList items={items} />
       {children}
-      <Card>
-        <View style={styles.sum}>
-          <SumRow label="남은 돈" amount={moneyText(before)} ok={sumAmount(change.after) === before} okText="그대로예요" badText="달라져요" />
-        </View>
-      </Card>
+      {/* 바뀐 뒤에 낸 회차가 있으면 이 금액은 더는 남은 돈이 아니다 */}
+      {change.after.some(since) ? null : (
+        <Card>
+          <View style={styles.sum}>
+            <SumRow label="남은 돈" amount={moneyText(before)} ok={sumAmount(change.after) === before} okText="그대로예요" badText="달라져요" />
+          </View>
+        </Card>
+      )}
     </View>
   );
 }

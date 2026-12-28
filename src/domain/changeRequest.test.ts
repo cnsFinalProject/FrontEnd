@@ -116,6 +116,7 @@ test('이미 나눈 회차: 처음 날짜는 다음 조각보다 앞, 고를 날
   assert.deepEqual([late.type, late.postponeTo], ['POSTPONE', '2027-03-04']);
   assert.equal(draftProblem(second, late, '2027-03-04', '2027-03-05'), null);
   assert.match(roomNote(second, '2027-03-04', '2027-03-05')!, /날짜 미루기만/);
+  assert.match(roomNote(second, '2027-03-04', '2027-03-05', true)!, /날짜 미뤄 주기만/);
   assert.equal(roomNote(second, TODAY, '2027-03-02'), null);
 });
 

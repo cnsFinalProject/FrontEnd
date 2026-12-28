@@ -150,10 +150,10 @@ export function problemNote(problem: DraftProblem | null): string | null {
 }
 
 /** 다음 회차와 붙어 있어 못 고르는 방법의 까닭. 둘 다 고를 수 있으면 null */
-export function roomNote(item: ScheduleItem, today: string, nextDue: string | null): string | null {
+export function roomNote(item: ScheduleItem, today: string, nextDue: string | null, lender = false): string | null {
   if (nextDue === null || canChange(item, 'SPLIT', today, nextDue)) return null;
   const why = `다음 회차가 ${longDate(nextDue)}이라`;
-  return canChange(item, 'POSTPONE', today, nextDue) ? `${why} 나눌 날이 없어요. 날짜 미루기만 할 수 있어요` : `${why} 나누거나 미룰 날이 없어요. 다른 회차를 골라 주세요`;
+  return canChange(item, 'POSTPONE', today, nextDue) ? `${why} 나눌 날이 없어요. ${lender ? '날짜 미뤄 주기' : '날짜 미루기'}만 할 수 있어요` : `${why} 나누거나 미룰 날이 없어요. 다른 회차를 골라 주세요`;
 }
 
 /** 날짜 고르기 알림창의 안내 */

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type * as Client from '../../../api/client.ts';
 import { real } from '../../connect/shared/testing/renderScreen.ts';
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, hidesWhenDenied, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, title, toasts, until } from './testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, hidesWhenDenied, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, story, title, toasts, until } from './testing/changeScreen.ts';
 
 resetChangeTests();
 const { apiError } = real<typeof Client>('api/client');
@@ -63,6 +63,44 @@ test('받은 미루기로 바뀌면 「미뤄 줬어요」, 내가 보낸 요청
   assert.deepEqual(badges(offered), ['미뤄 줬어요']);
   const mine = await openChange('7d', (screen) => screen.navigations.length > 0, {}, 'review');
   assert.deepEqual(mine.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/change', params: { id: String(SEND_ID), requestId: String(REQUEST_ID) } } }]);
+});
+
+type List = { installments: { label: string; status: string }[] };
+/** 목업의 회차 답을 바꾼다. 상황은 시험마다 되돌아간다 */
+const eachList = (change: (list: List, nth: number) => List) => {
+  const before = story.changeStoryList as unknown as (id: number) => List | null;
+  let nth = 0;
+  Object.assign(story, {
+    changeStoryList: (id: number) => {
+      const list = before(id);
+      return list && change(list, (nth += 1));
+    },
+  });
+};
+
+test('이 화면이 회차를 새로 읽지 못하면 앞 화면이 읽어 둔 회차로 다음 날을 말하지 않는다', async () => {
+  eachList((list, nth) => {
+    if (nth > 1) throw apiError('NETWORK_ERROR', '', 0);
+    return list;
+  });
+  const screen = await openChange('7d', changed);
+  await screen.wait(3_000);
+  assert.equal(row(screen, '다음 갚을 날'), undefined);
+  assert.ok(changed(screen));
+});
+
+test('상대가 보낸 요청의 번호로 보낸 쪽 주소를 열면 완료 화면이 아니다', async () => {
+  const screen = await openChange('7d-offer', (one) => one.canPress('확인하러 가기'), {}, 'send');
+  assert.equal(changed(screen), false);
+});
+
+test('2-1회차를 낸 뒤 다시 열면 2회차 아래에서만 냈다고 하고, 지난 남은 돈은 그리지 않는다', async () => {
+  eachList((list) => ({ ...list, installments: list.installments.map((item) => (item.label === '2-1' ? { ...item, status: 'PAID' } : item)) }));
+  const screen = await openChange('7d', (one) => row(one, '다음 갚을 날 3월 5일') !== undefined);
+  const { items } = screen.parts('InstallmentList')[0] as { items: { name: string; paid?: string; children?: { name: string; paid?: string }[] }[] };
+  assert.deepEqual(items.map(({ name, paid }) => [name, paid]), [['1회차', '냈어요'], ['2회차', undefined], ['3회차', undefined]]);
+  assert.deepEqual(items[1].children?.map(({ name, paid }) => [name, paid]), [['2-1회차', '냈어요'], ['2-2회차', undefined]]);
+  assert.equal(screen.parts('SumRow').length, 0);
 });
 
 test('약속은 읽히는데 문서만 볼 수 없음이 와도 감춘다', async () => {
