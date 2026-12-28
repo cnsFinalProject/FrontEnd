@@ -1,7 +1,7 @@
 // F5d b8 서명할 차례(12.22 2444:2286): 상대가 수락하고 먼저 서명함, 내 서명이 남음. 주인 탁유진
 // 새 차용증은 수락한 사람이 먼저 서명한다(명세 SIGN_ORDER). 그래서 「도윤님 서명함」과 「도윤님이 먼저 서명했어요」는 내 할 일이 SIGN_CHANGE 일 때만 그린다.
 // 수락은 했지만 아직 내 차례가 아니면(상대 서명 전) 같은 틀에 기다림 글과 「홈으로」.
-// 새 차용증 번호는 문서 목록에서 이 변경 요청(changeId)의 차용증. 못 읽으면 번호 줄만 뺀다. 「보기 ›」는 차용증 보기(F4n, 7n)로 간다.
+// 새 차용증 번호는 문서 목록에서 이 변경 요청(changeId)의 차용증. 못 읽으면 번호 줄만 뺀다. 「보기 ›」는 새 차용증 보기(7n, WBS 4.6.12)가 생기면 둔다. 지금 차용증 보기(F4n)는 옛 차용증을 열어, 서명할 새 차용증을 본 것으로 잘못 알 수 있다(PR #127 리뷰, src/api/MISSING.md).
 // 서명은 여기서 하지 않고 7a(진성민, WBS 4.6.1)에서 한다. 그 화면이 생기기 전까지 버튼은 흐리게 잠그고 까닭을 보인다(domain/helper signScreens.paper).
 
 import { View } from 'react-native';
@@ -27,11 +27,10 @@ type Props = {
   nameOf: (contractId: number) => string;
   tabSpace: number;
   onHome: () => void;
-  onOpenPaper: (contractId: number) => void;
   onSign: (contractId: number) => void;
 };
 
-export function B8Sign({ data, draft, nameOf, tabSpace, onHome, onOpenPaper, onSign }: Props) {
+export function B8Sign({ data, draft, nameOf, tabSpace, onHome, onSign }: Props) {
   const [planned] = draft.items;
   const name = nameOf(planned.contractId);
   const call = peerCall(name);
@@ -80,9 +79,6 @@ export function B8Sign({ data, draft, nameOf, tabSpace, onHome, onOpenPaper, onS
             title="새 차용증"
             code={paper?.docNo}
             lines={[myTurn ? `${call}이 먼저 서명했어요` : null]}
-            action="보기 ›"
-            actionLabel="새 차용증 보기"
-            onPress={() => onOpenPaper(planned.contractId)}
           />
           <CenterNote text="두 사람이 서명해야 새 일정으로 바뀌어요" />
         </Stack>
