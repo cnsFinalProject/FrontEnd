@@ -89,7 +89,7 @@ type Ready = Extract<ReturnType<typeof useInboxView>, { ready: true }>;
 
 function InboxBody({ inbox }: { inbox: Ready }) {
   const { tab, category, bubble, sections, hasChips } = inbox;
-  const { open, openingId, dialog, openFromDialog, closeDialog } = useOpenNotice();
+  const { open, openingId, dialog, openFromDialog, repayFromDialog, closeDialog } = useOpenNotice();
   return (
     <>
       <View style={styles.head}>
@@ -163,7 +163,7 @@ function InboxBody({ inbox }: { inbox: Ready }) {
           </View>
         </StepCard>
       </View>
-      <NoticeSheet shown={dialog} onOpen={openFromDialog} onClose={closeDialog} />
+      <NoticeSheet shown={dialog} onOpen={openFromDialog} onRepay={repayFromDialog} onClose={closeDialog} />
     </>
   );
 }

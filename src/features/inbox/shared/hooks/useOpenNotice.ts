@@ -13,7 +13,7 @@ import { useReadNotice } from '@/api/notice';
 import { getTransfer } from '@/api/repay';
 import { cannotSeeError } from '@/domain/cannotSee';
 import { isHelperNotice } from '@/domain/inbox';
-import { contractIdOf, contractPageHref, endedHref, needsInstallments, noticeTarget, transferIdOf, type NoticeHref, type NoticeTarget } from '@/domain/inboxOpen';
+import { contractIdOf, contractPageHref, endedHref, needsInstallments, noticeTarget, repayPageHref, transferIdOf, type NoticeHref, type NoticeTarget } from '@/domain/inboxOpen';
 import { sessionGeneration } from '@/lib/session';
 import type { Notice } from '@/types';
 import { toast } from '@/ui/toast';
@@ -103,12 +103,15 @@ export function useOpenNotice() {
     if (!missed) sendRead(notice);
   };
 
-  /** 알림창의 주 버튼: 끝난 약속 보기, 약속 보기 */
-  const openFromDialog = () => {
+  const leaveDialog = (hrefOf: (contractId: number) => NoticeHref) => {
     if (!dialog || locked.current) return;
     setDialog(null);
-    go(dialog.kind === 'ended' ? endedHref(dialog.contractId) : contractPageHref(dialog.contractId));
+    go(hrefOf(dialog.contractId));
   };
+  /** 끝난 약속 보기, 약속 보기, 나중에 갚기 */
+  const openFromDialog = () => leaveDialog(dialog?.kind === 'ended' ? endedHref : contractPageHref);
+  /** 다시 갚기: 갚기 화면만 연다. 새 번호와 새 PIN 으로 보내는 것은 그 화면이 맡는다 */
+  const repayFromDialog = () => leaveDialog(repayPageHref);
 
-  return { open, openingId, dialog, openFromDialog, closeDialog: () => setDialog(null) };
+  return { open, openingId, dialog, openFromDialog, repayFromDialog, closeDialog: () => setDialog(null) };
 }

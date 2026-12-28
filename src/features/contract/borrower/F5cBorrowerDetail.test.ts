@@ -1,5 +1,6 @@
 // F5c 갚을 약속 상세를 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진(11번)
 // 한 번에 갚는 약속(F6b 피그마 12.20 2316:34 s1, 2316:1050 b1, 2316:1236 b2): 목업 1050(오늘 12/17), 1051(12/14), 1052(12/18).
+// 「기억한 답 ›」(s3 로 들어가는 길, 12.27 정한 자리)은 약속 1050 에서 본다. 도우미 설정은 약속과 상관없는 내 설정이라 어느 약속이든 같다.
 // 글 자체는 domain/contractDetail.test.ts 가 본다. 여기서는 화면이 그 글을 그리는지만 본다.
 
 import assert from 'node:assert/strict';
@@ -9,6 +10,7 @@ import type * as DevState from '../../../store/devState.ts';
 import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
+const { resetAssistantMock } = real<{ resetAssistantMock: () => void }>('api/mock/fixtures/assistant');
 
 const ROUTE = { path: 'features/contract/shared/ContractDetailRoute', name: 'ContractDetailRoute' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
@@ -19,6 +21,7 @@ type BubbleProps = { title: string };
 test.afterEach(async () => {
   await closeScreens();
   useDevState.getState().reset();
+  resetAssistantMock();
 });
 
 test('F6b s1 갚는 날: 말풍선 「오늘은 5만원⏎한 번에 갚는 날이에요」, 「한 번에 갚는 약속이에요」, 원장 「한 번에 갚기」, 버튼 「5만원 갚기」 → 갚기 주소', async () => {
@@ -46,4 +49,49 @@ test('F6b b2 연체 중: 「5만원 갚기」 켜짐과 버튼 위 「지금 갚
   assert.ok(await screen.until(() => screen.button('5만원 갚기') !== undefined));
   assert.equal((screen.button('5만원 갚기') as ButtonProps).faded, false);
   assert.ok(screen.has('지금 갚으면 연체가 풀려요. 연체 수수료는 없어요.'));
+});
+
+type Screen = Awaited<ReturnType<typeof openScreen>>;
+type Press = { accessibilityLabel?: string; onPress: () => void };
+const link = (screen: Screen, label: string) => (screen.parts('Pressable') as Press[]).find((part) => part.accessibilityLabel === label);
+const tap = async (screen: Screen, label: string) => {
+  const part = link(screen, label);
+  assert.ok(part, `누를 곳 「${label}」`);
+  await screen.run(() => part.onPress());
+};
+const MEMORY = '기억한 답 보기';
+const onMemory = (screen: Screen) => screen.has('도우미가 기억한 답');
+
+test('「기억한 답 ›」: 도우미가 켜져 있으면 도우미 줄 아래에 보이고 누르면 s3. 뒤로와 「약속 상세로」는 s1 로 돌아온다', async () => {
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  assert.ok(await screen.until(() => link(screen, MEMORY) !== undefined));
+  assert.ok(screen.has('기억한 답 ›'));
+  await tap(screen, MEMORY);
+  assert.ok(await screen.until(() => onMemory(screen)));
+  await screen.back();
+  assert.ok(!onMemory(screen) && link(screen, MEMORY), '뒤로');
+  await tap(screen, MEMORY);
+  await screen.press('약속 상세로');
+  assert.ok(!onMemory(screen) && link(screen, MEMORY), '「약속 상세로」');
+  assert.deepEqual(screen.navigations, [], '약속 상세를 떠나지 않는다');
+});
+
+test('「기억한 답 ›」: s3 에서 도우미를 끄면 s1 로 돌아오고 링크가 사라진다', async () => {
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  assert.ok(await screen.until(() => link(screen, MEMORY) !== undefined));
+  await tap(screen, MEMORY);
+  await tap(screen, '도우미 끄기');
+  assert.equal(screen.sheet()?.title, '도우미를 끌까요?');
+  await screen.run(() => (screen.sheet()?.primary as { onPress: () => void }).onPress());
+  assert.ok(await screen.until(() => !onMemory(screen) && screen.button('5만원 갚기') !== undefined));
+  assert.ok(await screen.until(() => link(screen, MEMORY) === undefined));
+  assert.ok(!screen.has('기억한 답 ›'));
+});
+
+test('「기억한 답 ›」: 도우미가 꺼져 있으면 없다', async () => {
+  useDevState.setState({ helperOff: true });
+  const client = newClient();
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, client);
+  assert.ok(await screen.until(() => screen.button('5만원 갚기') !== undefined && client.isFetching() === 0));
+  assert.equal(link(screen, MEMORY), undefined);
 });

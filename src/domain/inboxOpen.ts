@@ -26,9 +26,12 @@ const page = {
   receipt: (id: number, no: string) => ({ pathname: '/contract/[id]/receipt/[no]', params: { id: String(id), no, from: 'inbox' } }) as const,
   received: (id: number) => ({ pathname: '/contract/[id]/received', params: { id: String(id) } }) as const,
   overdue: (id: number) => ({ pathname: '/contract/[id]/overdue', params: { id: String(id) } }) as const,
+  /** 갚기(F6a, F6g s2). 화면만 열고, 보내는 것은 그 화면에서 사람이 한다 */
+  repay: (id: number) => ({ pathname: '/contract/[id]/repay', params: { id: String(id) } }) as const,
   change: (id: number) => ({ pathname: '/contract/[id]/change', params: { id: String(id) } }) as const,
   review: (id: number, requestId: number) => ({ pathname: '/contract/[id]/change/review', params: { id: String(id), requestId: String(requestId) } }) as const,
-  helper: (id: number) => ({ pathname: '/(tabs)/helper', params: { contractId: String(id) } }) as const,
+  /** 도우미(F5d, 7k). from 이 있으면 「닫기」와 앱바 뒤로가 알림함이다 */
+  helper: (id: number) => ({ pathname: '/(tabs)/helper', params: { contractId: String(id), from: 'inbox' } }) as const,
 };
 
 export type NoticeHref = ReturnType<(typeof page)[keyof typeof page]> | ReturnType<typeof cardHref>;
@@ -37,8 +40,11 @@ export type NoticeTarget =
   | { kind: 'open'; href: NoticeHref }
   /** 끝난 약속의 지난 알림(F9b b4 「이 약속은 끝났어요」) */
   | { kind: 'ended'; contractId: number; body: string }
-  /** 보내지 못한 송금: 실패 이유 알림창 + 「약속 보기」 */
-  | { kind: 'failed'; contractId: number; title: string; body: string }
+  /**
+   * 보내지 못한 송금: 실패 이유 알림창 + 「약속 보기」.
+   * again 은 은행이 돌려보낸 갚기(F6a a6)이고 그 회차를 지금 갚을 수 있을 때만 있는 버튼 이름: 「다시 갚기」 → 갚기 s2, 「나중에 갚기」 → 약속 상세
+   */
+  | { kind: 'failed'; contractId: number; title: string; body: string; again: { primary: string; secondary: string } | null }
   /** 연결 단계에서 끊겨 끝난 약속 기록도 없다(done 주소가 홈으로 보내는 약속) */
   | { kind: 'disconnected' }
   /** 갈 곳이 없는 알림. 읽음만 */
@@ -110,13 +116,14 @@ function transferTarget(id: number, transfer: TransferStatus, { contract, instal
   if (transfer.kind === 'DISBURSE') {
     if (contract.status !== 'CONCLUDED') return null;
     const title = transfer.failureCode === 'DEPOSIT_REJECTED_RETURNED' ? `${moneyTight(transfer.amount)}을 돌려드렸어요` : '돈을 보내지 못했어요';
-    return { kind: 'failed', contractId: id, title, body: message?.trim() || '약속에서 다시 확인해 주세요.' };
+    return { kind: 'failed', contractId: id, title, body: message?.trim() || '약속에서 다시 확인해 주세요.', again: null };
   }
   const retrying = installments?.pendingRepayment?.installmentId === transfer.installmentId;
   if (contract.status !== 'REPAYING' || !turn || turn.status === 'PAID' || retrying) return null;
-  // 갚기 화면(F6a)의 글을 그대로 쓴다
-  const { title, body } = repayAlertText(outcome.alert, { amount: transfer.amount, peerName: contract.peer?.name, label: turn.label, message, oneShot: isOneShot(turns) });
-  return { kind: 'failed', contractId: id, title, body };
+  // 갚기 화면(F6a)의 글과 버튼 이름을 그대로 쓴다. 다시 갚을 수 있는지는 서버 payable 로만 본다
+  const { title, body, primary, secondary } = repayAlertText(outcome.alert, { amount: transfer.amount, peerName: contract.peer?.name, label: turn.label, message, oneShot: isOneShot(turns) });
+  const again = outcome.alert === 'a6' && turn.payable && secondary ? { primary, secondary } : null;
+  return { kind: 'failed', contractId: id, title, body, again };
 }
 
 const isOver = (contract: Pick<ContractDetail, 'status'>): boolean =>
@@ -171,3 +178,4 @@ export function noticeTarget(notice: Notice, facts: NoticeFacts): NoticeTarget {
 /** 알림창 버튼이 여는 곳 */
 export const endedHref = page.done;
 export const contractPageHref = page.detail;
+export const repayPageHref = page.repay;

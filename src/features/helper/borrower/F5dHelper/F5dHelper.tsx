@@ -4,7 +4,7 @@
 // 어느 구역인지는 서버의 마지막 실행(API-AI-03)이 정한다(domain helperView). 앱은 단계를 따로 기억하지 않아, 나갔다 오거나 다른 기기에서 해도 같은 화면이다.
 // 도우미는 요청안만 만들고, 보내기는 늘 사람이 누른다. 새 일정은 상대가 수락하고 두 사람이 서명해야 바뀐다.
 
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { peerCall } from '@/domain/contractDetail';
@@ -45,9 +45,13 @@ type Props = HelperParams & {
 const DIALOG_CLOSE_MS = 350;
 
 const contractPath = (contractId: number) => ({ pathname: '/contract/[id]' as const, params: { id: String(contractId) } });
+const openPaper = (contractId: number) => router.push({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } });
 const openChange = (contractId: number) => router.push({ pathname: '/contract/[id]/change', params: { id: String(contractId) } });
 
-/** 들어온 화면으로 돌아간다. 뒤에 쌓인 화면이 없으면(알림으로 바로 열림) 새로 연다 */
+/** 묶음의 새 차용증 서명. 주소 파일이 아직 없어 7k 가 버튼을 잠근다(domain/helper signScreens). 화면이 생기면 `as Href` 를 뺀다 */
+const openBatchSign = (batchId: number) => router.push(`/change-batch/${batchId}/sign` as Href);
+
+/** 들어온 약속 상세나 연체 화면으로 돌아간다. 뒤에 쌓인 화면이 없으면(푸시로 바로 열림) 새로 연다 */
 function backTo(contractId: number, overdue: boolean): void {
   const params = { id: String(contractId) };
   const to = overdue ? { pathname: '/contract/[id]/overdue' as const, params } : { pathname: '/contract/[id]' as const, params };
@@ -157,10 +161,12 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
     setKept({ key: entry.key, ids: myPicks(latest).filter((id) => id !== without) });
     actions.discard(draft.draftId);
   };
+  /** 「닫기」와 앱바 뒤로: 들어온 곳으로. 알림함은 같은 하단 탭 묶음이라 router.back() 이면 홈으로 가므로 주소로 옮긴다 */
   const leave = () =>
     go(() => {
-      if (entry.contractId === null) goHome();
-      else backTo(entry.contractId, entry.overdue);
+      if (entry.from === 'inbox') router.dismissTo('/(tabs)/inbox');
+      else if (entry.contractId === null) goHome();
+      else backTo(entry.contractId, entry.from === 'overdue');
     });
   const manual = () => {
     const contractId = run?.contractIds[0];
@@ -196,7 +202,9 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
     close: () => {
       markSeen();
       actions.close();
-      if (data.failed) go(goHome);
+      if (!data.failed) return;
+      if (entry.from === 'inbox') leave();
+      else go(goHome);
     },
     remake: () => {
       const ask = asked.current;
@@ -353,7 +361,7 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
       if (!batch || batchId === undefined || batch.status !== 'OPEN') return <BundleLoading onBack={leave} />;
       const ids = batch.items.map((item) => item.contractId);
       return (
-        <R7kBundleProgress data={data} batch={batch} busy={actions.busy} onHome={() => go(goHome)} onCancel={cancelBatch} onSign={() => actions.checkSign(batchId, ids, () => openSign(ids[0]))} onBack={leave} />
+        <R7kBundleProgress data={data} batch={batch} busy={actions.busy} onHome={() => go(goHome)} onCancel={cancelBatch} onSign={() => actions.checkSign(batchId, ids, () => go(() => openBatchSign(batchId)))} onBack={leave} />
       );
     }
     if (view.kind === 'batchEnded' && batch && batchId !== undefined) {
@@ -362,7 +370,20 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
     if (view.kind === 'sent' && data.sentDraft) {
       return <S5Sent data={data} draft={data.sentDraft} nameOf={nameOf} tabSpace={tabSpace} locked={locked} onHome={() => go(goHome)} onCancel={(target) => actions.open('a4', target)} />;
     }
-    if (view.kind === 'sign' && data.sentDraft) return <B8Sign data={data} draft={data.sentDraft} nameOf={nameOf} tabSpace={tabSpace} onHome={() => go(goHome)} onSign={openSign} />;
+    if (view.kind === 'sign' && data.sentDraft) {
+      return (
+        <B8Sign
+          data={data}
+          draft={data.sentDraft}
+          nameOf={nameOf}
+          tabSpace={tabSpace}
+          onHome={() => go(goHome)}
+          onOpenPaper={(id) => go(() => openPaper(id))}
+          // 약속 하나의 새 차용증 서명은 일정 바꾸기(7a, 진성민)가 맡는다. 생기기 전에는 b8 이 버튼을 잠근다(domain/helper signScreens)
+          onSign={(id) => go(() => openChange(id))}
+        />
+      );
+    }
     const rejected = view.kind === 'pick' && view.rejected;
     const first = firstPicked(data.sentDraft ? { ...latest, draft: data.sentDraft } : latest, entry.contractId, view);
     const remembered = kept.key === entry.key ? kept.ids : [];
@@ -380,9 +401,5 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
         onClose={leave}
       />
     );
-  }
-
-  function openSign(contractId: number) {
-    go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } }));
   }
 }
