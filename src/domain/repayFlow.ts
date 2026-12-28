@@ -316,9 +316,10 @@ function canResend(attempt: RepayAttempt): boolean {
 /**
  * 이 목록 읽기로 「서버가 받지 않음」을 정해도 되는지. before 는 읽기를 시작할 때의 보내기 모습과 시각.
  * 읽기를 시작할 때와 끝날 때 모두 보내기가 없고(그 사이 시작하거나 끝난 보내기도 없고), 마지막 보내기가 끝난 때부터
- * REPAY_NOT_RECEIVED_GRACE_MS 가 지난 뒤 시작한 읽기여야 한다
+ * REPAY_NOT_RECEIVED_GRACE_MS 가 지난 뒤 시작한 읽기여야 한다. 읽는 동안 다른 화면이 송금을 찾았으면(transferId) 빈 목록이어도 아니다
  */
 function notReceivedRead(attempt: RepayAttempt, before: { inFlight: number; sends: number; at: number }): boolean {
+  if (attempt.transferId !== null) return false;
   if (before.inFlight !== 0 || attempt.inFlight !== 0 || attempt.sends !== before.sends) return false;
   return attempt.lastSendSettledAt !== null && before.at - attempt.lastSendSettledAt >= REPAY_NOT_RECEIVED_GRACE_MS;
 }
@@ -376,19 +377,23 @@ async function follow(deps: RepayDeps, start: RepayStart, attempt: RepayAttempt 
       const before = attempt ? { inFlight: attempt.inFlight, sends: attempt.sends, at: deps.now() } : null;
       const found = await readList(deps);
       if (attempt?.settled && attempt.outcome) return attempt.outcome;
+      const pending = found.kind === 'list' ? found.list.pendingRepayment : null;
+      const mine = pending?.installmentId === installmentId ? pending : null;
+      // 찾은 송금은 떠난 화면이 읽었어도 시도에 적는다(지금 보고 있는 화면이 그 송금으로 이어 간다)
+      if (mine && attempt && attempt.transferId === null) attempt.transferId = mine.transferId;
+      // 읽는 동안 화면을 떠났으면 이 목록으로 시도를 끝내지 않는다. 결과는 다시 들어온 화면이 본다
+      if (!deps.alive()) return { kind: 'stopped' };
       if (found.kind === 'cannotSee') return { kind: 'cannotSee' };
       if (found.kind === 'login') return { kind: 'login', unresolved: true };
       if (found.kind === 'list') {
-        const pending = found.list.pendingRepayment;
         const item = found.list.installments.find((one) => one.installmentId === installmentId);
-        if (pending && pending.installmentId === installmentId) {
-          transferId = pending.transferId;
+        if (mine) {
+          transferId = mine.transferId;
           known = true;
-          if (attempt && attempt.transferId === null) attempt.transferId = transferId;
         } else if (item?.status === 'PAID' || !attempt || known) {
           // 그 회차를 이미 갚음, 또는 지켜보던 갚기가 끝나 목록에서 사라짐: 새로 읽은 약속 상세가 결과를 보인다
           return { kind: 'refresh' };
-        } else if (start.kind === 'send' && canResend(attempt) && deps.alive()) {
+        } else if (start.kind === 'send' && canResend(attempt)) {
           // 조회로 알 수 없음: 같은 번호, 같은 내용으로 한 번만 다시 보내 첫 결과를 받는다
           const again = await trySend(deps, attempt, 'resend');
           if (again.kind === 'outcome') return again.outcome;

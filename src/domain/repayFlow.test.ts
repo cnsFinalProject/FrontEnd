@@ -859,3 +859,91 @@ test('첫 보내기가 늦는 동안 로그아웃했다 같은 계정으로 다�
   assert.deepEqual(await leftRun, { kind: 'stopped' });
   clearRepayAttempts();
 });
+
+// ─── 떠난 화면과 다시 들어온 화면이 같은 시도를 함께 볼 때, 늦게 온 빈 목록으로 시도를 끝내지 않는다(PR #119 코드래빗) ───
+
+/** 두 번 보내고(첫 답 503) 60초가 지난 뒤 시작한 목록 읽기를 붙잡아 둔 화면. 답은 answerList 로 준다 */
+async function heldListRun(attempt: RepayAttempt, resendAnswer: object) {
+  const screen = { alive: true };
+  let answerList: (list: InstallmentList) => void = () => undefined;
+  let reached: () => void = () => undefined;
+  const reading = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const { deps, calls, elapsed } = harness({ send: [upstream(), resendAnswer] });
+  deps.alive = () => screen.alive;
+  deps.installments = () => {
+    if (elapsed() < REPAY_NOT_RECEIVED_GRACE_MS) return Promise.resolve(baseInstallmentList);
+    return new Promise((resolve) => {
+      answerList = resolve;
+      reached();
+    });
+  };
+  const run = followRepay(deps, sendStart(attempt));
+  await reading;
+  assert.deepEqual(calls.send, [KEY, KEY]);
+  return { run, screen, elapsed, answerList: (list: InstallmentList) => answerList(list) };
+}
+
+for (const [name, resendAnswer, ending] of [
+  ['다시 보낸 답의 거절', () => apiError('INSUFFICIENT_BALANCE', '', 422), { kind: 'alert', alert: 'a3', message: null }],
+  ['받지 않음', upstream, { kind: 'notReceived' }],
+] as const) {
+  const confirming = status('CONFIRMING', { transferId: 7302, installmentId: INSTALLMENT });
+
+  test(`${name}: 떠난 화면의 빈 목록이 늦게 와도 stopped, 다시 들어온 화면은 찾은 송금을 s4 까지 따라간다`, async () => {
+    const attempt = newRepayAttempt(INSTALLMENT, KEY);
+    const left = await heldListRun(attempt, resendAnswer());
+    left.screen.alive = false;
+
+    const back = harness({ installments: () => withPending(confirming) });
+    back.deps.now = () => left.elapsed() + back.elapsed();
+    back.deps.transfer = async (transferId) => {
+      back.calls.transfer.push(transferId);
+      if (back.calls.transfer.length > 1) return status('COMPLETED', { transferId });
+      // 송금을 찾은 뒤에야 앞 화면의 빈 목록이 온다
+      left.answerList(baseInstallmentList);
+      assert.deepEqual(await left.run, { kind: 'stopped' });
+      assert.equal(attempt.settled, false, '송금이 확인 중인데 시도를 끝내지 않는다');
+      return confirming;
+    };
+    assert.equal((await followRepay(back.deps, { kind: 'resume', attempt })).kind, 'done');
+    assert.deepEqual(back.calls.transfer, [7302, 7302]);
+    assert.deepEqual(back.calls.send, []);
+    assert.equal(attempt.outcome?.kind, 'done');
+  });
+
+  test(`${name}: 찾은 송금이 없어도 떠난 화면은 stopped, 시도는 그대로 둔다`, async () => {
+    const attempt = newRepayAttempt(INSTALLMENT, KEY);
+    const left = await heldListRun(attempt, resendAnswer());
+    left.screen.alive = false;
+    left.answerList(baseInstallmentList);
+    assert.deepEqual(await left.run, { kind: 'stopped' });
+    assert.equal(attempt.settled, false);
+  });
+
+  test(`${name}: 보고 있는 화면의 목록은 비었어도 그 사이 떠난 화면의 목록이 송금을 찾았으면 그 송금을 따라간다`, async () => {
+    const attempt = newRepayAttempt(INSTALLMENT, KEY);
+    const left = await heldListRun(attempt, resendAnswer());
+    left.screen.alive = false;
+
+    const back = harness({ transfer: () => status('COMPLETED', { transferId: 7302 }) });
+    back.deps.now = () => left.elapsed() + back.elapsed();
+    back.deps.installments = async () => {
+      left.answerList(withPending(confirming));
+      assert.deepEqual(await left.run, { kind: 'stopped' });
+      return baseInstallmentList;
+    };
+    assert.equal((await followRepay(back.deps, { kind: 'resume', attempt })).kind, 'done');
+    assert.deepEqual(back.calls.transfer, [7302]);
+  });
+
+  test(`${name}: 화면을 그대로 두면 60초 뒤 빈 목록에서 그대로 끝난다`, async () => {
+    const attempt = newRepayAttempt(INSTALLMENT, KEY);
+    const stay = await heldListRun(attempt, resendAnswer());
+    assert.equal(attempt.settled, false);
+    stay.answerList(baseInstallmentList);
+    assert.deepEqual(await stay.run, ending);
+    assert.equal(attempt.settled, true);
+  });
+}
