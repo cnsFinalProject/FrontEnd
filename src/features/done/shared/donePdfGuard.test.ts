@@ -11,6 +11,7 @@ import {
   closedDocumentKeys,
   contractKeys,
   documentKeys,
+  holdAnswers,
   newClient,
   patch,
   pdf,
@@ -43,6 +44,8 @@ const fails = (name: Patched, code: string, status: number) =>
   });
 const reread = (screen: Screen, client: Client, queryKey: readonly unknown[]) => screen.run(() => void client.refetchQueries({ queryKey }));
 const settled = (client: Client) => client.isFetching({ queryKey: PAYOFF_KEY }) === 0 && client.isFetching({ queryKey: CERTIFICATE_KEY }) === 0;
+/** 잡아 둔 답을 풀고 화면에 닿게 한다 */
+const release = (screen: Screen, answer: ReturnType<typeof holdAnswers>) => screen.run(() => answer.release());
 const openedToast = () => useToastStore.getState().current?.message;
 
 for (const [name, view] of [
@@ -103,15 +106,21 @@ for (const [name, view] of [
           const screen = await openReady(client);
           fails(denies, code, status);
           if (end === '인터넷 끊김') fails('closedStoryPayoff', 'NETWORK_ERROR', 0);
-          // 볼 수 없음이 먼저 오고(목업 답 0.3초), 확인서 답은 0.15초 뒤에 온다
+          // 두 답을 잡아 둔 채 누르고, 볼 수 없음을 먼저, 확인서 답을 나중에 푼다
+          const denial = holdAnswers(denies);
+          const payoff = holdAnswers('closedStoryPayoff');
           await reread(screen, client, key);
-          await screen.wait(150);
           await reread(screen, client, PAYOFF_KEY);
-          await screen.wait(20);
+          assert.ok(await screen.until(() => denial.waiting() === 1 && payoff.waiting() === 1));
           await pressPdf(screen, PAYOFF);
           assert.equal(tabs.length, 1);
+          await release(screen, denial);
           assert.ok(await screen.until(() => sheetTitle(screen) === CANNOT_SEE));
-          await screen.wait(600);
+          assert.equal(payoff.waiting(), 1, '확인서 답은 아직 오지 않았다');
+          assert.equal(tabs[0].closed, false);
+          await release(screen, payoff);
+          assert.ok(await screen.until(() => tabs[0].closed || opened.length > 0));
+          await screen.wait(100);
           assert.deepEqual(opened, []);
           assert.equal(tabs[0].closed, true);
           assert.equal(openedToast(), undefined);
@@ -127,11 +136,16 @@ for (const [name, view] of [
       const screen = await openReady(client);
       fails('closedStoryCertificate', 'DOCUMENT_NOT_FOUND', 404);
       fails('closedStoryPayoff', 'NETWORK_ERROR', 0);
+      const missing = holdAnswers('closedStoryCertificate');
+      const payoff = holdAnswers('closedStoryPayoff');
       await reread(screen, client, CERTIFICATE_KEY);
-      await screen.wait(150);
       await reread(screen, client, PAYOFF_KEY);
-      await screen.wait(20);
+      assert.ok(await screen.until(() => missing.waiting() === 1 && payoff.waiting() === 1));
       await pressPdf(screen, PAYOFF);
+      await release(screen, missing);
+      assert.ok(await screen.until(() => client.getQueryState(CERTIFICATE_KEY)?.status === 'error'));
+      assert.deepEqual(opened, [], '확인서 답을 기다린다');
+      await release(screen, payoff);
       assert.ok(await screen.until(() => opened.length === 1));
       assert.ok(await screen.until(() => openedToast() === '완납 확인서 PDF를 열었어요'));
     });
@@ -145,12 +159,18 @@ test('F9e 차용증 「보기 ›」를 여는 중 약속을 볼 수 없게 되�
     assert.ok(await screen.until(() => pdf(screen, PAYOFF) !== undefined && settled(client)));
     await screen.wait(100);
     fails('closedStoryContract', 'NOT_PARTY', 403);
+    const denial = holdAnswers('closedStoryContract');
+    const signed = holdAnswers('closedStorySigned');
     await reread(screen, client, contractKeys.detail(1301));
-    await screen.wait(150);
     await pressBadge(screen, '보기 ›', 0);
     assert.equal(tabs.length, 1);
+    assert.ok(await screen.until(() => denial.waiting() === 1 && signed.waiting() === 1));
+    await release(screen, denial);
     assert.ok(await screen.until(() => sheetTitle(screen) === CANNOT_SEE));
-    await screen.wait(600);
+    assert.equal(tabs[0].closed, false);
+    await release(screen, signed);
+    assert.ok(await screen.until(() => tabs[0].closed || opened.length > 0));
+    await screen.wait(100);
     assert.deepEqual(opened, []);
     assert.equal(tabs[0].closed, true);
   });
@@ -162,11 +182,15 @@ test('볼 수 없음이 없으면 확인서를 다시 읽는 중 화면을 떠�
     const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, client, 'web');
     assert.ok(await screen.until(() => pdf(screen, PAYOFF) !== undefined && settled(client) && client.getQueryData(PAYOFF_KEY) !== undefined));
     await screen.wait(100);
+    const payoff = holdAnswers('closedStoryPayoff');
     await reread(screen, client, PAYOFF_KEY);
-    await screen.wait(20);
+    assert.ok(await screen.until(() => payoff.waiting() === 1));
     await pressPdf(screen, PAYOFF);
     await screen.close();
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    assert.equal(opened.length, 1);
+    assert.deepEqual(opened, [], '확인서 답을 기다린다');
+    payoff.release();
+    assert.ok(await screen.until(() => opened.length > 0));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(opened.length, 1, '한 번만 연다');
   });
 });

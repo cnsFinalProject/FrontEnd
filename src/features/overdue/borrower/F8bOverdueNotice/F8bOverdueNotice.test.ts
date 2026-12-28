@@ -12,6 +12,7 @@ const overdueMock = real<{
   resetOverdueMock: () => void;
   setMockOverdueScenario: (value: string | null) => void;
   failNextOverdueList: () => void;
+  mockCreateOverdueNote: (contractId: number, myRole: string, ...rest: unknown[]) => unknown;
   mockOverdueNotes: (contractId: number) => { noteId: number; payDate: string; reason: string | null; message: string | null }[];
 }>('api/mock/fixtures/overdue');
 
@@ -44,7 +45,7 @@ async function toChoose(screen: Screen) {
 
 async function toNotify(screen: Screen) {
   await toChoose(screen);
-  await screen.run(() => tile(screen, '날짜만 알리기')?.onPress());
+  await screen.run(() => tile(screen, '갚을 날 남기기')?.onPress());
   assert.ok(await screen.until(() => plate(screen, '사정 알리기')), 's3');
 }
 
@@ -71,7 +72,7 @@ test('s1 연체 알림: 알림 조각(3/1 오전 9:00), 밀린 돈, 「방법 �
   assert.equal(bubbleTitle(screen), '같이 방법을\n찾아봐요');
   await screen.press('방법 고르기');
   assert.ok(await screen.until(() => plate(screen, '방법 고르기')));
-  for (const label of ['지금 갚기', '회차 나누기 요청', '날짜 미루기 요청', '상환 일정 도우미', '날짜만 알리기']) assert.ok(tile(screen, label), label);
+  for (const label of ['지금 갚기', '회차 나누기 요청', '날짜 미루기 요청', '상환 일정 도우미', '갚을 날 남기기']) assert.ok(tile(screen, label), label);
   assert.ok(screen.has('AI 도우미'), '도우미 배지는 피그마대로');
   assert.ok(screen.has('2회차를 다 갚거나 새 일정이 정해지면 연체가 풀려요'));
 });
@@ -94,14 +95,15 @@ for (const [label, to] of [
   });
 }
 
-test('정상: s3 날짜와 사정 → 미리보기(금액 없음) → a1 「알리기」 → s4, 두 쪽 목록에 한 줄', async () => {
+test('정상: s3 날짜와 사정 → 미리보기(금액 없음) → a1 「남기기」 → s4, 두 쪽 목록에 한 줄', async () => {
   const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
   await toNotify(screen);
-  assert.equal(screen.canPress('갚겠다고 알리기'), false, '날짜를 고르기 전에는 잠김');
+  assert.equal(screen.canPress('갚겠다고 남기기'), false, '날짜를 고르기 전에는 잠김');
   await fill(screen);
   assert.ok(screen.has('3/5(금)에 2회차를 갚을게요.\n월급이 3월 5일에 들어와요.'), '「도윤님께 가는 말」 미리보기');
-  await screen.press('3/5에 갚겠다고 알리기');
-  assert.equal(sheetTitle(screen), '이 날짜로 알릴까요?');
+  assert.ok(screen.has('남기기만 해서 약속 조건과 연체는 그대로예요'));
+  await screen.press('3/5에 갚겠다고 남기기');
+  assert.equal(sheetTitle(screen), '이 날짜로 남길까요?');
   const confirm = screen.sheet() as SheetProps;
   assert.equal(confirm.body, '3/5(금)에 갚겠다는 말이\n도윤님 화면에도 보여요.\n약속 조건은 그대로예요.');
   await screen.run(() => {
@@ -112,7 +114,7 @@ test('정상: s3 날짜와 사정 → 미리보기(금액 없음) → a1 「알�
   assert.equal(bubbleTitle(screen), '도윤님 화면에도\n보여요');
   assert.ok(screen.has('3/5(금)'));
   assert.ok(screen.has('3/1(월)'), '알린 날(서버 createdAt)');
-  assert.ok(screen.has('3/5 전에 갚아도 돼요.\n날짜를 고치면 옛 알림도 남아요.'));
+  assert.ok(screen.has('3/5 전에 갚아도 돼요.\n날짜를 고쳐도 옛 기록은 남아요.'));
   const notes = overdueMock.mockOverdueNotes(1061);
   assert.equal(notes.length, 2, '처음 알림 + 새 알림 하나(두 번 눌러도 한 번만)');
   assert.equal(notes[1].payDate, '2027-03-05');
@@ -120,34 +122,57 @@ test('정상: s3 날짜와 사정 → 미리보기(금액 없음) → a1 「알�
   assert.equal(sheetTitle(screen), undefined);
 });
 
-test('s4 「고쳐서 다시 알리기 ›」 → s3 적은 값 그대로, 다시 보내면 새 줄', async () => {
+test('서버가 거절하면(빌린 사람이 아님) 공통 알림창 「지금은 남길 수 없어요」 + 서버 글, 「확인」이면 적은 값 그대로 s3', async () => {
+  const create = overdueMock.mockCreateOverdueNote;
+  overdueMock.mockCreateOverdueNote = (contractId, _myRole, ...rest) => create(contractId, 'LENDER', ...rest);
+  try {
+    const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
+    await toNotify(screen);
+    await fill(screen);
+    await screen.press('3/5에 갚겠다고 남기기');
+    await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+    assert.ok(await screen.until(() => sheetTitle(screen) === '지금은 남길 수 없어요'));
+    const blocked = screen.sheet() as SheetProps;
+    assert.equal(blocked.body, '빌린 사람만 갚을 날을 남길 수 있어요.');
+    assert.equal(blocked.primary.label, '확인');
+    await screen.run(() => blocked.primary.onPress());
+    assert.equal(sheetTitle(screen), undefined);
+    assert.ok(plate(screen, '사정 알리기') && screen.canPress('3/5에 갚겠다고 남기기'));
+    assert.equal(overdueMock.mockOverdueNotes(1049).length, 1, '남은 것이 없다');
+  } finally {
+    overdueMock.mockCreateOverdueNote = create;
+  }
+});
+
+test('s4 「고쳐서 다시 남기기 ›」 → s3 적은 값 그대로, 다시 보내면 새 줄', async () => {
   const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
   await toNotify(screen);
   await fill(screen);
-  await screen.press('3/5에 갚겠다고 알리기');
+  await screen.press('3/5에 갚겠다고 남기기');
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
   assert.ok(await screen.until(() => plate(screen, '알린 내용')));
-  await screen.run(() => tile(screen, '고쳐서 다시 알리기')?.onPress());
+  await screen.run(() => tile(screen, '고쳐서 다시 남기기')?.onPress());
   assert.ok(await screen.until(() => plate(screen, '사정 알리기')));
-  assert.ok(screen.canPress('3/5에 갚겠다고 알리기'), '날짜가 그대로');
+  assert.ok(screen.canPress('3/5에 갚겠다고 남기기'), '날짜가 그대로');
   await fill(screen, '2027-03-08');
-  await screen.press('3/8에 갚겠다고 알리기');
+  await screen.press('3/8에 갚겠다고 남기기');
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
   assert.ok(await screen.until(() => plate(screen, '알린 내용')));
   assert.ok(screen.has('3/8(월)'));
   assert.equal(overdueMock.mockOverdueNotes(1049).length, 3, '옛 알림은 남는다');
 });
 
-test('a2 보내기 끊김: 알림창, 적은 값 그대로, 「다시 알리기」로 한 줄만', async () => {
+test('a2 보내기 끊김: 알림창, 적은 값 그대로, 「다시 남기기」로 한 줄만', async () => {
   overdueMock.setMockOverdueScenario('sendFail');
   const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
   await toNotify(screen);
   await fill(screen);
-  await screen.press('3/5에 갚겠다고 알리기');
+  await screen.press('3/5에 갚겠다고 남기기');
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
-  assert.ok(await screen.until(() => sheetTitle(screen) === '알리지 못했어요'), 'a2');
+  assert.ok(await screen.until(() => sheetTitle(screen) === '남기지 못했어요'), 'a2');
   const failed = screen.sheet() as SheetProps;
   assert.equal(failed.tag, null);
+  assert.equal((screen.sheet() as { body?: string }).body, '연결이 잠시 끊겨서\n갚을 날을 남기지 못했어요.\n적은 날짜와 사정은 그대로 있어요.');
   assert.equal(failed.otter, 'peekSweat');
   assert.equal(overdueMock.mockOverdueNotes(1049).length, 1, '저절로 다시 보내지 않음');
   await screen.run(() => failed.primary.onPress());
@@ -163,8 +188,8 @@ test('b1 답 기다리는 변경 요청: 나누기, 미루기, 일정 바꾸기 
   assert.equal(tile(screen, '회차 나누기 요청')?.disabled, true);
   assert.equal(tile(screen, '날짜 미루기 요청')?.disabled, true);
   assert.equal(tile(screen, '지금 갚기')?.disabled, false);
-  assert.equal(tile(screen, '날짜만 알리기')?.disabled, false);
-  await screen.run(() => tile(screen, '날짜만 알리기')?.onPress());
+  assert.equal(tile(screen, '갚을 날 남기기')?.disabled, false);
+  await screen.run(() => tile(screen, '갚을 날 남기기')?.onPress());
   assert.ok(await screen.until(() => plate(screen, '사정 알리기')));
   assert.equal((screen.button('일정 바꾸기 요청') as ButtonProps).faded, true);
 });
@@ -221,20 +246,20 @@ test('뒤로: s3 → s2 → s1 → 앞 화면', async () => {
   assert.deepEqual(screen.navigations.at(-1), { how: 'back' });
 });
 
-test('결과 모름 + 내역도 못 읽음 → a2. 「다시 알리기」는 내역부터 읽어 이미 저장된 알림이면 다시 보내지 않고 s4', async () => {
+test('결과 모름 + 내역도 못 읽음 → a2. 「다시 남기기」는 내역부터 읽어 이미 저장된 알림이면 다시 보내지 않고 s4', async () => {
   overdueMock.setMockOverdueScenario('sendLost');
   const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
   await toNotify(screen);
   await fill(screen);
-  await screen.press('3/5에 갚겠다고 알리기');
+  await screen.press('3/5에 갚겠다고 남기기');
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
-  assert.ok(await screen.until(() => sheetTitle(screen) === '알리지 못했어요'), 'a2');
+  assert.ok(await screen.until(() => sheetTitle(screen) === '남기지 못했어요'), 'a2');
   assert.equal(overdueMock.mockOverdueNotes(1049).length, 2, '서버에는 저장됨');
   // 다시 눌렀는데 내역을 또 못 읽음: 보내지 않고 a2 그대로
   overdueMock.failNextOverdueList();
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
   await screen.wait(700);
-  assert.equal(sheetTitle(screen), '알리지 못했어요');
+  assert.equal(sheetTitle(screen), '남기지 못했어요');
   assert.equal(overdueMock.mockOverdueNotes(1049).length, 2, '내역을 못 읽으면 보내지 않음');
   // 내역을 읽으면 앞 시도의 알림을 찾아 s4(새로 보내지 않음)
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
@@ -246,10 +271,10 @@ test('보내기 전 내역을 못 읽으면 보내지 않고 a2', async () => {
   const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
   await toNotify(screen);
   await fill(screen);
-  await screen.press('3/5에 갚겠다고 알리기');
+  await screen.press('3/5에 갚겠다고 남기기');
   overdueMock.failNextOverdueList();
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
-  assert.ok(await screen.until(() => sheetTitle(screen) === '알리지 못했어요'));
+  assert.ok(await screen.until(() => sheetTitle(screen) === '남기지 못했어요'));
   assert.equal(overdueMock.mockOverdueNotes(1049).length, 1);
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
   assert.ok(await screen.until(() => plate(screen, '알린 내용')));
@@ -260,16 +285,16 @@ test('범위 밖 날짜(오늘부터 30일 뒤)는 고르지 않음', async () =
   const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
   await toNotify(screen);
   await fill(screen, '2027-04-01');
-  assert.equal(screen.canPress('4/1에 갚겠다고 알리기'), false);
-  assert.ok(screen.button('갚겠다고 알리기'), '날짜가 비어 있음');
+  assert.equal(screen.canPress('4/1에 갚겠다고 남기기'), false);
+  assert.ok(screen.button('갚겠다고 남기기'), '날짜가 비어 있음');
 });
 
-/** s3 에서 「○/○에 갚겠다고 알리기」 → a1 「알리기」 */
+/** s3 에서 「○/○에 갚겠다고 남기기」 → a1 「남기기」 */
 async function sendNote(screen: Screen, day = '3/5') {
-  await screen.press(`${day}에 갚겠다고 알리기`);
+  await screen.press(`${day}에 갚겠다고 남기기`);
   await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
 }
-const failedSheet = (screen: Screen) => screen.until(() => sheetTitle(screen) === '알리지 못했어요');
+const failedSheet = (screen: Screen) => screen.until(() => sheetTitle(screen) === '남기지 못했어요');
 const sentPlate = (screen: Screen) => screen.until(() => plate(screen, '알린 내용'));
 const payDates = (contractId = 1049) => overdueMock.mockOverdueNotes(contractId).map((note) => note.payDate);
 
@@ -309,7 +334,7 @@ test('결과 모름 뒤 화면을 나갔다 들어와 같은 내용을 보내도
   assert.ok(await sentPlate(again), '내역에서 앞 시도를 찾아 s4');
   assert.equal(payDates().length, 2, '처음 알림 + 앞 시도 한 줄');
 
-  await again.run(() => tile(again, '고쳐서 다시 알리기')?.onPress());
+  await again.run(() => tile(again, '고쳐서 다시 남기기')?.onPress());
   await sendNote(again);
   assert.ok(await sentPlate(again));
   assert.equal(payDates().length, 3, '일부러 다시 알리면 그대로 새 줄');

@@ -9,7 +9,7 @@ import { clearTokensIf, onSessionChange, sessionGeneration } from './session.ts'
 /** 끝난 세션. generation 은 그 요청을 보낸 때의 세션 차례 번호, replaced 는 다른 기기에서 로그인해 끊겼는지, signupExpired 는 가입 대기 기한이 지났는지 */
 export type SessionEnd = { generation: number; replaced: boolean; signupExpired?: boolean };
 
-/** 다른 기기에서 로그인해 끊겼으면 F1a 알림창 a2 「다시 로그인해 주세요」가 뜨는 주소 */
+/** 로그인 첫 화면(F1a) 주소. 다른 기기에서 로그인해 끊겼으면 reason=replaced 를 붙이지만 안내창은 뜨지 않는다(F-USR-14) */
 export type LoginHref = '/(auth)/login' | { pathname: '/(auth)/login'; params: { reason: 'replaced' } };
 
 export function loginHref(replaced: boolean): LoginHref {

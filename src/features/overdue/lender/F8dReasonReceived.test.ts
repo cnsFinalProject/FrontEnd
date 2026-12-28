@@ -53,7 +53,7 @@ async function open(scenario: string | null = null, client = newClient()) {
   return screen;
 }
 
-test('s1 하린님이 알렸어요: 보낸 말, 원래 → 알린 것(금액 그대로), 알림만 받은 거라는 안내', async () => {
+test('s1 하린님이 알렸어요: 보낸 말, 원래 → 알린 것(금액 그대로), 날짜만 남긴 거라는 안내', async () => {
   const screen = await open();
   assert.ok(await screen.until(() => plate(screen, '하린님이 알렸어요')), 's1');
   assert.equal(bubbleTitle(screen), '3/5(금)에\n갚을 수 있대요');
@@ -61,7 +61,7 @@ test('s1 하린님이 알렸어요: 보낸 말, 원래 → 알린 것(금액 그
   assert.ok(screen.has('3/5(금)에 2회차를 갚을게요.\n월급이 3월 5일에 들어와요.'));
   assert.ok(screen.has('2/28(일)'));
   assert.ok(screen.has(' 그대로'));
-  assert.ok(screen.has('알림만 받은 거라 약속 조건과 연체는 그대로예요'));
+  assert.ok(screen.has('날짜만 남긴 거라 약속 조건과 연체는 그대로예요'));
   assert.ok(screen.canPress('알겠어요'));
   assert.ok(screen.canPress('거절하기'));
 });
@@ -76,7 +76,7 @@ test('정상 「알겠어요」 → s2, 두 번 눌러도 한 번, 약속 보기
   });
   assert.ok(await screen.until(() => plate(screen, '알겠다고 했어요')), 's2');
   assert.deepEqual(posts, [{ noteId: 8101, answer: 'ACK' }], '답하기 요청은 한 번만');
-  assert.ok(screen.has('하린님이 날짜를 고치면 옛 알림도 남아요'));
+  assert.ok(screen.has('하린님이 날짜를 고쳐도 옛 기록은 남아요'));
   assert.equal(overdueMock.mockOverdueNotes(1061)[0].answer, 'ACK');
   await screen.press('약속 보기');
   assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: { pathname: '/contract/[id]', params: { id: '1061' } } });
@@ -130,7 +130,7 @@ test('b3 그 사이 받음: 받았어요 띠, 답 버튼 흐리게 + 이유, 비
   assert.equal((screen.button('알겠어요') as ButtonProps).faded, true);
   assert.equal((screen.button('거절하기') as ButtonProps).faded, true);
   assert.ok(screen.has('이미 받은 회차라 답하지 않아도 돼요'));
-  assert.equal(screen.has('알림만 받은 거라 약속 조건과 연체는 그대로예요'), false);
+  assert.equal(screen.has('날짜만 남긴 거라 약속 조건과 연체는 그대로예요'), false);
 });
 
 test('받은 알림이 없으면 빈 모습, a3 불러오지 못함', async () => {

@@ -3,6 +3,7 @@
 // 갚기 목업을 완납으로 만드는 payYunaOff 는 끝난 약속 목록 시험(F9dClosedList.test.ts)도 쓴다.
 
 import type * as ClosedStory from '../../../../api/mock/fixtures/closedStory.ts';
+import type { mockCall as MockCall } from '../../../../api/mock/index.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type { Contract, DocumentItem, InstallmentList } from '../../../../types/index.ts';
 import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
@@ -45,7 +46,44 @@ export function patch<K extends keyof Story>(name: K, make: (original: Story[K])
   story[name] = make(originals.get(name) as Story[K]);
 }
 
+const mockApi = real<{ mockCall: typeof MockCall }>('api/mock');
+const plainMockCall = mockApi.mockCall;
+
+/**
+ * 이 목업 함수로 만든 답(성공, 실패 모두)을 시험이 풀어 줄 때까지 잡아 둔다. 답이 오는 차례를 시간이 아니라 시험이 정한다.
+ * patch 로 바꾼 뒤에 부른다. waiting: 잡혀 있는 답의 수. release: 가장 먼저 잡힌 답을 푼다. 시험이 끝나면 restorePatches 가 되돌린다
+ */
+export function holdAnswers<K extends keyof Story>(name: K) {
+  const held: (() => void)[] = [];
+  let hit = false;
+  const story = closedStory as unknown as Record<string, (...args: unknown[]) => unknown>;
+  const make = story[name];
+  if (!originals.has(name)) originals.set(name, make);
+  story[name] = (...args) => {
+    hit = true;
+    return make(...args);
+  };
+  const call = mockApi.mockCall; // 두 답을 함께 잡을 수 있게 앞의 것 위에 얹는다
+  mockApi.mockCall = async (resolve, options) => {
+    let hold = false;
+    try {
+      return await call((flags) => {
+        hit = false;
+        try {
+          return resolve(flags);
+        } finally {
+          hold = hit;
+        }
+      }, options);
+    } finally {
+      if (hold) await new Promise<void>((done) => held.push(done));
+    }
+  };
+  return { waiting: () => held.length, release: () => held.shift()?.() };
+}
+
 export function restorePatches() {
+  mockApi.mockCall = plainMockCall;
   for (const [name, original] of originals) (closedStory as unknown as Record<string, unknown>)[name] = original;
   originals.clear();
 }

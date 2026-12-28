@@ -343,7 +343,7 @@ export function mockCreateOverdueNote(
   body: CreateOverdueNoteRequest,
 ): OverdueNote {
   dropOnce('sendFail', `send|${contractId}`);
-  if (myRole !== 'BORROWER') throw apiError('ROLE_NOT_ALLOWED', '빌린 사람만 날짜를 알릴 수 있어요.', 403);
+  if (myRole !== 'BORROWER') throw apiError('ROLE_NOT_ALLOWED', '빌린 사람만 갚을 날을 남길 수 있어요.', 403);
   const late = list.installments.filter((item) => item.status === 'OVERDUE');
   if (late.length === 0) throw apiError('NOT_OVERDUE', '밀린 회차가 없어요.', 409);
   const notes = notesOf(groupOf(contractId));

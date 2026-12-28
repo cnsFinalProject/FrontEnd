@@ -240,7 +240,7 @@ export type Notice = {
   body: string | null;
   /** 약속과 상관없는 알림이면 null */
   contractId: number | null;
-  /** 누르면 갈 화면. 보낸 사람의 송금 결과는 TRANSFER_RESULT {transferId}, 도우미는 ASSISTANT {}(contractId 도 null), 내 계정 알림은 PIN_RESET, PASSWORD_CHANGE(가안), 그 밖은 CONTRACT_DETAIL {contractId}. 앱이 모르는 값은 쓰지 않는다 */
+  /** 누르면 갈 화면. 보낸 사람의 송금 결과는 TRANSFER_RESULT {transferId}, 도우미는 ASSISTANT {}(contractId 도 null), 내 계정 알림은 PIN_RESET, PASSWORD_CHANGE, 그 밖은 CONTRACT_DETAIL {contractId}. 앱이 모르는 값은 쓰지 않는다 */
   link: { screen: string; params?: { transferId?: number; contractId?: number } | null } | null;
   read: boolean;
   createdAt: string;

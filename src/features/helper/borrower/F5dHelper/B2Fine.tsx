@@ -34,7 +34,7 @@ export function B2Fine({ data, latest, tabSpace, onOpen }: Props) {
           <Tile>
             <ContractRows rows={contracts.map((item) => pickRow(item, data.listOf(item.contractId), data.detailOf(item.contractId)))} fine />
           </Tile>
-          <CenterNote text="모자랄 것 같으면 7일 전에 알려 드릴게요" />
+          <CenterNote text={'갚는 날 7, 5, 3, 1일 전에\n모자라면 알려 드릴게요'} />
         </Stack>
       </StepCard>
     </HelperFrame>

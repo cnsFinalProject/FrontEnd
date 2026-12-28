@@ -99,6 +99,11 @@ test('예외 스위치', () => {
   assert.equal(mockUnreadCount().total, 2, '못 한 모두 읽음은 아무것도 바꾸지 않는다');
 });
 
+test('마지막 회차를 갚은 알림은 REPAID 가 아니라 FULLY_PAID 이고, 송금이 아니라 약속을 가리킨다(RT-16)', () => {
+  const last = noticesOf([mockInbox({})]).filter((notice) => notice.contractId === 1303 && notice.category === 'REPAYMENT' && notice.type !== 'DUE_ALERT');
+  assert.deepEqual(last.map(({ type, link }) => ({ type, link })), [{ type: 'FULLY_PAID', link: { screen: 'CONTRACT_DETAIL', params: { contractId: 1303 } } }]);
+});
+
 test('갚은 알림의 송금은 그 약속의 회차 목업과 같은 회차, 금액', () => {
   const [harin, yuna] = [mockPastTransfer(7158), mockPastTransfer(7214)];
   const turn = baseInstallmentList.installments.find((item) => item.installmentId === harin?.installmentId);

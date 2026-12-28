@@ -52,7 +52,7 @@ export function F2cOpenInvite({ contractId }: { contractId: number | undefined }
     };
   }, [focused, loginRunning, router]);
 
-  // 로그인이 풀렸으면 이 세션의 토큰을 지우고 같은 화면의 s1 로(다른 기기 로그인이면 F1a a2).
+  // 로그인이 풀렸으면 이 세션의 토큰을 지우고 같은 화면의 s1 로(다른 기기 로그인이면 F1a).
   // 기기 저장소에서 못 지워도 s1 로 가고, 다시 열 때 초대를 읽지 않고 지우기를 다시 한다.
   // 불러온 값은 OpenFlow 가 사라진 뒤에 지운다. 먼저 지우면 아직 떠 있는 화면이 토큰 없이 다시 읽는다
   const [ended, setEnded] = useState<'login' | 'replaced' | null>(null);
