@@ -377,7 +377,7 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
           nameOf={nameOf}
           tabSpace={tabSpace}
           onHome={() => go(goHome)}
-          // 약속 하나의 새 차용증 서명은 일정 바꾸기(7a, 진성민)가 맡는다. 생기기 전에는 b8 이 버튼을 잠근다(domain/helper signScreens)
+          // 약속 하나의 새 차용증 서명은 일정 바꾸기(7a, 진성민)가 맡는다
           onSign={(id) => go(() => openChange(id))}
         />
       );

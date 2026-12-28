@@ -15,6 +15,8 @@ import { styles } from './R7mBundleReceived.styles';
 
 type Props = {
   data: ReceivedData;
+  /** 상대가 아직 서명하지 않았을 때 서명 줄 글. 기본은 묶음(7m) 「모두 수락한 뒤」 */
+  peerWait?: string;
   original: OriginalDocument | undefined;
   state: OriginalState;
   /** 원문을 다시 받는 중 */
@@ -32,7 +34,7 @@ type Props = {
 const MOBILE_WEB_CAPTION = '휴대폰 웹에서는 서명할 수 없어요. 앱에서 해 주세요';
 const READ_CAPTION = '원문을 끝까지 보면 켜져요';
 
-export function S4bRead({ data, original, state, busy, onReload, onPaperEnd, mobileWeb, ready, disabled, onSign }: Props) {
+export function S4bRead({ data, peerWait = '모두 수락한 뒤', original, state, busy, onReload, onPaperEnd, mobileWeb, ready, disabled, onSign }: Props) {
   const { myRole, document } = data.detail;
   const content = state.kind === 'verified' ? original?.content : undefined;
   const caption = mobileWeb ? MOBILE_WEB_CAPTION : ready ? null : READ_CAPTION;
@@ -52,7 +54,7 @@ export function S4bRead({ data, original, state, busy, onReload, onPaperEnd, mob
               terms={original.terms}
               content={content}
               signers={signerLines(content.parties, myRole, signatures).map((line) =>
-                line.mine || signatures.some((one) => one.role === line.role) ? line : { ...line, state: '모두 수락한 뒤' },
+                line.mine || signatures.some((one) => one.role === line.role) ? line : { ...line, state: peerWait },
               )}
             />
           </View>

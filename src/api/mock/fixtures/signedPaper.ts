@@ -12,7 +12,7 @@ import { type DevFlags, useDevState } from '../../../store/devState.ts';
 import type { ContractDetail, ContractStatus, DocumentItem, DocumentList, PartyRole, SignedDocument } from '../../../types/index.ts';
 import { receivedStoryTerms } from './bundleReceived.ts';
 import { withMockChangeDocuments } from './change.ts';
-import { helperStoryDocuments, helperStoryList } from './helper.ts';
+import { helperStoryDocuments, helperStoryTerms } from './helper.ts';
 import { getNegotiateContract } from './negotiate.ts';
 import { mockMyParty } from './original.ts';
 
@@ -83,12 +83,12 @@ export function concludedSigned(contractId: number, version: number, url: (docum
 
 /**
  * API-DOC-01 SIGNED 도우미 이야기 약속(1071, 1072)과 묶음 조정 요청을 받은 약속(1081). 문서 목록에 있고 두 사람이 서명한 판만. 아니면 null.
- * 조건은 1071, 1072 는 지금 회차, 새 일정이 적용되는 1081 은 그 판의 일정
+ * 조건은 그 판의 일정(새 일정이 적용되면 앞 판은 처음 일정 그대로)
  */
 export function helperSigned(contractId: number, version: number, url: (documentId: number) => string, now = Date.now()): SignedDocument | null {
   const list = withMockChangeDocuments(contractId, helperStoryDocuments(contractId));
   const item = list?.items.find((one) => one.kind === 'SIGNED' && one.version === version && one.signedAt !== null);
-  const rows = receivedStoryTerms(contractId, version) ?? helperStoryList(contractId)?.installments.filter((row) => row.status !== 'SUPERSEDED');
+  const rows = receivedStoryTerms(contractId, version) ?? helperStoryTerms(contractId, version);
   if (!item || !rows) return null;
   return {
     documentId: item.documentId,
