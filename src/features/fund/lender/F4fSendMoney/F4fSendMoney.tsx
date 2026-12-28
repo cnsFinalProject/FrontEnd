@@ -22,23 +22,19 @@ import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Otter } from '@/ui/Otter';
 import { Page } from '@/ui/Page';
-import { StepProgress } from '@/ui/StepProgress';
 import { toast } from '@/ui/toast';
 
-import { CONNECT_STEPS } from '../../../connect/shared/connectSteps';
 import { UnreadNotice } from '../../../negotiate/shared/parts/UnreadNotice';
+import { AgreeCancel, CancelReceived } from '../../shared/CancelAnswer.dialogs';
+import { cancelFailTitle, cancelLanded } from '../../shared/hooks/cancelResult';
 import { fundStage } from '../../shared/hooks/fundStage';
-import { AgreeCancel, AskCancel, CancelReceived, ContractCancelled, failCopy, SendFailed, StillChecking } from './F4fSendMoney.dialogs';
+import { FundProgress } from '../../shared/parts/FundTiles';
+import { AskCancel, ContractCancelled, failCopy, SendFailed, StillChecking } from './F4fSendMoney.dialogs';
 import { styles } from './F4fSendMoney.styles';
-import { cancelLanded, cancelFailTitle } from './hooks/cancelResult';
 import { useFundFlow } from './hooks/useFundFlow';
 import { ArrivedPlate, CheckingPlate, SendPlate } from './parts/FundPlates';
 
 export const FUND_TITLE = '대여 송금';
-
-export function FundProgress() {
-  return <StepProgress steps={CONNECT_STEPS} current={3} />;
-}
 
 type Props = {
   contractId: number;

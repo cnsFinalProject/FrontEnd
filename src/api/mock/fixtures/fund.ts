@@ -120,11 +120,11 @@ export function withdrawCancel(contractId: number, requestId: number, flags: Dev
   return { cancelRequest: { ...open, status: 'WITHDRAWN', answeredAt: new Date(now).toISOString() } };
 }
 
-export type PeerFundAction = 'ask' | 'agree' | 'reject' | 'withdraw' | 'expire' | 'arrive' | 'return';
+export type PeerFundAction = 'ask' | 'agree' | 'reject' | 'withdraw' | 'send' | 'expire' | 'arrive' | 'return';
 
 /**
  * 송금 단계에서 상대와 은행이 할 일. 실제 API 에는 없는 개발용이다(DEV 패널).
- * ask 취소 요청, withdraw 그 요청 거두기, agree와 reject 내 요청에 답하기, expire 24시간 지남, arrive와 return 처리 중인 송금 끝내기
+ * ask 취소 요청, withdraw 그 요청 거두기, agree와 reject 내 요청에 답하기, send 빌려주는 상대가 보내기 시작(내가 빌리는 사람일 때), expire 24시간 지남, arrive와 return 처리 중인 송금 끝내기
  */
 export function simulateFundPeer(contractId: number, action: PeerFundAction, flags: DevFlags, now = Date.now()): ContractDetail {
   return changeStoredContract(contractId, flags, now, (detail) => {
@@ -137,6 +137,11 @@ export function simulateFundPeer(contractId: number, action: PeerFundAction, fla
     if (detail.status !== 'CONCLUDED') return invalidState(detail);
     const peer = otherRole(detail.myRole);
     const open = detail.pendingCancel;
+    if (action === 'send') {
+      if (open || peer !== 'LENDER') return invalidState(detail);
+      startTransfer(contractId, detail.latestOffer?.terms.amount ?? 0, now);
+      return { ...detail, status: 'DISBURSING' };
+    }
     if (action === 'ask') {
       if (open) return invalidState(detail);
       nextRequestId += 1;

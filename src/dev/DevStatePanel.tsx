@@ -8,8 +8,8 @@
 // 실제 API 에는 없는 개발용이다. 끝나면 계약 쿼리를 다시 읽어 열린 화면이 바로 바뀐다.
 // 「상대 한 단계(협상)」과 그 아래 작은 버튼(합의, 거절, 거둠, 24시간)은 지금 보는(없으면 마지막으로 연) 협상 화면의 계약에서 상대가 할 일을 한다
 // (src/api/mock/fixtures/negotiate.ts simulateNegotiatePeer). 그 아래 줄(그만둠, 다시 협상, 새 합의, 서명)은 서명 단계(F4) 상대가 할 일이다(sign.ts simulateSignPeer).
-// 다음 두 줄(취소 요청, 거둠, 동의, 거절 / 24시간, 도착, 반환)은 송금 단계(F4f) 상대와 은행이 할 일이다(fund.ts simulateFundPeer).
-// 「협상 목업 처음으로」는 협상 목업과 시작 번호(3001~, 서명 4001~, 송금 4021~)를 처음으로 되돌린다.
+// 다음 두 줄(취소 요청, 거둠, 동의, 거절 / 보내기, 24시간, 도착, 반환)은 송금 단계(F4f, F4i) 상대와 은행이 할 일이다(fund.ts simulateFundPeer).
+// 「협상 목업 처음으로」는 협상 목업과 시작 번호(3001~, 서명 4001~, 송금 4021~, 돈 받기 4041~)를 처음으로 되돌린다.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
@@ -58,6 +58,7 @@ const FUND_ACTIONS: { action: PeerFundAction; label: string }[][] = [
     { action: 'reject', label: '거절' },
   ],
   [
+    { action: 'send', label: '보내기' },
     { action: 'expire', label: '24시간' },
     { action: 'arrive', label: '도착' },
     { action: 'return', label: '반환' },

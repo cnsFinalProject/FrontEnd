@@ -1,12 +1,12 @@
-// 대여 송금(F4f) 목업의 시작 번호와 은행 흉내, 주인 진성민(4.4.5). 약속 상태는 협상 목업 저장소(negotiate.ts)가 들고 있고,
+// 대여 송금(F4f, F4i, F4j) 목업의 시작 번호와 은행 흉내, 주인 진성민(4.4.5, 4.4.7). 약속 상태는 협상 목업 저장소(negotiate.ts)가 들고 있고,
 // 이 파일은 처음 모습(fundSeed)과 시간이 지나 바뀌는 것(advanceFund)만 만든다. 요청 처리는 fund.ts.
 // 시각은 실제 시계로 잰다. 상태를 읽는 순간 송금 결과와 24시간 자동 취소(F-CTR-23)를 반영한다.
 // 이 파일은 node --test 로도 읽고 negotiate.ts 가 불러오므로 '@/' 별칭을 쓰지 않고 negotiate.ts 를 불러오지 않는다.
 
-import type { CancelRequest, ContractDetail, InstallmentList, Offer, TransferStatus } from '../../../types/index.ts';
+import type { CancelRequest, ContractDetail, InstallmentList, Offer, PartyRole, TransferStatus } from '../../../types/index.ts';
 import { ALL_CHECKED } from './signSeeds.ts';
 
-/** 빌려주는 박도윤 → 이하린 30만 원. 주소 /contract/4021/fund 처럼 연다. 4021 은 끝까지 잘 되는 송금 */
+/** 박도윤 → 이하린 30만 원. 주소 /contract/4021/fund 처럼 연다. 4021~ 은 보내는 박도윤(F4f), 4041~ 은 받는 이하린(F4i, F4j) 쪽. 4021 은 끝까지 잘 되는 송금 */
 export const FUND_SEED_IDS = {
   /** s1 → s4 */
   ready: 4021,
@@ -36,7 +36,22 @@ export const FUND_SEED_IDS = {
   resendArrives: 4033,
   /** 접수됐는데 Gateway 가 503 으로 답함 → 확인 중 → s4 */
   gatewayLost: 4034,
+  /** F4i s1. DEV 패널 「보내기」를 누르면 보내는 중 → F4j */
+  waiting: 4041,
+  /** F4i s2 하린이 취소를 요청함 */
+  waitAsked: 4042,
+  /** F4i a3 도윤이 취소를 요청함 */
+  waitReceived: 4043,
+  /** F4i 보내는 중. 결과가 오지 않는다. DEV 패널로 도착, 반환을 고른다 */
+  waitSending: 4044,
+  /** F4i 기한 40초 전. 보는 도중 자동 취소(a9) */
+  waitExpiring: 4045,
+  /** 이미 도착함 → 약속 상세 F5c */
+  waitArrived: 4046,
 } as const;
+
+/** 시작 번호에서 나는 누구인지 */
+export const fundSeedRole = (contractId: number): PartyRole => (contractId >= FUND_SEED_IDS.waiting ? 'BORROWER' : 'LENDER');
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -85,7 +100,7 @@ export function startTransfer(contractId: number, amount: number, now: number): 
     amount,
     requestedAt: now,
     visibleAt: now + 700,
-    settleAt: contractId === FUND_SEED_IDS.sending ? null : now + (contractId === FUND_SEED_IDS.slow ? 12_000 : 1_500),
+    settleAt: contractId === FUND_SEED_IDS.sending || contractId === FUND_SEED_IDS.waitSending ? null : now + (contractId === FUND_SEED_IDS.slow ? 12_000 : 1_500),
     failure: FAILURES[contractId] ?? null,
   });
   return requestNo;
@@ -170,22 +185,23 @@ export function fundedInstallments(detail: ContractDetail | null, now: number): 
   };
 }
 
-/** base = 빌려주는 사람 쪽 빈 상세, offers = 오간 제안 3개(마지막에 합의). 송금 번호가 아니면 null */
+/** base = 내 역할(fundSeedRole) 쪽 빈 상세, offers = 오간 제안 3개(마지막에 합의). 송금 번호가 아니면 null */
 export function fundSeed(contractId: number, base: ContractDetail, offers: Offer[], now: number): { detail: ContractDetail; offers: Offer[] } | null {
   const ids = FUND_SEED_IDS;
   if (!Object.values<number>(ids).includes(contractId)) return null;
   const at = (ms: number) => new Date(ms).toISOString();
   // 남은 시간 「23시간 55분」(피그마 s1). 기한이 다른 번호만 앞당긴다
-  const left = contractId === ids.expiring ? 40_000 : contractId === ids.cancelled ? -HOUR : DAY - 4 * 60_000;
+  const left = contractId === ids.expiring || contractId === ids.waitExpiring ? 40_000 : contractId === ids.cancelled ? -HOUR : DAY - 4 * 60_000;
   const due = now + left;
   const concluded = due - DAY;
+  const peerRole: PartyRole = base.myRole === 'LENDER' ? 'BORROWER' : 'LENDER';
   const last = offers.length - 1;
   const settled = offers.map((offer, i): Offer => ({ ...offer, status: i === last ? 'ACCEPTED' : 'COUNTERED', respondedAt: offers[i + 1]?.createdAt ?? at(concluded) }));
   const detail: ContractDetail = {
     ...base,
     status: 'CONCLUDED',
     contractNo: 'L-20261119-0042',
-    myAction: 'SEND_MONEY',
+    myAction: base.myRole === 'LENDER' ? 'SEND_MONEY' : 'WAIT_MONEY',
     version: 9,
     turnRole: null,
     turnExpiresAt: null,
@@ -198,9 +214,13 @@ export function fundSeed(contractId: number, base: ContractDetail, offers: Offer
     concludedAt: at(concluded),
     disburseDueAt: at(due),
   };
-  if (contractId === ids.cancelAsked) return { offers: settled, detail: { ...detail, pendingCancel: openCancel(1, 'LENDER', now - 60_000) } };
-  if (contractId === ids.cancelReceived) return { offers: settled, detail: { ...detail, myAction: 'RESPOND_CANCEL', pendingCancel: openCancel(2, 'BORROWER', now - 60_000) } };
-  if (contractId === ids.sending) {
+  if (contractId === ids.cancelAsked || contractId === ids.waitAsked) return { offers: settled, detail: { ...detail, pendingCancel: openCancel(1, base.myRole, now - 60_000) } };
+  if (contractId === ids.cancelReceived || contractId === ids.waitReceived) return { offers: settled, detail: { ...detail, myAction: 'RESPOND_CANCEL', pendingCancel: openCancel(2, peerRole, now - 60_000) } };
+  if (contractId === ids.waitArrived) {
+    startTransfer(contractId, settled[last].terms.amount, now - 30_000);
+    return { offers: settled, detail: { ...detail, status: 'REPAYING', myAction: 'WAIT_REPAYMENT' } };
+  }
+  if (contractId === ids.sending || contractId === ids.waitSending) {
     startTransfer(contractId, settled[last].terms.amount, now - 30_000);
     return { offers: settled, detail: { ...detail, status: 'DISBURSING', myAction: 'WAIT_MONEY' } };
   }
