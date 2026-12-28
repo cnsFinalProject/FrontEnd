@@ -250,7 +250,7 @@ export function checkingView(input: { amount: number; peerName: string | null | 
         { title: '은행 확인', sub: `${sir} 계좌에 들어가는지 확인`, state: 'todo' },
         arrival,
       ],
-      note: { main: '갚기 결과를 아직 확인하지 못했어요', sub: '이 화면을 닫으면 약속 상세에서 확인해 주세요' },
+      note: { main: '갚기 결과를 아직 확인하지 못했어요', sub: '화면을 닫았다면 갚기를 다시 열어 확인해 주세요' },
     };
   }
   return {

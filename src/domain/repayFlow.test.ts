@@ -222,10 +222,11 @@ test('조회로도 알 수 없으면 같은 요청번호로만 다시 보내 첫
   assert.deepEqual(calls.transfer, [7303]);
 });
 
-test('같은 번호로 다시 보냈더니 처음 거절이 다시 오면 그 알림창', async () => {
-  const { deps, calls } = harness({ send: [lost(), apiError('INSUFFICIENT_BALANCE', '', 422)] });
+test('같은 번호로 다시 보낸 답이 거절이고 60초 동안 흔적이 없으면 그 알림창', async () => {
+  const { deps, calls, elapsed } = harness({ send: [lost(), apiError('INSUFFICIENT_BALANCE', '', 422)] });
   assert.deepEqual(await followRepay(deps, sendStart()), { kind: 'alert', alert: 'a3', message: null });
   assert.deepEqual(calls.send, [KEY, KEY]);
+  assert.ok(elapsed() >= REPAY_NOT_RECEIVED_GRACE_MS);
 });
 
 test('연결이 계속 끊겨도 한 차례에 한 번만 부르고 쉰다(같은 번호)', async () => {
@@ -343,7 +344,7 @@ test('다시 보낸 답이 PIN_APPROVAL_INVALID 이고 흔적이 없으면 60초
   assert.ok(late.elapsed() >= REPAY_NOT_RECEIVED_GRACE_MS);
 });
 
-test('다시 보낸 답은 첫 요청도 거절됐을 답만 결과로 보고, 첫 요청 때문에 왔을 수 있거나 모르는 코드는 결과를 모름', () => {
+test('다시 보낸 답 가운데 거절 목록에 있는 코드만 알림창을 고르고, 첫 요청 때문에 왔을 수 있거나 모르는 코드는 결과를 모름', () => {
   for (const [code, httpStatus] of [
     ['PIN_APPROVAL_INVALID', 403],
     ['REPAYMENT_IN_PROGRESS', 409],
@@ -380,6 +381,81 @@ test('다시 보낸 답이 REPAYMENT_IN_PROGRESS 면 a5 대신 목록의 그 송
   });
   assert.equal((await followRepay(deps, sendStart())).kind, 'done');
   assert.deepEqual(calls.send, [KEY, KEY]);
+});
+
+// ─── 다시 보낸 답이 거절이어도 목록부터: 진행 중 검사를 지난 사이 첫 요청이 출금해, 줄어든 잔액이나 한도 때문에 온 거절일 수 있다 ───
+
+const REFUSALS = [
+  ['INSUFFICIENT_BALANCE', 'a3'],
+  ['DAILY_LIMIT_EXCEEDED', 'common'],
+] as const;
+
+for (const [code, alert] of REFUSALS) {
+  const refused = () => apiError(code, '서버 문장', 422);
+
+  test(`다시 보낸 답이 ${code} 인데 첫 요청이 출금했으면 거절을 띄우지 않고 그 송금을 따라가 s4`, async () => {
+    const attempt = newRepayAttempt(INSTALLMENT, KEY);
+    const { deps, calls } = harness({
+      send: [upstream(), refused()],
+      installments: (call) => (call === 1 ? baseInstallmentList : withPending(status('CONFIRMING', { transferId: 7302, installmentId: INSTALLMENT }))),
+      transfer: () => status('COMPLETED', { transferId: 7302 }),
+    });
+    assert.equal((await followRepay(deps, sendStart(attempt))).kind, 'done');
+    assert.deepEqual(calls.send, [KEY, KEY]);
+    assert.equal(attempt.outcome?.kind, 'done');
+  });
+
+  test(`다시 보낸 답이 ${code} 인데 그 회차가 PAID 면 약속 상세로`, async () => {
+    const { deps } = harness({ send: [upstream(), refused()], installments: (call) => (call === 1 ? baseInstallmentList : paidList()) });
+    assert.deepEqual(await followRepay(deps, sendStart()), { kind: 'refresh' });
+  });
+
+  test(`다시 보낸 답이 ${code} 이고 목록을 읽지 못하면 60초가 지나도 결과를 모름`, async () => {
+    const attempt = newRepayAttempt(INSTALLMENT, KEY);
+    const run = harness({ send: [upstream(), refused()], installments: (call) => (call === 1 ? baseInstallmentList : lost()), aliveFor: 40 });
+    assert.deepEqual(await followRepay(run.deps, sendStart(attempt)), { kind: 'stopped' });
+    assert.ok(run.elapsed() >= REPAY_NOT_RECEIVED_GRACE_MS);
+    assert.equal(attempt.settled, false);
+  });
+
+  test(`다시 보낸 답이 ${code} 이고 흔적이 없으면 60초 동안 새 번호를 막고, 그 뒤 거절을 그대로 보인다`, async () => {
+    clearRepayAttempts();
+    const attempt = beginRepayAttempt(HARIN, 1046, INSTALLMENT, () => KEY) as RepayAttempt;
+    // 화면을 57초쯤에 떠난다
+    const early = harness({ send: [upstream(), refused()], aliveFor: 20 });
+    assert.deepEqual(await followRepay(early.deps, sendStart(attempt)), { kind: 'stopped' });
+    assert.ok(early.elapsed() < REPAY_NOT_RECEIVED_GRACE_MS);
+    assert.equal(beginRepayAttempt(HARIN, 1046, INSTALLMENT, () => 'new'), null, '첫 요청이 아직 저장 전일 수 있다');
+    // 다시 들어와도 보내지 않고 이어 보다 그 거절
+    const back = harness({});
+    assert.deepEqual(await followRepay(back.deps, { kind: 'resume', attempt }), { kind: 'alert', alert, message: '서버 문장' });
+    assert.deepEqual(back.calls.send, []);
+    assert.ok(back.elapsed() >= REPAY_NOT_RECEIVED_GRACE_MS);
+    assert.ok(beginRepayAttempt(HARIN, 1046, INSTALLMENT, () => 'new'), '그 뒤에야 새 번호');
+    clearRepayAttempts();
+  });
+}
+
+test('목록을 읽은 뒤에야 첫 요청이 저장돼도(3초 뒤) 거절로 끝내지 않고 그 송금을 따라가 s4', async () => {
+  const run = harness({
+    send: [upstream(), apiError('INSUFFICIENT_BALANCE', '', 422)],
+    installments: () => (run.elapsed() >= 3_000 ? withPending(status('CONFIRMING', { transferId: 7302, installmentId: INSTALLMENT })) : baseInstallmentList),
+    transfer: () => status('COMPLETED', { transferId: 7302 }),
+  });
+  assert.equal((await followRepay(run.deps, sendStart())).kind, 'done');
+  assert.ok(run.calls.installments >= 3, '흔적 없는 목록을 먼저 읽었다');
+});
+
+test('다시 보낸 답이 거절인 뒤 조회가 401, 403 이면 그 화면으로 가되 시도는 놓지 않는다', async () => {
+  for (const [error, outcome] of [
+    [apiError('UNAUTHORIZED', '', 401), { kind: 'login', unresolved: true }],
+    [apiError('HTTP_403', '', 403), { kind: 'cannotSee' }],
+  ] as const) {
+    const attempt = newRepayAttempt(INSTALLMENT, KEY);
+    const { deps } = harness({ send: [upstream(), apiError('INSUFFICIENT_BALANCE', '', 422)], installments: (call) => (call === 1 ? baseInstallmentList : error) });
+    assert.deepEqual(await followRepay(deps, sendStart(attempt)), outcome);
+    assert.equal(attempt.settled, false, outcome.kind);
+  }
 });
 
 /** 같은 번호는 한 번만 출금하는 서버. 요청이 닿으면(reach) 출금하고 목록에 결과 모르는 갚기로 보인다 */
@@ -471,7 +547,7 @@ test('다시 보낸 답 가운데 첫 결과가 아닌 답(503, 429, 코드 없�
     assert.equal(resendErrorOutcome(error).kind, 'unknown', String((error as { code?: string }).code));
   }
   assert.deepEqual(resendErrorOutcome(apiError('UNAUTHORIZED', '', 401)), { kind: 'login', unresolved: true });
-  // 코드가 분명한 업무 답은 같은 번호의 서버 답이라 그대로
+  // 거절은 그 알림창을 고른다(보이는 것은 followRepay 가 목록에 흔적이 없는 것을 본 뒤)
   assert.deepEqual(resendErrorOutcome(apiError('INSUFFICIENT_BALANCE', '', 422)), { kind: 'alert', alert: 'a3', message: null });
   // 첫 요청의 401 은 거절이 확실해 결과를 모르는 갚기가 아니다
   assert.deepEqual(repayErrorOutcome(apiError('UNAUTHORIZED', '', 401)), { kind: 'login', unresolved: false });

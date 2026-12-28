@@ -5,12 +5,12 @@
 //   1. 요청번호(Idempotency-Key)는 시도(RepayAttempt) 하나에 하나. 응답을 못 받으면 다시 보내지 않고 TR-05 나 TR-03 pendingRepayment 를 먼저 본다.
 //      회차 목록에서 그 회차가 이미 PAID 면 다시 보내지 않고 새로 읽은 약속 상세로 간다.
 //      조회로 알 수 없을 때만 같은 번호, 같은 내용으로 한 시도에 한 번만 다시 보낸다(attempt.resent). 새 번호로 다시 보내는 길은 없다.
-//   2. 다시 보낸 답은 첫 요청도 거절됐을 답(RESEND_REFUSALS, 예: 422 잔액 부족)만 그대로 보인다(resendErrorOutcome).
-//      나머지(503, 429, 본문 코드 없는 답, 승인 토큰이 이미 쓰인 PIN_APPROVAL_INVALID, 모르는 코드 등)는 첫 요청의 결과를 모르는 채로 두고
-//      a7 에서 조회로 계속 따라간다. 401 은 결과를 모르는 채 로그인.
+//   2. 다시 보낸 답이 오류면 무엇이든 첫 요청의 결과를 모르는 채로 두고 조회로 계속 따라간다(첫 요청이 그사이 출금했을 수 있다).
+//      거절(RESEND_REFUSALS, 예: 422 잔액 부족)은 시도에 적어 두었다가(attempt.refusal) 3번의 60초가 지나도 흔적이 없을 때 보인다.
+//      401 은 결과를 모르는 채 로그인.
 //   3. 모든 보내기가 끝나고(attempt.inFlight 0) 마지막 보내기가 끝난 때부터 60초(가안 REPAY_NOT_RECEIVED_GRACE_MS)가 지난 뒤
 //      시작한 회차 목록 읽기에 결과 모르는 갚기가 없고 그 회차도 안 갚았으면, 서버가 받지 않은 것으로 보고 시도를 놓는다
-//      (notReceived, 공통 알림창 뒤 새 번호와 새 PIN 으로 다시). 그 전에는 a7 에서 조회로만 따라간다(늦게 닿은 요청으로 두 번 나가지 않게).
+//      (적어 둔 거절, 없으면 notReceived. 알림창 뒤 새 번호와 새 PIN 으로 다시). 그 전에는 a7 에서 조회로만 따라간다(늦게 닿은 요청으로 두 번 나가지 않게).
 //   4. 202 를 받으면 TR-05 를 1초마다 본다. COMPLETED 면 s4, FAILED 면 실패 이유별 알림창, 5초가 지나도 REQUESTED 나 CONFIRMING 이면 a7 화면.
 //   5. a7 에서는 3초마다 조용히 본다. 인터넷이 끊겨도 멈추지 않고, 화면을 떠나면(alive false) 멈춘다. 다시 보내기 버튼은 없다.
 //      조회가 401 이면 결과를 모르는 채 로그인으로(login unresolved, 화면이 토스트를 띄움).
@@ -89,10 +89,12 @@ export type RepayAttempt = {
   sends: number;
   /** 마지막 보내기가 끝난 때(성공, 실패, 결과 모름 모두, 순서의 now 값). 보낸 적이 없으면 null */
   lastSendSettledAt: number | null;
+  /** 다시 보낸 답이 거절이었으면 그 결과. 60초가 지나도 흔적이 없을 때만 보인다 */
+  refusal: RepayOutcome | null;
 };
 
 export function newRepayAttempt(installmentId: number, key: string): RepayAttempt {
-  return { installmentId, key, inFlight: 0, resent: false, transferId: null, settled: false, outcome: null, sends: 0, lastSendSettledAt: null };
+  return { installmentId, key, inFlight: 0, resent: false, transferId: null, settled: false, outcome: null, sends: 0, lastSendSettledAt: null, refusal: null };
 }
 
 /** 시도의 결과를 정한다. 이미 정해졌으면 처음 결과를 그대로 둔다 */
@@ -170,10 +172,11 @@ export function repayErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkno
 }
 
 /**
- * 다시 보낸 답으로도 믿는 거절. 서버는 요청번호와 진행 중인 갚기를 먼저 보고(명세 API-TR-04 처리 순서) 그 뒤에 이 답을 준다.
- * - 잔액, 한도, 계좌 정지나 해지, 같은 계좌: 접수된 첫 요청이 있으면 앞에서 걸려 여기까지 오지 않는다
- * - 금액 다름, 상환일 전, 갚을 사람이 아님: 회차 금액과 상환일, 역할은 바뀌지 않아(일정이 바뀌면 새 회차) 같은 내용인 첫 요청도 거절된다
- * 넣지 않은 것(첫 요청 때문에 왔을 수 있어 결과를 모름)
+ * 다시 보낸 답 가운데 이유를 말해 주는 거절. 받자마자 보이지 않고, 60초가 지나도 목록에 흔적이 없을 때만 보인다(attempt.refusal).
+ * 서버가 번호와 진행 중인 갚기를 먼저 보더라도(명세 API-TR-04 처리 순서), 다시 보낸 요청이 그 검사를 지난 사이 첫 요청이 출금하면
+ * 줄어든 잔액이나 한도 때문에 INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED 가 올 수 있다. 바로 보이면 「빠져나간 돈은 없어요」가 거짓이 된다.
+ * 목록을 한 번 읽어 비어 있어도 첫 요청이 아직 저장 전일 수 있어, 받지 않음과 같은 60초 규칙을 쓴다
+ * 넣지 않은 것(이유로 보일 수 없음. 60초 뒤에도 흔적이 없으면 공통 알림창)
  * - PIN_APPROVAL_INVALID: 첫 요청이 승인 토큰을 쓰고 REQUESTED 를 저장하기 전이면 온다(PR #119 탁유진)
  * - REPAYMENT_IN_PROGRESS, INSTALLMENT_NOT_PAYABLE, INVALID_STATE: 처리 중이거나 이미 갚은 것이 첫 요청일 수 있다
  * - REQUEST_IN_PROGRESS, IDEMPOTENCY_KEY_REUSED: 서버가 이 번호를 이미 받았다
@@ -192,7 +195,8 @@ const RESEND_REFUSALS: ReadonlySet<string> = new Set([
 
 /**
  * 같은 번호로 다시 보낸 요청이 오류로 끝났을 때 할 일(PR #69 진성민). 첫 요청을 서버가 받았는데 답을 잃었을 수 있어
- * 확실한 거절(RESEND_REFUSALS)만 첫 요청과 같이 고르고 나머지는 결과를 모름(unknown)으로 둔다. 연결 끊김, 429, 5xx 는 코드와 상관없이 모름이다.
+ * 거절(RESEND_REFUSALS)만 첫 요청과 같이 고르고 나머지는 결과를 모름(unknown)으로 둔다. 연결 끊김, 429, 5xx 는 코드와 상관없이 모름이다.
+ * 거절도 첫 요청의 결과는 아니라서 trySend 가 시도에 적어만 두고, follow 가 흔적이 없는 것을 확인한 뒤 보인다
  * 401 은 결과를 모르는 채 로그인(login unresolved)
  */
 export function resendErrorOutcome(error: unknown): RepayOutcome | { kind: 'unknown' } {
@@ -262,6 +266,10 @@ async function trySend(deps: RepayDeps, attempt: RepayAttempt, turn: 'first' | '
   } catch (error) {
     const outcome = turn === 'first' ? repayErrorOutcome(error) : resendErrorOutcome(error);
     if (outcome.kind === 'unknown') return { kind: 'unknown' };
+    if (turn === 'resend' && isFinal(outcome)) {
+      attempt.refusal = outcome;
+      return { kind: 'unknown' };
+    }
     // 끝나는 답이면 보내기 수를 줄이기 전에 시도에 적는다(그 사이 다른 화면의 조회가 「받지 않음」으로 보지 않게)
     if (isFinal(outcome)) settleAttempt(attempt, outcome);
     return { kind: 'outcome', outcome };
@@ -319,18 +327,19 @@ function notReceivedRead(attempt: RepayAttempt, before: { inFlight: number; send
  * 갚기를 보내고(또는 들어올 때 본 갚기, 떠난 화면의 시도를) 결과가 날 때까지 지켜본다.
  * - send: 보내기 → 202 면 TR-05 를 1초마다. 결과를 모르면 TR-03 을 먼저 보고, 그 회차의 결과를 모르는 갚기가 있으면 그 송금을 본다.
  *   그 회차가 이미 PAID 면 새로 읽고 약속 상세로(refresh). 그래도 모르면 같은 번호, 같은 내용으로 한 번만 다시 보낸다.
- *   다시 보낸 답이 확실한 거절이 아니면(503, 429, 코드 없음, 승인 토큰이 이미 쓰임 등) 결과를 모르는 채 조회로 계속 따라간다.
+ *   다시 보낸 답이 오류면(거절 포함) 결과를 모르는 채 조회로 계속 따라간다.
  * - resume: 보내지 않고 조회로만 따라간다. 떠난 화면의 보내기가 늦게 202 를 받으면 그 송금 번호로 이어 간다.
  * - watch: 그 송금을 3초마다 본다. 송금이 없어졌는데 회차 목록에도 결과를 모르는 갚기가 없으면 새로 읽고 약속 상세로(refresh).
  * 시도가 있으면: 모든 보내기가 끝나고 마지막 보내기가 끝난 때부터 60초(REPAY_NOT_RECEIVED_GRACE_MS)가 지난 뒤 시작한 목록 읽기에
- * 흔적이 없고 회차도 안 갚았으면 notReceived(시도를 놓음). 그 전에는 조회로만 따라간다.
+ * 흔적이 없고 회차도 안 갚았으면 다시 보낸 답의 거절, 없으면 notReceived(시도를 놓음). 그 전에는 조회로만 따라간다.
  * 5초가 지나도 결과가 없으면 onSlow 를 한 번 부르고 3초 간격으로 바꾼다. 연결 오류는 결과가 아니라서 멈추지 않는다.
- * 끝나는 결과(stopped 와 결과를 모르는 로그인 말고)는 시도에 적는다
+ * 끝나는 결과(stopped 와 결과를 모르는 로그인 말고)는 시도에 적는다. 조회가 볼 수 없음(403, 404)으로 끝난 것은 갚기의 결과가 아니라서
+ * 시도를 놓지 않는다(첫 요청의 볼 수 없음은 trySend 가 이미 적었다)
  */
 export async function followRepay(deps: RepayDeps, start: RepayStart): Promise<RepayOutcome> {
   const attempt = start.attempt ?? null;
   const outcome = await follow(deps, start, attempt);
-  if (attempt && isFinal(outcome)) settleAttempt(attempt, outcome);
+  if (attempt && isFinal(outcome) && outcome.kind !== 'cannotSee') settleAttempt(attempt, outcome);
   return outcome;
 }
 
@@ -388,8 +397,8 @@ async function follow(deps: RepayDeps, start: RepayStart, attempt: RepayAttempt 
             known = true;
           }
         } else if (!pending && before && notReceivedRead(attempt, before)) {
-          // 모든 보내기가 끝나고 60초가 지난 뒤 읽은 목록에도 흔적이 없고 회차도 안 갚음: 서버가 받지 않았다
-          return { kind: 'notReceived' };
+          // 모든 보내기가 끝나고 60초가 지난 뒤 읽은 목록에도 흔적이 없고 회차도 안 갚음: 서버가 받지 않았다. 다시 보낸 답이 거절이었으면 그 이유를 보인다
+          return attempt.refusal ?? { kind: 'notReceived' };
         }
       }
     }
