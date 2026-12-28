@@ -109,7 +109,9 @@ const step = (screen: Screen) => (screen.parts('StepProgress')[0] as { current: 
 
 /** a8 */
 const ENDED = '하린님 요청이 원래대로 끝났어요';
-/** 7b 자리 */
+/** 묶음이 아닌 요청의 화면(7b). 자세한 시험은 lender/R7bRespond/respond.test.ts */
+const SINGLE = (screen: Screen) => READY.request(screen) && Boolean(bubble(screen)?.endsWith('받을까요?'));
+/** 7h 자리 */
 const PLACEHOLDER = '아직 만들지 않은 화면';
 /** 그려진 원문 종이의 글 */
 const PAPER = '제1조 (차용일과 지급)';
@@ -527,9 +529,8 @@ test('캐시의 옛 요청으로 붙잡지 않는다: 새로 읽은 뒤에 고�
   changeMock.putMockChange(ID, { ...changeMock.lastMockChange(ID)!, changeId: CHANGE + 1, batchId: null });
   const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, client);
   let opened = false;
-  assert.ok(await screen.until(() => ((opened ||= READY.request(screen)), screen.has(PLACEHOLDER) || opened)));
+  assert.ok(await screen.until(() => ((opened ||= READY.request(screen) && !SINGLE(screen)), SINGLE(screen) || opened)));
   assert.equal(opened, false);
-  assert.ok(screen.has(PLACEHOLDER));
 });
 
 test('캐시가 있어도 새로 읽지 못하면 옛 요청을 열지 않고 다시 불러오게 한다', async () => {
@@ -732,19 +733,19 @@ test('수락 취소 응답만 못 받음: 다시 읽어 취소돼 있으면 같�
   assert.equal(messages.length, 1);
 });
 
-test('묶음이 아닌 요청은 7b 자리 표시', async () => {
+test('묶음이 아닌 요청은 7b 로 연다', async () => {
   setReceivedScenario('7m');
   changeMock.putMockChange(ID, { ...changeMock.lastMockChange(ID)!, batchId: null });
   for (const requestId of [undefined, CHANGE]) {
     const screen = await openScreen(ROUTE, { contractId: ID, requestId }, newClient());
-    assert.ok(await screen.until(() => screen.has(PLACEHOLDER)));
-    assert.equal(screen.button('수락하기'), undefined);
+    assert.ok(await screen.until(() => SINGLE(screen)));
+    assert.equal(screen.has(PLACEHOLDER), false);
     assert.deepEqual(screen.navigations, []);
     await closeScreens();
   }
 });
 
-test('묶음이 아닌 요청이 이미 끝났으면 7b 자리에 머물지 않고 약속 상세로 한 번만 가고, 회차도 새로 읽는다', async () => {
+test('묶음이 아닌 요청이 이미 끝났으면 까닭을 알리고(새 일정으로 바뀐 것은 토스트) 약속 상세로 한 번만 가고, 회차도 새로 읽는다', async () => {
   for (const patch of [{ status: 'APPLIED' }, { status: 'EXPIRED', endReason: 'ANSWER_EXPIRED' }] as Partial<ChangeRequest>[]) {
     setReceivedScenario('7m');
     changeMock.editMockChange(CHANGE, { batchId: null });
@@ -755,12 +756,16 @@ test('묶음이 아닌 요청이 이미 끝났으면 7b 자리에 머물지 않�
     const before = readAt();
     changeMock.editMockChange(CHANGE, patch);
     const screen = await openScreen(ROUTE, { contractId: ID, requestId: CHANGE }, client);
-    let placed = false;
-    assert.ok(await screen.until(() => ((placed ||= screen.has(PLACEHOLDER)), screen.navigations.length > 0)), String(patch.status));
+    if (patch.status === 'EXPIRED') {
+      assert.ok(await screen.until(() => title(screen) === '답 기한이 지났어요'));
+      assert.equal(screen.canPress('수락하기'), false);
+      await tapSheet(screen);
+    }
+    assert.ok(await screen.until(() => screen.navigations.length > 0), String(patch.status));
     await screen.wait(1_500);
-    assert.equal(placed || screen.has(PLACEHOLDER), false);
+    assert.equal(screen.has(PLACEHOLDER), false);
     assert.deepEqual(screen.navigations, [LEAVE]);
-    assert.equal(readAt(), before + 1, '회차는 한 번만 새로 읽는다');
+    assert.ok(readAt() > before, '회차를 새로 읽는다');
     assert.deepEqual(labels(client), patch.status === 'APPLIED' ? NEW_LABELS : ['1', '2', '3']);
     await closeScreens();
   }

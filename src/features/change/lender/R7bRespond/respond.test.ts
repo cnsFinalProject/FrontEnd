@@ -1,0 +1,106 @@
+// 7b 받은 변경 제안에 답하기를 실제 화면과 목업으로 돌려 본다(가짜 시계). 주인 진성민(4.6.2)
+// 읽기, 답, 서명 훅의 자세한 갈래는 7m 시험(change/shared/ReceivedChangeRoute.test.ts)이 보고, 여기는 7b 가 다른 곳을 본다.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { Screen } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
+import { ANSWER_ID, failReads, identity, leave, openChange, REQUEST_ID, resetChangeTests, sheet, signPaper, spy, tap, tapTwice, title, toasts, until } from '../../shared/testing/changeScreen.ts';
+
+resetChangeTests();
+
+const asked = (screen: Screen) => screen.canPress('수락하기');
+const signing = (screen: Screen) => screen.canPress('원문 보고 서명하기');
+
+test('수락 → 먼저 서명 → 상대 서명 기다림. 수락과 서명은 두 번 눌러도 한 번만 보내고 수락 취소는 없다', async () => {
+  const accepts = spy('mockStoryAccept');
+  const signs = spy('mockStorySign');
+  const host = identity();
+  const screen = await openChange('7b', asked);
+  await screen.press('수락하기');
+  assert.equal(accepts.length, 0);
+  assert.equal(title(screen), '수락할까요?');
+  await tapTwice(screen);
+  await until(screen, () => signing(screen));
+  assert.equal(accepts.length, 1);
+  await signPaper(screen);
+  await until(screen, () => title(screen) === '서명했어요');
+  assert.equal(signs.length, 1);
+  assert.equal(host.opened, 1);
+  assert.equal(screen.button('수락 취소하기'), undefined);
+  await tap(screen);
+  assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/home' });
+});
+
+test('거절: 고른 것만 한 번 보내고 토스트 뒤 약속 상세로. 쓰던 말은 돌아가도 남는다', async () => {
+  const rejects = spy('mockStoryReject');
+  const messages = toasts();
+  const screen = await openChange('7b', asked);
+  await screen.press('거절하기');
+  const field = () => screen.parts('Field')[0] as { value: string; onChangeText: (text: string) => void };
+  await screen.run(() => (screen.parts('Choice')[0] as { onChange: (next: string[]) => void }).onChange(['DATE']));
+  await screen.run(() => field().onChangeText(' 시험 글 '));
+  await screen.press('돌아가기');
+  await screen.press('거절하기');
+  assert.equal(field().value, ' 시험 글 ');
+  await screen.press('거절 보내기');
+  assert.equal(rejects.length, 0);
+  await tapTwice(screen);
+  await until(screen, () => screen.navigations.length > 0);
+  assert.deepEqual(rejects.map((args) => args[1]), [{ reasonCode: 'DATE', message: '시험 글' }]);
+  assert.deepEqual(messages, ['거절을 보냈어요']);
+  assert.deepEqual(screen.navigations, [leave(ANSWER_ID)]);
+});
+
+test('수락 응답을 잃음: 저장돼 있으면 서명으로, 아니면 모른다고 알리고 저절로 다시 보내지 않는다', async () => {
+  const accepts = spy('mockStoryAccept');
+  const saved = await openChange('7b-lost', asked);
+  await saved.press('수락하기');
+  await tap(saved);
+  await until(saved, () => signing(saved));
+  assert.equal(accepts.length, 1);
+  const none = await openChange('7b-lost-none', asked);
+  await none.press('수락하기');
+  await tap(none);
+  await until(none, () => sheet(none)?.primary.label === '확인');
+  assert.equal(accepts.length, 2);
+  await tap(none);
+  assert.equal(asked(none), true);
+});
+
+test('답한 뒤 약속을 못 읽으면 버튼을 막고, 읽히면 그 결과로', async () => {
+  const screen = await openChange('7b', asked);
+  await screen.press('수락하기');
+  const recover = failReads();
+  await tap(screen);
+  await until(screen, () => title(screen) === '불러오지 못했어요');
+  assert.equal(screen.canPress('수락하기'), false);
+  recover();
+  await tap(screen);
+  await until(screen, () => signing(screen));
+});
+
+for (const [scenario, wanted] of [
+  ['7b-expired', /기한/],
+  ['7b-withdrawn', /요청을 거뒀어요/],
+] as const)
+  test(`${scenario}: 끝난 요청으로 들어오면 까닭을 알리고 약속 상세로`, async () => {
+    const screen = await openChange(scenario, (one) => wanted.test(title(one) ?? ''), { requestId: REQUEST_ID });
+    assert.equal(asked(screen), false);
+    await tap(screen);
+    assert.deepEqual(screen.navigations, [leave(ANSWER_ID)]);
+  });
+
+test('보는 사이 상대가 거두면 버튼을 막고 알린다', async () => {
+  const screen = await openChange('7b-live-withdrawn', asked);
+  await until(screen, () => /요청을 거뒀어요/.test(title(screen) ?? ''), 20_000);
+  assert.equal(asked(screen), false);
+});
+
+test('수락하는 순간 답 기한이 지났으면 수락됐다고 하지 않는다', async () => {
+  const screen = await openChange('7b-a5', asked);
+  await screen.press('수락하기');
+  await tap(screen);
+  await until(screen, () => /기한/.test(title(screen) ?? ''));
+  assert.equal(signing(screen), false);
+});

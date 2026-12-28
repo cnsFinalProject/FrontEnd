@@ -39,9 +39,11 @@ type Options = {
   onRejected: () => void;
   /** 거절을 보내다 서버 글로 막힘. 시트가 덮으면 토스트가 안 보인다 */
   onRejectFailed: () => void;
+  /** 화면이 떠 있으면 거절 토스트를 부른 화면이 띄운다(7b 는 다시 제안할 수 있는 날을 이력에서 읽어 함께 말한다, 진성민 12.28) */
+  quiet?: boolean;
 };
 
-export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onRejectFailed }: Options) {
+export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onRejectFailed, quiet = false }: Options) {
   const { contractId, change, paperVersion, view } = data;
   const { changeId } = change;
   const client = useQueryClient();
@@ -54,7 +56,7 @@ export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onReje
   const answer = useChangeAnswer(contractId, {
     onDone: (kind, next) => {
       // 떠난 화면이어도 보낸 결과는 알린다
-      if (kind === 'reject') show(rejectedToast);
+      if (kind === 'reject' && !(quiet && alive.current)) show(rejectedToast);
       if (kind === 'undo' && next.status === 'PENDING') show(undoneToast(next.expiresAt));
       if (!alive.current) return;
       open(null);
@@ -83,9 +85,9 @@ export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onReje
     if (!saved || told.current === lost) return;
     told.current = lost;
     if (lost?.kind === 'undo') return show(undoneToast(expiresAt));
-    show(rejectedToast);
+    if (!quiet) show(rejectedToast);
     onRejected();
-  }, [expiresAt, lost, onRejected, saved]);
+  }, [expiresAt, lost, onRejected, quiet, saved]);
 
   const send = (value: ChangeAnswer) => {
     if (data.sending || data.unread) return;
