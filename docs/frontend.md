@@ -10,7 +10,7 @@
 | 라우팅 | expo-router(파일 하나 = 화면 하나) |
 | 서버 상태 | TanStack Query. 목업에서 실제 API로 바꿔도 화면 코드는 그대로다 |
 | 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)와 토스트(`src/ui/toast.ts`)가 있다. 로그인 세션(기기 번호, 토큰)은 zustand 가 아니라 `src/lib/session.ts`(탁유진)가 들고 있다 |
-| 실행 | 화면 개발은 웹(`expo start --web`). 카카오만 개발 빌드(`expo-dev-client`)에서 확인한다. 포트원 본인인증 창은 Expo Go(`npx expo start --go`)에서도 된다(아래 「휴대폰 앱에서 포트원 창 확인」). 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
+| 실행 | 화면 개발은 웹(`expo start --web`). 카카오 로그인과 안드로이드 앱 안 PDF 보기(`PdfView`, 아래 「안드로이드 PDF 보기 확인」)는 개발 빌드(`expo-dev-client`)에서 확인한다. 포트원 본인인증 창은 Expo Go(`npx expo start --go`)에서도 된다(아래 「휴대폰 앱에서 포트원 창 확인」). 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
 | 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사와 Expo 웹 빌드(`npm run build:web`)를 돌린다 |
 | 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
 
@@ -103,7 +103,7 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `InstallmentList`(회차 목록 칸) | `{items: ScheduleItem[]}`. 회차마다 흰 칸 하나. 항목 = `{key, name, date, amount, paid?, tone?:'default'\|'change'\|'keep', badge?:{label, tone:'split'\|'rejected'\|'change'}, strike?, children?, childTone?:'new'\|'rejected'}`. 나뉜 회차는 칸 안 노랑 줄기와 「둘로 나눠요」 배지, 낸 회차는 금액 자리에 꼬리표 없는 회색 글자(「냈어요」, 받은 쪽 「받았어요」), 지운 금액 줄 긋기, 살구 칸 = 바꾸려는 회차. 거절된 안(`childTone: 'rejected'`, F7c)은 흰 칸 그대로, 맨 위 회차 이름 살구 글자, 회색 줄기, 나뉜 회차 금액 줄 긋기. 읽기 도구는 「지운 금액」, 「거절된 안」을 붙여 읽는다. API 회차를 칸으로 묶는 건 `src/domain/installmentGroups.ts`의 `groupInstallments` | F3a, F4c s1, F4j, F7a, F7b, F7c, F7d |
 | `SumRow`(합계 줄) | `{label, amount, ok, okText?, badText?}`. 「남은 돈 / ✓ 그대로예요 / 20만 원」 형식, 체크는 원 없는 체크(시안 svg 16, 선 3). 상태 칸 : 금액 칸 = 124 : 110(피그마 F7a s3, `size.sumState`, `size.sumAmount`). 안 맞으면 빨강 칸, 글(「1만 원 모자라요」, 「1만 원 넘어요」)은 잘리지 않게 상태 칸이 글 폭만큼 넓어진다. 맞는지는 서버 값이나 `isBalanced`, `balanceGap`(`src/domain/schedule.ts`) | F7a, F7b, F3a 합계 |
 | `Badge`(작은 배지) | `{label, tone?:'soft'\|'due'\|'quiet'\|'white', onPress?, accessibilityLabel?}`. 28 높이 알약, 좌우 11, Bold 13. `soft` = 올리브 연한 면(「영수증 ›」, 「보기 ›」), `due` = 노랑(「이번 차례」, 「확인 중」), `quiet` = 회색(「예정」, 영수증 번호), `white` = 흰 면(파인 줄 안 「내 주계좌」). `onPress` 가 있으면 누르는 자리를 넓힌다(12.18 F5a, 12.21 4.5.1). 회차 고치기 배지는 `InstallmentList`, 테두리 태그는 `ContextBand` 안에 있다 | F5a, F5c, F6f |
-| `PdfView`(앱 안 PDF) | `{bytes, label, hideToolbar?, onError}`. 받은 PDF 바이트를 그린다(주소는 받지 않음). 부모가 높이를 정한다. `canShowPdf()`(`src/lib/pdfFile.ts`)가 false(안드로이드, 휴대폰 웹)면 그리지 말고 안내를 보인다. 웹은 `PdfView.web.tsx` 가 쓰인다. `hideToolbar` 는 브라우저 도구 줄을 숨기는 요청일 뿐 막는 장치가 아니다(웹만). | F4n |
+| `PdfView`(앱 안 PDF) | `{bytes, label, hideToolbar?, onError}`. 받은 PDF 바이트를 그린다(주소는 받지 않음). 부모가 높이를 정한다. iOS 는 `PdfView.tsx`(웹뷰), 안드로이드는 `PdfView.android.tsx`(`react-native-pdf-renderer`), 웹은 `PdfView.web.tsx`(브라우저). `canShowPdf()`(`src/lib/pdfFile.ts`)가 false(휴대폰 웹, 그리는 부품이 없는 안드로이드 앱)면 그리지 말고 안내를 보인다. 앱에서 그리지 못하면 `onError` 를 부른다: 부모는 그 바이트를 다시 넘기지 말고 새로 받아 넘긴다. `hideToolbar` 는 브라우저 도구 줄을 숨기는 요청일 뿐 막는 장치가 아니다(웹만). | F4n |
 | `DashedLine`(점선) | props 없음. 가로 점선 1.5 #E2E4D4, 읽기 도구에서 숨김(12.18 F5a 2204:103, 12.21 4.5.1) | 회차 원장, 영수증 표 |
 | `Note`, `Money`, `Empty` | 아직 없음. 4.1.2 범위 밖(#16)이라 쓰는 화면 작업 때 만들고 props를 이 표에 적는다 | 전부 |
 | `Toggle`(켜기 끄기) | `{value, onValueChange, accessibilityLabel, disabled?, size?:'md'\|'sm'}`. 바닥 50x30 알약 + 흰 손잡이 24(12.10 F10a 「상환 알림」). `size="sm"` = 34x20 + 손잡이 16, 꺼짐 `#CBCABC`(12.10 F1f 「완납 포함」), 누르는 범위는 md 와 같게 44 이상. 켜짐은 올리브 그라데, 꺼짐은 크기와 상관없이 `#CBCABC`(12.18 F10h). 줄 글은 화면이 옆에 두고, 읽기 도구 이름은 꼭 받는다(switch + aria-checked). 서버에 저장하는 동안은 화면이 `disabled`(35% 흐림). 누르는 범위는 바닥을 감싼 44 이상의 누름 칸(hitSlop 은 웹에서 안 먹어서 쓰지 않음, 음수 바깥 여백이라 놓인 자리는 바닥 크기) | F10a 상환 알림, F1f 완납 포함 |
@@ -566,10 +566,12 @@ type ChangeRequest = {
 - 주소 하나(`/contract/[id]/sign/document`)를 두 사람이 같이 쓴다. 주소 값 `pdf`(판 번호)가 있으면 그 판의 PDF 뷰어(s4), 없거나 잘못되면 차용증 보기.
 - 지금 차용증 = 문서 목록(API-DOC-02)에서 두 사람이 서명했고(`signedAt`) 대체되지 않은 마지막 `SIGNED`(`currentContractDocument`). 변경을 수락했어도 새 차용증 서명 전이면 원래 판이고, 말풍선 아래 「지금 약속의 차용증이에요. 새 차용증은 두 사람이 서명하면 바뀌어요」(가안, 7n 4.6.12 이 들어오면 뺀다)를 보인다. 없는 판이나 서명 전인 판 번호로 뷰어를 열면 차용증 보기로 보낸다. 금액과 일정은 그 문서의 `terms`(API-DOC-01)로만 그린다. 「지금 약속」 알약은 체결, 송금 중, 상환 중에만.
 - 내려받기는 서버 `downloadable` 로만 연다. 누를 때마다 API-DOC-01 을 새로 읽고, 아직 잠겨 있으면 a1. 송금이 끝나기를 기다리는 동안은 보일 때 5초마다 약속과 차용증을 다시 읽어 뷰어를 연 채로도 풀린다. 다른 화면에서 돌아오면 약속, 문서 목록, 차용증을 같이 다시 읽는다. 그 가운데 하나라도 볼 수 없음(403, 404)으로 끝나면 그 뒤 통신 오류가 와도 그 읽기가 새로 성공할 때까지 a2 그대로다(F9e 와 같은 `useSeenRead`). 차용증 보기가 본 거부는 새로 연 뷰어도 이어받는다(`usePaperDenied`). a2 인 동안에는 PDF 준비 토스트를 띄우지 않는다.
-- PDF 주소(5분)에는 로그인 토큰을 싣지 않는다. 받기가 403 이면 주소를 새로 읽어 한 번만 더 받는다(`F4nDocument/hooks/signedPdf.ts`). 주소와 바이트는 로그와 저장소에 남기지 않는다.
+- PDF 주소(5분)에는 로그인 토큰을 싣지 않는다. 받기가 403 이면 주소를 새로 읽어 한 번만 더 받는다(`F4nDocument/hooks/signedPdf.ts`). 주소와 바이트는 로그와 저장소에 남기지 않는다. 예외는 안드로이드에서 PDF 를 그리는 동안 앱 전용 캐시에 잠깐 쓰는 임시 파일뿐이다(아래).
 - `GENERATING`, 409 `DOCUMENT_GENERATING` 은 「PDF 만드는 중」이고 화면이 보일 때 3초마다 다시 읽는다. 다 되면 토스트(만드는 중을 본 그 판만).
 - 「다시 불러오기」: 그리지 못한 바이트는 새로 받을 때까지 다시 그리지 않는다. 받는 동안은 「PDF를 불러오는 중이에요」, 다시 받기도 실패하면 「PDF를 불러오지 못했어요」.
-- 앱 안 PDF 는 `PdfView`: 웹은 브라우저 PDF 보기, iOS 는 웹뷰. 안드로이드는 앱 안에서 그리지 못한다: 송금 전에는 볼 수 없다는 안내만 있고(주소를 밖으로 넘기지 않음), 송금 뒤에는 「PDF 내려받기」가 다른 앱으로 연다(`src/api/MISSING.md`).
+- 앱 안 PDF 는 `PdfView`: 웹은 브라우저 PDF 보기, iOS 는 웹뷰, 안드로이드는 `react-native-pdf-renderer`(기기의 `PdfRenderer`, 보기만 되고 저장이나 공유 버튼이 없음). 세 곳 모두 송금 전에도 보인다. 휴대폰 웹과 그리는 부품이 없는 안드로이드 앱(Expo Go, 옛 개발 빌드)은 `canShowPdf()` 가 false 라 PDF 를 받지 않고 안내만 보인다.
+- 안드로이드는 파일만 그릴 수 있어 받은 바이트를 앱 전용 캐시(`cacheDir/pdf-view/view-번호.pdf`)에 잠깐 쓴다(`src/lib/pdfTempFile.android.ts`). 화면을 닫을 때, 로그인이나 로그아웃 때, 앱을 다시 켤 때 지운다. 다른 앱은 읽지 못하고, 파일 주소를 다른 앱에 넘기거나 로그에 남기지 않는다. 쪽 그림의 긴 변은 2048 픽셀, 확대는 4배까지다(그림이 너무 크면 안드로이드가 앱을 끈다. 낮은 기기에서 꺼지면 `MAX_PAGE_PIXELS` 를 1536 으로).
+- **안드로이드 PDF 보기 확인**: `react-native-pdf-renderer` 는 Expo Go 에 없고 이미 만든 개발 빌드에도 없으므로 `npx expo run:android`(또는 EAS)로 **다시 만들어야** 한다. 만들지 않은 앱에서는 멈추지 않고 「이 휴대폰에서는 앱 안에서 PDF를 볼 수 없어요」 안내가 뜬다(`missingPdfPart()`, `src/lib/pdfFile.ts`. 시험으로만 봤고 기기에서는 못 봄). iOS 에는 이 패키지를 넣지 않는다(`react-native.config.js`). 실기기에서 볼 것: 두 쪽짜리 한글 차용증의 글자와 쪽 넘기기, 4배까지 확대하고 옮겨도 꺼지지 않는지, 송금 전에도 보이는지, 기기 뒤로, 닫은 뒤 `adb shell run-as com.baroborrow.app ls cache/pdf-view` 가 비는지, 앱을 강제로 끈 뒤 다시 켜면 남은 파일이 지워지는지, Expo Go 와 다시 만들지 않은 개발 빌드가 멈추지 않는지. 배포용(release) 빌드에서도 한 번 연다. 목업 PDF 는 한 쪽이고 글꼴을 넣지 않아 기기에 따라 한글이 다르게 보이거나 빠질 수 있다. 두 쪽과 한글은 실제 서버 PDF 로 본다. 윈도우에서 로컬로 만들 때는 저장소를 한글이 없는 경로에 둔다(Gradle 이 한글 경로의 `node_modules` 를 찾지 못함).
 
 ## 송금 · 갚기 연동
 
@@ -728,11 +730,11 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - **7l**: 까닭은 묶음의 `endReason`, 거절 이유 칩과 바꾸기 전 회차는 변경 이력(API-CTR-33). 이력을 못 읽었으면 지금 회차로 대신하지 않고 회차 줄을 비운다(끝난 뒤 따로 바꾼 약속일 수 있음). 못 읽은 줄은 그리지 않고, 묶음을 못 읽으면 b7. 「도우미에서 다시 짜기」를 누른 묶음은 앱을 끄기 전까지 다시 7l 로 보이지 않는다(`src/store/helperSeen.ts` `endedBatchId`).
 - **새로 지음(피그마에 없음)**: 상대가 보낸 요청일 때의 a2 글과 버튼, 날짜 미루기 안의 제목(「2월 28일 10만원을 3월 5일로 미뤄요」), 한 분, 세 분일 때의 글, 막힌 안과 거절 뒤 말풍선, 7k 「서명을 기다려요」, 7l 「요청이 끝났어요」(까닭을 모를 때), 안 되는 자동 확인 칩, 빈 말 칸 안내 「말 없이 보내도 돼요」. 디자인이 나오면 바꾼다.
 
-### 갚는 중 변경(7a~7f, 7h) 기준
+### 갚는 중 변경(7a~7f, 7h, 7p) 기준
 
 피그마 12.16 7a 1258:9906, 7b 1258:11076, 7c 1258:11467, 7e 1946:52 와 7d, 7f, 7h. 보내는 쪽은 `/contract/[id]/change`(`change/borrower/SendChangeRoute.tsx`), 받는 쪽은 `/contract/[id]/change/review`(`change/shared/ReceivedChangeRoute.tsx`). API-CTR-02, 22, 29~33, API-DOC-01, 02. 셈과 글은 `src/domain/changeRequest.ts`, 답과 서명의 갈래는 7m 과 같은 `src/domain/bundleReceived.ts`.
 
-- **보내는 쪽 갈래**: 약속, 회차, 이력을 새로 읽은 뒤에 고른다. 내가 보낸 단일 요청이 열려 있으면 답 기다림(7a s3)이나 서명(s4), 묶음이면 도우미(7k), 마지막 요청이 거절됐고 변경이 아직 열려 있으면 7c, 그 밖에는 고치기(s1). 주소 값 `requestId` 를 주면 끝난 변경의 거절 이유도 연다. `requestId` 가 새 일정이 된 내 요청이면 7d 다. 갚는 중이 아니면 약속 상세. 빌려준 사람은 고치기가 7f 이고, 보낸 요청이 열려 있으면 7p 자리 표시다(4.6.14).
+- **보내는 쪽 갈래**: 약속, 회차, 이력을 새로 읽은 뒤에 고른다. 내가 보낸 단일 요청이 열려 있으면 답 기다림(7a s3)이나 서명(s4), 묶음이면 도우미(7k), 마지막 요청이 거절됐고 변경이 아직 열려 있으면 7c, 그 밖에는 고치기(s1). 주소 값 `requestId` 를 주면 끝난 변경의 거절 이유도 연다. `requestId` 가 새 일정이 된 내 요청이면 7d 다. 갚는 중이 아니면 약속 상세. 빌려준 사람도 같은 규칙이고 화면만 다르다: 고치기는 7f, 보낸 뒤와 거절 결과는 7p.
 - **고치기**: 안 끝난 회차 하나를 골라 둘로 나누거나 날짜를 미룬다. 처음 값은 똑같이 둘, 새 날짜는 한 주 뒤(가안). 앞 조각의 금액을 고치면 뒤 조각이 나머지가 된다. 앞당길 수 없고(이미 지난 회차는 오늘부터), 합계가 다르거나 회차가 1,000만 원을 넘으면 다음으로 갈 수 없다. 새 날짜는 모두 다음 안 끝난 회차보다 앞이어야 하고 같은 날도 안 된다(`nextDueOf`, 날짜 고르기의 마지막 날도 같음). 확인 화면에서 자정을 넘겨 날짜가 안 맞게 되면 보내지 않고 고치기로 돌려보내 「날짜를 다시 골라 주세요」를 보인다. 다음 회차가 없으면 끝을 두지 않는다. 한 주 뒤가 다음 회차를 넘으면 그 전날을 처음 값으로 두고, 이미 나눈 회차처럼 다음 회차와 붙어 고를 날이 없으면 그 방법의 탭을 끄고 까닭을 적는다. 보낼 때는 안 끝난 회차 전부를 `newSchedule` 로 보낸다. 그사이 회차가 바뀌면 고치던 안을 버리고 지금 일정에서 다시 시작하고, 모두 갚았으면 「바꿀 회차가 없어요」로 알리고 약속 상세로.
 - **다시 제안**: 7c 에서 가면 거절된 안을 채운다. 이번 변경에서 거절된 내 안과 같으면 「거절된 안과 같아요」와 「다시 고치기」만 둔다. 상대가 보낸 안을 내가 거절한 뒤 보내면 새 변경이라, 상대의 안과 같아도 막지 않고 버튼에 「(2/3)」도 붙이지 않는다(API-CTR-29). 다시 제안 기한(`reproposeUntil`)이 지났거나 요청 3번을 다 썼으면 a1, a2 로 알린다. 「닫기」면 거절 이유가 보이는 화면에 남고 다시 제안 버튼만 꺼져 있다. 변경이 `OPEN` 이 아니면 `reproposeUntil` 이 null 이어도 막는다: 그 변경의 마지막 요청이고 뒤에 다른 변경이 없으면 a1, 그 밖에는 까닭 없이 「다시 제안할 수 없어요」. 요청 뒤 일정이 달라졌으면 지금 회차를 「지금 일정」으로, 거절된 안은 「요청을 보낼 때의 일정」으로 따로 보인다. 7b 거절 화면은 요청이 남았고 원래 상환일 전날까지일 때만 「고쳐서 다시 보낼 수 있어요」라고 한다. 「지금 일정대로 갚기」는 서버에 보내는 것이 없다.
 - **보내기**: 보내기, 거두기, 수락, 거절, 서명은 요청번호가 없어 저절로 다시 보내지 않는다. 결과를 모르면 약속을 먼저 읽어, 같은 일정의 요청이 저장돼 있으면 그 화면으로, 없으면 「아직 확인하지 못했어요」로 알리고 다시 누를 수 있다. 약속도 못 읽었으면 버튼을 막고 「불러오지 못했어요」. 503(`UPSTREAM_UNAVAILABLE`)도 갚기(#112)처럼 결과 모름이다. 서명의 503 은 7m 과 같이 약속을 다시 읽어 아직 서명 전이면 「서명이 아직 저장되지 않았어요」를 띄우고 같은 인증으로 다시 시도하게 한다. a2 「보내지 못했어요」는 앱이 요청을 보내지 못한 때(`NOT_SENT_CODES`)만 띄운다. 7m 의 503 은 전처럼 서버 글이다.
@@ -742,18 +744,20 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - **변경 완료(7d)**: 요청이 `APPLIED` 일 때만 `change/shared/R7dChanged.tsx` 를 그린다. 보낸 쪽(7a, 7f)과 받은 쪽(7b, 7e, 7h)이 같이 쓰고 역할에 따라 「갚을 날」과 「받을 날」만 다르다. 다음 날은 이 화면이 새로 읽은 회차로만 말한다. 「새 차용증 보기」는 지금 판과 대체된 판을 모두 보이고(`src/domain/changedPapers.ts`), PDF 를 만드는 중이면 그 판의 버튼만 끄고 3초마다 읽어 다 되면 토스트로 알린다. 일정은 이미 바뀌었다고 말한다. 문서확인번호는 차용증 보기(F4n)처럼 보이지 않는다(12.08). 바뀐 뒤에 낸 회차가 있으면 새 일정 안에서 냈다고 하고 「남은 돈」 줄은 그리지 않는다.
 - **받은 제안(7b, 7e, 7h)**: 흐름은 `change/shared/respond/RespondChange.tsx` 하나이고 `look` 으로 글과 견준 칸을 고른다. 묶음이 아닌 요청을 빌린 사람이 받으면 7h, 빌려준 사람이 받으면 첫 요청은 7b, 두 번째부터(`requestNo` 가 2 이상) 7e. 7e 와 다시 온 7h 는 같은 변경의 바로 앞 요청과 견주고, 이력을 못 읽으면 제안은 그대로 두고 그 칸만 다시 읽게 한다. 거절 이유는 7b 가 화면, 7e 와 7h 가 시트다. 수락을 막은 갚기가 있으면 배너를 두고 「수락하기」만 끈다. 거절은 된다.
 - **바꿔 주기(7f)**: 규칙이 같아 7a 의 고치기와 확인을 그대로 쓰고 글만 다르다. 보내면 토스트 뒤 약속 상세. 갚기 결과를 기다리면 알림창 대신 배너를 두고 「확인하러 가기」를 끈다.
-- **아직 없음**: 7f 를 보낸 뒤의 답 기다림, 거두기, 거절 결과, 빌려준 사람의 서명은 7p(4.6.14)다. 피그마 7a 와 7f 의 「날짜와 금액 직접 고치기」는 7o(4.6.13)로 가는 버튼이라 그 화면이 나올 때 넣는다.
+- **빌려준 사람이 보낸 뒤(7p)**: 읽기, 거두기, 서명 차례, 끝난 까닭은 7a 와 같은 훅 `change/shared/hooks/useSentChange.ts` 이고 글과 모양만 `change/lender/R7pLenderChange/` 가 정한다. 하린님이 수락만 했으면 서명을 기다리고(거둘 수 없음), 서명까지 하면 띠를 눌러 이어서 서명한다. 거절은 알림창 없이 그 화면의 상태 칸으로 보인다. 다시 보낼 수 있는 날과 남은 횟수는 서버 값(`reproposeUntil`, `changeLimits.requestsMax` 와 `requestNo`)이고, 다시 보낼 수 없으면 버튼 대신 까닭 한 줄을 둔다. 「고쳐서 다시 보내기」는 7f 를 거절된 안으로 채워 연다.
+- **아직 없음**: 피그마 7a 와 7f 의 「날짜와 금액 직접 고치기」는 7o(4.6.13)로 가는 버튼이라 그 화면이 나올 때 넣는다.
 
 도우미가 보낸 요청의 서명은 `/helper?contractId=1071&devState=b8` 에서 「새 차용증 보고 서명하기」로 연다(`helperPaper.ts`, 서명하면 1071 이 새 일정과 새 차용증으로 바뀐다). 원문은 1071 에만 있다.
 
-개발 모드 목업 주소(`?devState=값`, 목업은 `src/api/mock/fixtures/changeStory.ts`). 이하린이 박도윤에게 30만 원을 3회로 갚는 이야기, 이야기 시각 2027-02-10 20:14 부터. 1091 과 1092 는 서로 이어지지 않는다.
+개발 모드 목업 주소(`?devState=값`, 목업은 `src/api/mock/fixtures/changeStory.ts`). 이하린이 박도윤에게 30만 원을 3회로 갚는 이야기, 이야기 시각 2027-02-10 20:14 부터. 1091 과 1092 는 서로 이어지지 않는다. 상황 `7f` 로 보낸 요청만 1091 에도 생겨, 7h 에서 답하고 서명하면 1092(7p)에 이어진다. 웹에서 주소를 새로 치면 목업이 처음으로 돌아가므로 이 흐름은 시험(`lenderChange.test.ts`)으로 보고, 손으로는 `7f-live`, `7p-live` 를 쓴다.
 
 - 7a `/contract/1091/change`: `7a`(고치기), `7a-live`(보내고 8초 뒤 상대가 수락하고 서명), `7a-wait`, `7a-accepted`(상대 서명 전), `7a-sign`, `7a-live-reject`, `7a-live-expired`, `7a-withdraw-late`, `7a-after-theirs`(상대가 보낸 안을 내가 거절한 뒤, `&type=POSTPONE` 이면 처음 값이 그 안과 같음), `7a-tight`(2-1회차와 2-2회차가 하루 차이), `7a-applying`(두 사람 서명 뒤 아직 수락됨), 막힘 `7a-open`, `7a-theirs`, `7a-fail`, `7a-limit`, `7a-repaying`, `7a-stale`, 응답을 잃음 `7a-lost`(저장됨), `7a-lost-503`(저장됐는데 503), `7a-lost-none`(안 됨).
 - 7c `/contract/1091/change`: `7c`, `7c-noreason`, `7c-postpone`, `7c-again`, 끝난 변경 `7c-late`, `7c-full`, `7c-old`(그 뒤 일정이 바뀜)는 `&requestId=9101` 을 붙인다.
 - 7b `/contract/1092/change/review`: `7b`, `7b-postpone`, `7b-nomessage`, `7b-sign`, `7b-signed`, `7b-live-withdrawn`, `7b-live-applied`, `7b-a5`, `7b-repaying`, `7b-balance`, `7b-lost`, `7b-lost-none`, `7b-503`(안 됐는데 503). 끝난 상황 `7b-expired`, `7b-withdrawn`, `7b-applied` 는 `&requestId=9101` 을 붙인다.
 - 7d 는 모두 `&requestId=9101` 을 붙인다: `/contract/1091/change` `7d`, `7d-making`(8초 뒤 PDF 준비), `/contract/1092/change/review` `7d-lender`, `/contract/1091/change/review` `7d-offer`.
 - 7e `/contract/1092/change/review`: `7e`, `7e-postpone`, `7e-after-withdraw`, `7e-sign`, `7e-repaying`.
-- 7f `/contract/1092/change`: `7f`, `7f-wait`(7p 자리 표시), `7f-open`, `7f-theirs`, `7f-repaying`, `7f-limit`, `7f-stale`, `7f-rejected`, `7f-lost`.
+- 7f `/contract/1092/change`: `7f`, `7f-live`(보내고 8초 뒤 상대가 수락, 다시 8초 뒤 서명), `7f-open`, `7f-theirs`, `7f-repaying`, `7f-limit`, `7f-stale`, `7f-lost`.
+- 7p `/contract/1092/change`: `7p`, `7p-postpone`, `7p-live`(8초 뒤 수락, 다시 8초 뒤 서명), `7p-accepted`, `7p-sign`, `7p-sign-postpone`, `7p-reject`, `7p-reject-noreason`, `7p-live-reject`, `7p-live-expired`(답 기한), `7p-live-sign-expired`(서명 기한), 서명이 막힘 `7p-repaying`, `7p-balance`, 거두기 `7p-withdraw-late`, `7p-withdraw-lost`(거뒀는데 응답만 잃음), `7p-withdraw-lost-none`. 끝난 변경 `7p-reject-late`, `7p-reject-full` 은 `&requestId=9101` 을 붙인다.
 - 7h `/contract/1091/change/review`: `7h`, `7h-postpone`, `7h-again`, `7h-sign`, `7h-signed`, `7h-live-applied`, `7h-repaying`, `7h-balance`, `7h-lost`, `7h-lost-none`. 끝난 상황 `7h-expired`, `7h-withdrawn` 은 `&requestId=9101` 을 붙인다.
 
 ### 묶음 조정 요청 받기(7m) 기준
@@ -847,7 +851,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - `src/lib/kakao.ts`에는 SDK 호출 하나(`getKakaoAccessToken()`)만 두고, 로그인과 연동이 같이 쓴다. 웹·목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려주게 한다(auth 목업을 만들 때 연결).
 - `expired` 스위치는 정의만 있고 읽는 목업이 아직 없다(변경 PR 에서 연결). `helperOff` 는 도우미 목업(`src/api/mock/fixtures/assistant.ts`, API-AI-01, 09)이 읽는다. `kakaoNotLinked` 는 카카오 로그인 목업(`src/api/mock/fixtures/signup.ts`)이 읽는다. `noMainAccount`는 연결 목업과 내 정보 목업(`getMe`)이 읽는다. 패널 레이블 끝의 「(목업 없음)」은 연결하는 PR 에서 뗀다.
 - 로그인·연동 API에는 카카오 액세스 토큰만 보낸다(요청 값은 백엔드와 맞추는 중). 리프레시 토큰과 프로필은 보내지 않는다. 토큰은 로그와 오류 리포트에 남기지 않는다.
-- Android 패키지명과 서명 키의 키 해시, iOS 번들 ID를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
+- Android 패키지명(`com.baroborrow.app`, `app.json`)과 서명 키의 키 해시, iOS 번들 ID(같은 이름, `app.json` 에는 4.1.8 에서 넣음)를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
 - 백엔드와 맞출 것: 환경별 API 주소. API-USR-14(로그인)·15(연동) 요청 값. v0.6.15는 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 명세에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).
 - 완료 확인: Android/iOS 개발 빌드에서 카카오 로그인 뒤 앱으로 돌아온다. 카카오톡 설치·미설치 기기 모두 된다. 로그인 취소·토큰 만료·네트워크 오류에서 원래 화면으로 돌아온다. F10c로 연동한 뒤 그 카카오로 로그인된다.
 

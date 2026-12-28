@@ -2,7 +2,7 @@
 // 파일로 넘기는 것(lib/pdfFile)만 가짜로 바꿔 무엇을 몇 번 넘겼는지 센다.
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 import type * as Received from '../../../../api/mock/fixtures/bundleReceived.ts';
 import type * as Change from '../../../../api/mock/fixtures/change.ts';
@@ -13,8 +13,57 @@ import type * as TransferLog from '../../../../api/mock/fixtures/transferLog.ts'
 import type * as DevState from '../../../../store/devState.ts';
 import type { ContractDetail, DocumentList, InstallmentList, SignedDocument } from '../../../../types/index.ts';
 import type * as ToastStore from '../../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real, setCanGoBack, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, fakePackage, openScreen as openRealClock, query, real, setCanGoBack, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 import { watchToasts } from '../testing/signing.ts';
+
+/** 안드로이드 앱에 PDF 를 그리는 부품이 있는지(없음 = Expo Go, 옛 개발 빌드). 개발 모드에서만 본다 */
+let builtIn = true;
+fakePackage('react-native', { UIManager: { hasViewManagerConfig: (name: string) => builtIn && name === 'RNPdfRendererView' } });
+/** 그 앱을 개발 모드로 흉내 내 돌린다 */
+async function onAndroidDev(has: boolean, work: () => Promise<void>): Promise<void> {
+  const g = globalThis as { __DEV__?: boolean };
+  g.__DEV__ = true;
+  builtIn = has;
+  try {
+    await work();
+  } finally {
+    g.__DEV__ = false;
+    builtIn = true;
+  }
+}
+
+/** 이 시험이 가짜 시계로 도는지. 켠 시험은 목업 지연을 실제로 기다리지 않는다 */
+let clockOn = false;
+function startClock(): void {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  clockOn = true;
+}
+function stopClock(): void {
+  if (clockOn) mock.timers.reset();
+  clockOn = false;
+}
+/** 시계를 10ms 씩 돌린다. 사이사이 약속(promise)이 끝나게 두어 이어서 거는 타이머가 제때 걸린다 */
+async function pass(ms: number): Promise<void> {
+  const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+  await settled();
+  for (let left = ms; left > 0; left -= 10) {
+    mock.timers.tick(Math.min(10, left));
+    await settled();
+  }
+}
+/** openScreen 과 같고, startClock 을 부른 시험에서는 wait 와 until 이 가짜 시계를 돌린다 */
+async function openScreen(...args: Parameters<typeof openRealClock>): ReturnType<typeof openRealClock> {
+  const screen = await openRealClock(...args);
+  if (!clockOn) return screen;
+  const wait = async (ms: number) => {
+    await Promise.all([screen.wait(ms), pass(ms)]);
+  };
+  const until = async (done: () => boolean, ms = 5_000) => {
+    for (let passed = 0; passed < ms && !done(); passed += 50) await wait(50);
+    return done();
+  };
+  return { ...screen, wait, until };
+}
 
 const { BORROWER_CONTRACT_ID, LENDER_CONTRACT_ID, MINJAE_CONTRACT_ID } = real<typeof Contract>('api/mock/fixtures/contract');
 const { NEGOTIATE_SEED_IDS, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
@@ -42,6 +91,8 @@ type SheetProps = { title: string; primary: { label: string; onPress: () => void
 const pressable = (screen: Screen, label: string) => screen.parts('Pressable').find((part) => part.accessibilityLabel === label);
 const tap = (screen: Screen, label: string) => screen.run(() => (pressable(screen, label)?.onPress as () => void)());
 const sheetTitle = (screen: Screen) => (screen.sheet() as SheetProps | undefined)?.title;
+/** a1 의 둘째 줄 */
+const lockedRest = (screen: Screen) => (screen.sheet() as { body?: { props: { children: string[] } } } | undefined)?.body?.props.children[1];
 const ready = (screen: Screen) => screen.until(() => Boolean(pressable(screen, 'PDF 보기')));
 
 const saved = { ...api };
@@ -63,6 +114,7 @@ test.beforeEach(() => {
 });
 test.afterEach(async () => {
   await closeScreens();
+  stopClock();
   toasts.stop();
   useDevState.getState().reset();
   Object.assign(api, { getSignedDocument: saved.getSignedDocument, fetchSignedBytes: saved.fetchSignedBytes });
@@ -341,7 +393,7 @@ test('뷰어: PDF 를 앱 안에서 못 보는 기기에는 만드는 중에 「
   const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator') as PropertyDescriptor;
   useDevState.setState({ signedPdfMaking: true });
   try {
-    for (const [platform, userAgent, here] of [['web', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', true], ['ios', '', true], ['web', 'Mozilla/5.0 (Linux; Android 10; K) Mobile', false], ['android', '', false]] as const) {
+    for (const [platform, userAgent, here] of [['web', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', true], ['ios', '', true], ['web', 'Mozilla/5.0 (Linux; Android 10; K) Mobile', false], ['android', '', true]] as const) {
       Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, maxTouchPoints: 0 } });
       const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), platform);
       assert.ok(await screen.until(() => screen.has('PDF를 만드는 중이에요')), platform);
@@ -753,30 +805,72 @@ test('뷰어: 없는 판과 아직 서명 전인 판은 차용증 보기로 보�
   assert.equal(denied.parts('PdfView').length, 0);
 });
 
-test('안드로이드: PDF 를 받지 않고 안내만, 송금 전에는 주소를 넘기지 않는다. 잠김 글은 원문이라고 하지 않는다', async () => {
-  let bytes = 0;
-  api.fetchSignedBytes = async () => ((bytes += 1), new Uint8Array(1));
+test('안드로이드도 송금 전에 앱 안에서 PDF 를 그리고, 주소는 다른 앱에 넘기지 않는다', async () => {
+  startClock();
   const locked = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'android');
-  assert.ok(await locked.until(() => locked.has('앱 안에서 PDF를 볼 수 없어요')));
-  assert.equal(locked.has('다른 앱으로 열어요'), false);
+  assert.ok(await locked.until(() => locked.parts('PdfView').length === 1));
+  assert.ok(locked.has('송금이 끝나면 열려요'));
   assert.equal(locked.canPress('PDF 내려받기'), false);
+  assert.deepEqual(handed, []);
   await locked.close();
 
-  const paper = await openScreen(PAPER, { contractId: BEFORE }, newClient(), 'android');
-  assert.ok(await ready(paper));
-  await tap(paper, '내려받기');
-  assert.ok(await paper.until(() => sheetTitle(paper) === '내려받기는 잠겨 있어요'));
-  const words = (node: unknown): string => (typeof node === 'string' ? node : Array.isArray(node) ? node.map(words).join('') : words((node as { props?: { children?: unknown } } | null)?.props?.children ?? ''));
-  const body = words((paper.sheet() as unknown as { body: unknown }).body);
-  assert.ok(body.includes('조건과 서명 기록은') && !body.includes('원문'));
-  assert.deepEqual(handed, []);
-  await paper.close();
-
   const open = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'android');
-  assert.ok(await open.until(() => open.has('다른 앱으로 열어요')));
+  assert.ok(await open.until(() => open.canPress('PDF 내려받기') && open.parts('PdfView').length === 1));
   await open.press('PDF 내려받기');
   assert.ok(await open.until(() => handed.length === 1));
+});
+
+test('안드로이드 개발 빌드: 그리는 부품이 있으면 그리고, 없으면(Expo Go, 옛 빌드) PDF 를 받지 않고 안내와 「만드는 중」만', async () => {
+  startClock();
+  const read = saved.fetchSignedBytes as (...input: unknown[]) => Promise<Uint8Array>;
+  let bytes = 0;
+  api.fetchSignedBytes = (...input: unknown[]) => ((bytes += 1), read(...input));
+  await onAndroidDev(true, async () => {
+    const screen = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'android');
+    assert.ok(await screen.until(() => screen.parts('PdfView').length === 1));
+    assert.equal(bytes, 1);
+    await screen.close();
+  });
+  bytes = 0;
+  await onAndroidDev(false, async () => {
+    const locked = await openScreen(VIEWER, { contractId: BEFORE, version: 1 }, newClient(), 'android');
+    assert.ok(await locked.until(() => locked.has('앱 안에서 PDF를 볼 수 없어요') && locked.has('송금이 끝나면 열려요')));
+    assert.equal(locked.has('다른 앱으로 열어요'), false);
+    assert.equal(locked.canPress('PDF 내려받기'), false);
+    await locked.close();
+
+    const paper = await openScreen(PAPER, { contractId: BEFORE }, newClient(), 'android');
+    assert.ok(await ready(paper));
+    await tap(paper, '내려받기');
+    assert.ok(await paper.until(() => lockedRest(paper)?.includes('조건과 서명 기록은') === true));
+    await paper.close();
+
+    const open = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'android');
+    assert.ok(await open.until(() => open.has('아래 버튼을 누르면 다른 앱으로 열어요')));
+    assert.equal(open.parts('PdfView').length, 0);
+    await open.close();
+
+    useDevState.setState({ signedPdfMaking: true });
+    const making = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'android');
+    assert.ok(await making.until(() => making.has('PDF를 만드는 중이에요')));
+    assert.equal(making.has('다 되면 여기에 보여요'), false);
+    await making.close();
+  });
   assert.equal(bytes, 0);
+});
+
+test('뷰어: 깨진 PDF 를 다시 불러오는 동안 깨진 것을 다시 그리지 않고, 새로 받은 것을 그린다', async () => {
+  startClock();
+  const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'android');
+  assert.ok(await screen.until(() => screen.parts('PdfView').length === 1));
+  const first = screen.parts('PdfView')[0].bytes;
+  await screen.run(() => (screen.parts('PdfView')[0].onError as () => void)());
+  assert.ok(screen.has('PDF를 불러오지 못했어요'));
+  await screen.press('다시 불러오기');
+  assert.ok(await screen.until(() => screen.has('PDF를 불러오는 중이에요')));
+  assert.equal(screen.parts('PdfView').length, 0);
+  assert.ok(await screen.until(() => screen.parts('PdfView').length === 1));
+  assert.notEqual(screen.parts('PdfView')[0].bytes, first);
 });
 
 test('휴대폰 웹: PDF 를 받지도 그리지도 않고 안내만, 송금 뒤에는 내려받을 수 있다. 데스크톱 웹은 그대로 그린다', async () => {
@@ -799,6 +893,11 @@ test('휴대폰 웹: PDF 를 받지도 그리지도 않고 안내만, 송금 뒤
       assert.ok(await locked.until(() => locked.has('휴대폰 웹에서는 PDF를 볼 수 없어요') && locked.has('송금이 끝나면 열려요')), agent);
       assert.deepEqual([locked.parts('PdfView').length, locked.canPress('PDF 내려받기'), bytes], [0, false, 0], agent);
       await locked.close();
+      const paper = await openScreen(PAPER, { contractId: BEFORE }, newClient(), 'web');
+      assert.ok(await ready(paper), agent);
+      await tap(paper, '내려받기');
+      assert.ok(await paper.until(() => lockedRest(paper)?.includes('조건과 서명 기록은') === true), agent);
+      await paper.close();
       const open = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, newClient(), 'web');
       assert.ok(await open.until(() => open.has('아래 버튼을 누르면 내려받아요')), agent);
       await open.press('PDF 내려받기');

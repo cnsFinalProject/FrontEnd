@@ -377,7 +377,15 @@ export function rejectedCopy(peer: string, reproposeUntil: string | null): Dialo
   return plain(`${peer}이 거절했어요`, '지금 일정대로 갚아요.', reproposeUntil && `${longDate(reproposeUntil)}까지 고쳐서 다시 제안할 수 있어요.`);
 }
 /** 7a a4 */
-export const noAnswerCopy: DialogCopy = plain('답 기한이 지났어요', '지금 일정대로 갚아요.', '24시간 안에 답이 없어서 요청이 끝났어요.');
+export const noAnswerCopy = (lender = false): DialogCopy => plain('답 기한이 지났어요', lender ? '지금 일정대로 받아요.' : '지금 일정대로 갚아요.', '24시간 안에 답이 없어서 요청이 끝났어요.');
+/** 7p 서명 기한 지남. 기한을 모르면 시각 없이 말한다 */
+export function signExpiredCopy(signDueAt: string | null | undefined): DialogCopy {
+  const due = deadlineText(signDueAt);
+  return plain('서명 기한이 지났어요', due ? `${due}까지 두 분 서명이 끝나지 않았어요.` : '기한 안에 두 분 서명이 끝나지 않았어요.', '일정은 바뀌지 않았어요.');
+}
+/** 보낸 쪽이 서명하려는데 결과를 기다리는 갚기가 있음(7a s4, 7p) */
+export const sentRepayingCopy = (peer: string, lender: boolean): DialogCopy =>
+  lender ? plain('결과를 기다리는 갚기가 있어요', `${peer}이 보낸 돈을 확인하는 중이에요.`, '결과가 나오면 서명할 수 있어요.') : { title: '결과를 기다리는 갚기가 있어요', lines: [{ text: '갚기 결과가 나오면 서명할 수 있어요.' }] };
 /** 7a a5 */
 export const withdrawCopy: DialogCopy = plain('요청을 거둘까요?', '거두면 지금 일정 그대로예요.', '변경 횟수는 줄지 않고 요청 횟수만 1번 세요.');
 /** 피그마에 없음: 거두기 결과를 모르고 요청은 아직 그대로 */
@@ -390,6 +398,9 @@ export function reproposeBlockCopy(block: ReproposeBlock, result: RejectedResult
   const until = result.reproposeUntil ? `${longDate(result.reproposeUntil)}이` : '다시 제안할 수 있는 날이';
   return plain('다시 제안 기한이 지났어요', '지금 일정 그대로예요.', `${until} 지나 이번 변경이 끝났어요.`, '변경 횟수는 줄지 않았어요.');
 }
+/** 7p 거절 상태 칸: 다시 보낼 수 없는 까닭 한 줄 */
+export const blockedLine = (block: ReproposeBlock, requestsMax: number): string =>
+  block === 'full' ? `이번 변경에서 요청 ${requestsMax}번을 다 썼어요` : block === 'late' ? '다시 보낼 수 있는 기한이 지났어요' : '이 요청이 들어 있던 변경은 끝났어요';
 /** 7c a3. 변경을 끝내는 API 가 없어 피그마의 「이번 변경을 끝내면 다시 제안을 쓸 수 없어요」 대신 실제로 일어나는 일만 말한다 */
 export const keepCopy = (reproposeUntil: string | null): DialogCopy =>
   plain('다시 제안하지 않을까요?', '지금 일정대로 갚아요.', reproposeUntil && `${longDate(reproposeUntil)}까지는 마음이 바뀌면 다시 제안할 수 있어요.`);

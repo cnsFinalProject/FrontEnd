@@ -110,6 +110,11 @@ export function signMockPeer(contractId: number): void {
   changeMock.unsigned.delete(contractId);
 }
 
+/** 수락했지만 상대가 아직 새 차용증에 서명하지 않음(목업 상황) */
+export function holdMockPeer(contractId: number): void {
+  changeMock.unsigned.add(contractId);
+}
+
 /** 상대가 새 차용증에 아직 서명하지 않았는지(목업 상황) */
 export const isMockPeerUnsigned = (contractId: number): boolean => changeMock.unsigned.has(contractId);
 
@@ -123,6 +128,9 @@ const isOpenStatus = (status: ChangeRequest['status'] | undefined) => status ===
 const isOpen = (change: ChangeRequest) => isOpenStatus(change.status);
 
 const listOf = (contractId: number) => changeMock.changes.get(contractId) ?? [];
+
+/** 그 약속의 지금 변경에서 오간 요청 모두 */
+export const mockChangesOf = (contractId: number): readonly ChangeRequest[] => listOf(contractId);
 
 /** 그 약속에 마지막으로 보낸 요청. 없으면 null */
 export function lastMockChange(contractId: number): ChangeRequest | null {

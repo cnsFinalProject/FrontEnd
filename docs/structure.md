@@ -267,7 +267,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F4e(4.4.4)로 만든 것: `lender/F4eSignProgress.tsx` 가 `lender/F4cReadAndSign/F4cSigned.tsx`(s3 기다림, s4 체결)에 앱바 제목 「서명 진행」, a1 글, 늦은 취소 안내를 넘긴다. a1 글은 F4h a2(s6)와 같아 `shared/parts/SignDialogs.tsx` `cancelAfterSignCopy` 를 같이 쓴다. 시험은 `lender/F4eSignProgress.test.ts`.
 - F4h(4.4.6)로 만든 것: `borrower/F4hSafetyToSign/`(`F4hSafetyToSign.tsx` 가 구역마다 `shared/SafetyCheck`, `shared/ReadAndSign` 에 빌리는 사람의 질문과 글을 넘김, `.copy.ts` a1, 서명 전 a2 글), `shared/hooks/repayPlanText.ts`(질문 3 아래 갚는 일정 한 줄), `shared/signScreen.ts`(서명 화면들이 같이 받는 값), 시험 도우미 `shared/testing/signing.ts`.
 - F4m(4.4.9)으로 만든 것: `borrower/F4mSafetyStop.tsx`(틀만. 본문은 F4b 와 같은 `shared/parts/SafetyStopBody.tsx`), 시험 `borrower/F4mSafetyStop.test.ts`. `SignRoute` 가 상세의 내 역할로 F4b 와 F4m 을 고른다.
-- F4n(4.4.10)으로 만든 것: `shared/F4nDocument/`(`F4nDocument.tsx` 차용증 보기, `F4nPdfViewer.tsx` 뷰어 s4, `.dialogs.tsx` a1 과 내려받기 실패, 아직 서명 전), `parts/PaperCard.tsx`, `parts/RecordCard.tsx`, `parts/PaperButton.tsx`, `hooks/signedPdf.ts`(받는 순서), `useSignedPaper`, `usePaperPdf`, `useSavePaper`, 글 `src/domain/signedPaper.ts`, 앱 안 PDF `src/ui/PdfView.tsx`(`.web.tsx`), 파일로 넘기기 `src/lib/pdfFile.ts`. 「송금 기록 ›」 줄은 F4o(4.4.11)로 간다. 보는 사이 송금이 도착하거나 돌아오면 다시 읽는다. 새 차용증(7n, 4.6.12)도 이 폴더를 이어 쓴다.
+- F4n(4.4.10)으로 만든 것: `shared/F4nDocument/`(`F4nDocument.tsx` 차용증 보기, `F4nPdfViewer.tsx` 뷰어 s4, `.dialogs.tsx` a1 과 내려받기 실패, 아직 서명 전), `parts/PaperCard.tsx`, `parts/RecordCard.tsx`, `parts/PaperButton.tsx`, `hooks/signedPdf.ts`(받는 순서), `useSignedPaper`, `usePaperPdf`, `useSavePaper`, 글 `src/domain/signedPaper.ts`, 앱 안 PDF `src/ui/PdfView.tsx`(iOS, `.android.tsx`, `.web.tsx`), 안드로이드 임시 파일 `src/lib/pdfTempFile.android.ts`(시작은 `app/_layout.tsx`), 파일로 넘기기 `src/lib/pdfFile.ts`. 「송금 기록 ›」 줄은 F4o(4.4.11)로 간다. 보는 사이 송금이 도착하거나 돌아오면 다시 읽는다. 새 차용증(7n, 4.6.12)도 이 폴더를 이어 쓴다.
 - 같이 쓰는 조각: 요약본 카드 `sign/shared/parts/SummaryCard.tsx`, 멈춤 화면 본문 `sign/shared/parts/SafetyStopBody.tsx`(F4b, F4m). 원문과 서명칸은 이미 정해진 `ui/sign/SignDocument`.
 
 ### 4-6. 대여 송금 `fund/` (주인 진성민)
@@ -357,7 +357,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 피그마 7d, 7n 제목은 「변경 합의서」지만 화면 글자는 이미 「새 차용증」이다(기능명세 v0.15부터 합의서 없음). 코드 이름도 `NewDocument`.
 - 바뀌기 전 / 후 회차 비교 카드는 `change/shared/parts/BeforeAfter.tsx`(7a, 7b, 7d, 7e, 7h, 7n).
 - 7a와 7b는 12.12에 새 차용증 서명 구역이 늘었다(7a s4b 원문 읽기, s4c 본인인증과 서명 / 7b s3b 원문 읽기, s3c 본인인증과 서명). 7b는 구역 5개라 큰 화면이다.
-- 7a~7f, 7h 는 12.16 판으로 만들었다(4.6.1~4.6.7). 받은 제안 셋(7b, 7e, 7h)은 두 역할이 같은 규칙이라 `change/shared/respond/` 의 흐름을 같이 쓰고, 7f 는 7a 의 화면을 쓴다. 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a~7f, 7h) 기준」.
+- 7a~7f, 7h 는 12.16 판으로 만들었다(4.6.1~4.6.7). 받은 제안 셋(7b, 7e, 7h)은 두 역할이 같은 규칙이라 `change/shared/respond/` 의 흐름을 같이 쓰고, 7f 는 7a 의 화면을 쓴다. 7p(4.6.14)는 `R7pLenderChange.tsx`(기다림과 서명), `R7pRejected.tsx`(거절 결과), `SentHead.tsx` 이고, 보낸 뒤의 규칙은 7a 의 `R7aWaiting.tsx` 와 함께 `change/shared/hooks/useSentChange.ts` 를 쓴다. 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a~7f, 7h, 7p) 기준」.
 
 ### 4-12. 도우미 `helper/` (주인 탁유진)
 
