@@ -59,7 +59,7 @@ export function noticeTime(createdAt: string, today: string): string {
   return `${dotDateOf(createdAt)}(${weekdayOf(date)}) ${clock}`;
 }
 
-/** 상환 일정 도우미 알림(ASSISTANT_SHORTFALL 등). 빌린 사람만 받아 갚을 약속이고, 분류(category)는 상환으로 오지만(가안) 「도우미」로 보인다 */
+/** 상환 일정 도우미 알림(ASSISTANT_SHORTFALL 등). 빌린 사람만 받아 갚을 약속이고, 분류(category)는 상환으로 오지만(API 명세 v0.6.73) 「도우미」로 보인다 */
 export const isHelperNotice = (notice: Pick<Notice, 'type'>): boolean => notice.type.startsWith('ASSISTANT_');
 
 /** 누르면 알림창이 뜨는 내 계정 알림. pin PIN 잠김, session 다른 휴대폰 로그인 */

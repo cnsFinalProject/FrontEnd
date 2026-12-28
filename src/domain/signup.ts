@@ -143,7 +143,7 @@ export const CONSENT_AGAIN_TOAST = '약관이 바뀌었어요, 다시 동의해 
 /**
  * F1c 주계좌 후보(API-USR-06)를 못 받았을 때.
  * a2 = 은행 답이 늦음(503, 연결 끊김, 시간 초과), expired = 가입 기한 지남, lost = 로그인부터,
- * replaced = 다른 기기에서 로그인해 끊김(F1a a2), toast = 그 밖(서버 글)
+ * replaced = 다른 기기에서 로그인해 끊김(F1a), toast = 그 밖(서버 글)
  */
 export function accountLoadFailure(code: string | undefined): 'a2' | 'expired' | 'lost' | 'replaced' | 'toast' {
   if (!code || RESULT_UNKNOWN.has(code)) return 'a2';

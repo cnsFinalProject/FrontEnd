@@ -452,7 +452,7 @@ test('주소의 번호가 잘못됐으면 「약속을 찾을 수 없어요」',
   }
 });
 
-test('로그인이 풀리면 토큰을 지우고 같은 화면의 s1, 다른 기기 로그인이면 F1a a2', async () => {
+test('로그인이 풀리면 토큰을 지우고 같은 화면의 s1, 다른 기기 로그인이면 F1a(reason=replaced)', async () => {
   const mock = connect as { getInvite: typeof ConnectMock.getInvite };
   const original = mock.getInvite;
   try {

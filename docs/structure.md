@@ -157,7 +157,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 | 피그마 | 화면 | 파일 | 알림창 | 새 판 |
 |---|---|---|---|---|
-| F1a | 시작, 가입과 로그인 고르기 | `auth/F1aStart.tsx` | a1, a2 | 1648:29 |
+| F1a | 시작, 가입과 로그인 고르기 | `auth/F1aStart.tsx` | a1 | 1648:29 |
 | F1b | 가입, 아이디부터 본인인증까지 | `auth/F1bSignup/` (큰 화면) | a1~a8 | 1648:87 |
 | F1c | 주계좌 등록 (등록된 계좌가 없으면 s1 앞에 계좌 등록, 화면 없음. 12.18 결정) | `auth/F1cMainAccount.tsx` | a2, a3 | 1648:445 |
 | F1d | PIN 정하고 가입 끝 | `auth/F1dSetPin.tsx` | a1~a4 (a3 = 카카오톡 연동) | 1681:43 |
@@ -171,7 +171,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 
 - 로그인 전 화면이라 역할 폴더가 없다.
 - 화면 이동(4.1.3): `auth/parts/FirstScreen`(앱을 켰을 때 첫 화면), `MemberGate`(로그인 없이 회원 화면 막기), `SessionEndWatcher`(로그인 끝, 4.1.4). 첫 화면과 로그인 없이 여는 화면 목록은 `auth/hooks/entry.ts`(테스트 있음), 쌓인 화면을 걷고 가기는 `auth/hooks/restartAt.ts`. 규칙은 [frontend.md](frontend.md) 「첫 화면과 로그인 문」.
-- F1a 알림창: a1 「아직 연결 안 됐어요」(카카오로 로그인했는데 연결된 아이디가 없을 때, F-USR-02), a2 「다른 기기에서 로그인해서 로그아웃되었어요」(F-USR-14, F-NTF-05).
+- F1a 알림창: a1 「아직 연결 안 됐어요」(카카오로 로그인했는데 연결된 아이디가 없을 때, F-USR-02), 피그마 a2 「다른 기기에서 로그인해서 로그아웃되었어요」는 띄우지 않는다(F-USR-14, F-NTF-05, 12-28).
 - F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
 - F1b 폴더: `F1bSignup.tsx`(구역 고르기와 API), `F1bSignup.dialogs.tsx`(a1~a8), `parts/AccountStep`(s1), `TermsStep`(s2), `GuideStep`(s3), `DoneStep`(s5). s4 는 F1h 의 `IdentityPlate` 를 머리줄만 바꿔 쓰고, 「본인인증 하기」로 포트원 창을 연다(12.19 결정). `signupMemory.ts` 는 가입 요청 토큰을 앱 메모리에 30분까지 두어, 화면을 나갔다 와서 같은 아이디로 가입하면 s2 부터 잇는다(기기에 저장하지 않음).
 - 「카카오톡 연동하시겠어요?」는 피그마 F1d 알림창 a3이다 → `F1dSetPin.dialogs.tsx`의 `A3KakaoLink`(12.09 결정, 문구는 시안 v2).
@@ -223,7 +223,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F2b(4.3.2)로 만든 것: `starter/F2bInviteById/`(`F2bInviteById.tsx` 주소 값으로 흐름 고르기, `FindFlow.tsx` s1 찾기와 보내기, `WaitFlow.tsx` s2, s3 다시 읽기와 거두기, `S1FindById`, `S2WaitInvite`, `.dialogs.tsx` a1, a1b, a2~a5 와 「보냈는지 모름」(흐름마다 창 하나), `hooks/inviteForm.ts` 칸 규칙과 실패 나누기, 주소 값 읽기, `hooks/inviteStage.ts` 상태 → 구역, 남은 시간. 둘 다 테스트), `inviteFlow.test.ts` 실제 화면을 목업으로 돌림). 구역은 3개지만 흐름이 둘이라 폴더로 나눴다. F2c 와 같이 쓰려고 `shared/parts/NonFaceCard.tsx`(비대면 연파랑 카드), `shared/parts/ConnectedCard.tsx`(연결됨 판, F2b s3).
 - F2c(4.3.3)로 만든 것: `joiner/F2cOpenInvite/`(`F2cOpenInvite.tsx` 로그인했는지 보고 흐름 고르기, `LoginFlow.tsx` s1, s1b, `OpenFlow.tsx` s2, s3 다시 읽기와 받기, 거절, `S1LoginFirst`, `S2ConfirmInvite`, `InviteMessage` 불러오는 중과 없는 약속, `.dialogs.tsx` a1~a4 와 a0(창 하나), `hooks/openStage.ts` 초대 조회와 상세 → 구역 순수 함수와 테스트, `hooks/openSession.ts` 열 때의 로그인 상태(토큰을 못 지운 세션, 가입을 덜 마친 세션), `openFlow.test.ts` 실제 화면을 목업으로 돌림). 같이 쓰려고 `shared/parts/MyAccountRow.tsx`(내 주계좌 줄, F2a s4, F2d s2 에서 옮김), `shared/useLastShown.ts`(닫히는 동안 알림창 글 붙잡기, F2b 에서 옮김), `PeerConfirmCard` 의 연파랑 `tone` 과 「내 역할」 줄.
 - F2a 는 피그마 12.10 틀(판 머리줄 `StepCard header`, 하단 고정 영역 = `Page footer`, 대면 금색, 비대면 연파랑)로 그린다. 색과 크기는 `design-tokens.md` 7-2절.
-- F2c 구역: s1 로그인 전 안내, s1b 로그인하고 초대 열기, s2 초대 확인, s3 연결됨(기능명세 F-CTR-08). 초대는 링크가 없고 앱 알림과 푸시로만 온다(API-CTR-04). 로그인 전에는 API를 부르지 않는다(API-CTR-12). 보낸 사람 이름 일부는 푸시 글에만 있어 화면에는 아직 없다(`src/api/MISSING.md`).
+- F2c 구역: s1 로그인 전 안내, s1b 로그인하고 초대 열기, s2 초대 확인, s3 연결됨(기능명세 F-CTR-08). 초대는 링크가 없고 카카오톡과 알림함으로만 온다(API-CTR-04, 1차에는 휴대폰 푸시 없음). 로그인 전에는 API를 부르지 않는다(API-CTR-12). 보낸 사람 이름 일부는 카카오톡 글에만 있어 화면에는 아직 없다(`src/api/MISSING.md`).
 
 ### 4-4. 협상 `negotiate/` (주인 진성민)
 
@@ -628,12 +628,12 @@ export const roleColors = {
 | `app/contract/[id]/negotiate/history.tsx` | F3e. 진성민 폴더 |
 | `app/contract/[id]/fund/transfers.tsx` | F4o (두 역할). 진성민 폴더 |
 
-[^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 앱 알림과 푸시로만 온다(API-CTR-04). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞춘다(12.15 확정).
+[^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 카카오톡과 알림함으로만 온다(API-CTR-04, 1차에는 휴대폰 푸시 없음). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞춘다(12.15 확정).
 
 - **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
 - **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다. 그 파일이 생기기 전에는 없는 주소라 첫 진입으로 간다(`app/+not-found.tsx`).
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
-- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(주소 값 `reason=replaced` 면 a2), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d 또는 7j, 7k, 7l(약속이 두 개 이상인 요청안), `/(tabs)/me` F10a, `/(tabs)/me/notifications` F10h, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i(보는 도중 도착하면 F4j), `fund/transfers` F4o, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7m(묶음 요청) 또는 7b, 7h (이어서 7e, 7d).
+- 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(다른 기기 로그인으로 끊기면 주소 값 `reason=replaced` 가 붙지만 안내창은 없음), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d 또는 7j, 7k, 7l(약속이 두 개 이상인 요청안), `/(tabs)/me` F10a, `/(tabs)/me/notifications` F10h, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i(보는 도중 도착하면 F4j), `fund/transfers` F4o, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7m(묶음 요청) 또는 7b, 7h (이어서 7e, 7d).
 
 ---
 

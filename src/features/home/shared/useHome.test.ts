@@ -19,6 +19,8 @@ const probe = (screen: Screen) => screen.parts('View').find((part) => part.probe
 /** 내 정보를 읽은 횟수. broken 이면 읽을 때마다 실패 */
 let reads: number;
 let broken: boolean;
+/** 지금 화면의 읽기 저장소(openHome 이 만듦) */
+let client: InstanceType<typeof query.QueryClient>;
 
 beforeEach(() => {
   reads = 0;
@@ -37,18 +39,24 @@ afterEach(async () => {
 
 /** 홈을 열어 읽기가 모두 끝날 때까지(성공이든 실패든) 기다린다 */
 async function openHome(): Promise<Screen> {
-  const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
   const screen = await openScreen({ path: 'features/home/shared/testing/HomeProbe', name: 'HomeProbe' }, {}, client);
   assert.ok(await screen.until(() => client.isFetching() === 0 && (probe(screen).failed || probe(screen).cards !== null)));
+  await screen.wait(0); // 마지막 답이 화면에 그려진 뒤(알림은 답보다 한 박자 늦다)
   return screen;
 }
 
-/** 다시 읽고, 돌려준 값(목록과 요약이 둘 다 됐는지)을 준다. 이름은 그 뒤에 올 수 있어 조금 더 기다린다 */
+/** 다시 읽고, 돌려준 값(목록과 요약이 둘 다 됐는지)을 준다. 이름은 그 뒤에 올 수 있어 읽기가 모두 끝날 때까지 기다린다 */
 async function refetch(screen: Screen): Promise<boolean | undefined> {
   let result: boolean | undefined;
-  await screen.run(() => void probe(screen).refetch().then((ok) => (result = ok)));
-  assert.ok(await screen.until(() => result !== undefined));
-  await screen.wait(400);
+  let started = 0;
+  await screen.run(() => {
+    void probe(screen).refetch().then((ok) => (result = ok));
+    started = client.isFetching();
+  });
+  assert.ok(started >= 2, '목록과 요약을 다시 읽기 시작했다');
+  assert.ok(await screen.until(() => result !== undefined && client.isFetching() === 0));
+  await screen.wait(0); // 마지막 답이 화면에 그려진 뒤
   return result;
 }
 

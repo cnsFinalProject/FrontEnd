@@ -35,7 +35,7 @@ const noticesFrom = (tab: InboxTab | null, seeds: readonly Seed[]): Notice[] =>
     read: !unread,
   }));
 
-/** 내 계정 알림의 link. 화면 이름은 가안(API 명세 v0.6.71)이고, 앱은 type 으로 갈 곳을 정해 이 이름을 보지 않는다 */
+/** 내 계정 알림의 link. 화면 이름은 API 명세 v0.6.73 에서 정해졌고, 앱은 type 으로 갈 곳을 정해 이 이름을 보지 않는다 */
 const ACCOUNT_LINK = { pin: { screen: 'PIN_RESET', params: {} }, password: { screen: 'PASSWORD_CHANGE', params: {} } };
 
 /** 다른 휴대폰 로그인 알림. 설명은 12-28 시안의 글 */
@@ -118,11 +118,10 @@ const DOYUN_NOTICES: readonly Notice[] = [
     {
       notificationId: 9203,
       category: 'REPAYMENT',
-      type: 'REPAID',
+      type: 'FULLY_PAID', // 마지막 회차는 REPAID 없이 이것만 오고(RT-16), 송금 번호가 없어 끝난 약속 주소로 간다(한 번에 갚은 약속이라 F9e)
       title: '유나님께 5만원을 다 갚았어요',
       body: '약속이 끝났어요. 영수증이 나왔어요',
       contractId: CLOSED_YUNA_ID,
-      transferId: YUNA_TRANSFER_ID,
       createdAt: '2026-12-17T10:20:00Z',
     },
     {
@@ -210,7 +209,7 @@ const HARIN_NOTICES: readonly Notice[] = [
   ]),
 ].sort(newestFirst);
 
-/** 위 알림이 가리키는 지난 송금(API-TR-05). 금액과 시각은 그 회차 영수증과 같다 */
+/** 지난 갚기 송금(API-TR-05). 금액과 시각은 그 회차 영수증과 같다. 이하린의 것은 위 갚기 완료 알림이 가리키고, 유나님 것은 완납이라 알림이 가리키지 않는다 */
 const pastTransfer = (transferId: number, transferNo: string, contractId: number, installmentId: number, amount: number, requestedAt: string, depositedAt: string): TransferStatus => ({
   transferId,
   transferNo,
