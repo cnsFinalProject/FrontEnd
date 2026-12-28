@@ -153,9 +153,15 @@ export function useInbox(tab: InboxTab, category: InboxCategory, enabled = true)
   });
 }
 
-/** 안 읽은 수(홈 종, 알림함 말풍선). 못 읽으면 data 가 없고, 종은 숫자만 빠진다 */
+/** 안 읽은 수(홈 종, 알림함 말풍선). 못 읽으면 data 가 없고, 종은 숫자만 빠진다. 앱이 앞으로 돌아오면 기본 30초(staleTime)를 기다리지 않고 늘 다시 읽는다 */
 export function useUnreadCount() {
-  return useQuery({ queryKey: noticeKeys.unreadCount, queryFn: getUnreadCount, networkMode: 'always', refetchOnMount: 'always' });
+  return useQuery({
+    queryKey: noticeKeys.unreadCount,
+    queryFn: getUnreadCount,
+    networkMode: 'always',
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
+  });
 }
 
 const countReadAt = (client: QueryClient) => client.getQueryState(noticeKeys.unreadCount)?.dataUpdatedAt;
