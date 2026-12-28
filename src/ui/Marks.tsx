@@ -30,6 +30,19 @@ export function CrossMark({ size, color }: Props) {
   );
 }
 
+/** 점 셋(확인 중인 송금 단계 원, 피그마 F4o 2024:45) */
+export function DotsMark({ size, color }: Props) {
+  return (
+    <View aria-hidden>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Circle cx={5} cy={12} r={1.9} fill={color} />
+        <Circle cx={12} cy={12} r={1.9} fill={color} />
+        <Circle cx={19} cy={12} r={1.9} fill={color} />
+      </Svg>
+    </View>
+  );
+}
+
 /** 시계(남은 시간 행 아이콘) */
 export function ClockMark({ size, color }: Props) {
   return (

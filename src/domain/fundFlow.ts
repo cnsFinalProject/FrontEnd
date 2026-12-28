@@ -123,7 +123,7 @@ const RESEND_REFUSALS: ReadonlySet<string> = new Set(['UPSTREAM_UNAVAILABLE', 'I
  * 서버가 이 요청을 받지 않은 것이 확실한 오류: 보내기 전에 앱이 멈췄거나, gateway 가 토큰 만료로 끊은 뒤 재발급을 못 했거나(TOKEN_REFRESH_FAILED)
  * 그사이 로그인이 바뀌어(SESSION_CHANGED) 다시 보내지 않은 것(lib/tokenRefresh). 문장이 송금 이야기가 아니라 화면에 쓰지 않는다
  */
-const NOT_SENT_CODES: ReadonlySet<string> = new Set(['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE', 'TOKEN_REFRESH_FAILED', 'SESSION_CHANGED']);
+export const NOT_SENT_CODES: ReadonlySet<string> = new Set(['NO_BASE_URL', 'DEVICE_ID_FAILED', 'TOKEN_PROVIDER_FAILED', 'INSECURE_API_BASE', 'TOKEN_REFRESH_FAILED', 'SESSION_CHANGED']);
 
 function asApiError(error: unknown): ApiError | null {
   if (typeof error !== 'object' || error === null) return null;

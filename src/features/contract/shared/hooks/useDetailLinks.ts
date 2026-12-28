@@ -48,7 +48,7 @@ export function useDetailLinks(contractId: number) {
       document: () => go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { id } })),
       /** 일정 바꾸기(빌려준 사람 7f, 빌린 사람 7a). 보낸 요청 보기(7p s4)도 같은 주소 */
       change: () => go(() => router.push({ pathname: '/contract/[id]/change', params: { id } })),
-      /** 받은 변경 요청에 답하기(7b, 7h, 묶음이면 7m). 상세를 보는 사이 끝난 묶음 요청이면 7m 이 끝났다고 알리게 요청 번호를 넘긴다(F-CTR-27). 묶음이 아니면 7b 가 나올 때까지 상세로 돌아온다 */
+      /** 받은 변경 요청에 답하기(7b, 7h, 묶음이면 7m). 상세를 보는 사이 끝난 요청이면 7m, 7b 가 끝났다고 알리게 요청 번호를 넘긴다(F-CTR-27) */
       review: (requestId: number) => go(() => router.push({ pathname: '/contract/[id]/change/review', params: { id, requestId: String(requestId) } })),
       /** 연체 화면: 빌린 사람 F8b, 빌려준 사람 F8d. 상태 타일의 「어떻게 할까요? ›」, 「보기 ›」 */
       overdue: () => go(() => router.push({ pathname: '/contract/[id]/overdue', params: { id } })),

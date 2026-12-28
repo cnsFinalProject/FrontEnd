@@ -34,13 +34,15 @@ import type {
   ContractDetail,
   CreateChangeRequest,
   DocumentList,
+  DocumentSignature,
   Installment,
   InstallmentList,
   ScheduleItem,
 } from '../../../types/index.ts';
 import { mockAssistantSettings, mockRememberAnswer, mockUpdateAssistantSettings, resetAssistantMock } from './assistant.ts';
 import { receivedStoryDocuments } from './bundleReceived.ts';
-import { answerMockChange, lastMockChange, mockCreateBatch, mockCreateChange, resetChangeMock, seedMockChange, setMockChangeLimits, setMockLenderUnsigned, undoMockAccept } from './change.ts';
+import { changeStoryDocuments } from './changeStory.ts';
+import { answerMockChange, appliedMockChanges, isMockPeerUnsigned, lastMockChange, mockCreateBatch, mockCreateChange, mockPaperVersion, resetChangeMock, seedMockChange, setMockChangeLimits, setMockLenderUnsigned, undoMockAccept } from './change.ts';
 import { confirmingRepayment, MOCK_TODAY, yunaContract } from './contract.ts';
 import { F6G_LATE_CONTRACT_ID, repayStoryToday, wholeStory } from './repayStory.ts';
 
@@ -114,9 +116,54 @@ const STORIES: Readonly<Record<number, { detail: ContractDetail; items: Installm
   },
 };
 
+/** 1071 에 적용된 새 일정들(두 사람이 서명함, 된 순서). 다른 약속은 빈 목록 */
+const appliedChanges = (contractId: number): ChangeRequest[] => (contractId === HELPER_DOYUN_CONTRACT_ID ? appliedMockChanges(contractId).filter(({ batchId }) => batchId === null) : []);
+
+/** 수락한 박도윤이 먼저, 적용됐으면 내 서명까지 */
+const signaturesOf = ({ answeredAt, createdAt, appliedAt }: ChangeRequest): DocumentSignature[] => [
+  { role: 'LENDER', signedAt: answeredAt ?? createdAt },
+  ...(appliedAt ? [{ role: 'BORROWER' as const, signedAt: appliedAt }] : []),
+];
+
+/**
+ * 1071 에서 도우미가 보낸 단일 요청의 새 차용증(b8 → 7a 서명). 박도윤이 서명한 뒤부터, 새 일정이 되면(APPLIED) 내 서명까지.
+ * 그 뒤 보낸 요청이 거절되거나 거둬져도 마지막으로 적용된 판은 남는다. 없으면 null
+ */
+export function helperNewPaper(contractId: number): ContractDetail['document'] {
+  const last = contractId === HELPER_DOYUN_CONTRACT_ID ? lastMockChange(contractId) : null;
+  const signing = last?.status === 'ACCEPTED' && last.batchId === null && !isMockPeerUnsigned(contractId) ? last : null;
+  const applied = appliedChanges(contractId);
+  const change = signing ?? applied.at(-1);
+  return change ? { version: signing ? mockPaperVersion(contractId) : applied.length + 1, signOrder: ['LENDER', 'BORROWER'], signatures: signaturesOf(change) } : null;
+}
+
 /** 도우미 이야기 약속의 상세(변경 요청은 api/contract.ts 가 얹는다). 아니면 null */
 export function helperStoryContract(contractId: number): ContractDetail | null {
-  return STORIES[contractId]?.detail ?? null;
+  const detail = STORIES[contractId]?.detail;
+  if (!detail) return null;
+  const applied = appliedChanges(contractId);
+  const limits = detail.changeLimits;
+  return {
+    ...detail,
+    document: helperNewPaper(contractId) ?? detail.document,
+    ...(applied.length > 0
+      ? { contractNo: `${detail.contractNo}-${applied.length + 1}`, changeLimits: limits && { ...limits, changesUsed: applied.length, splitsUsed: applied.filter(({ type }) => type === 'SPLIT').length } }
+      : null),
+  };
+}
+
+/** 그 판 차용증의 일정. 도우미 이야기 약속이 아니면 null */
+export function helperStoryTerms(contractId: number, version: number): Installment[] | null {
+  const story = STORIES[contractId];
+  return story ? withApplied(story.items, appliedChanges(contractId)[version - 2]) : null;
+}
+
+/** 새 일정이 적용됐으면 갚은 회차 뒤를 새 일정으로 */
+function withApplied(items: Installment[], applied: ChangeRequest | undefined): Installment[] {
+  if (!applied) return items;
+  const paid = items.filter(({ status }) => status === 'PAID');
+  const base = items.find(({ status }) => status !== 'PAID') as Installment;
+  return [...paid, ...applied.after.map((row, index) => ({ ...base, ...row, installmentId: items[0].installmentId + 10 + index }))];
 }
 
 /** 다음 회차를 낸 모습(a9: 요청안을 보는 사이 다른 기기에서 갚음) */
@@ -129,7 +176,8 @@ function payNext(items: readonly Installment[]): Installment[] {
 export function helperStoryList(contractId: number): InstallmentList | null {
   const story = STORIES[contractId];
   if (!story) return null;
-  const items = state.paidId === contractId ? payNext(story.items) : story.items;
+  const now = withApplied(story.items, appliedChanges(contractId).at(-1));
+  const items = state.paidId === contractId ? payNext(now) : now;
   const confirming = state.confirmingId === contractId ? items.find((item) => item.status === 'SCHEDULED') : undefined;
   const sum = (items: readonly Installment[]) => items.reduce((total, item) => total + item.amount, 0);
   const principal = sum(items);
@@ -137,9 +185,18 @@ export function helperStoryList(contractId: number): InstallmentList | null {
   return { principal, paid, remaining: principal - paid, installments: items, pendingRepayment: confirming ? { ...confirmingRepayment, contractId, installmentId: confirming.installmentId, amount: confirming.amount } : null, disbursedAt: story.disbursedAt };
 }
 
-/** 도우미 이야기 약속(1071, 1072)과 묶음 조정 요청을 받은 약속(7m 1081)의 문서 목록. 아니면 undefined */
+/** 도우미 이야기 약속(1071, 1072), 묶음 조정 요청을 받은 약속(7m 1081), 갚는 중 변경 이야기(1091, 1092)의 문서 목록. 아니면 undefined */
 export function helperStoryDocuments(contractId: number): DocumentList | undefined {
-  return STORIES[contractId]?.documents ?? receivedStoryDocuments(contractId);
+  const story = STORIES[contractId];
+  if (!story) return receivedStoryDocuments(contractId) ?? changeStoryDocuments(contractId);
+  const { documents, detail } = story;
+  const applied = appliedChanges(contractId);
+  const last = applied.at(-1);
+  if (!last || !documents.signatureRecord) return documents;
+  // 서명 기록은 지금 차용증(마지막으로 적용된 판) 것이다
+  const names = documents.signatureRecord.signatures;
+  const signatures = signaturesOf(last).map((one) => ({ ...one, name: names.find(({ role }) => role === one.role)?.name ?? '' }));
+  return { ...documents, signatureRecord: { contractNo: `${detail.contractNo}-${applied.length + 1}`, signatures } };
 }
 
 // ─── 목업 상황 ─────────────────────────────────────────
@@ -260,6 +317,11 @@ export function helperStoryToday(contractId: number): string | null {
 
 /** 이야기 시각: 오늘 한국 12:01. 보낸 때는 12:00 이라 답 기한이 23시간 남는다 */
 export const mockHelperNow = (): string => `${mockHelperToday()}T03:01:00Z`;
+/** 도우미 이야기 약속의 「지금」(7a 서명의 남은 시간). 아니면 null */
+export const helperStoryNow = (contractId: number): number | null => {
+  const today = helperStoryToday(contractId);
+  return today === null ? null : Date.parse(`${today}T03:01:00Z`);
+};
 const agoFrom = (iso: string, minutes: number) => new Date(Date.parse(iso) - minutes * 60_000).toISOString();
 const sentAt = () => agoFrom(mockHelperNow(), state.sentAgo);
 

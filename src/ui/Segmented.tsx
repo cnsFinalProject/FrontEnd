@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { styles } from './Segmented.styles';
 
-export type SegmentedOption<T extends string> = { value: T; label: string };
+export type SegmentedOption<T extends string> = { value: T; label: string; /** 지금은 고를 수 없음(흐리게). 까닭은 쓰는 화면이 보인다 */ disabled?: boolean };
 
 type Props<T extends string> = {
   options: readonly SegmentedOption<T>[];
@@ -24,12 +24,13 @@ export function Segmented<T extends string>({ options, value, onChange, accessib
           <Pressable
             key={option.value}
             onPress={() => onChange(option.value)}
+            disabled={option.disabled}
             accessibilityRole="radio"
             accessibilityLabel={option.label}
-            accessibilityState={{ checked: on }}
+            accessibilityState={{ checked: on, disabled: option.disabled === true }}
             style={[styles.item, on && styles.itemOn]}
           >
-            <Text style={[styles.label, on && styles.labelOn]}>{option.label}</Text>
+            <Text style={[styles.label, on && styles.labelOn, option.disabled && styles.labelOff]}>{option.label}</Text>
           </Pressable>
         );
       })}

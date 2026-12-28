@@ -20,4 +20,5 @@ export const styles = StyleSheet.create({
   },
   label: { ...typography.toastTitle, color: colors.muted },
   labelOn: { color: colors.ink },
+  labelOff: { color: colors.disabledText },
 });

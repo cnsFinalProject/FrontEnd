@@ -20,6 +20,7 @@ import { mockCall } from '@/api/mock';
 import { buildCalendar, type CalendarSource } from '@/api/mock/fixtures/calendar';
 import { BORROWER_CONTRACT_ID, contractFixtures, MOCK_TODAY } from '@/api/mock/fixtures/contract';
 import { receivedStoryToday } from '@/api/mock/fixtures/bundleReceived';
+import { changeStoryToday } from '@/api/mock/fixtures/changeStory';
 import { helperStoryToday } from '@/api/mock/fixtures/helper';
 import {
   mockAnswerOverdueNote,
@@ -93,7 +94,7 @@ export async function getCalendar(month: string): Promise<MeCalendar> {
  */
 export function appToday(now = Date.now(), contractId?: number): string {
   if (!USE_MOCK) return kstDateOf(now);
-  return (contractId === undefined ? null : (repayStoryToday(contractId) ?? helperStoryToday(contractId) ?? receivedStoryToday(contractId))) ?? MOCK_TODAY;
+  return (contractId === undefined ? null : (repayStoryToday(contractId) ?? helperStoryToday(contractId) ?? receivedStoryToday(contractId) ?? changeStoryToday(contractId))) ?? MOCK_TODAY;
 }
 
 /**

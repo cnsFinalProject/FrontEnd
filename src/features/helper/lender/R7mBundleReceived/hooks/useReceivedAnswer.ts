@@ -39,9 +39,13 @@ type Options = {
   onRejected: () => void;
   /** 거절을 보내다 서버 글로 막힘. 시트가 덮으면 토스트가 안 보인다 */
   onRejectFailed: () => void;
+  /** 화면이 떠 있으면 거절 토스트를 부른 화면이 띄운다(7b 는 다시 제안할 수 있는 날을 이력에서 읽어 함께 말한다, 진성민 12.28) */
+  quiet?: boolean;
+  /** 503 을 저장 안 됨으로 보지 않고 결과 모름으로 알린다(7b, 진성민 12.28). 안 주면 서버 글 그대로 */
+  doubt503?: boolean;
 };
 
-export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onRejectFailed }: Options) {
+export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onRejectFailed, quiet = false, doubt503 = false }: Options) {
   const { contractId, change, paperVersion, view } = data;
   const { changeId } = change;
   const client = useQueryClient();
@@ -54,7 +58,7 @@ export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onReje
   const answer = useChangeAnswer(contractId, {
     onDone: (kind, next) => {
       // 떠난 화면이어도 보낸 결과는 알린다
-      if (kind === 'reject') show(rejectedToast);
+      if (kind === 'reject' && !(quiet && alive.current)) show(rejectedToast);
       if (kind === 'undo' && next.status === 'PENDING') show(undoneToast(next.expiresAt));
       if (!alive.current) return;
       open(null);
@@ -64,8 +68,8 @@ export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onReje
       if (!alive.current) return;
       const unread = client.getQueryData<number | null>(changeKeys.answerUnread(contractId)) != null;
       const fresh = freshView(client, contractId, changeId, paperVersion);
-      const next = answerFailure(kind, error, fresh, unread);
-      const unknown = answerFailure(kind, error, null, false) === 'unsure';
+      const next = answerFailure(kind, error, fresh, unread, doubt503);
+      const unknown = answerFailure(kind, error, null, false, doubt503) === 'unsure';
       if (unknown) setLost({ kind });
       // 약속도 못 읽었으면 다시 읽힌 뒤에 말한다(그사이 화면이 바뀌면 뜨지 않는다)
       const unsure = next === 'unsure' || (next === 'unread' && unknown);
@@ -83,9 +87,9 @@ export function useReceivedAnswer(data: ReceivedData, { open, onRejected, onReje
     if (!saved || told.current === lost) return;
     told.current = lost;
     if (lost?.kind === 'undo') return show(undoneToast(expiresAt));
-    show(rejectedToast);
+    if (!quiet) show(rejectedToast);
     onRejected();
-  }, [expiresAt, lost, onRejected, saved]);
+  }, [expiresAt, lost, onRejected, quiet, saved]);
 
   const send = (value: ChangeAnswer) => {
     if (data.sending || data.unread) return;
