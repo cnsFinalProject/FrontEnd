@@ -10,7 +10,7 @@
 | 라우팅 | expo-router(파일 하나 = 화면 하나) |
 | 서버 상태 | TanStack Query. 목업에서 실제 API로 바꿔도 화면 코드는 그대로다 |
 | 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)와 토스트(`src/ui/toast.ts`)가 있다. 로그인 세션(기기 번호, 토큰)은 zustand 가 아니라 `src/lib/session.ts`(탁유진)가 들고 있다 |
-| 실행 | 화면 개발은 웹(`expo start --web`). 카카오만 개발 빌드(`expo-dev-client`)에서 확인한다. 포트원 본인인증 창은 Expo Go(`npx expo start --go`)에서도 된다(아래 「휴대폰 앱에서 포트원 창 확인」). 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
+| 실행 | 화면 개발은 웹(`expo start --web`). 카카오 로그인과 안드로이드 앱 안 PDF 보기(`PdfView`, 아래 「안드로이드 PDF 보기 확인」)는 개발 빌드(`expo-dev-client`)에서 확인한다. 포트원 본인인증 창은 Expo Go(`npx expo start --go`)에서도 된다(아래 「휴대폰 앱에서 포트원 창 확인」). 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
 | 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사와 Expo 웹 빌드(`npm run build:web`)를 돌린다 |
 | 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
 
@@ -103,7 +103,7 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `InstallmentList`(회차 목록 칸) | `{items: ScheduleItem[]}`. 회차마다 흰 칸 하나. 항목 = `{key, name, date, amount, paid?, tone?:'default'\|'change'\|'keep', badge?:{label, tone:'split'\|'rejected'\|'change'}, strike?, children?, childTone?:'new'\|'rejected'}`. 나뉜 회차는 칸 안 노랑 줄기와 「둘로 나눠요」 배지, 낸 회차는 금액 자리에 꼬리표 없는 회색 글자(「냈어요」, 받은 쪽 「받았어요」), 지운 금액 줄 긋기, 살구 칸 = 바꾸려는 회차. 거절된 안(`childTone: 'rejected'`, F7c)은 흰 칸 그대로, 맨 위 회차 이름 살구 글자, 회색 줄기, 나뉜 회차 금액 줄 긋기. 읽기 도구는 「지운 금액」, 「거절된 안」을 붙여 읽는다. API 회차를 칸으로 묶는 건 `src/domain/installmentGroups.ts`의 `groupInstallments` | F3a, F4c s1, F4j, F7a, F7b, F7c, F7d |
 | `SumRow`(합계 줄) | `{label, amount, ok, okText?, badText?}`. 「남은 돈 / ✓ 그대로예요 / 20만 원」 형식, 체크는 원 없는 체크(시안 svg 16, 선 3). 상태 칸 : 금액 칸 = 124 : 110(피그마 F7a s3, `size.sumState`, `size.sumAmount`). 안 맞으면 빨강 칸, 글(「1만 원 모자라요」, 「1만 원 넘어요」)은 잘리지 않게 상태 칸이 글 폭만큼 넓어진다. 맞는지는 서버 값이나 `isBalanced`, `balanceGap`(`src/domain/schedule.ts`) | F7a, F7b, F3a 합계 |
 | `Badge`(작은 배지) | `{label, tone?:'soft'\|'due'\|'quiet'\|'white', onPress?, accessibilityLabel?}`. 28 높이 알약, 좌우 11, Bold 13. `soft` = 올리브 연한 면(「영수증 ›」, 「보기 ›」), `due` = 노랑(「이번 차례」, 「확인 중」), `quiet` = 회색(「예정」, 영수증 번호), `white` = 흰 면(파인 줄 안 「내 주계좌」). `onPress` 가 있으면 누르는 자리를 넓힌다(12.18 F5a, 12.21 4.5.1). 회차 고치기 배지는 `InstallmentList`, 테두리 태그는 `ContextBand` 안에 있다 | F5a, F5c, F6f |
-| `PdfView`(앱 안 PDF) | `{bytes, label, hideToolbar?, onError}`. 받은 PDF 바이트를 그린다(주소는 받지 않음). 부모가 높이를 정한다. `canShowPdf()`(`src/lib/pdfFile.ts`)가 false(안드로이드, 휴대폰 웹)면 그리지 말고 안내를 보인다. 웹은 `PdfView.web.tsx` 가 쓰인다. `hideToolbar` 는 브라우저 도구 줄을 숨기는 요청일 뿐 막는 장치가 아니다(웹만). | F4n |
+| `PdfView`(앱 안 PDF) | `{bytes, label, hideToolbar?, onError}`. 받은 PDF 바이트를 그린다(주소는 받지 않음). 부모가 높이를 정한다. iOS 는 `PdfView.tsx`(웹뷰), 안드로이드는 `PdfView.android.tsx`(`react-native-pdf-renderer`), 웹은 `PdfView.web.tsx`(브라우저). `canShowPdf()`(`src/lib/pdfFile.ts`)가 false(휴대폰 웹, 그리는 부품이 없는 안드로이드 앱)면 그리지 말고 안내를 보인다. 앱에서 그리지 못하면 `onError` 를 부른다: 부모는 그 바이트를 다시 넘기지 말고 새로 받아 넘긴다. `hideToolbar` 는 브라우저 도구 줄을 숨기는 요청일 뿐 막는 장치가 아니다(웹만). | F4n |
 | `DashedLine`(점선) | props 없음. 가로 점선 1.5 #E2E4D4, 읽기 도구에서 숨김(12.18 F5a 2204:103, 12.21 4.5.1) | 회차 원장, 영수증 표 |
 | `Note`, `Money`, `Empty` | 아직 없음. 4.1.2 범위 밖(#16)이라 쓰는 화면 작업 때 만들고 props를 이 표에 적는다 | 전부 |
 | `Toggle`(켜기 끄기) | `{value, onValueChange, accessibilityLabel, disabled?, size?:'md'\|'sm'}`. 바닥 50x30 알약 + 흰 손잡이 24(12.10 F10a 「상환 알림」). `size="sm"` = 34x20 + 손잡이 16, 꺼짐 `#CBCABC`(12.10 F1f 「완납 포함」), 누르는 범위는 md 와 같게 44 이상. 켜짐은 올리브 그라데, 꺼짐은 크기와 상관없이 `#CBCABC`(12.18 F10h). 줄 글은 화면이 옆에 두고, 읽기 도구 이름은 꼭 받는다(switch + aria-checked). 서버에 저장하는 동안은 화면이 `disabled`(35% 흐림). 누르는 범위는 바닥을 감싼 44 이상의 누름 칸(hitSlop 은 웹에서 안 먹어서 쓰지 않음, 음수 바깥 여백이라 놓인 자리는 바닥 크기) | F10a 상환 알림, F1f 완납 포함 |
@@ -564,10 +564,12 @@ type ChangeRequest = {
 - 주소 하나(`/contract/[id]/sign/document`)를 두 사람이 같이 쓴다. 주소 값 `pdf`(판 번호)가 있으면 그 판의 PDF 뷰어(s4), 없거나 잘못되면 차용증 보기.
 - 지금 차용증 = 문서 목록(API-DOC-02)에서 두 사람이 서명했고(`signedAt`) 대체되지 않은 마지막 `SIGNED`(`currentContractDocument`). 변경을 수락했어도 새 차용증 서명 전이면 원래 판이고, 말풍선 아래 「지금 약속의 차용증이에요. 새 차용증은 두 사람이 서명하면 바뀌어요」(가안, 7n 4.6.12 이 들어오면 뺀다)를 보인다. 없는 판이나 서명 전인 판 번호로 뷰어를 열면 차용증 보기로 보낸다. 금액과 일정은 그 문서의 `terms`(API-DOC-01)로만 그린다. 「지금 약속」 알약은 체결, 송금 중, 상환 중에만.
 - 내려받기는 서버 `downloadable` 로만 연다. 누를 때마다 API-DOC-01 을 새로 읽고, 아직 잠겨 있으면 a1. 송금이 끝나기를 기다리는 동안은 보일 때 5초마다 약속과 차용증을 다시 읽어 뷰어를 연 채로도 풀린다. 다른 화면에서 돌아오면 약속, 문서 목록, 차용증을 같이 다시 읽는다. 그 가운데 하나라도 볼 수 없음(403, 404)으로 끝나면 그 뒤 통신 오류가 와도 그 읽기가 새로 성공할 때까지 a2 그대로다(F9e 와 같은 `useSeenRead`). 차용증 보기가 본 거부는 새로 연 뷰어도 이어받는다(`usePaperDenied`). a2 인 동안에는 PDF 준비 토스트를 띄우지 않는다. 송금 기록(API-TR-06)만 볼 수 없음이면 화면은 두고 「송금 기록」 줄을 새로 읽힐 때까지 감춘다.
-- PDF 주소(5분)에는 로그인 토큰을 싣지 않는다. 받기가 403 이면 주소를 새로 읽어 한 번만 더 받는다(`F4nDocument/hooks/signedPdf.ts`). 주소와 바이트는 로그와 저장소에 남기지 않는다.
+- PDF 주소(5분)에는 로그인 토큰을 싣지 않는다. 받기가 403 이면 주소를 새로 읽어 한 번만 더 받는다(`F4nDocument/hooks/signedPdf.ts`). 주소와 바이트는 로그와 저장소에 남기지 않는다. 예외는 안드로이드에서 PDF 를 그리는 동안 앱 전용 캐시에 잠깐 쓰는 임시 파일뿐이다(아래).
 - `GENERATING`, 409 `DOCUMENT_GENERATING` 은 「PDF 만드는 중」이고 화면이 보일 때 3초마다 다시 읽는다. 다 되면 토스트(만드는 중을 본 그 판만).
 - 「다시 불러오기」: 그리지 못한 바이트는 새로 받을 때까지 다시 그리지 않는다. 받는 동안은 「PDF를 불러오는 중이에요」, 다시 받기도 실패하면 「PDF를 불러오지 못했어요」.
-- 앱 안 PDF 는 `PdfView`: 웹은 브라우저 PDF 보기, iOS 는 웹뷰. 안드로이드는 앱 안에서 그리지 못한다: 송금 전에는 볼 수 없다는 안내만 있고(주소를 밖으로 넘기지 않음), 송금 뒤에는 「PDF 내려받기」가 다른 앱으로 연다(`src/api/MISSING.md`).
+- 앱 안 PDF 는 `PdfView`: 웹은 브라우저 PDF 보기, iOS 는 웹뷰, 안드로이드는 `react-native-pdf-renderer`(기기의 `PdfRenderer`, 보기만 되고 저장이나 공유 버튼이 없음). 세 곳 모두 송금 전에도 보인다. 휴대폰 웹과 그리는 부품이 없는 안드로이드 앱(Expo Go, 옛 개발 빌드)은 `canShowPdf()` 가 false 라 PDF 를 받지 않고 안내만 보인다.
+- 안드로이드는 파일만 그릴 수 있어 받은 바이트를 앱 전용 캐시(`cacheDir/pdf-view/view-번호.pdf`)에 잠깐 쓴다(`src/lib/pdfTempFile.android.ts`). 화면을 닫을 때, 로그인이나 로그아웃 때, 앱을 다시 켤 때 지운다. 다른 앱은 읽지 못하고, 파일 주소를 다른 앱에 넘기거나 로그에 남기지 않는다. 쪽 그림의 긴 변은 2048 픽셀, 확대는 4배까지다(그림이 너무 크면 안드로이드가 앱을 끈다. 낮은 기기에서 꺼지면 `MAX_PAGE_PIXELS` 를 1536 으로).
+- **안드로이드 PDF 보기 확인**: `react-native-pdf-renderer` 는 Expo Go 에 없고 이미 만든 개발 빌드에도 없으므로 `npx expo run:android`(또는 EAS)로 **다시 만들어야** 한다. 만들지 않은 앱에서는 멈추지 않고 「이 휴대폰에서는 앱 안에서 PDF를 볼 수 없어요」 안내가 뜬다(`missingPdfPart()`, `src/lib/pdfFile.ts`. 시험으로만 봤고 기기에서는 못 봄). iOS 에는 이 패키지를 넣지 않는다(`react-native.config.js`). 실기기에서 볼 것: 두 쪽짜리 한글 차용증의 글자와 쪽 넘기기, 4배까지 확대하고 옮겨도 꺼지지 않는지, 송금 전에도 보이는지, 기기 뒤로, 닫은 뒤 `adb shell run-as com.baroborrow.app ls cache/pdf-view` 가 비는지, 앱을 강제로 끈 뒤 다시 켜면 남은 파일이 지워지는지, Expo Go 와 다시 만들지 않은 개발 빌드가 멈추지 않는지. 배포용(release) 빌드에서도 한 번 연다. 목업 PDF 는 한 쪽이고 글꼴을 넣지 않아 기기에 따라 한글이 다르게 보이거나 빠질 수 있다. 두 쪽과 한글은 실제 서버 PDF 로 본다. 윈도우에서 로컬로 만들 때는 저장소를 한글이 없는 경로에 둔다(Gradle 이 한글 경로의 `node_modules` 를 찾지 못함).
 
 ## 송금 · 갚기 연동
 
@@ -838,7 +840,7 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - `src/lib/kakao.ts`에는 SDK 호출 하나(`getKakaoAccessToken()`)만 두고, 로그인과 연동이 같이 쓴다. 웹·목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려주게 한다(auth 목업을 만들 때 연결).
 - `expired` 스위치는 정의만 있고 읽는 목업이 아직 없다(변경 PR 에서 연결). `helperOff` 는 도우미 목업(`src/api/mock/fixtures/assistant.ts`, API-AI-01, 09)이 읽는다. `kakaoNotLinked` 는 카카오 로그인 목업(`src/api/mock/fixtures/signup.ts`)이 읽는다. `noMainAccount`는 연결 목업과 내 정보 목업(`getMe`)이 읽는다. 패널 레이블 끝의 「(목업 없음)」은 연결하는 PR 에서 뗀다.
 - 로그인·연동 API에는 카카오 액세스 토큰만 보낸다(요청 값은 백엔드와 맞추는 중). 리프레시 토큰과 프로필은 보내지 않는다. 토큰은 로그와 오류 리포트에 남기지 않는다.
-- Android 패키지명과 서명 키의 키 해시, iOS 번들 ID를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
+- Android 패키지명(`com.baroborrow.app`, `app.json`)과 서명 키의 키 해시, iOS 번들 ID(같은 이름, `app.json` 에는 4.1.8 에서 넣음)를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
 - 백엔드와 맞출 것: 환경별 API 주소. API-USR-14(로그인)·15(연동) 요청 값. v0.6.15는 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 명세에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).
 - 완료 확인: Android/iOS 개발 빌드에서 카카오 로그인 뒤 앱으로 돌아온다. 카카오톡 설치·미설치 기기 모두 된다. 로그인 취소·토큰 만료·네트워크 오류에서 원래 화면으로 돌아온다. F10c로 연동한 뒤 그 카카오로 로그인된다.
 
