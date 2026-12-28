@@ -12,7 +12,8 @@ import { onSessionChange } from '../../../lib/session.ts';
 /** 가입 요청 토큰 유효 시간(API-USR-02, 30분) */
 export const SIGNUP_TICKET_TTL_MS = 30 * 60_000;
 
-export type SavedSignup = { loginId: string; password: string; token: string; startedAt: number };
+/** unsure 는 본인인증 확인(API-USR-05) 결과를 모르는지. 화면을 나갔다 와도 만료 때 로그인으로 잇게 같이 둔다 */
+export type SavedSignup = { loginId: string; password: string; token: string; startedAt: number; unsure?: true };
 
 let saved: SavedSignup | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -36,6 +37,11 @@ export function saveSignup(value: SavedSignup, now = Date.now()): void {
   timer = setTimeout(forgetSignup, left);
   // node 테스트가 이 타이머 때문에 끝나지 않고 기다리지 않게
   if (typeof timer === 'object' && timer !== null && 'unref' in timer) timer.unref();
+}
+
+/** 이 가입 요청의 본인인증 확인 결과를 모르게 됐다. 그사이 다른 요청으로 바뀌었으면 그대로 둔다 */
+export function markSignupUnsure(token: string): void {
+  if (saved?.token === token) saved = { ...saved, unsure: true };
 }
 
 /** 가입이 끝났거나(본인인증 확인), 시간이 지났거나, 요청이 끝났거나, 세션이 바뀌었을 때 */

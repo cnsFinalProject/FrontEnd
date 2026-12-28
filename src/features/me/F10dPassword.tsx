@@ -15,6 +15,7 @@ import { useChangePassword } from '@/api/auth';
 import { isApiError } from '@/api/client';
 import { canChangePassword, changePasswordRejection, isResultUnknown, newPasswordProblem } from '@/domain/accountManage';
 import { PasswordRules } from '@/features/auth/F1hFindAccount/parts/PasswordRules';
+import { returnToLogin } from '@/lib/sessionEnd';
 import { usePreventRemove } from '@/lib/usePreventRemove';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -32,10 +33,6 @@ import { PasswordInput } from './parts/PasswordInput';
 
 const STEPS = ['지금 비밀번호', '새 비밀번호'] as const;
 const MISMATCH = '새 비밀번호와 달라요, 다시 입력해 주세요';
-
-function goLogin() {
-  router.replace('/(auth)/login');
-}
 
 function goFindAccount() {
   router.push('/(auth)/find');
@@ -126,7 +123,7 @@ export function F10dPassword() {
 
   const goBack = () => {
     if (busy) return;
-    if (changed) goLogin();
+    if (changed) returnToLogin();
     else router.dismissTo('/(tabs)/me');
   };
 
@@ -207,7 +204,7 @@ export function F10dPassword() {
         </MePlate>
       </View>
       <A1WrongCurrent visible={verify.wrong} onRetry={retryCurrent} onReset={resetInstead} />
-      <DoneChanged visible={changed} onLogin={goLogin} />
+      <DoneChanged visible={changed} onLogin={() => returnToLogin()} />
     </Page>
   );
 }

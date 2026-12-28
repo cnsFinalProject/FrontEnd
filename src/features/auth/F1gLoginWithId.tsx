@@ -3,7 +3,7 @@
 // 구역 s1 하나: 수달 + 판(아이디, 비밀번호 입력칸) + 아래 고정 영역(「로그인」, 「아이디 찾기 | 비밀번호 재설정」).
 // 흐름(피그마 오른쪽 글): 「로그인」 → 홈 F1f(약속이 없으면 F1e), 「아이디 찾기」, 「비밀번호 재설정」 → F1h.
 // 틀렸을 때(1649:505): 비밀번호 칸 빨강 테두리 + 「아이디나 비밀번호가 맞지 않아요」. 고쳐서 다시 「로그인」.
-// 그 밖의 실패(너무 많이 시도, 탈퇴, 가입 기한 지남, 네트워크)는 칸을 빨갛게 하지 않고 토스트로 알린다.
+// 그 밖의 실패(너무 많이 시도, 탈퇴, 가입 기한 지남, 네트워크)는 칸을 빨갛게 하지 않고 토스트로 알린다. 가입 기한이 지났으면 F1b 로 보낸다(4.1.3).
 // 피그마는 12.10 판이고 부품(Page, StepCard, Field, Button)은 12.15 결 값이라 입력칸과 오류 글씨는 부품 모양을 따른다(피그마는 진성민이 맞춤).
 // 수달만 피그마대로 128(진성민 리뷰, PR #19).
 
@@ -22,22 +22,21 @@ import { StepCard } from '@/ui/StepCard';
 import { toast } from '@/ui/toast';
 
 import { styles } from './F1gLoginWithId.styles';
-import { canSubmitLogin, isLoginFieldError, loginErrorText, routeAfterLogin, toLoginRequest } from './hooks/loginForm';
+import { canSubmitLogin, isLoginFieldError, isSignupExpired, loginErrorText, routeAfterLogin, toLoginRequest } from './hooks/loginForm';
+import { leaveAuthTo } from './hooks/restartAt';
 
 /** 피그마 F1g 1649:462 수달 크기 */
 const OTTER_WIDTH = 128;
 
 /**
- * 로그인이 끝나면 갈 곳으로. 화면이 이미 닫혔어도 실행되므로(useLogin 설명) 화면 값 대신 전역 router 를 쓴다.
+ * 로그인이 끝나면 갈 곳으로. 화면이 이미 닫혔어도 실행되므로(useLogin 설명) 화면 값을 쓰지 않는다.
  * 홈으로 갈 때만 「다른 기기의 로그인을 끊었어요」를 띄운다(PENDING 은 가입을 마저 하러 간다)
  */
 function goAfterLogin(result: LoginResponse) {
   const next = routeAfterLogin(result);
   if (next === '/(tabs)/home' && result.replacedOtherDevice) toast('다른 기기의 로그인을 끊었어요');
-  // replace 는 맨 위 F1g 만 바꿔 아래 F1a 가 남는다(로그인 뒤 뒤로 가기로 F1a 가 다시 보임). (auth) 스택을 먼저 비운다.
-  // 로그인 여부로 화면 묶음을 나누는 근본 처리(루트 Stack.Protected)는 4.1.3
-  if (router.canDismiss()) router.dismissAll();
-  router.replace(next);
+  // 아래 F1a 까지 걷어, 로그인 뒤 뒤로 가기로 다시 보이지 않게 한다
+  leaveAuthTo(next);
 }
 
 export function F1gLoginWithId() {
@@ -72,6 +71,8 @@ export function F1gLoginWithId() {
       },
       onError: (failure) => {
         if (!isLoginFieldError(failure)) toast(loginErrorText(failure));
+        // 가입 기한이 지난 계정은 가입을 처음부터(명세). 이 화면을 F1b 로 바꿔, 뒤로 가면 F1a 가 나온다
+        if (isSignupExpired(failure)) router.replace('/(auth)/signup');
       },
     });
   };

@@ -7,7 +7,7 @@
 import { apiError, type AuthSource, isApiError, notRenewed, type RequestAuth } from '../api/client.ts';
 import type { ApiError, TokenPair } from '../types/index.ts';
 import { currentLogin, isTokenPair, renewTokensIf, sessionGeneration } from './session.ts';
-import { reportSessionEnd } from './sessionEnd.ts';
+import { reportSessionEnd, reportSignupIncomplete } from './sessionEnd.ts';
 
 /** API-USR-12 를 부르는 함수(src/api/auth.ts refreshTokens). 테스트는 가짜를 넘긴다 */
 export type SendRefresh = (refreshToken: string) => Promise<{ tokens: TokenPair }>;
@@ -60,7 +60,7 @@ export function createAuthSource(sendRefresh: SendRefresh): AuthSource {
       const failure = isApiError(error) ? error : notRenewed();
       const ended = endedByRefresh(failure);
       if (!ended) throw passingFailure(failure);
-      reportSessionEnd({ generation, replaced: ended.code === 'SESSION_REPLACED' });
+      reportSessionEnd({ generation, replaced: ended.code === 'SESSION_REPLACED', signupExpired: ended.code === 'SIGNUP_EXPIRED' });
       throw ended;
     }
     if (!isTokenPair(tokens)) throw notRenewed();
@@ -95,6 +95,10 @@ export function createAuthSource(sendRefresh: SendRefresh): AuthSource {
       return login && { accessToken: login.tokens.accessToken, generation: login.generation };
     },
     renew,
+    assertCurrent: ({ generation }) => {
+      if (sessionGeneration() !== generation) throw sessionChanged();
+    },
     onSessionEnded: (used, code) => reportSessionEnd({ generation: used.generation, replaced: code === 'SESSION_REPLACED' }),
+    onSignupIncomplete: (used) => reportSignupIncomplete(used.generation),
   };
 }
