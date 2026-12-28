@@ -32,9 +32,9 @@ test('s1 내가 아니에요: 사람 줄, 행 타일 셋, 주 버튼 다시 연�
   assert.equal(view.title, '연결을 끊었어요');
   assert.deepEqual(
     view.rows.map((row) => row.title),
-    ['약속은 만들어지지 않았어요', '도윤님께도 알렸어요', '끊은 사실이 기록으로 남아요'],
+    ['약속은 만들어지지 않았어요', '도윤님 화면에도 보여요', '끊은 사실이 기록으로 남아요'],
   );
-  assert.equal(view.rows[1].sub, '도윤님 화면도 연결 전으로 돌아가요');
+  assert.equal(view.rows[1].sub, '열어 둔 화면이 연결 전으로 돌아가요');
   assert.equal(view.note, '아는 사람이면 처음부터 다시 연결해요');
   assert.deepEqual([view.primary, view.secondary], ['reconnect', 'home']);
   assert.equal(notConnectedView('CONNECT_CANCELLED', 'ME', '이하린').lead.text, '님 확인 전이었어요');
@@ -98,7 +98,7 @@ test('캐시에 이름이 없으면(새로고침, 다른 기기) 이름 없는 �
   assert.deepEqual(notConnectedView('CONNECT_REJECTED', 'PEER', null).lead, { kind: 'note', text: '상대가 아니라고 했어요' });
   assert.deepEqual(notConnectedView('CONNECT_REJECTED', 'ME', '  ').lead, { kind: 'note', text: '상대가 아니었어요' });
   const rows = notConnectedView('CONNECT_CANCELLED', 'ME', null).rows;
-  assert.deepEqual(rows[1], { key: 'notified', title: '상대에게도 알렸어요', sub: '상대 화면도 연결 전으로 돌아가요' });
+  assert.deepEqual(rows[1], { key: 'notified', title: '상대 화면에도 보여요', sub: '열어 둔 화면이 연결 전으로 돌아가요' });
 });
 
 test('F2e 로 보낼지: 내가 끝냄은 늘, 상대가 끝냄은 처음 읽었을 때만(보는 도중이면 알림창)', () => {

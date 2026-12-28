@@ -103,13 +103,14 @@ export function endedView({ endReason, endedByRole, turnRole, latestOffer, myRol
   const ended = `${peerCall}님과의 협상이\n끝났어요`;
   const foot = at ? `${at}끝났어요` : null;
   const peer = (text: string) => ({ kind: 'person' as const, name: peerName, text });
-  const told = `${peerCall}님에게도 알렸어요`;
+  // 내가 끝낸 셋(거절, 그만둠, 끊음): 알림은 가지 않고 상대가 여는 화면만 바뀐다(F-CTR-14). 그래서 피그마 「…님에게도 알렸어요」 대신 상대 화면에 실제로 보이는 것을 적는다.
+  // 거절은 상대도 그대로 보고, 그만둠은 이유 없이 끝난 것만(d1), 「모르는 사람이에요」는 끊은 것만 본다
   switch (endReason) {
     case 'SAFETY_STOP':
       if (byMe) return null;
       break;
     case 'REJECTED':
-      if (byMe) return { screen: 'F3c', kind: 'r1', lead: `${at}내가 거절했고,\n${told}`, title: `${peerCall}님과의 협상을\n끝냈어요` };
+      if (byMe) return { screen: 'F3c', kind: 'r1', lead: `${at}내가 거절했고,\n${peerCall}님 화면에도 보여요`, title: `${peerCall}님과의 협상을\n끝냈어요` };
       if (byPeer) {
         const reason: EndedReasonRow = { icon: 'cross', title: `${peerCall}님이 거절했어요`, sentSub: sentText(latestOffer, myRole) };
         return { screen: 'F3f', kind: 'peerRejected', otter: 'comfort', lead: peer('님이 거절했어요'), title: '협상이\n끝났어요', foot, reason, step: 1 };
@@ -117,14 +118,14 @@ export function endedView({ endReason, endedByRole, turnRole, latestOffer, myRol
       break;
     case 'QUIT':
       if (byMe) {
-        const reason: EndedReasonRow = { icon: 'pause', title: '서명 전에 내가 그만뒀어요', sub: told };
+        const reason: EndedReasonRow = { icon: 'pause', title: '서명 전에 내가 그만뒀어요', sub: `${peerCall}님 화면에는 끝났다고만 보여요` };
         return { screen: 'F3f', kind: 'iQuit', otter: 'comfort', lead: { kind: 'note', text: '내가 그만뒀어요' }, title: '서명 전에\n그만뒀어요', foot, reason, step: 2 };
       }
       // 상대가 그만둠은 상대의 안전 멈춤과 같은 d1(아래)
       break;
     case 'PEER_DENIED':
       if (byMe) {
-        const reason: EndedReasonRow = { icon: 'unlink', title: '모르는 사람이라고 끊었어요', sub: told };
+        const reason: EndedReasonRow = { icon: 'unlink', title: '모르는 사람이라고 끊었어요', sub: `${peerCall}님 화면에는 끊었다고만 보여요` };
         return { screen: 'F3f', kind: 'iDenied', otter: 'comfort', lead: { kind: 'note', text: '내가 연결을 끊었어요' }, title: '협상을\n끝냈어요', foot, reason, step: 1 };
       }
       if (byPeer) {

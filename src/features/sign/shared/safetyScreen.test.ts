@@ -258,6 +258,8 @@ test('통과한 뒤에도(원문 화면 자리) 안내한 대로 약속을 취�
   assert.ok(await screen.until(() => screen.canPress('약속 취소')));
   await screen.press('약속 취소');
   assert.equal(screen.sheet()?.title, '약속을 취소할까요?');
+  // 알림은 가지 않고 상대가 열어 둔 화면만 바뀐다(F-CTR-14)
+  assert.equal(screen.sheet()?.body, '하린님 화면에도 협상이 끝났다고 보여요. 다시 하려면 처음부터 해요.');
   // 못 보냈으면 잠그고 알린 뒤, 다시 읽으면 다시 누를 수 있다
   useDevState.setState({ networkError: true });
   await screen.run(primary(screen).onPress);
