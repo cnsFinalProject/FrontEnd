@@ -78,7 +78,8 @@ export function PaperCard({ docNo, signedAt, live, name = '차용증', replaced 
           ) : replaces ? (
             <View style={styles.fixed}>
               <Text style={[styles.replaces, keepAll]} {...hangulWord}>
-                {replaces.lead} <Text style={styles.replacesNo}>{replaces.docNo}</Text>
+                {`${replaces.lead}\n`}
+                <Text style={styles.replacesNo}>{replaces.docNo}</Text>
                 {replaces.rest}
               </Text>
             </View>

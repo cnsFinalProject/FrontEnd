@@ -24,7 +24,7 @@ export type ChangeDraft = {
   /** 바꿀 회차 */
   label: string;
   type: ChangeType;
-  /** 나누기: 늘 둘(피그마 7a s1). 셋 이상은 7o(4.6.13) */
+  /** 나누기: 늘 둘(피그마 7a s1). 셋 이상은 7o 직접 고치기(directEdit.ts) */
   pieces: [SplitPiece, SplitPiece];
   /** 미루기: 새 날짜 */
   postponeTo: string;

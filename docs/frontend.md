@@ -120,7 +120,7 @@ assets/                       brand · otter · avatar · icons (목록은 asset
 | `BubbleHeader`(머리 말풍선) | `{title, lead?:{kind:'note', text} \| {kind:'person', name, text}, foot?(큰 문장 아래 작은 줄), otter, otterWidth?, titleSize?:'md'\|'sm', overlap?, otterSide?:'left'\|'right', accent?, otterCrop?:{width, height, imageWidth}, otterTop?}`. `otterSide='right'` 는 말풍선 왼쪽, 수달 오른쪽, 꼬리 모서리도 오른쪽(12.10 F10d, 12.17 탁유진 더함). `accent` 는 큰 문장 안에서 올리브(#4E5738)로 칠할 글 한 곳(처음 나오는 곳, 12.19 F5b 2235:1273 금액 「7만원」, 4.5.2). `otterCrop` 은 수달을 칸에 맞춰 잘라 그림: 그림을 폭 `imageWidth` 로 그려 칸 `width`×`height` 의 왼쪽 위에 맞추고 칸 밖은 자르며, 칸 위끝은 말풍선 위끝보다 8 위, 칸 아래끝은 아래 판 위끝(판까지 띄우지 않음), 말풍선 옆에 사이 8 로 붙는다(12.19 F5b 2235:1274, 12.20 F6e 2321:63 지갑 수달 CROP, 칸 122×120 그림 150, 4.5.2). 그림자는 그리지 않는다. `otterTop` 은 수달 위끝을 말풍선 위끝보다 그만큼 아래에 둔다(12.16 7k, 7l 은 8). 기본값 = 피그마 「머리 말풍선 (12.16)」 새 규격: 수달 128×124 + 말풍선 폭 224(큰 문장 196, Jua 21), 모서리 18/18/18/6, 안쪽 11/14/13/14, 사이 4, 자동 높이, 수달은 머리 아래쪽에 붙고 판과 겹치지 않음(아래 판까지 16). 첫 줄은 이름이 있으면 사람 줄(이름 원 22 + 이름 Bold 13 남색 + 뒤 글 Bold 12 올리브), 이름이 없으면 작은 라벨 줄(Bold 12 올리브), 또는 없음. `titleSize='sm'`(Jua 18), `overlap`(수달이 판에 걸침)은 옛 12.10 틀용이고 지금 쓰는 화면은 없다 | F2a s1(피그마 1961:327), 새 머리 화면(F3a, F4c 등) |
 | `Otter`(수달 자리) | `{pose: OtterPose, place?:'side'\|'center', width?}`. 말풍선 없음. `side` = 큰 문장 오른쪽, 판 윗선에 걸쳐 판 앞(감싼 줄에 `zIndex`), `center` = 끝 화면 가운데. `pose`는 35개(그림 파일 32장, 옛 이름 `peekHome`, `sad`, `pinky`는 `peek`, `comfort`, `pinkyFull` 파일을 함께 씀) 중 하나: `peek`, `peekHome`, `peekSweat`, `comfort`, `sad`, `pinkyFull`, `pinky`, `handshake`, `handshakeFlat`, `paper`, `paperMagnifier`, `phone`, `document`, `glassesRead`, `handsUp`, `wave`, `wallet`, `magnifier`, `card`, `chin`, `scratchSweat`, `coin`, `bell`, `bellHalf`, `calendar`, `calendarMoney`, `dash`, `kakao`, `profile`, `laptopId`, `laptopPassword`, `bankbook`, `pin`, `findId`(그림과 쓰인 흐름은 `src/ui/README.md`). `bankbook`, `pin`, `findId`(위, 아래, 오른쪽)와 `pinkyFull`, `pinky`(아래)는 원본 그림이 잘려 있어(`CROPPED_POSES`) 판 뒤에 걸치는 자리에만 쓴다 | 입력 화면(큰 문장 옆), 끝 화면 |
 | `SignDocument`, `SignaturePad` | 원문 종이 `{contractNo, terms, content, signers}`(`src/ui/sign/SignDocument.tsx`, 조항 글은 서버가 준 `content` 를 그대로, 요약 카드는 `sign/shared/parts/SummaryCard.tsx`). 손서명칸 `SignaturePad` `{label, initialStrokes?, onCommit, onDrawingChange?, disabled?}`(`src/ui/sign/SignaturePad.tsx`, 4.4.3(2/2). 새 패키지 없이 PanResponder + react-native-svg. 선은 부품 안 ref 에 쌓고 손가락을 뗄 때 `onCommit`, ref 의 `toPngBase64()` 로 투명 PNG). 손서명칸과 필수 체크 2개(「원문 제1~5조를 다 읽고 이해했어요」, 「전자서명으로 도장을 대신하는 데 동의해요」, 피그마 F4c 1860:2153)를 한 타일에 둔 판은 `sign/shared/parts/SignPlate.tsx`, 「인증하고 서명하기」와 포트원 인증은 화면(`sign/shared/ReadAndSign/`)과 `sign/shared/hooks/useSignSubmit.ts`. 「고칠 곳이 있어요, 다시 협상」(a3)도 화면이 그린다. 아직 없는 것: 새 차용증(7번) = 요약 카드 + 「원문 보고 서명하기」 한 단계, 대체하는 차용증, 지금까지 거래, 바뀌는 내용 전/후, 서명 상태(그때 이 부품들을 다시 씀) | F4c, F4h, 7번 새 차용증, 7k s3 |
-| `InstallmentEditor`(회차 고치기 타일) | `{lines:{key, name, date, amount, locked?}[], total, onChangeAmount(key, amount), okText, title?, hint?, onReset?, disabled?}`. 12.17 F3a(4.3.5)에서 만듦. 맞는지는 `balanceGap`(`src/domain/schedule.ts`). 흰 타일 하나 안에 머리 「회차별 금액」 + 알약 「눌러서 고칠 수 있어요」, 회차 줄(회차 이름, 날짜, 금액), 합계 줄(피그마 F3a s1 그대로 한 줄 「합계 / 30만 원, 빌릴 돈과 같아요 / 맞음」 연두 칩, 안 맞으면 「25만 원, 5만 원 모자라요」 빨강 글자 + 「다름」 칩. F7 `SumRow` 는 글이 길어 360 폭에서 꺾여 쓰지 않음), 「↻ 초기화」. 금액을 누르면 그 자리에 숫자 칸(원 단위)이 열리고 쓰는 대로 `onChangeAmount` 로 넘겨 합계 줄과 보내기 검사가 같은 금액을 본다(칸을 벗어나거나 완료는 칸만 닫음, 「초기화」는 열린 칸도 닫음). 날짜와 회차 수는 화면이 정해 넘긴다(협상은 `src/domain/schedule.ts` `scheduleFromDue`, 「초기화」는 `respread`). 합계가 안 맞을 때 보내기 막기와 알림창(F3a a1, F3b a7)은 화면이. 7o 는 잠근 회차(`locked`, 흐린 글자)로 쓴다. 처음 표의 `InstallmentList` 칸 모양은 피그마 F3a 회차별 금액 타일(한 타일 안 줄)과 달라 쓰지 않았다 | F3a, F3b, 7o |
+| `InstallmentEditor`(회차 고치기 타일) | `{lines:{key, name, date, amount, locked?}[], total, onChangeAmount(key, amount), okText, title?, hint?, onReset?, disabled?}`. 12.17 F3a(4.3.5)에서 만듦. 맞는지는 `balanceGap`(`src/domain/schedule.ts`). 흰 타일 하나 안에 머리 「회차별 금액」 + 알약 「눌러서 고칠 수 있어요」, 회차 줄(회차 이름, 날짜, 금액), 합계 줄(피그마 F3a s1 그대로 한 줄 「합계 / 30만 원, 빌릴 돈과 같아요 / 맞음」 연두 칩, 안 맞으면 「25만 원, 5만 원 모자라요」 빨강 글자 + 「다름」 칩. F7 `SumRow` 는 글이 길어 360 폭에서 꺾여 쓰지 않음), 「↻ 초기화」. 금액을 누르면 그 자리에 숫자 칸(원 단위)이 열리고 쓰는 대로 `onChangeAmount` 로 넘겨 합계 줄과 보내기 검사가 같은 금액을 본다(칸을 벗어나거나 완료는 칸만 닫음, 「초기화」는 열린 칸도 닫음). 날짜와 회차 수는 화면이 정해 넘긴다(협상은 `src/domain/schedule.ts` `scheduleFromDue`, 「초기화」는 `respread`). 합계가 안 맞을 때 보내기 막기와 알림창(F3a a1, F3b a7)은 화면이. 7o 는 회차마다 날짜도 고쳐 이 부품을 쓰지 않는다. 처음 표의 `InstallmentList` 칸 모양은 피그마 F3a 회차별 금액 타일(한 타일 안 줄)과 달라 쓰지 않았다 | F3a, F3b |
 | `CountStepper`(수 고르기 줄) | `{label, hint?, value, min, max, unit?, onChange, disabled?}`. 흰 타일(`Card`) 안에 넣는다. 「−」 수 「+」, 끝에 닿으면 그쪽 버튼이 흐려지고 막힌다. 읽기 도구는 adjustable 로 올리고 내린다 | F3a s1, s4 「몇 번에 나눠 갚을까요」, F3b s2 「몇 번에 나눠 받을까요」 |
 | `DateSheet`(날짜 고르기) | `{visible, title, value, min, max?, note?, confirmLabel?, onPick, onClose}`. 새 의존성 없이 앱 안에서 그린 달력(12.17 결정 2, 웹 같음). `Sheet` 안에 달 넘기기 줄(‹ 2027년 4월 ›)과 일~토 7칸 격자, min~max 밖의 날은 흐리고 누를 수 없다. 고른 날은 올리브 원, 「이날로 정하기」를 눌러야 `onPick`. 달 계산은 `src/ui/calendarMonth.ts`(node 테스트 있음) | F3a, F3b 갚을 기한, 7o 날짜 |
 | `ChangeQuota` | 짧은 표시 「변경 3번 남음」은 `InfoPill`로 그린다(12.15 F7a, F7b). 아래 긴 표시와 미리보기는 아직 없음(4.1.2 범위 밖). `{used, by?, preview?:'send'\|'withdraw', contracts?}`. 피그마 표시: 「변경 요청 남은 횟수 \| 3번 (약속마다 3번까지)」, 「2번 (3번 중 1번 씀)」, 「2번 (도윤님 요청으로 1번 씀)」, 「보내면 변경 요청 1번을 써요. 남은 횟수 2번」, 「더 바꿀 수 없어요」, 7j는 약속별(`contracts`). 나누기 한도는 「남은 나누기 N번(두 사람 공용, 다 쓰면 미루기만)」. 나누기 한도(split) 전달은 다음 타입 PR(시트 v0.18 F-CTR-27: 변경 3번 + 변경 하나 안에서 요청 3번, 수락 때만 변경 1번) | F5c, F6a, 7번, F5d. F5a s1에는 이 줄이 없다 |
@@ -386,11 +386,11 @@ type ChangeRequest = {
 | F5c s1 | 「기억한 답 ›」(도우미 카드 바로 아래, 도우미가 켜져 있을 때만) | 같은 주소에서 s3 기억한 답. 뒤로, 「약속 상세로」, 도우미를 끈 뒤에는 s1 | - |
 | F5c s3 | 「고치기」 | `/(tabs)/helper?contractId=[id]` (F5d s1) | `contractId` |
 | F5d 말풍선 | 「닫기」 | 약속 상세에서 왔으면 `/contract/[id]`, 연체 화면에서 왔으면 `/contract/[id]/overdue`, 알림함에서 왔으면 약속 번호가 없어도 `/(tabs)/inbox`, 탭으로 열었으면 `/(tabs)/home` | `id` |
-| F5d s3, a1, s4 | 「직접 채울게요」(살펴보기를 멈춘 뒤), 「고치기」 | `/contract/[id]/change` (7a). 「고치기」는 7o(회차 직접 고치기)가 생기면 바꾼다 `// TODO(결정필요)` | `id` |
+| F5d s3, a1, s4 | 「직접 채울게요」(살펴보기를 멈춘 뒤), 「고치기」 | `/contract/[id]/change` (7a). 7o 는 7a 안에서 열리고, 도우미의 안을 들고 바로 여는 길은 아직 없다 `// TODO(결정필요)` | `id` |
 | F5d b8 | 「새 차용증 보고 서명하기」 | `/contract/[id]/change` (7a, 진성민 WBS 4.6.1). 상대가 서명했으니 바로 서명(s4)이 열린다 | `id` |
 | F5d b8 | 새 차용증 「보기 ›」 | `/contract/[id]/sign/document` (7n) | `id` |
 | 7k s3 | 「원문 보고 두 장 서명하기」 | 묶음을 새로 읽은 뒤 `/change-batch/[batchId]/sign`(묶음 서명, 탁유진이 따로 만듦). 그 화면이 생기기 전까지 흐리게 잠그고 「새 차용증 서명은 아직 준비 중이에요」(`signScreens.batch`). 결과를 기다리는 갚기가 있으면 a3, 묶음이 끝났으면 가지 않고 7l | `batchId` |
-| 7j s1, s6, a3 | 「직접 고치기」, 「날짜와 금액 직접 고치기」, 「다시 고치기」 | `/contract/[id]/change` (7a). 7o 가 생기면 바꾼다 `// TODO(결정필요)` | 첫 약속 `id`(a3 은 서버가 짚은 막힌 약속, 모르면 첫 약속) |
+| 7j s1, s6, a3 | 「직접 고치기」, 「날짜와 금액 직접 고치기」, 「다시 고치기」 | `/contract/[id]/change` (7a). 7o 로 바로 여는 길은 아직 없다 `// TODO(결정필요)` | 첫 약속 `id`(a3 은 서버가 짚은 막힌 약속, 모르면 첫 약속) |
 | 7j, 7k, 7l | 앱바 뒤로, 안드로이드 뒤로 | F5d 「닫기」와 같음(들어온 약속 상세, 연체 화면, 알림함, 없으면 홈) | `id` |
 | 7l | 「도우미에서 다시 짜기」 | 같은 주소, 약속 고르기(b7. 다시 요청 기한이 지났으면 s1) | - |
 | F5d a7, 7j a2 | 「요청 보기」, 「보낸 요청 보기」, 「받은 요청 보기」 | 상대가 보낸 요청이면 `/contract/[id]/change/review` (7b), 내가 직접 보낸 것이거나 지금 요청안이 아직 보내기 전이면 `/contract/[id]/change`, 이 요청안을 보낸 것이면 그 자리(s5) | `id` |
@@ -564,7 +564,7 @@ type ChangeRequest = {
 ### 차용증 보기(F4n) 기준
 
 - 주소 하나(`/contract/[id]/sign/document`)를 두 사람이 같이 쓴다. 주소 값 `pdf`(판 번호)가 있으면 그 판의 PDF 뷰어(s4), 없거나 잘못되면 차용증 보기.
-- 지금 차용증 = 문서 목록(API-DOC-02)에서 두 사람이 서명했고(`signedAt`) 대체되지 않은 마지막 `SIGNED`(`currentContractDocument`). 변경을 수락했어도 새 차용증 서명 전이면 원래 판이고, 말풍선 아래 「지금 약속의 차용증이에요. 새 차용증은 두 사람이 서명하면 바뀌어요」(가안, 7n 4.6.12 이 들어오면 뺀다)를 보인다. 없는 판이나 서명 전인 판 번호로 뷰어를 열면 차용증 보기로 보낸다. 금액과 일정은 그 문서의 `terms`(API-DOC-01)로만 그린다. 「지금 약속」 알약은 체결, 송금 중, 상환 중에만.
+- 지금 차용증 = 문서 목록(API-DOC-02)에서 두 사람이 서명했고(`signedAt`) 대체되지 않은 마지막 `SIGNED`(`currentContractDocument`). 변경을 수락했어도 새 차용증 서명 전이면 원래 판이고, 말풍선 아래 「지금 약속의 차용증이에요. 새 차용증은 두 사람이 서명하면 바뀌어요」(가안, 7n 의 지금 판에도 둔다)를 보인다. 없는 판이나 서명 전인 판 번호로 뷰어를 열면 차용증 보기로 보낸다. 금액과 일정은 그 문서의 `terms`(API-DOC-01)로만 그린다. 「지금 약속」 알약은 체결, 송금 중, 상환 중에만.
 - 내려받기는 서버 `downloadable` 로만 연다. 누를 때마다 API-DOC-01 을 새로 읽고, 아직 잠겨 있으면 a1. 송금이 끝나기를 기다리는 동안은 보일 때 5초마다 약속과 차용증을 다시 읽어 뷰어를 연 채로도 풀린다. 다른 화면에서 돌아오면 약속, 문서 목록, 차용증을 같이 다시 읽는다. 그 가운데 하나라도 볼 수 없음(403, 404)으로 끝나면 그 뒤 통신 오류가 와도 그 읽기가 새로 성공할 때까지 a2 그대로다(F9e 와 같은 `useSeenRead`). 차용증 보기가 본 거부는 새로 연 뷰어도 이어받는다(`usePaperDenied`). a2 인 동안에는 PDF 준비 토스트를 띄우지 않는다.
 - PDF 주소(5분)에는 로그인 토큰을 싣지 않는다. 받기가 403 이면 주소를 새로 읽어 한 번만 더 받는다(`F4nDocument/hooks/signedPdf.ts`). 주소와 바이트는 로그와 저장소에 남기지 않는다. 예외는 안드로이드에서 PDF 를 그리는 동안 앱 전용 캐시에 잠깐 쓰는 임시 파일뿐이다(아래).
 - `GENERATING`, 409 `DOCUMENT_GENERATING` 은 「PDF 만드는 중」이고 화면이 보일 때 3초마다 다시 읽는다. 다 되면 토스트(만드는 중을 본 그 판만).
@@ -741,20 +741,44 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 - **볼 수 없음**: 보는 사이 403, 404 가 오면 약속 내용을 감추고 a2 「이 약속을 볼 수 없어요」만 둔다. 그 뒤 다시 읽기가 통신 오류로 끝나도 새로 읽힐 때까지 그대로다(`useSeenRead`, F4f, F4i, F4n 과 같음).
 - **서명 차례**: 수락한 사람(빌려준 사람)이 먼저, 보낸 사람이 나중이다. 답을 기다리던 화면은 상대가 서명하면 띠 「도윤님이 수락하고 서명했어요」로 알리고, 누르면 서명으로 간다. 처음부터 내 차례면 바로 s4. 두 사람이 다 서명했는데 서버가 아직 `ACCEPTED` 면 「두 사람 서명이 끝났어요」로 기다린다. 원문 읽기와 본인 확인은 7m 의 `SignNewPaper` 를 그대로 쓴다(`look` 으로 글만 바꿈).
 - **끝난 요청**: 답 기한, 거둠, 거절, 서명 기한, 남은 돈 바뀜을 서버의 `status`, `endReason` 으로 가르고 아는 까닭만 말한다. 두 사람 서명이 끝나면 같은 주소에서 변경 완료(7d)를 그린다.
-- **변경 완료(7d)**: 요청이 `APPLIED` 일 때만 `change/shared/R7dChanged.tsx` 를 그린다. 보낸 쪽(7a, 7f)과 받은 쪽(7b, 7e, 7h)이 같이 쓰고 역할에 따라 「갚을 날」과 「받을 날」만 다르다. 다음 날은 이 화면이 새로 읽은 회차로만 말한다. 「새 차용증 보기」는 지금 판과 대체된 판을 모두 보이고(`src/domain/changedPapers.ts`), PDF 를 만드는 중이면 그 판의 버튼만 끄고 3초마다 읽어 다 되면 토스트로 알린다. 일정은 이미 바뀌었다고 말한다. 문서확인번호는 차용증 보기(F4n)처럼 보이지 않는다(12.08). 바뀐 뒤에 낸 회차가 있으면 새 일정 안에서 냈다고 하고 「남은 돈」 줄은 그리지 않는다.
+- **변경 완료(7d)**: 요청이 `APPLIED` 일 때만 `change/shared/R7dChanged.tsx` 를 그린다. 보낸 쪽(7a, 7f)과 받은 쪽(7b, 7e, 7h)이 같이 쓰고 역할에 따라 「갚을 날」과 「받을 날」만 다르다. 다음 날은 이 화면이 새로 읽은 회차로만 말한다. 「새 차용증 보기」(약속 문서)는 지금 판과 대체된 판을 모두 보인다(`src/domain/changedPapers.ts`). 지금 판의 버튼은 7n 으로 가고(PDF 를 만드는 중이어도 열림), 대체된 판의 「PDF 보기」는 뷰어로 간다. PDF 를 만드는 중이면 3초마다 읽어 다 되면 토스트로 알린다. 일정은 이미 바뀌었다고 말한다. 문서확인번호는 차용증 보기(F4n)처럼 보이지 않는다(12.08). 바뀐 뒤에 낸 회차가 있으면 새 일정 안에서 냈다고 하고 「남은 돈」 줄은 그리지 않는다.
 - **받은 제안(7b, 7e, 7h)**: 흐름은 `change/shared/respond/RespondChange.tsx` 하나이고 `look` 으로 글과 견준 칸을 고른다. 묶음이 아닌 요청을 빌린 사람이 받으면 7h, 빌려준 사람이 받으면 첫 요청은 7b, 두 번째부터(`requestNo` 가 2 이상) 7e. 7e 와 다시 온 7h 는 같은 변경의 바로 앞 요청과 견주고, 이력을 못 읽으면 제안은 그대로 두고 그 칸만 다시 읽게 한다. 거절 이유는 7b 가 화면, 7e 와 7h 가 시트다. 수락을 막은 갚기가 있으면 배너를 두고 「수락하기」만 끈다. 거절은 된다.
 - **바꿔 주기(7f)**: 규칙이 같아 7a 의 고치기와 확인을 그대로 쓰고 글만 다르다. 보내면 토스트 뒤 약속 상세. 갚기 결과를 기다리면 알림창 대신 배너를 두고 「확인하러 가기」를 끈다.
 - **빌려준 사람이 보낸 뒤(7p)**: 읽기, 거두기, 서명 차례, 끝난 까닭은 7a 와 같은 훅 `change/shared/hooks/useSentChange.ts` 이고 글과 모양만 `change/lender/R7pLenderChange/` 가 정한다. 하린님이 수락만 했으면 서명을 기다리고(거둘 수 없음), 서명까지 하면 띠를 눌러 이어서 서명한다. 거절은 알림창 없이 그 화면의 상태 칸으로 보인다. 다시 보낼 수 있는 날과 남은 횟수는 서버 값(`reproposeUntil`, `changeLimits.requestsMax` 와 `requestNo`)이고, 다시 보낼 수 없으면 버튼 대신 까닭 한 줄을 둔다. 「고쳐서 다시 보내기」는 7f 를 거절된 안으로 채워 연다.
-- **아직 없음**: 피그마 7a 와 7f 의 「날짜와 금액 직접 고치기」는 7o(4.6.13)로 가는 버튼이라 그 화면이 나올 때 넣는다.
+- 「날짜와 금액 직접 고치기」(「확인하러 가기」 아래 글자 버튼)는 7o 로 간다. 기준은 아래 「회차 직접 고치기(7o) 기준」.
+
+#### 회차 직접 고치기(7o) 기준
+
+`change/borrower/R7oEditInstallments.tsx`, 셈은 `src/domain/directEdit.ts`. 주소와 API 가 없다. 7a(빌린 사람)와 7f(빌려준 사람) 안에서 열리고, 고친 표로 그 화면의 확인(s2)에 가서 보낸다(F-CTR-26).
+
+- **표**: 안 끝난 회차 전부. 앞 화면에서 고치던 안을 그대로 가져온다. 갚은 회차는 보내는 일정에 없어 표에도 없고, 갚기 결과를 기다리는 회차가 있으면 7a, 7f 처럼 확인으로 못 간다.
+- **더하기와 빼기**: 회차는 12회까지. 더한 회차는 날짜로 앞뒤 원래 회차를 나눈 것이 되고 이름(2-1회차, 2-2회차)도 저절로 붙는다. 「−」는 더한 회차에만 있다. 원래 회차를 빼면 안 끝난 회차 전부를 보내는 규칙(API-CTR-29)을 어긴다. 빼면 모자라는 돈은 나눴던 회차에 되돌린다.
+- **날짜**: 원래 날짜보다 앞당길 수 없고, 다음 회차 전날까지다. 다음 회차가 이미 지났으면 그 회차도 옮겨야 하므로 끝으로 치지 않는다. 지난 날짜와 같은 날이 남아 있으면 까닭을 적고 버튼을 끈다.
+- **금액**: 합계가 남은 돈과 같아야 하고 회차마다 1원부터 1,000만 원까지. 안 맞으면 얼마가 모자라거나 넘는지 말한다. 지금 일정 그대로면 버튼이 꺼진다. 거절된 안과 같은 안은 7a 처럼 확인에서 막는다.
+- **보내는 종류**: 회차가 늘었으면 `SPLIT`, 아니면 `POSTPONE`(`src/api/MISSING.md`).
+- **나가기**: 고친 것이 있으면 a1 「고친 일정을 버릴까요?」. 확인에서 「다시 고치기」로 돌아오면 표가 남는다. 고치는 사이 회차나 남은 돈이 바뀌면 표를 지우고 알린 뒤 지금 일정에서 다시 시작한다. 거절된 안이 둘로 나누기나 미루기 하나가 아니면 「고쳐서 다시 제안하기」가 바로 7o 를 연다.
+
+#### 새 차용증 보기(7n) 기준
+
+주소는 차용증 보기(F4n)와 같다. `F4nDocument.tsx` 가 문서 목록을 읽어, 갚는 중 바꾼 약속(서명한 판이 둘 이상이거나 판에 `changeId` 가 있음)이면 `change/shared/R7nNewDocument.tsx` 로 그린다. 그래서 약속 상세, 갚기 완료(F6a), 약속 문서(7d s2), 도우미에서 오는 길이 모두 같다.
+
+- **판 고르기**: 서명이 끝난 판만 칩으로 둔다. 둘이면 「새 차용증」, 「이전 차용증」, 셋부터는 「새 차용증」, 「n번째 차용증」, 「처음 차용증」(가안). 고른 판의 돈과 일정, PDF 는 그 판의 것이다.
+- **지금 판**: 대체한 문서번호와 효력이 바뀐 때(이 판의 서명이 끝난 때, F-CTR-28)를 말한다. 바뀐 회차는 변경 이력(API-CTR-33)의 새 일정이 그 차용증의 조건(`terms`)과 같을 때만 그리고, 다르거나 못 읽으면 조건만 그린다. 「지금 약속」 알약과 「남은 일정」은 체결, 송금 중, 상환 중에만.
+- **대체된 판**: 「지금은 효력이 없어요」와 대체된 때를 말하고, 언제든 열고 내려받는다(F-CTR-20).
+- **PDF**: 만드는 중이거나 만들지 못했으면 버튼만 끄고 「일정은 이미 바뀌었어요」라고 한다. 다 되면 토스트로 한 번 알린다.
+- **판을 바꾸다 못 읽음**: 화면은 그대로 두고 그 자리에 「다시 불러오기」. 볼 수 없음(403, 404)이 오면 고른 판까지 모두 감춘다(F4n 과 같음).
+- 문서확인번호는 보이지 않는다(F-CTR-19). 이전 판의 서명 기록은 서버가 주지 않아 그 줄이 없다(`src/api/MISSING.md`).
 
 도우미가 보낸 요청의 서명은 `/helper?contractId=1071&devState=b8` 에서 「새 차용증 보고 서명하기」로 연다(`helperPaper.ts`, 서명하면 1071 이 새 일정과 새 차용증으로 바뀐다). 원문은 1071 에만 있다.
 
 개발 모드 목업 주소(`?devState=값`, 목업은 `src/api/mock/fixtures/changeStory.ts`). 이하린이 박도윤에게 30만 원을 3회로 갚는 이야기, 이야기 시각 2027-02-10 20:14 부터. 1091 과 1092 는 서로 이어지지 않는다. 상황 `7f` 로 보낸 요청만 1091 에도 생겨, 7h 에서 답하고 서명하면 1092(7p)에 이어진다. 웹에서 주소를 새로 치면 목업이 처음으로 돌아가므로 이 흐름은 시험(`lenderChange.test.ts`)으로 보고, 손으로는 `7f-live`, `7p-live` 를 쓴다.
 
-- 7a `/contract/1091/change`: `7a`(고치기), `7a-live`(보내고 8초 뒤 상대가 수락하고 서명), `7a-wait`, `7a-accepted`(상대 서명 전), `7a-sign`, `7a-live-reject`, `7a-live-expired`, `7a-withdraw-late`, `7a-after-theirs`(상대가 보낸 안을 내가 거절한 뒤, `&type=POSTPONE` 이면 처음 값이 그 안과 같음), `7a-tight`(2-1회차와 2-2회차가 하루 차이), `7a-applying`(두 사람 서명 뒤 아직 수락됨), 막힘 `7a-open`, `7a-theirs`, `7a-fail`, `7a-limit`, `7a-repaying`, `7a-stale`, 응답을 잃음 `7a-lost`(저장됨), `7a-lost-503`(저장됐는데 503), `7a-lost-none`(안 됨).
-- 7c `/contract/1091/change`: `7c`, `7c-noreason`, `7c-postpone`, `7c-again`, 끝난 변경 `7c-late`, `7c-full`, `7c-old`(그 뒤 일정이 바뀜)는 `&requestId=9101` 을 붙인다.
+- 7a `/contract/1091/change`: `7a`(고치기), `7a-live`(보내고 8초 뒤 상대가 수락하고 서명), `7a-wait`, `7a-accepted`(상대 서명 전), `7a-sign`, `7a-live-reject`, `7a-live-expired`, `7a-withdraw-late`, `7a-after-theirs`(상대가 보낸 안을 내가 거절한 뒤, `&type=POSTPONE` 이면 처음 값이 그 안과 같음), `7a-tight`(2-1회차와 2-2회차가 하루 차이), `7a-late`(2회차 날이 5일 지남, 7o 에서 지난 날짜), `7a-applying`(두 사람 서명 뒤 아직 수락됨), 막힘 `7a-open`, `7a-theirs`, `7a-fail`, `7a-limit`, `7a-repaying`, `7a-stale`, 응답을 잃음 `7a-lost`(저장됨), `7a-lost-503`(저장됐는데 503), `7a-lost-none`(안 됨).
+- 7o 는 7a, 7f 에서 「날짜와 금액 직접 고치기」로 연다. `/contract/1091/change?devState=7c-direct`(직접 고쳐 셋으로 나눈 안이 거절됨)에서 「고쳐서 다시 제안하기」를 누르면 바로 열린다.
+- 7c `/contract/1091/change`: `7c`, `7c-direct`, `7c-noreason`, `7c-postpone`, `7c-again`, 끝난 변경 `7c-late`, `7c-full`, `7c-old`(그 뒤 일정이 바뀜)는 `&requestId=9101` 을 붙인다.
 - 7b `/contract/1092/change/review`: `7b`, `7b-postpone`, `7b-nomessage`, `7b-sign`, `7b-signed`, `7b-live-withdrawn`, `7b-live-applied`, `7b-a5`, `7b-repaying`, `7b-balance`, `7b-lost`, `7b-lost-none`, `7b-503`(안 됐는데 503). 끝난 상황 `7b-expired`, `7b-withdrawn`, `7b-applied` 는 `&requestId=9101` 을 붙인다.
 - 7d 는 모두 `&requestId=9101` 을 붙인다: `/contract/1091/change` `7d`, `7d-making`(8초 뒤 PDF 준비), `/contract/1092/change/review` `7d-lender`, `/contract/1091/change/review` `7d-offer`.
+- 7n `/contract/1091/sign/document`: `7d`, `7d-making`(8초 뒤 PDF 준비), `7d-offer`, `/contract/1092/sign/document` `7d-lender`. `/contract/42/sign/document`, `/contract/1042/sign/document` 도 7n 이다.
 - 7e `/contract/1092/change/review`: `7e`, `7e-postpone`, `7e-after-withdraw`, `7e-sign`, `7e-repaying`.
 - 7f `/contract/1092/change`: `7f`, `7f-live`(보내고 8초 뒤 상대가 수락, 다시 8초 뒤 서명), `7f-open`, `7f-theirs`, `7f-repaying`, `7f-limit`, `7f-stale`, `7f-lost`.
 - 7p `/contract/1092/change`: `7p`, `7p-postpone`, `7p-live`(8초 뒤 수락, 다시 8초 뒤 서명), `7p-accepted`, `7p-sign`, `7p-sign-postpone`, `7p-reject`, `7p-reject-noreason`, `7p-live-reject`, `7p-live-expired`(답 기한), `7p-live-sign-expired`(서명 기한), 서명이 막힘 `7p-repaying`, `7p-balance`, 거두기 `7p-withdraw-late`, `7p-withdraw-lost`(거뒀는데 응답만 잃음), `7p-withdraw-lost-none`. 끝난 변경 `7p-reject-late`, `7p-reject-full` 은 `&requestId=9101` 을 붙인다.

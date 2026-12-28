@@ -32,6 +32,9 @@ import { styles } from './R7nNewDocument.styles';
 
 export const NEW_PAPER_TITLE = '새 차용증 보기';
 
+/** 두 문장이면 줄을 나눈다 */
+const twoLines = (text: string): string => text.replace('. ', '.\n');
+
 type Props = {
   contract: ContractDetail;
   list: DocumentList;
@@ -70,7 +73,7 @@ export function R7nNewDocument({ contract, list, papers, item, doc, failed, wait
   const current = live && isLiveContract(contract.status);
   const ledger = doc && current ? changedLedger(doc.terms, change, installments.data?.installments) : null;
   const state: PaperDownload =
-    doc === undefined ? { kind: 'reading' } : download.kind !== 'making' ? download : item.status === 'FAILED' ? { kind: 'failed', text: live ? STATE_TEXT.FAILED : 'PDF를 만들지 못했어요' } : live ? { kind: 'making', text: STATE_TEXT.GENERATING } : download;
+    doc === undefined ? { kind: 'reading' } : download.kind !== 'making' ? download : item.status === 'FAILED' ? { kind: 'failed', text: live ? twoLines(STATE_TEXT.FAILED) : 'PDF를 만들지 못했어요' } : live ? { kind: 'making', text: twoLines(STATE_TEXT.GENERATING) } : download;
   return (
     <View style={paper.body}>
       <BubbleHeader

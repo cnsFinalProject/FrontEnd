@@ -109,7 +109,7 @@ test('두 번 눌러도 한 번 내려받고, 지금 판과 이전 판의 토스
 test('PDF 를 만드는 중이어도 일정은 보이고, 다 되면 한 번 알린다', async () => {
   const messages = toasts();
   const screen = await open('7d-making');
-  assert.ok(screen.has('PDF를 만드는 중이에요. 일정은 이미 바뀌었어요'));
+  assert.ok(screen.has('PDF를 만드는 중이에요.\n일정은 이미 바뀌었어요'));
   assert.equal(find(screen, 'PDF 만드는 중')?.disabled, true);
   await until(screen, () => messages.length > 0, 20_000);
   await screen.wait(5_000);
@@ -124,7 +124,7 @@ test('PDF 를 만들지 못했으면 일정은 바뀌었다고 말하고 버튼�
   };
   api.getSignedDocument = async (id, version) => ({ ...(await original.getSignedDocument(id, version)), ...(version === 2 ? { url: null } : {}) });
   const screen = await open('7d');
-  assert.ok(screen.has('PDF를 만들지 못했어요. 일정은 이미 바뀌었어요'));
+  assert.ok(screen.has('PDF를 만들지 못했어요.\n일정은 이미 바뀌었어요'));
   assert.deepEqual([find(screen, 'PDF 보기')?.disabled, find(screen, '내려받기')?.disabled], [true, true]);
 });
 
