@@ -98,7 +98,8 @@ test('서버가 tab 과 category 칸을 아예 빼고 보내도 내 계정 알�
   assert.equal(noticeLabel(bare, TODAY), '안 읽음, 내 계정, 오늘 09시, 제목');
   assert.deepEqual(countAfterRead({ ...count(1, 0), total: 2 }, bare), count(1, 0));
   const { category: _none, ...known } = notice();
-  assert.deepEqual(countAfterRead(count(0, 2), known as Notice).byTab.BORROW, { total: 1, todo: 0, repayment: 2, change: 0 }, '분류 칸만 없으면 그 쪽 전체에서만');
+  const some = count(0, 2);
+  assert.deepEqual(countAfterRead({ total: 3, byTab: { ...some.byTab, BORROW: { ...some.byTab.BORROW, total: 3 } } }, known as Notice), some, '분류 칸만 없으면 그 쪽 전체에서만');
 });
 
 test('어느 쪽인지와 분류: 받을 약속, 갚을 약속, 내 계정. ASSISTANT_ 는 분류와 상관없이 도우미', () => {
@@ -180,10 +181,22 @@ test('모두 읽음 토스트와 안 읽은 수', () => {
   assert.deepEqual([one.total, one.byTab.BORROW.repayment, one.byTab.LEND.total], [5, 1, 1]);
   assert.equal(countAfterRead(before, { tab: 'LEND', category: 'CHANGE' }).total, 6, '0 아래로 내려가지 않는다');
   for (const category of ['BENEFIT' as 'TODO', null]) {
-    assert.deepEqual(countAfterRead(before, { tab: 'BORROW', category }), { total: 5, byTab: { ...before.byTab, BORROW: { total: 3, todo: 1, repayment: 2, change: 1 } } }, '앱이 모르는 분류');
+    const more = { total: 7, byTab: { ...before.byTab, BORROW: { ...before.byTab.BORROW, total: 5 } } };
+    assert.deepEqual(countAfterRead(more, { tab: 'BORROW', category }), before, '앱이 모르는 분류');
   }
   assert.deepEqual(countAfterRead(before, { tab: null, category: null }), { ...before, total: 5 }, '내 계정 알림은 전체 수에서만');
-  assert.equal(countAfterRead({ ...before, total: 0 }, { tab: null, category: null }).total, 0);
+});
+
+test('목록은 옛것이고 수는 새것이면, 다른 곳에서 이미 읽은 알림을 읽어도 다른 알림의 몫을 빼지 않는다', () => {
+  const accountOnly = { tab: null, category: null };
+  assert.deepEqual(countAfterRead({ ...count(1, 2), total: 4 }, accountOnly), count(1, 2), '내 계정 알림이 하나 남아 있으면 뺀다');
+  assert.deepEqual(countAfterRead(count(1, 2), accountOnly), count(1, 2), '남은 셋은 모두 약속 알림');
+  assert.deepEqual(countAfterRead(count(0, 0), accountOnly), count(0, 0));
+  for (const category of ['BENEFIT' as 'TODO', null]) assert.deepEqual(countAfterRead(count(1, 2), { tab: 'BORROW', category }), count(1, 2), '모르는 분류: 남은 둘은 모두 상환');
+  const withAccount = { ...count(1, 0), total: 2 };
+  assert.deepEqual(countAfterRead(withAccount, { tab: 'BORROW', category: 'REPAYMENT' }), withAccount, '약속 알림도 내 계정 몫을 빼지 않는다');
+  assert.deepEqual(countAfterReadAll(withAccount, 'TODO'), withAccount, '칩만 모두 읽음');
+  assert.equal(countAfterReadAll(withAccount, 'REPAYMENT').total, 1, '내 계정 몫은 남는다');
 });
 
 test('홈 종 이름과 숫자, 다른 탭으로 옮겼는지', () => {

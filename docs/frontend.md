@@ -469,7 +469,7 @@ type ChangeRequest = {
 | 연결 단계, 협상, 서명, 송금 단계 약속 | 홈 카드와 같은 연결 화면, 그 단계 주소 |
 | `CHANGE_*` | 열린 요청을 받았으면 `/contract/[id]/change/review?requestId=`(묶음이면 7m, 아니면 7b), 보냈으면 `/contract/[id]/change`(여러 약속을 묶은 요청 `batchId` 면 `/(tabs)/helper?contractId=&from=inbox`), 열린 요청이 없으면 약속 상세. `CHANGE_APPLIED` 는 회차, 문서 목록, 홈, 캘린더도 새로 읽게 한다 |
 | `ASSISTANT_*` | `/(tabs)/helper?from=inbox`. 서버는 약속 번호를 주지 않는다(`contractId` null, `link` ASSISTANT). 번호가 있으면 `contractId` 도 넘겨 미리 체크한다. 「닫기」는 알림함 |
-| PIN 잠김(`PIN_LOCKED`) | 내 정보(API-USR-19)를 새로 읽어 아직 잠겨 있으면 알림창 「PIN이 잠겨 있어요」 → `/(auth)/reset-pin`(F1j, 끝나거나 뒤로 가면 알림함). 풀렸으면 토스트 「지금은 PIN이 잠겨 있지 않아요」, 못 읽었으면 토스트와 안 읽음 그대로 |
+| PIN 잠김(`PIN_LOCKED`) | 내 정보(API-USR-19)를 누른 뒤에 새로 읽어(이미 돌던 읽기는 잠기기 전의 답일 수 있어 버린다) 아직 잠겨 있으면 알림창 「PIN이 잠겨 있어요」 → `/(auth)/reset-pin`(F1j, 끝나거나 뒤로 가면 알림함). 풀렸으면 토스트 「지금은 PIN이 잠겨 있지 않아요」, 못 읽었으면 토스트와 안 읽음 그대로 |
 | 다른 휴대폰 로그인(`SESSION_REPLACED`) | 알림창 「다른 휴대폰에서 로그인했어요」 → `/(tabs)/me/password`(F10d, `withAnchor`). 내 정보 탭으로 옮기는 것이라 뒤로는 내 정보, 바꾸고 나면 로그인 |
 | `FULLY_PAID` | `/contract/[id]/done?view=paid`(F9c) |
 | `ENDED`(협상 종료) | `/contract/[id]/negotiate?from=inbox`. 왜 끝났는지는 협상 종료 화면(F3c, F3d, F3f)에만 있다(F-CTR-14). 내가 안전 확인에서 멈춘 약속은 `/contract/[id]/sign?from=inbox`(F4b, F4m)로 바뀐다. 이 화면들의 뒤로는 알림함 |

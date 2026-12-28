@@ -193,14 +193,16 @@ export function canReadAll(notices: readonly Notice[], more: boolean, unread: nu
 
 /**
  * 알림 하나를 읽은 직후의 안 읽은 수. 서버 수를 다시 읽을 때까지만 보여, 카드의 점, 홈 종의 숫자, 말풍선이 같이 바뀌게 한다.
- * 내 계정 알림은 전체 수(total)에만 있고, 앱이 모르는 분류의 알림이면 그 쪽 전체에서만 뺀다
+ * 내 계정 알림은 전체 수(total)에만 있고, 앱이 모르는 분류의 알림이면 그 쪽 전체에서만 뺀다.
+ * 목록은 옛것이고 수는 새것이면 이미 다른 곳에서 읽은 알림일 수 있어, 그 알림 몫이 남아 있을 때만 뺀다(다른 알림의 몫을 빼지 않게)
  */
 export function countAfterRead(count: UnreadCount, { tab, category }: Pick<Notice, 'tab' | 'category'>): UnreadCount {
   const total = Math.max(0, count.total - 1);
-  if (tab == null) return { ...count, total };
+  if (tab == null) return count.total - count.byTab.LEND.total - count.byTab.BORROW.total < 1 ? count : { ...count, total };
   const row = count.byTab[tab];
   const key: keyof typeof row | undefined = category == null ? undefined : COUNT_KEY[category];
-  if (row[key ?? 'total'] < 1) return count;
+  const left = key ? row[key] : row.total - row.todo - row.repayment - row.change;
+  if (left < 1) return count;
   return { total, byTab: { ...count.byTab, [tab]: { ...row, ...(key && { [key]: row[key] - 1 }), total: row.total - 1 } } };
 }
 

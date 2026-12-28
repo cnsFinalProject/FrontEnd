@@ -6,6 +6,7 @@ import { afterEach, mock, test } from 'node:test';
 
 import type * as InboxMock from '../../../api/mock/fixtures/inbox.ts';
 import type { mockCall as MockCall } from '../../../api/mock/index.ts';
+import type * as User from '../../../api/user.ts';
 import type * as Session from '../../../lib/session.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type { InboxPage, InstallmentList, Notice } from '../../../types/index.ts';
@@ -20,7 +21,28 @@ const mocks = real<Mocks>('api/mock/fixtures/inbox');
 const original = { ...mocks };
 
 const api = real<{ mockCall: typeof MockCall }>('api/mock');
-const { mockCall } = api;
+/** 지금 몇 번째 시험인지. afterEach 가 올린다 */
+let round = 0;
+const plainMockCall = api.mockCall;
+/**
+ * 목업은 보낼 때가 아니라 답할 때(300ms 뒤) mocks 를 부른다. 화면을 닫아도 보낸 요청은 남아서, 앞 시험이 끝난 뒤의 답이
+ * 다음 시험의 목업을 부르거나 읽음 기록을 바꾼다. 그래서 앞 시험의 요청은 목업을 부르지 않고 답도 하지 않게 한다
+ */
+const mockCall: typeof MockCall = async (resolve, options) => {
+  const sentIn = round;
+  const isOver = () => sentIn !== round;
+  try {
+    const value = await plainMockCall((flags) => (isOver() ? (undefined as ReturnType<typeof resolve>) : resolve(flags)), options);
+    if (!isOver()) return value;
+  } catch (error) {
+    if (!isOver()) throw error;
+  }
+  return new Promise<never>(() => {});
+};
+api.mockCall = mockCall;
+const user = real<{ mockMe: (...args: unknown[]) => unknown }>('api/mock/fixtures/user');
+const { mockMe } = user;
+const { getMe, userKeys } = real<typeof User>('api/user');
 // 기본 목업에 없는 약속 번호를 읽을 때(API-CTR-02) 맨 먼저 부르는 것
 const contracts = real<{ overdueStoryContract: (...args: unknown[]) => unknown }>('api/mock/fixtures/overdue');
 const { overdueStoryContract } = contracts;
@@ -30,10 +52,10 @@ const { withMockRepays } = turns;
 const helperMock = real<{ setMockHelperEntry: (contractId: number, source: unknown) => void; resetHelperMock: () => void }>('api/mock/fixtures/helper');
 
 /** 이 요청은 서버가 바로 처리하고(run) 답만 늦는다. answer 를 부르면 가장 먼저 보낸 것의 답이 온다 */
-function lateAnswer(name: 'mockReadNotice' | 'mockReadAll' | 'mockUnreadCount', run = original[name] as (...args: unknown[]) => unknown) {
+function lateAnswer(name: 'mockReadNotice' | 'mockReadAll' | 'mockUnreadCount' | 'mockMe', run = { ...original, mockMe }[name] as (...args: unknown[]) => unknown) {
   const held: (() => void)[] = [];
   let hit = false;
-  Object.assign(mocks, {
+  Object.assign(name === 'mockMe' ? user : mocks, {
     [name]: (...args: unknown[]) => {
       hit = true;
       return run(...args);
@@ -92,7 +114,9 @@ function onlyNotice(more: Partial<Notice>): void {
 
 afterEach(async () => {
   await closeScreens();
+  round += 1;
   Object.assign(mocks, original);
+  user.mockMe = mockMe;
   api.mockCall = mockCall;
   contracts.overdueStoryContract = overdueStoryContract;
   turns.withMockRepays = withMockRepays;
@@ -774,26 +798,45 @@ test('PIN 잠김 알림: 새로 읽은 내 정보로 아직 잠겨 있으면 알
 });
 
 test('PIN 잠김 알림: 이미 풀렸으면 알려 주고 읽음, 못 읽었으면 안 읽음으로 남아 다시 누를 수 있다', async () => {
-  const user = real<{ mockMe: (...args: unknown[]) => unknown }>('api/mock/fixtures/user');
-  const { mockMe } = user;
   const screen = await openInbox();
   assert.ok(await screen.until(() => screen.has('도윤님, 새 알림 2개')));
-  try {
-    user.mockMe = () => {
-      throw { code: 'UPSTREAM_UNAVAILABLE', message: '', status: 503 };
-    };
-    await tap(screen, PIN);
-    assert.ok(await screen.until(() => toastNow()?.message === '알림을 열지 못했어요'));
-    await screen.wait(400);
-    assert.deepEqual([unreadRows(screen), screen.sheet()], [2, undefined]);
-  } finally {
-    user.mockMe = mockMe;
-  }
+  user.mockMe = () => {
+    throw { code: 'UPSTREAM_UNAVAILABLE', message: '', status: 503 };
+  };
+  await tap(screen, PIN);
+  assert.ok(await screen.until(() => toastNow()?.message === '알림을 열지 못했어요'));
+  await screen.wait(400);
+  assert.deepEqual([unreadRows(screen), screen.sheet()], [2, undefined]);
+  user.mockMe = mockMe;
   await tap(screen, PIN);
   assert.ok(await screen.until(() => toastNow()?.message === '지금은 PIN이 잠겨 있지 않아요'));
   assert.ok(await screen.until(() => unreadRows(screen) === 1));
   assert.equal(screen.sheet(), undefined);
 });
+
+for (const first of [true, false]) {
+  test(`PIN 잠김 알림: 잠기기 전에 떠난 내 정보 읽기가 돌고 있어도 누른 뒤에 읽은 값으로 정한다. ${first ? '첫 읽기' : '다시 읽기'}`, async () => {
+    const client = newClient();
+    if (!first) {
+      client.setQueryData(userKeys.me, await getMe());
+      await client.invalidateQueries({ queryKey: userKeys.me });
+    }
+    const late = lateAnswer('mockMe'); // 서버가 답을 만든 때는 잠기기 전
+    const screen = await openInbox(client);
+    assert.ok(await screen.until(() => late.waiting() === 1));
+    // 갚기 화면처럼 같은 읽기를 기다리던 곳
+    const other = client.fetchQuery({ queryKey: userKeys.me, queryFn: getMe }).catch((error: unknown) => error);
+    useDevState.setState({ pinLocked: true });
+    await tap(screen, PIN);
+    await screen.wait(400);
+    while (late.waiting() > 0) await screen.run(() => late.answer());
+    assert.ok(await screen.until(() => screen.sheet() !== undefined || toastNow() !== null));
+    assert.deepEqual([screen.sheet()?.title, toastNow()?.message], ['PIN이 잠겨 있어요', undefined]);
+    assert.equal((await other as { pinLocked?: boolean }).pinLocked, true, '기다리던 곳은 오류가 아니라 새 값을 받는다');
+    assert.equal(client.getQueryState(userKeys.me)?.status, 'success');
+    assert.ok(screen.has('도윤님'));
+  });
+}
 
 test('다른 휴대폰 로그인 알림: 알림창이 열리면 읽음, 「비밀번호 바꾸기」는 내 정보를 아래에 깔고 연다', async () => {
   const read = mock.fn((_id: number) => {});

@@ -37,6 +37,15 @@ const settle = <T>(reading: Promise<T>): Promise<Read<T>> =>
 /** missed: 약속, 송금, 꼭 볼 회차, 내 정보 가운데 하나를 연결이나 서버 오류로 못 읽어, 알림이 말하는 것을 못 보여 줬을 수 있음 */
 type Found = { target: NoticeTarget; missed: boolean };
 
+/**
+ * 누른 뒤에 떠난 내 정보. 이미 돌던 읽기는 PIN 이 잠기기 전의 답일 수 있어 버리고 새로 읽는다(useRereadClosedLists 와 같은 까닭).
+ * silent 로 버려, 그 읽기를 기다리던 다른 화면도 오류 없이 새 답을 받는다. 멈추기를 기다리지 않고 바로 이어 읽어야 한다
+ */
+function readMeNow(client: QueryClient) {
+  void client.cancelQueries({ queryKey: userKeys.me, exact: true }, { silent: true });
+  return client.fetchQuery({ queryKey: userKeys.me, queryFn: getMe, staleTime: 0, networkMode: 'always' });
+}
+
 /** 누른 순간의 약속, 송금, 회차를 읽어 갈 곳을 정한다. 약속과 회차는 캐시에도 담아 여는 화면이 바로 그린다 */
 async function findTarget(client: QueryClient, notice: Notice): Promise<Found> {
   const fresh = { staleTime: 0, networkMode: 'always' } as const;
@@ -45,7 +54,7 @@ async function findTarget(client: QueryClient, notice: Notice): Promise<Found> {
 
   const account = accountNotice(notice);
   if (account || isHelperNotice(notice)) {
-    const me = account === 'pin' ? (await settle(client.fetchQuery({ queryKey: userKeys.me, queryFn: getMe, ...fresh }))).data : null;
+    const me = account === 'pin' ? (await settle(readMeNow(client))).data : null;
     return { target: noticeTarget(notice, { contract: null, transfer: null, installments: null, pinLocked: me?.pinLocked }), missed: account === 'pin' && me === null };
   }
   const transferId = transferIdOf(notice);
