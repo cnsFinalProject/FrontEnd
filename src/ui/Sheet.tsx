@@ -28,8 +28,9 @@ type Props = {
   /** 머리 글을 직접 정한다(tone 보다 먼저). F2 피그마 「되돌리기」, 「거절」, 「시간 지남」, 「열 수 없음」. null 이면 머리 글 없음 */
   tag?: string | null;
   primary: SheetAction & { danger?: boolean; busy?: boolean };
-  secondary?: SheetAction & { busy?: boolean };
-  tertiary?: SheetAction & { busy?: boolean };
+  /** danger 는 글자만 빨강(7o a1 「버리고 나가기」) */
+  secondary?: SheetAction & { busy?: boolean; danger?: boolean };
+  tertiary?: SheetAction & { busy?: boolean; danger?: boolean };
   onClose: () => void;
   /** 카드 위로 고개 내민 수달(피그마 F6a 알림창은 peekSweat). 없으면 수달 없음(기본) */
   otter?: OtterPose;
@@ -125,7 +126,7 @@ export function Sheet({ visible, title, body, tone = 'confirm', tag: tagProp, pr
                   {action.busy ? (
                     <ActivityIndicator color={colors.muted} accessibilityLabel="처리 중" />
                   ) : (
-                    <Text style={styles.secondaryLabel}>{action.label}</Text>
+                    <Text style={[styles.secondaryLabel, action.danger && styles.secondaryDanger]}>{action.label}</Text>
                   )}
                 </Pressable>
               ) : null,

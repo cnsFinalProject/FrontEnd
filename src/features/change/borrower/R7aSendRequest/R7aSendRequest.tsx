@@ -1,5 +1,6 @@
 // 7a 변경 요청 보내기: 고치기(s1) → 확인(s2). 피그마 1208 프론트 1258:9906(12.16), 빌린 사람 화면, 주인 진성민(4.6.1)
 // 빌려준 사람이 먼저 바꿔 주는 7f(lender/R7fOffer)도 규칙이 같아 이 화면을 쓴다. 다른 것은 글, 미루기 칸의 「지금」 줄, 갚기 결과를 기다릴 때의 배너다.
+// 「날짜와 금액 직접 고치기」를 누르면 고치기 자리에 7o(R7oEditInstallments)를 띄운다. 고친 표는 여기서 들고 있어, 확인에서 「다시 고치기」를 눌러도 그대로다.
 // 보낸 뒤(s3 답 기다림, s4 새 차용증 서명)는 R7aWaiting, 어느 화면을 그릴지는 SendChangeRoute 가 서버 상태로 고른다.
 // 요청에는 요청번호가 없다(API-CTR-29). 결과를 모르면 다시 보내지 않고 약속을 먼저 읽어, 저장돼 있으면 답 기다림으로, 그대로면 사용자가 다시 누르게 한다.
 // 회차가 바뀌면(그사이 갚음, 다른 기기에서 바꿈) 고치던 안을 버리고 지금 일정에서 다시 시작한다.
@@ -29,6 +30,7 @@ import {
   type SendDialog,
 } from '@/domain/changeRequest';
 import { peerCall } from '@/domain/contractDetail';
+import { directChangedCopy, directFromPlan, directInvalidCopy, directProblem, directRows, directSchedule, directType, discardCopy, type DirectRow } from '@/domain/directEdit';
 import { toastConnectError } from '@/features/connect/shared/connectErrors';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { ReceivedPage } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
@@ -41,6 +43,7 @@ import type { SheetAction } from '@/ui/Sheet';
 import { useNow } from '@/ui/useNow';
 
 import { ChangeSheet, SEND_STEPS, SEND_TITLE, unreadSpec, type DialogSpec } from '../../shared/parts/ChangeParts';
+import { R7oEditInstallments } from '../R7oEditInstallments';
 import { S1Edit } from './S1Edit';
 import { S2Confirm } from './S2Confirm';
 
@@ -94,13 +97,27 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const openKey = JSON.stringify(open);
   const start = (): ChangeDraft | null => (from && draftFromPlan(open, from, today)) ?? (open[0] ? draftFor(open[0], type, today, nextDueOf(open, open[0].label)) : null);
   const [draft, setDraft] = useState(start);
+  /** 7o 에서 고치는 표와 들어온 때의 표. null 이면 7a s1. 거절된 안이 두 조각이나 한 날짜가 아니면 처음부터 7o 로 연다 */
+  const [direct, setDirect] = useState<{ rows: DirectRow[]; base: DirectRow[]; /** 거절 결과(7c)에서 바로 열림 */ fromRejected?: boolean } | null>(() => {
+    const rows = from && !draftFromPlan(open, from, today) ? directFromPlan(open, from) : null;
+    return rows && { rows, base: rows, fromRejected: true };
+  });
+  /** 7o a1 */
+  const [discarding, setDiscarding] = useState(false);
   const [step, setStep] = useState<'edit' | 'confirm'>('edit');
   const [message, setMessage] = useState('');
   const [drawnKey, setDrawnKey] = useState(openKey);
+  /** 7o 로 고치는 사이 회차가 바뀜 */
+  const [changed, setChanged] = useState(false);
   if (drawnKey !== openKey) {
     setDrawnKey(openKey);
     setDraft(start);
     setStep('edit');
+    if (direct) {
+      setDirect(null);
+      setDiscarding(false);
+      setChanged(true);
+    }
   }
 
   const blocked = blockOf(detail, list);
@@ -115,8 +132,10 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const lastSent = useRef<ScheduleItem[]>([]);
 
   const target = open.find(({ label }) => label === draft?.label);
-  const schedule = draft && newScheduleOf(open, draft);
-  const problem = draft && target ? draftProblem(target, draft, today, nextDueOf(open, target.label)) : 'DATE';
+  const wrong = direct && directProblem(open, direct.rows, list.remaining, today);
+  const draftWrong = draft && target ? draftProblem(target, draft, today, nextDueOf(open, target.label)) : 'DATE';
+  const schedule = direct ? directSchedule(open, direct.rows) : draft && newScheduleOf(open, draft);
+  const problem = direct ? wrong : draftWrong;
 
   const send = useChangeSend(contractId, {
     onDone: (_kind, change) => {
@@ -175,13 +194,21 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
     lastSent.current = schedule;
     const text = message.trim();
     single((done) =>
-      send.mutate({ kind: 'send', body: sealOnce({ type: draft.type, newSchedule: schedule, source: 'MANUAL' as const, ...(text ? { message: text } : null) }) }, { onSettled: done }),
+      send.mutate({ kind: 'send', body: sealOnce({ type: direct ? directType(direct.rows) : draft.type, newSchedule: schedule, source: 'MANUAL' as const, ...(text ? { message: text } : null) }) }, { onSettled: done }),
     );
   };
 
   const confirming = step === 'confirm';
   const toEdit = () => setStep('edit');
+  const dirty = direct !== null && JSON.stringify(direct.rows) !== JSON.stringify(direct.base);
+  const leaveDirect = () => {
+    setDiscarding(false);
+    // 부른 화면으로: 거절 결과에서 바로 열었으면 7a 를 거치지 않는다
+    if (direct?.fromRejected) return onBack();
+    setDirect(null);
+  };
   const back = () => {
+    if (!confirming && direct) return dirty ? setDiscarding(true) : leaveDirect();
     if (!confirming) return onBack();
     if (!sending) toEdit();
   };
@@ -206,14 +233,25 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
     requests: toDetail,
     splits: ok,
     repaying: ok,
-    schedule: lender ? { ...ok, primary: { label: '다시 고치기', onPress: close } } : ok,
+    schedule: lender || direct ? { ...ok, primary: { label: '다시 고치기', onPress: close } } : ok,
     unsure: ok,
   };
   const spec: DialogSpec | null = unread
     ? unreadSpec({ reread: onReread, reading: rereading, home: () => go(goHome) })
-    : dialog && { ...sendCopy(dialog, call, { changesMax: limits?.changesMax ?? 3, requestsMax: limits?.requestsMax ?? 3 }, lender), tag: '예외', ...actions[dialog] };
+    : dialog
+      ? { ...(direct && dialog === 'schedule' ? directInvalidCopy : sendCopy(dialog, call, { changesMax: limits?.changesMax ?? 3, requestsMax: limits?.requestsMax ?? 3 }, lender)), tag: '예외', ...actions[dialog] }
+      : changed
+        ? { ...directChangedCopy, tag: '예외', primary: { label: '확인', onPress: () => setChanged(false) }, onClose: () => setChanged(false) }
+        : discarding
+          ? { ...discardCopy, tag: '확인', primary: { label: '계속 고치기', onPress: () => setDiscarding(false) }, secondary: { label: '버리고 나가기', onPress: leaveDirect, danger: true }, onClose: () => setDiscarding(false) }
+          : null;
+  const toConfirm = () => {
+    if (!blocked) return setStep('confirm');
+    setDialog(blocked);
+    onReread();
+  };
   // 고치는 사이 회차를 모두 갚음(다른 기기 등): 빈 화면 대신 까닭을 알리고 약속 상세로
-  if (!draft || !target || !schedule)
+  if (!draft || !target || (!schedule && (confirming || !direct)))
     return (
       <>
         <ReceivedPage title={SEND_TITLE} steps={SEND_STEPS} step={0} onBack={onBack}>
@@ -222,10 +260,31 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
         <ChangeSheet spec={unread ? spec : { ...nothingToChangeCopy(lender), tag: '예외', ...toDetail }} />
       </>
     );
+  if (direct && !confirming)
+    return (
+      <>
+        <R7oEditInstallments
+          lender={lender}
+          repaying={waitingPay}
+          peerName={peerName}
+          list={list}
+          open={open}
+          rows={direct.rows}
+          problem={wrong}
+          same={same}
+          today={today}
+          guard={dirty && spec === null}
+          onChange={(rows) => setDirect({ ...direct, rows })}
+          onNext={toConfirm}
+          onBack={back}
+        />
+        <ChangeSheet spec={spec} />
+      </>
+    );
   return (
     <>
       <ReceivedPage key={step} title={SEND_TITLE} steps={SEND_STEPS} step={confirming ? 1 : 0} onBack={back}>
-        {confirming ? (
+        {confirming && schedule ? (
           <S2Confirm
             lender={lender}
             peerName={peerName}
@@ -252,7 +311,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
             list={list}
             target={target}
             draft={draft}
-            problem={problem}
+            problem={draftWrong}
             today={today}
             nextDue={nextDueOf(open, target.label)}
             onPick={(label) => {
@@ -260,10 +319,11 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
               if (item && label !== draft.label) setDraft(draftFor(item, draft.type, today, nextDueOf(open, label)));
             }}
             onChange={setDraft}
-            onNext={() => {
-              if (!blocked) return setStep('confirm');
-              setDialog(blocked);
-              onReread();
+            onNext={toConfirm}
+            onDirect={() => {
+              // 고치던 안을 그대로 가져간다. 고를 날이 없는 안이면 지금 일정에서
+              const rows = (draftWrong === 'ROOM' ? null : directRows(open, newScheduleOf(open, draft) ?? open)) ?? directRows(open, open);
+              if (rows) setDirect({ rows, base: rows });
             }}
           />
         )}

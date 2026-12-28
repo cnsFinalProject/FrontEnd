@@ -70,4 +70,5 @@ export const styles = StyleSheet.create({
   /** 주 버튼 처리 중에는 보조 버튼도 잠기고 흐려진다 */
   secondaryOff: { opacity: 0.4 },
   secondaryLabel: { ...typography.buttonAlert, color: colors.muted },
+  secondaryDanger: { color: colors.danger },
 });
