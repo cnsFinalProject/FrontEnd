@@ -31,6 +31,7 @@ import {
   resentTitle,
   roomNote,
   sameSchedule,
+  sendCount,
   sendFailure,
   withAmount,
   withDate,
@@ -145,9 +146,15 @@ test('거절 결과: 내가 보낸 단일 요청만, 끝난 변경은 번호를 
   const later = { changeGroupId: 2, status: 'ACCEPTED' as const, reproposeUntil: null, requests: [change({ changeId: 2, status: 'APPLIED', createdAt: '2027-02-12T00:00:00Z' })] };
   assert.equal(rejectedResult({ groups: [later, ...group(change(), 'ENDED')!.groups] }, 'BORROWER', 1)?.state, 'ended');
   // 같은 조건을 막는 안은 열린 변경에서 거절된 것만
-  assert.deepEqual(rejectedPlans(group(change(), 'OPEN')), [change().after]);
-  assert.deepEqual(rejectedPlans(group(change(), 'ENDED')), []);
-  assert.deepEqual(rejectedPlans(group(change({ status: 'WITHDRAWN' }), 'OPEN')), []);
+  assert.deepEqual(rejectedPlans(group(change(), 'OPEN'), 'BORROWER'), [change().after]);
+  assert.deepEqual(rejectedPlans(group(change(), 'ENDED'), 'BORROWER'), []);
+  assert.deepEqual(rejectedPlans(group(change({ status: 'WITHDRAWN' }), 'OPEN'), 'BORROWER'), []);
+  // 상대가 보내 온 변경은 내가 보내면 끝난다: 그 안도 횟수도 내 것이 아니다
+  const limits = { requestsInCurrent: 1, requestsMax: 3 };
+  assert.deepEqual(rejectedPlans(group(change(), 'OPEN'), 'LENDER'), []);
+  assert.equal(sendCount(group(change(), 'OPEN'), 'LENDER', limits), '');
+  assert.equal(sendCount(group(change(), 'OPEN'), 'BORROWER', limits), ' (2/3)');
+  assert.equal(sendCount(group(change(), 'ENDED'), 'BORROWER', limits), '');
 });
 
 test('다시 제안 기한은 그날까지, 요청 3번째 거절이면 끝', () => {

@@ -34,7 +34,7 @@ export type NotConnectedVariant =
 
 export type NotConnectedAction = 'reconnect' | 'reinvite' | 'home';
 
-/** 판 안 행 타일. noContract 「약속은 만들어지지 않았어요」, notified 「하린님께도 알렸어요」, recordedMine 「끊은 사실이…」, recordedPeer 「끊긴 사실이…」 */
+/** 판 안 행 타일. noContract 「약속은 만들어지지 않았어요」, notified 「하린님 화면에도 보여요」, recordedMine 「끊은 사실이…」, recordedPeer 「끊긴 사실이…」 */
 export type NotConnectedRow = { key: 'noContract' | 'notified' | 'recordedMine' | 'recordedPeer'; title: string; sub: string };
 
 export type NotConnectedView = {
@@ -134,11 +134,10 @@ function rowsOf(variant: NotConnectedVariant, peerCall: string | null): NotConne
   const noContract: NotConnectedRow = { key: 'noContract', title: '약속은 만들어지지 않았어요', sub: '두 사람 모두 연결 전으로 돌아가요' };
   const lock = { sub: '아무도 고치거나 지울 수 없어요' };
   if (variant === 's1' || variant === 's1Cancel') {
+    // 알림은 가지 않고 상대가 열어 둔 화면만 바뀐다(F-CTR-06, F-NTF-04-1). 그래서 피그마 「…님께도 알렸어요 / …님 화면도 연결 전으로 돌아가요」 대신
     return [
       noContract,
-      peerCall
-        ? { key: 'notified', title: `${peerCall}님께도 알렸어요`, sub: `${peerCall}님 화면도 연결 전으로 돌아가요` }
-        : { key: 'notified', title: '상대에게도 알렸어요', sub: '상대 화면도 연결 전으로 돌아가요' },
+      { key: 'notified', title: `${peerCall ? `${peerCall}님` : '상대'} 화면에도 보여요`, sub: '열어 둔 화면이 연결 전으로 돌아가요' },
       { key: 'recordedMine', title: '끊은 사실이 기록으로 남아요', ...lock },
     ];
   }

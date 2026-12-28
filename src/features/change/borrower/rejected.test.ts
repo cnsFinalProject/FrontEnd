@@ -65,6 +65,19 @@ for (const [scenario, wanted, props] of [
     assert.deepEqual(screen.navigations, [leave(SEND_ID)]);
   });
 
+test('7c-full: 알림창을 닫으면 거절 이유를 볼 수 있고 다시 제안만 꺼져 있다', async () => {
+  const screen = await openChange('7c-full', (one) => title(one) === '더 보낼 수 없어요', { requestId: REQUEST_ID });
+  await tap(screen, 'secondary');
+  assert.equal(title(screen), undefined);
+  assert.deepEqual(screen.navigations, []);
+  assert.ok(screen.has('28일에 한 번에 받고 싶어요.'));
+  assert.equal(screen.canPress('고쳐서 다시 제안하기 (3/3)'), false);
+  // 다시 제안할 수 없으니 「다시 제안하지 않을까요?」를 묻지 않는다
+  await screen.press('지금 일정대로 갚을게요');
+  assert.equal(title(screen), undefined);
+  assert.deepEqual(screen.navigations, [leave(SEND_ID)]);
+});
+
 test('7c-late: 번호 없이 열면 끝난 변경 대신 새로 고치기', async () => {
   const screen = await openChange('7c-late', (one) => one.canPress(NEXT));
   assert.equal(title(screen), undefined);

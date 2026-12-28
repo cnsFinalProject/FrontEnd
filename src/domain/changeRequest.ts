@@ -4,7 +4,7 @@
 // 새 날짜는 다음 안 끝난 회차보다 앞이어야 한다(SCHEDULE_INVALID 의 날짜 순서). 같은 날과 마지막 회차의 끝은 명세에 없어 같은 날은 막고 마지막 회차는 끝을 두지 않는다(src/api/MISSING.md).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-import type { ChangeHistory, ChangeRejectReason, ChangeRequest, ChangeType, Contract, Installment, PartyRole, RejectChangeRequest, ScheduleItem } from '../types/index.ts';
+import type { ChangeHistory, ChangeLimits, ChangeRejectReason, ChangeRequest, ChangeType, Contract, Installment, PartyRole, RejectChangeRequest, ScheduleItem } from '../types/index.ts';
 import { readFailure, type DialogCopy, type Failed } from './bundleReceived.ts';
 import { installmentName, nextDue } from './contractDetail.ts';
 import { daysBetween, longDate } from './dates.ts';
@@ -165,9 +165,19 @@ export const sameSchedule = (a: readonly ScheduleItem[], b: readonly ScheduleIte
 
 // ─── 이력(API-CTR-33) ────────────────────────────────────
 
-/** 아직 끝나지 않은 변경에서 거절된 안들. 같은 조건으로는 다시 보낼 수 없다(SAME_AS_REJECTED) */
-export function rejectedPlans(history: Pick<ChangeHistory, 'groups'> | undefined): ScheduleItem[][] {
-  return (history?.groups ?? []).filter(({ status }) => status === 'OPEN').flatMap(({ requests }) => requests.filter(({ status }) => status === 'REJECTED').map(({ after }) => after));
+/** 내가 보내면 이어질 변경: 아직 끝나지 않았고 내가 보내 온 것. 상대가 보내 온 변경은 내가 보내면 끝나고 새 변경이 된다(API-CTR-29) */
+const myOpenChanges = (history: Pick<ChangeHistory, 'groups'> | undefined, myRole: PartyRole) =>
+  (history?.groups ?? []).filter(({ status, requests }) => status === 'OPEN' && requests.at(-1)?.requesterRole === myRole);
+
+/** 이번 변경에서 거절된 내 안들. 같은 조건으로는 다시 보낼 수 없다(SAME_AS_REJECTED) */
+export function rejectedPlans(history: Pick<ChangeHistory, 'groups'> | undefined, myRole: PartyRole): ScheduleItem[][] {
+  return myOpenChanges(history, myRole).flatMap(({ requests }) => requests.filter(({ status }) => status === 'REJECTED').map(({ after }) => after));
+}
+
+/** 보내기 버튼 끝의 「 (2/3)」. 이번 변경의 첫 요청이면 빈 글 */
+export function sendCount(history: Pick<ChangeHistory, 'groups'> | undefined, myRole: PartyRole, limits: Pick<ChangeLimits, 'requestsInCurrent' | 'requestsMax'> | null): string {
+  if (!limits || limits.requestsInCurrent === 0 || myOpenChanges(history, myRole).length === 0) return '';
+  return ` (${Math.min(limits.requestsInCurrent + 1, limits.requestsMax)}/${limits.requestsMax})`;
 }
 
 /**

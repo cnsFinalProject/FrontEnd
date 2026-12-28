@@ -78,7 +78,7 @@ export function F2cOpenInvite({ contractId }: { contractId: number | undefined }
 
   if (contractId === undefined) return <InviteMissing onHome={goHome} />;
   if (signedIn === null) return <InviteMessage onBack={goHome} text="불러오는 중이에요" />;
-  if (signedIn) return <OpenFlow contractId={contractId} onHome={goHome} onSignedOut={onSignedOut} />;
+  if (signedIn) return <OpenFlow contractId={contractId} loggedInHere={loggedInHere} onHome={goHome} onSignedOut={onSignedOut} />;
   return (
     <LoginFlow
       key={loginRound}

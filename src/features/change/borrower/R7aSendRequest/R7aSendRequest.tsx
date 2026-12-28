@@ -23,6 +23,7 @@ import {
   rejectedPlans,
   sameSchedule,
   sendCopy,
+  sendCount,
   sendFailure,
   type ChangeDraft,
   type SendDialog,
@@ -167,8 +168,10 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   }, [onSent, saved]);
 
   const submit = () => {
-    if (!schedule || !draft || problem !== null || sending || unread) return;
+    if (!schedule || !draft || sending || unread) return;
     setDialog(null);
+    // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있다. 고치기가 까닭을 보인다
+    if (problem !== null) return setStep('edit');
     lastSent.current = schedule;
     const text = message.trim();
     single((done) =>
@@ -183,7 +186,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
     if (!sending) toEdit();
   };
 
-  const same = schedule !== null && [...rejectedPlans(history), ...(refused ? [refused] : [])].some((plan) => sameSchedule(plan, schedule));
+  const same = schedule !== null && [...rejectedPlans(history, detail.myRole), ...(refused ? [refused] : [])].some((plan) => sameSchedule(plan, schedule));
 
   const close = () => setDialog(null);
   const closer: SheetAction = { label: '닫기', onPress: close };
@@ -233,6 +236,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
             installments={list.installments}
             message={message}
             onMessage={setMessage}
+            count={sendCount(history, detail.myRole, limits)}
             same={same}
             sending={sending}
             disabled={unread || blocked !== null}

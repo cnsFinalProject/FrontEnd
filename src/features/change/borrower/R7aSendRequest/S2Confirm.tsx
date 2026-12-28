@@ -35,6 +35,8 @@ type Props = {
   installments: readonly Installment[];
   message: string;
   onMessage: (text: string) => void;
+  /** 버튼 끝 「 (2/3)」. 첫 요청이면 빈 글 */
+  count: string;
   /** 거절된 안과 같음 */
   same: boolean;
   sending: boolean;
@@ -43,9 +45,8 @@ type Props = {
   onBack: () => void;
 };
 
-export function S2Confirm({ lender, peerName, call, myCall, limits, plan, installments, message, onMessage, same, sending, disabled, onSend, onBack }: Props) {
-  const again = limits && limits.requestsInCurrent > 0 ? ` (${Math.min(limits.requestsInCurrent + 1, limits.requestsMax)}/${limits.requestsMax})` : '';
-  const label = `${call}께 보내기${again}`;
+export function S2Confirm({ lender, peerName, call, myCall, limits, plan, installments, message, onMessage, count, same, sending, disabled, onSend, onBack }: Props) {
+  const label = `${call}께 보내기${count}`;
   return (
     <>
       <ReceivedHead look="paper" lead={{ kind: 'person', name: peerName, text: '님에게 이렇게 보내요' }} title={'이대로\n보낼까요?'} limits={limits} />

@@ -46,7 +46,7 @@ export function answerChips(chips: readonly string[]): string[] {
  * 새 차용증 서명 화면이 있는지. 없는 동안 서명 버튼을 흐리게 잠그고 SIGN_NOT_READY 를 보인다. 화면이 생기면 그 값만 true 로 바꾼다(가는 길과 시험은 이미 있다).
  * paper: 약속 하나, F5d b8 → 7a `/contract/[id]/change`(진성민, WBS 4.6.1). batch: 묶음, 7k s3 → `/change-batch/[batchId]/sign`(탁유진)
  */
-export const signScreens: Record<'paper' | 'batch', boolean> = { paper: false, batch: false };
+export const signScreens: Record<'paper' | 'batch', boolean> = { paper: true, batch: false };
 /** 잠긴 서명 버튼 위 까닭 한 줄. 피그마에 없는 임시 문구(src/api/MISSING.md) */
 export const SIGN_NOT_READY = '새 차용증 서명은 아직 준비 중이에요';
 

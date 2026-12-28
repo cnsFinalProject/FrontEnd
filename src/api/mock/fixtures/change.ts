@@ -129,6 +129,9 @@ export function lastMockChange(contractId: number): ChangeRequest | null {
   return listOf(contractId).at(-1) ?? null;
 }
 
+/** 마지막 요청이 상대가 보낸 것인지 */
+const isTheirs = (contractId: number, role: PartyRole): boolean => (lastMockChange(contractId)?.requesterRole ?? role) !== role;
+
 /** 목업 상황: 그 약속의 남은 횟수를 정한다 */
 export function setMockChangeLimits(contractId: number, limits: Partial<ChangeLimits>): void {
   changeMock.limits.set(contractId, limits);
@@ -216,7 +219,9 @@ function check(detail: ContractDetail, list: InstallmentList, body: CreateChange
   const limits = detail.changeLimits;
   if (limits && limits.changesUsed >= limits.changesMax) reject(id, 'CHANGE_LIMIT_EXCEEDED', '일정을 3번 다 바꿨어요.');
   if (limits && body.type === 'SPLIT' && limits.splitsUsed >= limits.splitsMax) reject(id, 'SPLIT_LIMIT_EXCEEDED', '회차를 3번 다 나눴어요.');
-  if (limits && limits.requestsInCurrent >= limits.requestsMax) reject(id, 'REQUEST_LIMIT_EXCEEDED', '이번 변경은 요청을 3번 다 보냈어요.');
+  // 상대가 보내 온 변경은 내가 보내면 끝나고 새 변경이 된다. 그 횟수와 거절된 안은 세지 않는다(API-CTR-29)
+  const theirs = isTheirs(id, detail.myRole);
+  if (limits && !theirs && limits.requestsInCurrent >= limits.requestsMax) reject(id, 'REQUEST_LIMIT_EXCEEDED', '이번 변경은 요청을 3번 다 보냈어요.');
   const total = body.newSchedule.reduce((sum, item) => sum + item.amount, 0);
   // 그사이 갚아 남은 돈이 바뀐 것도 보내기에서는 이 오류로 온다(SCHEDULE_CHANGED 는 수락과 서명의 오류)
   if (total !== list.remaining) reject(id, 'SCHEDULE_INVALID', '새 일정의 합계가 남은 돈과 달라요.', 422);
@@ -225,15 +230,16 @@ function check(detail: ContractDetail, list: InstallmentList, body: CreateChange
   if (newSchedule.some(({ amount }) => amount <= 0 || amount > DAILY_LIMIT_WON)) reject(id, 'SCHEDULE_INVALID', '회차 금액을 확인해 주세요.', 422);
   // 같은 날도 막는다(명세에는 「날짜 순서」만 있음, src/api/MISSING.md)
   if (newSchedule.some((item, index) => index > 0 && item.dueDate <= newSchedule[index - 1].dueDate)) reject(id, 'SCHEDULE_INVALID', '회차 날짜의 순서가 맞지 않아요.', 422);
-  const last = changeMock.ended.has(id) ? null : lastMockChange(id);
+  const last = changeMock.ended.has(id) || theirs ? null : lastMockChange(id);
   if (last && (last.status === 'REJECTED' || last.status === 'EXPIRED') && sameSchedule(last.after, body.newSchedule)) {
     reject(id, 'SAME_AS_REJECTED', '거절된 것과 같은 안이에요.', 422);
   }
 }
 
 function add(detail: ContractDetail, list: InstallmentList, body: CreateChangeRequest, now: string, role: PartyRole, batchId: number | null): ChangeRequest {
-  // 끝난 변경 뒤에 보내면 새 변경의 첫 요청이다(목업 이력에는 새 변경만 남는다)
-  const before = changeMock.ended.delete(detail.contractId) ? [] : listOf(detail.contractId);
+  // 끝난 변경이나 상대가 보내 온 변경 뒤에 내가 보내면 새 변경의 첫 요청이다(목업 이력에는 새 변경만 남는다)
+  const mineAfterTheirs = role === detail.myRole && isTheirs(detail.contractId, role);
+  const before = changeMock.ended.delete(detail.contractId) || mineAfterTheirs ? [] : listOf(detail.contractId);
   changeMock.seq += 1;
   const change: ChangeRequest = {
     changeId: 6100 + changeMock.seq,

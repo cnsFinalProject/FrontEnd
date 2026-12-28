@@ -39,8 +39,7 @@ const { apiError } = real<{ apiError: (code: string, message: string, status: nu
 const { contractKeys } = real<{ contractKeys: { detail: (contractId: number) => readonly unknown[] } }>('api/contract');
 const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (contractId: number) => Promise<unknown> }>('api/contract');
 const session = real<typeof Session>('lib/session');
-/** 약속 하나의 새 차용증 서명 화면(7a)이 있는지. 화면이 아직 없어 기본값은 꺼짐 */
-const { signScreens, SIGN_NOT_READY } = real<typeof Helper>('domain/helper');
+const { SIGN_NOT_READY } = real<typeof Helper>('domain/helper');
 const { useToastStore } = real<{ useToastStore: { getState: () => { current: { id: number; message: string } | null }; setState: (state: object) => void } }>('ui/toast');
 
 const ROUTE = { path: 'features/helper/borrower/F5dHelper/F5dHelper', name: 'F5dHelper' };
@@ -93,7 +92,6 @@ test.afterEach(async () => {
   await closeScreens();
   for (const [module, saved] of originals) Object.assign(module, saved);
   useToastStore.setState({ current: null });
-  signScreens.paper = false;
   useDevState.getState().reset();
   helperMock.resetHelperMock();
   useHelperSeen.getState().reset();
@@ -575,31 +573,23 @@ test('b8 수락했지만 내 서명 차례가 아님: 기다림 글과 「홈으
   assert.deepEqual(screen.navigations.at(-1), { how: 'dismissTo', to: '/(tabs)/home' });
 });
 
-test('b8 서명할 차례: 남은 시간과 새 차용증 번호. 서명 화면이 아직 없으면(지금 기본값) 버튼을 흐리게 잠그고 까닭을 보인다', async () => {
-  assert.equal(signScreens.paper, false, '7a 가 생기면 true 로 바꾸고 이 시험의 잠김 확인을 지운다');
+test('b8 서명할 차례: 남은 시간과 새 차용증 번호. 서명 버튼은 일정 바꾸기(7a)로 간다', async () => {
   const screen = await openAt('b8', '서명할 차례');
   assert.ok(screen.has('도윤님이 수락했어요'));
   assert.ok(await screen.until(() => screen.has('21시간')));
   assert.ok(screen.has('도윤님 서명함') && screen.has('내 서명 남음'));
   assert.ok(await screen.until(() => screen.has('-0042-2')), '새 차용증 번호');
   assert.deepEqual(badges(screen).slice(0, 3), ['이번 차례', '새 회차', '그대로']);
-  assert.ok(screen.has(SIGN_NOT_READY));
-  const sign = screen.button('새 차용증 보고 서명하기') as { faded?: boolean; accessibilityHint?: string };
-  assert.deepEqual([sign.faded, sign.accessibilityHint], [true, SIGN_NOT_READY]);
-  assert.deepEqual(screen.navigations, []);
-  // 새 차용증 보기는 서명이 아니라서 그대로 열린다
+  assert.ok(able(screen, '새 차용증 보고 서명하기') && !screen.has(SIGN_NOT_READY));
   const paper = (screen.parts('Badge') as PressProps[]).find((part) => part.accessibilityLabel === '새 차용증 보기');
   assert.ok(paper);
   await screen.run(() => paper.onPress?.());
   assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/contract/[id]/sign/document', params: { id: '1071' } } }]);
-});
-
-test('b8 서명 화면이 있을 때: 버튼이 켜지고 일정 바꾸기(7a)로 간다', async () => {
-  signScreens.paper = true;
-  const screen = await openAt('b8', '서명할 차례');
-  assert.ok(able(screen, '새 차용증 보고 서명하기') && !screen.has(SIGN_NOT_READY));
+  // 나갔다 돌아온 뒤 서명으로
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
   await screen.press('새 차용증 보고 서명하기');
-  assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/contract/[id]/change', params: { id: '1071' } } }]);
+  assert.deepEqual(screen.navigations.slice(1), [{ how: 'push', to: { pathname: '/contract/[id]/change', params: { id: '1071' } } }]);
 });
 
 test('서명을 기다리는 사이 새 일정으로 바뀌면 약속 고르기로 가면서 회차도 새로 읽는다', async () => {

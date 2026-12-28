@@ -28,7 +28,7 @@ test('F3c r1 내가 거절: 피그마 2029:707, 2029:708 글', () => {
   assert.deepEqual(view({}), {
     screen: 'F3c',
     kind: 'r1',
-    lead: '11월 19일 18:40에 내가 거절했고,\n도윤님에게도 알렸어요',
+    lead: '11월 19일 18:40에 내가 거절했고,\n도윤님 화면에도 보여요',
     title: '도윤님과의 협상을\n끝냈어요',
   });
 });
@@ -108,10 +108,10 @@ test('F3f 상대가 거절, 상대가 연결 끊음: 피그마 2029:57, 2029:91 
 test('F3f 내가 연결 끊음, 내가 서명 전에 그만둠: 피그마 2029:125, 2029:193 글. 그만둠만 진행바 3 서명', () => {
   const denied = view({ endReason: 'PEER_DENIED' }) as ReasonView;
   assert.deepEqual([denied.kind, denied.lead, denied.title, denied.step], ['iDenied', { kind: 'note', text: '내가 연결을 끊었어요' }, '협상을\n끝냈어요', 1]);
-  assert.deepEqual(denied.reason, { icon: 'unlink', title: '모르는 사람이라고 끊었어요', sub: '도윤님에게도 알렸어요' });
+  assert.deepEqual(denied.reason, { icon: 'unlink', title: '모르는 사람이라고 끊었어요', sub: '도윤님 화면에는 끊었다고만 보여요' });
   const quit = view({ endReason: 'QUIT' }) as ReasonView;
   assert.deepEqual([quit.kind, quit.lead, quit.title, quit.step], ['iQuit', { kind: 'note', text: '내가 그만뒀어요' }, '서명 전에\n그만뒀어요', 2]);
-  assert.deepEqual(quit.reason, { icon: 'pause', title: '서명 전에 내가 그만뒀어요', sub: '도윤님에게도 알렸어요' });
+  assert.deepEqual(quit.reason, { icon: 'pause', title: '서명 전에 내가 그만뒀어요', sub: '도윤님 화면에는 끝났다고만 보여요' });
 });
 
 test('이유 타일의 보낸 제안 줄: 첫 제안이면 「제안」, 내 제안이 아니거나 거뒀거나 시각이 없으면 뺀다', () => {
@@ -151,7 +151,7 @@ test('상대의 서명 전 그만둠은 상대의 안전 멈춤과 완전히 같
 test('내 안전 멈춤은 null(서명 쪽 멈춤 화면), 시각이 없으면 그 부분만 뺀다, 모르는 이유는 d1', () => {
   assert.equal(view({ endReason: 'SAFETY_STOP' }), null);
   const lead = (found: EndedView | null) => found?.lead;
-  assert.equal(lead(view({ endedAt: null })), '내가 거절했고,\n도윤님에게도 알렸어요');
+  assert.equal(lead(view({ endedAt: null })), '내가 거절했고,\n도윤님 화면에도 보여요');
   assert.equal((lender({ endedAt: null }) as ReasonView).foot, null);
   assert.equal(lead(view({ endReason: null, endedByRole: null, endedAt: null })), '협상이 끝났어요');
 });

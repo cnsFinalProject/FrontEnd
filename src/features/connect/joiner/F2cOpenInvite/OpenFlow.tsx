@@ -29,6 +29,7 @@ import { useNow } from '@/ui/useNow';
 import { onboardingStep, toastConnectError } from '../../shared/connectErrors';
 import { connectedTimeOf } from '../../shared/connectedTime';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
+import { goContract, goNegotiate } from '../../shared/goNegotiate';
 import { ConnectedCard } from '../../shared/parts/ConnectedCard';
 import { BellIcon } from '../../shared/parts/ConnectIcons';
 import { useEntryGate } from '../../shared/useEntryGate';
@@ -50,12 +51,14 @@ function failureOf(error: unknown): Failure {
 
 type Props = {
   contractId: number;
+  /** 이 화면에서 로그인했음. 아래에 로그인 전 화면이 남아 있을 수 있다 */
+  loggedInHere: boolean;
   onHome: () => void;
   /** 로그인이 풀림(401). replaced = 다른 기기 로그인으로 끊김 */
   onSignedOut: (replaced: boolean) => void;
 };
 
-export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
+export function OpenFlow({ contractId, loggedInHere, onHome, onSignedOut }: Props) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const focused = useIsFocused();
@@ -143,7 +146,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
     // 받기를 보내는 중에는 결과를 모른 채 떠나지 않는다(거절은 확인창이 막는다)
     if (!inFlight.current && !sending) goHome();
   }
-  const goNegotiate = () => leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id: String(contractId) } }));
+  const openTerms = () => leave(() => goNegotiate(contractId, onHome));
   const leaveDeclined = () =>
     leave(() => {
       toast('초대를 거절했어요');
@@ -154,8 +157,10 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
   const to = stage.kind === 'elsewhere' ? stage.to : null;
   const declined = stage.kind === 'declined';
   const onDeclined = useRef(leaveDeclined);
+  const onHomeNow = useRef(onHome);
   useEffect(() => {
     onDeclined.current = leaveDeclined;
+    onHomeNow.current = onHome;
   });
   useEffect(() => {
     if (!focused) return;
@@ -164,9 +169,13 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
     else if (to === 'invite') leave(() => router.replace({ pathname: '/connect/invite', params: { contractId: id } }));
     else if (to === 'qr') leave(() => router.replace({ pathname: '/connect/qr', params: { contractId: id } }));
     else if (to === 'scan') leave(() => router.replace({ pathname: '/connect/scan', params: { contractId: id } }));
+    // 이 화면에서 로그인했으면 아래가 로그인 화면이라 홈까지 비우고 연다
+    else if (loggedInHere && to === 'negotiate') leave(() => goNegotiate(contractId, onHomeNow.current));
+    else if (loggedInHere && to === 'contract') leave(() => goContract(contractId, onHomeNow.current));
+    // 이미 협상이 더 나아간 약속을 알림함이나 홈에서 연 것. 이 화면을 거쳐 온 것이 아니라 뒤로는 연 곳(아래에 방식 고르기가 없음)
     else if (to === 'negotiate') leave(() => router.replace({ pathname: '/contract/[id]/negotiate', params: { id } }));
     else if (to === 'contract') leave(() => router.replace({ pathname: '/contract/[id]', params: { id } }));
-  }, [focused, declined, to, contractId, router, leave]);
+  }, [focused, declined, to, contractId, loggedInHere, router, leave]);
 
   const signedOut = stage.kind === 'signedOut';
   const replaced = stage.kind === 'signedOut' && stage.replaced;
@@ -261,7 +270,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
             <BellIcon size={size.icon - 6} color={colors.inkStrong} />
           </View>
         }
-        onPress={goNegotiate}
+        onPress={openTerms}
       />
     );
   }
@@ -275,7 +284,7 @@ export function OpenFlow({ contractId, onHome, onSignedOut }: Props) {
             write={stage.write}
             clock={formatTimeOfDay(connectedTimeOf(detail))}
             onHome={goHome}
-            onWrite={goNegotiate}
+            onWrite={openTerms}
           />
         ) : senderName && role ? (
           <S2ConfirmInvite

@@ -9,6 +9,7 @@ import type * as Change from '../../../../api/mock/fixtures/change.ts';
 import type * as Contract from '../../../../api/mock/fixtures/contract.ts';
 import type * as Helper from '../../../../api/mock/fixtures/helper.ts';
 import type * as NegotiateMock from '../../../../api/mock/fixtures/negotiate.ts';
+import type * as TransferLog from '../../../../api/mock/fixtures/transferLog.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type { ContractDetail, DocumentList, InstallmentList, SignedDocument } from '../../../../types/index.ts';
 import type * as ToastStore from '../../../../ui/toast.ts';
@@ -22,6 +23,7 @@ const { HELPER_DOYUN_CONTRACT_ID, HELPER_YUNA_CONTRACT_ID, helperStoryDocuments 
 const { RECEIVED_CONTRACT_ID, setReceivedScenario } = real<typeof Received>('api/mock/fixtures/bundleReceived');
 const { documentLists } = real<{ documentLists: Record<number, DocumentList> }>('api/mock/fixtures/document');
 const contractApi = real<{ getContract: (id: number) => Promise<ContractDetail>; getInstallments: (id: number) => Promise<InstallmentList> }>('api/contract');
+const { setTransferLogScenario } = real<typeof TransferLog>('api/mock/fixtures/transferLog');
 const { useDevState } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof ToastStore>('ui/toast');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => unknown }>('api/client');
@@ -429,6 +431,24 @@ test('들어올 때마다 약속과 문서 목록을 다시 읽고, 돌아오면
   // 30초 안에 다시 들어와도 약속과 목록을 다시 읽는다
   const again = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, client, 'web');
   assert.ok(await again.until(() => counts()[0] === 3 && counts()[1] === 3), counts().join());
+});
+
+test('보고 있는 사이 송금이 도착하면 「송금 기록」 줄이 생기고, 돌아올 때도 다시 읽는다', async (t) => {
+  t.after(() => setTransferLogScenario(undefined));
+  setTransferLogScenario('empty');
+  const client = newClient();
+  const reads = () => client.getQueryState(['fund', 'transfers', BEFORE])?.dataUpdateCount ?? 0;
+  const line = (screen: Screen) => (screen.parts('Pressable') as { accessibilityLabel?: string }[]).some((part) => part.accessibilityLabel?.startsWith('송금 기록'));
+  const screen = await openScreen(PAPER, { contractId: BEFORE }, client, 'web');
+  assert.ok(await ready(screen));
+  assert.equal(line(screen), false);
+  setTransferLogScenario('done');
+  await screen.run(() => client.setQueryData<ContractDetail>(['contracts', 'detail', BEFORE], (old) => old && { ...old, status: 'REPAYING' }));
+  assert.ok(await screen.until(() => line(screen)));
+  const before = reads();
+  await screen.run(() => setFocused(false));
+  await screen.run(() => setFocused(true));
+  assert.ok(await screen.until(() => reads() === before + 1));
 });
 
 test('보고 있는 사이 약속이 취소되면 「송금이 끝나면 열려요」가 남지 않는다', async () => {

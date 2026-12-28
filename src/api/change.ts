@@ -48,7 +48,8 @@ import {
   setChangeScenario,
 } from '@/api/mock/fixtures/changeStory';
 import { mockCancelBatch, mockChangeBatch, mockChangeHistory, mockWithdrawChange } from '@/api/mock/fixtures/change';
-import { beforeWithdraw, mockHelperNow, mockSendBatch, mockSendChange } from '@/api/mock/fixtures/helper';
+import { beforeWithdraw, helperStoryNow, mockHelperNow, mockSendBatch, mockSendChange } from '@/api/mock/fixtures/helper';
+import { isHelperPaper, mockHelperPaper, mockHelperPaperBytes } from '@/api/mock/fixtures/helperPaper';
 import { refreshDetailAfterSign } from '@/api/sign';
 import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
@@ -202,15 +203,23 @@ export async function cancelAcceptChange(changeId: number): Promise<ChangeReques
 
 /** API-DOC-01 변경 새 차용증(version 2 이상)의 서명 전 원문. 만드는 중이면 GENERATING 이거나 409 DOCUMENT_GENERATING */
 export async function getChangePaper(contractId: number, version: number): Promise<OriginalDocument> {
-  if (USE_MOCK) return mockCall((flags) => (isChangeStory(contractId) ? mockStoryPaper(contractId, version, flags) : mockChangePaper(contractId, version, flags)));
+  if (USE_MOCK) return mockCall((flags) => {
+    if (isChangeStory(contractId)) return mockStoryPaper(contractId, version, flags);
+    return isHelperPaper(contractId) ? mockHelperPaper(contractId, version, flags) : mockChangePaper(contractId, version, flags);
+  });
   return request<OriginalDocument>(`/contracts/${idOf(contractId)}/document`, { query: { type: 'ORIGINAL', version } });
+}
+
+function mockPaperBytes(contractId: number, version: number): Uint8Array {
+  if (isChangeStory(contractId)) return mockStoryPaperBytes(contractId, version);
+  return isHelperPaper(contractId) ? mockHelperPaperBytes(contractId, version) : mockChangePaperBytes(contractId, version);
 }
 
 /** 새 차용증 원문 PDF 바이트(지문 계산용). 실제 받기는 처음 차용증과 같은 함수를 쓴다. 목업만 이 판의 바이트를 준다 */
 export async function fetchChangePaperBytes(contractId: number, version: number, url: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   throwIfAborted(signal);
   if (!USE_MOCK) return fetchOriginalBytes(contractId, url, signal);
-  const bytes = await mockCall((flags) => (flags.originalFetchFail ? mockFail('NETWORK_ERROR', '원문을 받지 못했어요.', 0) : Array.from(isChangeStory(contractId) ? mockStoryPaperBytes(contractId, version) : mockChangePaperBytes(contractId, version))));
+  const bytes = await mockCall((flags) => (flags.originalFetchFail ? mockFail('NETWORK_ERROR', '원문을 받지 못했어요.', 0) : Array.from(mockPaperBytes(contractId, version))));
   return Uint8Array.from(bytes);
 }
 
@@ -294,9 +303,9 @@ export function useNewDocument(changeId: number): NewContractDocument | undefine
   return useQuery<NewContractDocument>({ queryKey: changeKeys.newDocument(changeId), queryFn: skipToken, staleTime: Infinity }).data;
 }
 
-/** 화면의 「지금」. 목업의 받은 요청 약속(1081)과 변경 이야기 약속(1091, 1092)은 이야기 시각에 멈춰 있다 */
+/** 화면의 「지금」. 목업의 받은 요청 약속(1081)과 변경 이야기 약속(1091, 1092), 도우미 이야기 약속(1071, 1072)은 이야기 시각에 멈춰 있다 */
 export function receivedNow(contractId: number, now: number): number {
-  return USE_MOCK ? (receivedStoryNow(contractId) ?? changeStoryNow(contractId) ?? now) : now;
+  return USE_MOCK ? (receivedStoryNow(contractId) ?? changeStoryNow(contractId) ?? helperStoryNow(contractId) ?? now) : now;
 }
 
 /** 개발 모드 목업에서만: 주소의 ?devState= 로 변경 요청 상황(7a, 7b, 7c, 7m)을 고른다. 상황이 바뀌면 true(부르는 쪽이 그 약속의 캐시를 비운다) */
