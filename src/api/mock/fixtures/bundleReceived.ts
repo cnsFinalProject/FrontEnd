@@ -78,6 +78,7 @@ const usedIdentityIds = new Set<string>();
 // ─── 일정 ───────────────────────────────────────────────
 
 const item = (label: string, dueDate: string, amount: number): ScheduleItem => ({ label, dueDate, amount });
+const FIRST = item('1', '2027-01-09', 40_000);
 const SECOND = item('2', '2027-03-09', 40_000);
 const THIRD = item('3', '2027-05-09', 40_000);
 const BEFORE = [SECOND, THIRD];
@@ -205,7 +206,13 @@ export function receivedStoryList(contractId: number): InstallmentList | null {
     receiptDocumentId: null,
   });
   const open = change.status === 'APPLIED' ? change.after : BEFORE;
-  return { principal: 120_000, paid: 40_000, remaining: 80_000, installments: [item('1', '2027-01-09', 40_000), ...open].map(row), pendingRepayment: null, disbursedAt: CONCLUDED_AT };
+  return { principal: 120_000, paid: 40_000, remaining: 80_000, installments: [FIRST, ...open].map(row), pendingRepayment: null, disbursedAt: CONCLUDED_AT };
+}
+
+/** 차용증 한 판의 조건(F4n). 1판은 처음 일정, 2판은 요청대로 바꾼 일정. 이 약속이 아니면 null */
+export function receivedStoryTerms(contractId: number, version: number): ScheduleItem[] | null {
+  if (contractId !== RECEIVED_CONTRACT_ID) return null;
+  return [FIRST, ...(version === PAPER_VERSION ? currentChange().after : BEFORE)];
 }
 
 /** 처음 차용증. 수락한 뒤의 새 차용증은 change.ts withMockChangeDocuments 가 얹는다 */

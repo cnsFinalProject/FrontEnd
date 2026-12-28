@@ -3,11 +3,12 @@
 // 웹은 바이트를 받아 파일로 내려받고, 앱은 새 주소를 다른 앱으로 연다. 앱은 저장됐는지 알 수 없어 토스트가 「열었어요」다(영수증 12-21 결정과 같음).
 // 화면을 떠나거나 가려지면 끊는다. 늦게 온 답으로 파일을 받거나 토스트, 알림창을 띄우지 않는다. 받는 사이 약속이나 고른 판을 볼 수 없게 되면(a2) 넘기지 않는다.
 
-import { hashKey, type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { hashKey, isCancelledError, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { isSessionEndedError } from '@/api/client';
 import { fetchSignedBytes, signedPaperKeys } from '@/api/document';
 import { cannotSeeError } from '@/domain/cannotSee';
 import { openPdfOutside, savePdfOnWeb } from '@/lib/pdfFile';
@@ -84,8 +85,9 @@ export function useSavePaper(contractId: number, version: number | null) {
           if (result.value) savePdfOnWeb(result.value, `${result.doc.contractNo}.pdf`);
           toast(web ? PAPER_SAVED : PAPER_OPENED);
         })
-        .catch(() => {
-          if (!signal.aborted && !watch.denied()) setFailed(true);
+        .catch((error: unknown) => {
+          // 로그인이 끝난 것은 공통 처리가 로그인으로 보낸다. 다른 읽기가 먼저 알아 캐시를 비우면 이 읽기는 취소로 끝난다. 실패 알림창을 겹치지 않는다
+          if (!signal.aborted && !watch.denied() && !isSessionEndedError(error) && !isCancelledError(error)) setFailed(true);
         })
         .finally(() => {
           watch.stop();
