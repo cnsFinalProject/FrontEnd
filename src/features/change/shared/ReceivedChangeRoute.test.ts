@@ -111,7 +111,7 @@ const step = (screen: Screen) => (screen.parts('StepProgress')[0] as { current: 
 const ENDED = '하린님 요청이 원래대로 끝났어요';
 /** 묶음이 아닌 요청의 화면(7b). 자세한 시험은 lender/R7bRespond/respond.test.ts */
 const SINGLE = (screen: Screen) => READY.request(screen) && Boolean(bubble(screen)?.endsWith('받을까요?'));
-/** 7h 자리 */
+/** 아직 만들지 않은 화면의 자리 표시 */
 const PLACEHOLDER = '아직 만들지 않은 화면';
 /** 그려진 원문 종이의 글 */
 const PAPER = '제1조 (차용일과 지급)';
@@ -745,7 +745,7 @@ test('묶음이 아닌 요청은 7b 로 연다', async () => {
   }
 });
 
-test('묶음이 아닌 요청이 이미 끝났으면 까닭을 알리고(새 일정으로 바뀐 것은 토스트) 약속 상세로 한 번만 가고, 회차도 새로 읽는다', async () => {
+test('묶음이 아닌 요청이 이미 끝났으면 까닭을 알리고(새 일정으로 바뀐 것은 완료 화면) 약속 상세로 한 번만 가고, 회차도 새로 읽는다', async () => {
   for (const patch of [{ status: 'APPLIED' }, { status: 'EXPIRED', endReason: 'ANSWER_EXPIRED' }] as Partial<ChangeRequest>[]) {
     setReceivedScenario('7m');
     changeMock.editMockChange(CHANGE, { batchId: null });
@@ -760,6 +760,10 @@ test('묶음이 아닌 요청이 이미 끝났으면 까닭을 알리고(새 일
       assert.ok(await screen.until(() => title(screen) === '답 기한이 지났어요'));
       assert.equal(screen.canPress('수락하기'), false);
       await tapSheet(screen);
+    } else {
+      assert.ok(await screen.until(() => screen.has('일정이\n바뀌었어요')));
+      assert.equal(screen.canPress('수락하기'), false);
+      await screen.press('약속 보기');
     }
     assert.ok(await screen.until(() => screen.navigations.length > 0), String(patch.status));
     await screen.wait(1_500);
