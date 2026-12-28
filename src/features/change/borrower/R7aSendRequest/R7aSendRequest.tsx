@@ -30,6 +30,7 @@ import {
   sendCount,
   sendFailure,
   type ChangeDraft,
+  type ReproposeBlock,
   type SendDialog,
 } from '@/domain/changeRequest';
 import { peerCall } from '@/domain/contractDetail';
@@ -131,8 +132,13 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   // 거절 결과(7c, 7p)에서 왔으면 고치는 사이 다시 제안 기한이 지났는지 넘기기와 보내기 직전에 다시 본다(7c a1, a2)
   const requestsMax = limits?.requestsMax ?? 3;
   const rejected = from && rejectedResult(history, detail.myRole, from.changeId);
-  const stopped = rejected && reproposeBlock(rejected, requestsMax, today);
-  const [stopShown, setStopShown] = useState(false);
+  const [stopped, setStopped] = useState<ReproposeBlock | null>(null);
+  /** 화면의 시계는 1분마다 가서, 누른 순간의 날짜로 다시 본다. 막혔으면 알리고 true */
+  const stopIfOver = (): boolean => {
+    const block = rejected && reproposeBlock(rejected, requestsMax, appToday(Date.now(), contractId));
+    if (block) setStopped(block);
+    return Boolean(block);
+  };
   /** 서버가 거절된 안과 같다고 한 일정 */
   const [refused, setRefused] = useState<ScheduleItem[] | null>(null);
   /** 보냈는데 약속을 다시 못 읽음. 다시 읽히면 저장됐는지 가린다 */
@@ -197,7 +203,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const submit = () => {
     if (!schedule || !draft || sending || unread) return;
     setDialog(null);
-    if (stopped) return setStopShown(true);
+    if (stopIfOver()) return;
     // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있다. 고치기가 까닭을 보인다
     if (problem !== null) return setStep('edit');
     lastSent.current = schedule;
@@ -247,7 +253,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   };
   const spec: DialogSpec | null = unread
     ? unreadSpec({ reread: onReread, reading: rereading, home: () => go(goHome) })
-    : rejected && stopped && stopShown
+    : rejected && stopped
       ? { ...reproposeBlockCopy(stopped, rejected, requestsMax), tag: '예외', ...toDetail }
       : dialog
       ? { ...(direct && dialog === 'schedule' ? directInvalidCopy : sendCopy(dialog, call, { changesMax: limits?.changesMax ?? 3, requestsMax }, lender)), tag: '예외', ...actions[dialog] }
@@ -257,7 +263,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
           ? { ...discardCopy, tag: '확인', primary: { label: '계속 고치기', onPress: () => setDiscarding(false) }, secondary: { label: '버리고 나가기', onPress: leaveDirect, danger: true }, onClose: () => setDiscarding(false) }
           : null;
   const toConfirm = () => {
-    if (stopped) return setStopShown(true);
+    if (stopIfOver()) return;
     if (!blocked) return setStep('confirm');
     setDialog(blocked);
     onReread();

@@ -179,3 +179,17 @@ test('끝난 까닭을 찾던 이력이 볼 수 없음이면 제안을 감추고
   await rereadAll(screen);
   await until(screen, () => /요청을 거뒀어요/.test(title(screen) ?? ''));
 });
+
+test('두 사람이 다 서명했는데 아직 수락됨이면 상대 서명을 기다린다고 하지 않고, 바뀌었다고도 하지 않는다', async () => {
+  const { withMockChanges } = changeMock;
+  Object.assign(changeMock, {
+    withMockChanges: (one: Parameters<typeof withMockChanges>[0]) => {
+      const detail = withMockChanges(one);
+      return { ...detail, document: { ...detail.document!, signatures: ['LENDER', 'BORROWER'].map((role) => ({ role, signedAt: '2027-02-10T12:00:00Z' })) } };
+    },
+  });
+  const screen = await openChange('7b-signed', (one) => one.button('홈으로') !== undefined);
+  await until(screen, () => (screen.parts('BubbleHeader')[0] as { title: string }).title === '두 사람 서명이\n끝났어요');
+  assert.equal(screen.has('까지 서명하면'), false);
+  assert.equal(screen.has('바뀌었어요'), false);
+});

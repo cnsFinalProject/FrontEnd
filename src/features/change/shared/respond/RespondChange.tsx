@@ -184,11 +184,14 @@ export function RespondChange({ contractId, detail, change: opened, look }: Resp
   const note = `${call}까지 서명하면 바로 새 일정이에요\n지금 차용증은 「대체됨」으로 남아요`;
 
   if (view === 'applied') return <R7dChanged contractId={contractId} detail={data.detail} change={change} title={TITLE} onBack={back} />;
+  /** 두 사람이 다 서명했는데 서버가 아직 수락됨으로 줌. 새 일정으로 바뀌기를 기다린다 */
+  const { document } = data.detail;
+  const bothSigned = document?.version === data.paperVersion && (['LENDER', 'BORROWER'] as const).every((role) => document?.signatures.some((one) => one.role === role));
   if (section === 'signed')
     return (
       <>
         <ReceivedPage step={RECEIVED_STEP.paper} onBack={back}>
-          <NewPaperSummary data={data} installments={installments} title={`서명했어요\n${call} 서명을 기다려요`} paidWord={paidWord} giving={!lender} note={note} waiting disabled={closed} onLater={home} />
+          <NewPaperSummary data={data} installments={installments} title={bothSigned ? '두 사람 서명이\n끝났어요' : `서명했어요\n${call} 서명을 기다려요`} paidWord={paidWord} giving={!lender} note={bothSigned ? '새 일정으로 바꾸고 있어요\n지금 차용증은 「대체됨」으로 남아요' : note} waiting disabled={closed} onLater={home} />
         </ReceivedPage>
         {sheet}
       </>
