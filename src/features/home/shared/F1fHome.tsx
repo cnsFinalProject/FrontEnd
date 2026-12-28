@@ -136,7 +136,7 @@ export function F1fHome({ views, counts, summary, firstName, includeCompleted, o
       {/* 흰 가림판은 누름도 막는다(가려진 카드가 눌리지 않게). 하단 탭은 이 위에 그려져 그대로 눌린다 */}
       <View style={[styles.cover, { height: coverHeight }]}>
         <View style={[styles.button, { bottom: buttonBottom }]}>
-          <BorrowButton onPress={() => go(() => router.push('/connect'))} />
+          <BorrowButton onPress={() => go(() => router.push('/connect'))} reduceMotion={reduceMotion} />
         </View>
       </View>
     </View>
