@@ -4,6 +4,7 @@
 
 import type { ReactNode } from 'react';
 
+import type { StateTileView } from '@/domain/contractDetail';
 import type { Role } from '@/types';
 import { StepCard } from '@/ui/StepCard';
 
@@ -24,19 +25,19 @@ type Props = {
   extra?: ReactNode;
 };
 
+/** 상태 타일 배지가 여는 곳 */
+function tileLink(link: StateTileView['link'], links: Props['links']): (() => void) | undefined {
+  if (!link) return undefined;
+  if (link.to === 'receivedChange') return () => links.review(link.requestId);
+  return link.to === 'overdue' ? links.overdue : links.change;
+}
+
 export function DetailPlate({ role, peerName, view, links, extra }: Props) {
   return (
     <StepCard header={{ index: 1, title: '약속 상세' }}>
-      {view.tiles.map((tile) => {
-        const { link } = tile;
-        return (
-          <StateTile
-            key={tile.tag + tile.title}
-            view={tile}
-            onLink={link ? (link.to === 'sentChange' ? links.change : () => links.review(link.requestId)) : undefined}
-          />
-        );
-      })}
+      {view.tiles.map((tile) => (
+        <StateTile key={tile.tag + tile.title} view={tile} onLink={tileLink(tile.link, links)} />
+      ))}
       <PeerHeader role={role} peerName={peerName} card={view.card} barNotes={view.barNotes} />
       {view.next ? <NextDueTile role={role} next={view.next} quota={view.quota} /> : null}
       <InstallmentLedger rows={view.rows} onReceipt={(row) => links.receipt(row.label)} />

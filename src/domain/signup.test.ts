@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { accountLoadFailure, duplicateBody, finishFailure, identityFailure, isLoginIdValid, previousStep, signupStartFailure, signupStepIndex, termsFailure } from './signup.ts';
+import { accountDialog, accountLoadFailure, accountSpot, duplicateBody, finishFailure, identityFailure, isLoginIdValid, previousStep, shouldRegisterByItself, signupStartFailure, signupStepIndex, termsFailure } from './signup.ts';
 
 test('아이디: 4~20자 영문 소문자와 숫자만', () => {
   assert.equal(isLoginIdValid('doyun99'), true);
@@ -75,6 +75,29 @@ test('F1c 후보 실패: 503, 연결 끊김은 a2, 기한 지남, 401 은 따로
   assert.equal(accountLoadFailure('UNAUTHENTICATED'), 'lost');
   assert.equal(accountLoadFailure('SESSION_REPLACED'), 'replaced');
   assert.equal(accountLoadFailure('VALIDATION_FAILED'), 'toast');
+});
+
+test('F1c 계좌 등록을 저절로 보낼 때: 새로 읽은 후보가 0개이고, 이 화면에서 아직 보내거나 계좌를 보인 적이 없을 때만', () => {
+  assert.equal(shouldRegisterByItself({ loaded: true, count: 0, used: false }), true);
+  assert.equal(shouldRegisterByItself({ loaded: true, count: 0, used: true }), false);
+  assert.equal(shouldRegisterByItself({ loaded: true, count: 1, used: false }), false);
+  assert.equal(shouldRegisterByItself({ loaded: false, count: 0, used: false }), false);
+});
+
+test('F1c 계좌 자리: 계좌가 있으면 언제나 계좌, 등록하거나 읽는 중이면 불러오는 모양, 읽기 실패와 계좌 없음은 따로', () => {
+  const idle = { count: 0, registering: false, reading: false, failed: false };
+  assert.equal(accountSpot(idle), 'none');
+  assert.equal(accountSpot({ ...idle, failed: true }), 'loadFailed');
+  assert.equal(accountSpot({ ...idle, reading: true, failed: true }), 'loading');
+  assert.equal(accountSpot({ ...idle, registering: true }), 'loading');
+  assert.equal(accountSpot({ count: 1, registering: true, reading: true, failed: true }), 'account');
+});
+
+test('F1c 알림창은 하나만: 등록하는 동안 없음, a3 과 a2 가 같이 있으면 a3', () => {
+  assert.equal(accountDialog({ registering: false, registerFailed: false, slow: false }), null);
+  assert.equal(accountDialog({ registering: false, registerFailed: false, slow: true }), 'a2');
+  assert.equal(accountDialog({ registering: false, registerFailed: true, slow: true }), 'a3');
+  assert.equal(accountDialog({ registering: true, registerFailed: true, slow: true }), null);
 });
 
 test('F1d 가입 완료 실패: PIN 은 a1 a2, 계좌와 동의는 F1c, 그 밖은 a4', () => {

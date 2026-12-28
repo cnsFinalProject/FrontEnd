@@ -1,10 +1,12 @@
-// 약속 상세(F5a, F5c)가 같이 읽는 값: 회차(API-TR-03), 문서 목록(API-DOC-02), 그리고 그릴 값(domain/contractDetail), 주인 탁유진
+// 약속 상세(F5a, F5c)가 같이 읽는 값: 회차(API-TR-03), 문서 목록(API-DOC-02), 연체면 날짜 알림(API-TR-10), 그리고 그릴 값(domain/contractDetail), 주인 탁유진
 // 갚기 결과를 기다리는 동안(pendingRepayment)만 회차를 5초마다 다시 읽는다(실시간 알림 4.1.5 전, src/api/MISSING.md).
 // 결과가 나오면(확인 중이 사라지면) 약속 상세, 홈 목록과 요약, 문서 목록을 다시 읽는다(남은 횟수, 할 일, 새 영수증이 바뀐다).
 // 방금 낸 회차의 영수증 번호가 아직 비어 있으면 3초마다 10번까지 회차를 더 읽고, 번호가 오면 문서 목록을 다시 읽는다(detailPoll).
 // 빌린 사람(F5c)은 들어왔을 때 가장 늦게 낸 회차의 영수증 번호가 비어 있어도 같은 한도로 기다린다(갚기 s4 에서 상세로 온 때, PR #69 진성민).
 // 화면이 보이지 않거나 볼 수 없음(404, 403)이면 다시 읽기를 멈춘다. 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always).
 // 회차 다시 읽기가 볼 수 없음으로 끝나면 예전 data 가 남아 있어도 blocked 로 돌려준다(화면은 a2 를 먼저 그린다).
+// 날짜 알림은 밀린 회차가 있을 때만 읽고, 읽는 중이거나 못 읽어도 약속 상세를 막지 않는다(연체 타일 글만 달라짐, domain/overdue overdueTile).
+// 알림과 답은 실시간 신호로 오지 않아(F-TR-10) 화면이 보일 때마다 새로 읽는다(useRereadOnFocus, F8b, F8d 도 같이 씀).
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
@@ -12,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { contractKeys, useInstallments } from '@/api/contract';
 import { documentKeys, useContractDocuments } from '@/api/document';
-import { appToday } from '@/api/repay';
+import { appToday, overdueKeys, useOverdueNotes } from '@/api/repay';
 import { cannotSeeError } from '@/domain/cannotSee';
 import { signedByMe } from '@/domain/changeSigned';
 import {
@@ -31,9 +33,11 @@ import {
   type StateTileView,
 } from '@/domain/contractDetail';
 import { installmentBarNotes } from '@/domain/moneyIn';
+import { overdueTile } from '@/domain/overdue';
 import type { Contract, InstallmentList } from '@/types';
 
 import { detailPollMs, paidReceiptWaitId, receiptArrived, receiptMissing, receiptWaitOver, type DetailRead } from './detailPoll';
+import { useRereadOnFocus } from './useRereadOnFocus';
 
 /** 회차 읽기의 마지막 결과. 읽기가 실패해도 예전 data 는 남으므로 상태(status)를 먼저 본다 */
 function readOf(state: { status: string; error: unknown }): DetailRead {
@@ -94,6 +98,10 @@ export function useDetailData(contract: Contract) {
   const today = appToday(undefined, contractId);
   const confirmingId = confirmingInstallmentId(list?.pendingRepayment);
   const confirming = confirmingId !== null;
+  const late = list?.installments.some((item) => item.status === 'OVERDUE') ?? false;
+  const notes = useOverdueNotes(contractId, { enabled: late });
+  // 연체가 아니면 읽기가 꺼져 있어 요청이 나가지 않는다
+  useRereadOnFocus(overdueKeys.notes, contractId);
 
   /** 이미 기다린 회차(한도에 닿은 뒤 같은 회차로 또 읽지 않게) */
   const waited = useRef(new Set<number>());
@@ -143,9 +151,11 @@ export function useDetailData(contract: Contract) {
   const signed = signedByMe(contract, null);
   const view = useMemo(() => {
     if (!list) return null;
-    const tiles = [confirmingTile(list, role, peerName), changeTile(contract.pendingChange, role, peerName, signed)].filter(
-      (tile): tile is StateTileView => tile !== null,
-    );
+    const tiles = [
+      confirmingTile(list, role, peerName),
+      changeTile(contract.pendingChange, role, peerName, signed),
+      overdueTile(notes.data?.items, list, role, peerName),
+    ].filter((tile): tile is StateTileView => tile !== null);
     const document = currentContractDocument(documents.data?.items ?? []);
     return {
       tiles,
@@ -160,9 +170,9 @@ export function useDetailData(contract: Contract) {
       quota: role === 'borrower' ? changeQuotaText(contract.changeLimits) : null,
       documentNote: contractDocumentNote(document),
       documentNo: document?.docNo ?? contract.contractNo,
-      late: list.installments.some((item) => item.status === 'OVERDUE'),
+      late,
     };
-  }, [list, role, peerName, today, signed, contract.pendingChange, contract.changeLimits, contract.contractNo, documents.data]);
+  }, [list, role, peerName, today, signed, late, contract.pendingChange, contract.changeLimits, contract.contractNo, documents.data, notes.data]);
 
   return {
     installments,
