@@ -338,7 +338,7 @@ export type UseContractOptions = Pick<
 >;
 
 /**
- * API-CTR-02 계약 상세. options.refetchInterval 을 주면 그 간격으로 다시 읽는다(실시간 연결 4.1.5 전, F2a 연결 단계).
+ * API-CTR-02 계약 상세. options.refetchInterval 을 주면 그 간격으로 다시 읽는다(실시간 소식이 끊길 때 대비, F2a 연결 단계).
  * 함수로 주면 지금 상세(query.state.data)를 보고 간격을 정한다. 화면이 떠나면(쿼리 비활성) 멈추고, 앱이 백그라운드면
  * app/_layout.tsx 가 AppState 를 focusManager 에 이어 주어 멈춘다(refetchIntervalInBackground 기본 false). 웹은 탭이 숨으면 멈춘다.
  * refetchOnMount 'always' 는 들어올 때 캐시가 새것이어도 꼭 다시 읽는다(영수증 F6f 가 약속 완납을 새로 보게, useInstallments 와 같다)
@@ -368,7 +368,7 @@ export type UseInstallmentsOptions = Pick<
 >;
 
 /**
- * API-TR-03 상환 회차. options 는 useContract 와 같다(갚기 확인 중이면 결과가 나올 때까지 다시 읽기, 실시간 연결 4.1.5 전).
+ * API-TR-03 상환 회차. options 는 useContract 와 같다(갚기 확인 중이면 결과가 나올 때까지 다시 읽기, 실시간 소식이 끊길 때 대비).
  * refetchOnMount 'always' 는 들어올 때 캐시가 새것이어도 꼭 다시 읽는다(갚은 돈 들어옴 F5b, F6e)
  */
 export function useInstallments(contractId: number | undefined, options: UseInstallmentsOptions = {}) {

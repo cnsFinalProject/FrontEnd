@@ -6,6 +6,7 @@ import { afterEach, mock, test } from 'node:test';
 
 import type * as InboxMock from '../../../api/mock/fixtures/inbox.ts';
 import type { mockCall as MockCall } from '../../../api/mock/index.ts';
+import type * as NoticeApi from '../../../api/notice.ts';
 import type * as User from '../../../api/user.ts';
 import type * as Session from '../../../lib/session.ts';
 import type * as DevState from '../../../store/devState.ts';
@@ -44,6 +45,7 @@ api.mockCall = mockCall;
 const user = real<{ mockMe: (...args: unknown[]) => unknown }>('api/mock/fixtures/user');
 const { mockMe } = user;
 const { getMe, userKeys } = real<typeof User>('api/user');
+const { noticeKeys } = real<typeof NoticeApi>('api/notice');
 const { contractKeys, getContract, getInstallments } = real<typeof Contract>('api/contract');
 // 기본 목업에 없는 약속 번호를 읽을 때(API-CTR-02) 맨 먼저 부르는 것
 const contracts = real<{ overdueStoryContract: (...args: unknown[]) => unknown }>('api/mock/fixtures/overdue');
@@ -1018,6 +1020,44 @@ test('당겨서 새로 읽기가 실패하면 목록은 그대로, 토스트 한
   assert.equal(rows(screen).length, 10);
   assert.ok(!screen.sheets().some((sheet) => sheet.visible));
   assert.equal(shown.mock.callCount(), 1);
+});
+
+test('저절로 읽다가 되풀이해 실패하면 한 번만 알리고, 다시 읽힌 뒤 또 실패하면 알린다. 직접 당기면 매번 알린다', async () => {
+  let fail = false;
+  // 끝까지 내려 두면 이어 읽기도 사이사이 실패한다. 그래도 한 번만 알린다
+  mocks.mockInbox = (ask, flags) => original.mockInbox({ ...ask, size: 4 }, fail || ask.cursor ? { inboxReadFail: true } : flags);
+  const client = newClient();
+  const screen = await openInbox(client);
+  await reachEnd(screen);
+  assert.ok(await screen.until(() => find(screen, '다음 알림 다시 불러오기') !== undefined));
+  const shown = mock.method(useToastStore.getState(), 'show');
+  /** 실시간 소식이나 다시 이어짐처럼 저절로 읽기 */
+  const readAgain = async () => {
+    await screen.run(() => void client.invalidateQueries({ queryKey: noticeKeys.inbox }));
+    await screen.wait(1_000);
+  };
+  const pullAgain = async () => {
+    await pull(screen);
+    await screen.wait(1_000);
+  };
+  fail = true;
+  await readAgain();
+  assert.equal(shown.mock.callCount(), 1, '처음 실패');
+  await readAgain();
+  await readAgain();
+  assert.equal(shown.mock.callCount(), 1, '되풀이 실패는 조용히');
+  assert.equal(rows(screen).length, 4);
+  await pullAgain();
+  assert.equal(shown.mock.callCount(), 2, '직접 당김');
+  await pullAgain();
+  assert.equal(shown.mock.callCount(), 3, '또 당김');
+  await readAgain();
+  assert.equal(shown.mock.callCount(), 3, '당긴 뒤에도 저절로 읽기는 조용히');
+  fail = false;
+  await readAgain();
+  fail = true;
+  await readAgain();
+  assert.equal(shown.mock.callCount(), 4, '다시 읽힌 뒤의 실패');
 });
 
 test('돌아오면 칩은 그대로 두고 다시 읽는다. 알림창은 남지 않는다', async () => {

@@ -45,12 +45,20 @@ export function useInboxView(nearEnd: boolean) {
     }, [queryClient, lookAgain]),
   );
 
-  // 보던 목록이 있는데 새로 읽지 못함: 목록은 그대로 두고 한 번 알린다(홈의 당겨서 새로 읽기와 같은 글). 이 화면을 열기 전의 실패는 세지 않는다
+  // 보던 목록이 있는데 새로 읽지 못함: 목록은 그대로 두고 한 번 알린다(홈의 당겨서 새로 읽기와 같은 글). 이 화면을 열기 전의 실패는 세지 않는다.
+  // 실시간 소식 등으로 저절로 읽다가 또 실패하면 다시 읽힐 때까지 조용히 있고, 직접 당겼으면(refresh) 또 알린다
   const failedAt = Math.max(0, ...[all, chip].filter((list) => list.isRefetchError && list.isFetchedAfterMount).map((list) => list.errorUpdatedAt));
+  const failing = all.isError || chip.isError;
   const toldAt = useRef(0);
+  const quiet = useRef(false);
+  useEffect(() => {
+    if (!failing) quiet.current = false;
+  }, [failing]);
   useEffect(() => {
     if (!focused || failedAt <= toldAt.current) return;
     toldAt.current = failedAt;
+    if (quiet.current) return;
+    quiet.current = true;
     toast('새로 불러오지 못했어요', { sub: '잠시 뒤 다시 당겨 주세요' });
   }, [focused, failedAt]);
 
@@ -69,6 +77,7 @@ export function useInboxView(nearEnd: boolean) {
   });
 
   const refresh = async () => {
+    quiet.current = false;
     setRefreshing(true);
     try {
       await Promise.all([all.refetch(), refetchCount(), ...(category === 'ALL' ? [] : [chip.refetch()])]);

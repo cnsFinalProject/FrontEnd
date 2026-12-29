@@ -233,7 +233,7 @@ export type Notice = {
   tab: InboxTab | null;
   /** 내 계정 알림이면 null */
   category: NoticeCategory | null;
-  /** RealtimeSignalType 의 값. 앱이 모르는 새 종류도 올 수 있어 넓게 둔다 */
+  /** RealtimeSignalType 의 값이나 도우미, 내 계정 알림의 종류. 앱이 모르는 새 종류도 올 수 있어 넓게 둔다 */
   type: string;
   title: string;
   /** 명세는 글이지만 null 로 와도 줄을 비워 그린다 */
@@ -1180,7 +1180,7 @@ export type Invite = {
   expiresAt: string;
 };
 
-// ─── 실시간 알림 (내부·비동기 인터페이스 RT-01~19) ─────
+// ─── 실시간 알림 (내부·비동기 인터페이스 RT-01~16) ─────
 
 export type RealtimeSignalType =
   // RT-01~05 연결
@@ -1201,40 +1201,35 @@ export type RealtimeSignalType =
   // RT-09 문서
   | 'DOCUMENT_READY'
   // RT-10~12 송금, 취소, 갚기
-  | 'DISBURSE_STARTED'
   | 'DISBURSED'
   | 'DISBURSE_FAILED'
   | 'UNSENT_24H'
-  | 'RETURN_HELD'
   | 'CANCEL_REQUESTED'
   | 'CANCEL_ANSWERED'
   | 'CONTRACT_CANCELLED'
-  | 'REPAY_STARTED'
   | 'REPAID'
   | 'REPAY_FAILED'
   | 'REPAY_RETURNED'
-  // RT-13~17 상환일, 연체, 변경, 완납, 은행
+  // RT-13~16 상환일, 연체, 변경, 완납
   | 'DUE_ALERT'
   | 'OVERDUE'
-  | 'OVERDUE_NOTE'
-  | 'OVERDUE_NOTE_ANSWERED'
   | 'CHANGE_PROPOSED'
   | 'CHANGE_WITHDRAWN'
   | 'CHANGE_REJECTED'
   | 'CHANGE_EXPIRED'
   | 'CHANGE_ACCEPTED'
   | 'CHANGE_APPLIED'
-  | 'FULLY_PAID'
-  | 'BANK_MAINTENANCE_ENDED'
-  // RT-18 도우미(가안)
-  | 'ASSISTANT_SHORTFALL'
-  | 'ASSISTANT_DRAFT_READY'
-  | 'ASSISTANT_DRAFT_FAILED';
+  | 'CHANGE_SIGN_EXPIRED'
+  | 'CHANGE_VOIDED'
+  | 'CHANGE_ACCEPT_CANCELLED'
+  | 'CHANGE_BATCH_ENDED'
+  | 'FULLY_PAID';
 
-/** 계약 신호. 본문은 이것뿐이고 받은 앱은 그 화면의 GET 을 다시 부른다. RT-19 SESSION_REPLACED 는 {type} 만 */
-export type RealtimeSignal =
-  | { type: RealtimeSignalType; contractId: number; version: number }
-  | { type: 'SESSION_REPLACED' };
+/**
+ * 약속 소식. 본문은 이것뿐이고 받은 앱은 그 약속의 GET 을 다시 부른다(src/api/realtime.ts).
+ * type 은 RealtimeSignalType 의 값. 앱이 모르는 새 종류도 다시 읽으므로 넓게 둔다. 갚기와 연체(trade)가 보내는 소식은 version 이 null
+ */
+export type RealtimeSignal = { type: string; contractId: number; version: number | null };
 
 // ─── 문서 (API-DOC-02, 03) ──────────────────────────────
 

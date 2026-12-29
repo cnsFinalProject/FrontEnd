@@ -44,7 +44,6 @@ import type {
   OverdueNote,
   OverdueNoteList,
   OverdueNoteResponse,
-  RealtimeSignal,
   RepayAccepted,
   RepayRequest,
   TransferStatus,
@@ -241,33 +240,6 @@ export function useOverdueNotes(contractId: number | undefined, options: { enabl
     enabled: contractId !== undefined && (options.enabled ?? true),
     networkMode: 'always',
   });
-}
-
-/** 연체 화면이 다시 읽을 신호(RT-14 연체, 날짜 알림, 답, RT-12 갚기 결과, RT-15 변경). 받은 앱은 그 화면의 GET 을 다시 부른다 */
-const OVERDUE_SIGNAL_TYPES: ReadonlySet<string> = new Set([
-  'OVERDUE',
-  'OVERDUE_NOTE',
-  'OVERDUE_NOTE_ANSWERED',
-  'REPAY_STARTED',
-  'REPAID',
-  'REPAY_FAILED',
-  'REPAY_RETURNED',
-  'CHANGE_PROPOSED',
-  'CHANGE_WITHDRAWN',
-  'CHANGE_REJECTED',
-  'CHANGE_EXPIRED',
-  'CHANGE_ACCEPTED',
-  'CHANGE_APPLIED',
-]);
-
-/**
- * 실시간 신호를 받으면 새로 읽을 쿼리 열쇠(연체 화면 F8b, F8d 가 보는 상세, 회차, 날짜 알림).
- * 앱에 아직 실시간 연결이 없어 지금은 화면이 다시 보일 때 새로 읽고, 연결이 생기면 이 함수로 무효화한다
- */
-export function overdueSignalKeys(signal: RealtimeSignal): readonly (readonly unknown[])[] {
-  if (!('contractId' in signal) || !OVERDUE_SIGNAL_TYPES.has(signal.type)) return [];
-  const { contractId } = signal;
-  return [contractKeys.detail(contractId), contractKeys.installments(contractId), overdueKeys.notes(contractId)];
 }
 
 /**

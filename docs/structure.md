@@ -61,14 +61,14 @@ src/
   api/                       서버 부르기
                              지금 있는 것: client.ts, contract.ts, connect.ts, connectRefresh.ts, sign.ts(안전 확인, 다시 협상, 진성민), document.ts(문서, 서명 전 원문 API-DOC-01 은 4.4.3),
                              user.ts(내 정보, 주계좌 바꾸기, 카카오 연동), auth.ts, findLoginIdStep.ts(아이디 찾기 API-USR-17 실패 나누기, 탁유진),
-                             repay.ts(홈 금액 요약, 갚기 API-TR-04, 송금 상태 API-TR-05, 탁유진), notice.ts(알림 설정, 알림함 API-NTF-01~04, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
+                             repay.ts(홈 금액 요약, 갚기 API-TR-04, 송금 상태 API-TR-05, 탁유진), notice.ts(알림 설정, 알림함 API-NTF-01~04, 탁유진), realtime.ts(실시간 소식을 받으면 다시 읽을 것, 4.1.5, 탁유진), pin.ts(PIN 확인, 다시 정하기, 바꾸기, 탁유진), MISSING.md
     mock/                    목업 틀 (지금 있는 index.ts)
       fixtures/              목업 데이터 (지금 있는 contract.ts, connect.ts, user.ts, auth.ts, repay.ts, repayStory.ts(갚기 이야기 약속과 갚기 처리, 10번), notice.ts, inbox.ts(알림함, 16번), pin.ts, sign.ts, signSeeds.ts, original.ts(서명 전 원문, 4.4.3)와 각 *.test.ts)
-  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서), inbox.ts(알림함 글과 묶음), inboxOpen.ts(알림을 누르면 갈 곳, 16번), safetyQuestions.ts, originalPaper.ts(원문 요약과 종이 표기, 4.4.3)와 각 *.test.ts)
+  domain/                    계산 (지금 있는 schedule.ts, remaining.ts, installmentGroups.ts, people.ts, dates.ts, money.ts, homeCards.ts, homePair.ts, me.ts, pinCheck.ts, cannotSee.ts, barDates.ts, repay.ts(갚기 글과 고르기), repayFlow.ts(갚기 보내기와 결과 확인 순서), inbox.ts(알림함 글과 묶음), inboxOpen.ts(알림을 누르면 갈 곳, 16번), realtime.ts(실시간 소식 읽기, 4.1.5), safetyQuestions.ts, originalPaper.ts(원문 요약과 종이 표기, 4.4.3)와 각 *.test.ts)
   types/                     공통 타입 (지금 있는 index.ts)
   store/                     앱 안 상태 (지금 있는 devState.ts, repayAttempts.ts(갚기 시도 기억, 화면보다 오래 사는 메모리, 계정별로 기억, 로그아웃해도 남김, 앱을 끄면 사라짐, 10번), overdueNoteAttempts.ts(결과를 확인하지 못한 날짜 알림 보내기 기억, repayAttempts.ts 와 같은 방식, 12번). 토스트 상태는 ui/toast.ts 안)
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
-                             토큰 재발급 tokenRefresh.ts, 로그인이 끝났을 때와 가입을 덜 마쳤을 때 할 일 sessionEnd.ts, 뒤로 가기 가로채기 usePreventRemove.ts(4.1.4, 탁유진),
+                             토큰 재발급 tokenRefresh.ts, 로그인이 끝났을 때와 가입을 덜 마쳤을 때 할 일 sessionEnd.ts, 실시간 연결 realtime.ts(4.1.5), 뒤로 가기 가로채기 usePreventRemove.ts(4.1.4, 탁유진),
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
                              useNavigateOnce.ts, 알림함에서 연 화면의 뒤로 useInboxBack.ts(12.24), useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), 카카오 로그인 kakao.ts, kakaoSdk.ts(앱), kakaoSdk.web.ts(웹), 카카오에서 돌아온 주소 kakaoReturn.ts(4.1.8, 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
@@ -170,7 +170,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F1m | 약관 원문 | `auth/F1mTerms.tsx` | - | - |
 
 - 로그인 전 화면이라 역할 폴더가 없다.
-- 화면 이동(4.1.3): `auth/parts/FirstScreen`(앱을 켰을 때 첫 화면), `MemberGate`(로그인 없이 회원 화면 막기), `SessionEndWatcher`(로그인 끝, 4.1.4). 첫 화면과 로그인 없이 여는 화면 목록은 `auth/hooks/entry.ts`(테스트 있음), 쌓인 화면을 걷고 가기는 `auth/hooks/restartAt.ts`, 로그인 뒤 가려던 화면으로 돌아가기는 `auth/hooks/returnPath.ts`(테스트 있음). 규칙은 [frontend.md](frontend.md) 「첫 화면과 로그인 문」.
+- 화면 이동(4.1.3): `auth/parts/FirstScreen`(앱을 켰을 때 첫 화면), `MemberGate`(로그인 없이 회원 화면 막기), `SessionEndWatcher`(로그인 끝, 4.1.4), `RealtimeWatcher`(실시간 연결을 잇고 끊을 때, 4.1.5). 첫 화면과 로그인 없이 여는 화면 목록은 `auth/hooks/entry.ts`(테스트 있음), 쌓인 화면을 걷고 가기는 `auth/hooks/restartAt.ts`, 로그인 뒤 가려던 화면으로 돌아가기는 `auth/hooks/returnPath.ts`(테스트 있음). 규칙은 [frontend.md](frontend.md) 「첫 화면과 로그인 문」.
 - F1a 알림창: a1 「아직 연결 안 됐어요」(카카오로 로그인했는데 연결된 아이디가 없을 때, F-USR-02), 피그마 a2 「다른 기기에서 로그인해서 로그아웃되었어요」는 띄우지 않는다(F-USR-14, F-NTF-05, 12-28).
 - F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
 - F1b 폴더: `F1bSignup.tsx`(구역 고르기와 API), `F1bSignup.dialogs.tsx`(a1~a8), `parts/AccountStep`(s1), `TermsStep`(s2), `GuideStep`(s3), `DoneStep`(s5). s4 는 F1h 의 `IdentityPlate` 를 머리줄만 바꿔 쓰고, 「본인인증 하기」로 포트원 창을 연다(12.19 결정). `signupMemory.ts` 는 가입 요청 토큰을 앱 메모리에 30분까지 두어, 화면을 나갔다 와서 같은 아이디로 가입하면 s2 부터 잇는다(기기에 저장하지 않음).
