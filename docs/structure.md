@@ -70,7 +70,7 @@ src/
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              토큰 재발급 tokenRefresh.ts, 로그인이 끝났을 때와 가입을 덜 마쳤을 때 할 일 sessionEnd.ts, 뒤로 가기 가로채기 usePreventRemove.ts(4.1.4, 탁유진),
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
-                             useNavigateOnce.ts, 알림함에서 연 화면의 뒤로 useInboxBack.ts(12.24), useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), kakao.ts(모의만, 12.17 탁유진),
+                             useNavigateOnce.ts, 알림함에서 연 화면의 뒤로 useInboxBack.ts(12.24), useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), 카카오 로그인 kakao.ts, kakaoSdk.ts(앱), kakaoSdk.web.ts(웹), 카카오에서 돌아온 주소 kakaoReturn.ts(4.1.8, 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
                              앱 포트원 창 열고 닫기 portoneWindow.ts, 포트원 SDK 로그 끄기 quietPortOneLogs.ts(12.22),
                              계좌 등록 은행 화면 자리 testbedRegistration.ts(F10b, F1c), 화면이 앞에 올 때까지 기다리기 useUntilFocused.ts(12.28),
@@ -390,7 +390,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F10h | 알림 설정 (켜기, 끄기만) | `me/F10hNotifications.tsx` | - | - |
 
 - **F10b 계좌 등록 단계 (명세 v0.6.35, 12.18 백엔드 요청으로 12.16 「등록 없음」 결정을 바꿈):** 「주계좌 바꾸기」 → 계좌 등록(API-TR-11 `purpose=CHANGE`) → s2 새 계좌(API-USR-06 `purpose=CHANGE`, 새 계좌는 등록 뒤에만 생김) → a1 「주계좌를 바꿀까요?」 → API-USR-07. 등록 응답에 `authorizeUrl` 이 없으면(MOCK) 바로 s2, 있으면(TESTBED) 금융결제원 화면과 API-TR-12 결과 받기(`lib/testbedRegistration.ts`, P7 에서 채움). 등록 실패는 a2 「계좌를 등록하지 못했어요 / 다시 시도해 주세요」 뒤 s1 에 머문다(피그마 a2 2194:624, 12.18 진성민님이 더함, 모양은 F1c 알림창과 같음). a2 는 503, 500, 네트워크 오류, 시간 초과, 결과 FAILED, TESTBED 인데 `authorizeUrl` 없음, 400(코드만 로그)일 때. 401 은 로그인으로, `SESSION_REPLACED` 는 로그인 첫 화면 a2 로(`domain/me.ts` `registerFailure`). 이때 보낸 세션의 토큰을 지우고(지웠으면 불러온 값, 캐시도), 이동이 끝날 때까지 버튼을 잠가 둔다(`me/hooks/registerSession.ts`). 보낸 뒤 로그아웃하거나 다른 계정으로 로그인했으면 그 세션은 이미 제 화면에 있으므로 성공, 실패, 401 어느 결과로도 화면, 토큰, 값을 건드리지 않는다. 등록 뒤 새 계좌 목록을 다 읽을 때까지 「주계좌 바꾸기」를 잠근다(PR #39 코드레빗). 금융결제원 화면을 그냥 닫으면 알림창 없이 그 자리. 후보가 없으면 s2 에 「바꿀 수 있는 다른 본인 계좌가 없어요」 한 줄(12.17 결정). PIN 은 묻지 않는다.
-- **12.17 만듦(2번 묶음, 탁유진):** F10a, F10b, F10c 와 화면 안 조각 `me/parts/`(`MePlate`, `MenuRow`, `ProfileCard`, `AccountCard`, `MeIcons`), 글 고르기 `src/domain/me.ts`, 카카오 인증 받기 `src/lib/kakao.ts`(모의만, 실제 SDK 는 아직). 「상환 알림」은 F10a 줄 안 스위치(API-NTF-05, 06). 로그아웃은 확인 창 「로그아웃할까요?」 뒤 API-USR-13. 세부 화면(F10b, F10c 등)에서는 하단 탭을 숨긴다(`ui/tabBarVisibility.ts`).
+- **12.17 만듦(2번 묶음, 탁유진):** F10a, F10b, F10c 와 화면 안 조각 `me/parts/`(`MePlate`, `MenuRow`, `ProfileCard`, `AccountCard`, `MeIcons`), 글 고르기 `src/domain/me.ts`, 카카오 인증 받기 `src/lib/kakao.ts`(실제 SDK 는 4.1.8 에서 붙였고 보낼 값이 정해질 때까지 꺼 둠). 「상환 알림」은 F10a 줄 안 스위치(API-NTF-05, 06). 로그아웃은 확인 창 「로그아웃할까요?」 뒤 API-USR-13. 세부 화면(F10b, F10c 등)에서는 하단 탭을 숨긴다(`ui/tabBarVisibility.ts`).
 - **12.23 만듦(14번 묶음, 탁유진):** F10h. F10a 「상환 알림」 줄은 `me/parts/AlertRow`, 켜고 끄기는 두 화면이 `me/hooks/useRepaymentAlert` 하나로, 알림 날 그림은 `me/parts/AlertDays`.
 - **12.17 만듦(4번 묶음, 탁유진):** F10d, F10f. 두 화면이 같은 「지금 비밀번호 확인」(API-USR-24)을 `me/hooks/usePasswordCheck.ts` 로 같이 쓰고, 비밀번호 칸은 `me/parts/PasswordInput`, 초록 체크 한 줄은 `me/parts/OkLine`. 규칙 셈과 탈퇴 단계는 `src/domain/accountManage.ts`. F10f 는 큰 화면이라 폴더(`F10fWithdraw.tsx` 가 단계를 고르고 `S1Guide`~`S4Done`, 알림창 `F10fWithdraw.dialogs.tsx`, 조각 `parts/BlockingRow`, `parts/ConsentCheck`). 규칙 알약은 F1h 부품(`auth/F1hFindAccount/parts/PasswordRules`)을 가져다 쓰고 F10d 모양은 `look="solid"` 로 고른다(같은 주인, 같은 규칙이라 복사하지 않음). 피그마에 맞추려고 공통 부품에 작은 선택값을 더했다: `BubbleHeader` `otterSide`, `Field` `right`, `Marks` `EyeMark`(주인 진성민, PR 에 적음).
 - F10e 휴대폰 번호 바꾸기는 9절(지금 만들지 않음)에 적었다.
@@ -603,6 +603,7 @@ export const roleColors = {
 | 주소 파일 | 그리는 화면 |
 |---|---|
 | `app/+not-found.tsx` | 화면 없음. 없는 주소를 첫 진입 `app/index.tsx` 로 보낸다(4.1.3) |
+| `app/+native-intent.ts` | 화면 없음. 밖에서 들어온 주소를 거른다. 카카오에서 돌아온 주소는 화면으로 열지 않는다(4.1.8, 탁유진) |
 | `app/(auth)/signup.tsx` | F1b |
 | `app/(auth)/account.tsx` | F1c |
 | `app/(auth)/pin.tsx` | F1d |

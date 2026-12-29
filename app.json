@@ -8,7 +8,8 @@
     "icon": "./assets/brand/baroborrow.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.baroborrow.app"
     },
     "android": {
       "package": "com.baroborrow.app",
@@ -39,6 +40,14 @@
           "cameraPermission": "QR을 찍으려면 카메라가 필요해요.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraMavenRepos": ["https://devrepo.kakao.com/nexus/content/groups/public/"]
+          }
         }
       ]
     ],

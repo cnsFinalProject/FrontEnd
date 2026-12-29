@@ -26,9 +26,9 @@ npm run web
 npx expo run:android
 ```
 
-로컬 빌드(`npx expo run:android`)와 EAS 둘 다 된다. `eas.json` 은 카카오 설정 때 만든다.
+로컬 빌드(`npx expo run:android`, Android Studio 필요)와 EAS(`npx eas-cli build --profile development --platform android`, `eas.json`) 둘 다 된다. 카카오 부품이 들어가(4.1.8) 그 전에 만든 개발 빌드는 다시 만들어야 한다. 카카오 네이티브 앱 키는 `.env` 의 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY` 에 넣고, 넣거나 바꾸면 개발 빌드를 다시 만든다. 키가 없어도 앱은 만들어지고 카카오만 「준비 중」이다. 지금은 서버로 보낼 값을 정하는 중이라 키가 있어도 꺼 두었다. 차례는 [docs/frontend.md](docs/frontend.md) 「카카오」.
 
-안드로이드 패키지명은 `com.baroborrow.app` 이다(`app.json` `android.package`, 영문 이름 BaroBorrow 에 맞춤, 12.23 결정). 앱을 가르는 이름이라 바꾸면 다른 앱으로 설치된다. iOS 번들 ID 도 같은 이름으로 정해져 있고 `app.json` 에는 4.1.8 에서 넣는다.
+안드로이드 패키지명은 `com.baroborrow.app` 이다(`app.json` `android.package`, 영문 이름 BaroBorrow 에 맞춤, 12.23 결정). 앱을 가르는 이름이라 바꾸면 다른 앱으로 설치된다. iOS 번들 ID(`ios.bundleIdentifier`)도 같은 이름이다. 환경 변수를 읽어야 하는 카카오 설정만 `app.config.ts` 에 있고 나머지는 모두 `app.json` 에 있다.
 
 `android/`, `ios/` 는 이때 생기는 산출물이라 커밋하지 않는다.
 
@@ -93,7 +93,7 @@ src/
   dev/                        진성민  DEV 패널, 화면 자리 표시, 부품 갤러리(/dev/ui)
   ui/                         진성민  디자인 토큰, 공통 부품
   ui/sign/                    진성민  서명 원문 SignDocument, 손서명칸 SignaturePad, 남은 횟수 ChangeQuota(아직 없음)
-  lib/kakao.ts, lib/session.ts 탁유진 카카오(아직 없음), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts, 재발급 tokenRefresh.ts, 로그인 끝과 가입 덜 마침 sessionEnd.ts)
+  lib/kakao.ts, lib/session.ts 탁유진 카카오 로그인 창(kakao.ts, 앱 kakaoSdk.ts, 웹 kakaoSdk.web.ts, 돌아온 주소 kakaoReturn.ts), 로그인 토큰과 기기 번호(session.ts, sessionSetup.ts, webSessionStorage.ts, 로그인 잠금 oneAtATime.ts, 재발급 tokenRefresh.ts, 로그인 끝과 가입 덜 마침 sessionEnd.ts)
 assets/                       탁유진  그림 자원 (목록·피그마 노드는 assets/README.md)
   brand/                              앱 아이콘, 파비콘, 로고(svg·png)
   otter/                              수달 그림 @2x·@3x
