@@ -96,6 +96,22 @@ test('더한 회차를 빼면 모자라는 만큼만 나눴던 회차로 돌아�
   assert.deepEqual(addRow(addRow(start())).map(({ key }) => key), ['2', '3', 'new-1', 'new-2']);
 });
 
+test('가져온 안이 36회를 넘으면 더한 회차를 뺄 때까지 막는다. 원래 36회인 일정은 미룰 수 있다', () => {
+  const many = (count: number) => Array.from({ length: count }, (_, index) => item(String(index + 1), `${2027 + Math.floor((index + 2) / 12)}-${String(((index + 2) % 12) + 1).padStart(2, '0')}-10`, 10_000));
+  const split = (open: ScheduleItem[]) => {
+    const last = open[open.length - 1];
+    return directRows(open, [...open.slice(0, -1), { ...last, label: `${last.label}-1`, amount: 4_000 }, { ...last, label: `${last.label}-2`, dueDate: '2031-01-01', amount: 6_000 }])!;
+  };
+  const check = (open: ScheduleItem[], rows: DirectRow[]) => directProblem(open, rows, open.length * 10_000, TODAY)?.kind ?? null;
+  const [open, below] = [many(36), many(35)];
+  assert.deepEqual([split(below).length, check(below, split(below))], [36, null]);
+  const over = split(open);
+  assert.deepEqual([over.length, check(open, over)], [37, 'COUNT']);
+  assert.match(directNote({ kind: 'COUNT', key: null }, '')!.text, /36회까지예요/);
+  assert.equal(check(open, removeRow(open, over, '36-2', 360_000)), 'SAME');
+  assert.equal(check(open, set(directRows(open, open)!, '36', { dueDate: '2031-01-01' })), null);
+});
+
 test('회차는 36회까지 더한다', () => {
   let rows = start();
   while (rows.length < 35) rows = addRow(rows);

@@ -114,8 +114,8 @@ export function removeRow(open: readonly ScheduleItem[], rows: readonly DirectRo
   return rest.map((row) => (row.label !== null && row.label === owner ? { ...row, amount: row.amount + back } : row));
 }
 
-/** FILL 새 회차가 비었음, PAST 지난 날짜, ORDER 같은 날이거나 순서가 뒤바뀜, SUM 합계가 다름, AMOUNT 0원이거나 한도 넘음, SAME 지금 일정 그대로 */
-export type DirectProblem = { kind: 'FILL' | 'PAST' | 'ORDER' | 'SUM' | 'AMOUNT' | 'SAME'; /** 고칠 줄 */ key: string | null };
+/** COUNT 더한 회차 때문에 회차 상한을 넘음(가져온 안), FILL 새 회차가 비었음, PAST 지난 날짜, ORDER 같은 날이거나 순서가 뒤바뀜, SUM 합계가 다름, AMOUNT 0원이거나 한도 넘음, SAME 지금 일정 그대로 */
+export type DirectProblem = { kind: 'COUNT' | 'FILL' | 'PAST' | 'ORDER' | 'SUM' | 'AMOUNT' | 'SAME'; /** 고칠 줄 */ key: string | null };
 
 export function directProblem(open: readonly ScheduleItem[], rows: readonly DirectRow[], total: number, today: string): DirectProblem | null {
   const list = arrange(open, rows);
@@ -123,6 +123,7 @@ export function directProblem(open: readonly ScheduleItem[], rows: readonly Dire
   const origins = list.filter(({ label }) => label !== null);
   const swapped = origins.find(({ label }, index) => label !== open[index]?.label);
   return (
+    (rows.length > Math.max(MAX_INSTALLMENTS, open.length) ? { kind: 'COUNT' as const, key: null } : null) ??
     at('FILL', list.find(({ label, dueDate, amount }) => dueDate === null || (label === null && amount === 0))) ??
     at('PAST', list.find(({ dueDate }) => dueDate !== null && dueDate < today)) ??
     at('ORDER', list.find(({ dueDate }, index) => index > 0 && dueDate === list[index - 1].dueDate) ?? swapped) ??
@@ -137,6 +138,8 @@ export const rowName = ({ sendLabel }: Pick<ArrangedRow, 'sendLabel'>): string =
 /** 판 아래 안내. bad 는 고쳐야 할 것. SUM 은 줄 아래와 합계 줄이 말한다 */
 export function directNote(problem: DirectProblem | null, name: string): { text: string; bad: boolean } | null {
   switch (problem?.kind) {
+    case 'COUNT':
+      return { text: `회차는 ${MAX_INSTALLMENTS}회까지예요. 더한 회차를 빼 주세요`, bad: true };
     case 'FILL':
       return { text: '새 회차의 날짜와 금액을 채워 주세요', bad: false };
     case 'PAST':

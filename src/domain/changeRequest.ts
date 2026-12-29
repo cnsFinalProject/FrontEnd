@@ -12,7 +12,7 @@ import { NOT_SENT_CODES } from './fundFlow.ts';
 import { piecesWord, swapGroups } from './helperBundle.ts';
 import { moneyText } from './money.ts';
 import { formatDeadline, parseDeadline } from './remaining.ts';
-import { addDays, DAILY_LIMIT_WON, evenAmounts, sumAmount } from './schedule.ts';
+import { addDays, DAILY_LIMIT_WON, evenAmounts, MAX_INSTALLMENTS, sumAmount } from './schedule.ts';
 
 type Plan = Pick<ChangeRequest, 'before' | 'after'>;
 
@@ -121,11 +121,12 @@ export function newScheduleOf(open: readonly ScheduleItem[], draft: ChangeDraft)
   return [...open.slice(0, index), ...rows, ...open.slice(index + 1)];
 }
 
-/** 보내기 전에 앱이 막는 것: 다음 회차 앞에 고를 날이 없음, 합계가 다름, 0원이거나 한도 넘음, 날짜(앞당김, 지남, 두 조각이나 다음 회차와의 순서, 그대로) */
-export type DraftProblem = 'ROOM' | 'SUM' | 'AMOUNT' | 'DATE';
+/** 보내기 전에 앱이 막는 것: 다음 회차 앞에 고를 날이 없음, 나누면 회차 상한(openCount = 안 끝난 회차 수)을 넘음, 합계가 다름, 0원이거나 한도 넘음, 날짜(앞당김, 지남, 두 조각이나 다음 회차와의 순서, 그대로) */
+export type DraftProblem = 'ROOM' | 'COUNT' | 'SUM' | 'AMOUNT' | 'DATE';
 
-export function draftProblem(item: ScheduleItem, draft: ChangeDraft, today: string, nextDue: string | null): DraftProblem | null {
+export function draftProblem(item: ScheduleItem, draft: ChangeDraft, today: string, nextDue: string | null, openCount = 1): DraftProblem | null {
   if (!canChange(item, draft.type, today, nextDue)) return 'ROOM';
+  if (draft.type === 'SPLIT' && openCount >= MAX_INSTALLMENTS) return 'COUNT';
   const inOrder = (last: string) => nextDue === null || last < nextDue;
   if (draft.type === 'POSTPONE') {
     if (item.amount > DAILY_LIMIT_WON) return 'AMOUNT';
@@ -145,6 +146,7 @@ export function gapText(draft: ChangeDraft, total: number): string {
 
 /** 버튼이 꺼진 까닭. 합계가 다른 것은 합계 줄이 말하므로 없음 */
 export function problemNote(problem: DraftProblem | null): string | null {
+  if (problem === 'COUNT') return `회차는 ${MAX_INSTALLMENTS}회까지라 더 나눌 수 없어요`;
   if (problem === 'AMOUNT') return `회차마다 1원부터 ${moneyText(DAILY_LIMIT_WON)}까지예요`;
   return problem === 'DATE' ? '날짜를 다시 골라 주세요' : null;
 }

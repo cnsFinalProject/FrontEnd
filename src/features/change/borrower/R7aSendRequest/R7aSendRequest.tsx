@@ -152,7 +152,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
 
   const target = open.find(({ label }) => label === draft?.label);
   const wrongOn = (day: string) => direct && directProblem(open, direct.rows, list.remaining, day);
-  const draftWrongOn = (day: string) => (draft && target ? draftProblem(target, draft, day, nextDueOf(open, target.label)) : 'DATE');
+  const draftWrongOn = (day: string) => (draft && target ? draftProblem(target, draft, day, nextDueOf(open, target.label), open.length) : 'DATE');
   const wrong = wrongOn(today);
   const draftWrong = draftWrongOn(today);
   const schedule = direct ? directSchedule(open, direct.rows) : draft && newScheduleOf(open, draft);
@@ -351,8 +351,8 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
             onChange={setDraft}
             onNext={toConfirm}
             onDirect={() => {
-              // 고치던 안을 그대로 가져간다. 고를 날이 없는 안이면 지금 일정에서
-              const rows = (draftWrong === 'ROOM' ? null : directRows(open, newScheduleOf(open, draft) ?? open)) ?? directRows(open, open);
+              // 고치던 안을 그대로 가져간다. 고를 날이 없거나 회차 상한을 넘는 안이면 지금 일정에서
+              const rows = (draftWrong === 'ROOM' || draftWrong === 'COUNT' ? null : directRows(open, newScheduleOf(open, draft) ?? open)) ?? directRows(open, open);
               if (rows) setDirect({ rows, base: rows });
             }}
           />

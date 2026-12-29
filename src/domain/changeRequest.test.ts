@@ -29,6 +29,7 @@ import {
   reproposeBlock,
   reproposeBlockCopy,
   resentTitle,
+  problemNote,
   roomNote,
   sameSchedule,
   sendCount,
@@ -93,6 +94,13 @@ test('새 날짜는 다음 안 끝난 회차보다 앞이어야 하고 같은 �
   for (const schedule of [open, [third]]) assert.equal(nextDueOf(schedule, '3'), null);
   assert.equal(maxDateOf(null, null), undefined);
   assert.equal(draftProblem(third, { ...draftFor(third, 'POSTPONE', TODAY, null), postponeTo: '2028-12-31' }, TODAY, null), null);
+});
+
+test('안 끝난 회차가 36회면 더 나누지 못하고 미루기만 된다', () => {
+  const draft = draftFor(second, 'SPLIT', TODAY, NEXT);
+  assert.deepEqual([draftProblem(second, draft, TODAY, NEXT, 35), draftProblem(second, draft, TODAY, NEXT, 36)], [null, 'COUNT']);
+  assert.equal(draftProblem(second, { ...draft, type: 'POSTPONE' }, TODAY, NEXT, 36), null);
+  assert.match(problemNote('COUNT')!, /더 나눌 수 없어요/);
 });
 
 test('두 조각의 날짜는 앞이 먼저이고 같은 날도 안 된다', () => {

@@ -213,6 +213,26 @@ test('고치는 사이 남은 돈이 바뀌면 고치던 표를 버리고 알린
   assert.deepEqual(names(screen), ['2-1회차', '2-2회차']);
 });
 
+test('안 끝난 회차가 36회면 7a 에서 더 나누지 못하고, 7o 로는 지금 일정을 가져간다', async () => {
+  const { changeStoryList } = story;
+  Object.assign(story, {
+    changeStoryList: (id: number) => {
+      const list = changeStoryList(id)!;
+      const last = list.installments.at(-1)!;
+      // 안 끝난 회차 둘(2, 3회차) 뒤에 34회를 더해 36회로 둔다
+      const more = Array.from({ length: 34 }, (_, index) => ({ ...last, installmentId: 90_000 + index, label: String(index + 4), dueDate: `${2027 + Math.floor((index + 3) / 12)}-${String(((index + 3) % 12) + 1).padStart(2, '0')}-10` }));
+      return { ...list, remaining: list.remaining + 34 * last.amount, installments: [...list.installments, ...more] };
+    },
+  });
+  const screen = await openChange('7a', editing);
+  assert.equal(screen.canPress(NEXT), false);
+  assert.ok(screen.has('회차는 36회까지라 더 나눌 수 없어요'));
+  await screen.press(DIRECT);
+  assert.equal(names(screen).length, 36);
+  assert.equal(names(screen).includes('2-1회차'), false);
+  assert.equal(screen.has('회차 더하기'), false);
+});
+
 test('셋으로 나눈 안이 거절됐으면 다시 제안할 때 7o 로 열고, 같은 안은 막는다', async () => {
   const AGAIN = '고쳐서 다시 제안하기 (1/3)';
   const screen = await openChange('7c-direct', (one) => one.button(AGAIN) !== undefined);
