@@ -343,7 +343,7 @@ export function useConfirmSignupIdentity() {
 
 // ─── 카카오 로그인 (F1a) ────────────────────────────────
 
-/** API-USR-14 카카오 로그인. KAKAO_NOT_LINKED(404, F1a a1), KAKAO_AUTH_FAILED(400) */
+/** API-USR-14 카카오 로그인. KAKAO_NOT_LINKED(404, F1a a1), KAKAO_AUTH_FAILED(422) */
 export async function kakaoLogin(body: KakaoLoginRequest): Promise<LoginResponse> {
   if (USE_MOCK) return mockCall((flags) => mockKakaoLogin(flags, body), { auth: false });
   return request<LoginResponse>('/auth/kakao/login', { method: 'POST', body, auth: false });

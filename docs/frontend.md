@@ -10,7 +10,7 @@
 | 라우팅 | expo-router(파일 하나 = 화면 하나) |
 | 서버 상태 | TanStack Query. 목업에서 실제 API로 바꿔도 화면 코드는 그대로다 |
 | 앱 상태 | zustand 작은 스토어. 지금은 `devState`(예외 상태 스위치)와 토스트(`src/ui/toast.ts`)가 있다. 로그인 세션(기기 번호, 토큰)은 zustand 가 아니라 `src/lib/session.ts`(탁유진)가 들고 있다 |
-| 실행 | 화면 개발은 웹(`expo start --web`). 카카오 로그인과 안드로이드 앱 안 PDF 보기(`PdfView`, 아래 「안드로이드 PDF 보기 확인」)는 개발 빌드(`expo-dev-client`)에서 확인한다. 포트원 본인인증 창은 Expo Go(`npx expo start --go`)에서도 된다(아래 「휴대폰 앱에서 포트원 창 확인」). 개발 빌드는 `npx expo run:android`(로컬)와 EAS 둘 다 된다(`eas.json`은 카카오 설정 때 만든다) |
+| 실행 | 화면 개발은 웹(`expo start --web`). 카카오 로그인과 안드로이드 앱 안 PDF 보기(`PdfView`, 아래 「안드로이드 PDF 보기 확인」)는 개발 빌드(`expo-dev-client`)에서 확인한다. 포트원 본인인증 창은 Expo Go(`npx expo start --go`)에서도 된다(아래 「휴대폰 앱에서 포트원 창 확인」). 개발 빌드는 `npx expo run:android`(로컬, Android Studio 필요)와 EAS(`eas.json` 의 `development`) 둘 다 된다. 만드는 차례는 아래 「카카오」 |
 | 검사 | `npm run check`(typecheck · lint · test). PR마다 `app-check` 워크플로가 같은 검사와 Expo 웹 빌드(`npm run build:web`)를 돌린다 |
 | 글꼴 · 그림 | Noto Sans KR(400·500·700·900), Jua, Do Hyeon. 수달·아이콘은 `assets/`. 값은 [디자인 토큰](design-tokens.md) |
 
@@ -53,7 +53,7 @@ src/
   api/mock/                   목업 틀(mockCall, mockFail)
   api/mock/fixtures/          목업 데이터
   api/MISSING.md              API 명세에 없어서 목업에 먼저 만든 것
-  lib/kakao.ts                카카오 인증 받기 (모의만, 실제 SDK 는 아직)
+  lib/kakao.ts                카카오 인증 받기 (목업은 고정 값, 실제 SDK 는 붙였고 꺼 둠)
   lib/session.ts              기기 번호(X-Device-Id)와 로그인 토큰, 가입 대기 표시를 들고 있음(저장소는 바꿔 끼움, node 테스트 있음)
   lib/sessionSetup.ts         저장소 고르기(휴대폰 expo-secure-store, 웹은 기기 번호만 localStorage, 토큰은 메모리. 브라우저가 저장소를 막으면 메모리)와 앱 시작 연결(installSession)
   lib/tokenRefresh.ts         토큰 재발급(API-USR-12, 한 번에 하나, node 테스트 있음)
@@ -500,7 +500,7 @@ type ChangeRequest = {
 - **F10h 알림 설정**(12.18 시안 2188:3391): F10a 「상환 알림」 줄의 글 자리나 F5c 「상환 알림 설정은 내 정보에서」로 연다(F10a 스위치는 켜고 끄기만). 켜짐 값과 잠금은 두 화면이 같다(`me/hooks/useRepaymentAlert`, 저장 중에 화면을 옮겨도 같음). F10h 는 되면 토스트 「상환 알림을 켰어요」, 「상환 알림을 껐어요」. 「이렇게 알려요」의 날은 서버 `daysBefore` 를 먼 날부터 그리고, 빈 목록이거나 못 읽었으면 그 카드를 그리지 않는다. 꺼지면 카드만 흐리게. 뒤로 가면 들어온 화면으로: F5c 는 주소 값 `contractId` 를 넘겨 그 약속 상세로(아래에 F10a 가 깔려 있어도), 없으면 F10a. 약속 상세에서 왔을 때는 밀어서 뒤로를 끈다(밀면 아래 F10a 가 나와서). F10a 에서 왔으면 밀어서 뒤로가 된다. 「미리 보기」는 예시라 누르지 않는다. 피그마 「알림 누름 → F5c」는 실제로 온 알림을 눌렀을 때의 길이다. 1차에는 휴대폰 푸시가 없고 카카오톡과 알림함으로 온다. 알림함에서는 이어져 있고, 카카오톡은 카카오톡에서 열기를 붙일 때 만든다. 「약속 알림」은 늘 켜짐이고 끄는 API 가 없다. 예외 스위치: 상환 알림 못 읽음, 상환 알림 저장 못 함, 상환 알림 날 없음.
 - **로그아웃**(12.17 결정): 확인 창 「로그아웃할까요?」 → API-USR-13 → 서버가 실패해도 이 기기 토큰은 지우고(`logoutAndClearTokens`) 쌓인 화면을 모두 걷은 뒤 F1a 로 간다(`returnToLogin`). 앱 캐시도 비운다. 토큰을 못 지우면 토스트를 보이고 머문다. 이때 메모리 토큰은 남겨 두어 다시 누르면 API-USR-13 을 토큰과 함께 다시 보낸다(`src/lib/session.ts` 는 저장소에서 먼저 지우고 된 뒤에 메모리를 지움).
 - **F10b**: s1 지금 계좌 + 「주계좌 바꾸기」(주계좌가 없는 회원이면 「주계좌 등록하기」, 순서는 같음. a1 과 토스트, 실패 글도 「등록」으로 바뀌며 a1 을 연 때를 기준으로 한다. F4f a0 에서 온다) → 계좌 등록(API-TR-11 `CHANGE`, 버튼은 새 계좌 목록을 다 읽을 때까지 busy, 두 번 눌러도 한 번, 실패면 a2 「계좌를 등록하지 못했어요」 뒤 s1, 401 은 보낸 세션의 토큰을 지우고 로그인으로, 보낸 뒤 로그아웃이나 다른 계정 로그인이 있었으면 어느 결과로도 화면을 바꾸지 않음, 금융결제원 화면을 그냥 닫으면 그 자리) → 등록이 끝나면 후보(API-USR-06 `CHANGE`)를 새로 읽어 s2. 등록 응답에 `authorizeUrl` 이 있으면(TESTBED) 금융결제원 화면 자리(`src/lib/testbedRegistration.ts`, P7 에서 `openAuthSessionAsync` 로 채움, 돌아오는 주소 `baroborrow://openbanking/result`) → 「주계좌로 쓰기」 → a1 → API-USR-07 → F10a 로 돌아가 토스트 「주계좌를 바꿨어요」. s1 안내 「약속 n건은 그대로, 다음 돈부터 새 계좌로 오가요」의 n 은 API-CTR-01 `ACTIVE` 의 `totalCount`. 후보가 없으면 s2 에 「바꿀 수 있는 다른 본인 계좌가 없어요」 한 줄(12.17 결정). PIN 은 묻지 않는다. a1 은 연 순간 고른 계좌를 잡아 두고 그 계좌로 보낸다. 그 계좌가 다시 읽은 후보에서 빠지면 잡아 둔 계좌도 지우고 창을 닫고 토스트 「고른 계좌를 지금은 쓸 수 없어요 / 새 계좌를 다시 골라 주세요」(그 계좌가 목록에 다시 생겨도 창이 저절로 열리지 않는다). 응답을 못 받으면(`NETWORK_ERROR`, `TIMEOUT`) 지금 계좌를 다시 다 읽을 때까지 버튼을 잠그고(`useSetPrimaryAccount` 가 다시 읽기를 기다림), 읽은 주계좌가 고른 계좌면 바뀐 것으로(F10a, 「주계좌를 바꿨어요」), 아니면 「주계좌는 그대로예요 / 지금 계좌를 다시 불러왔어요」. 다시 읽기도 실패하면 「주계좌가 바뀌었는지 확인하지 못했어요 / 지금 계좌를 다시 불러와 주세요」를 띄우고, 「지금 계좌 다시 불러오기」가 될 때까지 「주계좌로 쓰기」를 막는다.
-- **F10c**: 「카카오 계정 연결하기」 → 카카오 인증(`src/lib/kakao.ts`, 지금은 모의만) → a1 「이 카카오 계정을 연결할까요?」 → API-USR-15 → F10a 로 돌아가 토스트 「카카오를 연결했어요」. `KAKAO_ALREADY_LINKED` 면 a2. 끊기는 없다(기능명세 v0.15). 이미 연결돼 있으면 버튼 없이 연결된 모습만. 목업 모드에서는 판 위에 「테스트 연결, 실제 카카오 계정이 아니에요」.
+- **F10c**: 「카카오 계정 연결하기」 → 카카오 인증(`src/lib/kakao.ts`, 실제 모드는 꺼 둠) → a1 「이 카카오 계정을 연결할까요?」 → API-USR-15 → F10a 로 돌아가 토스트 「카카오를 연결했어요」. `KAKAO_ALREADY_LINKED` 면 a2. 끊기는 없다(기능명세 v0.15). 이미 연결돼 있으면 버튼 없이 연결된 모습만. 목업 모드에서는 판 위에 「테스트 연결, 실제 카카오 계정이 아니에요」.
 - **하단 탭**: F10a 에만 보이고, 그 아래 세부 화면(F10b, F10c, F10d, F10f, F10g, F10h, F9d)에서는 숨긴다(`src/ui/tabBarVisibility.ts`). 내 정보 묶음 밖에서 세부 화면을 열 때는(F9c, F9e → F9d, F1d → F10c, F5c → F10h, F1h → F10d) 이동에 `{ withAnchor: true }` 를 준다. `app/(tabs)/me/_layout.tsx` 의 `anchor: 'index'` 와 둘 다 있어야 아래에 F10a 가 깔린다. 없으면 내 정보 탭을 연 적이 없을 때 탭에 그 화면만 남아 내 정보로 갈 수 없다(PR #83 리뷰, 시험 `me/meAnchor.test.ts`).
 - **저장 요청과 세션**: 주계좌 바꾸기, 카카오 연동, 알림 저장은 보낼 때 세션 차례 번호(`sessionGeneration`, `src/lib/session.ts`)를 적고, 응답이 왔을 때 번호가 다르면(그사이 로그아웃이나 다른 계정 로그인) 캐시에 넣지 않는다. 번호는 토큰 저장, 지우기가 성공한 뒤에만 오른다(로그아웃이 실패하면 같은 세션이라 응답을 그대로 쓴다). 연결 요청(F2, `src/api/connect.ts` 훅)도 번호가 다르면 「받음」 표시와 다시 읽기를 하지 않는다. 모두 `networkMode: 'always'` 라 인터넷이 끊겨도 요청을 시작해 10초 제한과 오류 안내를 거친다.
 
@@ -911,13 +911,24 @@ trade 구현 계획 v6(12-08) 4-1 「급한 순서 목록」 중 프론트가 �
 | 로그인(연동 안 됨) | API-USR-14 가 `KAKAO_NOT_LINKED`(404) → 알림창 a1 「아직 연결 안 됐어요」 → 회원가입(F1b) 또는 아이디로 로그인 뒤 F10c |
 | 연결 끊기 | 앱에 없다. 카카오 쪽 연결 관리에서 끊는다 |
 
-- 네이티브 SDK(`@react-native-kakao/core`, `@react-native-kakao/user`)를 쓴다. Expo Go와 웹에서는 돌지 않는다. 개발 빌드(`expo-dev-client`)에서 확인한다. `npx expo run:android`(로컬)와 EAS 둘 다 된다. `eas.json`은 카카오 설정 때 만든다.
-- 키는 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`로만 넣는다. 클라이언트 시크릿과 어드민 키는 앱에 넣지 않는다.
-- `src/lib/kakao.ts`에는 SDK 호출 하나(`getKakaoAccessToken()`)만 두고, 로그인과 연동이 같이 쓴다. 웹·목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려주게 한다(auth 목업을 만들 때 연결).
+- 네이티브 SDK(`@react-native-kakao/core`, `@react-native-kakao/user`)를 쓴다. Expo Go와 웹에서는 돌지 않는다. 개발 빌드(`expo-dev-client`)에서 확인한다. 3.2.0 으로 둘을 똑같이 맞춘다(`user` 가 같은 판의 `core` 만 받음).
+- 키는 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`로만 넣는다. REST API 키, 클라이언트 시크릿, 어드민 키는 앱에 넣지 않는다.
+- **설정(4.1.8)**: 키가 드는 카카오 플러그인은 환경 변수를 읽어야 해서 `app.config.ts` 가 더한다(나머지 설정은 모두 `app.json`). 키가 없으면 플러그인을 넣지 않아 웹, 개발 서버, 자동 검사, 앱 만들기가 그대로 된다. 카카오 Android 부품을 받는 저장소 주소는 키와 상관없이 필요해 `app.json` 의 `expo-build-properties` 에 둔다. `app.config.ts` 가 있어 `npx expo install` 이 플러그인을 저절로 못 적을 수 있으니, 안내가 나오면 `app.json` 에 직접 적는다.
+- **지금은 꺼 둠**: 서버로 보낼 값이 정해지지 않아 `src/lib/kakao.ts` 의 `KAKAO_LOGIN_ON` 이 `false` 다. 실제 모드에서는 창을 열지 않고 「카카오 연결은 아직 준비 중이에요.」만 보인다. 값이 정해지면 `toServerRequest` 를 채우고 `KAKAO_LOGIN_ON` 을 켠다. 값이 바뀌면 `KakaoLinkRequest` 타입과 목업도 같이 바꾼다.
+- 로그인(F1a)과 연동(F10c)은 `src/lib/kakao.ts` 의 `requestKakaoAuth()` 하나를 같이 쓴다. 창은 `src/lib/kakaoSdk.ts`(앱)가 열고 웹은 `kakaoSdk.web.ts` 가 대신 쓰인다(포트원 `portone.ts`, `portone.web.ts` 와 같은 방식). 사용자가 닫으면 `null`, 웹, Expo Go, 키 없음, 네이티브 부품 없음은 `KAKAO_NOT_READY`, 그 밖의 실패는 `KAKAO_WINDOW_FAILED`(둘 다 앱 안 코드, 상태 0)다. 두 번 눌러도 창은 하나다. 카카오 오류 원문은 담지 않는다.
+- iOS 는 카카오톡에서 돌아올 때 인가 코드가 든 주소가 expo-router 에도 온다. `app/+native-intent.ts` 가 걸러 화면 주소로 열지 않는다(`src/lib/kakaoReturn.ts`).
+- 목업에서는 `devState`의 「카카오 미연동 로그인(a1)」을 켜면 `KAKAO_NOT_LINKED`, 끄면 연동됨 응답을 돌려주게 한다(auth 목업을 만들 때 연결).
 - `expired` 스위치는 정의만 있고 읽는 목업이 아직 없다(변경 PR 에서 연결). `helperOff` 는 도우미 목업(`src/api/mock/fixtures/assistant.ts`, API-AI-01, 09)이 읽는다. `kakaoNotLinked` 는 카카오 로그인 목업(`src/api/mock/fixtures/signup.ts`)이 읽는다. `noMainAccount`는 연결 목업과 내 정보 목업(`getMe`)이 읽는다. 패널 레이블 끝의 「(목업 없음)」은 연결하는 PR 에서 뗀다.
-- 로그인·연동 API에는 카카오 액세스 토큰만 보낸다(요청 값은 백엔드와 맞추는 중). 리프레시 토큰과 프로필은 보내지 않는다. 토큰은 로그와 오류 리포트에 남기지 않는다.
-- Android 패키지명(`com.baroborrow.app`, `app.json`)과 서명 키의 키 해시, iOS 번들 ID(같은 이름, `app.json` 에는 4.1.8 에서 넣음)를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
-- 백엔드와 맞출 것: 환경별 API 주소. API-USR-14(로그인)·15(연동) 요청 값. v0.6.15는 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 명세에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).
+- 로그인·연동 API에 보낼 값은 아직 정해지지 않았다. 명세는 인가 코드(`authorizationCode`)이고, 앱 SDK 의 `login()` 은 액세스 토큰만 준다. 어느 쪽이든 리프레시 토큰과 프로필은 보내지 않는다. 토큰은 로그와 오류 리포트에 남기지 않는다. 카카오 SDK 는 받은 토큰을 기기에 스스로 보관한다(앱은 읽지 않음). 서버가 확인한 뒤 SDK `logout()` 으로 지울지는 보낼 값과 같이 정한다(먼저 지우면 토큰이 끝나 서버가 확인하지 못함).
+- Android 패키지명(`com.baroborrow.app`, `app.json`)과 서명 키의 키 해시, iOS 번들 ID(같은 이름, `app.json` `ios.bundleIdentifier`)를 카카오디벨로퍼스에 등록한다. 카카오 앱 ID는 백엔드 토큰 검증용으로 user 담당에게 전달한다.
+- 백엔드와 맞출 것: 환경별 API 주소. API-USR-14(로그인)·15(연동) 요청 값. v0.6.71까지 둘 다 `authorizationCode` + `redirectUri`이고 앱 SDK 흐름은 카카오 액세스 토큰이다(`src/api/MISSING.md`). `KAKAO_NOT_LINKED`(404)는 명세에 이미 있다. 토큰 만료와 실패를 구분하는 응답만 남았다(지금은 `KAKAO_AUTH_FAILED` 하나).
+- **개발 빌드로 확인하기**
+  1. 카카오디벨로퍼스 앱에서 카카오 로그인을 켜고 Android 패키지명, 키 해시, iOS 번들 ID 를 등록한다. `npx expo run:android` 로 만든 앱은 Expo 기본 틀의 디버그 키로 서명해서 누가 만들어도 키 해시가 `Xo8WBi6jzSxKDVR4drqm84yr9iU=` 이다(expo 58.1.2 틀에서 뽑음, 공개된 디버그 키). EAS 로 만들면 서명 키가 달라 `npx eas-cli credentials` 의 SHA-1 지문을 base64 로 바꿔 등록한다.
+  2. 네이티브 앱 키를 `.env` 의 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY` 에 넣는다. EAS 는 `.env` 를 받지 않으므로 같은 이름으로 EAS 환경 변수(development)에도 넣는다.
+  3. `npx expo run:android`(Android Studio 필요) 또는 `npx eas-cli build --profile development --platform android` 로 만든다. EAS 는 Expo 계정과 `app.json` 의 프로젝트 번호(`extra.eas.projectId`)가 먼저 있어야 한다. iOS 는 Mac 이나 EAS 로 만들고, 아이폰에 넣으려면 Apple 개발자 계정이 필요하다.
+  4. 키를 넣거나 바꾸면 **다시 만든다.** 키 없이 만든 앱에 키만 넣으면 창은 떠도 앱으로 돌아오지 못한다.
+  5. 보낼 값이 정해지기 전에 창만 보려면 내 컴퓨터에서만 `KAKAO_LOGIN_ON` 을 `true` 로 바꾼다(올리지 않음). 로그인한 뒤 「준비 중」 안내가 뜨면 창은 된 것이다.
+  6. 켜기 전에 꼭 볼 것: 카카오톡으로 넘어간 뒤 로그인하지 않고 앱 전환으로 돌아왔을 때 버튼이 풀리는지(SDK 가 끝을 알려 주지 않으면 카카오 버튼뿐 아니라 F1a 의 아이디 로그인, 회원가입, 찾기와 F1g 로그인까지 막힐 수 있다. 아직 확인 못 함. 그러면 켤 때 앱으로 돌아오면 푸는 처리를 넣는다).
 - 완료 확인: Android/iOS 개발 빌드에서 카카오 로그인 뒤 앱으로 돌아온다. 카카오톡 설치·미설치 기기 모두 된다. 로그인 취소·토큰 만료·네트워크 오류에서 원래 화면으로 돌아온다. F10c로 연동한 뒤 그 카카오로 로그인된다.
 
 ## 팀 결정 대기라 자리만 둘 것
