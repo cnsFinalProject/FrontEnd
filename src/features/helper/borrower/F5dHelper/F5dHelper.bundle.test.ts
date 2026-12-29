@@ -935,6 +935,95 @@ test('7k 못 읽음: 요청안으로 채우지 않는다. 묶음을 못 읽으�
   assert.ok(half.has('불러오는 중이에요'));
 });
 
+const refetchAll = (screen: Screen, client: ReturnType<typeof newClient>) => screen.run(() => client.refetchQueries());
+const code403 = () => apiError('NOT_PARTY', '', 403);
+/** ms 동안 늘 참인지 */
+const stays = async (screen: Screen, check: () => boolean, ms = 700) => {
+  const seen: boolean[] = [];
+  await screen.until(() => {
+    seen.push(check());
+    return false;
+  }, ms);
+  return !seen.includes(false);
+};
+/** 약속 상세를 이 오류로만 답하게 한다. id 를 주면 그 약속만 */
+const failDetail = (error: Error, id?: number) => {
+  const { getContract } = originals.find(([one]) => one === contractApi)?.[1] as typeof contractApi;
+  contractApi.getContract = (one) => (id === undefined || one === id ? Promise.reject(error) : getContract(one));
+};
+const failBatchWith = (error: Error) => {
+  changeMock.mockChangeBatch = () => {
+    throw error;
+  };
+};
+const on7l = (screen: Screen) => screen.has('도우미가 다시 짜지 않아요');
+
+for (const [name, error] of [['내 묶음이 아님', code403()], ['없어진 묶음', apiError('BATCH_NOT_FOUND', '', 404)]] as const) {
+  test(`7k 를 보는 사이 묶음을 볼 수 없게 됨(${name}): 앞 내용을 감추고, 통신 오류가 이어져도 되살아나지 않으며, 새로 읽히면 다시 보인다`, async () => {
+    const client = newClient();
+    const screen = await openAt('7k-all', (now) => able(now, SIGN), {}, client);
+    const hiddenNow = () => sheet(screen)?.title === '연결이 잠시 끊겼어요' && !screen.has('유나') && screen.button(SIGN) === undefined && screen.button('요청 취소하기') === undefined;
+    failBatchWith(error);
+    await refetchAll(screen, client);
+    assert.ok(await screen.until(hiddenNow));
+    failBatchWith(lost());
+    await refetchAll(screen, client);
+    assert.ok(await stays(screen, hiddenNow));
+    restore(changeMock);
+    await screen.run(() => sheet(screen)?.primary.onPress());
+    assert.ok(await screen.until(() => able(screen, SIGN) && !sheet(screen)));
+  });
+}
+
+test('7k 를 보는 사이 한 약속을 볼 수 없게 됨: 그 자리만 비우고 서명 버튼을 뺀다. 통신 오류가 이어져도 그대로, 새로 읽히면 다시 보인다', async () => {
+  const client = newClient();
+  const screen = await openAt('7k-all', (now) => able(now, SIGN) && now.parts('InstallmentList').length === 2, {}, client);
+  const hiddenNow = () => screen.parts('InstallmentList').length === 1 && screen.has('불러오는 중이에요') && screen.button(SIGN) === undefined && bubble(screen) === '최신 내용을\n확인하고 있어요' && !sheet(screen);
+  failDetail(code403(), YUNA);
+  await refetchAll(screen, client);
+  assert.ok(await screen.until(hiddenNow));
+  failDetail(lost(), YUNA);
+  await refetchAll(screen, client);
+  assert.ok(await stays(screen, hiddenNow));
+  restore(contractApi);
+  await refetchAll(screen, client);
+  assert.ok(await screen.until(() => able(screen, SIGN) && screen.parts('InstallmentList').length === 2));
+});
+
+test('7k 볼 수 없게 된 뒤 묶음이 끝남: 7l 로 가는 길을 막지 않는다', async () => {
+  for (const what of ['묶음', '약속'] as const) {
+    const client = newClient();
+    const screen = await openAt('7k', (now) => bubble(now) === '답을 기다려요' && now.parts('InstallmentList').length === 2, {}, client);
+    if (what === '묶음') failBatchWith(code403());
+    else failDetail(code403());
+    await refetchAll(screen, client);
+    assert.ok(await screen.until(() => screen.parts('InstallmentList').length === 0), what);
+    changeMock.answerMockChange(changeId(DOYUN), 'REJECTED', AT, { reason: '어려워요' });
+    if (what === '묶음') restore(changeMock);
+    await refetchAll(screen, client);
+    assert.ok(await screen.until(() => on7l(screen) && !sheet(screen)), what);
+    await closeScreens();
+    for (const module of [contractApi, changeMock]) restore(module);
+    helperMock.resetHelperMock();
+    useHelperSeen.getState().reset();
+  }
+});
+
+test('볼 수 없는 약속이나 묶음이 있어도 7j 와 7l 은 가려지지 않는다', async () => {
+  for (const [scenario, ready] of [['7j', on7j], ['7l', on7l]] as const) {
+    const client = newClient();
+    const screen = await openAt(scenario, ready, {}, client);
+    assert.ok(await screen.until(() => client.isFetching() === 0));
+    failBatchWith(code403());
+    failDetail(code403());
+    await refetchAll(screen, client);
+    assert.ok(await stays(screen, () => ready(screen) && !sheet(screen), 1_500), scenario);
+    await closeScreens();
+    for (const module of [contractApi, changeMock]) restore(module);
+    helperMock.resetHelperMock();
+  }
+});
+
 // ─── 7l ─────────────────────────────────────────────────
 
 const ENDED = [

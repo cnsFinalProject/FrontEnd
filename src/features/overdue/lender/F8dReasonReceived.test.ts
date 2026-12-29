@@ -237,6 +237,70 @@ for (const [name, failure] of [
   });
 }
 
+/** 답을 받은 뒤의 내역 읽기는 모두 실패한다. 실패한 읽기를 센다 */
+function failRereads(): { count: () => number; restore: () => void } {
+  const list = overdueMock.mockListOverdueNotes;
+  let count = 0;
+  overdueMock.mockListOverdueNotes = () => {
+    count += 1;
+    throw { code: 'NETWORK_ERROR', message: '', status: 0 };
+  };
+  return { count: () => count, restore: () => void (overdueMock.mockListOverdueNotes = list) };
+}
+
+test('답 보내기는 됐는데 그 뒤 내역 읽기가 계속 실패해도, 나갔다가 다시 열면 b2 이고 답 버튼이 없다. 다른 알림은 그대로', async () => {
+  const client = newClient();
+  const screen = await open('resent', client);
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  const notes = () => (client.getQueryData(repayApi.overdueKeys.notes(1061)) as { items: { noteId: number; answer: string | null }[] }).items;
+  const before = notes();
+  const rereads = failRereads();
+  try {
+    await screen.press('알겠어요');
+    assert.ok(await screen.until(() => plate(screen, '알겠다고 했어요')), 's2');
+    assert.ok(await screen.until(() => rereads.count() === 1));
+    await screen.wait(400);
+    await screen.close();
+    const again = await openScreen(ROUTE, { contractId: 1061 }, client);
+    assert.ok(await again.until(() => rereads.count() === 2), '다시 열 때 읽기도 실패');
+    await again.wait(400);
+    assert.ok(again.has('3/1에 「알겠어요」로 답했어요'), 'b2');
+    assert.equal(again.button('알겠어요'), undefined);
+    assert.deepEqual(notes().map((note) => note.answer), [null, 'ACK']);
+    assert.deepEqual(notes()[0], before[0], '지난 알림은 그대로');
+    assert.equal(posts.length, 1);
+  } finally {
+    rereads.restore();
+  }
+});
+
+test('답을 보내는 사이 로그인이 바뀌었으면 그 답을 캐시에 두지 않는다', async () => {
+  const send = repayApi.answerOverdueNote;
+  session.configureSessionStorage(session.createMemoryStorage());
+  const client = newClient();
+  const screen = await open(null, client);
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  const rereads = failRereads();
+  let changed = false;
+  repayApi.answerOverdueNote = async (noteId, answer) => {
+    const note = await send(noteId, answer);
+    const before = session.sessionGeneration();
+    await session.clearTokens();
+    changed = session.sessionGeneration() !== before;
+    return note;
+  };
+  try {
+    await screen.press('알겠어요');
+    assert.ok(await screen.until(() => rereads.count() === 1));
+    assert.equal(changed, true, '로그인이 바뀜');
+    const cached = client.getQueryData(repayApi.overdueKeys.notes(1061)) as { items: { answer: string | null }[] };
+    assert.deepEqual(cached.items.map((item) => item.answer), [null]);
+  } finally {
+    repayApi.answerOverdueNote = send;
+    rereads.restore();
+  }
+});
+
 test('답을 확인하는 사이 로그인이 바뀌었으면 읽은 내역을 캐시에 두지 않는다', async () => {
   const { mockAnswerOverdueNote: answer, mockListOverdueNotes: list } = overdueMock;
   const readList = repayApi.listOverdueNotes;

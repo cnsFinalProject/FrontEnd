@@ -179,7 +179,15 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
         unsure.current = null;
       }
       try {
-        await answerOverdueNote(noteId, value);
+        const generation = sessionGeneration();
+        const answered = await answerOverdueNote(noteId, value);
+        // 이미 읽어 둔 내역의 그 알림만 바꾼다: 뒤이은 새로 읽기가 실패한 채 나갔다 다시 열어도 답 버튼이 켜지지 않게(readAnswer 와 같은 까닭과 로그인 확인)
+        if (generation === sessionGeneration()) {
+          client.setQueryData<OverdueNoteList>(
+            overdueKeys.notes(contractId),
+            (list) => list && { ...list, items: list.items.map((item) => (item.noteId === noteId ? { ...item, ...answered, answer: value } : item)) },
+          );
+        }
         finish(value);
       } catch (error) {
         const outcome = sendOutcome(error);
