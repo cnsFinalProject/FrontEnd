@@ -9,7 +9,7 @@ import type * as Client from './client.ts';
 import type * as Fund from './fund.ts';
 
 const client = real<{ USE_MOCK: boolean; API_BASE_URL: string }>('api/client');
-const { disburseLoan, fundSignalKeys } = real<typeof Fund>('api/fund');
+const { disburseLoan } = real<typeof Fund>('api/fund');
 const { request, setAuthSource } = real<typeof Client>('api/client');
 const { createAuthSource } = real<typeof TokenRefresh>('lib/tokenRefresh');
 const session = real<typeof Session>('lib/session');
@@ -102,10 +102,4 @@ test('새 토큰도 만료라고 하거나 다시 보낸 답이 503 이면 요�
   assert.deepEqual([twice.paid.length, twice.result], [2, 'TOKEN_REFRESH_FAILED']);
   const down = await sendLoggedIn([EXPIRED, [503, { code: 'UPSTREAM_UNAVAILABLE', message: '' }]]);
   assert.deepEqual([down.paid.length, down.result], [2, 'UPSTREAM_UNAVAILABLE']);
-});
-
-test('송금 신호(RT-10)는 DISBURSED, DISBURSE_FAILED, UNSENT_24H 만 상세를 다시 읽게 한다', () => {
-  const read = (type: string) => fundSignalKeys({ type, contractId: 7, version: 1 } as never).length;
-  for (const type of ['DISBURSED', 'DISBURSE_FAILED', 'UNSENT_24H']) assert.ok(read(type) > 0, type);
-  for (const type of ['DISBURSE_STARTED', 'RETURN_HELD']) assert.equal(read(type), 0, type);
 });

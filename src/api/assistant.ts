@@ -17,7 +17,7 @@
 import { type UseQueryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
-import { contractKeys, findMockContract, mockInstallmentList } from '@/api/contract';
+import { findMockContract, mockInstallmentList } from '@/api/contract';
 import { mockCall, mockFail } from '@/api/mock';
 import {
   MOCK_CONSENT_VERSION,
@@ -54,7 +54,6 @@ import type {
   AssistantRunStatus,
   AssistantSettings,
   AssistantSettingsUpdate,
-  RealtimeSignal,
 } from '@/types';
 
 /**
@@ -209,30 +208,6 @@ export function useAssistantLatest(options: UseAssistantLatestOptions = {}) {
     refetchInterval: options.refetchInterval,
     networkMode: 'always',
   });
-}
-
-/** RT-18 도우미 신호(가안): 모자람 미리 알림, 요청안 다 됨, 만들지 못함 */
-const HELPER_SIGNAL_TYPES: ReadonlySet<string> = new Set(['ASSISTANT_SHORTFALL', 'ASSISTANT_DRAFT_READY', 'ASSISTANT_DRAFT_FAILED']);
-/** 도우미 화면이 같이 다시 읽을 변경 요청 신호(RT-15, 이름은 가안): 답, 기한 지남, 확정, 서명 때 끝남, 수락 취소, 묶음 끝남 */
-const HELPER_CHANGE_SIGNAL_TYPES: ReadonlySet<string> = new Set([
-  'CHANGE_PROPOSED',
-  'CHANGE_WITHDRAWN',
-  'CHANGE_REJECTED',
-  'CHANGE_EXPIRED',
-  'CHANGE_ACCEPTED',
-  'CHANGE_APPLIED',
-  'CHANGE_SIGN_EXPIRED',
-  'CHANGE_VOIDED',
-  'CHANGE_ACCEPT_CANCELLED',
-  'CHANGE_BATCH_ENDED',
-]);
-
-/** 실시간 신호를 받으면 새로 읽을 쿼리 열쇠(도우미 탭). 앱에 아직 실시간 연결이 없어 지금은 다시 읽기로만 새로 본다 */
-export function helperSignalKeys(signal: RealtimeSignal): readonly (readonly unknown[])[] {
-  if (!('contractId' in signal)) return [];
-  if (HELPER_SIGNAL_TYPES.has(signal.type)) return [assistantKeys.latest];
-  if (HELPER_CHANGE_SIGNAL_TYPES.has(signal.type)) return [assistantKeys.latest, contractKeys.detail(signal.contractId)];
-  return [];
 }
 
 /** API-AI-09. 인터넷이 끊겨도 읽기를 시작해 실패 안내까지 간다(networkMode always) */

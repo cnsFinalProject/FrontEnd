@@ -9,7 +9,7 @@
 // 협상 상태(차례, 마지막 제안, 남은 역제안 수, 끝난 이유)는 API-CTR-02 getContract(src/api/contract.ts)로 다시 읽는다.
 // 상태를 바꾸는 함수는 아래 use… 훅으로 부르면 성공, 실패 모두(onSettled) 뒤 계약 상세, 목록, 협상 기록을 다시 읽고, 그동안 isPending 이다.
 // 응답에 새 version 이 없어서(MISSING.md M2) 다시 읽기가 끝날 때까지 화면이 다음 요청을 잠근다.
-// 실시간 알림 RT-06(OFFER_SENT, OFFER_WITHDRAWN), RT-07(AGREED, REOPENED, ENDED)을 받으면 contractKeys 와 negotiateKeys 를 무효화한다(실시간 연결은 아직 없음).
+// 실시간 알림 RT-06(OFFER_SENT, OFFER_WITHDRAWN), RT-07(AGREED, REOPENED, ENDED)을 받으면 상세를 다시 읽는다(src/api/realtime.ts).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 

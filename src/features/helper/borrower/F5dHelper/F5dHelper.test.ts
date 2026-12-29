@@ -26,7 +26,6 @@ const changeMock = real<{
 }>('api/mock/fixtures/change');
 const { useHelperSeen } = real<{ useHelperSeen: { getState: () => { reset: () => void } } }>('store/helperSeen');
 const api = real<{
-  helperSignalKeys: (signal: { type: string; contractId?: number }) => readonly unknown[];
   getAssistantLatest: () => Promise<{ contracts: { contractId: number; selectable: boolean }[]; draft: { draftId: string; status: string } | null; run: { status: string } | null; lastRejection: object | null }>;
   discardAssistantDraft: (draftId: string) => Promise<unknown>;
   reviseAssistantDraft: (draftId: string, text: string, key: string) => Promise<unknown>;
@@ -634,15 +633,6 @@ test('불러오지 못함: a11, 「다시 해 보기」로 다시 읽는다', as
   await screen.run(() => sheet(screen)?.primary.onPress());
   assert.ok(await screen.until(() => plate(screen, '약속 고르기')));
   assert.equal(sheet(screen), undefined);
-});
-
-test('실시간 신호: 도우미 신호는 마지막 실행, 변경 요청 신호는 약속 상세까지 다시 읽는다', () => {
-  assert.deepEqual(api.helperSignalKeys({ type: 'ASSISTANT_DRAFT_READY', contractId: DOYUN }), [['assistant', 'latest']]);
-  for (const type of ['CHANGE_REJECTED', 'CHANGE_SIGN_EXPIRED', 'CHANGE_VOIDED', 'CHANGE_ACCEPT_CANCELLED', 'CHANGE_BATCH_ENDED']) {
-    assert.equal(api.helperSignalKeys({ type, contractId: DOYUN }).length, 2, type);
-  }
-  assert.deepEqual(api.helperSignalKeys({ type: 'REPAID', contractId: DOYUN }), []);
-  assert.deepEqual(api.helperSignalKeys({ type: 'CHANGE_REJECTED' }), []);
 });
 
 // ─── 결과를 모르는 보내기, 다른 기기에서 바뀐 요청(PR 89 리뷰) ───────────

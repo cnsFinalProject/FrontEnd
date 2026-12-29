@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as Realtime from '../../../../api/realtime.ts';
 import { real } from '../../../connect/shared/testing/renderScreen.ts';
-import { bubble, clearFundAttempts, contractKeys, fundKeys, fundMock, fundSignalKeys, ids, mockDisburseCount, moved, newClient, open, openScreen, peer, pinShown, primary, refetch, resetEachTest, resetFundMock, resetNegotiateMock, ROUTE, secondary, SEND, sendMoney, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState, useToastStore } from './testing/fundScreen.ts';
+import { bubble, clearFundAttempts, contractKeys, fundKeys, fundMock, ids, mockDisburseCount, moved, newClient, open, openScreen, peer, pinShown, primary, refetch, resetEachTest, resetFundMock, resetNegotiateMock, ROUTE, secondary, SEND, sendMoney, sheetTitle, stored, swapped, toasts, toPin, typePin, useDevState, useToastStore } from './testing/fundScreen.ts';
 
 resetEachTest();
 
@@ -300,9 +301,8 @@ test('취소 요청 뒤 약속을 다시 읽지 못하면 보내기를 잠그고
 test('보는 도중 24시간이 지나면 취소를 알리고 보낼 수 없다. UNSENT_24H 신호는 상세를 다시 읽게 한다', async () => {
   const { screen, client } = await open(ids.ready);
   peer(ids.ready, 'expire');
-  const keys = fundSignalKeys({ type: 'UNSENT_24H', contractId: ids.ready, version: 1 });
-  assert.deepEqual(fundSignalKeys({ type: 'OFFER_SENT', contractId: ids.ready, version: 1 }), []);
-  await screen.run(() => Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }))));
+  const { onMessage } = real<typeof Realtime>('api/realtime').createReread(client);
+  await screen.run(() => onMessage(JSON.stringify({ type: 'UNSENT_24H', contractId: ids.ready, version: stored(ids.ready).version })));
   assert.ok(await screen.until(() => sheetTitle(screen) === '약속이 취소됐어요', 1_500));
   assert.ok(String(screen.sheet()?.body).includes('24시간'));
   assert.equal(screen.canPress(SEND), false);

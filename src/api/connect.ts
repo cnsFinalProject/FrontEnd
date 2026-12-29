@@ -22,7 +22,7 @@
 // 다시 마운트, 창 포커스, 나중의 connectKeys 무효화에서도 부르지 않고, 받아 둔 초대 값은 화면을 떠나도 캐시에 남긴다.
 // 남은 값은 받거나 거절하기 전의 것이라, 화면(F2c)은 useInviteHandled 로 표시를 보고 그 뒤는 계약 상세(API-CTR-02)로 그린다.
 // 다시 읽기 전에 하던 조회를 먼저 멈춘다. 요청 전 상태를 받던 첫 조회가 요청 뒤 상태를 덮지 않게 하려는 것이다.
-// 실시간 알림 RT-01~05 를 받을 때도 contractKeys 와 connectKeys 를 무효화한다(실시간 연결은 아직 없음). 표시된 초대는 이때도 다시 읽지 않는다.
+// 실시간 소식(src/api/realtime.ts)을 받을 때도 connectKeys.invite 를 무효화한다. 표시된 초대는 이때도 다시 읽지 않는다.
 
 import { type QueryClient, type QueryKey, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';

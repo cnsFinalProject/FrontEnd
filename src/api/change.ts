@@ -158,7 +158,7 @@ export function useChangeHistory(contractId: number | undefined) {
   });
 }
 
-/** API-CTR-37. refetchInterval 로 두 분의 답을 다시 읽는다(실시간 연결 전) */
+/** API-CTR-37. refetchInterval 로 두 분의 답을 다시 읽는다(실시간 소식이 끊길 때 대비) */
 export function useChangeBatch(batchId: number | undefined, refetchInterval: number | false = false) {
   return useQuery({
     queryKey: changeKeys.batch(batchId ?? 0),

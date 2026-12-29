@@ -24,7 +24,7 @@ import { cannotSeeError } from '@/domain/cannotSee';
 import { isWaiting } from '@/domain/transferLog';
 import { sendToSecureBase } from '@/lib/secureTransport';
 import { sessionGeneration } from '@/lib/session';
-import type { CancelAccepted, CancelRequestResult, DisburseAccepted, DisburseRequest, RealtimeSignal, TransferRecordList, TransferStatus } from '@/types';
+import type { CancelAccepted, CancelRequestResult, DisburseAccepted, DisburseRequest, TransferRecordList, TransferStatus } from '@/types';
 
 /**
  * API-CTR-23 대여 송금. PIN 승인 한 번에 한 번만 부른다. 금액과 계좌는 서버가 정해 보내지 않는다.
@@ -161,22 +161,4 @@ export function useCancelSending(contractId: number): boolean {
 export function useFundUnread(contractId: number, updatedAt: number): boolean {
   const { data } = useQuery<number | null>({ queryKey: fundKeys.unread(contractId), queryFn: skipToken });
   return data != null && updatedAt <= data;
-}
-
-const FUND_SIGNAL_TYPES: ReadonlySet<string> = new Set([
-  'DISBURSED',
-  'DISBURSE_FAILED',
-  'UNSENT_24H',
-  'CANCEL_REQUESTED',
-  'CANCEL_ANSWERED',
-  'CONTRACT_CANCELLED',
-]);
-
-/**
- * 실시간 신호(RT-10 등)를 받으면 다시 읽을 쿼리 열쇠. UNSENT_24H 를 받으면 상세를 다시 읽어 취소를 보인다.
- * 앱에 아직 실시간 연결이 없어(4.1.5) 지금은 5초마다 다시 읽고, 연결이 생기면 이 함수로 무효화한다
- */
-export function fundSignalKeys(signal: RealtimeSignal): readonly (readonly unknown[])[] {
-  if (!('contractId' in signal) || !FUND_SIGNAL_TYPES.has(signal.type)) return [];
-  return [contractKeys.detail(signal.contractId), contractKeys.installments(signal.contractId), contractKeys.lists];
 }
