@@ -105,7 +105,7 @@ function signingContract(contractId: number, flags: DevFlags, now: number): Cont
   const detail = getNegotiateContract(contractId, flags, now);
   if (!detail) throw apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
   // 합의 전이거나 끝난 협상에는 서명 전 원문이 없다(합의 때 만들고, 끝나면 30일 뒤 지움. 그 전에도 서명할 수 없으니 보이지 않음)
-  if (detail.status !== 'SIGNING' || !detail.latestOffer || !detail.contractNo) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
+  if (detail.status !== 'SIGNING' || !detail.latestOffer || !detail.contractNo) throw apiError('DOCUMENT_NOT_FOUND', '원문이 없어요.', 404);
   return detail;
 }
 
@@ -123,7 +123,7 @@ export function mockOriginalBytes(contractId: number, flags: DevFlags, now = Dat
 export function getOriginal(contractId: number, flags: DevFlags, now = Date.now()): OriginalDocument {
   const detail = signingContract(contractId, flags, now);
   const offer = detail.latestOffer;
-  if (!offer) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
+  if (!offer) throw apiError('DOCUMENT_NOT_FOUND', '원문이 없어요.', 404);
   const terms = {
     amount: offer.terms.amount,
     installments: offer.terms.installments.map((item, i) => ({ label: String(i + 1), dueDate: item.dueDate, amount: item.amount })),

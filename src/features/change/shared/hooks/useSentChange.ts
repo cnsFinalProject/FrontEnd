@@ -53,7 +53,7 @@ export function useSentChange({ contractId, first, opened, onLeave }: Args) {
 
   // 상대가 새 판에 서명했거나 서버가 내 차례라고 하면 서명
   const peerSignedAt = detail.document?.version === paperVersion ? (detail.document?.signatures.find(({ role }) => role !== detail.myRole)?.signedAt ?? null) : null;
-  /** 두 사람이 다 서명했는데 서버가 아직 수락됨으로 줌. 새 일정으로 바뀌기를 기다린다. 내 서명은 상대가 먼저 서명해야 저장되므로(SIGN_ORDER), 저장된 것을 알면 상세가 옛 판이어도 두 사람 모두 서명한 것이다 */
+  /** 두 사람이 다 서명했는데 서버가 아직 수락됨으로 줌. 새 일정으로 바뀌기를 기다린다. 내 서명은 상대가 먼저 서명해야 저장되므로(명세 INVALID_STATE, 옛 이름 SIGN_ORDER), 저장된 것을 알면 상세가 옛 판이어도 두 사람 모두 서명한 것이다 */
   const bothSigned = view === 'signed' && (peerSignedAt !== null || data.savedHere);
   const myTurn = view === 'sign' && (peerSignedAt !== null || detail.myAction === 'SIGN_CHANGE');
   /** 이 화면에서 기다리는 모습을 본 적이 있는지. 있으면 띠를 눌러야 서명으로 간다 */

@@ -87,7 +87,7 @@ let tokenSeq = 0;
 let lastCreatedId: number | null = null;
 /** 이 목업이 띄운 QR 값과 그 계약. 지난 값, 끝난 연결의 값을 찍으면 JOIN_EXPIRED 로 막는다 */
 let issuedTokens = new Map<string, number>();
-/** 상대가 찍어서 연결이 붙은 QR 값. 연결이 안 끝났으면 다시 찍을 때 JOIN_ALREADY_USED */
+/** 상대가 찍어서 연결이 붙은 QR 값. 다시 찍으면 JOIN_EXPIRED */
 let joinedTokens = new Set<string>();
 /** 목업이 띄우지 않은 QR 값을 처음 찍어 만든 계약. 다시 찍을 때는 scanQr */
 let scannedTokens = new Map<string, number>();
@@ -362,29 +362,29 @@ export function approveConnect(contractId: number, flags: DevFlags, now = Date.n
 
 /**
  * API-CTR-06 POST /join/{token}.
- * 이 목업이 띄운 값(issuedTokens)은 지금 값이고 30초 안이며 연결이 기다리는 중일 때만 유효하다. 그때 찍으면 내 QR(SELF_SCAN).
- * 상대가 이미 찍어 붙은 연결의 값은 JOIN_ALREADY_USED(409, 오류 코드 「이미 다른 사람이 찍은 QR」, API-CTR-06).
+ * 이 목업이 띄운 값(issuedTokens)은 지금 값이고 30초 안이며 연결이 기다리는 중일 때만 유효하다. 그때 찍으면 내 QR 이라 JOIN_EXPIRED.
+ * 상대가 이미 찍어 붙은 연결의 값도 JOIN_EXPIRED(409, API-CTR-06).
  * 지난 값(갱신으로 버린 값, 30초 지난 값)이나 끝난 연결의 값은 JOIN_EXPIRED(409, 오류 코드 「지난 QR 값이거나 연결 3분이 지남」, API-CTR-05, 06).
  * 목업이 띄우지 않은 값은 박도윤이 띄운 QR 로 보고 받는다(실제로는 서버가 판단). 이 값도 한 번만 쓴다(F-CTR-05 일회용 QR):
  * 다시 찍으면 내가 확인하기 전(PEER_JOINED)에는 처음 연결을 그대로 다시 답하고(명세 v0.6.74, joinedAt 은 처음 값),
- * 그 뒤에는 이미 쓴 QR, 끊겼으면 지난 QR 로 거절한다(명세 v0.6.77 은 둘 다 JOIN_EXPIRED, 이 목업은 아직 옛 코드 JOIN_ALREADY_USED 를 쓴다). 다시 찍어 보려면 「연결 목업 처음으로」
+ * 그 뒤에는 이미 쓴 QR, 끊겼으면 지난 QR 로 거절한다(명세 v0.6.77 부터 모두 JOIN_EXPIRED). 다시 찍어 보려면 「연결 목업 처음으로」
  */
 export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanResult {
   if (flags.qrExpired || !token) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
-  if (flags.qrAlreadyUsed) fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
-  if (flags.qrSelfScan) fail('SELF_SCAN', '내 QR은 찍을 수 없어요.', 409);
+  if (flags.qrAlreadyUsed) fail('JOIN_EXPIRED', '이미 다른 사람이 찍은 QR이에요.', 409);
+  if (flags.qrSelfScan) fail('JOIN_EXPIRED', '내 QR은 찍을 수 없어요.', 409);
   const ownerId = issuedTokens.get(token);
   if (ownerId !== undefined) {
     const owner = records.get(ownerId);
     if (owner !== undefined && joinedTokens.has(token) && view(owner, flags, now).status !== 'CANCELLED') {
-      fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
+      fail('JOIN_EXPIRED', '이미 다른 사람이 찍은 QR이에요.', 409);
     }
     const live = owner !== undefined
       && owner.token === token
       && now < Date.parse(owner.tokenExpiresAt ?? '')
       && view(owner, flags, now).status === 'WAITING_PEER';
     if (!live) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
-    fail('SELF_SCAN', '내 QR은 찍을 수 없어요.', 409);
+    fail('JOIN_EXPIRED', '내 QR은 찍을 수 없어요.', 409);
   }
   const scannedId = scannedTokens.get(token);
   if (scannedId !== undefined) {
@@ -392,7 +392,7 @@ export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanRe
     const again = scanned && view(scanned, flags, now);
     if (again?.status === 'PEER_JOINED' && again.joinedAt) return { contractId: scannedId, peer: doyunScanPeer, joinedAt: again.joinedAt };
     if (again && again.status !== 'CANCELLED') {
-      fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
+      fail('JOIN_EXPIRED', '이미 다른 사람이 찍은 QR이에요.', 409);
     }
     fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
   }

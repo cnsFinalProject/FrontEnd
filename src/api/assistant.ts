@@ -119,14 +119,14 @@ export async function getAssistantLatest(): Promise<AssistantLatest> {
 
 /**
  * API-AI-04 요청안 만들기. idempotencyKey 는 이 시도의 요청번호(src/lib/requestKey.ts). 결과를 모르면 같은 번호, 같은 본문으로만 다시 보낸다.
- * 오류: ASSISTANT_DISABLED, CONTRACT_NOT_SELECTABLE, RUN_IN_PROGRESS(409)
+ * 오류: CONSENT_REQUIRED(422, 도우미가 꺼짐), CONTRACT_NOT_SELECTABLE, RUN_IN_PROGRESS(409)
  */
 export async function startAssistantRun(contractIds: readonly number[], idempotencyKey: string): Promise<AssistantRunAccepted> {
   if (USE_MOCK) return mockCall((flags) => mockStartRun(flags.helperOff, contractIds, idempotencyKey, mockHelperSource(flags)));
   return request<AssistantRunAccepted>('/assistant/runs', { method: 'POST', body: { contractIds }, headers: { 'Idempotency-Key': idempotencyKey } });
 }
 
-/** API-AI-05 질문에 답하기. 오류: RUN_NOT_WAITING_ANSWER, RUN_NOT_FOUND */
+/** API-AI-05 질문에 답하기. 오류: INVALID_STATE(이미 답한 질문), RUN_NOT_FOUND */
 export async function answerAssistantRun(runId: string, body: AssistantAnswer): Promise<{ status: AssistantRunStatus }> {
   if (USE_MOCK) return mockCall((flags) => mockAnswerRun(runId, body, mockHelperSource(flags)));
   return request<{ status: AssistantRunStatus }>(`/assistant/runs/${pathOf(runId)}/answer`, { method: 'POST', body });

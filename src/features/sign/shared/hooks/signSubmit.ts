@@ -8,7 +8,7 @@
 //    - IDENTITY_MISMATCH(403): 포트원 인증한 사람이 이 회원이 아님 → a1 「본인 확인이 안 됐어요」(새로 인증)
 //    - HASH_MISMATCH(409): 그사이 서버 원문이 바뀜 → 원문을 다시 받고 읽기부터(체크와 끝까지 내림을 비움)
 //    - CONSENT_REQUIRED(422): 필수 확인을 다시 체크하게 읽기로 돌아감
-//    - 그 밖(INVALID_STATE, ALREADY_SIGNED, SAFETY_CHECK_REQUIRED 등): 다시 읽은 상세로 SignRoute 가 화면을 고른다. 그대로면 서버 글
+//    - 그 밖(INVALID_STATE, 옛 이름 ALREADY_SIGNED, SAFETY_CHECK_REQUIRED 등): 다시 읽은 상세로 SignRoute 가 화면을 고른다. 그대로면 서버 글
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { isUnknownResultError } from '../../../../domain/accountManage.ts';

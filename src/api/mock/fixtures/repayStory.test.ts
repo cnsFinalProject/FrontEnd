@@ -155,7 +155,7 @@ test('승인 토큰은 한 번만, 그 회차의 갚기에만 쓴다', () => {
 
 test('금액이 다르거나, 상환일 전이거나, 이미 갚았으면 막는다', () => {
   fresh();
-  rejectsWith(() => mockRepay(flags, 4605, { approvalToken: approve(4605), amount: 29_000 }, KEY, base42, T0), 'AMOUNT_MISMATCH', 422);
+  rejectsWith(() => mockRepay(flags, 4605, { approvalToken: approve(4605), amount: 29_000 }, KEY, base42, T0), 'INVALID_STATE', 409);
   rejectsWith(() => mockRepay(flags, 4603, { approvalToken: approve(4603), amount: 100_000 }, OTHER_KEY, base42, T0), 'INSTALLMENT_NOT_DUE', 422);
   rejectsWith(() => mockRepay(flags, 4601, { approvalToken: approve(4601), amount: 100_000 }, 'd8b3e4f2-3333-4444-a555-666677778888', base42, T0), 'INSTALLMENT_NOT_PAYABLE', 409);
   rejectsWith(() => mockRepay(flags, 4605, { approvalToken: approve(4605), amount: 30_000 }, undefined, base42, T0), 'VALIDATION_ERROR', 400);

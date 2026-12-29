@@ -71,7 +71,7 @@ import type {
 const idOf = (id: number) => encodeURIComponent(String(id));
 
 /**
- * API-CTR-29 변경 요청 보내기. 오류: CHANGE_ALREADY_OPEN, REPAYMENT_IN_PROGRESS(details.transferId), CHANGE_LIMIT_EXCEEDED, SPLIT_LIMIT_EXCEEDED,
+ * API-CTR-29 변경 요청 보내기. 오류: CHANGE_ALREADY_OPEN, REPAYMENT_IN_PROGRESS(details.transferId), CHANGE_LIMIT_EXCEEDED(나누기를 다 써도 같다),
  * REQUEST_LIMIT_EXCEEDED(409), SCHEDULE_INVALID, SAME_AS_REJECTED(422). 그사이 남은 돈이 바뀐 것도 SCHEDULE_INVALID 로 온다
  * (SCHEDULE_CHANGED 는 수락 API-CTR-31 과 서명 API-CTR-22 의 오류). 회차를 다시 읽어야 까닭을 안다
  */
@@ -202,7 +202,7 @@ export async function cancelAcceptChange(changeId: number): Promise<ChangeReques
   return change;
 }
 
-/** API-DOC-01 변경 새 차용증(version 2 이상)의 서명 전 원문. 만드는 중이면 GENERATING 이거나 409 DOCUMENT_GENERATING */
+/** API-DOC-01 변경 새 차용증(version 2 이상)의 서명 전 원문. 만드는 중이면 GENERATING(옛 409 DOCUMENT_GENERATING 도 받음) */
 export async function getChangePaper(contractId: number, version: number): Promise<OriginalDocument> {
   if (USE_MOCK) return mockCall((flags) => {
     if (isChangeStory(contractId)) return mockStoryPaper(contractId, version, flags);

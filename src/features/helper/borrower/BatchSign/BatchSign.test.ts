@@ -680,6 +680,35 @@ test('서버가 이미 서명했다고 하는데 상세는 계속 내 차례: �
   assert.ok(screen.has('도윤님 약속'));
 });
 
+test('첫 장이 INVALID_STATE 인데 실은 이미 서명돼 있고 상세만 늦음: 다시 읽어 안 뒤 같은 인증으로 남은 장만 보낸다', async () => {
+  failOnce('INVALID_STATE', false, () => void setTimeout(() => signElsewhere(DOYUN), 1_000));
+  const sent = watchSigns();
+  const messages = toasts();
+  const host = identity();
+  const { screen } = await openAt();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await left(screen));
+  assert.deepEqual(ids(sent), [DOYUN, YUNA]);
+  assert.equal(host.opened, 1);
+  assert.equal(messages.length, 1, '끝난 뒤 토스트뿐');
+});
+
+test('첫 장이 INVALID_STATE 이고 다시 읽어도 내 서명이 없음: 서명한 것으로 보지 않고 다음 장도 보내지 않는다', async () => {
+  failOnce('INVALID_STATE', false);
+  const sent = watchSigns();
+  const messages = toasts();
+  identity();
+  const { screen, client } = await openAt();
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => messages.length === 1 && screen.canPress(VERIFY), 10_000));
+  await screen.wait(500);
+  assert.deepEqual(ids(sent), [DOYUN]);
+  assert.deepEqual(screen.navigations, []);
+  assert.equal(client.getQueryData(['sign', 'saved', DOYUN]), undefined);
+});
+
 test('인증 창이 떠 있는 사이 계정이 바뀌면 첫 장도 보내지 않는다. 「다시 시도」도 같다', async () => {
   const { sessionGeneration } = session;
   stops.push(() => void (session.sessionGeneration = sessionGeneration));

@@ -37,7 +37,7 @@ const identities = new Map<string, { at: number; batchId: number; contractIds: n
 
 const paperChange = (contractId: number, version: number): ChangeRequest => {
   const change = isBatchPaperContract(contractId) ? lastMockChange(contractId) : null;
-  if (change?.status !== 'ACCEPTED' || version !== mockPaperVersion(contractId)) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
+  if (change?.status !== 'ACCEPTED' || version !== mockPaperVersion(contractId)) throw apiError('DOCUMENT_NOT_FOUND', '원문이 없어요.', 404);
   return change;
 };
 
@@ -87,7 +87,7 @@ export function mockSignBatchPaper(contractId: number, body: MockPaperSign, flag
   if (change?.status !== 'ACCEPTED' || change.batchId === null) throw refused('INVALID_STATE', '지금은 서명할 수 없어요.');
   const { batchId, changeId } = change;
   const mates = mockBatchContracts(batchId);
-  if (hasMockMySignature(contractId)) throw refused('ALREADY_SIGNED', '이미 서명했어요.');
+  if (hasMockMySignature(contractId)) throw refused('INVALID_STATE', '이미 서명했어요.');
   // 서명을 보내는 바로 그때 일어난 일(helper.ts 상황)
   if (takeOnce('7k-sign-undo')) undoMockAccept(changeId);
   if (takeOnce('7k-sign-expired')) answerMockChange(changeId, 'EXPIRED', mockHelperNow(), { endReason: 'SIGN_EXPIRED' });
@@ -96,7 +96,7 @@ export function mockSignBatchPaper(contractId: number, body: MockPaperSign, flag
     throw refused('SCHEDULE_CHANGED', '그사이 남은 돈이 바뀌었어요.');
   }
   if (lastMockChange(contractId)?.status !== 'ACCEPTED') throw refused('INVALID_STATE', '지금은 서명할 수 없어요.');
-  if (mates.some((id) => lastMockChange(id)?.status !== 'ACCEPTED' || isMockPeerUnsigned(id))) throw refused('SIGN_ORDER', '상대가 먼저 서명해야 해요.');
+  if (mates.some((id) => lastMockChange(id)?.status !== 'ACCEPTED' || isMockPeerUnsigned(id))) throw refused('INVALID_STATE', '상대가 먼저 서명해야 해요.');
   if (helperConfirming(contractId)) {
     const error = refused('REPAYMENT_IN_PROGRESS', '결과를 기다리는 갚기가 있어요.');
     error.details = { transferId: 7212 };

@@ -50,7 +50,7 @@ test('원문: 장마다 새 번호와 대체하는 번호, 지문은 바이트�
   assert.match(JSON.stringify(papers[1].content), /-0031/);
   assert.equal(papers[0].docHash, sha256Hex(mockBatchPaperBytes(DOYUN, 2)));
   assert.notEqual(papers[0].docHash, papers[1].docHash);
-  fails('VERSION_NOT_FOUND', () => mockBatchPaper(DOYUN, 3, OFF, NOW));
+  fails('DOCUMENT_NOT_FOUND', () => mockBatchPaper(DOYUN, 3, OFF, NOW));
 });
 
 test('한 장만 서명하면 아직 안 바뀌고, 모두 서명하면 함께 바뀐다', () => {
@@ -61,7 +61,7 @@ test('한 장만 서명하면 아직 안 바뀌고, 모두 서명하면 함께 �
   assert.equal(detailOf(DOYUN).myAction, 'WAIT_CHANGE');
   assert.equal(detailOf(YUNA).myAction, 'SIGN_CHANGE');
   assert.equal(batchOf(batchId).items.every((item) => item.signed), true, 'signed 는 상대 서명이라 그대로');
-  fails('ALREADY_SIGNED', () => sign(DOYUN));
+  fails('INVALID_STATE', () => sign(DOYUN));
   sign(YUNA);
   assert.equal(batchOf(batchId).status, 'CONFIRMED');
   assert.equal(detailOf(DOYUN).contractNo, `${before}-2`);
@@ -76,7 +76,7 @@ test('인증 한 건은 10분 안에만, 지문이 다르거나 상대가 아직
   sign(YUNA, 'new', NOW + 11 * 60_000);
   resetHelperMock();
   at('7k-wait-sign');
-  fails('SIGN_ORDER', () => sign(DOYUN));
+  fails('INVALID_STATE', () => sign(DOYUN));
 });
 
 test('수락 취소는 그 약속의 새 차용증과 서명만 없앤다. 묶음의 다른 약속 서명은 남고, 다시 수락하면 그 장만 서명하면 된다', () => {
@@ -87,7 +87,7 @@ test('수락 취소는 그 약속의 새 차용증과 서명만 없앤다. 묶�
   assert.equal(hasMockMySignature(DOYUN), true);
   assert.equal(detailOf(DOYUN).document?.signatures.length, 2);
   assert.equal(detailOf(YUNA).pendingChange?.status, 'PENDING');
-  fails('VERSION_NOT_FOUND', () => mockBatchPaper(YUNA, 2, OFF, NOW));
+  fails('DOCUMENT_NOT_FOUND', () => mockBatchPaper(YUNA, 2, OFF, NOW));
   answerMockChange(changeId(YUNA), 'ACCEPTED', mockHelperNow());
   sign(YUNA);
   assert.equal(batchOf(batchId).status, 'CONFIRMED');

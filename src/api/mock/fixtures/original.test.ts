@@ -52,7 +52,7 @@ test('스위치: 만드는 중이면 주소와 지문 없이 GENERATING, 지문 
 });
 
 test('서명 단계가 아니면 원문이 없다', () => {
-  rejects(() => getOriginal(NEGOTIATE_SEED_IDS.borrowerCountered, off, T0), 'VERSION_NOT_FOUND');
+  rejects(() => getOriginal(NEGOTIATE_SEED_IDS.borrowerCountered, off, T0), 'DOCUMENT_NOT_FOUND');
   rejects(() => getOriginal(999_999, off, T0), 'CONTRACT_NOT_FOUND');
 });
 
@@ -66,7 +66,7 @@ test('다시 협상(API-CTR-21): 차례는 누른 사람, 안전 확인과 원�
   const after = read();
   assert.deepEqual([after.status, after.myAction, after.mySafetyCheck, after.contractNo, after.document], ['NEGOTIATING', 'PROPOSE', 'NONE', null, null]);
   rejects(() => reopen(id, agreed, off, T0), 'INVALID_STATE');
-  rejects(() => getOriginal(id, off, T0), 'VERSION_NOT_FOUND');
+  rejects(() => getOriginal(id, off, T0), 'DOCUMENT_NOT_FOUND');
 });
 
 test('다시 협상 응답 못 받음: 서버는 풀고 응답만 TIMEOUT', () => {

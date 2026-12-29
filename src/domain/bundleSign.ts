@@ -12,7 +12,7 @@ import { batchStage, papersWord, WAIT_TITLE } from './helperBundle.ts';
 
 type BatchState = Pick<ChangeBatch, 'status' | 'items'>;
 
-/** 모두 수락하고 상대 서명도 모두 끝남. 이때부터 빌린 사람이 서명한다(수락한 사람이 먼저, 명세 SIGN_ORDER) */
+/** 모두 수락하고 상대 서명도 모두 끝남. 이때부터 빌린 사람이 서명한다(수락한 사람이 먼저, 명세 INVALID_STATE, 옛 이름 SIGN_ORDER) */
 export const readyToSign = (batch: BatchState | undefined): boolean => batch?.status === 'OPEN' && batchStage(batch.items) === 'all' && batch.items.every((item) => item.signed);
 
 /** 약속 하나의 새 차용증: sign 내 차례, signed 내가 서명함, waiting 아직 내 차례가 아님(수락 취소, 상대 서명 전), applied 바뀜, ended 끝남 */

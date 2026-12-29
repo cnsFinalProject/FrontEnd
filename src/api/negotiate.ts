@@ -31,7 +31,7 @@ import type {
 
 const contractPath = (contractId: number, action: string) => `/contracts/${encodeURIComponent(String(contractId))}/${action}`;
 
-/** API-CTR-15 조건 제안. NOT_YOUR_TURN, VERSION_CONFLICT(409), TERMS_INVALID(422), COUNTER_LIMIT_EXCEEDED(409, 계약 파기) */
+/** API-CTR-15 조건 제안. INVALID_STATE(내 차례가 아님), VERSION_CONFLICT(409), TERMS_INVALID(422), COUNTER_LIMIT_EXCEEDED(409, 계약 파기) */
 export async function sendOffer(contractId: number, body: OfferRequest): Promise<OfferResult> {
   if (USE_MOCK) return mockCall((flags) => store.sendOffer(contractId, body, flags));
   return request<OfferResult>(contractPath(contractId, 'offers'), { method: 'POST', body });
@@ -39,7 +39,7 @@ export async function sendOffer(contractId: number, body: OfferRequest): Promise
 
 export type WithdrawOfferInput = { contractId: number; offerId: number; version: number };
 
-/** API-CTR-16 보낸 제안 거두기. 상대가 이미 답했으면 OFFER_NOT_WITHDRAWABLE(409) */
+/** API-CTR-16 보낸 제안 거두기. 상대가 이미 답했으면 INVALID_STATE(409) */
 export async function withdrawOffer({ contractId, offerId, version }: WithdrawOfferInput): Promise<WithdrawOfferResult> {
   if (USE_MOCK) return mockCall((flags) => store.withdrawOffer(contractId, offerId, version, flags));
   return request<WithdrawOfferResult>(contractPath(contractId, `offers/${encodeURIComponent(String(offerId))}/withdraw`), {
@@ -104,7 +104,7 @@ export function useOfferRecord(contractId: number | undefined, kind: OfferRecord
 
 /**
  * 협상 상태를 바꾸는 요청의 공통 훅. 성공, 실패 모두 계약 상세와 목록(contractKeys.all), 협상 기록(negotiateKeys.all)을 다시 읽는다.
- * VERSION_CONFLICT, NOT_YOUR_TURN, INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이고, 응답에 새 version 이 없어(M2) 성공해도 다시 읽는다.
+ * VERSION_CONFLICT, INVALID_STATE 는 「GET 다시 하고 화면을 고름」이 명세 규칙이고, 응답에 새 version 이 없어(M2) 성공해도 다시 읽는다.
  * networkMode always: 인터넷이 끊겨도 바로 보내 NETWORK_ERROR 로 끝낸다. 기본값(online)이면 멈춰 있다가 연결될 때 저절로 합의나 제안이 나간다(auth, user, notice 와 같음).
  * 다시 읽기는 onSettled 에서 기다리므로 그동안 isPending 이 true 다(버튼 잠금).
  * 다시 읽기까지 실패하면 요청 전 상세가 화면에 남으므로, 그때 남은 상세의 시각(dataUpdatedAt)을 onUnread 로 알린다(화면이 요청을 막고 다시 읽게 함)

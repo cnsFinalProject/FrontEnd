@@ -105,6 +105,7 @@ test('F1d 가입 완료 실패: PIN 은 a1 a2, 계좌와 동의는 F1c, 그 밖�
   assert.equal(finishFailure('PIN_CONFIRM_MISMATCH'), 'a2');
   assert.equal(finishFailure('CONSENT_REQUIRED'), 'consent');
   assert.equal(finishFailure('ACCOUNT_NOT_CANDIDATE'), 'account');
+  assert.equal(finishFailure('ACCOUNT_OWNER_MISMATCH'), 'account', '옛 이름');
   assert.equal(finishFailure('SIGNUP_EXPIRED'), 'expired');
   assert.equal(finishFailure('UNAUTHENTICATED'), 'lost');
   assert.equal(finishFailure('UPSTREAM_UNAVAILABLE'), 'a4');

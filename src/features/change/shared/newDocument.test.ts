@@ -216,9 +216,9 @@ test('고른 판을 못 읽으면 화면을 닫지 않고 그 자리에서 다�
   await until(screen, () => screen.parts('InstallmentList').length > 0 && tiles(screen).length === 3);
 });
 
-test('고른 판만 없다고 하면(VERSION_NOT_FOUND) 감추지 않고, 다시 불러오면 문서 목록도 읽어 지금 판으로 돌아간다', async () => {
+for (const code of ['DOCUMENT_NOT_FOUND', 'VERSION_NOT_FOUND']) test(`고른 판만 없다고 하면(${code}) 감추지 않고, 다시 불러오면 문서 목록도 읽어 지금 판으로 돌아간다`, async () => {
   const screen = await open('7d');
-  api.getSignedDocument = async (id, version) => (version === 1 ? Promise.reject(apiError('VERSION_NOT_FOUND', '', 404)) : original.getSignedDocument(id, version));
+  api.getSignedDocument = async (id, version) => (version === 1 ? Promise.reject(apiError(code, '', 404)) : original.getSignedDocument(id, version));
   await press(screen, '이전 차용증');
   await until(screen, () => screen.has('이 차용증을 불러오지 못했어요'));
   assert.equal(title(screen), undefined);

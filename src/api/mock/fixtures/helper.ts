@@ -688,7 +688,7 @@ function withKey(key: string, fingerprint: string, work: () => AssistantRunAccep
 }
 
 function checkEnabled(forceOff: boolean): void {
-  if (!mockAssistantSettings(forceOff).enabled) throw apiError('ASSISTANT_DISABLED', '도우미가 꺼져 있어요.', 409);
+  if (!mockAssistantSettings(forceOff).enabled) throw apiError('CONSENT_REQUIRED', '도우미가 꺼져 있어요.', 422);
 }
 
 /** API-AI-04 요청안 만들기 */
@@ -722,7 +722,7 @@ export function mockAnswerRun(runId: string, body: AssistantAnswer, source: Help
   settle(source, now);
   const run = state.run;
   if (!run || run.runId !== runId) throw apiError('RUN_NOT_FOUND', '실행을 찾을 수 없어요.', 404);
-  if (runStatus(run, now) !== 'NEEDS_USER' || questionOf(run, source).questionId !== body.questionId) throw apiError('RUN_NOT_WAITING_ANSWER', '이미 답한 질문이에요.', 409);
+  if (runStatus(run, now) !== 'NEEDS_USER' || questionOf(run, source).questionId !== body.questionId) throw apiError('INVALID_STATE', '이미 답한 질문이에요.', 409);
   run.answers.push(body.value);
   if (body.remember) mockRememberAnswer(source.detail(run.contractIds[0])?.peer?.name ?? '', INCOME_MEMORY, body.value, mockHelperNow());
   if (run.asking === 0 && run.contractIds.length > 1) {

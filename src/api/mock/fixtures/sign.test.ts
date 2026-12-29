@@ -146,13 +146,13 @@ const body = (over: Partial<Parameters<typeof sign>[1]> = {}) => ({
   ...over,
 });
 
-test('서명: 첫 서명은 SIGNING 그대로, 내 할 일은 상대 서명 기다림. 다시 보내면 ALREADY_SIGNED', () => {
+test('서명: 첫 서명은 SIGNING 그대로, 내 할 일은 상대 서명 기다림. 다시 보내면 INVALID_STATE', () => {
   const result = sign(READY, body(), off, T0);
   assert.equal(result.status, 'SIGNING');
   assert.equal(result.contractNo, 'L-20261119-0042');
   assert.deepEqual(result.signatures.map((item) => item.role), ['LENDER']);
   assert.deepEqual([read(READY).status, read(READY).myAction], ['SIGNING', 'WAIT_PEER_SIGN']);
-  rejects(() => sign(READY, body(), off, T0), 'ALREADY_SIGNED');
+  rejects(() => sign(READY, body(), off, T0), 'INVALID_STATE');
 });
 
 test('서명: 상대가 먼저 서명했으면 둘째 서명으로 체결(CONCLUDED, 송금 기한 +24시간)', () => {
@@ -174,7 +174,7 @@ test('서명: 거절하는 경우마다 저장하지 않는다', () => {
   rejects(() => sign(READY, body({ docHash: 'a'.repeat(64) }), off, T0), 'HASH_MISMATCH');
   rejects(() => sign(READY, body({ signImageBytes: 0 }), off, T0), 'VALIDATION_FAILED');
   rejects(() => sign(READY, body({ version: 2 }), off, T0), 'INVALID_STATE');
-  rejects(() => sign(SIGN_SEED_IDS.safetyFirst, body(), off, T0), 'SAFETY_CHECK_REQUIRED');
+  rejects(() => sign(SIGN_SEED_IDS.safetyFirst, body(), off, T0), 'INVALID_STATE');
   rejects(() => sign(READY, body(), { ...off, signUnavailable: true }, T0), 'UPSTREAM_UNAVAILABLE');
   rejects(() => sign(READY, body(), { ...off, signHashMismatch: true }, T0), 'HASH_MISMATCH');
   rejects(() => sign(READY, body(), { ...off, signIdentityMismatch: true }, T0), 'IDENTITY_MISMATCH');

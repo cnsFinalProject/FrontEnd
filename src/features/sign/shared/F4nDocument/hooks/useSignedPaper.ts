@@ -12,7 +12,7 @@ import { contractKeys, useContract } from '@/api/contract';
 import { documentKeys, getSignedDocument, signedPaperKeys } from '@/api/document';
 import { fundKeys } from '@/api/fund';
 import { cannotSeeError } from '@/domain/cannotSee';
-import { awaitsMoney, isMaking } from '@/domain/signedPaper';
+import { awaitsMoney, isMaking, isMissingPaper } from '@/domain/signedPaper';
 import type { ContractDetail, ContractStatus, DocumentList } from '@/types';
 
 import { CONFIRMING_POLL_MS } from '../../../../contract/shared/hooks/detailPoll';
@@ -86,13 +86,13 @@ function useSharedDenied<T>(query: UseQueryResult<T, Error>, queryKey: readonly 
   return denied ?? (kept?.at === at ? kept.error : null);
 }
 
-/** 세 읽기 가운데 볼 수 없음으로 끝난 것. 그 뒤 다른 오류(인터넷 끊김 등)로 끝나도 그 읽기가 새로 성공할 때까지 그대로다(F9e 와 같은 useSeenRead) */
+/** 세 읽기 가운데 볼 수 없음으로 끝난 것. 받은 적 없는 판이 없다는 답은 넣지 않는다(뷰어는 지금 차용증으로 보내고, 차용증 보기는 다시 불러오게 한다). 그 뒤 다른 오류(인터넷 끊김 등)로 끝나도 그 읽기가 새로 성공할 때까지 그대로다(F9e 와 같은 useSeenRead) */
 export function usePaperDenied(contractId: number | undefined, version: number | null, { contract, documents, paper }: PaperReads): Error | null {
   const id = contractId ?? 0;
   const noContract = useSharedDenied(contract, contractKeys.detail(id));
   const noList = useSharedDenied(documents, documentKeys.list(id));
   const noSigned = useSharedDenied(paper, signedPaperKeys.detail(id, version ?? 0));
-  return noContract ?? noList ?? noSigned;
+  return noContract ?? noList ?? (paper.data === undefined && isMissingPaper(noSigned) ? null : noSigned);
 }
 
 /** 화면으로 돌아오면 약속(API-CTR-02), 문서 목록(API-DOC-02), 송금 기록(API-TR-06), 차용증(API-DOC-01), 7n 이면(changed) 변경 이력과 회차를 같이 다시 읽는다. 처음 들어올 때는 각 훅이 읽는다 */

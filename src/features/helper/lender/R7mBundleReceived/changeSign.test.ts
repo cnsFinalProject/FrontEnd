@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import type * as BundleReceivedMock from '../../../../api/mock/fixtures/bundleReceived.ts';
 import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
-import { identityHost, layout, type Screen, scrollTo, SIGN, VERIFY } from '../../../sign/shared/testing/signing.ts';
+import { identityHost, layout, type Screen, scrollTo, SIGN, VERIFY, watchToasts } from '../../../sign/shared/testing/signing.ts';
 
 type Fn = (...args: unknown[]) => unknown;
 const receivedMock = real<typeof BundleReceivedMock & Record<string, Fn>>('api/mock/fixtures/bundleReceived');
@@ -21,6 +21,8 @@ const { RECEIVED_CONTRACT_ID: ID, setReceivedScenario } = receivedMock;
 const PAPER = '제1조 (차용일과 지급)';
 const RETRY = '지금 서명을 마치지 못했어요';
 const REREAD = '불러오지 못했어요';
+/** 서명한 뒤의 안내(signedCopy) */
+const SIGNED = '서명했어요';
 const originals = [receivedMock, changeApi, identityApi, session].map((module) => [module, { ...module }] as const);
 let stops: (() => void)[] = [];
 
@@ -130,6 +132,69 @@ test('서버가 이미 서명했다고 하는데 상세는 계속 내 차례: �
   assert.ok(await screen.until(() => isSigned(screen), 10_000));
   assert.equal(calls.length, 1);
   assert.equal(screen.button(VERIFY), undefined);
+  assert.equal(sheet(screen)?.title, SIGNED);
+});
+
+test('INVALID_STATE 로 거절됐는데 실은 이미 서명돼 있고 상세만 늦음: 약속을 다시 읽어 알고, 또 보내지 않는다', async () => {
+  const toasts = watchToasts();
+  stops.push(toasts.stop);
+  // 실패 직후 다시 읽기(0.3초)에는 아직 내 차례이고, 2초 뒤 다시 읽기에는 서명이 보인다
+  const calls = failFirst('INVALID_STATE', () => void setTimeout(signElsewhere, 1_000));
+  const { screen } = await openVerify();
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => isSigned(screen), 4_500));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(toasts.messages, []);
+  assert.equal(sheet(screen)?.title, SIGNED, '옛 이름(ALREADY_SIGNED)과 같은 안내');
+});
+
+test('INVALID_STATE 뒤 2초를 기다리는 사이 화면을 떠남: 다시 보내지도, 알리지도, 저장된 것으로 적지도 않는다', async () => {
+  const toasts = watchToasts();
+  stops.push(toasts.stop);
+  const calls = failFirst('INVALID_STATE');
+  const { screen, client } = await openVerify();
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => calls.length === 1 && client.isMutating() === 0));
+  await screen.close();
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(toasts.messages, []);
+  assert.deepEqual(screen.navigations, []);
+  assert.equal(client.getQueryData(['sign', 'saved', ID]), undefined);
+});
+
+test('INVALID_STATE 뒤 2초를 기다리는 사이 새 차용증이 다시 생김: 옛 장의 서명으로 보지 않고, 새 장을 끝까지 읽어야 보낸다', async () => {
+  const calls = failFirst('INVALID_STATE', () => {
+    signElsewhere();
+    setTimeout(acceptAgain, 100);
+  });
+  const { screen, client } = await openVerify();
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => calls.length === 1 && !screen.has('서명 저장 전에 본인 확인해요'), 10_000));
+  await screen.wait(2_500);
+  assert.equal(isSigned(screen), false);
+  assert.notEqual(sheet(screen)?.title, SIGNED);
+  assert.equal(client.getQueryData(['sign', 'saved', ID]), undefined);
+  assert.equal(calls.length, 1, '저절로 다시 보내지 않는다');
+  if (!screen.has(PAPER)) await screen.press('원문 보고 서명하기');
+  assert.ok(await screen.until(() => screen.has(PAPER)));
+  assert.equal(screen.canPress(SIGN), false);
+});
+
+test('INVALID_STATE 이고 다시 읽어도 내 서명이 없음: 저장된 것으로 보지 않는다. 새로 인증해도 보내기 전에 먼저 읽는다', async () => {
+  const toasts = watchToasts();
+  stops.push(toasts.stop);
+  const calls = failFirst('INVALID_STATE');
+  const { screen, host, client } = await openVerify();
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => toasts.messages.length === 1 && screen.canPress(VERIFY), 10_000));
+  assert.equal(isSigned(screen), false);
+  assert.equal(client.getQueryData(['sign', 'saved', ID]), undefined);
+  signElsewhere();
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => isSigned(screen), 10_000));
+  assert.equal(host.opened, 2);
+  assert.equal(calls.length, 1, '이미 저장된 장은 또 보내지 않는다');
 });
 
 test('인증 창이 떠 있는 사이 계정이 바뀌면 보내지 않는다', async () => {

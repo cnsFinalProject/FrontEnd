@@ -634,7 +634,7 @@ export const storyPaperFacts = (contractId: number, version: number, change: Cha
 function paperChange(contractId: StoryId, version: number): ChangeRequest {
   storyOf(contractId);
   const change = lastMockChange(contractId);
-  if (change?.status !== 'ACCEPTED' || version !== mockPaperVersion(contractId)) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
+  if (change?.status !== 'ACCEPTED' || version !== mockPaperVersion(contractId)) throw apiError('DOCUMENT_NOT_FOUND', '원문이 없어요.', 404);
   return change;
 }
 
@@ -676,7 +676,7 @@ export function mockStorySign(contractId: StoryId, body: { version: number; docH
   const times = timesOf(story.scenario);
   /** 내가 수락한 사람(먼저 서명) */
   const first = change?.requesterRole !== role;
-  if (first ? hasMockMySignature(contractId) : change?.status === 'APPLIED') fail('ALREADY_SIGNED', '이미 서명했어요.');
+  if (first ? hasMockMySignature(contractId) : change?.status === 'APPLIED') fail('INVALID_STATE', '이미 서명했어요.');
   if (change?.status !== 'ACCEPTED' || isMockPeerUnsigned(contractId)) fail('INVALID_STATE', '지금은 서명할 수 없어요.');
   if (story.scenario === '7p-repaying') fail('REPAYMENT_IN_PROGRESS', '결과를 기다리는 갚기가 있어요.', 409, { transferId: 'tr-mock-9101' });
   if (story.scenario === '7p-balance') {

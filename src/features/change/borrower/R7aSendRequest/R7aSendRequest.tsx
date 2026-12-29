@@ -149,6 +149,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   /** 보냈는데 약속을 다시 못 읽음. 다시 읽히면 저장됐는지 가린다 */
   const [lost, setLost] = useState<{ schedule: ScheduleItem[]; readAt: number } | null>(null);
   const lastSent = useRef<ScheduleItem[]>([]);
+  const lastType = useRef<ChangeType>(type);
 
   const target = open.find(({ label }) => label === draft?.label);
   const wrongOn = (day: string) => direct && directProblem(open, direct.rows, list.remaining, day);
@@ -171,7 +172,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
       if (!alive.current) return;
       const fresh = client.getQueryData<Contract>(contractKeys.detail(contractId));
       const notRead = client.getQueryData<number | null>(changeKeys.answerUnread(contractId)) != null;
-      const next = sendFailure(error, lastSent.current, fresh, notRead);
+      const next = sendFailure(error, lastSent.current, fresh, notRead, lastType.current);
       switch (next) {
         case 'sent':
           return onSent(fresh?.pendingChange as ChangeRequest);
@@ -219,9 +220,10 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
     // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있다. 고치기가 까닭을 보인다
     if (outdated()) return setStep('edit');
     lastSent.current = schedule;
+    lastType.current = direct ? directType(direct.rows) : draft.type;
     const text = message.trim();
     single((done) =>
-      send.mutate({ kind: 'send', body: sealOnce({ type: direct ? directType(direct.rows) : draft.type, newSchedule: schedule, source: 'MANUAL' as const, ...(text ? { message: text } : null) }) }, { onSettled: done }),
+      send.mutate({ kind: 'send', body: sealOnce({ type: lastType.current, newSchedule: schedule, source: 'MANUAL' as const, ...(text ? { message: text } : null) }) }, { onSettled: done }),
     );
   };
 

@@ -6,7 +6,7 @@ import { Sheet } from '@/ui/Sheet';
 type DialogProps = { visible: boolean; onClose: () => void };
 
 /**
- * a1 찍기가 JOIN_EXPIRED, JOIN_ALREADY_USED, SELF_SCAN. 「다시 찍기」(닫기와 같음)로 카메라를 다시 켠다.
+ * a1 찍기가 JOIN_EXPIRED(옛 이름 JOIN_ALREADY_USED, SELF_SCAN 도). 「다시 찍기」(닫기와 같음)로 카메라를 다시 켠다.
  * 피그마 본문의 「도윤님 화면의」는 그림 예시 이름이라, 찍기 실패 응답에 상대 이름이 없어 「상대 화면의」로 쓴다
  */
 export function A1QrUnusable({ visible, onClose }: DialogProps) {

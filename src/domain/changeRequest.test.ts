@@ -187,21 +187,41 @@ test('보내기 실패: 결과를 모르면 저장된 요청과 견주고, 503 �
   const lost = apiError('TIMEOUT', '', 0);
   const mine = change({ status: 'PENDING' });
   const fresh = (pendingChange: ChangeRequest | null, status = 'REPAYING') => ({ status, myRole: 'BORROWER', pendingChange }) as Parameters<typeof sendFailure>[2];
-  assert.equal(sendFailure(lost, mine.after, fresh(mine), false), 'sent');
-  assert.equal(sendFailure(lost, open, fresh(mine), false), 'mine');
-  assert.equal(sendFailure(lost, mine.after, fresh(null), false), 'unsure');
-  assert.equal(sendFailure(lost, mine.after, fresh(null), true), 'unread');
-  assert.equal(sendFailure(lost, mine.after, fresh({ ...mine, requesterRole: 'LENDER' }), false), 'theirs');
+  assert.equal(sendFailure(lost, mine.after, fresh(mine), false, 'SPLIT'), 'sent');
+  assert.equal(sendFailure(lost, open, fresh(mine), false, 'SPLIT'), 'mine');
+  assert.equal(sendFailure(lost, mine.after, fresh(null), false, 'SPLIT'), 'unsure');
+  assert.equal(sendFailure(lost, mine.after, fresh(null), true, 'SPLIT'), 'unread');
+  assert.equal(sendFailure(lost, mine.after, fresh({ ...mine, requesterRole: 'LENDER' }), false, 'SPLIT'), 'theirs');
   const bounced = apiError('UPSTREAM_UNAVAILABLE', '', 503);
-  assert.equal(sendFailure(bounced, mine.after, fresh(null), false), 'unsure');
-  assert.equal(sendFailure(bounced, mine.after, fresh(mine), false), 'sent');
-  assert.equal(sendFailure(apiError('TOKEN_REFRESH_FAILED', '', 0), mine.after, fresh(null), false), 'failed');
+  assert.equal(sendFailure(bounced, mine.after, fresh(null), false, 'SPLIT'), 'unsure');
+  assert.equal(sendFailure(bounced, mine.after, fresh(mine), false, 'SPLIT'), 'sent');
+  assert.equal(sendFailure(apiError('TOKEN_REFRESH_FAILED', '', 0), mine.after, fresh(null), false, 'SPLIT'), 'failed');
   assert.equal(withdrawFailure(bounced, true, false), 'unsure');
-  assert.equal(sendFailure(apiError('GATEWAY_TIMEOUT', '', 504), mine.after, fresh(null), false), 'unsure');
-  assert.equal(sendFailure(apiError('SAME_AS_REJECTED', '', 409), mine.after, fresh(null), false), 'same');
-  assert.equal(sendFailure(lost, mine.after, fresh(null, 'COMPLETED'), false), 'moved');
+  assert.equal(sendFailure(apiError('GATEWAY_TIMEOUT', '', 504), mine.after, fresh(null), false, 'SPLIT'), 'unsure');
+  assert.equal(sendFailure(apiError('SAME_AS_REJECTED', '', 409), mine.after, fresh(null), false, 'SPLIT'), 'same');
+  assert.equal(sendFailure(lost, mine.after, fresh(null, 'COMPLETED'), false, 'SPLIT'), 'moved');
   assert.equal(withdrawFailure(lost, true, false), 'unsure');
   assert.equal(withdrawFailure(lost, false, false), 'moved');
+});
+
+test('횟수를 다 씀: 옛 이름과 새 이름(CHANGE_LIMIT_EXCEEDED 하나) 모두 남은 횟수와 요청 종류로 변경인지 나누기인지 고른다', () => {
+  const at = (code: string, changesUsed: number | null, splitsUsed: number, type: ChangeRequest['type']) =>
+    sendFailure(
+      apiError(code, '', 409),
+      open,
+      { status: 'REPAYING', myRole: 'BORROWER', pendingChange: null, changeLimits: changesUsed === null ? null : { changesUsed, changesMax: 3, requestsInCurrent: 0, requestsMax: 3, splitsUsed, splitsMax: 3 } },
+      false,
+      type,
+    );
+  assert.equal(at('SPLIT_LIMIT_EXCEEDED', 1, 3, 'SPLIT'), 'splits');
+  assert.equal(at('CHANGE_LIMIT_EXCEEDED', 3, 3, 'SPLIT'), 'limit');
+  assert.equal(at('CHANGE_LIMIT_EXCEEDED', 3, 1, 'SPLIT'), 'limit');
+  assert.equal(at('CHANGE_LIMIT_EXCEEDED', 1, 3, 'SPLIT'), 'splits');
+  // 미루기는 나누기 횟수와 상관없다
+  assert.equal(at('CHANGE_LIMIT_EXCEEDED', 1, 3, 'POSTPONE'), 'limit');
+  // 나누기인데 어느 쪽인지 모르면 단정하지 않고 서버 글로 알린다
+  assert.equal(at('CHANGE_LIMIT_EXCEEDED', 1, 1, 'SPLIT'), 'other');
+  assert.equal(at('CHANGE_LIMIT_EXCEEDED', null, 0, 'SPLIT'), 'other');
 });
 
 test('7b 글: 실제로 보내는 것만 말하고 가운데 점을 쓰지 않는다', () => {

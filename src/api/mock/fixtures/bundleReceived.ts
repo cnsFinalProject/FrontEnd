@@ -340,7 +340,7 @@ const factsOf = (change: ChangeRequest): PaperFacts => ({
 /** 원문이 있는 판인지. 수락한 동안의 새 판만 준다 */
 function paperChange(contractId: number, version: number): ChangeRequest {
   const change = contractId === RECEIVED_CONTRACT_ID ? currentChange() : null;
-  if (change?.status !== 'ACCEPTED' || version !== PAPER_VERSION) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
+  if (change?.status !== 'ACCEPTED' || version !== PAPER_VERSION) throw apiError('DOCUMENT_NOT_FOUND', '원문이 없어요.', 404);
   return change;
 }
 
@@ -358,7 +358,7 @@ export function mockSignChangePaper(contractId: number, body: MockPaperSign, fla
   if (flags.signRequestLost) throw timeout();
   if (flags.signUnavailable) throw apiError('UPSTREAM_UNAVAILABLE', '지금 서명을 저장하지 못했어요. 잠시 뒤 다시 보내 주세요.', 503);
   if (contractId !== RECEIVED_CONTRACT_ID || currentChange().status !== 'ACCEPTED') fail('INVALID_STATE', '지금은 서명할 수 없어요.');
-  if (hasMockMySignature(contractId)) fail('ALREADY_SIGNED', '이미 서명했어요.');
+  if (hasMockMySignature(contractId)) fail('INVALID_STATE', '이미 서명했어요.');
   blockRepaying('7m-sign-a6');
   blockBalance('7m-sign-a7');
   if (flags.signHashMismatch || body.docHash !== sha256Hex(mockChangePaperBytes(contractId, body.version))) fail('HASH_MISMATCH', '원문이 바뀌었어요. 원문을 다시 열어 주세요.');

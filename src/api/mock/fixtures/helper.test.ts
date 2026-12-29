@@ -128,12 +128,12 @@ test('같은 요청번호는 첫 결과를 다시 주고, 내용이 다르면 �
   fails('RUN_IN_PROGRESS', () => start([DOYUN], 'key-b'));
   fails('CONTRACT_NOT_SELECTABLE', () => start([], 'key-c'));
   fails('CONTRACT_NOT_SELECTABLE', () => start([999_999], 'key-d'));
-  fails('ASSISTANT_DISABLED', () => mockStartRun(true, [DOYUN], 'key-e', source, clock));
+  fails('CONSENT_REQUIRED', () => mockStartRun(true, [DOYUN], 'key-e', source, clock));
 });
 
 test('그만두기와 두 번 답하기', () => {
   const { runId } = start([DOYUN]);
-  fails('RUN_NOT_WAITING_ANSWER', () => mockAnswerRun(runId, { questionId: 'x', value: 'y', remember: false }, source, clock));
+  fails('INVALID_STATE', () => mockAnswerRun(runId, { questionId: 'x', value: 'y', remember: false }, source, clock));
   mockStopRun(runId, source, clock);
   assert.deepEqual([latest().run?.status, latest().run?.errorCode], ['FAILED', 'STOPPED_BY_USER']);
   fails('INVALID_STATE', () => mockStopRun(runId, source, clock));
@@ -258,7 +258,7 @@ test('서버 검사: 횟수, 합계, 지난 날짜', () => {
   setMockChangeLimits(DOYUN, { requestsInCurrent: 3 });
   fails('REQUEST_LIMIT_EXCEEDED', () => mockSendChange(DOYUN, body, source));
   setMockChangeLimits(DOYUN, { splitsUsed: 3 });
-  fails('SPLIT_LIMIT_EXCEEDED', () => mockSendChange(DOYUN, body, source));
+  fails('CHANGE_LIMIT_EXCEEDED', () => mockSendChange(DOYUN, body, source));
   setMockChangeLimits(DOYUN, { changesUsed: 3 });
   fails('CHANGE_LIMIT_EXCEEDED', () => mockSendChange(DOYUN, body, source));
   fails('CONTRACT_NOT_FOUND', () => mockSendChange(1, body, source));

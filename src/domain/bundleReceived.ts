@@ -398,5 +398,7 @@ export function changeSignFailure(error: unknown, fresh: ReceivedView | null, op
   if (failed.code === 'REPAYMENT_IN_PROGRESS') return 'repaying';
   if (failed.code === 'IDENTITY_MISMATCH') return 'identity';
   if (failed.code === 'HASH_MISMATCH') return 'document';
+  // 이미 서명함과 지금은 서명할 수 없음이 같은 이름으로 온다(명세 v0.6.77). 저장됐다고 단정하지 않고, 상세가 늦었을 수 있어 한 번 더 읽는다
+  if (failed.code === 'INVALID_STATE' && opts.rechecks < RECHECKS.unknown) return 'recheck';
   return 'other';
 }

@@ -92,9 +92,9 @@ export type DevFlags = {
   noMainAccount: boolean;
   /** QR 만료: QR 갱신, QR 찍기가 JOIN_EXPIRED, 띄운 QR 은 CONNECT_EXPIRED 로 끝남 → F2a a1 「3분이 지났어요」, F2d a1 「이 QR은 쓸 수 없어요」 */
   qrExpired: boolean;
-  /** 이미 쓴 QR: QR 찍기가 JOIN_ALREADY_USED → F2d a1 */
+  /** 이미 쓴 QR: QR 찍기가 JOIN_EXPIRED → F2d a1 */
   qrAlreadyUsed: boolean;
-  /** 내 QR: QR 찍기가 SELF_SCAN → F2d a1 */
+  /** 내 QR: QR 찍기가 JOIN_EXPIRED → F2d a1 */
   qrSelfScan: boolean;
   /**
    * 상대가 아니라고 함: 상대 확인 중인 연결이 CONNECT_REJECTED(상대가 끊음)로 끝남 → F2a a2, F2d a3 「연결이 끊겼어요」.
@@ -123,7 +123,7 @@ export type DevFlags = {
   negotiateConflict: boolean;
   /** 합의 못 마침: 합의(API-CTR-18)가 UPSTREAM_UNAVAILABLE(503), 협상은 그대로 → F3a a7, F3b a10 「지금 합의를 마치지 못했어요」 */
   agreeUnavailable: boolean;
-  /** 거둘 수 없음: 제안 거두기(API-CTR-16)가 OFFER_NOT_WITHDRAWABLE(409, 상대가 이미 답함) → F3a a6, F3b a9 */
+  /** 거둘 수 없음: 제안 거두기(API-CTR-16)가 INVALID_STATE(409, 상대가 이미 답함) → F3a a6, F3b a9 */
   offerNotWithdrawable: boolean;
   /**
    * 역제안 5번 다 씀: 협상 중 상세의 counterRemaining 이 0 → 「역제안」 막힘, F3b a1. 그래도 역제안을 보내면 COUNTER_LIMIT_EXCEEDED(계약 파기).

@@ -252,11 +252,11 @@ test('F2a a0: 새로 가입한 아이디도 가입 대기 동안은 막히고, �
 
 test('F2d a1: 지난 QR, 이미 쓴 QR, 내 QR 은 찍을 수 없다', () => {
   rejectsWith(() => scanQr('x', on({ qrExpired: true }), T0), 'JOIN_EXPIRED', 409);
-  rejectsWith(() => scanQr('x', on({ qrAlreadyUsed: true }), T0), 'JOIN_ALREADY_USED', 409);
-  rejectsWith(() => scanQr('x', on({ qrSelfScan: true }), T0), 'SELF_SCAN', 409);
+  rejectsWith(() => scanQr('x', on({ qrAlreadyUsed: true }), T0), 'JOIN_EXPIRED', 409);
+  rejectsWith(() => scanQr('x', on({ qrSelfScan: true }), T0), 'JOIN_EXPIRED', 409);
   // 같은 목업에서 띄운 QR 값을 찍어도 내 QR
   const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
-  rejectsWith(() => scanQr(join.token ?? '', off, T0), 'SELF_SCAN');
+  rejectsWith(() => scanQr(join.token ?? '', off, T0), 'JOIN_EXPIRED');
 });
 
 test('F2d a1: 갱신으로 버린 QR 값, 30초 지난 값, 끊긴 연결의 값은 JOIN_EXPIRED (API-CTR-05 「앞 값은 바로 버린다」)', () => {
@@ -265,7 +265,7 @@ test('F2d a1: 갱신으로 버린 QR 값, 30초 지난 값, 끊긴 연결의 값
   const next = refreshQr(join.contractId, off, T0 + 10_000);
   rejectsWith(() => scanQr(first, off, T0 + 11_000), 'JOIN_EXPIRED', 409);
   // 지금 값은 아직 내 QR
-  rejectsWith(() => scanQr(next.token, off, T0 + 11_000), 'SELF_SCAN', 409);
+  rejectsWith(() => scanQr(next.token, off, T0 + 11_000), 'JOIN_EXPIRED', 409);
   // 지금 값도 30초가 지나면 지난 값
   rejectsWith(() => scanQr(next.token, off, T0 + 10_000 + 30_000), 'JOIN_EXPIRED', 409);
 
@@ -274,16 +274,16 @@ test('F2d a1: 갱신으로 버린 QR 값, 30초 지난 값, 끊긴 연결의 값
   rejectsWith(() => scanQr(other.token ?? '', off, T0 + 2_000), 'JOIN_EXPIRED', 409);
 });
 
-test('F2d a1: 상대가 이미 찍어 붙은 연결의 QR 값은 JOIN_ALREADY_USED, 그 연결이 끊기면 JOIN_EXPIRED (API-CTR-06, 오류 코드)', () => {
+test('F2d a1: 상대가 이미 찍어 붙은 연결의 QR 값은 그 연결이 끊긴 뒤에도 JOIN_EXPIRED (API-CTR-06, 오류 코드)', () => {
   const join = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0);
   const first = join.token ?? '';
   const next = refreshQr(join.contractId, off, T0 + 10_000);
   // 하린이 지금 값(next)을 찍어 연결이 붙음
   simulatePeer(join.contractId, off, T0 + 12_000);
-  rejectsWith(() => scanQr(next.token, off, T0 + 13_000), 'JOIN_ALREADY_USED', 409);
+  rejectsWith(() => scanQr(next.token, off, T0 + 13_000), 'JOIN_EXPIRED', 409);
   // 하린이 맞아요를 누른 뒤에도, 그 값의 30초가 지나도 이미 쓴 값
   simulatePeer(join.contractId, off, T0 + 14_000);
-  rejectsWith(() => scanQr(next.token, off, T0 + 50_000), 'JOIN_ALREADY_USED', 409);
+  rejectsWith(() => scanQr(next.token, off, T0 + 50_000), 'JOIN_EXPIRED', 409);
   // 갱신으로 버린 앞 값은 그대로 지난 값
   rejectsWith(() => scanQr(first, off, T0 + 13_000), 'JOIN_EXPIRED', 409);
 
@@ -301,7 +301,7 @@ test('F2d: 내가 확인하기 전에 같은 QR 을 다시 찍으면 처음 답 
   assert.equal(listConnectContracts(off, T0 + 1_000).length, count);
   // 맞아요를 누른 뒤에도 같은 값은 이미 쓴 값
   confirmPeer(scan.contractId, off, T0 + 2_000);
-  rejectsWith(() => scanQr('qr-from-doyun', off, T0 + 3_000), 'JOIN_ALREADY_USED', 409);
+  rejectsWith(() => scanQr('qr-from-doyun', off, T0 + 3_000), 'JOIN_EXPIRED', 409);
   // 다른 값은 새 약속
   assert.notEqual(scanQr('qr-from-other', off, T0 + 4_000).contractId, scan.contractId);
 });
@@ -353,7 +353,7 @@ test('F2a: 30초 지난 QR 값으로는 상대가 붙지 않고(JOIN_EXPIRED, WA
   const joined = simulatePeer(join.contractId, off, T0 + 32_000);
   assert.equal(joined.status, 'PEER_JOINED');
   // 붙은 값은 이미 쓴 값
-  rejectsWith(() => scanQr(next.token, off, T0 + 33_000), 'JOIN_ALREADY_USED', 409);
+  rejectsWith(() => scanQr(next.token, off, T0 + 33_000), 'JOIN_EXPIRED', 409);
 });
 
 test('연결 끊기(API-CTR-10)는 QR 연결 단계 내내 받는다(확인할 차례여도), 연결 뒤에는 INVALID_STATE', () => {
