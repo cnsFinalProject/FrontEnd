@@ -235,7 +235,7 @@ export function WaitFlow({ contractId }: { contractId: number }) {
         {shown === 's2' ? (
           <S2WaitInvite
             peerName={peerName}
-            loginId={detail.peer?.loginId}
+            loginId={detail.peer?.loginId ?? undefined}
             clock={remaining === null ? null : formatClock(remaining)}
             onHome={goHome}
             onWithdraw={() => setA3Open(true)}

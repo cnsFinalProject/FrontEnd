@@ -9,6 +9,10 @@ import { bubble, contractKeys, fundMock, ids, moved, newClient, open, openScreen
 resetEachTest();
 
 const TOO_LATE = '취소는 안 됐어요';
+const FIRST = '도윤님이 보낸 30만 원이 먼저 왔어요.\n이제 갚는 약속이 시작돼요.';
+const REFUSED = '도윤님이 취소를 거절하고\n30만 원을 보냈어요.\n이제 갚는 약속이 시작돼요.';
+/** 숫자와 단위를 붙이는 공백은 보통 공백으로 읽는다 */
+const sheetBody = (screen: Screen) => (screen.sheet() ? String(screen.sheet()?.body).replaceAll('\u{a0}', ' ') : undefined);
 const arrived = (screen: Screen) => screen.has('내 주계좌에 들어왔어요');
 const tapPrimary = (screen: Screen) => screen.run(() => primary(screen).onPress());
 const openPaper = (screen: Screen) => screen.run(() => (screen.parts('Row').find((row) => row.title === '차용증') as { onPress: () => void }).onPress());
@@ -62,6 +66,7 @@ test('거절된 것을 못 본 채 도착하면 a6. 거두려다 막혔으면 �
     else await refetch(screen, client, ids.waitAsked);
     await arrive(screen);
     assert.equal(sheetTitle(screen), withdraws ? undefined : TOO_LATE);
+    assert.equal(sheetBody(screen), withdraws ? undefined : REFUSED);
     assert.equal(toasts().includes('거두지 못했어요'), withdraws);
     await closeScreens();
     fundMock.resetFundMock();
@@ -92,6 +97,7 @@ test('동의가 송금에 막히면 도착한 뒤 a6 을 띄운다', async () =>
   await tapPrimary(screen);
   await arrive(screen);
   assert.equal(sheetTitle(screen), TOO_LATE);
+  assert.equal(sheetBody(screen), FIRST);
   assert.ok(toasts().includes('취소 요청에 답하지 못했어요'));
 });
 
@@ -110,6 +116,7 @@ test('거두려다 거절된 뒤 다시 요청했으면, 그 거절을 못 본 �
   await refetch(screen, client, ids.waitAsked);
   await arrive(screen);
   assert.equal(sheetTitle(screen), TOO_LATE);
+  assert.equal(sheetBody(screen), REFUSED);
 });
 
 test('막혔던 송금이 되돌아오고 상대가 취소를 요청한 뒤 다시 보냈으면, 옛 취소 실패로 a6 을 띄우지 않는다', async () => {

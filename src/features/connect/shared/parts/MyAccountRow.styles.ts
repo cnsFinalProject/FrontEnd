@@ -7,9 +7,13 @@ import { colors, gradients, linearGradient, radius, shadow, size, spacing, typog
 export const styles = StyleSheet.create({
   account: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.s,
+    alignContent: 'center',
+    columnGap: spacing.s,
+    rowGap: spacing.xxs,
     minHeight: size.touch,
+    paddingVertical: spacing.s,
     marginHorizontal: spacing.xs,
     paddingHorizontal: spacing.base,
     borderRadius: radius.btn,
@@ -18,5 +22,5 @@ export const styles = StyleSheet.create({
     boxShadow: shadow.iconChip,
   },
   accountLabel: { ...typography.body, color: colors.muted },
-  accountValue: { ...typography.bodyStrong, flex: 1, textAlign: 'right', color: colors.ink, fontVariant: ['tabular-nums'] },
+  accountValue: { ...typography.bodyStrong, flexGrow: 1, flexShrink: 1, textAlign: 'right', color: colors.ink, fontVariant: ['tabular-nums'] },
 });

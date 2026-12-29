@@ -1,7 +1,7 @@
 // F4i 돈 받기, 송금 기다림, 피그마 「1208 프론트」 F4i 1258:5285(12.15 A안, 머리 말풍선 12.16), 빌리는 사람(이하린), 주인 진성민(4.4.7)
 // 기능: F-TR-03, F-CTR-21, F-CTR-22, F-CTR-23. API: API-CTR-02, API-CTR-24~27.
 // s1 보낼 차례 / 보내는 중(DISBURSING) / 취소 요청 받음, s2 내 취소 요청의 답 기다림, s3 차용증, a1~a6, a9. FundRoute 가 5초마다 약속을 다시 읽는다.
-// 돈이 도착했는지, 취소됐는지는 서버의 약속 상태로만 안다. 보는 도중 도착하면 F4j, 취소되면 a9. 보내던 돈이 되돌아온 것은 알리지 않는다(F-TR-03).
+// 돈이 도착했는지, 취소됐는지는 서버의 약속 상태로만 안다. 보는 도중 도착하면 F4j, 취소되면 a9. 보내던 돈이 되돌아온 것은 알리지 않는다(F-NTF-08-6, MISSING.md).
 // 알림창은 이 화면이 보일 때만 띄운다. 차용증 보기(F4n)도 같은 약속을 읽어, 가려진 채 바뀌면 그 위로 뜰 수 있다.
 // 이동: 「홈에서 기다리기」, 앱바 뒤로 → 홈. s3 앱바 뒤로 → s1. 「원문 보기」 → /contract/[id]/sign/document(F4n). a6 → /contract/[id](F5c).
 
@@ -93,7 +93,7 @@ export function F4iWaitMoney({ contractId, detail, updatedAt, reloading, stale, 
       <>
         {swipeOn}
         <F4jMoneyReceived contractId={contractId} money={money} peerCall={peerCall} onPromise={toDetail} onDocument={toDocument} onHome={goHome}>
-          <CancelTooLate visible={focused && cancel.tooLate} peerCall={peerCall} money={money} onSchedule={toDetail} onClose={cancel.clearNotice} />
+          <CancelTooLate visible={focused && cancel.tooLate !== null} rejected={cancel.tooLate === 'rejected'} peerCall={peerCall} money={money} onSchedule={toDetail} onClose={cancel.clearNotice} />
         </F4jMoneyReceived>
       </>
     );

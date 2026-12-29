@@ -136,7 +136,7 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
   };
 
   useEffect(() => {
-    if (withdrawNotice > 0) toast(`${peerCall}님이 제안을 거뒀어요`, { sub: '다시 보내면 알려 드릴게요' });
+    if (withdrawNotice > 0) toast(`${peerCall}님이 제안을 거뒀어요`, { sub: '다시 보내면 여기서 보여요' });
   }, [withdrawNotice, peerCall]);
 
   // 답하던 제안이 거둬지고 새 제안이 온 것을 한 번에 읽었을 때(구역은 received 그대로라 조건만 바뀜) 알린다

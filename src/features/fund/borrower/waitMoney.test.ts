@@ -134,6 +134,18 @@ test('F4j: 회차 조회가 계속 5xx 면 다시 읽는 동안에도 「다시 
   });
 });
 
+test('F4j: 한 번에 갚는 약속은 「1회차」가 아니라 「한 번에 갚기」, 나눠 갚으면 회차 이름', async () => {
+  const first = (list: Installments) => ({ ...list, installments: list.installments.slice(0, 1) });
+  await openArrived((load) => first(load()), async (screen) => {
+    assert.ok(await screen.until(() => screen.has('한 번에 갚기'), 1_000));
+    assert.ok(screen.has('한 번에') && !screen.has('1회차'));
+  });
+  await openArrived((load) => load(), async (screen) => {
+    assert.ok(await screen.until(() => screen.has('1회차'), 1_000));
+    assert.ok(!screen.has('한 번에 갚기'));
+  });
+});
+
 test('F4j: 회차가 비어 있으면 30초까지만 다시 읽고 멈춘다. 「다시 불러오기」를 누르면 다시 30초', async () => {
   await openArrived((load) => ({ ...load(), installments: [], disbursedAt: null }), async (screen, reads) => {
     await screen.wait(29_000);

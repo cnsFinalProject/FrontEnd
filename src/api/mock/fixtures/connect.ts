@@ -14,7 +14,6 @@
 import { apiError } from '../../client.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type {
-  AccountView,
   ApiError,
   CancelConnectResult,
   ConnectedResult,
@@ -58,15 +57,6 @@ const INVITEES: Record<string, Invitee> = {
   harin_lee: { nameMasked: '이하*', phoneLast4: '7730' },
 };
 
-/** 받는 흐름(이하린)의 주계좌. 번호는 가린 값만 */
-const harinAccount: AccountView = {
-  accountRef: 'acc-harin-01',
-  bankCode: '088',
-  bankName: '모의은행',
-  productName: '모의은행 입출금',
-  maskedNumber: '110-***-***730',
-};
-
 /** QR 을 찍은 사람이 받는 띄운 사람(API-CTR-06 peer, 타입 Peer). 이 응답은 이름, 생년월일 일부, 휴대폰 일부만 채움 */
 const doyunScanPeer: ScanResult['peer'] = { name: '박도윤', birthDateMasked: '1990.05.**', phoneMasked: '010-****-1234' };
 
@@ -99,7 +89,7 @@ let lastCreatedId: number | null = null;
 let issuedTokens = new Map<string, number>();
 /** 상대가 찍어서 연결이 붙은 QR 값. 연결이 안 끝났으면 다시 찍을 때 JOIN_ALREADY_USED */
 let joinedTokens = new Set<string>();
-/** 목업이 띄우지 않은 QR 값을 처음 찍어 만든 계약. 같은 값을 다시 찍으면 연결이 살아 있으면 JOIN_ALREADY_USED, 끊겼으면 JOIN_EXPIRED */
+/** 목업이 띄우지 않은 QR 값을 처음 찍어 만든 계약. 다시 찍을 때는 scanQr */
 let scannedTokens = new Map<string, number>();
 
 /** 목업 상태를 처음으로 되돌린다(테스트, 개발용) */
@@ -153,9 +143,13 @@ function newDetail(contractId: number, base: Pick<ContractDetail, 'method' | 'my
   };
 }
 
+/** QR 연결이 끊긴 상세의 상대는 이름만 준다(명세 v0.6.74 ContractDetail.peer) */
+const nameOnly = (peer: Peer): Peer => ({ name: peer.name, loginId: null, birthDateMasked: null, birthDate: null, phoneMasked: null });
+
 function ended(detail: ContractDetail, endReason: ConnectEndReason, endedByRole: PartyRole | null, at: string): ContractDetail {
   return {
     ...detail,
+    peer: detail.peer && detail.method === 'QR' ? nameOnly(detail.peer) : detail.peer,
     status: 'CANCELLED',
     endReason,
     myAction: 'NONE',
@@ -214,7 +208,7 @@ function rawView(record: ConnectRecord, flags: DevFlags, now: number): ContractD
   }
   // 찍은 뒤(PEER_JOINED, PEER_CONFIRMED)에도 expiresAt 을 싣고(API v0.6.30 ContractDetail.expiresAt) 그 시각이 지나면 CONNECT_EXPIRED 로 끝낸다.
   // 기준은 두 쪽 모두 QR 을 처음 연 때부터 3분(API-CTR-05 「연결은 처음 연 때부터 3분 뒤 만료」). 찍어도 늘어나지 않는다.
-  // 띄운 쪽은 createJoin 시각, 찍은 쪽은 박도윤이 연 시각(MOCK_PEER_QR_AGE_MS). 확인할 것은 src/api/MISSING.md 「찍은 뒤 연결 단계 시간 제한」
+  // 띄운 쪽은 createJoin 시각, 찍은 쪽은 박도윤이 연 시각(MOCK_PEER_QR_AGE_MS).
   if (detail.method === 'QR' && expired && (detail.status === 'PEER_JOINED' || detail.status === 'PEER_CONFIRMED')) {
     return ended(detail, 'CONNECT_EXPIRED', null, expiredAt);
   }
@@ -372,7 +366,8 @@ export function approveConnect(contractId: number, flags: DevFlags, now = Date.n
  * 상대가 이미 찍어 붙은 연결의 값은 JOIN_ALREADY_USED(409, 오류 코드 「이미 다른 사람이 찍은 QR」, API-CTR-06).
  * 지난 값(갱신으로 버린 값, 30초 지난 값)이나 끝난 연결의 값은 JOIN_EXPIRED(409, 오류 코드 「지난 QR 값이거나 연결 3분이 지남」, API-CTR-05, 06).
  * 목업이 띄우지 않은 값은 박도윤이 띄운 QR 로 보고 받는다(실제로는 서버가 판단). 이 값도 한 번만 쓴다(F-CTR-05 일회용 QR):
- * 다시 찍으면 처음 찍어 만든 연결이 살아 있으면 JOIN_ALREADY_USED, 끊겼으면 JOIN_EXPIRED. 다시 찍어 보려면 「연결 목업 처음으로」
+ * 다시 찍으면 내가 확인하기 전(PEER_JOINED)에는 처음 연결을 그대로 다시 답하고(명세 v0.6.74, joinedAt 은 처음 값),
+ * 그 뒤에는 이미 쓴 QR, 끊겼으면 지난 QR 로 거절한다(명세 v0.6.77 은 둘 다 JOIN_EXPIRED, 이 목업은 아직 옛 코드 JOIN_ALREADY_USED 를 쓴다). 다시 찍어 보려면 「연결 목업 처음으로」
  */
 export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanResult {
   if (flags.qrExpired || !token) fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
@@ -394,7 +389,9 @@ export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanRe
   const scannedId = scannedTokens.get(token);
   if (scannedId !== undefined) {
     const scanned = records.get(scannedId);
-    if (scanned !== undefined && view(scanned, flags, now).status !== 'CANCELLED') {
+    const again = scanned && view(scanned, flags, now);
+    if (again?.status === 'PEER_JOINED' && again.joinedAt) return { contractId: scannedId, peer: doyunScanPeer, joinedAt: again.joinedAt };
+    if (again && again.status !== 'CANCELLED') {
       fail('JOIN_ALREADY_USED', '이미 다른 사람이 찍은 QR이에요.', 409);
     }
     fail('JOIN_EXPIRED', 'QR 시간이 지났어요.', 409);
@@ -421,7 +418,7 @@ export function scanQr(token: string, flags: DevFlags, now = Date.now()): ScanRe
   });
   scannedTokens.set(token, contractId);
   lastCreatedId = contractId;
-  return { contractId, peer: doyunScanPeer, myPrimaryAccount: harinAccount, joinedAt };
+  return { contractId, peer: doyunScanPeer, joinedAt };
 }
 
 /** API-CTR-07 POST /contracts/{contractId}/confirm. 찍은 사람이 먼저 */

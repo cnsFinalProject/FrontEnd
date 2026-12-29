@@ -90,6 +90,7 @@ export function WriteOffer(props: Props) {
     if (problem === 'SUM') return setSumOpen(true);
     if (problem === 'INSTALLMENT_ZERO') return toast('회차마다 1원 이상이어야 해요');
     if (problem === 'AMOUNT' || problem === 'INSTALLMENT_AMOUNT') return toast('1,000만 원까지 보낼 수 있어요');
+    if (problem === 'PAST_DATE') return toast('지난 회차 날짜가 있어요', { sub: `${words.due}을 다시 골라 주세요` });
     if (problem) return toast('조건을 다시 확인해 주세요', { sub: '기한은 내일부터, 회차는 한 달에 한 번까지예요' });
     if (counter && counterUsedUp(counterRemaining)) return onUsedUp();
     setConfirmOpen(true);

@@ -181,7 +181,8 @@ test('F2d QR 찍기: 찍음 → 내가 맞아요 → 도윤이 승인하면 협�
   assert.equal(scan.peer.name, '박도윤');
   // 명세 API-CTR-06 peer 는 이름, 생년월일 일부, 휴대폰 일부만
   assert.deepEqual(Object.keys(scan.peer).sort(), ['birthDateMasked', 'name', 'phoneMasked']);
-  assert.match(scan.myPrimaryAccount.maskedNumber, /\*/);
+  // 내 주계좌는 내 정보(API-USR-19)에만 있다(명세 v0.6.74)
+  assert.deepEqual(Object.keys(scan).sort(), ['contractId', 'joinedAt', 'peer']);
 
   const before = getConnectContract(scan.contractId, off, T0);
   assert.equal(before?.status, 'PEER_JOINED');
@@ -293,10 +294,10 @@ test('F2d a1: 상대가 이미 찍어 붙은 연결의 QR 값은 JOIN_ALREADY_US
   rejectsWith(() => scanQr(other.token ?? '', off, T0 + 3_000), 'JOIN_EXPIRED', 409);
 });
 
-test('F2d a1: 목업이 띄우지 않은 QR 값도 한 번만, 다시 찍으면 JOIN_ALREADY_USED 이고 약속이 늘지 않는다 (F-CTR-05 일회용 QR)', () => {
+test('F2d: 내가 확인하기 전에 같은 QR 을 다시 찍으면 처음 답 그대로, 확인한 뒤에는 이미 쓴 QR 로 거절하고 약속이 늘지 않는다 (API-CTR-06 v0.6.74)', () => {
   const scan = scanQr('qr-from-doyun', off, T0);
   const count = listConnectContracts(off, T0 + 1_000).length;
-  rejectsWith(() => scanQr('qr-from-doyun', off, T0 + 1_000), 'JOIN_ALREADY_USED', 409);
+  assert.deepEqual(scanQr('qr-from-doyun', off, T0 + 1_000), scan);
   assert.equal(listConnectContracts(off, T0 + 1_000).length, count);
   // 맞아요를 누른 뒤에도 같은 값은 이미 쓴 값
   confirmPeer(scan.contractId, off, T0 + 2_000);
@@ -318,6 +319,25 @@ test('F2d a1: 목업이 띄우지 않은 QR 값으로 붙은 연결이 끊기면
   const count = listConnectContracts(off, T0 + 3_000).length;
   rejectsWith(() => scanQr('qr-cancel', off, T0 + 3_000), 'JOIN_EXPIRED', 409);
   assert.equal(listConnectContracts(off, T0 + 3_000).length, count);
+});
+
+test('QR 연결이 끊긴 상세의 상대는 이름만 남고 나머지는 null 이다 (명세 v0.6.74 ContractDetail.peer)', () => {
+  const nameOnly = { name: '박도윤', loginId: null, birthDateMasked: null, birthDate: null, phoneMasked: null };
+  const rejected = scanQr('qr-peer-reject', off, T0).contractId;
+  assert.match(String(getConnectContract(rejected, off, T0)?.peer?.phoneMasked), /\*/);
+  rejectConnect(rejected, off, T0 + 1_000);
+  const cancelled = scanQr('qr-peer-cancel', off, T0).contractId;
+  cancelConnect(cancelled, off, T0 + 1_000);
+  const expired = scanQr('qr-peer-expire', off, T0).contractId;
+  for (const [id, now, reason] of [[rejected, T0 + 2_000, 'CONNECT_REJECTED'], [cancelled, T0 + 2_000, 'CONNECT_CANCELLED'], [expired, T0 + 600_000, 'CONNECT_EXPIRED']] as const) {
+    const detail = getConnectContract(id, off, now);
+    assert.equal(detail?.endReason, reason);
+    assert.deepEqual(detail?.peer, nameOnly, reason);
+  }
+  // 아무도 찍지 않은 QR 은 상대가 없다
+  const alone = createJoin({ method: 'QR', myRole: 'LENDER' }, off, T0).contractId;
+  cancelConnect(alone, off, T0 + 1_000);
+  assert.equal(getConnectContract(alone, off, T0 + 2_000)?.peer, null);
 });
 
 test('F2a: 30초 지난 QR 값으로는 상대가 붙지 않고(JOIN_EXPIRED, WAITING_PEER 그대로) 새 값을 받으면 붙는다 (API-CTR-05, 06)', () => {

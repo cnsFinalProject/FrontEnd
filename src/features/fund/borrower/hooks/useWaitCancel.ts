@@ -94,8 +94,8 @@ export function useWaitCancel({ contractId, detail, stage, updatedAt }: Input) {
     unread,
     /** a5 */
     rejected: rejected && (stage === 'ready' || stage === 'cancelReceived'),
-    /** a6 */
-    tooLate: stage === 'sent' && ((rejected && !regretted) || blocked),
+    /** a6. blocked = 돈이 먼저 옴, rejected = 상대가 거절하고 보냄 */
+    tooLate: stage !== 'sent' ? null : blocked ? ('blocked' as const) : rejected && !regretted ? ('rejected' as const) : null,
     clearNotice: () => {
       setRejected(false);
       setBlocked(false);

@@ -38,7 +38,7 @@ import { goContract, goNegotiate } from '../../shared/goNegotiate';
 import { goesToNotConnected, notConnectedParams } from '../../shared/F2eNotConnected/hooks/notConnectedView';
 import { A1QrUnusable, A2NotPeer, A3PeerEnded, A4Disconnect } from './F2dScanQr.dialogs';
 import { styles } from './F2dScanQr.styles';
-import { holdsBeforeFirstRead, type LastScan, scanAccount, scanArrivalBetween, type ScanArrival, scanDecision, scanRefetchInterval, type ScanSection, scanStage } from './hooks/scanStage';
+import { holdsBeforeFirstRead, type LastScan, scanArrivalBetween, type ScanArrival, scanDecision, scanRefetchInterval, type ScanSection, scanStage } from './hooks/scanStage';
 import { S1ScanQr } from './S1ScanQr';
 import { S2ConfirmPeer } from './S2ConfirmPeer';
 import { S3WaitPeer } from './S3WaitPeer';
@@ -82,7 +82,6 @@ export function F2dScanQr({ contractId }: Props) {
   });
   // 못 읽은 채 나갔다 돌아왔으면 첫 다시 읽기가 끝날 때까지 바꾸는 버튼을 잠그고, 실패하면 「불러오지 못했어요」(shared/entryRead.ts)
   const gate = useEntryGate(contractId, contract);
-  // 내 주계좌: 내 정보(API-USR-19)의 지금 주계좌, 아직 못 읽었으면 찍기 응답(API-CTR-06 myPrimaryAccount)(hooks/scanStage.ts scanAccount)
   const scanned = useScanResult(contractId);
   const me = useMe();
   const scan = useScanQr();
@@ -336,7 +335,8 @@ export function F2dScanQr({ contractId }: Props) {
   const peerName = detail?.peer?.name ?? scanned.data?.peer.name ?? '상대';
   const peerCall = callName(peerName);
   const phoneMasked = detail?.peer?.phoneMasked ?? scanned.data?.peer.phoneMasked;
-  const account = scanAccount(me.data, scanned.data);
+  // 내 주계좌는 내 정보(API-USR-19)에만 있다. 못 읽었으면 F2a s4, F2c s2 와 같게 줄을 숨긴다
+  const account = me.data?.primaryAccount;
   const myAccount = account ? `${account.bankName} ${account.maskedNumber}` : null;
   // 「연결 18:40」: connectedAt 만(shared/connectedTime.ts, 사용자 12.17 결정). 협상 전 s3 에서는 null 이라 줄을 숨기고 s4 에서 보인다
   const clock = formatTimeOfDay(connectedTimeOf(detail));

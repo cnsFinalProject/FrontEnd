@@ -119,7 +119,7 @@ export function WaitingPlate({ peerName, peerCall, peerWithdrew, counterRemainin
       <BubbleHeader
         otter="phone"
         lead={{ kind: 'person', name: peerName, text: peerWithdrew ? '님이 제안을 거뒀어요' : '님과 연결됐어요' }}
-        title={peerWithdrew ? '다시 보낼 때까지\n기다려요' : '조건이 오면\n알려 드릴게요'}
+        title={peerWithdrew ? '다시 보낼 때까지\n기다려요' : '조건이 오면\n여기서 보여요'}
       />
       <StepCard>
       <View style={styles.wait}>
