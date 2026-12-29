@@ -11,6 +11,7 @@ import {
   closedStoryContract,
   closedStoryDocuments,
   closedStoryInstallments,
+  closedStoryPage,
   closedStoryCertificate,
   closedStoryPayoff,
   closedStoryReceipt,
@@ -157,4 +158,18 @@ test('거래 내역 증명서의 은행 거래번호는 회차마다 그 영수�
   // 피그마 거래 내역 증명서 값(13번 결정 16)
   const first = closedStoryReceipt(13101)!.content;
   assert.deepEqual([first.withdrawTranId, first.depositTranId], ['T-20270131-0193', 'T-20270131-0194']);
+});
+
+test('끝난 약속 목록의 한 쪽: 기본 20건, 최대 50건, cursor 는 앞 쪽의 nextCursor 그대로', () => {
+  const [card] = closedStoryCards();
+  const cards = Array.from({ length: 60 }, (_, index) => ({ ...card, contractId: 2000 + index }));
+  const first = closedStoryPage(cards);
+  assert.deepEqual([first.items.length, first.nextCursor, first.totalCount], [20, '2019', 60]);
+  const second = closedStoryPage(cards, { cursor: '2019' });
+  assert.deepEqual([second.items[0].contractId, second.items.length, second.nextCursor], [2020, 20, '2039']);
+  const last = closedStoryPage(cards, { cursor: '2039' });
+  assert.deepEqual([last.items.at(-1)?.contractId, last.items.length, last.nextCursor], [2059, 20, null]);
+  assert.equal(closedStoryPage(cards, { size: 100 }).items.length, 50);
+  assert.throws(() => closedStoryPage(cards, { cursor: '9' }), { code: 'VALIDATION_FAILED', status: 400 });
+  assert.deepEqual(closedStoryPage([]), { items: [], nextCursor: null, totalCount: 0 });
 });

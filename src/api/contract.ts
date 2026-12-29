@@ -7,7 +7,7 @@
 //              다 낸 회차의 영수증 번호가 비어 있으면 API-DOC-02(src/api/document.ts)도 읽어 채운다
 // 받을 돈, 갚을 돈 합계는 API-TR-01 GET /me/summary 를 contractId 로 합친다(홈, 탁유진).
 
-import { keepPreviousData, type UseQueryOptions, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, type UseQueryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
 import { getContractDocuments } from '@/api/document';
@@ -36,6 +36,7 @@ import {
   closedStoryCards,
   closedStoryContract,
   closedStoryInstallments,
+  closedStoryPage,
   closedScenario,
   isClosedStoryContract,
   isClosedStoryDocument,
@@ -201,11 +202,14 @@ export type ContractListQuery = {
   size?: number;
 };
 
+/** 끝난 약속 목록(F9d)에서 고르는 조건 */
+export type ClosedFilter = Pick<ContractListQuery, 'closedType' | 'peerLoginId' | 'from' | 'to'>;
+
 /** API-CTR-01 계약 목록 */
 export async function listContracts(scope: ContractScope = 'ACTIVE', query: ContractListQuery = {}): Promise<ContractListResponse> {
   if (USE_MOCK) {
-    // 목업은 한 쪽뿐이라 cursor, size 를 보지 않고 nextCursor 는 null. 완납 목업이 없어 includeCompleted 도 결과가 같다
-    // CLOSED 는 끝난 약속 목업(src/api/mock/fixtures/closedStory.ts, 13번 F9d)을 조건으로 거른다
+    // CLOSED 는 끝난 약속 목업(src/api/mock/fixtures/closedStory.ts, 13번 F9d)을 조건으로 거르고 cursor, size 대로 나눈다
+    // ACTIVE 는 한 쪽뿐이라 cursor, size 를 보지 않고 nextCursor 는 null. 완납 목업이 없어 includeCompleted 도 결과가 같다
     return mockCall((flags) => {
       const items = flags.emptyList
         ? []
@@ -221,7 +225,7 @@ export async function listContracts(scope: ContractScope = 'ACTIVE', query: Cont
                 toMockCard(peekNegotiateContract(detail.contractId, flags) ?? detail, updatedAt, flags),
               ),
             ];
-      return { items, nextCursor: null, totalCount: items.length };
+      return scope === 'CLOSED' ? closedStoryPage(items, query) : { items, nextCursor: null, totalCount: items.length };
     });
   }
   const { includeCompleted, closedType, peerLoginId, from, to, cursor, size } = query;
@@ -316,9 +320,12 @@ export const contractKeys = {
   all: ['contracts'] as const,
   /** 모든 계약 목록(범위, 조건 상관없이) */
   lists: ['contracts', 'list'] as const,
-  /** 한 범위의 모든 목록(조건 상관없이). 끝난 약속 목록 다시 읽기(useRereadClosedLists)가 쓴다 */
+  /** 한 범위의 모든 목록(조건 상관없이). 아래 list 와 closedPages 를 다 가리킨다 */
   listsOf: (scope: ContractScope) => ['contracts', 'list', scope] as const,
   list: (scope: ContractScope, query: ContractListQuery = {}) => ['contracts', 'list', scope, query] as const,
+  /** 쪽을 이어 읽는 끝난 약속 목록(F9d). 데이터 모양이 달라 list 와 열쇠를 나눈다 */
+  closedPages: ['contracts', 'list', 'CLOSED', 'pages'] as const,
+  closedPagesOf: (filter: ClosedFilter = {}) => ['contracts', 'list', 'CLOSED', 'pages', filter] as const,
   detail: (contractId: number) => ['contracts', 'detail', contractId] as const,
   installments: (contractId: number) => ['contracts', 'installments', contractId] as const,
 };
@@ -446,13 +453,25 @@ export function isClosedMockKey(key: readonly unknown[]): boolean {
 }
 
 /**
- * 끝난 약속 목록(F9d, API-CTR-01 scope=CLOSED). 찾기, 기간, 상태를 바꾼 뒤 새 결과가 오기 전에는 앞 결과를 그대로 둔다(목록이 깜빡이지 않게).
+ * 끝난 약속 목록(F9d, API-CTR-01 scope=CLOSED). 다음 쪽은 fetchNextPage 로 잇고, 다시 읽으면 읽어 둔 쪽을 모두 새로 읽는다.
+ * 찾기, 기간, 상태를 바꾸면 첫 쪽부터 읽고, 새 결과가 오기 전에는 앞 결과를 그대로 둔다(목록이 깜빡이지 않게).
+ * 조건 없는 목록은 내 정보(F10a)가 읽어 둔 첫 쪽(list)이 있으면 그것부터 그린다. 아직 읽은 적 없을 때만 쓰고, 화면이 뒤에서 새로 읽는다(useRereadClosedLists).
  * 인터넷이 끊겨도 읽기를 시작해 실패 안내(a1)까지 간다(networkMode always)
  */
-export function useClosedContracts(query: ContractListQuery = {}) {
-  return useQuery({
-    queryKey: contractKeys.list('CLOSED', query),
-    queryFn: () => listContracts('CLOSED', query),
+export function useClosedContracts(filter: ClosedFilter = {}) {
+  const client = useQueryClient();
+  const everything = Object.values(filter).every((value) => value === undefined);
+  const known = () => (everything ? client.getQueryState<ContractListResponse>(contractKeys.list('CLOSED')) : undefined);
+  return useInfiniteQuery({
+    queryKey: contractKeys.closedPagesOf(filter),
+    queryFn: ({ pageParam }) => listContracts('CLOSED', { ...filter, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    initialData: () => {
+      const first = known()?.data;
+      return first && { pages: [first], pageParams: [undefined] };
+    },
+    initialDataUpdatedAt: () => known()?.dataUpdatedAt,
     placeholderData: keepPreviousData,
     networkMode: 'always',
   });

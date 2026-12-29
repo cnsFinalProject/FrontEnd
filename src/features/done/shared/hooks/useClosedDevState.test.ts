@@ -115,6 +115,21 @@ test('끝난 약속 목록도 상황이 바뀌면 앞 목록을 그리지 않는
   assert.deepEqual(errors, []);
 });
 
+test('내 정보가 읽어 둔 목록으로 먼저 그린 끝난 약속 목록도, 상황이 바뀌면 앞 목록이 되살아나지 않는다', async () => {
+  const client = newClient();
+  const me = await openScreen({ path: 'features/me/F10aMe', name: 'F10aMe' }, {}, client);
+  assert.ok(await me.until(() => me.has('5건')));
+  setSearchParams({});
+  const list = await openScreen(CLOSED, {}, client);
+  assert.ok(list.has('30만원'), '읽어 둔 목록으로 바로');
+  await list.run(() => setSearchParams({ devState: 'b3' }));
+  assert.equal(list.has('30만원'), false);
+  await list.wait(100);
+  assert.equal(list.has('30만원'), false);
+  assert.ok(await list.until(() => list.has('아직 끝난 약속이 없어요')));
+  assert.deepEqual(errors, []);
+});
+
 test('실제 빌드(__DEV__ 아님)에서는 devState 를 무시하고 첫 그리기부터 화면을 그리며 상황과 캐시를 바꾸지 않는다', async () => {
   dev(false);
   assert.equal(setClosedDevState('F9e', 'a2'), false);

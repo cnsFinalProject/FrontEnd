@@ -9,6 +9,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { keepTurnName } from '@/domain/inbox';
+import { useNearEnd } from '@/lib/useNearEnd';
 import { RoundBackButton } from '@/ui/RoundBackButton';
 import { StepCard } from '@/ui/StepCard';
 import { hangulWord } from '@/ui/textWrap';
@@ -17,7 +18,6 @@ import { colors, spacing } from '@/ui/theme';
 import { LoadFailedSheet, NoticeSheet } from './F9Inbox.dialogs';
 import { styles } from './F9Inbox.styles';
 import { useInboxView } from './hooks/useInboxView';
-import { useNearEnd } from './hooks/useNearEnd';
 import { useOpenNotice } from './hooks/useOpenNotice';
 import { CategoryChips } from './parts/CategoryChips';
 import { EmptyTile } from './parts/EmptyTile';

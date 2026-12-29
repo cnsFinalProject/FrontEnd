@@ -14,16 +14,19 @@
 // 조건을 바꾼 뒤 새 결과가 오기 전에는 앞 목록을 흐리게 두고 위에 도는 표시를 둔다. 긴 이름과 아이디는 「…」로 줄고 금액은 자르지 않는다.
 // 화면이 보일 때마다 목록을 새로 읽는다(방금 끝난 약속이 빠지지 않게, useRereadClosedLists). 고른 조건, 스크롤, 보던 목록은 그대로다.
 // 서버가 금액을 주지 않은 줄은 금액 타일을 그리지 않는다(MISSING.md).
-// TODO(결정필요): 다음 쪽(nextCursor) 더 불러오기는 피그마에 없다. 1차는 첫 쪽만 그린다(MISSING.md 「끝난 약속」).
+// 한 번에 20건씩 읽고, 끝 가까이 내리면 다음 쪽을 이어 읽는다(12-29, 알림함과 같음). 다음 쪽만 읽지 못하면 목록은 두고 끝에 「다음 약속 다시 불러오기」(가안).
+// 「기간 고르기」 판이 목록 아래에 있어, 고르는 동안에는 이어 읽지 않고 읽던 다음 쪽도 멈춘다(판이 밀려나지 않게).
 
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
-import { closedListToday, useClosedContracts, type ContractListQuery } from '@/api/contract';
+import { closedListToday, contractKeys, useClosedContracts, type ClosedFilter } from '@/api/contract';
 import { useMe } from '@/api/user';
 import {
   checkPeriod,
+  closedCardsOf,
   closedCountLead,
   closedTypeOf,
   dotDay,
@@ -39,6 +42,7 @@ import {
   type StatusChip,
 } from '@/domain/closed';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
+import { useNearEnd } from '@/lib/useNearEnd';
 import { Avatar } from '@/ui/Avatar';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -61,6 +65,7 @@ type Period = { from: string; to: string } | null;
 
 export function F9dClosedList() {
   const go = useNavigateOnce();
+  const queryClient = useQueryClient();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const today = closedListToday();
   const me = useMe();
@@ -77,19 +82,31 @@ export function F9dClosedList() {
   const [toField, setToField] = useState('');
 
   const all = useClosedContracts();
-  const query: ContractListQuery = {
+  const filter: ClosedFilter = {
     ...(closedTypeOf(status) ? { closedType: closedTypeOf(status) } : null),
     ...(loginId ? { peerLoginId: loginId } : null),
     ...(period ? { from: period.from, to: period.to } : null),
   };
   // 조건을 바꾼 뒤 새 결과가 오기 전에는 앞 결과를 흐리게 두고 도는 표시(useClosedContracts placeholderData)
-  const filtered = useClosedContracts(query);
-  const shown = filtered.data;
+  const filtered = useClosedContracts(filter);
+  const pages = filtered.data?.pages;
+  const shown = useMemo(() => pages && closedCardsOf(pages), [pages]);
   // 새 조건의 결과를 기다리는 중(앞 결과를 흐리게 보이는 중)
   const changing = filtered.isPlaceholderData;
   // 「찾기」의 도는 표시는 새 결과를 기다릴 때만(화면이 다시 보여 뒤에서 새로 읽는 동안은 그대로)
   const searching = changing || (filtered.isFetching && !shown);
-  useRereadClosedLists();
+  useRereadClosedLists('pages');
+
+  // 이어 읽기. 다른 읽기가 끝난 뒤에 보내고(돌고 있는 새로 읽기를 끊지 않는다), 실패하면 멈춰 끝의 버튼을 기다린다
+  const { nearEnd, scrollProps } = useNearEnd();
+  const { fetchNextPage } = filtered;
+  const readMore = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+  const canReadMore = nearEnd && !picking && !changing && filtered.hasNextPage && !filtered.isFetching && !filtered.isFetchNextPageError;
+  useEffect(() => {
+    if (canReadMore) readMore();
+  }, [canReadMore, readMore]);
+  // 다시 보내는 동안에도 앞 실패가 남아 있어 읽는 중부터 본다
+  const more = picking ? null : filtered.isFetchingNextPage ? 'loading' : filtered.isFetchNextPageError ? 'failed' : null;
 
   // 앱바 뒤로. 첫 목록을 받기 전의 빈 틀도 같다
   const back = () => {
@@ -102,9 +119,10 @@ export function F9dClosedList() {
     return <ClosedFallback screen="F9d" error={all.isError ? all.error : null} onRetry={() => void all.refetch()} retrying={all.isFetching} onBack={back} />;
   }
 
-  const total = all.data.totalCount;
+  // 첫 쪽의 건수. 다음 쪽을 읽는 사이 끝난 약속은 새로 읽을 때 목록과 건수에 같이 들어온다
+  const total = all.data.pages[0].totalCount;
   const none = total === 0;
-  const groups = shown ? groupByYear(shown.items) : [];
+  const groups = shown ? groupByYear(shown) : [];
   const lead = closedCountLead(me.data?.name, total);
   const check = checkPeriod(fromField, toField);
   const canApply = check.kind === 'all' || check.kind === 'range';
@@ -119,6 +137,7 @@ export function F9dClosedList() {
     setToField(period ? dotDay(period.to) : '');
     setChip(period ? null : 'all');
     setPicking(true);
+    if (filtered.isFetchingNextPage) void queryClient.cancelQueries({ queryKey: contractKeys.closedPagesOf(filter), exact: true });
     // 판 2 가 그려진 뒤 아래로
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 0);
   };
@@ -164,7 +183,7 @@ export function F9dClosedList() {
         <ActivityIndicator color={colors.action} />
       </View>
     );
-  } else if (shown.items.length === 0) {
+  } else if (shown.length === 0) {
     list = loginId ? (
       <WaitingTile empty title="이 아이디와 끝난 약속이 없어요" sub="아이디를 다시 확인해 주세요">
         <QuietButton tone="olive" label="다시 찾기" onPress={clearSearch} />
@@ -191,6 +210,15 @@ export function F9dClosedList() {
             </View>
           </View>
         ))}
+        {more ? (
+          <View style={styles.more}>
+            {more === 'loading' ? (
+              <ActivityIndicator color={colors.action} accessibilityLabel="다음 약속을 불러오는 중" />
+            ) : (
+              <QuietButton tone="olive" label="다음 약속 다시 불러오기" onPress={readMore} />
+            )}
+          </View>
+        ) : null}
         <Text style={styles.hint}>누르면 그 약속의 기록을 볼 수 있어요</Text>
       </>
     );
@@ -211,7 +239,7 @@ export function F9dClosedList() {
   );
 
   return (
-    <Page title={TITLE} footer={footer} onBack={back} scrollRef={scrollRef}>
+    <Page title={TITLE} footer={footer} onBack={back} scrollRef={scrollRef} {...scrollProps}>
       <View style={page.content}>
         <BubbleHeader
           lead={{ kind: 'note', text: lead }}

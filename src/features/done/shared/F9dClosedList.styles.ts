@@ -106,6 +106,7 @@ export const styles = StyleSheet.create({
   listLoading: { minHeight: 84, alignItems: 'center', justifyContent: 'center' },
   changing: { alignItems: 'center', paddingVertical: spacing.xs },
   faded: { opacity: opacity.faded },
+  more: { minHeight: size.touch, alignItems: 'center', justifyContent: 'center' },
   hint: { ...typography.note, color: colors.muted, textAlign: 'center', marginTop: spacing.xs },
   dateRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s },
   dateField: { flex: 1, gap: spacing.s },

@@ -70,7 +70,7 @@ src/
   lib/                       카카오, 세션 토큰 저장, 두 번 누르기 막기 (session.ts, sessionSetup.ts, webSessionStorage.ts, oneAtATime.ts,
                              토큰 재발급 tokenRefresh.ts, 로그인이 끝났을 때와 가입을 덜 마쳤을 때 할 일 sessionEnd.ts, 실시간 연결 realtime.ts(4.1.5), 뒤로 가기 가로채기 usePreventRemove.ts(4.1.4, 탁유진),
                              목업 테스트 인증 창 열고 닫기 testIdentity.ts(12.19),
-                             useNavigateOnce.ts, 알림함에서 연 화면의 뒤로 useInboxBack.ts(12.24), useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), 카카오 로그인 kakao.ts, kakaoSdk.ts(앱), kakaoSdk.web.ts(웹), 카카오에서 돌아온 주소 kakaoReturn.ts(4.1.8, 탁유진),
+                             useNavigateOnce.ts, 알림함에서 연 화면의 뒤로 useInboxBack.ts(12.24), useSingleFlight.ts, 켜 둔 화면의 오늘 useToday.ts(캘린더, 알림함, 12.23), 목록 끝 가까이 내렸는지 useNearEnd.ts(알림함, 끝난 약속 목록, 12.29), 카카오 로그인 kakao.ts, kakaoSdk.ts(앱), kakaoSdk.web.ts(웹), 카카오에서 돌아온 주소 kakaoReturn.ts(4.1.8, 탁유진),
                              포트원 본인인증 identity.ts, portone.ts(앱), portone.web.ts(웹), identityReturn.ts, useIdentityReturn.ts, retryOnFail.ts, useAliveRef.ts(12.19),
                              앱 포트원 창 열고 닫기 portoneWindow.ts, 포트원 SDK 로그 끄기 quietPortOneLogs.ts(12.22),
                              계좌 등록 은행 화면 자리 testbedRegistration.ts(F10b, F1c), 화면이 앞에 올 때까지 기다리기 useUntilFocused.ts(12.28),
@@ -666,7 +666,7 @@ src/features/
                     F1hFindAccount/ (F1hFindAccount  F1hNewPassword)  F1jResetPin/  F1lVerify  F1mTerms
   home/shared/      F1eHomeEmpty  F1fHome  parts/ContractCard
   calendar/shared/  F5fCalendar  hooks/useCalendarMonth  parts/ (MonthTile  PromiseTile  CalendarFailed  CalendarArrow)
-  inbox/shared/     F9Inbox (F9a F9b)  hooks/ (useInboxView  useOpenNotice  useNearEnd)
+  inbox/shared/     F9Inbox (F9a F9b)  hooks/ (useInboxView  useOpenNotice)
                     parts/ (HeadOtter  CategoryChips  NoticeCard  EmptyTile  TextButton  InboxSkeleton)
   connect/
     starter/        F2aChoose  F2aShowQr/  F2bInviteById/
