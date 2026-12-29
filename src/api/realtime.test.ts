@@ -171,16 +171,18 @@ test('짧은 사이 온 여러 소식은 한 번만 읽는다', async () => {
   assert.deepEqual(taken(), []);
 });
 
+/** 끝내기 전까지 보내는 중인 요청 */
+function send(): () => void {
+  let finish = () => undefined as void;
+  const mutation = client.getMutationCache().build(client, { mutationFn: () => new Promise<void>((resolve) => (finish = resolve)), networkMode: 'always' });
+  void mutation.execute(undefined);
+  return () => finish();
+}
+
 test('보내는 중인 요청이 있으면 끝날 때까지 미루고, 끝나지 않으면 20초 뒤에는 읽는다', async () => {
   watch('detail', contractKeys.detail(7));
   await settle();
   taken();
-  const send = () => {
-    let finish = () => undefined as void;
-    const mutation = client.getMutationCache().build(client, { mutationFn: () => new Promise<void>((resolve) => (finish = resolve)), networkMode: 'always' });
-    void mutation.execute(undefined);
-    return () => finish();
-  };
   const finish = send();
   await settle();
   signal(7, 6);
@@ -210,6 +212,37 @@ test('처음 읽는 중에 온 소식은 그 읽기가 끝난 뒤 한 번 더 �
   answers[1]({ version: 2 });
   await settle();
   assert.deepEqual(client.getQueryData(contractKeys.detail(7)), { version: 2 });
+  assert.deepEqual(taken(), []);
+});
+
+test('앱이 뒤에 있는 동안은 읽지 않고, 앞으로 오면 모아 둔 소식을 한 번 읽는다. 보내는 중이라 미루던 것도', async () => {
+  await watchAll();
+  signal(7, 6);
+  reread.setAway(true);
+  await pass(60_000);
+  assert.deepEqual(taken(), []);
+  reread.setAway(false);
+  await pass(300);
+  assert.deepEqual(taken(), names(contractReads(7), SHARED, INBOX));
+
+  const finish = send();
+  await settle();
+  signal(7, 6);
+  await pass(900);
+  reread.setAway(true);
+  finish();
+  await pass(60_000);
+  assert.deepEqual(taken(), []);
+  reread.setAway(false);
+  await pass(300);
+  assert.deepEqual(taken(), names(contractReads(7), SHARED, INBOX));
+
+  // 뒤에 있는 사이 로그아웃했으면 돌아와도 읽지 않는다. 모은 것이 없을 때도
+  signal(7, 6);
+  reread.setAway(true);
+  reread.drop();
+  reread.setAway(false);
+  await pass(60_000);
   assert.deepEqual(taken(), []);
 });
 

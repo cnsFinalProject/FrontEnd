@@ -120,9 +120,9 @@ export function sendSummaryView(list: InstallmentList, target: RepayTarget, peer
   };
 }
 
-/** 보낸 시각으로 보일 값: 도착 시각 → 나간 시각 → 요청 시각(서버 값) */
-export function sentAtOf(transfer: Pick<TransferStatus, 'requestedAt' | 'withdrawnAt' | 'depositedAt'>): string {
-  return transfer.depositedAt ?? transfer.withdrawnAt ?? transfer.requestedAt;
+/** 보낸 시각으로 보일 값: 내 계좌에서 나간 시각. 완료면 늘 있고, 확인 중이라 아직 없으면 요청 시각(서버 값, 최다인님 12-29) */
+export function sentAtOf(transfer: Pick<TransferStatus, 'requestedAt' | 'withdrawnAt'>): string {
+  return transfer.withdrawnAt ?? transfer.requestedAt;
 }
 
 /**
@@ -145,7 +145,7 @@ export type RepayDoneView = {
 };
 
 export function repayDoneView(
-  transfer: Pick<TransferStatus, 'amount' | 'transferNo' | 'requestedAt' | 'withdrawnAt' | 'depositedAt'>,
+  transfer: Pick<TransferStatus, 'amount' | 'transferNo' | 'requestedAt' | 'withdrawnAt'>,
   label: string,
   peer: Pick<Peer, 'name' | 'loginId'> | null | undefined,
   receiptReady = true,

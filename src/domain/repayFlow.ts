@@ -8,7 +8,7 @@
 //   2. 다시 보낸 답이 오류면 무엇이든 첫 요청의 결과를 모르는 채로 두고 조회로 계속 따라간다(첫 요청이 그사이 출금했을 수 있다).
 //      거절(RESEND_REFUSALS, 예: 422 잔액 부족)은 시도에 적어 두었다가(attempt.refusal) 3번의 60초가 지나도 흔적이 없을 때 보인다.
 //      401 은 결과를 모르는 채 로그인.
-//   3. 모든 보내기가 끝나고(attempt.inFlight 0) 마지막 보내기가 끝난 때부터 60초(가안 REPAY_NOT_RECEIVED_GRACE_MS)가 지난 뒤
+//   3. 모든 보내기가 끝나고(attempt.inFlight 0) 마지막 보내기가 끝난 때부터 60초(REPAY_NOT_RECEIVED_GRACE_MS)가 지난 뒤
 //      시작한 회차 목록 읽기에 결과 모르는 갚기가 없고 그 회차도 안 갚았으면, 서버가 받지 않은 것으로 보고 시도를 놓는다
 //      (적어 둔 거절, 없으면 notReceived. 알림창 뒤 새 번호와 새 PIN 으로 다시). 그 전에는 a7 에서 조회로만 따라간다(늦게 닿은 요청으로 두 번 나가지 않게).
 //   4. 202 를 받으면 TR-05 를 1초마다 본다. COMPLETED 면 s4, FAILED 면 실패 이유별 알림창, 5초가 지나도 REQUESTED 나 CONFIRMING 이면 a7 화면.
@@ -29,8 +29,9 @@ export const REPAY_FAST_LIMIT_MS = 5_000;
 /** a7 화면에서 조용히 다시 볼 간격(가안, src/api/MISSING.md) */
 export const REPAY_SLOW_POLL_MS = 3_000;
 /**
- * 마지막 보내기가 끝난 뒤 이만큼 지나야 「서버가 받지 않음」으로 볼 수 있다(가안 60초, src/api/MISSING.md 「갚기 요청이 늦게 닿을 때」).
- * 시간 초과로 끝난 요청이 서버에 늦게 닿을 수 있어서다. 그 전에는 목록이 비어 있어도 a7 에서 조회로만 따라간다
+ * 마지막 보내기가 끝난 뒤 이만큼 지나야 「서버가 받지 않음」으로 볼 수 있다(60초, src/api/MISSING.md 「갚기 요청이 늦게 닿을 때」).
+ * 시간 초과로 끝난 요청이 서버에 늦게 닿을 수 있어서다. 그 전에는 목록이 비어 있어도 a7 에서 조회로만 따라간다.
+ * 서버는 받은 요청을 늦어도 약 11초 안에 끝낸다(최다인님 12-29)
  */
 export const REPAY_NOT_RECEIVED_GRACE_MS = 60_000;
 
@@ -177,7 +178,8 @@ export function repayErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkno
  * 줄어든 잔액이나 한도 때문에 INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED 가 올 수 있다. 바로 보이면 「빠져나간 돈은 없어요」가 거짓이 된다.
  * 목록을 한 번 읽어 비어 있어도 첫 요청이 아직 저장 전일 수 있어, 받지 않음과 같은 60초 규칙을 쓴다
  * 넣지 않은 것(이유로 보일 수 없음. 60초 뒤에도 흔적이 없으면 공통 알림창)
- * - PIN_APPROVAL_INVALID: 첫 요청이 승인 토큰을 쓰고 REQUESTED 를 저장하기 전이면 온다(PR #119 탁유진)
+ * - PIN_APPROVAL_INVALID: 승인만의 문제라 첫 요청이 접수됐는지는 말해 주지 않는다(PR #119 탁유진).
+ *   서버는 같은 번호와 같은 토큰이면 10분 안에는 이 코드로 막지 않는다(명세 v0.6.91)
  * - REPAYMENT_IN_PROGRESS, INSTALLMENT_NOT_PAYABLE, INVALID_STATE: 처리 중이거나 이미 갚은 것이 첫 요청일 수 있다
  * - REQUEST_IN_PROGRESS, IDEMPOTENCY_KEY_REUSED: 서버가 이 번호를 이미 받았다
  *   (금액이 다른 것도 명세 v0.6.86 부터 INVALID_STATE 다. 목록의 AMOUNT_MISMATCH 는 옛 이름)

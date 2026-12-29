@@ -239,3 +239,30 @@ test('약속 상세 F5a: 갚았다는 소식(version 없음)이 오면 남은 �
   await screen.run(() => socket.signal({ type: 'REPAID', contractId: LENDER_CONTRACT_ID, version: null }));
   assert.ok(await screen.until(() => title() !== before, 1_500), `${before} → ${title()}`);
 });
+
+for (const sending of [false, true]) {
+  test(`${sending ? '보내는 요청 때문에 미루던 중' : '소식 직후'} 뒤로 가면 읽지 않고, 돌아오면 웹소켓이 이어지지 않아도 최신을 읽는다`, async () => {
+    const client = newClient();
+    const watcher = await openScreen(WATCHER, {}, client);
+    const socket = await connect(watcher);
+    const screen = await openScreen(DETAIL, { contractId: LENDER_CONTRACT_ID }, client);
+    const title = () => String(screen.parts('BubbleHeader')[0]?.title ?? '');
+    assert.ok(await screen.until(() => title() !== ''));
+    await screen.wait(700);
+    const before = title();
+    const [first, ...rest] = installments.installments;
+    installments = { ...installments, paid: installments.paid + first.amount, remaining: installments.remaining - first.amount, installments: [{ ...first, status: 'PAID', paidAt: '2027-03-01T00:00:00Z', receiptDocumentId: 1 }, ...rest] };
+    let finish = () => undefined as void;
+    if (sending) void client.getMutationCache().build(client, { mutationFn: () => new Promise<void>((resolve) => (finish = resolve)), networkMode: 'always' }).execute(undefined);
+    asked = [];
+    await screen.run(() => socket.signal({ type: 'REPAID', contractId: LENDER_CONTRACT_ID, version: null }));
+    if (sending) await screen.wait(700);
+    await moveApp(screen, 'background');
+    await screen.run(() => finish());
+    await screen.wait(1_000);
+    assert.deepEqual(asked, []);
+    await moveApp(screen, 'active');
+    assert.ok(await screen.until(() => title() !== before, 1_500), '새 값');
+    assert.deepEqual([sockets.length, sockets[1].open], [2, false]);
+  });
+}
