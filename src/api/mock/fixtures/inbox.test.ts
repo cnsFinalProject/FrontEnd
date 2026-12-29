@@ -46,6 +46,10 @@ test('명세 모양: 도우미 알림은 갚을 약속, 상환이고 약속 번�
   assert.doesNotMatch(`${overdue?.title} ${overdue?.body}`, /\d/);
 });
 
+test('알림 글은 온 때 그대로: 지금 상태를 적은 문장이 없다(F-NTF-06)', () => {
+  for (const { title, body } of [...listed(), ...listed(HARIN)]) assert.doesNotMatch(`${title}\n${body}`, /약속이에요|지금은|\d에 (수락|거절)했어요/);
+});
+
 test('이하린 스위치: 갚을 약속 여섯과 내 계정 하나, 안 읽은 상환 알림 둘, 오늘은 3월 2일', () => {
   assert.deepEqual(listed(HARIN).map((notice) => notice.tab).sort(), ['BORROW', 'BORROW', 'BORROW', 'BORROW', 'BORROW', 'BORROW', null]);
   assert.equal(mockUnreadCount(HARIN).total, 2);

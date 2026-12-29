@@ -138,7 +138,7 @@ test('박도윤: 받을 약속, 갚을 약속, 내 계정 알림이 한 목록�
   assert.deepEqual(rows(screen).slice(0, 3), [
     '안 읽음, 내 계정, 오늘 09시 12분, 5회 오류로 PIN이 잠겼어요, 누르면 PIN을 다시 정할 수 있어요',
     '안 읽음, 받을 약속, 상환, 2월 28일 20시 5분, 하린님이 2-1회차 7만원을 보냈어요, 영수증이 나왔어요',
-    '받을 약속, 상환, 2월 18일 09시, 민재님이 갚을 날이 지났어요, 눌러서 약속 보기',
+    '받을 약속, 상환, 2월 18일 09시, 받을 돈의 상환일이 지났어요, 앱에서 약속을 확인해 주세요.',
   ]);
   assert.deepEqual(
     rows(screen).slice(3).map((label) => label.split(', ')[0]),
@@ -500,7 +500,7 @@ test('알림을 누르면 약속을 새로 읽어 열고, 연 뒤에 읽음을 �
   const screen = await openInbox();
   await screen.run(() => {
     find(screen, '2-1회차 7만원')?.onPress();
-    find(screen, '민재님이 갚을 날')?.onPress();
+    find(screen, '받을 돈의 상환일')?.onPress();
   });
   assert.deepEqual(screen.parts('ActivityIndicator').map((part) => part.accessibilityLabel), ['여는 중']);
   assert.deepEqual(await wentTo(screen), [{ how: 'push', to: { pathname: '/contract/[id]/received', params: { id: '1042' } } }]);
@@ -552,7 +552,7 @@ test('목업 알림마다 가는 곳', async () => {
   await closeScreens();
   useDevState.setState({ inboxBorrower: false });
   const doyun = await openInbox();
-  assert.deepEqual([await visit(doyun, '민재님'), await visit(doyun, '나눠 갚고'), await visit(doyun, '하린님과 약속을 맺었어요')], ['/contract/[id] 1043', '/contract/[id] 1042', '/contract/[id] 1042']);
+  assert.deepEqual([await visit(doyun, '받을 돈의 상환일'), await visit(doyun, '나눠 갚고'), await visit(doyun, '하린님과 약속을 맺었어요')], ['/contract/[id] 1043', '/contract/[id] 1042', '/contract/[id] 1042']);
   assert.deepEqual(
     [await visit(doyun, '5만원을 다 갚았어요'), await visit(doyun, '3일 남았어요'), await visit(doyun, '유나님과')],
     ['/contract/[id]/done 1303 paid', 'sheet', 'sheet'], // 마지막 회차는 FULLY_PAID 라 영수증이 아니라 끝난 약속(한 번에 갚은 약속이라 F9e)
