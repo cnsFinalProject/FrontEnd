@@ -7,6 +7,8 @@
 // 끝난 묶음(7l)은 이력의 그 요청에 있는 묶음 번호로 다시 읽는다. 못 읽으면 약속 고르기(b7)로 두어 화면이 막히지 않는다.
 // 다시 읽기: 만드는 중 2초, 답 기다림과 보냈는지 모르는 동안 5초(다른 기다림 화면과 같음). 화면이 보일 때만 하고, 다시 보이면 한 번 새로 읽는다.
 // 약속 하나의 읽기가 실패해도 그 줄만 값 없이 그린다. 마지막 실행을 못 읽으면 화면 전체가 실패(a11).
+// 7k 를 보는 사이 묶음이나 약속 상세가 볼 수 없음(403, 404)이 되면 못 읽은 것과 똑같이 그리고(묶음 a11, 약속은 그 자리만), 새로 읽힐 때까지 앞 내용을 되살리지 않는다(useSeenRead).
+// 열린 묶음(7k)을 그리는 값만 감춘다. 화면 고르기는 그대로라 묶음이 끝나면 7l 로 간다.
 
 import { skipToken, useQueries } from '@tanstack/react-query';
 import { useFocusEffect, useIsFocused } from 'expo-router';
@@ -19,12 +21,14 @@ import { documentKeys, getContractDocuments } from '@/api/document';
 import { signKeys } from '@/api/sign';
 import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
 import { draftItems, endedBatchOf, endedRequest, helperPollMs, helperView, onlySent, sentAlone, sentMissing, type HelperView } from '@/domain/helper';
+import { useSeenRead, useSeenReads } from '@/features/done/shared/hooks/useSeenRead';
 import { batchSignStage, isSigned, paperTurn } from '@/domain/bundleSign';
 import type { SavedPaper } from '@/domain/changeSigned';
 import { useHelperSeen } from '@/store/helperSeen';
 import type { AssistantDraft, AssistantLatest, ChangeRequest, Contract, DocumentList, InstallmentList } from '@/types';
 import { useNow } from '@/ui/useNow';
 
+import { batchError } from '../../BatchSign/hooks/useBatchSignData';
 import { useReadyAt } from '../../hooks/useReadyAt';
 import type { HelperActions } from './useHelperActions';
 
@@ -212,8 +216,15 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
           today,
         })
       : null;
+  const { denied: batchDenied } = useSeenRead({ data: batch.data, error: batchError(batch.error), dataUpdatedAt: batch.dataUpdatedAt }, changeKeys.batch(batchId ?? 0));
+  const detailsDenied = useSeenReads(detailIds.map((id, index) => ({ query: details[index], queryKey: contractKeys.detail(id) })));
+  /** 열린 7k 를 그리는 중. 끝났거나 바뀐 것을 안 뒤와 다른 구역(7j, 7l, s5 등)에서는 볼 수 없음을 보지 않는다 */
+  const drawsOpen = view?.kind === 'batch' && batch.data?.status === 'OPEN';
+  const shownBatch = drawsOpen && batchDenied ? undefined : batch.data;
+  const isHidden = (id: number) => drawsOpen && detailsDenied[detailIds.indexOf(id)] != null;
+  const shownDetailOf = (id: number) => (isHidden(id) ? undefined : detailOf(id));
   /** 모두 수락하고 상대 서명도 끝나 내 서명만 남은 묶음(7k s3) */
-  const batchItems = view?.kind === 'batch' && batch.data?.status === 'OPEN' ? batch.data.items : [];
+  const batchItems = drawsOpen && shownBatch ? shownBatch.items : [];
   // 새 판 번호(문서 목록)는 내 차례가 된 뒤에 읽으므로 여기서는 할 일(myAction)로 본다
   const readyAt = useReadyAt(batchId, batch.data, batch.dataUpdatedAt);
   /** 서버가 이미 서명했다고 답한 판. 상세가 늦어도 서명한 것으로 본다 */
@@ -223,7 +234,7 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
     if (batchId === undefined) return null;
     const index = detailIds.indexOf(id);
     const old = readyAt !== null && (details[index]?.dataUpdatedAt ?? 0) <= readyAt;
-    return paperTurn(batch.data, batchId, detailOf(id), null, { saved: saved[index]?.data as SavedPaper | undefined, old });
+    return paperTurn(batch.data, batchId, shownDetailOf(id), null, { saved: saved[index]?.data as SavedPaper | undefined, old });
   };
   // 한 장만 서명하고 끊겨도 남은 장을 이어서 할 수 있게 그대로 7k s3 이다
   const signStage = batchItems.length > 0 ? batchSignStage(batch.data, batchItems.map((item) => turnOf(item.contractId))) : null;
@@ -236,7 +247,7 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   /** 거둔 묶음인데 요청안이 아직 보냄이라 약속 상세를 새로 읽어야 정하는데 못 읽음 */
   const withdrawnFailed = view?.kind === 'batch' && withdrawn && details.some((query) => query.isError);
   /** 보낸 묶음을 한 번 읽어 봤지만 보여 줄 것이 없음(7k). 묶음 번호를 모르면 약속 상세를 못 읽은 것 */
-  const batchFailed = withdrawnFailed || (view?.kind === 'batch' && batch.data === undefined && (batchId === undefined ? details.some((query) => query.isFetched && query.data === undefined) : batch.isFetched));
+  const batchFailed = withdrawnFailed || (view?.kind === 'batch' && shownBatch === undefined && (batchId === undefined ? details.some((query) => query.isFetched && query.data === undefined) : batch.isFetched));
   const { refetch: rereadLatest } = latestQuery;
   const retry = useCallback(() => {
     if (!batchFailed && !missingFailed) return void rereadLatest();
@@ -269,14 +280,14 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
     retry,
     refresh,
     listOf,
-    detailOf,
-    changeOf,
+    detailOf: shownDetailOf,
+    changeOf: (id: number) => (isHidden(id) ? undefined : changeOf(id)),
     isLate,
     today,
     now,
     sentDraft,
     /** 보낸 묶음, 또는 거절되거나 기한이 지나 끝난 묶음 */
-    batch: batch.data,
+    batch: shownBatch,
     /** 화면이 보이고, 보이기 시작한 뒤에 묶음을 새로 읽었음. 거짓이면 다녀오기 전에 읽은 값이라 그사이 끝났을 수 있다 */
     batchFresh: focused && shownAt !== null && batch.dataUpdatedAt >= shownAt,
     batchId,

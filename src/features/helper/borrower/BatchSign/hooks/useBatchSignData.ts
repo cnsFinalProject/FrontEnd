@@ -41,7 +41,7 @@ const NO_IDS: readonly number[] = [];
 const NOT_MINE = apiError('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
 /** 없는 묶음(404 BATCH_NOT_FOUND)은 없는 약속과 같은 「볼 수 없어요」로 보인다 */
 export const NO_BATCH = { name: 'ApiError', ...apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404) };
-const batchError = (error: Error | null): Error | null => (isApiError(error) && error.code === 'BATCH_NOT_FOUND' ? NO_BATCH : error);
+export const batchError = (error: Error | null): Error | null => (isApiError(error) && error.code === 'BATCH_NOT_FOUND' ? NO_BATCH : error);
 /** 장 목록이 달라졌는지 견주는 글 */
 const keyOf = (papers: readonly BatchPaper[]) => papers.map((one) => [one.contractId, one.turn, one.version, one.paper?.docNo, one.paper?.replaces, one.change?.changeId].join('|')).join(',');
 
