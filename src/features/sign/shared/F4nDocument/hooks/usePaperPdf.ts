@@ -13,10 +13,7 @@ import { readSignedPaper } from './useSignedPaper';
 
 export function usePaperPdf(contractId: number, version: number, enabled: boolean, stale: boolean) {
   const client = useQueryClient();
-  useEffect(() => {
-    if (stale) void client.resetQueries({ queryKey: signedPaperKeys.pdf(contractId, version), exact: true });
-  }, [stale, client, contractId, version]);
-  return useQuery({
+  const pdf = useQuery({
     queryKey: signedPaperKeys.pdf(contractId, version),
     queryFn: async ({ signal }) => {
       const result = await withSignedPdf({
@@ -37,4 +34,9 @@ export function usePaperPdf(contractId: number, version: number, enabled: boolea
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  // useQuery 뒤에 둔다. 앞에 두면 받기가 꺼지기 전에 지워져, 지우자마자 차용증을 한 번 더 읽는다
+  useEffect(() => {
+    if (stale) void client.resetQueries({ queryKey: signedPaperKeys.pdf(contractId, version), exact: true });
+  }, [stale, client, contractId, version]);
+  return pdf;
 }

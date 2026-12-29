@@ -172,22 +172,28 @@ test('취소된 약속: 「지금 약속」이 없고 송금이 끝나면 열린
   assert.ok(screen.has('취소돼서 내려받을 수 없어요'));
 });
 
-test('PDF 만드는 중(GENERATING)이면 버튼이 꺼지고, 다 되면 한 번 알린 뒤 「PDF 보기」로 뷰어', async () => {
-  useDevState.setState({ signedPdfMaking: true });
-  const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, newClient(), 'web');
-  assert.ok(await screen.until(() => Boolean(pressable(screen, 'PDF 만드는 중'))));
-  assert.deepEqual([pressable(screen, 'PDF 만드는 중')?.disabled, pressable(screen, '내려받기')?.disabled], [true, true]);
-  api.getSignedDocument = saved.getSignedDocument;
-  useDevState.setState({ signedPdfMaking: false });
-  assert.ok(await screen.until(() => toasts.messages.length > 0, 8_000));
-  assert.deepEqual(toasts.messages, ['차용증 PDF가 준비됐어요']);
-  await screen.run(() => useToastStore.getState().current?.action?.onPress());
-  assert.deepEqual(screen.navigations.at(-1)?.to, { pathname: '/contract/[id]/sign/document', params: { id: String(MINJAE_CONTRACT_ID), pdf: '1' } });
+test('PDF 만드는 중(GENERATING, 409)이면 버튼이 꺼지고, 다 되면 한 번 알린 뒤 「PDF 보기」로 뷰어', async () => {
+  for (const conflict of [false, true]) {
+    if (conflict) api.getSignedDocument = async () => Promise.reject(apiError('DOCUMENT_GENERATING', '', 409));
+    else useDevState.setState({ signedPdfMaking: true });
+    useToastStore.setState(useToastStore.getInitialState());
+    const before = toasts.messages.length;
+    const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, newClient(), 'web');
+    assert.ok(await screen.until(() => Boolean(pressable(screen, 'PDF 만드는 중'))));
+    assert.deepEqual([pressable(screen, 'PDF 만드는 중')?.disabled, pressable(screen, '내려받기')?.disabled], [true, true]);
+    api.getSignedDocument = saved.getSignedDocument;
+    useDevState.setState({ signedPdfMaking: false });
+    assert.ok(await screen.until(() => toasts.messages.length > before, 8_000));
+    assert.deepEqual(toasts.messages.slice(before), ['차용증 PDF가 준비됐어요']);
+    await screen.run(() => useToastStore.getState().current?.action?.onPress());
+    assert.deepEqual(screen.navigations.at(-1)?.to, { pathname: '/contract/[id]/sign/document', params: { id: String(MINJAE_CONTRACT_ID), pdf: '1' } });
+    await screen.close();
+  }
 });
 
 test('가려지면 만드는 중 다시 읽기를 멈추고, 돌아오면 다시 읽는다', async () => {
   let reads = 0;
-  api.getSignedDocument = async () => ((reads += 1), { ...(await readSigned(MINJAE_CONTRACT_ID, 1)), status: 'GENERATING', url: null, urlExpiresAt: null });
+  api.getSignedDocument = async () => ((reads += 1), Promise.reject(apiError('DOCUMENT_GENERATING', '', 409)));
   const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, newClient(), 'web');
   assert.ok(await screen.until(() => reads === 1));
   await screen.run(() => setFocused(false));
@@ -315,22 +321,24 @@ test('보관한 PDF 가 서명한 원문과 다르면(DOCUMENT_INTEGRITY_FAILED)
 
 test('뷰어: PDF 를 보던 중 원문과 다르다고 하면 받은 PDF 를 지우고, 서버가 고친 뒤에는 새로 받은 PDF 만 그린다', async () => {
   let downloads = 0;
+  let reads = 0;
+  api.getSignedDocument = async (id: number, version: number) => ((reads += 1), readSigned(id, version));
   api.fetchSignedBytes = async () => new Uint8Array([(downloads += 1)]);
   const client = newClient();
   const screen = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'web');
   const drawn = () => screen.parts('PdfView').map((part) => [...(part.bytes as Uint8Array)]);
   const reread = () => screen.run(() => client.refetchQueries({ queryKey: ['documents', 'paper', MINJAE_CONTRACT_ID, 1], exact: true }));
   assert.ok(await screen.until(() => drawn().length === 1));
-  assert.deepEqual(drawn(), [[1]]);
+  assert.deepEqual([drawn(), reads], [[[1]], 1]);
   useDevState.setState({ signedPdfBroken: true });
   await reread();
   assert.ok(await screen.until(() => screen.has(BROKEN_TEXT)));
   await screen.wait(300);
-  assert.deepEqual([drawn(), client.getQueryData(['documents', 'paperPdf', MINJAE_CONTRACT_ID, 1]), downloads], [[], undefined, 1]);
+  assert.deepEqual([drawn(), client.getQueryData(['documents', 'paperPdf', MINJAE_CONTRACT_ID, 1]), downloads, reads], [[], undefined, 1, 2]);
   useDevState.setState({ signedPdfBroken: false });
   await reread();
   assert.ok(await screen.until(() => drawn().length === 1));
-  assert.deepEqual([drawn(), downloads], [[[2]], 2]);
+  assert.deepEqual([drawn(), downloads, reads], [[[2]], 2, 3]);
 });
 
 test('내려받으려고 새로 읽었더니 원문과 다르면, 실패 알림창(다시 내려받기) 대신 보이던 내용을 감추고 알린다', async () => {
@@ -394,6 +402,22 @@ test('볼 수 없음(NOT_PARTY)이 온 뒤 그 판이 없다거나 원문과 다
     await viewer.wait(300);
     assert.deepEqual([sheetTitle(viewer), viewer.parts('PdfView').length, viewer.navigations], ['이 약속을 볼 수 없어요', 0, []], code);
     await viewer.close();
+    await screen.close();
+    api.getSignedDocument = saved.getSignedDocument;
+  }
+});
+
+test('코드 없는 404 뒤에 그 판이 없다거나 원문과 다르다고 하면 그 안내로 바뀐다. 내용은 계속 감춘다', async () => {
+  for (const [code, status, title] of [['DOCUMENT_NOT_FOUND', 404, '약속을 불러오지 못했어요'], ['DOCUMENT_INTEGRITY_FAILED', 500, BROKEN_TITLE]] as const) {
+    const client = newClient();
+    const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, client, 'web');
+    assert.ok(await ready(screen), code);
+    for (const [failure, want] of [[apiError('HTTP_404', '', 404), '이 약속을 볼 수 없어요'], [apiError(code, '', status), title]] as const) {
+      api.getSignedDocument = async () => Promise.reject(failure);
+      await screen.run(() => client.refetchQueries({ queryKey: ['documents', 'paper', MINJAE_CONTRACT_ID, 1], exact: true }));
+      assert.ok(await screen.until(() => sheetTitle(screen) === want), `${code} ${want}`);
+      assert.deepEqual([screen.has('빌린 돈'), Boolean(pressable(screen, 'PDF 보기'))], [false, false], code);
+    }
     await screen.close();
     api.getSignedDocument = saved.getSignedDocument;
   }
