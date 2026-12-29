@@ -323,8 +323,9 @@ test('보내기 오류 갈래: 연결 끊김과 5xx 는 결과 모름, 이미 �
   assert.deepEqual(sendOutcome({ code: 'NETWORK_ERROR', message: 'x', status: 0 }), { kind: 'unknown' });
   assert.deepEqual(sendOutcome({ code: 'UPSTREAM', message: 'x', status: 503 }), { kind: 'unknown' });
   assert.deepEqual(sendOutcome(new Error('x')), { kind: 'unknown' });
-  assert.deepEqual(sendOutcome({ code: 'NOT_OVERDUE', message: 'x', status: 409 }), { kind: 'reload' });
-  assert.deepEqual(sendOutcome({ code: 'ALREADY_ANSWERED', message: 'x', status: 409 }), { kind: 'reload' });
+  assert.deepEqual(sendOutcome({ code: 'INVALID_STATE', message: 'x', status: 409 }), { kind: 'reload', message: 'x' });
+  assert.deepEqual(sendOutcome({ code: 'NOT_OVERDUE', message: 'x', status: 409 }), { kind: 'reload', message: 'x' });
+  assert.deepEqual(sendOutcome({ code: 'ALREADY_ANSWERED', message: 'x', status: 409 }), { kind: 'reload', message: 'x' });
   assert.deepEqual(sendOutcome({ code: 'ROLE_NOT_ALLOWED', message: '빌린 사람만', status: 403 }), { kind: 'blocked', message: '빌린 사람만' });
 });
 

@@ -144,6 +144,41 @@ test('서버가 거절하면(빌린 사람이 아님) 공통 알림창 「지금
   }
 });
 
+for (const [name, before, done] of [
+  ['새로 읽어도 아직 밀린 회차가 보이면 공통 알림창 + 서버 글, 적은 값 그대로', () => undefined, (screen: Screen) => sheetTitle(screen) === '지금은 남길 수 없어요'],
+  ['새로 읽은 회차에서 연체가 풀렸으면 알림창 없이 b2', () => overdueMock.setMockOverdueScenario('paid'), (screen: Screen) => plate(screen, '남은 돈')],
+] as const) {
+  test(`보내기가 INVALID_STATE 로 막힘: ${name}`, async () => {
+    const create = overdueMock.mockCreateOverdueNote;
+    let posts = 0;
+    overdueMock.mockCreateOverdueNote = () => {
+      posts += 1;
+      before();
+      throw { code: 'INVALID_STATE', message: '지금은 남길 수 없는 약속이에요.', status: 409 };
+    };
+    try {
+      const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
+      await toNotify(screen);
+      await fill(screen);
+      await screen.press('3/5에 갚겠다고 남기기');
+      await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+      assert.ok(await screen.until(() => done(screen)));
+      const sheet = screen.sheet() as SheetProps | undefined;
+      if (plate(screen, '남은 돈')) {
+        assert.ok(await screen.until(() => sheetTitle(screen) === undefined));
+      } else {
+        assert.equal(sheet?.body, '지금은 남길 수 없는 약속이에요.');
+        await screen.run(() => sheet?.primary.onPress());
+        assert.equal(sheetTitle(screen), undefined);
+        assert.ok(plate(screen, '사정 알리기') && screen.canPress('3/5에 갚겠다고 남기기'));
+      }
+      assert.equal(posts, 1, '저절로 다시 보내지 않음');
+    } finally {
+      overdueMock.mockCreateOverdueNote = create;
+    }
+  });
+}
+
 test('s4 「고쳐서 다시 남기기 ›」 → s3 적은 값 그대로, 다시 보내면 새 줄', async () => {
   const screen = await openScreen(ROUTE, { contractId: 1049 }, newClient());
   await toNotify(screen);

@@ -70,7 +70,7 @@ test('TR-08: 빌린 사람만, 밀린 회차를 같이 저장, 옛 알림은 남
   assert.equal(note.reason, '월급');
   assert.deepEqual(mockOverdueNotes(F8D_CONTRACT_ID).map((item) => item.noteId), [8101, note.noteId]);
   const cleared = { ...list, installments: list.installments.map((item) => ({ ...item, status: 'PAID' as const })) };
-  assert.throws(() => mockCreateOverdueNote(F8B_CONTRACT_ID, 'BORROWER', cleared, body), { code: 'NOT_OVERDUE' });
+  assert.throws(() => mockCreateOverdueNote(F8B_CONTRACT_ID, 'BORROWER', cleared, body), { code: 'INVALID_STATE' });
 });
 
 test('a2 보내기 끊김은 처음 한 번만, 다시 보내면 한 줄만 생김', () => {
@@ -83,12 +83,12 @@ test('a2 보내기 끊김은 처음 한 번만, 다시 보내면 한 줄만 생�
   assert.equal(mockOverdueNotes(F8B_CONTRACT_ID).length, 2);
 });
 
-test('TR-09: 답은 한 번만(ALREADY_ANSWERED), 답 끊김(a2)은 처음 한 번만', () => {
+test('TR-09: 답은 한 번만(INVALID_STATE), 답 끊김(a2)은 처음 한 번만', () => {
   setMockOverdueScenario('answerFail');
   assert.throws(() => mockAnswerOverdueNote(8101, 'ACK'), { code: 'NETWORK_ERROR' });
   assert.equal(mockOverdueNotes(F8D_CONTRACT_ID)[0].answer, null, '고른 답은 아직 보내지 않음');
   assert.equal(mockAnswerOverdueNote(8101, 'ACK').answer, 'ACK');
-  assert.throws(() => mockAnswerOverdueNote(8101, 'DECLINE'), { code: 'ALREADY_ANSWERED' });
+  assert.throws(() => mockAnswerOverdueNote(8101, 'DECLINE'), { code: 'INVALID_STATE' });
 });
 
 test('F8d 처음 알림: b1 다시 알림 두 줄, b2 이미 답함, empty 없음', () => {
@@ -121,7 +121,7 @@ test('answerLost: 답은 저장됐는데 응답을 잃고, 이어지는 내역 �
   assert.throws(() => mockAnswerOverdueNote(8101, 'ACK'), { code: 'NETWORK_ERROR' });
   assert.throws(() => mockListOverdueNotes(F8D_CONTRACT_ID), { code: 'NETWORK_ERROR' });
   assert.equal(mockListOverdueNotes(F8D_CONTRACT_ID)[0].answer, 'ACK');
-  assert.throws(() => mockAnswerOverdueNote(8101, 'ACK'), { code: 'ALREADY_ANSWERED' });
+  assert.throws(() => mockAnswerOverdueNote(8101, 'ACK'), { code: 'INVALID_STATE' });
 });
 
 test('묶음에 없는 약속(1052)도 보낸 알림을 내역에서 찾고 답할 수 있다. 다른 약속은 빈 목록 그대로', () => {

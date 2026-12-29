@@ -9,7 +9,7 @@
 import { type UseQueryOptions, useQuery } from '@tanstack/react-query';
 import { fetch as expoFetch } from 'expo/fetch';
 
-import { apiError, request, USE_MOCK } from '@/api/client';
+import { apiError, request, USE_MOCK, type RequestOptions } from '@/api/client';
 import { mockCall, mockFail } from '@/api/mock';
 import { withMockChangeDocuments } from '@/api/mock/fixtures/change';
 import { changeStorySigned } from '@/api/mock/fixtures/changeStory';
@@ -30,8 +30,8 @@ function mockNotParty(contractIds: readonly number[], flags: DevFlags): boolean 
   return flags.notParty && contractIds.some(isStoryContract);
 }
 
-/** API-DOC-02 약속의 문서 목록 */
-export async function getContractDocuments(contractId: number): Promise<DocumentList> {
+/** API-DOC-02 약속의 문서 목록. timeoutMs 는 회차의 영수증 번호를 채울 때만 짧게 준다(src/api/contract.ts) */
+export async function getContractDocuments(contractId: number, options: Pick<RequestOptions, 'timeoutMs'> = {}): Promise<DocumentList> {
   if (USE_MOCK) {
     return mockCall((flags) => {
       if (mockNotParty([contractId], flags)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
@@ -43,7 +43,7 @@ export async function getContractDocuments(contractId: number): Promise<Document
       return withMockChangeDocuments(contractId, list) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
     });
   }
-  return request<DocumentList>(`/contracts/${encodeURIComponent(String(contractId))}/documents`);
+  return request<DocumentList>(`/contracts/${encodeURIComponent(String(contractId))}/documents`, options);
 }
 
 /**

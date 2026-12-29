@@ -4,11 +4,13 @@
 //   API-CTR-01 GET /me/contracts                            계약 목록 (scope=ACTIVE 홈, CLOSED 끝난 약속)
 //   API-CTR-02 GET /contracts/{contractId}                  계약 상세 (상태, myRole, myAction, version, 상대, 열린 요청, 남은 횟수)
 //   API-TR-03  GET /contracts/{contractId}/installments     상환 회차 (약속 상세 F5a, F5c 가 같이 부른다)
+//              다 낸 회차의 영수증 번호가 비어 있으면 API-DOC-02(src/api/document.ts)도 읽어 채운다
 // 받을 돈, 갚을 돈 합계는 API-TR-01 GET /me/summary 를 contractId 로 합친다(홈, 탁유진).
 
 import { keepPreviousData, type UseQueryOptions, useQuery } from '@tanstack/react-query';
 
 import { request, USE_MOCK } from '@/api/client';
+import { getContractDocuments } from '@/api/document';
 import { mockCall, mockFail } from '@/api/mock';
 import { getConnectContract, isConnectContract, listConnectContracts } from '@/api/mock/fixtures/connect';
 import { getNegotiateContract, isNegotiateContract, negotiatedInstallments, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
@@ -40,6 +42,8 @@ import {
   setClosedScenario,
   type ClosedScenario,
 } from '@/api/mock/fixtures/closedStory';
+import { receiptsPending } from '@/domain/closed';
+import { withReceiptIds } from '@/domain/contractDetail';
 import type { DevFlags } from '@/store/devState';
 import {
   toRole,
@@ -48,6 +52,7 @@ import {
   type ContractDetail,
   type ClosedType,
   type ContractListResponse,
+  type Installment,
   type InstallmentList,
   type MyAction,
 } from '@/types';
@@ -268,7 +273,33 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
   };
 }
 
-/** API-TR-03 상환 회차. 대체된 회차(SUPERSEDED)는 기본으로 빼고 준다 */
+/**
+ * 회차의 영수증 번호를 채우려고 문서 목록을 기다리는 한도. 회차를 다시 읽는 간격(3초)보다 짧게 두어,
+ * 문서 서비스가 늦어도 회차를 다시 읽거나 갚기 결과를 확인하는(useRepayFlow) 일이 2초 넘게는 밀리지 않게 한다. 못 채운 번호는 다음 읽기가 채운다
+ */
+export const RECEIPT_FILL_LIMIT_MS = 2_000;
+
+/**
+ * receiptDocumentId 는 문서 서비스만 아는 값이라 API-TR-03 응답에 없다(명세 v0.6.88, 최다인님 12-29). 다 낸 회차의 번호가 비어 있을 때만
+ * 문서 목록(API-DOC-02)을 읽어 채운다. 문서 읽기가 실패하거나 한도를 넘으면 회차를 받은 그대로 준다(회차 화면이 문서 때문에 막히지 않게).
+ * timeoutMs 는 요청 하나의 한도라, 그 사이 토큰 재발급까지 걸려도 넘지 않게 전체 시간도 같은 한도로 잰다
+ */
+async function fillReceiptIds(contractId: number, items: Installment[]): Promise<Installment[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<Installment[]>((resolve) => {
+    timer = setTimeout(() => resolve(items), RECEIPT_FILL_LIMIT_MS);
+  });
+  const filled = getContractDocuments(contractId, { timeoutMs: RECEIPT_FILL_LIMIT_MS })
+    .then((documents) => withReceiptIds(items, documents.items))
+    .catch(() => items);
+  try {
+    return await Promise.race([filled, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** API-TR-03 상환 회차. 대체된 회차(SUPERSEDED)는 기본으로 빼고 준다. 다 낸 회차의 영수증 번호는 앱이 문서 목록에서 채운다(fillReceiptIds) */
 export async function getInstallments(contractId: number): Promise<InstallmentList> {
   if (USE_MOCK) {
     return mockCall((flags) => {
@@ -277,7 +308,8 @@ export async function getInstallments(contractId: number): Promise<InstallmentLi
       return withMockRepays(contractId, mockInstallmentList(contractId, flags)) ?? mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
     });
   }
-  return request<InstallmentList>(`/contracts/${encodeURIComponent(String(contractId))}/installments`);
+  const list = await request<InstallmentList>(`/contracts/${encodeURIComponent(String(contractId))}/installments`);
+  return receiptsPending(list.installments) ? { ...list, installments: await fillReceiptIds(contractId, list.installments) } : list;
 }
 
 export const contractKeys = {

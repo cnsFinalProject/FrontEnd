@@ -4,22 +4,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as Session from '../../../lib/session.ts';
 import type * as DevState from '../../../store/devState.ts';
 import { closeScreens, openScreen, query, real, setFocused } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
+const session = real<typeof Session>('lib/session');
 const overdueMock = real<{
   resetOverdueMock: () => void;
   setMockOverdueScenario: (value: string | null) => void;
   failNextOverdueList: () => void;
   mockOverdueNotes: (contractId: number) => { noteId: number; answer: string | null }[];
   mockAnswerOverdueNote: (noteId: number, answer: string) => unknown;
+  mockListOverdueNotes: (contractId: number) => unknown;
   mockCreateOverdueNote: (contractId: number, myRole: string, list: unknown, body: { payDate: string; message: string }) => { noteId: number };
   overdueStoryList: (contractId: number, flags: Record<string, boolean>) => unknown;
 }>('api/mock/fixtures/overdue');
 
 /** 답하기 요청(API-TR-09)이 불린 횟수를 센다. 실제 함수(목업)를 그대로 부르고 세기만 한다 */
-const repayApi = real<{ answerOverdueNote: (noteId: number, answer: string) => Promise<unknown>; overdueKeys: { notes: (contractId: number) => readonly unknown[] } }>('api/repay');
+const repayApi = real<{
+  answerOverdueNote: (noteId: number, answer: string) => Promise<unknown>;
+  listOverdueNotes: (contractId: number) => Promise<unknown>;
+  overdueKeys: { notes: (contractId: number) => readonly unknown[] };
+}>('api/repay');
 const { contractKeys } = real<{ contractKeys: { installments: (contractId: number) => readonly unknown[] } }>('api/contract');
 const realAnswer = repayApi.answerOverdueNote;
 const posts: { noteId: number; answer: string }[] = [];
@@ -122,6 +129,167 @@ test('b2 이미 답함: 답 버튼 대신 상태 줄과 약속 보기', async ()
   assert.ok(await screen.until(() => screen.has('3/1에 「거절하기」로 답했어요')));
   assert.equal(screen.button('알겠어요'), undefined);
   assert.ok(screen.canPress('약속 보기'));
+});
+
+/** 다음 답하기 요청을 서버가 INVALID_STATE 로 거절한다. before 는 거절하기 바로 전 서버에서 일어난 일 */
+async function refused(run: () => Promise<void>, before: () => void = () => undefined) {
+  const answer = overdueMock.mockAnswerOverdueNote;
+  overdueMock.mockAnswerOverdueNote = () => {
+    before();
+    throw { code: 'INVALID_STATE', message: '지금은 답할 수 없는 알림이에요.', status: 409 };
+  };
+  try {
+    await run();
+  } finally {
+    overdueMock.mockAnswerOverdueNote = answer;
+  }
+}
+const REFUSED_TITLE = '지금은 답할 수 없어요';
+
+test('INVALID_STATE 인데 내역에 답이 없으면 공통 알림창(서버 글). 「확인」이면 s1 그대로, 저절로 다시 보내지 않음', async () => {
+  const screen = await open();
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  await refused(async () => {
+    await screen.press('알겠어요');
+    assert.ok(await screen.until(() => sheetTitle(screen) === REFUSED_TITLE), '공통 알림창');
+  });
+  const sheet = screen.sheet() as SheetProps & { body: string };
+  assert.equal(sheet.body, '지금은 답할 수 없는 알림이에요.');
+  await screen.run(() => sheet.primary.onPress());
+  assert.equal(sheetTitle(screen), undefined);
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  assert.equal(posts.length, 1);
+});
+
+test('INVALID_STATE 인데 내역도 못 읽으면 「답을 보내지 못했어요」(a2)가 아니라 공통 알림창', async () => {
+  const screen = await open();
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  await refused(
+    async () => {
+      await screen.press('알겠어요');
+      assert.ok(await screen.until(() => sheetTitle(screen) !== undefined));
+      assert.equal(sheetTitle(screen), REFUSED_TITLE);
+    },
+    () => overdueMock.failNextOverdueList(),
+  );
+});
+
+for (const [saved, shown] of [
+  ['ACK', (screen: Screen) => plate(screen, '알겠다고 했어요')],
+  ['DECLINE', (screen: Screen) => screen.has('3/1에 「거절하기」로 답했어요')],
+] as const) {
+  test(`INVALID_STATE 이고 다른 기기에서 이미 ${saved} 로 답했으면 알림창 없이 ${saved === 'ACK' ? '완료(s2)' : 'b2'}`, async () => {
+    const screen = await open();
+    assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+    overdueMock.mockAnswerOverdueNote(8101, saved);
+    // 목업 서버가 이미 답한 알림을 INVALID_STATE 로 거절한다
+    await screen.press('알겠어요');
+    assert.ok(await screen.until(() => shown(screen)));
+    assert.equal(sheetTitle(screen), undefined);
+    assert.equal(posts.length, 1);
+  });
+}
+
+// 확인한 답이 고른 답과 다르면 화면은 내역으로 b2 를 그린다. 그 뒤 새로 읽기가 실패해도 확인한 답이 남아야 한다(PR #161 코드래빗)
+for (const [name, failure] of [
+  ['INVALID_STATE', { code: 'INVALID_STATE', message: '이미 답한 알림이에요.', status: 409 }],
+  ['결과 모름', { code: 'NETWORK_ERROR', message: '', status: 0 }],
+  ['결과 모름 뒤 「다시 보내기」', null],
+] as const) {
+  test(`${name}: 내역에서 다른 답을 확인한 뒤 마지막 새로 읽기가 실패해도 b2 이고 답 버튼이 없다`, async () => {
+    const { mockAnswerOverdueNote: answer, mockListOverdueNotes: list } = overdueMock;
+    const screen = await open(failure ? null : 'answerFail');
+    assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+    let reads = 0;
+    /** 다른 기기에서 거절로 답했고, 그 뒤 내역은 처음 한 번(답 확인)만 읽힌다 */
+    const answeredElsewhere = () => {
+      answer(8101, 'DECLINE');
+      overdueMock.mockListOverdueNotes = (contractId) => {
+        reads += 1;
+        if (reads > 1) throw { code: 'NETWORK_ERROR', message: '', status: 0 };
+        return list(contractId);
+      };
+    };
+    try {
+      if (failure) {
+        overdueMock.mockAnswerOverdueNote = () => {
+          answeredElsewhere();
+          throw failure;
+        };
+        await screen.press('알겠어요');
+      } else {
+        await screen.press('알겠어요');
+        assert.ok(await screen.until(() => sheetTitle(screen) === '답을 보내지 못했어요'), 'a2');
+        await screen.wait(700);
+        answeredElsewhere();
+        await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+      }
+      assert.ok(await screen.until(() => reads === 2), '답 확인 뒤 새로 읽기');
+      await screen.wait(400);
+      assert.ok(screen.has('3/1에 「거절하기」로 답했어요'), 'b2');
+      assert.equal(screen.button('알겠어요'), undefined);
+      assert.equal(sheetTitle(screen), undefined);
+      assert.equal(posts.length, 1);
+    } finally {
+      overdueMock.mockAnswerOverdueNote = answer;
+      overdueMock.mockListOverdueNotes = list;
+    }
+  });
+}
+
+test('답을 확인하는 사이 로그인이 바뀌었으면 읽은 내역을 캐시에 두지 않는다', async () => {
+  const { mockAnswerOverdueNote: answer, mockListOverdueNotes: list } = overdueMock;
+  const readList = repayApi.listOverdueNotes;
+  session.configureSessionStorage(session.createMemoryStorage());
+  const client = newClient();
+  const screen = await open(null, client);
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  let changed = false;
+  let rereads = 0;
+  overdueMock.mockAnswerOverdueNote = () => {
+    answer(8101, 'DECLINE');
+    throw { code: 'INVALID_STATE', message: '이미 답한 알림이에요.', status: 409 };
+  };
+  // 답을 확인하는 읽기(화면이 직접 부르는 것)가 끝나기 전에 로그아웃한다. 그 뒤 새로 읽기는 실패한다
+  repayApi.listOverdueNotes = async (contractId) => {
+    const value = await readList(contractId);
+    const before = session.sessionGeneration();
+    await session.clearTokens();
+    changed = session.sessionGeneration() !== before;
+    overdueMock.mockListOverdueNotes = () => {
+      rereads += 1;
+      throw { code: 'NETWORK_ERROR', message: '', status: 0 };
+    };
+    return value;
+  };
+  try {
+    await screen.press('알겠어요');
+    assert.ok(await screen.until(() => rereads === 1));
+    assert.equal(changed, true, '로그인이 바뀜');
+    const cached = client.getQueryData(repayApi.overdueKeys.notes(1061)) as { items: { answer: string | null }[] };
+    assert.deepEqual(cached.items.map((item) => item.answer), [null]);
+  } finally {
+    repayApi.listOverdueNotes = readList;
+    overdueMock.mockAnswerOverdueNote = answer;
+    overdueMock.mockListOverdueNotes = list;
+  }
+});
+
+test('INVALID_STATE 이고 그 사이 회차를 받았으면 알림창 뒤가 b3(받았어요 띠, 답 버튼 흐리게)로 바뀐다', async () => {
+  const screen = await open();
+  assert.ok(await screen.until(() => screen.canPress('거절하기')));
+  await screen.press('거절하기');
+  await refused(
+    async () => {
+      await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+      assert.ok(await screen.until(() => sheetTitle(screen) === REFUSED_TITLE), '공통 알림창');
+    },
+    () => overdueMock.setMockOverdueScenario('paid'),
+  );
+  assert.ok(await screen.until(() => screen.has('이미 받은 회차라 답하지 않아도 돼요')), 'b3');
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.equal(sheetTitle(screen), undefined);
+  assert.equal((screen.button('알겠어요') as ButtonProps).faded, true);
 });
 
 test('b3 그 사이 받음: 받았어요 띠, 답 버튼 흐리게 + 이유, 비교 타일 없음', async () => {
