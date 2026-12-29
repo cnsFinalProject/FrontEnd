@@ -13,7 +13,7 @@
 // 보내는 동안에는 앱바 뒤로와 하드웨어 뒤로를 모두 받지 않는다.
 // 들어오는 길: 약속 상세 F5a 의 연체 타일 「보기 ›」(F-TR-10 은 알림을 보내지 않아 상세를 열 때 본다). 알림함의 사정 알림이 오면 그것도(domain/inboxOpen). 화면이 다시 보이면 상세, 회차, 내역을 새로 읽는다.
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Text, View } from 'react-native';
@@ -43,7 +43,8 @@ import {
   SETTLED_REASON,
   settledBand,
 } from '@/domain/overdue';
-import type { OverdueAnswer, OverdueNote } from '@/types';
+import { sessionGeneration } from '@/lib/session';
+import type { OverdueAnswer, OverdueNote, OverdueNoteList } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
@@ -72,10 +73,17 @@ export const F8D_TITLE = '사정 알림';
 /** 판 수(「n / 3」) */
 const STEP_COUNT = 3;
 
-/** 내역에서 그 알림의 답을 읽는다. 답이 없으면 null, 내역을 못 읽으면 undefined */
-async function readAnswer(contractId: number, noteId: number): Promise<OverdueAnswer | null | undefined> {
+/**
+ * 내역에서 그 알림의 답을 읽는다. 답이 없으면 null, 내역을 못 읽으면 undefined.
+ * 읽은 내역은 캐시에도 둔다: 뒤이은 새로 읽기가 실패해도 확인한 답(b2)이 보이고 답 버튼이 다시 켜지지 않게(PR #161 코드래빗).
+ * 읽는 사이 로그아웃하거나 다른 계정으로 로그인했으면 두지 않는다
+ */
+async function readAnswer(client: QueryClient, contractId: number, noteId: number): Promise<OverdueAnswer | null | undefined> {
+  const generation = sessionGeneration();
   try {
-    return (await listOverdueNotes(contractId)).items.find((item) => item.noteId === noteId)?.answer ?? null;
+    const list = await listOverdueNotes(contractId);
+    if (generation === sessionGeneration()) client.setQueryData<OverdueNoteList>(overdueKeys.notes(contractId), list);
+    return list.items.find((item) => item.noteId === noteId)?.answer ?? null;
   } catch {
     return undefined;
   }
@@ -159,7 +167,7 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
     try {
       if (unsure.current === noteId) {
         // 앞에 보낸 답이 됐는지 모름: 보내기보다 먼저 내역을 읽는다
-        const saved = await readAnswer(contractId, noteId);
+        const saved = await readAnswer(client, contractId, noteId);
         if (saved === undefined) {
           setAlert({ kind: 'failed' });
           return;
@@ -179,7 +187,7 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
           // 서버가 받지 않음: 그 사이 답했는지(다른 기기) 내역부터 본다. 답이 있으면 s2, s3, b2.
           // 답이 없거나 내역을 못 읽으면 공통 알림창. 서버가 확실히 거절했으니 「연결이 끊겨서」 다시 보내는 a2 가 아니다.
           // 회차와 약속도 새로 읽어, 그 사이 받은 회차면 알림창 뒤가 b3 로 바뀐다(내역은 아래 finally 가 새로 읽음)
-          const saved = await readAnswer(contractId, noteId);
+          const saved = await readAnswer(client, contractId, noteId);
           if (saved) {
             finish(saved);
           } else {
@@ -192,7 +200,7 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
         } else {
           // 결과를 모름: 기억해 두고 내역부터 확인
           unsure.current = noteId;
-          const saved = await readAnswer(contractId, noteId);
+          const saved = await readAnswer(client, contractId, noteId);
           if (saved) finish(saved);
           else setAlert({ kind: 'failed' });
         }

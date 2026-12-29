@@ -4,22 +4,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as Session from '../../../lib/session.ts';
 import type * as DevState from '../../../store/devState.ts';
 import { closeScreens, openScreen, query, real, setFocused } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
+const session = real<typeof Session>('lib/session');
 const overdueMock = real<{
   resetOverdueMock: () => void;
   setMockOverdueScenario: (value: string | null) => void;
   failNextOverdueList: () => void;
   mockOverdueNotes: (contractId: number) => { noteId: number; answer: string | null }[];
   mockAnswerOverdueNote: (noteId: number, answer: string) => unknown;
+  mockListOverdueNotes: (contractId: number) => unknown;
   mockCreateOverdueNote: (contractId: number, myRole: string, list: unknown, body: { payDate: string; message: string }) => { noteId: number };
   overdueStoryList: (contractId: number, flags: Record<string, boolean>) => unknown;
 }>('api/mock/fixtures/overdue');
 
 /** 답하기 요청(API-TR-09)이 불린 횟수를 센다. 실제 함수(목업)를 그대로 부르고 세기만 한다 */
-const repayApi = real<{ answerOverdueNote: (noteId: number, answer: string) => Promise<unknown>; overdueKeys: { notes: (contractId: number) => readonly unknown[] } }>('api/repay');
+const repayApi = real<{
+  answerOverdueNote: (noteId: number, answer: string) => Promise<unknown>;
+  listOverdueNotes: (contractId: number) => Promise<unknown>;
+  overdueKeys: { notes: (contractId: number) => readonly unknown[] };
+}>('api/repay');
 const { contractKeys } = real<{ contractKeys: { installments: (contractId: number) => readonly unknown[] } }>('api/contract');
 const realAnswer = repayApi.answerOverdueNote;
 const posts: { noteId: number; answer: string }[] = [];
@@ -182,6 +189,91 @@ for (const [saved, shown] of [
     assert.equal(posts.length, 1);
   });
 }
+
+// 확인한 답이 고른 답과 다르면 화면은 내역으로 b2 를 그린다. 그 뒤 새로 읽기가 실패해도 확인한 답이 남아야 한다(PR #161 코드래빗)
+for (const [name, failure] of [
+  ['INVALID_STATE', { code: 'INVALID_STATE', message: '이미 답한 알림이에요.', status: 409 }],
+  ['결과 모름', { code: 'NETWORK_ERROR', message: '', status: 0 }],
+  ['결과 모름 뒤 「다시 보내기」', null],
+] as const) {
+  test(`${name}: 내역에서 다른 답을 확인한 뒤 마지막 새로 읽기가 실패해도 b2 이고 답 버튼이 없다`, async () => {
+    const { mockAnswerOverdueNote: answer, mockListOverdueNotes: list } = overdueMock;
+    const screen = await open(failure ? null : 'answerFail');
+    assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+    let reads = 0;
+    /** 다른 기기에서 거절로 답했고, 그 뒤 내역은 처음 한 번(답 확인)만 읽힌다 */
+    const answeredElsewhere = () => {
+      answer(8101, 'DECLINE');
+      overdueMock.mockListOverdueNotes = (contractId) => {
+        reads += 1;
+        if (reads > 1) throw { code: 'NETWORK_ERROR', message: '', status: 0 };
+        return list(contractId);
+      };
+    };
+    try {
+      if (failure) {
+        overdueMock.mockAnswerOverdueNote = () => {
+          answeredElsewhere();
+          throw failure;
+        };
+        await screen.press('알겠어요');
+      } else {
+        await screen.press('알겠어요');
+        assert.ok(await screen.until(() => sheetTitle(screen) === '답을 보내지 못했어요'), 'a2');
+        await screen.wait(700);
+        answeredElsewhere();
+        await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+      }
+      assert.ok(await screen.until(() => reads === 2), '답 확인 뒤 새로 읽기');
+      await screen.wait(400);
+      assert.ok(screen.has('3/1에 「거절하기」로 답했어요'), 'b2');
+      assert.equal(screen.button('알겠어요'), undefined);
+      assert.equal(sheetTitle(screen), undefined);
+      assert.equal(posts.length, 1);
+    } finally {
+      overdueMock.mockAnswerOverdueNote = answer;
+      overdueMock.mockListOverdueNotes = list;
+    }
+  });
+}
+
+test('답을 확인하는 사이 로그인이 바뀌었으면 읽은 내역을 캐시에 두지 않는다', async () => {
+  const { mockAnswerOverdueNote: answer, mockListOverdueNotes: list } = overdueMock;
+  const readList = repayApi.listOverdueNotes;
+  session.configureSessionStorage(session.createMemoryStorage());
+  const client = newClient();
+  const screen = await open(null, client);
+  assert.ok(await screen.until(() => screen.canPress('알겠어요')));
+  let changed = false;
+  let rereads = 0;
+  overdueMock.mockAnswerOverdueNote = () => {
+    answer(8101, 'DECLINE');
+    throw { code: 'INVALID_STATE', message: '이미 답한 알림이에요.', status: 409 };
+  };
+  // 답을 확인하는 읽기(화면이 직접 부르는 것)가 끝나기 전에 로그아웃한다. 그 뒤 새로 읽기는 실패한다
+  repayApi.listOverdueNotes = async (contractId) => {
+    const value = await readList(contractId);
+    const before = session.sessionGeneration();
+    await session.clearTokens();
+    changed = session.sessionGeneration() !== before;
+    overdueMock.mockListOverdueNotes = () => {
+      rereads += 1;
+      throw { code: 'NETWORK_ERROR', message: '', status: 0 };
+    };
+    return value;
+  };
+  try {
+    await screen.press('알겠어요');
+    assert.ok(await screen.until(() => rereads === 1));
+    assert.equal(changed, true, '로그인이 바뀜');
+    const cached = client.getQueryData(repayApi.overdueKeys.notes(1061)) as { items: { answer: string | null }[] };
+    assert.deepEqual(cached.items.map((item) => item.answer), [null]);
+  } finally {
+    repayApi.listOverdueNotes = readList;
+    overdueMock.mockAnswerOverdueNote = answer;
+    overdueMock.mockListOverdueNotes = list;
+  }
+});
 
 test('INVALID_STATE 이고 그 사이 회차를 받았으면 알림창 뒤가 b3(받았어요 띠, 답 버튼 흐리게)로 바뀐다', async () => {
   const screen = await open();
