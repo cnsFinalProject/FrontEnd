@@ -5,6 +5,7 @@
 // 상태: b2 이미 답한 알림(답 버튼 대신 회색 상태 줄), b3 그 사이 그 회차를 받음(답 버튼 흐리게 + 이유, 기준은 알림의 회차가 모두 PAID, 12-22 총괄 결정 5).
 //   받은 알림이 없으면(피그마에 없음) 말풍선과 「약속 보기」만 두는 빈 모습. 불러오는 중은 빈 틀, a3 불러오지 못함(DetailFallback).
 //   답 보내기 실패 a2(고른 답은 보내지 않은 채, 「다시 보내기」로만 다시), 그 밖의 거절은 공통 알림창.
+//   서버가 INVALID_STATE 로 거절하면 내역을 먼저 읽어 이미 답했으면 그 모습(s2, s3, b2), 답이 없거나 못 읽으면 공통 알림창을 띄우고 회차와 약속을 새로 읽는다.
 // 결과를 모르면(연결 끊김) 내역부터 읽어, 그 알림에 고른 답이 이미 있으면 보낸 것으로 본다. 확인하지 못했으면 기억해 두고,
 //   다시 누를 때 보내기보다 먼저 내역을 읽는다: 못 읽으면 보내지 않고 a2 그대로, 다른 답이 있으면 「그 사이 답함」, 답이 없을 때만 다시 보낸다.
 //   a2 가 떠 있는 동안 새로 읽은 내역에 그 알림의 답이 보이면 창을 닫는다: 고른 답이면 s2, s3, 다른 답이면 b2.
@@ -175,8 +176,17 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
       } catch (error) {
         const outcome = sendOutcome(error);
         if (outcome.kind === 'reload') {
-          // 그 사이 답함(다른 기기): 내역을 새로 읽으면 b2 로 바뀐다
-          setAlert(null);
+          // 서버가 받지 않음: 그 사이 답했는지(다른 기기) 내역부터 본다. 답이 있으면 s2, s3, b2.
+          // 답이 없거나 내역을 못 읽으면 공통 알림창. 서버가 확실히 거절했으니 「연결이 끊겨서」 다시 보내는 a2 가 아니다.
+          // 회차와 약속도 새로 읽어, 그 사이 받은 회차면 알림창 뒤가 b3 로 바뀐다(내역은 아래 finally 가 새로 읽음)
+          const saved = await readAnswer(contractId, noteId);
+          if (saved) {
+            finish(saved);
+          } else {
+            void client.invalidateQueries({ queryKey: contractKeys.detail(contractId) });
+            void client.invalidateQueries({ queryKey: contractKeys.installments(contractId) });
+            setAlert({ kind: 'blocked', message: outcome.message });
+          }
         } else if (outcome.kind === 'blocked') {
           setAlert({ kind: 'blocked', message: outcome.message });
         } else {

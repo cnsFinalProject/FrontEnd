@@ -332,7 +332,7 @@ export function mockListOverdueNotes(contractId: number): OverdueNote[] {
 }
 
 /**
- * API-TR-08 날짜 알림 보내기. 빌린 사람만(ROLE_NOT_ALLOWED), 밀린 회차가 있어야(NOT_OVERDUE).
+ * API-TR-08 날짜 알림 보내기. 빌린 사람만(ROLE_NOT_ALLOWED), 밀린 회차가 있어야(INVALID_STATE).
  * 보낼 때 밀린 회차를 같이 저장한다. 날짜 범위는 명세에 없어 검사하지 않는다(src/api/MISSING.md).
  * myRole 과 회차는 api/repay.ts 가 상세와 회차 목업에서 읽어 넘긴다
  */
@@ -345,7 +345,7 @@ export function mockCreateOverdueNote(
   dropOnce('sendFail', `send|${contractId}`);
   if (myRole !== 'BORROWER') throw apiError('ROLE_NOT_ALLOWED', '빌린 사람만 갚을 날을 남길 수 있어요.', 403);
   const late = list.installments.filter((item) => item.status === 'OVERDUE');
-  if (late.length === 0) throw apiError('NOT_OVERDUE', '밀린 회차가 없어요.', 409);
+  if (late.length === 0) throw apiError('INVALID_STATE', '밀린 회차가 없어요.', 409);
   const notes = notesOf(groupOf(contractId));
   noteMock.seq += 1;
   // 목업 시각: 이야기 날짜의 한국 12:00 부터 1분씩(실제 시계를 쓰면 피그마의 3/1 과 어긋남).
@@ -368,7 +368,7 @@ export function mockCreateOverdueNote(
 }
 
 /**
- * API-TR-09 날짜 알림에 답하기. 이미 답했으면 ALREADY_ANSWERED.
+ * API-TR-09 날짜 알림에 답하기. 이미 답했으면 INVALID_STATE.
  * 목업은 로그인한 사람(박도윤)이 빌려준 사람이라고 본다. 실제 서버는 빌려준 사람만 받는다(ROLE_NOT_ALLOWED)
  */
 export function mockAnswerOverdueNote(noteId: number, answer: OverdueAnswer): OverdueNote {
@@ -377,7 +377,7 @@ export function mockAnswerOverdueNote(noteId: number, answer: OverdueAnswer): Ov
   for (const group of new Set([...Object.values(GROUPS), ...noteMock.notes.keys()])) {
     const note = notesOf(group).find((item) => item.noteId === noteId);
     if (!note) continue;
-    if (note.answer) throw apiError('ALREADY_ANSWERED', '이미 답한 알림이에요.', 409);
+    if (note.answer) throw apiError('INVALID_STATE', '이미 답한 알림이에요.', 409);
     note.answer = answer;
     note.answeredAt = `${MOCK_TODAY}T02:00:00Z`;
     loseReplyOnce('answerLost', `lostAnswer|${noteId}`);

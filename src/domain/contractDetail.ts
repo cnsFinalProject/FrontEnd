@@ -562,6 +562,16 @@ export function receiptOf(
 }
 
 /**
+ * 다 낸(PAID) 회차의 빈 영수증 번호를 문서 목록(API-DOC-02)에서 회차 이름으로 찾아 채운다(고르기는 receiptOf 그대로).
+ * 서버가 준 번호는 그대로 두고, 안 냈거나 대체된 회차는 채우지 않는다. PDF 를 만드는 중이거나 실패한 영수증도 채운다(내용은 볼 수 있고 PDF 버튼만 다름)
+ */
+export function withReceiptIds<T extends Pick<Installment, 'label' | 'status' | 'receiptDocumentId'>>(items: readonly T[], documents: readonly DocumentItem[]): T[] {
+  return items.map((item) =>
+    item.status === 'PAID' && item.receiptDocumentId == null ? { ...item, receiptDocumentId: receiptOf(documents, item.label)?.item.documentId ?? null } : item,
+  );
+}
+
+/**
  * 갚은 사람 영수증(F6f) 머리 말풍선(피그마 2327:58 「하린님이 갚은 영수증이에요 / 도윤님께⏎17만원 갚았어요」).
  * 금액은 지금까지 낸 돈(회차 목록 paid, 서버 값). 빌려준 사람 영수증(F5a s2~s4)은 피그마대로 말풍선이 없다(12-21 사용자 결정)
  */

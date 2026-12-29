@@ -16,9 +16,9 @@ import { useCallback, useRef, useState } from 'react';
 import { contractKeys } from '@/api/contract';
 import { createOverdueNote, listOverdueNotes, overdueKeys } from '@/api/repay';
 import { userKeys } from '@/api/user';
-import { findSentNote, sameNoteBody, sendOutcome } from '@/domain/overdue';
+import { findSentNote, lateInstallments, sameNoteBody, sendOutcome } from '@/domain/overdue';
 import { dropNoteAttempt, keepNoteAttempt, openNoteAttempt, type NoteAttempt } from '@/store/overdueNoteAttempts';
-import type { CreateOverdueNoteRequest, Me, OverdueNote } from '@/types';
+import type { CreateOverdueNoteRequest, InstallmentList, Me, OverdueNote } from '@/types';
 
 export type NotifyResult = { kind: 'sent'; note: OverdueNote } | { kind: 'failed' } | { kind: 'reload' } | { kind: 'blocked'; message: string } | { kind: 'busy' };
 
@@ -76,9 +76,11 @@ export function useNotifySend(contractId: number) {
           const outcome = sendOutcome(error);
           if (outcome.kind === 'reload') {
             forget(attempt);
-            // 그 사이 연체가 풀림: 약속과 회차를 새로 읽으면 화면이 b2 로 바뀐다
+            // 그 사이 연체가 풀림: 약속과 회차를 새로 읽으면 화면이 b2 로 바뀐다.
+            // 새로 읽어도(또는 못 읽어서) 아직 밀린 회차가 보이면 화면이 그대로라 공통 알림창으로 알린다
             await client.invalidateQueries({ queryKey: contractKeys.all });
-            return { kind: 'reload' };
+            const list = client.getQueryData<InstallmentList>(contractKeys.installments(contractId));
+            return list && lateInstallments(list).length > 0 ? { kind: 'blocked', message: outcome.message } : { kind: 'reload' };
           }
           if (outcome.kind === 'blocked') {
             forget(attempt);

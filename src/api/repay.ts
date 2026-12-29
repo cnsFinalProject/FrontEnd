@@ -207,7 +207,7 @@ export const overdueKeys = {
 
 /**
  * API-TR-08 날짜 알림 보내기(빌린 사람). 조건과 연체 상태는 바뀌지 않고, 고쳐서 다시 보내면 새 줄이 생긴다(옛 알림은 남음).
- * 보낼 때 밀려 있던 회차는 서버가 같이 저장한다(앱은 보내지 않음). 오류: ROLE_NOT_ALLOWED(403), NOT_OVERDUE(409).
+ * 보낼 때 밀려 있던 회차는 서버가 같이 저장한다(앱은 보내지 않음). 오류: ROLE_NOT_ALLOWED(403), INVALID_STATE(409, 연체가 풀림).
  * 요청번호(Idempotency-Key)가 명세에 없어 응답을 잃은 뒤 다시 보내면 같은 알림이 두 줄 생길 수 있다(src/api/MISSING.md)
  */
 export async function createOverdueNote(contractId: number, body: CreateOverdueNoteRequest): Promise<OverdueNote> {
@@ -220,7 +220,7 @@ export async function createOverdueNote(contractId: number, body: CreateOverdueN
   return res.note;
 }
 
-/** API-TR-09 날짜 알림 답하기(빌려준 사람). 조건과 연체 상태는 바뀌지 않는다. 오류: ROLE_NOT_ALLOWED(403), ALREADY_ANSWERED(409) */
+/** API-TR-09 날짜 알림 답하기(빌려준 사람). 조건과 연체 상태는 바뀌지 않는다. 오류: ROLE_NOT_ALLOWED(403), INVALID_STATE(409, 이미 답함) */
 export async function answerOverdueNote(noteId: number, answer: OverdueAnswer): Promise<OverdueNote> {
   if (USE_MOCK) return mockCall(() => mockAnswerOverdueNote(noteId, answer));
   const res = await request<OverdueNoteResponse>(`/overdue-notes/${encodeURIComponent(String(noteId))}/answer`, { method: 'POST', body: { answer } });

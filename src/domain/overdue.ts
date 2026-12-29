@@ -468,18 +468,21 @@ export function overdueTile(
 
 /**
  * 알림, 답 보내기 오류를 화면 갈래로. 연결 끊김, 시간 초과(status 0), 429, 5xx 는 서버가 받았는지 모름(unknown):
- * 다시 보내기 전에 내역(API-TR-10)부터 읽는다. 연체가 풀림(NOT_OVERDUE), 이미 답함(ALREADY_ANSWERED)은 새로 읽어 그 모습으로.
+ * 다시 보내기 전에 내역(API-TR-10)부터 읽는다. 연체가 풀림(TR-08)과 이미 답함(TR-09)은 INVALID_STATE 이고, 새로 읽어 그 모습으로.
+ * 새로 읽어도 그대로면 화면이 서버 안내 글(message)로 공통 알림창을 띄운다(안내 없이 같은 버튼이 남지 않게).
+ * 옛 이름 NOT_OVERDUE, ALREADY_ANSWERED 는 서버가 다 바뀔 때까지 같이 받는다(최다인님 12-29).
  * 그 밖의 거절은 서버 안내 글로 공통 알림창(blocked)
  */
-export type SendOutcome = { kind: 'unknown' } | { kind: 'reload' } | { kind: 'blocked'; message: string };
+export type SendOutcome = { kind: 'unknown' } | { kind: 'reload'; message: string } | { kind: 'blocked'; message: string };
 
 export function sendOutcome(error: unknown): SendOutcome {
   const value = error as Partial<{ code: string; message: string; status: number }> | null;
   const code = typeof value?.code === 'string' ? value.code : '';
   const status = typeof value?.status === 'number' ? value.status : 0;
   if (!code || status === 0 || status === 429 || status >= 500 || code === 'NETWORK_ERROR' || code === 'TIMEOUT') return { kind: 'unknown' };
-  if (code === 'NOT_OVERDUE' || code === 'ALREADY_ANSWERED') return { kind: 'reload' };
-  return { kind: 'blocked', message: typeof value?.message === 'string' ? value.message : '' };
+  const message = typeof value?.message === 'string' ? value.message : '';
+  if (code === 'INVALID_STATE' || code === 'NOT_OVERDUE' || code === 'ALREADY_ANSWERED') return { kind: 'reload', message };
+  return { kind: 'blocked', message };
 }
 
 /** 두 알림 보내기의 값(날짜, 사정, 보낼 말)이 같은지. 빈 칸과 null 은 같게 본다 */
