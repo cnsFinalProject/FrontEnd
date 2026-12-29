@@ -8,6 +8,7 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { changeKeys } from '@/api/change';
 import { isSessionEndedError } from '@/api/client';
 import { fetchSignedBytes, signedPaperKeys } from '@/api/document';
 import { cannotSeeError } from '@/domain/cannotSee';
@@ -25,26 +26,27 @@ const openedText = (name: string) => `${name} PDF를 열었어요`;
 
 /**
  * 약속 전체(watchDenied)에 더해 고른 판 하나만 볼 수 없게 된 것(404 DOCUMENT_NOT_FOUND 등)도 지켜본다. watchDenied 는 문서 하나만 없는 것을 거부로 보지 않지만
- * 이 화면은 그 문서가 전부라 a2 가 된다(usePaperDenied). 화면과 같이, 다른 오류가 뒤따라도 새로 읽어 성공할 때까지 거부다
+ * 이 화면은 그 문서가 전부라 a2 가 된다(usePaperDenied). 7n 이면 변경 이력도 본다(watchDenied 는 이력을 보지 않는다). 화면과 같이, 다른 오류가 뒤따라도 새로 읽어 성공할 때까지 거부다
  */
-function watchPaper(client: QueryClient, contractId: number, version: number): DeniedWatch {
+function watchPaper(client: QueryClient, contractId: number, version: number, changed: boolean): DeniedWatch {
   const whole = watchDenied(client, contractId, []);
   const cache = client.getQueryCache();
-  const hash = hashKey(signedPaperKeys.detail(contractId, version));
-  let refused = false;
-  const look = () => {
+  const hashes = [signedPaperKeys.detail(contractId, version), ...(changed ? [changeKeys.history(contractId)] : [])].map((key) => hashKey(key));
+  const refused = new Set<string>();
+  const look = (hash: string) => {
     const state = cache.get(hash)?.state;
-    if (cannotSeeError(state?.error)) refused = true;
-    else if (state?.status === 'success') refused = false;
+    if (cannotSeeError(state?.error)) refused.add(hash);
+    else if (state?.status === 'success') refused.delete(hash);
   };
-  look();
+  hashes.forEach(look);
   const stop = cache.subscribe((event) => {
-    if (event.type === 'updated' && event.query.queryHash === hash) look();
+    if (event.type === 'updated' && hashes.includes(event.query.queryHash)) look(event.query.queryHash);
   });
-  return { denied: () => refused || whole.denied(), stop: () => (stop(), whole.stop()) };
+  return { denied: () => refused.size > 0 || whole.denied(), stop: () => (stop(), whole.stop()) };
 }
 
-export function useSavePaper(contractId: number, version: number | null, name = '차용증') {
+/** changed 는 갚는 중 바꾼 약속(7n) */
+export function useSavePaper(contractId: number, version: number | null, name = '차용증', changed = false) {
   const client = useQueryClient();
   const focused = useIsFocused();
   const once = useSingleFlight();
@@ -67,7 +69,7 @@ export function useSavePaper(contractId: number, version: number | null, name = 
       setSaving(true);
       setFailed(false);
       setLocked(false);
-      const watch = watchPaper(client, contractId, version);
+      const watch = watchPaper(client, contractId, version, changed);
       const web = Platform.OS === 'web';
       withSignedPdf({
         read: (fresh) => readSignedPaper(client, contractId, version, fresh),

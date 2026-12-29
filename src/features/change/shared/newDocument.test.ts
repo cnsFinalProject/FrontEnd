@@ -12,7 +12,8 @@ import { ANSWER_ID, failReads, resetChangeTests, SEND_ID, story, title, toasts, 
 
 resetChangeTests();
 const { apiError } = real<typeof Client>('api/client');
-const api = real<{ getSignedDocument: (id: number, version: number) => Promise<SignedDocument> }>('api/document');
+const { changeKeys } = real<{ changeKeys: { history: (id: number) => readonly unknown[] } }>('api/change');
+const api = real<{ getSignedDocument: (id: number, version: number) => Promise<SignedDocument>; fetchSignedBytes: (...input: unknown[]) => Promise<Uint8Array> }>('api/document');
 /** 문서 목록과 변경 이력은 목업에서 바꾼다 */
 const mock = real<{ withMockChangeDocuments: (id: number, list?: DocumentList) => DocumentList | undefined; mockChangeHistory: unknown }>('api/mock/fixtures/change');
 const file = real<{ savePdfOnWeb: unknown; openPdfOutside: unknown }>('lib/pdfFile');
@@ -43,11 +44,11 @@ const head = (screen: Screen) => screen.parts('BubbleHeader')[0] as { lead?: { t
 const newPaper = (screen: Screen) => head(screen)?.lead?.text === '이전 차용증을 대체한 문서예요';
 const oldPaper = (screen: Screen) => head(screen)?.lead?.text === '지금은 효력이 없어요';
 let client = newClient();
-async function open(scenario: '7d' | '7d-lender' | '7d-offer' | '7d-making', ready: (screen: Screen) => boolean = (one) => newPaper(one) && one.parts('InstallmentList').length > 0): Promise<Screen> {
+async function open(scenario: '7d' | '7d-lender' | '7d-offer' | '7d-making', ready: (screen: Screen) => boolean = (one) => newPaper(one) && one.parts('InstallmentList').length > 0, platform?: 'web'): Promise<Screen> {
   await closeScreens();
   story.setChangeScenario(scenario);
   client = newClient();
-  const screen = await openScreen(PAPER, { contractId: scenario === '7d-lender' ? ANSWER_ID : SEND_ID }, client);
+  const screen = await openScreen(PAPER, { contractId: scenario === '7d-lender' ? ANSWER_ID : SEND_ID }, client, platform);
   await until(screen, () => ready(screen));
   return screen;
 }
@@ -106,6 +107,47 @@ test('두 번 눌러도 한 번 내려받고, 지금 판과 이전 판의 토스
   await press(screen, '내려받기');
   await until(screen, () => messages.length > 1);
   assert.match(messages[1], /^차용증 PDF를/);
+});
+
+test('내려받는 사이 변경 이력만 볼 수 없음이 되면 파일도 토스트도 없다. 통신 오류가 뒤따라도 같고, 다시 읽히면 넘긴다', async () => {
+  for (const last of ['denied', 'network', 'success'] as const) {
+    const messages = toasts();
+    const before = [handed.length, messages.length];
+    const screen = await open('7d', undefined, 'web');
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let [fetching, finished] = [false, false];
+    api.fetchSignedBytes = async (...input) => {
+      fetching = true;
+      await held;
+      return original.fetchSignedBytes(...input).finally(() => (finished = true));
+    };
+    await press(screen, '내려받기');
+    await until(screen, () => fetching);
+    const reread = () => screen.run(() => client.invalidateQueries({ queryKey: changeKeys.history(SEND_ID) }));
+    const fail = (code: string, status: number) => {
+      mock.mockChangeHistory = () => {
+        throw apiError(code, '', status);
+      };
+      return reread();
+    };
+    await fail('NOT_PARTY', 403);
+    await until(screen, () => title(screen) === '이 약속을 볼 수 없어요');
+    if (last === 'network') await fail('NETWORK_ERROR', 0);
+    if (last === 'success') {
+      mock.mockChangeHistory = originalMock.mockChangeHistory;
+      await reread();
+      await until(screen, () => newPaper(screen));
+    }
+    await screen.wait(500);
+    release();
+    await until(screen, () => finished);
+    await screen.wait(1_000);
+    const more = last === 'success' ? 1 : 0;
+    assert.deepEqual([handed.length, messages.length], [before[0] + more, before[1] + more], last);
+    Object.assign(api, original);
+    Object.assign(mock, originalMock);
+  }
 });
 
 test('PDF 를 만드는 중이어도 일정은 보이고, 다 되면 한 번 알린다', async () => {
@@ -172,6 +214,22 @@ test('고른 판을 못 읽으면 화면을 닫지 않고 그 자리에서 다�
   Object.assign(api, original);
   await screen.press('다시 불러오기');
   await until(screen, () => screen.parts('InstallmentList').length > 0 && tiles(screen).length === 3);
+});
+
+test('고른 판만 없다고 하면(VERSION_NOT_FOUND) 감추지 않고, 다시 불러오면 문서 목록도 읽어 지금 판으로 돌아간다', async () => {
+  const screen = await open('7d');
+  api.getSignedDocument = async (id, version) => (version === 1 ? Promise.reject(apiError('VERSION_NOT_FOUND', '', 404)) : original.getSignedDocument(id, version));
+  await press(screen, '이전 차용증');
+  await until(screen, () => screen.has('이 차용증을 불러오지 못했어요'));
+  assert.equal(title(screen), undefined);
+  assert.equal(chips(screen).length, 2);
+  mock.withMockChangeDocuments = (id, before) => {
+    const list = originalMock.withMockChangeDocuments(id, before)!;
+    return { ...list, items: list.items.filter(({ version }) => version !== 1) };
+  };
+  await screen.press('다시 불러오기');
+  await until(screen, () => newPaper(screen) && screen.parts('InstallmentList').length > 0);
+  assert.deepEqual(chips(screen).map(([name]) => name), ['새 차용증']);
 });
 
 test('세 판이면 칩이 셋이고, 대체한 때는 바로 다음 판의 서명이다', async () => {

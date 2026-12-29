@@ -69,7 +69,13 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   const offers = useOfferRecord(contractId, item ? 'agreed' : null);
   // 송금 기록만 볼 수 없음(403, 404)으로 끝나도 새로 읽힐 때까지 그 줄을 감춘다. 통신 오류뿐이면 보이던 줄을 둔다
   const transfers = useSeenRead(useContractTransfers(contractId), fundKeys.transfers(contractId ?? 0));
-  const saver = useSavePaper(contractId ?? 0, version, paperWord);
+  const saver = useSavePaper(contractId ?? 0, version, paperWord, changed);
+
+  /** 그 판만 없다고 하면(VERSION_NOT_FOUND) 문서 목록이 바뀐 것이라 목록도 다시 읽는다. 목록에서도 빠졌으면 지금 판으로 돌아간다 */
+  const rereadPaper = () => {
+    if ((paper.error as { code?: unknown } | null)?.code === 'VERSION_NOT_FOUND') void documents.refetch();
+    void paper.refetch();
+  };
 
   const params = { id: String(contractId) };
   const openPdf = () => go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { ...params, pdf: String(version) } }));
@@ -110,7 +116,7 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
     // 차용증이 없던 옛 목록만 남고 다시 읽기가 실패했으면 그것도 못 읽은 것이다
     const reads = [contract, documents, paper].filter((read) => read.data === undefined || (read === documents && !item));
     const error = contractId === undefined ? BAD_ADDRESS : (denied ?? reads.find((read) => read.isError)?.error ?? null);
-    const retry = () => reads.forEach((read) => read.isError && void read.refetch());
+    const retry = () => reads.forEach((read) => read.isError && void (read === paper ? rereadPaper() : read.refetch()));
     return (
       <>
         <DetailFallback title={changed ? NEW_PAPER_TITLE : PAPER_TITLE} error={error} onRetry={retry} retrying={reads.some((read) => read.isFetching)} onBack={goBack} />
@@ -158,7 +164,7 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
             saver.close();
             setPicked(next);
           }}
-          onRetry={() => void paper.refetch()}
+          onRetry={rereadPaper}
           onView={openPdf}
           onDownload={saver.save}
           firstRecord={record}
