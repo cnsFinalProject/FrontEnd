@@ -53,7 +53,7 @@ export type RepayOutcome =
    */
   | { kind: 'alert'; alert: RepayAlert; message: string | null; notPayable?: true }
   /**
-   * 약속 상태가 바뀌었거나(INVALID_STATE) 갚을 사람이 아님(ROLE_NOT_ALLOWED), 지켜보던 갚기가 목록에서 사라짐, 그 회차가 이미 PAID:
+   * 약속 상태가 바뀌었거나 금액이 회차와 다름(INVALID_STATE) 갚을 사람이 아님(ROLE_NOT_ALLOWED), 지켜보던 갚기가 목록에서 사라짐, 그 회차가 이미 PAID:
    * 알림창 없이 새로 읽고 약속 상세(s1)로.
    * 이미 갚은 회차(INSTALLMENT_NOT_PAYABLE)는 공통 알림창을 띄우고, 「확인」을 누르면 새로 읽어 갚을 회차가 없으니 약속 상세로 간다
    */
@@ -180,6 +180,7 @@ export function repayErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkno
  * - PIN_APPROVAL_INVALID: 첫 요청이 승인 토큰을 쓰고 REQUESTED 를 저장하기 전이면 온다(PR #119 탁유진)
  * - REPAYMENT_IN_PROGRESS, INSTALLMENT_NOT_PAYABLE, INVALID_STATE: 처리 중이거나 이미 갚은 것이 첫 요청일 수 있다
  * - REQUEST_IN_PROGRESS, IDEMPOTENCY_KEY_REUSED: 서버가 이 번호를 이미 받았다
+ *   (금액이 다른 것도 명세 v0.6.86 부터 INVALID_STATE 다. 목록의 AMOUNT_MISMATCH 는 옛 이름)
  * - 볼 수 없음(NOT_PARTY 등): 바로 뒤의 회차 목록 읽기가 같은 답을 주면 그때 정한다. 모르는 코드도 정하지 않는다
  */
 const RESEND_REFUSALS: ReadonlySet<string> = new Set([

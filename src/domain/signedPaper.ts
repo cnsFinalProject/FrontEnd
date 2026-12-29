@@ -65,9 +65,15 @@ export function scheduleItems(terms: SignedDocument['terms']) {
   }));
 }
 
-/** PDF 를 아직 만드는 중인지. null = 409 DOCUMENT_GENERATING. READY 인데 주소가 없어도 아직으로 본다(F4c 원문과 같음) */
+/** PDF 를 아직 만드는 중인지. null = 옛 409 DOCUMENT_GENERATING. READY 인데 주소가 없어도 아직으로 본다(F4c 원문과 같음) */
 export function isMaking(doc: SignedDocument | null | undefined): boolean {
   return doc === null || (doc !== undefined && (doc.status === 'GENERATING' || !doc.url));
+}
+
+/** 그 판만 없다는 답인지(404). 옛 이름은 VERSION_NOT_FOUND, 명세 v0.6.77 부터 DOCUMENT_NOT_FOUND. 약속을 볼 수 없는 것과는 다르다 */
+export function isMissingPaper(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 'VERSION_NOT_FOUND' || code === 'DOCUMENT_NOT_FOUND';
 }
 
 /** 내려받기 잠김 글. 켜고 끄는 것은 서버 downloadable 로만 정한다 */

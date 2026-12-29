@@ -130,7 +130,7 @@ function fail(code: string, message: string, status: number, extra?: Pick<ApiErr
 }
 
 const conflict = (): never => fail('VERSION_CONFLICT', '내용이 바뀌었어요. 다시 확인해 주세요.', 409);
-const notYourTurn = (): never => fail('NOT_YOUR_TURN', '지금은 내 차례가 아니에요.', 409);
+const notYourTurn = (): never => fail('INVALID_STATE', '지금은 내 차례가 아니에요.', 409);
 const invalidState = (detail: ContractDetail): never =>
   fail('INVALID_STATE', '지금 상태에서는 할 수 없어요.', 409, { details: { status: detail.status } });
 
@@ -626,7 +626,7 @@ export function withdrawOffer(contractId: number, offerId: number, version: numb
   const latest = detail.latestOffer;
   const mine = latest && latest.offerId === offerId && latest.proposerRole === detail.myRole && latest.status === 'PROPOSED';
   if (flags.offerNotWithdrawable || detail.status !== 'NEGOTIATING' || !mine || !latest) {
-    return fail('OFFER_NOT_WITHDRAWABLE', '상대가 이미 답했어요.', 409);
+    return fail('INVALID_STATE', '상대가 이미 답했어요.', 409);
   }
   if (version !== undefined && version !== detail.version) conflict();
   const withdrawn = answered(latest, 'WITHDRAWN', iso(now));

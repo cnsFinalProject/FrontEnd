@@ -479,6 +479,8 @@ test('오류 → 알림창: 총괄 결정 표', () => {
   for (const code of ['ASSISTANT_DISABLED', 'CONSENT_REQUIRED', 'IDEMPOTENCY_KEY_REUSED', 'REQUEST_IN_PROGRESS', 'RUN_NOT_WAITING_ANSWER', 'RUN_NOT_FOUND', 'DRAFT_NOT_FOUND']) {
     assert.deepEqual(outcome(code, 'answer'), { kind: 'reload', toast: null }, code);
   }
+  assert.deepEqual(outcome('INVALID_STATE', 'answer'), { kind: 'reload', toast: null }, '이미 답한 질문(옛 RUN_NOT_WAITING_ANSWER)과 같다');
+  assert.deepEqual(outcome('CONSENT_REQUIRED', 'start', 422), outcome('ASSISTANT_DISABLED', 'start'), '도우미가 꺼짐: 옛 이름과 같다');
   assert.deepEqual(outcome('INVALID_STATE', 'cancel'), { kind: 'dialog', dialog: 'a5', contractId: null });
   assert.deepEqual(outcome('INVALID_STATE', 'stop'), { kind: 'reload', toast: null });
   assert.deepEqual(outcome('INVALID_STATE', 'discard'), { kind: 'reload', toast: null });

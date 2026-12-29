@@ -37,7 +37,7 @@ export async function listAccountCandidates(purpose: AccountCandidatePurpose): P
 
 /**
  * API-USR-07 주계좌 바꾸기. 실패하면 서버는 지금 주계좌를 그대로 둔다.
- * - ACCOUNT_NOT_CANDIDATE, ACCOUNT_OWNER_MISMATCH: 후보가 바뀜(목록을 다시 읽는다)
+ * - ACCOUNT_NOT_CANDIDATE(옛 이름 ACCOUNT_OWNER_MISMATCH 도 받음): 후보가 바뀜(목록을 다시 읽는다)
  * - CONSENT_REQUIRED(422): 오픈뱅킹 동의를 다시 받아야 함(동의 화면은 피그마에 없어 안내만, src/api/MISSING.md)
  * - UPSTREAM_UNAVAILABLE(503): 은행이 제때 답하지 않음
  */

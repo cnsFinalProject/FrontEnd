@@ -257,7 +257,7 @@ function check(detail: ContractDetail, list: InstallmentList, body: CreateChange
   if (list.pendingRepayment) reject(id, 'REPAYMENT_IN_PROGRESS', '갚은 돈을 확인하고 있어요.', 409, { transferId: list.pendingRepayment.transferId });
   const limits = detail.changeLimits;
   if (limits && limits.changesUsed >= limits.changesMax) reject(id, 'CHANGE_LIMIT_EXCEEDED', '일정을 3번 다 바꿨어요.');
-  if (limits && body.type === 'SPLIT' && limits.splitsUsed >= limits.splitsMax) reject(id, 'SPLIT_LIMIT_EXCEEDED', '회차를 3번 다 나눴어요.');
+  if (limits && body.type === 'SPLIT' && limits.splitsUsed >= limits.splitsMax) reject(id, 'CHANGE_LIMIT_EXCEEDED', '회차를 3번 다 나눴어요.');
   // 상대가 보내 온 변경은 내가 보내면 끝나고 새 변경이 된다. 그 횟수와 거절된 안은 세지 않는다(API-CTR-29)
   const theirs = isTheirs(id, detail.myRole);
   if (limits && !theirs && !isApplied(id) && limits.requestsInCurrent >= limits.requestsMax) reject(id, 'REQUEST_LIMIT_EXCEEDED', '이번 변경은 요청을 3번 다 보냈어요.');

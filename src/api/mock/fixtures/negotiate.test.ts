@@ -97,14 +97,14 @@ test('F3a: 첫 제안을 보내면 답 기다림, 역제안이 아니라 남은 
   assert.equal(Date.parse(after.turnExpiresAt ?? ''), T0 + 24 * 60 * 60_000);
 });
 
-test('옛 version 이면 VERSION_CONFLICT, 내 차례가 아니면 NOT_YOUR_TURN, 조건이 틀리면 TERMS_INVALID', () => {
+test('옛 version 이면 VERSION_CONFLICT, 내 차례가 아니면 INVALID_STATE, 조건이 틀리면 TERMS_INVALID', () => {
   const before = read(SEED.borrowerWrite);
   rejectsWith(() => sendOffer(SEED.borrowerWrite, offerBody(before.version - 1), off, T0), 'VERSION_CONFLICT', 409);
   rejectsWith(() => sendOffer(SEED.borrowerWrite, offerBody(before.version), on({ negotiateConflict: true }), T0), 'VERSION_CONFLICT', 409);
   const bad = { ...offerBody(before.version), amount: 250_000 };
   rejectsWith(() => sendOffer(SEED.borrowerWrite, bad, off, T0), 'TERMS_INVALID', 422);
   sendOffer(SEED.borrowerWrite, offerBody(before.version), off, T0);
-  rejectsWith(() => sendOffer(SEED.borrowerWrite, offerBody(before.version + 1), off, T0), 'NOT_YOUR_TURN', 409);
+  rejectsWith(() => sendOffer(SEED.borrowerWrite, offerBody(before.version + 1), off, T0), 'INVALID_STATE', 409);
 });
 
 test('상대 역제안 → 내 역제안마다 남은 수가 하나씩 줄고, 앞 제안은 COUNTERED', () => {
@@ -125,11 +125,11 @@ test('상대 역제안 → 내 역제안마다 남은 수가 하나씩 줄고, �
   assert.deepEqual(history.items.map((item) => item.status), ['COUNTERED', 'COUNTERED', 'PROPOSED']);
 });
 
-test('거두면 내 제안은 WITHDRAWN, 차례는 다시 나(PROPOSE). 상대가 답했거나 스위치면 OFFER_NOT_WITHDRAWABLE', () => {
+test('거두면 내 제안은 WITHDRAWN, 차례는 다시 나(PROPOSE). 상대가 답했거나 스위치면 INVALID_STATE', () => {
   const id = SEED.borrowerWrite;
   const sent = sendOffer(id, offerBody(read(id).version), off, T0);
   const waiting = read(id);
-  rejectsWith(() => withdrawOffer(id, sent.offer.offerId, waiting.version, on({ offerNotWithdrawable: true }), T0), 'OFFER_NOT_WITHDRAWABLE', 409);
+  rejectsWith(() => withdrawOffer(id, sent.offer.offerId, waiting.version, on({ offerNotWithdrawable: true }), T0), 'INVALID_STATE', 409);
   rejectsWith(() => withdrawOffer(id, sent.offer.offerId, waiting.version - 1, off, T0), 'VERSION_CONFLICT', 409);
   const result = withdrawOffer(id, sent.offer.offerId, waiting.version, off, T0);
   assert.equal(result.offer.status, 'WITHDRAWN');

@@ -273,6 +273,12 @@ test('서명 실패 뒤 할 일', () => {
   assert.equal(next(error('SCHEDULE_CHANGED', 409), 'ended'), 'balance');
   assert.equal(next(error('ALREADY_SIGNED', 409), 'signed'), 'moved');
   assert.equal(next(error('SIGN_ORDER', 409), 'sign'), 'other');
+  // 명세 v0.6.77: 이미 서명함과 지금은 서명할 수 없음이 같은 이름이다. 저장됐다고 단정하지 않고 약속을 한 번 더 읽어 정한다
+  assert.equal(next(error('INVALID_STATE', 409), 'sign'), 'recheck');
+  assert.equal(next(error('INVALID_STATE', 409), 'sign', 1), 'other');
+  assert.equal(next(error('INVALID_STATE', 409), 'signed'), 'moved');
+  assert.equal(next(error('INVALID_STATE', 409), 'ended'), 'moved');
+  assert.equal(next(error('INVALID_STATE', 409), 'sign', 0, true), 'unread');
   assert.equal(next(error('NETWORK_ERROR', 0), 'sign', 0, true), 'unread');
 });
 

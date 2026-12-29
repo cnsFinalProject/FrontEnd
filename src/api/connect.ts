@@ -73,7 +73,7 @@ export async function refreshQr(contractId: number): Promise<QrToken> {
   return request<QrToken>(contractPath(contractId, 'qr'), { method: 'POST' });
 }
 
-/** API-CTR-06 QR 스캔. JOIN_EXPIRED, JOIN_ALREADY_USED, SELF_SCAN → F2d a1 */
+/** API-CTR-06 QR 스캔. JOIN_EXPIRED(지난 QR, 이미 쓴 QR, 내 QR) → F2d a1 */
 export async function scanQr(token: string): Promise<ScanResult> {
   if (USE_MOCK) return mockCall((flags) => store.scanQr(token, flags));
   return request<ScanResult>(`/join/${encodeURIComponent(token)}`, { method: 'POST' });

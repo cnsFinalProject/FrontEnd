@@ -381,7 +381,7 @@ export function useKakaoLogin(options: { onLoggedIn?: (result: LoginResponse) =>
 
 /**
  * API-USR-08 가입 완료. 가입 전용 토큰(기기에 저장)으로 부른다. 요청번호(Idempotency-Key)는 쓰지 않는다(명세: 서버가 한 번만 확정).
- * PIN_POLICY, PIN_CONFIRM_MISMATCH, ACCOUNT_NOT_CANDIDATE, ACCOUNT_OWNER_MISMATCH, CONSENT_REQUIRED, SIGNUP_EXPIRED,
+ * PIN_POLICY, PIN_CONFIRM_MISMATCH, ACCOUNT_NOT_CANDIDATE(본인 계좌가 아닐 때도), CONSENT_REQUIRED, SIGNUP_EXPIRED,
  * UPSTREAM_UNAVAILABLE(503), UNAUTHENTICATED(401, 이미 마친 뒤 다시 보냄)
  */
 export async function completeSignup(body: CompleteSignupRequest): Promise<CompleteSignupResponse> {

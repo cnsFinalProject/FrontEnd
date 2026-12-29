@@ -42,7 +42,7 @@ test('수락하면 바로 내 서명 차례, 서명하면 기다림, 취소하�
 
   assert.equal(sign('id-1').status, 'REPAYING');
   assert.deepEqual([detail().myAction, detail().document?.signatures], ['WAIT_CHANGE', [{ role: 'LENDER', signedAt: '2027-02-11T00:30:00Z' }]]);
-  throwsCode(() => sign('id-2'), 'ALREADY_SIGNED');
+  throwsCode(() => sign('id-2'), 'INVALID_STATE');
 
   assert.equal(mockCancelAcceptChange(CHANGE).status, 'PENDING');
   assert.deepEqual([detail().myAction, detail().document?.version, paper()?.docNo], ['RESPOND_CHANGE', 1, 'L-20261205-0017']);
@@ -105,7 +105,7 @@ test('서명 스위치와 지문', () => {
 });
 
 test('원문: 지문은 바이트의 SHA-256, 수락한 동안 새 판만 준다', () => {
-  throwsCode(() => mockChangePaper(CONTRACT, 2, flags), 'VERSION_NOT_FOUND');
+  throwsCode(() => mockChangePaper(CONTRACT, 2, flags), 'DOCUMENT_NOT_FOUND');
   setReceivedScenario('7m-sign');
   const original = mockChangePaper(CONTRACT, 2, flags);
   assert.equal(original.docHash, sha256Hex(mockChangePaperBytes(CONTRACT, 2)));
@@ -118,8 +118,8 @@ test('원문: 지문은 바이트의 SHA-256, 수락한 동안 새 판만 준다
     note: '3회차 2027년 5월 9일 40,000원은 그대로다.',
   });
   assert.equal(original.content?.contractDateLine, '계약일 두 사람 서명이 모두 끝난 날');
-  throwsCode(() => mockChangePaper(CONTRACT, 1, flags), 'VERSION_NOT_FOUND');
-  throwsCode(() => mockChangePaper(1042, 2, flags), 'VERSION_NOT_FOUND');
+  throwsCode(() => mockChangePaper(CONTRACT, 1, flags), 'DOCUMENT_NOT_FOUND');
+  throwsCode(() => mockChangePaper(1042, 2, flags), 'DOCUMENT_NOT_FOUND');
   const { url, docHash, status } = mockChangePaper(CONTRACT, 2, { ...flags, originalGenerating: true });
   assert.deepEqual([url, docHash, status], [null, null, 'GENERATING']);
 });

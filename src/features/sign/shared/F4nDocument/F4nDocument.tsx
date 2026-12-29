@@ -19,7 +19,7 @@ import { useOfferRecord } from '@/api/negotiate';
 import { hasChangedPaper, signedPapers } from '@/domain/changedPapers';
 import { currentContractDocument } from '@/domain/contractDetail';
 import { moneyText } from '@/domain/money';
-import { connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, NEW_PAPER_WAITS, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
+import { connectText, hasUnsignedPaper, isLiveContract, isMaking, isMissingPaper, lockText, NEW_PAPER_WAITS, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
 import { transferLine } from '@/domain/transferLog';
 import { NEW_PAPER_TITLE, R7nNewDocument } from '@/features/change/shared/R7nNewDocument';
 import { canShowPdf } from '@/lib/pdfFile';
@@ -46,6 +46,8 @@ const PAPER_TITLE = '차용증 보기';
 
 /** 주소의 약속 번호가 잘못됨: 없는 약속과 같이 a2 */
 const BAD_ADDRESS = apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
+/** 약속은 볼 수 있는데 그 판만 없음. DetailFallback 이 「볼 수 없어요」 대신 다시 불러오게 한다 */
+const PAPER_MISSING = new Error('PAPER_MISSING');
 
 export function F4nDocument({ contractId }: { contractId: number | undefined }) {
   const router = useRouter();
@@ -71,9 +73,9 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   const transfers = useSeenRead(useContractTransfers(contractId), fundKeys.transfers(contractId ?? 0));
   const saver = useSavePaper(contractId ?? 0, version, paperWord, changed);
 
-  /** 그 판만 없다고 하면(VERSION_NOT_FOUND) 문서 목록이 바뀐 것이라 목록도 다시 읽는다. 목록에서도 빠졌으면 지금 판으로 돌아간다 */
+  /** 그 판만 없다고 하면 문서 목록이 바뀐 것이라 목록도 다시 읽는다. 목록에서도 빠졌으면 지금 판으로 돌아간다 */
   const rereadPaper = () => {
-    if ((paper.error as { code?: unknown } | null)?.code === 'VERSION_NOT_FOUND') void documents.refetch();
+    if (isMissingPaper(paper.error)) void documents.refetch();
     void paper.refetch();
   };
 
@@ -115,7 +117,8 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   if (contractId === undefined || denied || !contract.data || !documents.data || !item || (paper.data === undefined && picked === null)) {
     // 차용증이 없던 옛 목록만 남고 다시 읽기가 실패했으면 그것도 못 읽은 것이다
     const reads = [contract, documents, paper].filter((read) => read.data === undefined || (read === documents && !item));
-    const error = contractId === undefined ? BAD_ADDRESS : (denied ?? reads.find((read) => read.isError)?.error ?? null);
+    const readError = reads.find((read) => read.isError)?.error ?? null;
+    const error = contractId === undefined ? BAD_ADDRESS : (denied ?? (isMissingPaper(readError) ? PAPER_MISSING : readError));
     const retry = () => reads.forEach((read) => read.isError && void (read === paper ? rereadPaper() : read.refetch()));
     return (
       <>

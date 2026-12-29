@@ -66,9 +66,9 @@ export function signRequestBody(input: SignRequest): { data: Uint8Array; content
 }
 
 /**
- * API-CTR-22 서명. INVALID_STATE, SAFETY_CHECK_REQUIRED, HASH_MISMATCH, ALREADY_SIGNED, REQUEST_IN_PROGRESS(409),
+ * API-CTR-22 서명. INVALID_STATE(안전 확인 전, 이미 서명함, 상대가 먼저 서명할 차례도), HASH_MISMATCH, REQUEST_IN_PROGRESS(409),
  * CONSENT_REQUIRED(422), IDENTITY_MISMATCH(403), UPSTREAM_UNAVAILABLE(503, 저장 안 함, 같은 인증 ID 로 다시 보낼 수 있음).
- * 멱등 키가 없다. 두 번 저장되지 않는 것은 서버의 ALREADY_SIGNED 와 「인증 한 건은 서명 한 번」 규칙이 막는다
+ * 멱등 키가 없다. 두 번 저장되지 않는 것은 서버가 이미 서명한 것을 INVALID_STATE 로 거절하는 것과 「인증 한 건은 서명 한 번」 규칙이 막는다
  */
 export async function submitSignature(contractId: number, input: SignRequest): Promise<SignResult> {
   if (USE_MOCK) {

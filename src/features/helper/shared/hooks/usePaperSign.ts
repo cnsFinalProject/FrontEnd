@@ -6,7 +6,7 @@
 // 보내는 곳은 launch 하나뿐이고, 보내기 직전에 늘 같은 것을 확인한다: 로그인이 그대로인지, 이미 저장된 장이 아닌지, 남은 장이 모두 끝까지 읽은 그 판인지, 내 차례인지.
 // 결과를 모르면 다시 보내지 않고 약속을 먼저 읽는다. 읽어도 모르면 다음 장도 보내지 않고 멈춘다. 「다시 시도」도 먼저 읽고, 저장돼 있으면 보내지 않고 남은 장으로 잇는다.
 // 수락을 취소했다가 다시 수락한 장은 판 번호가 같아도 새 장이라, 읽은 것과 저장된 것 모두 수락한 때까지 견준다.
-// 서버가 ALREADY_SIGNED 라고 하면 그 판은 저장된 것이다(savedPaper). 화면을 떠난 뒤에 온 답이라도 적어 둔다. 새 인증은 지문이 바뀌었거나 본인이 아닐 때만 한다.
+// 서버가 ALREADY_SIGNED(옛 이름)라고 하면 그 판은 저장된 것이다(savedPaper). INVALID_STATE 는 이미 서명함인지 알 수 없어 약속을 다시 읽어 정한다. 화면을 떠난 뒤에 온 답이라도 적어 둔다. 새 인증은 지문이 바뀌었거나 본인이 아닐 때만 한다.
 // 서명할 수 없게 되거나 화면이 사라지면 이 화면이 연 인증 창을 닫고 결과를 버린다. 요청이 끝난 것이면 구역은 그대로 둔다(알림창이 위에 뜬다). 인증 ID 와 지문은 화면이 열려 있는 동안 메모리에만 둔다.
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -225,7 +225,7 @@ export function usePaperSign(options: Options) {
     if (sent.generation === sessionGeneration() && latest.current.fresh(sent.contractId) !== 'signed') markPaperSaved(client, sent);
   };
 
-  /** 서버가 저장했다고 답함(성공, ALREADY_SIGNED). 상세가 늦어도 이 판은 저장된 것으로 본다 */
+  /** 서버가 저장했다고 답함(성공, 옛 이름 ALREADY_SIGNED). 상세가 늦어도 이 판은 저장된 것으로 본다. INVALID_STATE 는 다시 읽어 내 서명을 본 뒤에만 온다 */
   const settleSaved = (sent: Sent) => {
     running.current = null;
     if (sent.generation !== sessionGeneration()) return forget();
@@ -286,6 +286,8 @@ export function usePaperSign(options: Options) {
     if (what === 'balance') return onBlocked('balance', sentId);
     if (what === 'moved') {
       forget();
+      // 한 번 더 읽고서야 내 서명이 보임: 이미 서명한 장이라 거절된 것이다. 옛 ALREADY_SIGNED 와 같이 안내까지 한다
+      if (view === 'signed' && sent && rechecks > 0 && isApiError(error) && error.code === 'INVALID_STATE') return settleSaved(sent);
       // 응답만 못 받았고 서명은 저장됐으면 남은 장으로 잇는다
       if (view === 'signed' && sent) {
         unsure.current = null;
@@ -313,6 +315,8 @@ export function usePaperSign(options: Options) {
     forget();
     if (what === 'identity') return setDialog('identity');
     if (what === 'repaying') return onBlocked('repaying', sentId);
+    // 이미 저장된 장일 수도 있다. 새로 인증해도 보내기 전에 먼저 읽는다
+    if (isApiError(error) && error.code === 'INVALID_STATE') unsure.current = sentId;
     toastConnectError(error);
   };
 

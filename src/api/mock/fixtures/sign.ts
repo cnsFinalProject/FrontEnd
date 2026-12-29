@@ -166,9 +166,9 @@ export function sign(contractId: number, body: MockSignBody, flags: DevFlags, no
   if (flags.signUnavailable) throw apiError('UPSTREAM_UNAVAILABLE', '지금 서명을 저장하지 못했어요. 잠시 뒤 다시 보내 주세요.', 503);
   const next = changeStoredContract(contractId, flags, now, (detail) => {
     if (detail.status !== 'SIGNING') return invalidState(detail);
-    if (detail.mySafetyCheck !== 'PASS') throw apiError('SAFETY_CHECK_REQUIRED', '안전 확인을 먼저 해 주세요.', 409);
+    if (detail.mySafetyCheck !== 'PASS') throw apiError('INVALID_STATE', '안전 확인을 먼저 해 주세요.', 409);
     const signatures = detail.document?.signatures ?? [];
-    if (signatures.some((item) => item.role === detail.myRole)) throw apiError('ALREADY_SIGNED', '이미 서명했어요.', 409);
+    if (signatures.some((item) => item.role === detail.myRole)) throw apiError('INVALID_STATE', '이미 서명했어요.', 409);
     if (body.version !== (detail.document?.version ?? 1)) return invalidState(detail);
     if (!body.consents.readAll || !body.consents.eSignAgree) throw apiError('CONSENT_REQUIRED', '필수 확인을 모두 체크해 주세요.', 422);
     if (body.signImageBytes <= 0) throw apiError('VALIDATION_FAILED', '서명을 다시 그려 주세요.', 400);

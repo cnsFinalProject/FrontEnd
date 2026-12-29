@@ -237,8 +237,8 @@ export const REASON_LABEL: Readonly<Record<ChangeRejectReason, string>> = { MORE
  */
 export type SendFailure = 'sent' | 'mine' | 'theirs' | 'limit' | 'splits' | 'requests' | 'repaying' | 'schedule' | 'same' | 'failed' | 'unsure' | 'unread' | 'moved' | 'other';
 
+/** SPLIT_LIMIT_EXCEEDED 는 옛 이름이다. 명세 v0.6.77 부터는 나누기를 다 써도 CHANGE_LIMIT_EXCEEDED 로 온다(limitFailure 가 가른다) */
 const SEND_CODES: Readonly<Record<string, SendFailure>> = {
-  CHANGE_LIMIT_EXCEEDED: 'limit',
   SPLIT_LIMIT_EXCEEDED: 'splits',
   REQUEST_LIMIT_EXCEEDED: 'requests',
   REPAYMENT_IN_PROGRESS: 'repaying',
@@ -249,8 +249,14 @@ const SEND_CODES: Readonly<Record<string, SendFailure>> = {
 /** 결과를 모르는 실패. 503 도 넣는다: 게이트웨이가 약속 서비스에 닿지 못한 때와 닿았는데 답을 못 받은 때에 같은 코드를 준다(갚기 #112, #119 와 같음) */
 const unsureResult = ({ unknown, unavailable }: Failed): boolean => unknown || unavailable;
 
-/** fresh 는 실패 뒤 다시 읽은 약속. unread 면 다시 읽지 못함 */
-export function sendFailure(error: unknown, sent: readonly ScheduleItem[], fresh: Pick<Contract, 'status' | 'myRole' | 'pendingChange'> | undefined, unread: boolean): SendFailure {
+/** CHANGE_LIMIT_EXCEEDED 가 변경을 다 쓴 것인지 나누기만 다 쓴 것인지. 나누기를 보냈는데 남은 횟수로 알 수 없으면 서버 글로 알린다 */
+function limitFailure(limits: Contract['changeLimits'], type: ChangeType): SendFailure {
+  if (type !== 'SPLIT' || (limits && limits.changesUsed >= limits.changesMax)) return 'limit';
+  return limits && limits.splitsUsed >= limits.splitsMax ? 'splits' : 'other';
+}
+
+/** fresh 는 실패 뒤 다시 읽은 약속. unread 면 다시 읽지 못함. type 은 보낸 요청의 방법 */
+export function sendFailure(error: unknown, sent: readonly ScheduleItem[], fresh: Pick<Contract, 'status' | 'myRole' | 'pendingChange' | 'changeLimits'> | undefined, unread: boolean, type: ChangeType): SendFailure {
   const failed = readFailure(error);
   if (unread || !fresh) return 'unread';
   const pending = fresh.pendingChange;
@@ -261,6 +267,7 @@ export function sendFailure(error: unknown, sent: readonly ScheduleItem[], fresh
   if (fresh.status !== 'REPAYING') return 'moved';
   if (failed.code !== null && NOT_SENT_CODES.has(failed.code)) return 'failed';
   if (unsureResult(failed)) return 'unsure';
+  if (failed.code === 'CHANGE_LIMIT_EXCEEDED') return limitFailure(fresh.changeLimits, type);
   return (failed.code !== null && SEND_CODES[failed.code]) || 'other';
 }
 

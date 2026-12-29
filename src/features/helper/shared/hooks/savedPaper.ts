@@ -1,5 +1,5 @@
 // 서명이 저장된 것을 안 새 차용증 적어 두기(domain/changeSigned SavedPaper). 7m 과 묶음 서명, 7k 가 같이 쓴다. 주인 탁유진(27번)
-// 서버가 저장했다고 답했는데(성공, ALREADY_SIGNED) 약속 상세가 늦어 아직 「내 차례」일 때만 쓰인다. 쿼리 저장소에만 있어 로그아웃하면 같이 지워진다. 인증 번호와 지문은 적지 않는다.
+// 서버가 저장했다고 답했는데(성공, 옛 이름 ALREADY_SIGNED) 약속 상세가 늦어 아직 「내 차례」일 때만 쓰인다. 쿼리 저장소에만 있어 로그아웃하면 같이 지워진다. 인증 번호와 지문은 적지 않는다.
 
 import type { QueryClient } from '@tanstack/react-query';
 

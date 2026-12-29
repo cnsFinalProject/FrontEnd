@@ -262,6 +262,7 @@ test('받는 사이 그 차용증만 볼 수 없게 되어도(404) 넘기지 않
       };
       await reread(async () => Promise.reject(apiError(code, '', 404)));
       assert.ok(await screen.until(() => sheetTitle(screen) === '이 약속을 볼 수 없어요' && !shown()), `${name} a2`);
+      assert.deepEqual(screen.navigations, [], name);
       if (then === 'network') await reread(async () => Promise.reject(apiError('NETWORK_ERROR', '', 0)));
       if (then === 'success') {
         await reread(saved.getSignedDocument);
@@ -776,7 +777,7 @@ test('묶음 조정 요청을 받은 약속(7m 1081): 차용증을 열고 PDF �
     assert.ok(paper.has(signed.at(-1)?.docNo as string), scenario);
     await paper.close();
     // 없는 판과 두 사람이 서명하기 전인 새 판은 주지 않는다
-    await assert.rejects(readSigned(id, versions.length + 1), { code: 'VERSION_NOT_FOUND' }, scenario);
+    await assert.rejects(readSigned(id, versions.length + 1), { code: 'DOCUMENT_NOT_FOUND' }, scenario);
   }
 });
 
@@ -796,7 +797,7 @@ test('뷰어: 방금 읽은 캐시가 있어도 문서 목록을 다시 읽어, 
   const list = await readList(BORROWER_CONTRACT_ID);
   assert.equal(list.items.find((item) => item.kind === 'SIGNED' && item.version === 3)?.signedAt, null);
   client.setQueryData<DocumentList>(['documents', 'contract', BORROWER_CONTRACT_ID], list);
-  // 서버가 서명 전 판도 내준다고 놓는다(목업은 VERSION_NOT_FOUND 라 목록을 보지 않아도 넘어간다)
+  // 서버가 서명 전 판도 내준다고 놓는다(목업은 DOCUMENT_NOT_FOUND 라 목록을 보지 않아도 넘어간다)
   api.getSignedDocument = async () => readSigned(BORROWER_CONTRACT_ID, 1);
   const screen = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 3 }, client, 'web');
   assert.ok(await screen.until(() => screen.navigations.length > 0));
@@ -852,6 +853,43 @@ test('뷰어: 없는 판과 아직 서명 전인 판은 차용증 보기로 보�
   await denied.run(() => client.refetchQueries({ queryKey: ['documents', 'contract', BORROWER_CONTRACT_ID] }));
   assert.ok(await denied.until(() => sheetTitle(denied) === '이 약속을 볼 수 없어요'));
   assert.equal(denied.parts('PdfView').length, 0);
+});
+
+// 명세 v0.6.77 은 없는 판도 DOCUMENT_NOT_FOUND 로 준다. 약속을 볼 수 없는 것(NOT_PARTY, 약속 읽기의 CONTRACT_NOT_FOUND)과 섞지 않는다
+for (const code of ['DOCUMENT_NOT_FOUND', 'VERSION_NOT_FOUND']) {
+  test(`뷰어: 받은 적 없는 판이 없다고 하면(${code}) a2 가 아니라 차용증 보기로 보낸다`, async () => {
+    api.getSignedDocument = async () => Promise.reject(apiError(code, '', 404));
+    const screen = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 99 }, newClient(), 'web');
+    assert.ok(await screen.until(() => screen.navigations.length > 0));
+    assert.deepEqual(screen.navigations, [{ how: 'replace', to: { pathname: '/contract/[id]/sign/document', params: { id: String(BORROWER_CONTRACT_ID) } } }]);
+    assert.equal(sheetTitle(screen), undefined);
+  });
+
+  test(`차용증 보기: 처음부터 그 판이 없다고 하면(${code}) 볼 수 없다고 하지 않고, 다시 불러오면 문서 목록도 읽는다`, async () => {
+    api.getSignedDocument = async () => Promise.reject(apiError(code, '', 404));
+    const client = newClient();
+    const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, client, 'web');
+    assert.ok(await screen.until(() => sheetTitle(screen) !== undefined));
+    assert.equal(sheetTitle(screen), '약속을 불러오지 못했어요');
+    const lists = () => client.getQueryState(['documents', 'contract', MINJAE_CONTRACT_ID])?.dataUpdateCount ?? 0;
+    const before = lists();
+    api.getSignedDocument = saved.getSignedDocument;
+    await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+    assert.ok(await ready(screen));
+    assert.ok(await screen.until(() => lists() > before));
+  });
+}
+
+test('뷰어: 볼 수 없음(NOT_PARTY)이 온 뒤 문서가 없다고 해도 a2 그대로이고 다른 화면으로 보내지 않는다', async () => {
+  api.getSignedDocument = async () => Promise.reject(apiError('NOT_PARTY', '', 403));
+  const client = newClient();
+  const screen = await openScreen(VIEWER, { contractId: BORROWER_CONTRACT_ID, version: 1 }, client, 'web');
+  assert.ok(await screen.until(() => sheetTitle(screen) === '이 약속을 볼 수 없어요'));
+  api.getSignedDocument = async () => Promise.reject(apiError('DOCUMENT_NOT_FOUND', '', 404));
+  await screen.run(() => client.refetchQueries({ queryKey: ['documents', 'paper', BORROWER_CONTRACT_ID, 1], exact: true }));
+  await screen.wait(300);
+  assert.equal(sheetTitle(screen), '이 약속을 볼 수 없어요');
+  assert.deepEqual(screen.navigations, []);
 });
 
 test('안드로이드도 송금 전에 앱 안에서 PDF 를 그리고, 주소는 다른 앱에 넘기지 않는다', async () => {

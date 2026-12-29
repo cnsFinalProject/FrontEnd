@@ -21,6 +21,6 @@ export const isSameAcceptance = (a: Acceptance, b: Acceptance): boolean => a.cha
 /** 이 기기에서 서명이 저장된 것을 안 새 차용증: 서명을 보낸 판과, 보낼 때의 수락. 수락한 때를 모르면 다시 수락한 새 장과 가릴 수 없어 만들지 않는다 */
 export type SavedPaper = { version: number; changeId: number; answeredAt: string };
 
-/** 약속 상세가 아직 「내 차례」라고 해도, 서버가 저장했다고 답한(성공, ALREADY_SIGNED) 바로 그 판인지. 판을 모르면(null) 요청과 수락만 견준다 */
+/** 약속 상세가 아직 「내 차례」라고 해도, 서버가 저장했다고 답한(성공, 옛 이름 ALREADY_SIGNED) 바로 그 판인지. 판을 모르면(null) 요청과 수락만 견준다 */
 export const isSavedPaper = (saved: SavedPaper | null | undefined, change: Pick<ChangeRequest, 'changeId' | 'answeredAt' | 'status'> | null | undefined, paperVersion: number | null): boolean =>
   saved != null && change?.status === 'ACCEPTED' && saved.changeId === change.changeId && saved.answeredAt === change.answeredAt && (paperVersion === null || saved.version === paperVersion);

@@ -732,7 +732,7 @@ function termsBeforeSplit(rows: OriginalTerms['installments']): OriginalTerms['i
 
 /**
  * API-DOC-01 type=SIGNED 서명한 차용증 한 판: 갚기 이야기 약속(1046~1052)과 기본 이야기 약속의 문서 목록에 있는 판.
- * 목록에 없는 약속이나 판이면 null(VERSION_NOT_FOUND 는 부르는 쪽)
+ * 목록에 없는 약속이나 판이면 null(DOCUMENT_NOT_FOUND 는 부르는 쪽)
  */
 export function mockStorySigned(contractId: number, version: number, url: (documentId: number) => string, now = Date.now()): SignedDocument | null {
   const documents = STORIES[contractId]?.documents ?? documentLists[contractId];
@@ -839,7 +839,7 @@ function processRepay(
   }
   // 금액, 상환일, 진행 중 갚기
   if (scenario === 'paid' || item.status === 'PAID' || item.status === 'SUPERSEDED') throw apiError('INSTALLMENT_NOT_PAYABLE', '이미 갚은 회차예요.', 409);
-  if (body.amount !== item.amount) throw apiError('AMOUNT_MISMATCH', '보낸 금액이 회차 금액과 달라요.', 422);
+  if (body.amount !== item.amount) throw apiError('INVALID_STATE', '보낸 금액이 회차 금액과 달라요.', 409);
   if (item.dueDate > todayOf(contractId)) {
     const early = apiError('INSTALLMENT_NOT_DUE', '상환일 전이라 아직 갚을 수 없어요.', 422);
     early.details = { dueDate: item.dueDate };

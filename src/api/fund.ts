@@ -28,7 +28,7 @@ import type { CancelAccepted, CancelRequestResult, DisburseAccepted, DisburseReq
 
 /**
  * API-CTR-23 대여 송금. PIN 승인 한 번에 한 번만 부른다. 금액과 계좌는 서버가 정해 보내지 않는다.
- * ROLE_NOT_ALLOWED, PIN_APPROVAL_INVALID(403), INVALID_STATE, CANCEL_PENDING(409), INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED(422),
+ * ROLE_NOT_ALLOWED, PIN_APPROVAL_INVALID(403), INVALID_STATE(409, 취소 요청이 열려 있을 때도), INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED(422),
  * BANK_MAINTENANCE, UPSTREAM_UNAVAILABLE(503). 승인 토큰이 실려 https 로만 보낸다
  */
 export async function disburseLoan(contractId: number, body: DisburseRequest, idempotencyKey: string): Promise<DisburseAccepted> {
@@ -71,7 +71,7 @@ export function setTransferLogDevState(value: string | undefined): void {
 
 export type CancelAction = { kind: 'request' } | { kind: 'accept' | 'reject' | 'withdraw'; requestId: number };
 
-/** API-CTR-24~27. INVALID_STATE, FUNDING_IN_PROGRESS, CANCEL_ALREADY_OPEN(409), NOT_REQUEST_RECEIVER(403) */
+/** API-CTR-24~27. INVALID_STATE, FUNDING_IN_PROGRESS(409), ROLE_NOT_ALLOWED(403) */
 export async function sendCancelAction(contractId: number, action: CancelAction): Promise<CancelRequestResult | CancelAccepted> {
   if (USE_MOCK) {
     return mockCall((flags) => {

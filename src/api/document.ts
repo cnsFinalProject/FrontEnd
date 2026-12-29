@@ -72,7 +72,7 @@ export async function getDocument(documentId: number): Promise<DocumentDetail> {
 
 /**
  * API-DOC-01 서명 전 원문(type=ORIGINAL, 지금 버전). 응답의 content(원문 글)는 앱 가안(src/api/MISSING.md).
- * PDF 를 만드는 중이면 status GENERATING 으로 보고, 명세 오류 코드 DOCUMENT_GENERATING(409)으로 와도 같게 다룬다.
+ * PDF 를 만드는 중이면 status GENERATING 으로 보고, 옛 오류 코드 DOCUMENT_GENERATING(409)으로 와도 같게 다룬다.
  * 409 는 useOriginalDocument 가 오류가 아니라 「만드는 중」 값으로 받는다(originalState.ts generatingAsNull)
  */
 export async function getContractOriginal(contractId: number): Promise<OriginalDocument> {
@@ -205,13 +205,13 @@ function mockSigned(contractId: number, version: number, flags: DevFlags): Signe
     changeStorySigned(contractId, version, mockDocumentUrl) ??
     helperSigned(contractId, version, mockDocumentUrl) ??
     concludedSigned(contractId, version, mockDocumentUrl, flags) ??
-    mockFail('VERSION_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404)
+    mockFail('DOCUMENT_NOT_FOUND', '그 차용증을 찾을 수 없어요.', 404)
   );
 }
 
 /**
  * API-DOC-01 서명한 차용증 한 판(type=SIGNED, version). 대체된 예전 판도 같은 주소로 연다(F9e 「예전 차용증」).
- * downloadable 이 false 면(송금 전에 취소) 보기만 한다. 명세 오류 VERSION_NOT_FOUND(404), DOCUMENT_GENERATING(409)
+ * downloadable 이 false 면(송금 전에 취소) 보기만 한다. 없는 판이면 DOCUMENT_NOT_FOUND(404). 옛 이름 VERSION_NOT_FOUND 와 DOCUMENT_GENERATING(409)도 받는다
  */
 export async function getSignedDocument(contractId: number, version: number): Promise<SignedDocument> {
   if (USE_MOCK) {

@@ -666,6 +666,7 @@ const DIALOG_OF: Readonly<Record<string, HelperDialog>> = {
   REQUEST_LIMIT_EXCEEDED: 'a12',
 };
 
+/** ASSISTANT_DISABLED, RUN_NOT_WAITING_ANSWER 는 옛 이름이다. 명세 v0.6.86 부터 CONSENT_REQUIRED, INVALID_STATE 로 온다 */
 const RELOAD_CODES: ReadonlySet<string> = new Set([
   'ASSISTANT_DISABLED',
   'CONSENT_REQUIRED',
@@ -697,8 +698,9 @@ export function helperOutcome(error: ApiError, action: HelperAction): HelperOutc
   if (dialog) return { kind: 'dialog', dialog, contractId };
   if (error.code === 'SCHEDULE_INVALID') return { kind: 'invalid' };
   if (error.code === 'CONTRACT_NOT_SELECTABLE') return { kind: 'reload', toast: '지금은 고를 수 없는 약속이에요' };
-  // 이미 끝난 약속, 실행, 요청안. 연결 문제가 아니므로 다시 읽어 화면을 고른다. 그만두기와 버리기는 하려던 대로 된 것이라 말없이
-  if (error.code === 'INVALID_STATE') return { kind: 'reload', toast: action === 'stop' || action === 'discard' ? null : '그사이 내용이 바뀌었어요' };
+  // 이미 끝난 약속, 실행, 요청안. 연결 문제가 아니므로 다시 읽어 화면을 고른다. 그만두기와 버리기는 하려던 대로 된 것이라 말없이.
+  // 답하기는 이미 답한 질문이라(옛 RUN_NOT_WAITING_ANSWER 와 같이) 말없이
+  if (error.code === 'INVALID_STATE') return { kind: 'reload', toast: action === 'stop' || action === 'discard' || action === 'answer' ? null : '그사이 내용이 바뀌었어요' };
   if (RELOAD_CODES.has(error.code)) return { kind: 'reload', toast: null };
   return { kind: 'dialog', dialog: 'a11', contractId };
 }

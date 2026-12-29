@@ -20,7 +20,7 @@ export const isHelperPaper = (contractId: number): boolean => contractId === HEL
 
 function paperChange(contractId: number, version: number): ChangeRequest {
   const change = isHelperPaper(contractId) ? lastMockChange(contractId) : null;
-  if (change?.status !== 'ACCEPTED' || change.batchId !== null || version !== mockPaperVersion(contractId)) throw apiError('VERSION_NOT_FOUND', '원문이 없어요.', 404);
+  if (change?.status !== 'ACCEPTED' || change.batchId !== null || version !== mockPaperVersion(contractId)) throw apiError('DOCUMENT_NOT_FOUND', '원문이 없어요.', 404);
   return change;
 }
 
@@ -35,7 +35,7 @@ export function mockHelperSign(contractId: number, body: MockPaperSign, flags: D
   if (flags.signRequestLost) throw apiError('TIMEOUT', '응답이 늦어요. 잠시 뒤 다시 시도해 주세요.', 0);
   if (flags.signUnavailable) throw apiError('UPSTREAM_UNAVAILABLE', '지금 서명을 저장하지 못했어요. 잠시 뒤 다시 보내 주세요.', 503);
   const change = lastMockChange(contractId);
-  if (change?.status === 'APPLIED') throw apiError('ALREADY_SIGNED', '이미 서명했어요.', 409);
+  if (change?.status === 'APPLIED') throw apiError('INVALID_STATE', '이미 서명했어요.', 409);
   if (change?.status !== 'ACCEPTED' || isMockPeerUnsigned(contractId)) throw apiError('INVALID_STATE', '지금은 서명할 수 없어요.', 409);
   if (flags.signHashMismatch || body.docHash !== sha256Hex(mockHelperPaperBytes(contractId, body.version))) throw apiError('HASH_MISMATCH', '원문이 바뀌었어요. 원문을 다시 열어 주세요.', 409);
   if (flags.signIdentityMismatch || !body.identityVerificationId || usedIdentityIds.has(body.identityVerificationId)) throw apiError('IDENTITY_MISMATCH', '본인 확인이 안 됐어요.', 403);

@@ -729,7 +729,7 @@ export function closedStoryCertificate(documentId: number, url: (documentId: num
 }
 
 /**
- * API-DOC-01 type=SIGNED 서명한 차용증 한 판. 약속이나 판이 없으면 null(VERSION_NOT_FOUND 는 부르는 쪽).
+ * API-DOC-01 type=SIGNED 서명한 차용증 한 판. 약속이나 판이 없으면 null(DOCUMENT_NOT_FOUND 는 부르는 쪽).
  * 송금 전에 취소된 약속(민재님)은 downloadable false(보기만). terms 는 그 판 차용증에 적힌 조건
  */
 export function closedStorySigned(contractId: number, version: number, url: (documentId: number) => string, now = Date.now()): SignedDocument | null {

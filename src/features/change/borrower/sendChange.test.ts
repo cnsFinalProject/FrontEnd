@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type { CreateChangeRequest, SignedDocument } from '../../../types/index.ts';
 import { real } from '../../connect/shared/testing/renderScreen.ts';
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, failReads, failSigns, HELPER_ID, hidesWhenDenied, identity, leave, openChange, openHelperChange, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, signPaper, source, spy, story, tap, tapTwice, title, toasts, until, untilRetry } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, apiError, changeMock, failReads, failSigns, HELPER_ID, hidesWhenDenied, identity, leave, openChange, openHelperChange, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, signPaper, source, spy, story, tap, tapTwice, title, toasts, until, untilRetry } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -94,6 +94,23 @@ for (const [scenario, wanted] of [
     await send(screen);
     await until(screen, () => title(screen) === wanted);
     assert.deepEqual(screen.navigations, []);
+  });
+
+for (const code of ['CHANGE_LIMIT_EXCEEDED', 'SPLIT_LIMIT_EXCEEDED'])
+  test(`나누기만 다 씀(${code}): 변경을 다 썼다고 하지 않고 날짜 미루기를 권한다`, async () => {
+    const { changeStoryContract } = story;
+    Object.assign(story, {
+      changeStoryContract: (id: number) => {
+        const detail = changeStoryContract(id);
+        return detail?.changeLimits ? { ...detail, changeLimits: { ...detail.changeLimits, changesUsed: 1, splitsUsed: 3 } } : detail;
+      },
+      mockStorySend: () => {
+        throw apiError(code, '', 409);
+      },
+    });
+    const screen = await openChange('7a', editing);
+    await send(screen);
+    await until(screen, () => title(screen) === '더 나눌 수 없어요');
   });
 
 test('이미 막혀 있으면 들어오자마자 알리고 확인으로 가지 않는다', async () => {

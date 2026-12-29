@@ -51,7 +51,7 @@ export function disburse(contractId: number, body: DisburseRequest, key: string,
   changeStoredContract(contractId, flags, now, (detail) => {
     if (detail.myRole !== 'LENDER') throw apiError('ROLE_NOT_ALLOWED', '빌려주는 사람만 보낼 수 있어요.', 403);
     if (detail.status !== 'CONCLUDED') return invalidState(detail);
-    if (detail.pendingCancel?.status === 'REQUESTED') throw apiError('CANCEL_PENDING', '취소 요청에 답한 뒤 보낼 수 있어요.', 409);
+    if (detail.pendingCancel?.status === 'REQUESTED') throw apiError('INVALID_STATE', '취소 요청에 답한 뒤 보낼 수 있어요.', 409);
     if (flags.insufficientBalance) throw apiError('INSUFFICIENT_BALANCE', '주계좌 잔액이 모자라요.', 422);
     if (flags.fundDailyLimit) throw apiError('DAILY_LIMIT_EXCEEDED', '하루에 보낼 수 있는 한도를 넘었어요.', 422);
     if (flags.fundMaintenance) throw apiError('BANK_MAINTENANCE', '모의은행 점검 중이에요.', 503);
@@ -80,7 +80,7 @@ function answerCancel(contractId: number, requestId: number, by: 'requester' | '
     open = detail.pendingCancel;
     if (detail.status !== 'CONCLUDED' || !open || open.requestId !== requestId) return invalidState(detail);
     const mine = open.requesterRole === detail.myRole;
-    if (mine !== (by === 'requester')) throw apiError('NOT_REQUEST_RECEIVER', '요청을 받은 사람만 답할 수 있어요.', 403);
+    if (mine !== (by === 'requester')) throw apiError('ROLE_NOT_ALLOWED', '요청을 받은 사람만 답할 수 있어요.', 403);
     return next(detail);
   });
   if (flags.cancelReplyLost) throw timeout();
@@ -94,7 +94,7 @@ export function requestCancel(contractId: number, flags: DevFlags, now = Date.no
   const next = changeStoredContract(contractId, flags, now, (detail) => {
     if (detail.status === 'DISBURSING') throw apiError('FUNDING_IN_PROGRESS', '돈을 보내는 중이라 취소할 수 없어요.', 409);
     if (detail.status !== 'CONCLUDED') return invalidState(detail);
-    if (detail.pendingCancel) throw apiError('CANCEL_ALREADY_OPEN', '이미 취소 요청이 있어요.', 409);
+    if (detail.pendingCancel) throw apiError('INVALID_STATE', '이미 취소 요청이 있어요.', 409);
     nextRequestId += 1;
     return { ...detail, pendingCancel: openCancel(nextRequestId, detail.myRole, now) };
   });
