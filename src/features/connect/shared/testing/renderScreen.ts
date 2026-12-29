@@ -277,6 +277,8 @@ const FAKES: Record<string, unknown> = {
     // 주소 값을 읽는 화면. 시험에서는 setSearchParams 로 넣지 않으면 주소 값이 없다: 약속 상세 F5c 의 section 등(탁유진 11번 더함),
     // 모바일 웹 복귀 주소 값(F1b, F1h, F1j 의 useIdentityReturn, 탁유진 포트원 앱 창 더함)
     useLocalSearchParams: () => React.useSyncExternalStore(subscribeAddress, () => address.params),
+    // 로그인 문(MemberGate)이 막은 화면의 주소 값. 시험에서는 위와 같은 값(탁유진 4.1.6 더함)
+    useGlobalSearchParams: () => React.useSyncExternalStore(subscribeAddress, () => address.params),
     // 화면이 보이는 동안만 돈다. setFocused(false) 면 정리하고, 다시 true 면 새로 돈다(탁유진 16번 더함)
     useFocusEffect: (effect: () => void | (() => void)) => {
       const focused = React.useSyncExternalStore(subscribeAddress, () => address.focused);

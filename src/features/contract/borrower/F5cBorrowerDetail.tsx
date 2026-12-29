@@ -13,9 +13,9 @@
 // 회차 원장 「한 번에 갚기」, 버튼 「5만원 갚기」, 연체면 버튼 위 「지금 갚으면 연체가 풀려요. 연체 수수료는 없어요.」.
 // 기억한 답(API-AI-09)은 빌려준 사람별 목록이라 이 약속 상대의 답만 보인다(peerMemories). 끄면 서버가 모든 답을 지우므로 a4 글은 전체 목록으로 정한다.
 
-import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { BackHandler, Pressable, Text, View } from 'react-native';
 
 import { ASSISTANT_CONSENT_VERSION, useAssistantMemories, useAssistantSettings, useUpdateAssistantSettings } from '@/api/assistant';
 import { borrowerFooterReasons, changeBlockReason, peerMemories, repayBlockReason, repayLateNote } from '@/domain/contractDetail';
@@ -56,12 +56,25 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
   const once = useSingleFlight();
   const [agreed, setAgreed] = useState(false);
   const [dialog, setDialog] = useState<'on' | 'off' | null>(null);
-  const { view, installments, blocked } = data;
+  const { view, installments, blocked, rereadNotes } = data;
   /** s2, s3 에서 상세 구역으로. 그사이 상대가 답했을 수 있어 날짜 알림을 새로 읽는다 */
-  const toDetail = () => {
+  const toDetail = useCallback(() => {
     setSection('detail');
-    data.rereadNotes();
-  };
+    rereadNotes();
+  }, [rereadNotes]);
+
+  // s2, s3 에서는 안드로이드 뒤로 키도 앱바 뒤로처럼 상세 구역으로. 상세 구역과 불러오지 못함, 볼 수 없음에서는 기기 기본 동작 그대로
+  const inSection = section !== 'detail' && !blocked && Boolean(view);
+  useFocusEffect(
+    useCallback(() => {
+      if (!inSection) return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        toDetail();
+        return true;
+      });
+      return () => sub.remove();
+    }, [inSection, toDetail]),
+  );
 
   // 볼 수 없음(403, 404)이 먼저: 예전 data 로 그리지 않는다
   if (blocked || !view) {

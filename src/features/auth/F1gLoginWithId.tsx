@@ -23,7 +23,7 @@ import { toast } from '@/ui/toast';
 
 import { styles } from './F1gLoginWithId.styles';
 import { canSubmitLogin, isLoginFieldError, isSignupExpired, loginErrorText, routeAfterLogin, toLoginRequest } from './hooks/loginForm';
-import { leaveAuthTo } from './hooks/restartAt';
+import { leaveLoginTo } from './hooks/restartAt';
 
 /** 피그마 F1g 1649:462 수달 크기 */
 const OTTER_WIDTH = 128;
@@ -35,8 +35,8 @@ const OTTER_WIDTH = 128;
 function goAfterLogin(result: LoginResponse) {
   const next = routeAfterLogin(result);
   if (next === '/(tabs)/home' && result.replacedOtherDevice) toast('다른 기기의 로그인을 끊었어요');
-  // 아래 F1a 까지 걷어, 로그인 뒤 뒤로 가기로 다시 보이지 않게 한다
-  leaveAuthTo(next);
+  // 아래 F1a 까지 걷어, 로그인 뒤 뒤로 가기로 다시 보이지 않게 한다. 로그인 문이 막았던 화면이 있으면 홈 대신 그 화면으로(4.1.6)
+  leaveLoginTo(next);
 }
 
 export function F1gLoginWithId() {
