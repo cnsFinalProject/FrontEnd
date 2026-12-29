@@ -20,6 +20,7 @@ import type {
   ClosedType,
   ContractCard,
   ContractDetail,
+  ContractListResponse,
   DocumentItem,
   DocumentKind,
   DocumentList,
@@ -822,4 +823,13 @@ export function closedStoryCards(query: ClosedListQuery = {}, paidOff: readonly 
       return true;
     })
     .sort((a, b) => Date.parse(b.closedAt ?? '') - Date.parse(a.closedAt ?? ''));
+}
+
+/** 위 목록의 한 쪽. size 는 기본 20, 50 을 넘으면 50. cursor 는 앞 쪽 마지막 약속 번호이고, 모르는 값이면 400(명세 API-CTR-01) */
+export function closedStoryPage(cards: readonly ContractCard[], { cursor, size = 20 }: { cursor?: string; size?: number } = {}): ContractListResponse {
+  const last = cursor === undefined ? -1 : cards.findIndex((card) => String(card.contractId) === cursor);
+  if (cursor !== undefined && last < 0) throw apiError('VALIDATION_FAILED', '목록을 처음부터 다시 불러와 주세요.', 400);
+  const end = last + 1 + Math.min(size, 50);
+  const items = cards.slice(last + 1, end);
+  return { items, nextCursor: end < cards.length ? String(items.at(-1)?.contractId) : null, totalCount: cards.length };
 }

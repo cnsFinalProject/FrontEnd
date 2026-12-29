@@ -7,7 +7,7 @@
 
 import { useRouter } from 'expo-router';
 import { useEffect, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Keyboard, KeyboardAvoidingView, type NativeScrollEvent, type NativeSyntheticEvent, Platform, ScrollView, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { styles } from './Page.styles';
@@ -29,6 +29,9 @@ type Props = {
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
   /** 본문 스크롤 위치(F4c 원문을 끝까지 내렸는지). 주면 0.1초마다 한 번쯤 알린다 */
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  /** 본문 스크롤 칸의 높이와 안에 든 내용의 높이. onScroll 과 같이 lib/useNearEnd 가 끝 가까이인지 볼 때(F9d 이어 읽기) */
+  onLayout?: (event: LayoutChangeEvent) => void;
+  onContentSizeChange?: (width: number, height: number) => void;
   /** false 면 본문 스크롤을 멈춘다(F4c 손서명칸에 그리는 동안). 기본 true */
   scrollEnabled?: boolean;
 };
@@ -48,7 +51,7 @@ function useKeyboardShown(): boolean {
   return shown;
 }
 
-export function Page({ title, onBack, progress, children, footer, scroll = true, scrollRef, onScroll, scrollEnabled = true }: Props) {
+export function Page({ title, onBack, progress, children, footer, scroll = true, scrollRef, onScroll, onLayout, onContentSizeChange, scrollEnabled = true }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // 키보드가 떠 있으면 아래 안전 영역(홈 막대)은 키보드 뒤라 footer 아래 여백에서 뺀다
@@ -75,6 +78,8 @@ export function Page({ title, onBack, progress, children, footer, scroll = true,
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             onScroll={onScroll}
             scrollEventThrottle={onScroll ? 100 : undefined}
+            onLayout={onLayout}
+            onContentSizeChange={onContentSizeChange}
             scrollEnabled={scrollEnabled}
           >
             {children}

@@ -9,6 +9,7 @@ import type {
   ClosedType,
   Contract,
   ContractCard,
+  ContractListResponse,
   ContractStatus,
   DocumentItem,
   EndReason,
@@ -232,6 +233,11 @@ export function closedRow(card: ContractCard): ClosedRowView {
     tile,
     accessibilityLabel: [name, loginId, pill.text, endDate ? `${endDate} 끝남` : null, tile ? `${tile.label} ${tile.amount}` : null].filter(Boolean).join(', '),
   };
+}
+
+/** 읽어 둔 쪽을 한 줄로 잇는다. 서버 순서 그대로이고, 읽는 사이 약속이 끝나 쪽이 밀리면 같은 약속이 두 번 올 수 있어 한 번만 둔다 */
+export function closedCardsOf(pages: readonly ContractListResponse[]): ContractCard[] {
+  return [...new Map(pages.flatMap((page) => page.items).map((card) => [card.contractId, card])).values()];
 }
 
 /** 해마다 묶음(끝난 날 한국 해, 서버 순서 그대로 최신부터). 피그마 「2027년」, 「2026년」 */

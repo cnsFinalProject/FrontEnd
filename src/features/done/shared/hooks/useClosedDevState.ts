@@ -10,7 +10,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { useLayoutEffect, useReducer } from 'react';
 
-import { closedDevScenario, isClosedDevStateOn, isClosedMockKey, setClosedDevState, type ClosedDevScreen } from '@/api/contract';
+import { closedDevScenario, contractKeys, isClosedDevStateOn, isClosedMockKey, setClosedDevState, type ClosedDevScreen } from '@/api/contract';
 
 /** 이 화면이 고른 목업 상황과, 고른 횟수(화면을 처음부터 그리는 key) */
 type Applied = { scenario: string; turn: number };
@@ -27,7 +27,11 @@ export function useClosedDevState(screen: ClosedDevScreen, devState: string | un
     if (scenario === null || !focused) return;
     // 영수증에 갔다 돌아온 때처럼 상황이 그대로면 아무것도 하지 않는다(화면 상태와 늦는 문서의 시각을 그대로 둠)
     if (done && isClosedDevStateOn(screen, devState)) return;
-    if (setClosedDevState(screen, devState)) void client.resetQueries({ predicate: (query) => isClosedMockKey(query.queryKey) });
+    if (setClosedDevState(screen, devState)) {
+      // 이어 읽는 목록은 내 정보의 목록을 처음 값으로 받을 수 있어(useClosedContracts) 되돌리면 앞 상황이 남는다. 아예 지운다(화면은 key 가 바뀌어 새로 만든다)
+      client.removeQueries({ queryKey: contractKeys.closedPages });
+      void client.resetQueries({ predicate: (query) => isClosedMockKey(query.queryKey) });
+    }
     apply(scenario);
   }, [client, devState, done, focused, scenario, screen]);
 

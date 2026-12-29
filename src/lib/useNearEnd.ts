@@ -1,4 +1,4 @@
-// 목록 끝 가까이(이어 읽을 때)까지 내렸는지, 주인 탁유진(16번). 화면보다 짧은 목록도 끝으로 본다
+// 목록 끝 가까이(이어 읽을 때)까지 내렸는지, 주인 탁유진(16번). 화면보다 짧은 목록도 끝으로 본다. 알림함(F9a, F9b)과 끝난 약속 목록(F9d)이 쓴다
 
 import { useCallback, useRef, useState } from 'react';
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';

@@ -41,7 +41,7 @@ export function F10aMe() {
   const go = useNavigateOnce();
   const me = useMe();
   const closed = useContracts('CLOSED');
-  useRereadClosedLists();
+  useRereadClosedLists('list');
   const [logoutOpen, setLogoutOpen] = useState(false);
   const logout = useLogout({ onLoggedOut: () => returnToLogin() });
 
