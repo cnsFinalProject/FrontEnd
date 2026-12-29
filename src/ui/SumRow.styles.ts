@@ -24,8 +24,9 @@ export const styles = StyleSheet.create({
   },
   state: { flex: size.sumState },
   amountBox: { flex: size.sumAmount, justifyContent: 'flex-end' },
-  // 안 맞음: 상태 칸은 글 폭보다 줄지 않고(말줄임 없음), 금액 칸이 줄어든다
-  stateFit: { flexBasis: 'auto', flexShrink: 0 },
+  // 안 맞음: 두 칸을 글 폭부터 나누고, 금액이 커서 한 줄에 안 들어가면(1억 원 넘음 등) 금액 칸이 아랫줄로 간다
+  rowWrap: { flexWrap: 'wrap' },
+  stateFit: { flexBasis: 'auto', maxWidth: '100%' },
   amountFit: { flexBasis: 'auto' },
   // 좁은 화면, 큰 글자
   rowTight: { flexWrap: 'wrap', gap: spacing.s },

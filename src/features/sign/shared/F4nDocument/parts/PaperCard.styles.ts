@@ -2,7 +2,7 @@
 
 import { StyleSheet } from 'react-native';
 
-import { borderWidth, colors, gradients, linearGradient, radius, shadow, size, spacing, typography } from '@/ui/theme';
+import { borderWidth, colors, fonts, gradients, linearGradient, radius, shadow, size, spacing, typography } from '@/ui/theme';
 
 const strip = {
   flexDirection: 'row',
@@ -38,12 +38,17 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.okSoft,
   },
   pillText: { ...typography.rowPill, color: colors.action },
+  /** 대체된 판(7d s2, 7n) */
+  oldPill: { borderWidth: borderWidth.hairline, borderColor: colors.rejectLine, backgroundColor: colors.rejectBg },
+  oldPillText: { color: colors.muted },
   numbers: { gap: spacing.xxs, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   docNo: { ...typography.ledgerName, color: colors.ink },
   signed: { ...typography.note, color: colors.muted },
   inner: { gap: spacing.md, paddingHorizontal: spacing.md, paddingBottom: spacing.md },
   fixed: { ...strip, backgroundColor: colors.field },
   fixedText: { ...typography.homeSub, flex: 1, color: colors.labelStrong },
+  replaces: { ...typography.noteLoose, flex: 1, color: colors.labelStrong },
+  replacesNo: { fontFamily: fonts.bold, color: colors.ink },
   making: { ...strip, backgroundColor: colors.dueBadgeBg },
   makingText: { ...typography.bodyStrong, flex: 1, color: colors.dueBadgeText },
   buttons: { flexDirection: 'row', gap: spacing.s },

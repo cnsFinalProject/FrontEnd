@@ -7,6 +7,7 @@ import { hashKey, type Query, type QueryClient, useQuery, useQueryClient, type U
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
+import { changeKeys } from '@/api/change';
 import { contractKeys, useContract } from '@/api/contract';
 import { documentKeys, getSignedDocument, signedPaperKeys } from '@/api/document';
 import { fundKeys } from '@/api/fund';
@@ -94,18 +95,18 @@ export function usePaperDenied(contractId: number | undefined, version: number |
   return noContract ?? noList ?? noSigned;
 }
 
-/** 화면으로 돌아오면 약속(API-CTR-02), 문서 목록(API-DOC-02), 송금 기록(API-TR-06), 차용증(API-DOC-01)을 같이 다시 읽는다. 처음 들어올 때는 각 훅이 읽는다 */
-export function useReadOnReturn(contractId: number | undefined, version: number | null) {
+/** 화면으로 돌아오면 약속(API-CTR-02), 문서 목록(API-DOC-02), 송금 기록(API-TR-06), 차용증(API-DOC-01), 7n 이면(changed) 변경 이력과 회차를 같이 다시 읽는다. 처음 들어올 때는 각 훅이 읽는다 */
+export function useReadOnReturn(contractId: number | undefined, version: number | null, changed = false) {
   const focused = useIsFocused();
   const client = useQueryClient();
   const seen = useRef(focused);
   useEffect(() => {
     if (focused && !seen.current && contractId !== undefined) {
-      const keys = [contractKeys.detail(contractId), documentKeys.list(contractId), fundKeys.transfers(contractId), ...(version === null ? [] : [signedPaperKeys.detail(contractId, version)])];
+      const keys = [contractKeys.detail(contractId), documentKeys.list(contractId), fundKeys.transfers(contractId), ...(version === null ? [] : [signedPaperKeys.detail(contractId, version)]), ...(changed ? [changeKeys.history(contractId), contractKeys.installments(contractId)] : [])];
       for (const queryKey of keys) void client.refetchQueries({ queryKey, exact: true });
     }
     seen.current = focused;
-  }, [focused, client, contractId, version]);
+  }, [focused, client, contractId, version, changed]);
 }
 
 /** 보는 사이 송금이 도착해 상환 중이 되면 송금 기록(API-TR-06)을 한 번 다시 읽는다. 들어올 때 보낸 송금이 없었으면 스스로 다시 읽지 않는다 */

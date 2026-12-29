@@ -118,7 +118,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F6f 영수증 | 빌린 사람 | 「갚았어요」→「받았어요」 |
 | F9e 끝난 약속 상세 | 빌려준 사람 | 「받은 돈」→「갚은 돈」 |
 | 7d 변경 완료 | 빌린 사람 | 「갚을 날」→「받을 날」, 「냈어요」→「받았어요」 |
-| 7n 새 차용증 보기 | 둘 다 같음 | 없음 |
+| 7n 새 차용증 보기 | 둘 다 같음 | 낸 회차 말(「냈어요」, 「받았어요」)만 |
 
 ### 3-4. 피그마에 두 쪽이 다 그려진 화면은 파일을 나눈다
 - **F9c 완납:** 구역 1은 빌려준 사람(「모두 받았어요」), 구역 2는 「하린님 쪽, 다 갚았어요」. → `done/lender/F9cPaidOffLender.tsx`, `done/borrower/F9cPaidOffBorrower.tsx`. 완납 확인서 카드는 `done/shared/parts/PaidOffCertificate.tsx`로 같이 쓴다.
@@ -267,7 +267,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - F4e(4.4.4)로 만든 것: `lender/F4eSignProgress.tsx` 가 `lender/F4cReadAndSign/F4cSigned.tsx`(s3 기다림, s4 체결)에 앱바 제목 「서명 진행」, a1 글, 늦은 취소 안내를 넘긴다. a1 글은 F4h a2(s6)와 같아 `shared/parts/SignDialogs.tsx` `cancelAfterSignCopy` 를 같이 쓴다. 시험은 `lender/F4eSignProgress.test.ts`.
 - F4h(4.4.6)로 만든 것: `borrower/F4hSafetyToSign/`(`F4hSafetyToSign.tsx` 가 구역마다 `shared/SafetyCheck`, `shared/ReadAndSign` 에 빌리는 사람의 질문과 글을 넘김, `.copy.ts` a1, 서명 전 a2 글), `shared/hooks/repayPlanText.ts`(질문 3 아래 갚는 일정 한 줄), `shared/signScreen.ts`(서명 화면들이 같이 받는 값), 시험 도우미 `shared/testing/signing.ts`.
 - F4m(4.4.9)으로 만든 것: `borrower/F4mSafetyStop.tsx`(틀만. 본문은 F4b 와 같은 `shared/parts/SafetyStopBody.tsx`), 시험 `borrower/F4mSafetyStop.test.ts`. `SignRoute` 가 상세의 내 역할로 F4b 와 F4m 을 고른다.
-- F4n(4.4.10)으로 만든 것: `shared/F4nDocument/`(`F4nDocument.tsx` 차용증 보기, `F4nPdfViewer.tsx` 뷰어 s4, `.dialogs.tsx` a1 과 내려받기 실패, 아직 서명 전), `parts/PaperCard.tsx`, `parts/RecordCard.tsx`, `parts/PaperButton.tsx`, `hooks/signedPdf.ts`(받는 순서), `useSignedPaper`, `usePaperPdf`, `useSavePaper`, 글 `src/domain/signedPaper.ts`, 앱 안 PDF `src/ui/PdfView.tsx`(iOS, `.android.tsx`, `.web.tsx`), 안드로이드 임시 파일 `src/lib/pdfTempFile.android.ts`(시작은 `app/_layout.tsx`), 파일로 넘기기 `src/lib/pdfFile.ts`. 「송금 기록 ›」 줄은 F4o(4.4.11)로 간다. 보는 사이 송금이 도착하거나 돌아오면 다시 읽는다. 새 차용증(7n, 4.6.12)도 이 폴더를 이어 쓴다.
+- F4n(4.4.10)으로 만든 것: `shared/F4nDocument/`(`F4nDocument.tsx` 차용증 보기, `F4nPdfViewer.tsx` 뷰어 s4, `.dialogs.tsx` a1 과 내려받기 실패, 아직 서명 전), `parts/PaperCard.tsx`, `parts/RecordCard.tsx`, `parts/PaperButton.tsx`, `hooks/signedPdf.ts`(받는 순서), `useSignedPaper`, `usePaperPdf`, `useSavePaper`, 글 `src/domain/signedPaper.ts`, 앱 안 PDF `src/ui/PdfView.tsx`(iOS, `.android.tsx`, `.web.tsx`), 안드로이드 임시 파일 `src/lib/pdfTempFile.android.ts`(시작은 `app/_layout.tsx`), 파일로 넘기기 `src/lib/pdfFile.ts`. 「송금 기록 ›」 줄은 F4o(4.4.11)로 간다. 보는 사이 송금이 도착하거나 돌아오면 다시 읽는다. 새 차용증(7n, 4.6.12)도 이 폴더를 이어 쓴다: 읽기, 내려받기, 볼 수 없음은 `F4nDocument.tsx` 가 맡고 모양만 `change/shared/R7nNewDocument.tsx`.
 - 같이 쓰는 조각: 요약본 카드 `sign/shared/parts/SummaryCard.tsx`, 멈춤 화면 본문 `sign/shared/parts/SafetyStopBody.tsx`(F4b, F4m). 원문과 서명칸은 이미 정해진 `ui/sign/SignDocument`.
 
 ### 4-6. 대여 송금 `fund/` (주인 진성민)
@@ -357,7 +357,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 - 피그마 7d, 7n 제목은 「변경 합의서」지만 화면 글자는 이미 「새 차용증」이다(기능명세 v0.15부터 합의서 없음). 코드 이름도 `NewDocument`.
 - 바뀌기 전 / 후 회차 비교 카드는 `change/shared/parts/BeforeAfter.tsx`(7a, 7b, 7d, 7e, 7h, 7n).
 - 7a와 7b는 12.12에 새 차용증 서명 구역이 늘었다(7a s4b 원문 읽기, s4c 본인인증과 서명 / 7b s3b 원문 읽기, s3c 본인인증과 서명). 7b는 구역 5개라 큰 화면이다.
-- 7a~7f, 7h 는 12.16 판으로 만들었다(4.6.1~4.6.7). 받은 제안 셋(7b, 7e, 7h)은 두 역할이 같은 규칙이라 `change/shared/respond/` 의 흐름을 같이 쓰고, 7f 는 7a 의 화면을 쓴다. 7p(4.6.14)는 `R7pLenderChange.tsx`(기다림과 서명), `R7pRejected.tsx`(거절 결과), `SentHead.tsx` 이고, 보낸 뒤의 규칙은 7a 의 `R7aWaiting.tsx` 와 함께 `change/shared/hooks/useSentChange.ts` 를 쓴다. 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a~7f, 7h, 7p) 기준」.
+- 7a~7f, 7h 는 12.16 판으로 만들었다(4.6.1~4.6.7). 받은 제안 셋(7b, 7e, 7h)은 두 역할이 같은 규칙이라 `change/shared/respond/` 의 흐름을 같이 쓰고, 7f 는 7a 의 화면을 쓴다. 7p(4.6.14)는 `R7pLenderChange.tsx`(기다림과 서명), `R7pRejected.tsx`(거절 결과), `SentHead.tsx` 이고, 보낸 뒤의 규칙은 7a 의 `R7aWaiting.tsx` 와 함께 `change/shared/hooks/useSentChange.ts` 를 쓴다. 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 7o(4.6.13)는 `R7oEditInstallments.tsx` 이고 7a 화면(7f 도 같은 화면) 안에서 열린다. 셈과 글은 `src/domain/directEdit.ts`(테스트 있음), 날짜와 금액 칸은 7a 와 같이 `change/shared/parts/EditBoxes.tsx`. 7n(4.6.12)의 셈은 `src/domain/changedPapers.ts`. 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a~7f, 7h, 7p) 기준」, 「회차 직접 고치기(7o) 기준」, 「새 차용증 보기(7n) 기준」.
 
 ### 4-12. 도우미 `helper/` (주인 탁유진)
 
@@ -544,7 +544,7 @@ export const roleText = {
 | `Highlight` | 형광 밑줄 | F4a, F4f, F4h |
 | `InstallmentList` | 회차마다 칸, 노랑 줄기, 「둘로 나눠요」, 회색 글자 「냈어요」, 거절된 안 회색 줄기와 줄 그은 금액. F3a, F3b 는 받은 제안 회차 목록만 협상 안 `OfferTiles` 로 그리고 이 부품은 쓰지 않음 | F4c, F4j, 7번 |
 | `SumRow` | 합계 줄 「남은 돈 / ✓ 그대로예요 / 20만 원」. F3a 합계는 `InstallmentEditor` 안 한 줄로 그림 | 7번 |
-| `InstallmentEditor` | 회차 고치기 타일: 회차별 금액(눌러서 고침) + 합계 한 줄 + 「초기화」, 잠근 회차(7o). `src/ui/InstallmentEditor.tsx`(12.17 4.3.5) | F3a s1, s4, F3b s2, 7o |
+| `InstallmentEditor` | 회차 고치기 타일: 회차별 금액(눌러서 고침) + 합계 한 줄 + 「초기화」, 잠근 회차. `src/ui/InstallmentEditor.tsx`(12.17 4.3.5). 7o 는 회차마다 날짜도 고쳐 쓰지 않는다 | F3a s1, s4, F3b s2 |
 | `CountStepper` | 수 고르기 줄 「몇 번에 나눠 갚을까요 / − 3회 +」. `src/ui/CountStepper.tsx`(12.17 4.3.5) | F3a s1, s4, F3b s2 |
 | `DateSheet` | 날짜 고르기 알림창(앱 안 달력, 달 계산 `calendarMonth.ts`). `src/ui/DateSheet.tsx`(12.17 4.3.5, 결정 2) | F3a, F3b 갚을 기한, 7o |
 | `StatusPill` | 「연체 \| 12일」「상환 중 \| D-17」「서명 대기」 두 칸 또는 한 칸 알약(12.10 F1f, 12.16) | 홈 카드, 상세 |
@@ -562,7 +562,7 @@ export const roleText = {
 | `useStepScroll` | 다음 구역으로 자동 스크롤 | 흐름 화면 전부 |
 
 - 이름과 props는 [frontend.md](frontend.md) 「공통 부품」 표가 기준이다. 표에 없는 부품을 만들면 그 표와 이 목록에 같이 더한다.
-- 서명 부품 `ui/sign/SignDocument`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). `SignDocument` 는 원문 종이(4.4.3(1/2, PR #75)), 손서명칸은 `ui/sign/SignaturePad`(4.4.3(2/2))다. 필수 체크와 포트원 인증은 화면 쪽(`sign/shared/parts/SignPlate`, `hooks/useSignSubmit`)에 둔다. `ChangeQuota` 파일은 아직 없다. `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다. `InstallmentEditor` 는 F3a(4.3.5)가 먼저 써서 `ui/sign/` 이 아니라 `src/ui/InstallmentEditor.tsx` 로 만들었다(7o 도 같이 씀).
+- 서명 부품 `ui/sign/SignDocument`, `ChangeQuota`는 이름과 모양이 정해져 있다(진성민, [frontend.md](frontend.md) 「공통 부품」). `SignDocument` 는 원문 종이(4.4.3(1/2, PR #75)), 손서명칸은 `ui/sign/SignaturePad`(4.4.3(2/2))다. 필수 체크와 포트원 인증은 화면 쪽(`sign/shared/parts/SignPlate`, `hooks/useSignSubmit`)에 둔다. `ChangeQuota` 파일은 아직 없다. `ChangeQuota` 짧은 표시는 `InfoPill`, 회차 칸과 합계는 `InstallmentList`, `SumRow`를 쓴다. `InstallmentEditor` 는 F3a(4.3.5)가 먼저 써서 `ui/sign/` 이 아니라 `src/ui/InstallmentEditor.tsx` 로 만들었다.
 - 4.1.2에서 빼고 화면 작업 때 만드는 것: `Money`, `Empty`, `LoadingScreen`, `ErrorScreen`, `Note`, `useStepScroll`. (`PinPad`, `AccountChip`, `Toggle` 은 12.16 0번 묶음, `MoneyTile`, `TabBar`, `StatusPill` 은 1번 묶음, `InstallmentBar`, `Badge`, `DashedLine`, `RoleRoute`, `roleText` 는 12.21 4.5.1 로 만듦. 금액 글은 부품 `Money` 대신 `src/domain/money.ts` 계산으로 둠. `LoadingScreen`, `ErrorScreen` 은 3-1절대로 화면마다 `fallback` 으로 대신할 수 있음)
 
 ### 8-2. 역할 색 = `src/ui/roleColors.ts`
@@ -630,7 +630,7 @@ export const roleColors = {
 
 [^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 카카오톡과 알림함으로만 온다(API-CTR-04, 1차에는 휴대폰 푸시 없음). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞춘다(12.15 확정).
 
-- **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a나 F5d에서 창으로 띄움).
+- **주소 없이 같은 주소 안 상태로 그리는 화면:** F3c, F3d, F3f(`negotiate` 안 끝남 상태), F4b, F4m(`sign` 안 멈춤 상태), 7c(`change` 안 거절 결과), 7d(`change`, `change/review` 안 완료 상태), 7e(`change/review` 안 다시 온 제안), 7p(`change` 안 빌려준 사람 진행 상태), 7o(7a, 7f 화면 안에서 열림).
 - **계좌 등록 결과로 돌아오는 주소(F1c, F10b, 12.18 백엔드와 정함):** `baroborrow://openbanking/result?result=SUCCESS|FAILED`(app.json scheme). 금융결제원 → API-TR-12 → 서버가 이 주소로 302. 여는 방법은 앱 안 웹뷰가 아니라 `expo-web-browser` 의 `openAuthSessionAsync(authorizeUrl, 'baroborrow://openbanking/result')`. 이 주소로 앱이 열릴 때 「없는 화면」이 뜨지 않게 결과만 받고 돌려보내는 빈 경로 `app/openbanking/result.tsx` 를 테스트베드(P7) 때 더한다. 모의 모드에는 필요 없다. 그 파일이 생기기 전에는 없는 주소라 첫 진입으로 간다(`app/+not-found.tsx`).
 - `/(auth)/login`(F1a 시작)과 `/(auth)/login-id`(F1g 아이디로 로그인)는 이름이 비슷하지만 다른 화면이다.
 - 지금 있는 주소가 그리는 화면: `/(auth)/login` F1a(다른 기기 로그인으로 끊기면 주소 값 `reason=replaced` 가 붙지만 안내창은 없음), `/(auth)/signup` F1b, `/(auth)/account` F1c, `/(auth)/pin` F1d, `/(auth)/terms` F1m, `/(tabs)/home` F1e 또는 F1f, `/(tabs)/calendar` F5f, `/(tabs)/helper` F5d 또는 7j, 7k, 7l(약속이 두 개 이상인 요청안), `/(tabs)/me` F10a, `/(tabs)/me/notifications` F10h, `/(tabs)/me/closed` F9d, `/connect` F2a s1, `/connect/qr` F2a s2~s5, `/connect/invite` F2b s1~s3, `/connect/open/[contractId]` F2c s1~s3, `/connect/scan` F2d s1~s4, `/connect/failed` F2e, `/contract/[id]` F5a 또는 F5c, `negotiate` F3a 또는 F3b (끝나면 F3c, F3d, F3f), `sign` F4a, F4c, F4e 또는 F4h (멈추면 F4b, F4m), `fund` F4f 또는 F4i(보는 도중 도착하면 F4j), `fund/transfers` F4o, `repay` F6a 또는 F6b, `received` F5b 또는 F6e(빌린 사람이면 약속 상세로), `overdue` F8b 또는 F8d, `receipt/[no]` F6f, `done` F9c 또는 F9e, `change` 7a 또는 7f (이어서 7c, 7d, 7p), `change/review` 7m(묶음 요청) 또는 7b, 7h (이어서 7e, 7d).
@@ -700,7 +700,7 @@ src/features/
   change/
     lender/         R7bRespond/  R7eResent/  R7fOffer  R7pLenderChange/
     borrower/       SendChangeRoute  R7aSendRequest/  R7cRejected  R7hOfferReceived/  R7oEditInstallments
-    shared/         ReceivedChangeRoute  R7dChanged  R7dPapers  R7nNewDocument  respond/ (RespondChange  S1Proposal  S2Reason)  parts/BeforeAfter  parts/PlacesCard  parts/RepayingRow
+    shared/         ReceivedChangeRoute  R7dChanged  R7dPapers  R7nNewDocument  respond/ (RespondChange  S1Proposal  S2Reason)  parts/BeforeAfter  parts/EditBoxes  parts/PlacesCard  parts/RepayingRow
   helper/
     lender/         R7mBundleReceived/
     borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress/  R7lBundleCanceled/  parts/

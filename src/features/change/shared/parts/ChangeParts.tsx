@@ -64,7 +64,7 @@ export type DialogSpec = DialogCopy & {
   /** 머리 글. 없으면 그리지 않는다 */
   tag?: '확인' | '예외';
   primary: SheetAction & { busy?: boolean; danger?: boolean };
-  secondary?: SheetAction;
+  secondary?: SheetAction & { danger?: boolean };
   onClose: () => void;
 };
 

@@ -98,8 +98,8 @@ const URL_TTL_MS = 5 * 60_000;
  * 7a 고치기부터(s1), 7a-live 보내고 8초 뒤 상대가 수락하고 서명, 7a-wait 답 기다림(s3), 7a-accepted 수락은 했고 상대 서명 전, 7a-sign 내 서명 차례(s4),
  * 7a-live-reject 보는 동안 거절(a3), 7a-live-expired 답 기한 지남(a4), 7a-open 보내면 이미 보낸 요청이 있음(a1), 7a-theirs 상대가 먼저 보냄(a1b),
  * 7a-fail 앱이 보내지 못함(a2), 7a-limit 3번 다 씀(a6), 7a-tight 이미 나눈 2-1회차와 2-2회차가 하루 차이라 2-1회차는 못 바꿈, 7a-applying 두 사람이 서명했는데 아직 수락됨, 7a-repaying 갚기 결과 기다림, 7a-stale 그사이 남은 돈이 바뀜, 7a-lost 저장되고 응답만 못 받음, 7a-lost-none 첫 요청이 서버에 닿지 않음, 7a-lost-503 저장됐는데 답이 503,
- * 7a-withdraw-late 거두는 사이 상대가 먼저 수락, 7a-after-theirs 상대가 보낸 요청(2회차를 3월 7일로)을 내가 거절한 뒤.
- * 7c 거절됨, 7c-noreason 이유 없음, 7c-postpone 미루기가 거절됨, 7c-again 두 번째 거절, 7c-late 다시 제안 기한이 지나 끝남(a1), 7c-full 요청 3번 다 씀(a2), 7c-old 끝난 변경 뒤 일정이 바뀜. 뒤 셋은 requestId 를 붙인다.
+ * 7a-late 2회차 날이 5일 지남(7o 에서 지난 날짜), 7a-withdraw-late 거두는 사이 상대가 먼저 수락, 7a-after-theirs 상대가 보낸 요청(2회차를 3월 7일로)을 내가 거절한 뒤.
+ * 7c 거절됨, 7c-direct 직접 고쳐 셋으로 나눈 안이 거절됨(고쳐서 다시 제안하면 7o), 7c-noreason 이유 없음, 7c-postpone 미루기가 거절됨, 7c-again 두 번째 거절, 7c-late 다시 제안 기한이 지나 끝남(a1), 7c-full 요청 3번 다 씀(a2), 7c-old 끝난 변경 뒤 일정이 바뀜. 뒤 셋은 requestId 를 붙인다.
  * 7b 답하기(s1), 7b-postpone 날짜 미루기, 7b-nomessage 보낸 말 없음, 7b-sign 내 서명 차례(s3), 7b-signed 서명하고 상대를 기다림, 7b-expired a5, 7b-withdrawn a7, 7b-applied 새 일정,
  * 7b-a5 수락하면 기한 지남, 7b-repaying 수락하면 갚기 결과 기다림, 7b-balance 수락하면 남은 돈이 바뀜, 7b-lost, 7b-lost-none 위와 같음, 7b-503 저장 안 되고 답이 503, 7b-live-withdrawn 보는 동안 거둠, 7b-live-applied 상대까지 서명
  * 7d 변경 완료(내가 보낸 요청), 7d-making 새 차용증 PDF 를 만드는 중이고 8초 뒤 다 됨, 7d-lender 빌려준 사람 쪽, 7d-offer 받은 날짜 미루기를 수락해 바뀜.
@@ -112,8 +112,8 @@ const URL_TTL_MS = 5 * 60_000;
  */
 export const CHANGE_SCENARIOS = [
   '7a', '7a-live', '7a-wait', '7a-accepted', '7a-sign', '7a-live-reject', '7a-live-expired', '7a-open', '7a-theirs', '7a-fail', '7a-limit', '7a-repaying', '7a-stale',
-  '7a-lost', '7a-lost-none', '7a-lost-503', '7a-withdraw-late', '7a-tight', '7a-applying', '7a-after-theirs',
-  '7c', '7c-noreason', '7c-postpone', '7c-again', '7c-late', '7c-full', '7c-old',
+  '7a-lost', '7a-lost-none', '7a-lost-503', '7a-withdraw-late', '7a-tight', '7a-applying', '7a-after-theirs', '7a-late',
+  '7c', '7c-direct', '7c-noreason', '7c-postpone', '7c-again', '7c-late', '7c-full', '7c-old',
   '7b', '7b-postpone', '7b-nomessage', '7b-sign', '7b-signed', '7b-expired', '7b-withdrawn', '7b-applied', '7b-a5', '7b-repaying', '7b-balance', '7b-lost', '7b-lost-none', '7b-503',
   '7b-live-withdrawn', '7b-live-applied',
   '7d', '7d-making', '7d-lender', '7d-offer',
@@ -160,6 +160,8 @@ const PAID_ITEM = item('1', '2027-01-31', 100_000);
 const THIRD = item('3', '2027-03-31', 100_000);
 const BEFORE = [item('2', '2027-02-28', 100_000), THIRD];
 const SPLIT = [item('2-1', '2027-02-28', 72_000), item('2-2', '2027-03-05', 28_000), THIRD];
+/** 직접 고쳐 2회차를 셋으로 나눈 안 */
+const THREE = [item('2-1', '2027-02-28', 40_000), item('2-2', '2027-03-05', 30_000), item('2-3', '2027-03-12', 30_000), THIRD];
 const POSTPONED = [item('2', '2027-03-05', 100_000), THIRD];
 /** 이미 2회차를 나눈 일정. 2-1회차와 2-2회차가 하루 차이 */
 const TIGHT = [item('2-1', '2027-02-28', 72_000), item('2-2', '2027-03-01', 28_000), THIRD];
@@ -226,6 +228,8 @@ const STARTS: Partial<Record<ChangeScenario, Start>> = {
   '7a-theirs': { changes: [requestOf({ requesterRole: 'LENDER', message: '3월 5일에 나머지를 줘도 괜찮아요.' })], now: OPENED_AT },
   '7a-after-theirs': { changes: [requestOf({ ...REJECTED, ...POSTPONE, requesterRole: 'LENDER', after: [item('2', '2027-03-07', 100_000), THIRD], message: undefined, rejectMessage: null })], now: FIRST_SIGNED_AT },
   '7c': { changes: [requestOf(REJECTED)], now: FIRST_SIGNED_AT },
+  '7c-direct': { changes: [requestOf({ ...REJECTED, after: THREE, rejectReasonCode: 'MORE_INSTALLMENTS', rejectMessage: null })], now: FIRST_SIGNED_AT },
+  '7a-late': { now: '2027-03-05T02:00:00Z' },
   '7c-noreason': { changes: [requestOf({ ...REJECTED, rejectReasonCode: null, rejectMessage: null })], now: FIRST_SIGNED_AT },
   '7c-postpone': { changes: [requestOf({ ...REJECTED, ...POSTPONE })], now: FIRST_SIGNED_AT },
   '7c-again': { changes: [earlier(1), requestOf({ ...REJECTED, requestNo: 2 })], now: FIRST_SIGNED_AT },
@@ -447,13 +451,14 @@ export function changeStoryList(contractId: number): InstallmentList | null {
   const open = appliedMockChanges(contractId).at(-1)?.after ?? (isSplitBefore(scenario) ? TIGHT : BEFORE);
   const installments = [PAID_ITEM, ...open].map(({ label, dueDate, amount }, index): Installment => {
     const paid = index === 0 || (paidMore && label === '3');
+    const late = scenario === '7a-late' && appliedMockChanges(contractId).length === 0 && label === '2';
     return {
       installmentId: 9110 + (contractId === CHANGE_ANSWER_CONTRACT_ID ? 10 : 0) + index,
       label,
       dueDate,
       amount,
-      status: paid ? 'PAID' : 'SCHEDULED',
-      overdueDays: 0,
+      status: paid ? 'PAID' : late ? 'OVERDUE' : 'SCHEDULED',
+      overdueDays: late ? 5 : 0,
       paidAt: paid ? PAID_AT : null,
       payable: false,
       receiptDocumentId: null,
