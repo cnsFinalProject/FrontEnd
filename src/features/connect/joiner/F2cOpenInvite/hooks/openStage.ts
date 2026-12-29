@@ -1,6 +1,7 @@
 // F2c 로그인한 뒤 상태 → 구역, 알림창, 갈 곳 (순수 함수), 주인 진성민
 // 받기 전에는 초대 조회(API-CTR-12)로, 받거나 거절한 뒤(또는 INVALID_STATE)에는 계약 상세(API-CTR-02)로 고른다.
-// 받기 전에 초대받은 사람이 상세를 읽을 수 있는지 명세에 없어서(src/api/MISSING.md) 상세는 그때만 읽는다.
+// 서버는 받기 전과 거절한 뒤에는 초대받은 사람을 당사자로 보지 않아 상세를 주지 않는다(NOT_PARTY, src/api/MISSING.md). 그래서 상세는 그때만 읽고,
+// 초대는 이미 처리됐다는데(INVALID_STATE) 상세가 NOT_PARTY 면 거절한 초대로 본다.
 // 시간이 다 됐는지도 서버 답(INVITE_EXPIRED)으로만 정한다(폰 시계로 끝내지 않음).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -80,9 +81,12 @@ export function openStage(input: Input): OpenStage {
   if (out) return out;
 
   if (needsDetail(handled, inviteFailure)) {
+    const stage = detail ? detailStage(detail) : null;
+    // 받은 적이 없으면(상세를 읽은 적도, 이번에 받은 적도 없음) 당사자가 아니라는 답은 내가 거절했다는 뜻이다
+    const joined = acceptedAs !== null || (stage !== null && stage.kind !== 'loading');
+    if (detailFailure?.code === 'NOT_PARTY' && !joined) return { kind: 'declined' };
     // 서버가 볼 수 없는 약속이라고 했으면, 남아 있는 상세나 방금 받은 것으로 연결됨을 그리지 않는다
     if (MISSING.has(detailFailure?.code ?? '')) return { kind: 'missing' };
-    const stage = detail ? detailStage(detail) : null;
     // 받기 전에 읽어 둔 옛 상세면 새로 읽을 때까지 기다린다
     if (stage && stage.kind !== 'loading') return stage;
     if (acceptedAs) return { kind: 'connected', write: acceptedAs === 'BORROWER', offerArrived: false };

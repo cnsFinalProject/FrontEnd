@@ -66,12 +66,19 @@ test('받은 뒤: 상세를 못 읽어도 초대의 역할로 s3, 빌려주는 �
 
 test('받은 뒤 서버가 볼 수 없는 약속이라고 하면 남은 상세나 방금 받은 것이 있어도 없는 약속', () => {
   for (const code of ['NOT_PARTY', 'CONTRACT_NOT_FOUND']) {
-    for (const base of [{ acceptedAs: 'BORROWER' as const }, { detail: detail() }, {}]) {
+    for (const base of [{ acceptedAs: 'BORROWER' as const }, { detail: detail() }]) {
       assert.deepEqual(at({ handled: true, hasInvite: true, ...base, detailFailure: fail(code, 404) }), { kind: 'missing' }, code);
     }
   }
   // 잠깐 못 읽은 것이면 연결됨 그대로
   assert.deepEqual(at({ handled: true, hasInvite: true, detail: detail(), detailFailure: fail('TIMEOUT', 0) }), { kind: 'connected', write: true, offerArrived: false });
+});
+
+test('받은 적 없이 상세가 NOT_PARTY 면 거절한 초대(서버는 받지 않은 사람을 당사자로 보지 않음), 없는 약속은 그대로', () => {
+  for (const base of [{ handled: true, hasInvite: true }, { inviteFailure: fail('INVALID_STATE', 409) }, { handled: true, detail: detail({ status: 'WAITING_PEER', myAction: 'CONFIRM_PEER' }) }]) {
+    assert.deepEqual(at({ ...base, detailFailure: fail('NOT_PARTY', 403) }), { kind: 'declined' });
+    assert.deepEqual(at({ ...base, detailFailure: fail('CONTRACT_NOT_FOUND', 404) }), { kind: 'missing' });
+  }
 });
 
 test('이 화면 것이 아닌 계약: 협상이 더 진행됨, 서명 뒤, QR, 내가 보낸 초대', () => {
