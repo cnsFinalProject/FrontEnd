@@ -1,7 +1,8 @@
 // F4f 대여 송금, 피그마 「1208 프론트」 F4f 1258:4657(긴 화면 1258:31810, 12.15 A3), 빌려주는 사람(박도윤), 주인 진성민(4.4.5)
 // 기능: F-TR-02, F-CTR-22, F-CTR-23, F-TR-19. API: API-USR-09(F1iConfirmPin), API-CTR-23, API-TR-13, API-CTR-24~27, API-CTR-02.
 // s1 보내기 전 → s2 PIN(F1iConfirmPin, 탁유진) → s4 도착. s1b 내 취소 요청의 답 기다림. 결과가 5초를 넘으면 확인 중 화면과 a11.
-// 피그마에 없는 상태: 확인 중 화면(a11 을 닫거나 다시 들어왔을 때), 상대 취소 요청을 닫은 뒤(F4i s1 의 같은 상태와 같은 버튼), 보는 도중 취소됨.
+// 주계좌가 없으면 PIN 을 받지 않고 a0(F2a 와 같은 창)으로 계좌 등록을 안내한다.
+// 피그마에 없는 상태: 주계좌 없음, 확인 중 화면(a11 을 닫거나 다시 들어왔을 때), 상대 취소 요청을 닫은 뒤(F4i s1 의 같은 상태와 같은 버튼), 보는 도중 취소됨.
 // 이동: 「나중에 보낼게요」, 「홈으로」, 앱바 뒤로 → 홈. s4 「보낸 기록 보기」 → /contract/[id]/fund/transfers(F4o). 취소됨 「끝난 약속 보기」 → /contract/[id]/done(F9e).
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -24,6 +25,7 @@ import { Otter } from '@/ui/Otter';
 import { Page } from '@/ui/Page';
 import { toast } from '@/ui/toast';
 
+import { A0NoMainAccount } from '../../../connect/shared/A0NoMainAccount';
 import { UnreadNotice } from '../../../negotiate/shared/parts/UnreadNotice';
 import { AgreeCancel, CancelReceived } from '../../shared/CancelAnswer.dialogs';
 import { cancelFailTitle, cancelLanded } from '../../shared/hooks/cancelResult';
@@ -61,7 +63,8 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
 
   const cancelSending = useCancelSending(contractId);
   const unread = useFundUnread(contractId, updatedAt);
-  const flow = useFundFlow({ contractId, userId: me.userId, stage, updatedAt, canSend: amount !== undefined && !cancelSending && !unread });
+  const hasAccount = Boolean(me.primaryAccount);
+  const flow = useFundFlow({ contractId, userId: me.userId, stage, updatedAt, hasAccount, canSend: amount !== undefined && !cancelSending && !unread });
 
   const [dialog, setDialog] = useState<'ask' | 'agree' | null>(null);
   /** a7 을 닫아 둔 요청 번호. 새 요청이 오면 다시 뜬다 */
@@ -93,6 +96,11 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
     );
 
   const goHome = () => go(onHome);
+  // 가입을 마친 회원은 F10b(계좌 등록 CHANGE), 가입을 덜 마쳤으면 연결 화면과 같은 F1c. F1c 는 가입 대기만 쓸 수 있다(API-USR-08)
+  const toRegister = () => {
+    flow.closeAskAccount();
+    go(() => (me.status === 'PENDING' ? router.push('/(auth)/account') : router.push('/(tabs)/me/account', { withAnchor: true })));
+  };
   const toDone = () => go(() => router.replace({ pathname: '/contract/[id]/done', params: { id: String(contractId) } }));
 
   if (flow.step === 'pin' || flow.step === 'sending') {
@@ -155,6 +163,7 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
       </>
     );
   } else {
+    if (!hasAccount) title = '주계좌를 먼저\n등록해 주세요';
     plate = <SendPlate money={money} peerCall={peerCall} deadline={detail.disburseDueAt} cancel="none" />;
     actions = (
       <>
@@ -178,6 +187,7 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
         <View style={styles.actions}>{actions}</View>
       </Page>
       <SendFailed copy={flow.alert && failCopy(flow.alert, money, peerCall, `${callName(me.name)}님`, again, flow.held && !cancelled)} again={again} onClose={flow.closeAlert} />
+      <A0NoMainAccount visible={quiet && stage === 'ready' && flow.askAccount} why="주계좌가 있어야 보낼 수 있어요." onClose={flow.closeAskAccount} onRegister={toRegister} />
       <StillChecking visible={flow.slowNotice && waiting} accepted={flow.accepted} onHome={goHome} onClose={flow.closeSlowNotice} />
       <AskCancel visible={quiet && stage === 'ready' && dialog === 'ask'} peerCall={peerCall} busy={cancelSending} onSend={() => act({ kind: 'request' })} onClose={() => setDialog(null)} />
       <CancelReceived

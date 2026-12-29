@@ -5,7 +5,7 @@ import { accountLine } from '@/domain/me';
 import type { AccountView } from '@/types';
 import { Sheet } from '@/ui/Sheet';
 
-type Props = { visible: boolean; account: AccountView | undefined; busy: boolean; onClose: () => void; onChange: () => void };
+type Props = { visible: boolean; account: AccountView | undefined; first: boolean; busy: boolean; onClose: () => void; onChange: () => void };
 
 /** a2 계좌 등록(API-TR-11) 실패. 「다시 하기」는 다시 등록, 닫으면 창만 닫고 s1 에 머문다 */
 export function A2RegisterFailed({ visible, busy, onRetry, onClose }: { visible: boolean; busy: boolean; onRetry: () => void; onClose: () => void }) {
@@ -21,16 +21,16 @@ export function A2RegisterFailed({ visible, busy, onRetry, onClose }: { visible:
   );
 }
 
-/** a1 「바꾸기」 → 주계좌 바꾸기(API-USR-07) 뒤 F10a + 토스트, 「그대로 두기」 → 창 닫고 s2 */
-export function A1ChangeAccount({ visible, account, busy, onClose, onChange }: Props) {
+/** a1 「바꾸기」 → 주계좌 바꾸기(API-USR-07) 뒤 F10a + 토스트, 「그대로 두기」 → 창 닫고 s2. first(쓰던 주계좌가 없음)면 바꾼다고 하지 않는다 */
+export function A1ChangeAccount({ visible, account, first, busy, onClose, onChange }: Props) {
   return (
     <Sheet
       visible={visible}
       tag={null}
-      title="주계좌를 바꿀까요?"
-      body={`${account ? `${accountLine(account)}\n` : ''}지금 주계좌는 더 쓰지 않아요.`}
-      primary={{ label: '바꾸기', onPress: onChange, busy }}
-      secondary={{ label: '그대로 두기', onPress: onClose }}
+      title={first ? '이 계좌를 주계좌로 등록할까요?' : '주계좌를 바꿀까요?'}
+      body={[account && accountLine(account), first ? null : '지금 주계좌는 더 쓰지 않아요.'].filter(Boolean).join('\n')}
+      primary={{ label: first ? '등록하기' : '바꾸기', onPress: onChange, busy }}
+      secondary={{ label: first ? '닫기' : '그대로 두기', onPress: onClose }}
       onClose={onClose}
     />
   );
