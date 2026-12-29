@@ -50,7 +50,7 @@ const openChange = (contractId: number) => router.push({ pathname: '/contract/[i
 /** 묶음의 새 차용증 서명. 주소 파일이 아직 없어 7k 가 버튼을 잠근다(domain/helper signScreens). 화면이 생기면 `as Href` 를 뺀다 */
 const openBatchSign = (batchId: number) => router.push(`/change-batch/${batchId}/sign` as Href);
 
-/** 들어온 약속 상세나 연체 화면으로 돌아간다. 뒤에 쌓인 화면이 없으면(푸시로 바로 열림) 새로 연다 */
+/** 들어온 약속 상세나 연체 화면으로 돌아간다. 뒤에 쌓인 화면이 없으면(카카오톡에서 바로 열림) 새로 연다 */
 function backTo(contractId: number, overdue: boolean): void {
   const params = { id: String(contractId) };
   const to = overdue ? { pathname: '/contract/[id]/overdue' as const, params } : { pathname: '/contract/[id]' as const, params };

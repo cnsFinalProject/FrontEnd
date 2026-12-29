@@ -337,6 +337,7 @@ test('b2 지금 일정으로 갚을 수 있음, b3 빌린 약속 없음', async 
   const fine = await openAt('b2', '내가 빌린 약속');
   assert.ok(fine.has('다음 갚는 날 2/28(일)'));
   assert.ok(fine.has('지금 일정으로\n갚을 수 있어요'));
+  assert.ok(fine.has('갚는 날 7, 5, 3, 1일 전에\n모자라면 알려 드릴게요'));
   await fine.press('도윤님 약속 보기');
   assert.deepEqual(fine.navigations.at(-1), { how: 'push', to: { pathname: '/contract/[id]', params: { id: '1071' } } });
   await closeScreens();

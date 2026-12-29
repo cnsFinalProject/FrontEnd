@@ -154,7 +154,7 @@ export function optionViews(view: OverdueView, peerName: string | null | undefin
     { key: 'postpone', title: '날짜 미루기 요청', desc: `${view.names} 날짜를 미뤄요.\n${peer}이 수락하고 서명하면 바뀌어요` },
     // 배지는 피그마대로 「AI 도우미」(F5c, F5d 와 같은 글)
     { key: 'helper', title: '상환 일정 도우미', desc: '갚을 일정을 같이 짜 드려요', mark: 'AI 도우미' },
-    { key: 'notify', title: '날짜만 알리기', desc: `조건은 그대로 두고, 갚을 날만 ${peer} 화면에 보여요` },
+    { key: 'notify', title: '갚을 날 남기기', desc: `조건은 그대로 두고, 갚을 날만 ${peer} 화면에 보여요` },
   ];
 }
 
@@ -242,9 +242,9 @@ export function noteMessage(payDate: string, names: string, reason: string): str
   return `${first}\n${ended}`.slice(0, OVERDUE_MESSAGE_MAX);
 }
 
-/** s3 아래 주 버튼 「3/5에 갚겠다고 알리기」. 날짜를 고르기 전에는 「갚겠다고 알리기」(잠김) */
+/** s3 아래 주 버튼 「3/5에 갚겠다고 남기기」. 날짜를 고르기 전에는 「갚겠다고 남기기」(잠김) */
 export function sendLabel(payDate: string | null): string {
-  return payDate ? `${shortDate(payDate)}에 갚겠다고 알리기` : '갚겠다고 알리기';
+  return payDate ? `${shortDate(payDate)}에 갚겠다고 남기기` : '갚겠다고 남기기';
 }
 
 /** a1 확인 창 본문(2342:510 근처) */
@@ -252,10 +252,8 @@ export function confirmBody(payDate: string, peerName: string | null | undefined
   return `${shortDateWithDay(payDate)}에 갚겠다는 말이\n${peerCall(peerName)} 화면에도 보여요.\n약속 조건은 그대로예요.`;
 }
 
-/** a2 보내기 실패 본문 */
-export function sendFailBody(peerName: string | null | undefined): string {
-  return `연결이 잠시 끊겨서\n${peerCall(peerName)}께 보내지 못했어요.\n적은 날짜와 사정은 그대로 있어요.`;
-}
+/** a2 남기기 실패 본문. 결과를 끝내 확인하지 못했을 때도 이 창이다(다시 누르면 내역부터 봐서 두 번 남기지 않음) */
+export const SEND_FAIL_BODY = '연결이 잠시 끊겨서\n갚을 날을 남기지 못했어요.\n적은 날짜와 사정은 그대로 있어요.';
 
 /** s4 알린 내용(2342:355) */
 export type SentView = {
@@ -279,7 +277,7 @@ export function sentView(note: OverdueNote, peerName: string | null | undefined)
     sentDay: dayOf(note.createdAt),
     reason: note.reason,
     owed: `${names} ${amount}`,
-    note: `${shortDate(note.payDate)} 전에 갚아도 돼요.\n날짜를 고치면 옛 알림도 남아요.`,
+    note: `${shortDate(note.payDate)} 전에 갚아도 돼요.\n날짜를 고쳐도 옛 기록은 남아요.`,
   };
 }
 

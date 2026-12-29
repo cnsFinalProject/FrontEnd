@@ -555,7 +555,7 @@ test('목업 알림마다 가는 곳', async () => {
   assert.deepEqual([await visit(doyun, '민재님'), await visit(doyun, '나눠 갚고'), await visit(doyun, '하린님과 약속을 맺었어요')], ['/contract/[id] 1043', '/contract/[id] 1042', '/contract/[id] 1042']);
   assert.deepEqual(
     [await visit(doyun, '5만원을 다 갚았어요'), await visit(doyun, '3일 남았어요'), await visit(doyun, '유나님과')],
-    ['/contract/[id]/receipt/[no] 1303 1 inbox', 'sheet', 'sheet'],
+    ['/contract/[id]/done 1303 paid', 'sheet', 'sheet'], // 마지막 회차는 FULLY_PAID 라 영수증이 아니라 끝난 약속(한 번에 갚은 약속이라 F9e)
   );
 });
 

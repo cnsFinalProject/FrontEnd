@@ -75,7 +75,7 @@ export type DevFlags = {
   /** 다른 기기 로그인 끊음: 로그인 응답 replacedOtherDevice=true → F1g 토스트 「다른 기기의 로그인을 끊었어요」(F-USR-14) */
   loginReplacedDevice: boolean;
   /**
-   * 다른 기기에서 로그인됨: 다음 목업 요청이 SESSION_REPLACED(401) → 토큰을 지우고 F1a 알림창 a2. 세션이 끝나면 저절로 꺼진다(mock/index.ts).
+   * 다른 기기에서 로그인됨: 다음 목업 요청이 SESSION_REPLACED(401) → 토큰을 지우고 F1a(안내창 없음, F-USR-14). 세션이 끝나면 저절로 꺼진다(mock/index.ts).
    * 아래 것과 함께, 스위치 전체를 손으로 적는 다른 목업 시험이 이 둘까지 적지 않아도 되게 선택 값이다
    */
   sessionReplaced?: boolean;
@@ -254,7 +254,7 @@ export const DEV_FLAG_LABELS: Record<DevFlag, string> = {
   cancelReplyLost: '취소 요청 응답 못 받음(F4f)',
   kakaoNotLinked: '카카오 미연동 로그인(F1a a1)',
   loginReplacedDevice: '다른 기기 로그인 끊음(F1g)',
-  sessionReplaced: '다른 기기에서 로그인됨(F1a a2)',
+  sessionReplaced: '다른 기기에서 로그인됨(F1a)',
   sessionEnded: '로그인 끝남(F1a)',
   loginRateLimited: '로그인 너무 많이 시도(F1g)',
   noMainAccount: '주계좌 없음(F2a a0)',

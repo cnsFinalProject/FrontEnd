@@ -1,5 +1,5 @@
 // F8d 사정 알림 받기, 피그마 1208 프론트 12.20 F8d 2349:49, 빌려준 사람 화면, 주인 탁유진(12번)
-// 기능: F-TR-10 날짜만 알리기(받는 쪽). API: API-CTR-02 상세, API-TR-03 회차, API-TR-10 날짜 알림 내역, API-TR-09 답하기.
+// 기능: F-TR-10 갚을 날 남기기(받는 쪽). API: API-CTR-02 상세, API-TR-03 회차, API-TR-10 날짜 알림 내역, API-TR-09 답하기.
 // 구역: s1 하린님이 알렸어요 → 「알겠어요」 → s2 알겠다고 했어요 / 「거절하기」 → a1 → s3 거절했어요. 답해도 약속 조건과 연체는 그대로다.
 // 보는 알림: 내역의 가장 최근 알림(고쳐서 다시 보낸 알림이 최신, 옛 알림은 「지난 알림」 줄로 흐리게 = b1).
 // 상태: b2 이미 답한 알림(답 버튼 대신 회색 상태 줄), b3 그 사이 그 회차를 받음(답 버튼 흐리게 + 이유, 기준은 알림의 회차가 모두 PAID, 12-22 총괄 결정 5).
@@ -247,7 +247,7 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
                 <InfoRow label={`${peer}이 알린 날`} value={dayOf(note.createdAt)} />
                 {owedRow}
               </BigDateTile>
-              <Text style={shared.plateNote}>{`${peer}이 날짜를 고치면 옛 알림도 남아요`}</Text>
+              <Text style={shared.plateNote}>{`${peer}이 날짜를 고쳐도 옛 기록은 남아요`}</Text>
             </StepCard>
           </View>
         </Page>
@@ -337,7 +337,7 @@ export function F8dReasonReceived({ contract }: RoleScreenProps) {
               ) : null}
               {settled ? null : <CompareTile view={compareView(note)} />}
               <PeerHeader role="lender" peerName={peerName} card={plainCard(detailCard(list, 'lender', today))} />
-              {settled ? null : <Text style={shared.plateNote}>알림만 받은 거라 약속 조건과 연체는 그대로예요</Text>}
+              {settled ? null : <Text style={shared.plateNote}>날짜만 남긴 거라 약속 조건과 연체는 그대로예요</Text>}
             </StepCard>
           </View>
         </Page>

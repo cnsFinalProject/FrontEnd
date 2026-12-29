@@ -194,9 +194,9 @@ test('같은 약속 두 쪽: 1049 가 F8b 에서 알리면 1061 상세에 보이
   const notify = await openScreen(OVERDUE, { contractId: 1049 }, newClient());
   assert.ok(await notify.until(() => notify.canPress('방법 고르기')));
   await notify.press('방법 고르기');
-  await notify.run(() => (notify.parts('Pressable').find((part) => (part as Labeled).accessibilityLabel?.startsWith('날짜만 알리기')) as Labeled).onPress());
+  await notify.run(() => (notify.parts('Pressable').find((part) => (part as Labeled).accessibilityLabel?.startsWith('갚을 날 남기기')) as Labeled).onPress());
   await notify.run(() => (notify.parts('DateSheet')[0] as { onPick: (date: string) => void }).onPick('2027-03-08'));
-  await notify.press('3/8에 갚겠다고 알리기');
+  await notify.press('3/8에 갚겠다고 남기기');
   await notify.run(() => (notify.sheet() as { primary: { onPress: () => void } }).primary.onPress());
   assert.ok(await notify.until(() => plate(notify, '알린 내용')));
   await closeScreens();
