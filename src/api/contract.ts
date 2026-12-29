@@ -280,7 +280,7 @@ export function mockInstallmentList(contractId: number, flags: DevFlags): Instal
 export const RECEIPT_FILL_LIMIT_MS = 2_000;
 
 /**
- * API-TR-03 의 receiptDocumentId 는 문서 서비스만 아는 값이라 늘 null 로 온다(최다인님 12-29). 다 낸 회차의 번호가 비어 있을 때만
+ * receiptDocumentId 는 문서 서비스만 아는 값이라 API-TR-03 응답에 없다(명세 v0.6.88, 최다인님 12-29). 다 낸 회차의 번호가 비어 있을 때만
  * 문서 목록(API-DOC-02)을 읽어 채운다. 문서 읽기가 실패하거나 한도를 넘으면 회차를 받은 그대로 준다(회차 화면이 문서 때문에 막히지 않게).
  * timeoutMs 는 요청 하나의 한도라, 그 사이 토큰 재발급까지 걸려도 넘지 않게 전체 시간도 같은 한도로 잰다
  */

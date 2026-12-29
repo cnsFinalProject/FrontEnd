@@ -885,7 +885,7 @@ export type Installment = {
   paidAt?: string | null;
   /** 지금 갚을 수 있으면 true. 앱은 이 값으로 갚기 버튼을 켠다 */
   payable: boolean;
-  /** 영수증이 있으면. 서버(API-TR-03)는 늘 null 이라 앱이 문서 목록(API-DOC-02)에서 채운다(src/api/contract.ts getInstallments) */
+  /** 영수증이 있으면. 서버(API-TR-03)는 주지 않고(명세 v0.6.88) 앱이 문서 목록(API-DOC-02)에서 채운다(src/api/contract.ts getInstallments) */
   receiptDocumentId?: number | null;
 };
 

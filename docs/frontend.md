@@ -150,7 +150,7 @@ type Installment = {                        // API-TR-03 회차 한 줄
   overdueDays: number;
   paidAt?: string | null;
   payable: boolean;                         // 지금 갚을 수 있으면 true. 갚기 버튼은 이 값으로 켠다
-  receiptDocumentId?: number | null;        // 영수증이 있으면. 서버는 늘 null, 앱이 문서 목록(API-DOC-02)에서 채움(getInstallments)
+  receiptDocumentId?: number | null;        // 영수증이 있으면. 서버는 주지 않고(명세 v0.6.88), 앱이 문서 목록(API-DOC-02)에서 채움(getInstallments)
 };
 
 type ContractDetail = {                     // API-CTR-02. 회차는 없고 API-TR-03 에서 따로 받는다
