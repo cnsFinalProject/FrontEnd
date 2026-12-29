@@ -127,7 +127,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 ### 3-5. 같은 화면의 다른 예시는 파일 하나
 - **F6a와 F6g:** 둘 다 「앱으로 갚기」. 「2-2회차 3만원」과 「2회차 10만원」 예시일 뿐 → `F6aRepay/` 하나. 알림창 번호도 a1~a9로 같다(12.15 기준).
 - **F5b와 F6e:** 둘 다 「갚은 돈 들어옴」, 구역 모양이 같고 회차 번호만 다름 → `F5bMoneyIn.tsx` 하나.
-- **F9a와 F9b:** 둘 다 알림함. 피그마의 「받을 약속 / 갚을 약속」 두 칸을 12-28 사용자 결정으로 한 목록으로 바꿈 → `F9Inbox.tsx` 하나.
+- **F9a와 F9b:** 둘 다 알림함. 피그마의 「받을 약속 / 갚을 약속」 두 칸을 12-28 사용자 결정으로 한 목록으로 바꿈(피그마도 12-28 에 같이 바뀜) → `F9Inbox.tsx` 하나.
 
 ---
 
@@ -170,7 +170,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F1m | 약관 원문 | `auth/F1mTerms.tsx` | - | - |
 
 - 로그인 전 화면이라 역할 폴더가 없다.
-- 화면 이동(4.1.3): `auth/parts/FirstScreen`(앱을 켰을 때 첫 화면), `MemberGate`(로그인 없이 회원 화면 막기), `SessionEndWatcher`(로그인 끝, 4.1.4). 첫 화면과 로그인 없이 여는 화면 목록은 `auth/hooks/entry.ts`(테스트 있음), 쌓인 화면을 걷고 가기는 `auth/hooks/restartAt.ts`. 규칙은 [frontend.md](frontend.md) 「첫 화면과 로그인 문」.
+- 화면 이동(4.1.3): `auth/parts/FirstScreen`(앱을 켰을 때 첫 화면), `MemberGate`(로그인 없이 회원 화면 막기), `SessionEndWatcher`(로그인 끝, 4.1.4). 첫 화면과 로그인 없이 여는 화면 목록은 `auth/hooks/entry.ts`(테스트 있음), 쌓인 화면을 걷고 가기는 `auth/hooks/restartAt.ts`, 로그인 뒤 가려던 화면으로 돌아가기는 `auth/hooks/returnPath.ts`(테스트 있음). 규칙은 [frontend.md](frontend.md) 「첫 화면과 로그인 문」.
 - F1a 알림창: a1 「아직 연결 안 됐어요」(카카오로 로그인했는데 연결된 아이디가 없을 때, F-USR-02), 피그마 a2 「다른 기기에서 로그인해서 로그아웃되었어요」는 띄우지 않는다(F-USR-14, F-NTF-05, 12-28).
 - F1b a8은 본인인증 결과 확인 실패다(12.11 추가, F-USR-05).
 - F1b 폴더: `F1bSignup.tsx`(구역 고르기와 API), `F1bSignup.dialogs.tsx`(a1~a8), `parts/AccountStep`(s1), `TermsStep`(s2), `GuideStep`(s3), `DoneStep`(s5). s4 는 F1h 의 `IdentityPlate` 를 머리줄만 바꿔 쓰고, 「본인인증 하기」로 포트원 창을 연다(12.19 결정). `signupMemory.ts` 는 가입 요청 토큰을 앱 메모리에 30분까지 두어, 화면을 나갔다 와서 같은 아이디로 가입하면 s2 부터 잇는다(기기에 저장하지 않음).

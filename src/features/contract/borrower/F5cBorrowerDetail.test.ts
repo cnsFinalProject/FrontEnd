@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type * as DevState from '../../../store/devState.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real, setFocused } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
 const { resetAssistantMock } = real<{ resetAssistantMock: () => void }>('api/mock/fixtures/assistant');
@@ -94,4 +94,41 @@ test('「기억한 답 ›」: 도우미가 꺼져 있으면 없다', async () =
   const screen = await openScreen(ROUTE, { contractId: 1050 }, client);
   assert.ok(await screen.until(() => screen.button('5만원 갚기') !== undefined && client.isFetching() === 0));
   assert.equal(link(screen, MEMORY), undefined);
+});
+
+/** 안드로이드 뒤로 키. 화면이 맡았으면 true, 기기 기본 동작(화면을 나감)이면 false */
+async function hardwareBack(screen: Screen): Promise<boolean> {
+  let handled = false;
+  await screen.run(() => {
+    handled = pressHardwareBack();
+  });
+  return handled;
+}
+
+test('안드로이드 뒤로 키: 기억한 답(s3)에서는 상세 구역으로, 상세 구역과 가려진 동안에는 맡지 않는다', async () => {
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  assert.ok(await screen.until(() => link(screen, MEMORY) !== undefined));
+  assert.equal(await hardwareBack(screen), false, '상세 구역은 기기 기본 동작');
+  await tap(screen, MEMORY);
+  await screen.run(() => setFocused(false));
+  assert.equal(await hardwareBack(screen), false, '위에 다른 화면이 있으면 그 화면의 것');
+  await screen.run(() => setFocused(true));
+  assert.ok(onMemory(screen));
+  assert.equal(await hardwareBack(screen), true);
+  assert.ok(!onMemory(screen) && link(screen, MEMORY));
+  assert.equal(await hardwareBack(screen), false);
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('안드로이드 뒤로 키: 도우미 켜기 동의(s2)에서도 상세 구역으로', async () => {
+  useDevState.setState({ helperOff: true });
+  const client = newClient();
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, client);
+  assert.ok(await screen.until(() => screen.button('5만원 갚기') !== undefined && client.isFetching() === 0));
+  const open = (screen.parts('Badge') as Press[]).find((part) => part.accessibilityLabel === '상환 일정 도우미 열기');
+  await screen.run(() => open?.onPress());
+  assert.ok(screen.button('도우미 켜기'));
+  assert.equal(await hardwareBack(screen), true);
+  assert.ok(screen.button('도우미 켜기') === undefined && screen.button('5만원 갚기'));
+  assert.deepEqual(screen.navigations, []);
 });

@@ -9,6 +9,7 @@ import type { mockCall as MockCall } from '../../../api/mock/index.ts';
 import type * as User from '../../../api/user.ts';
 import type * as Session from '../../../lib/session.ts';
 import type * as DevState from '../../../store/devState.ts';
+import type * as Contract from '../../../api/contract.ts';
 import type { InboxPage, InstallmentList, Notice } from '../../../types/index.ts';
 import type * as Toast from '../../../ui/toast.ts';
 import { closeScreens, openScreen, query, real, setCanGoBack, setFocused, setSegments } from '../../connect/shared/testing/renderScreen.ts';
@@ -43,6 +44,7 @@ api.mockCall = mockCall;
 const user = real<{ mockMe: (...args: unknown[]) => unknown }>('api/mock/fixtures/user');
 const { mockMe } = user;
 const { getMe, userKeys } = real<typeof User>('api/user');
+const { contractKeys, getContract, getInstallments } = real<typeof Contract>('api/contract');
 // 기본 목업에 없는 약속 번호를 읽을 때(API-CTR-02) 맨 먼저 부르는 것
 const contracts = real<{ overdueStoryContract: (...args: unknown[]) => unknown }>('api/mock/fixtures/overdue');
 const { overdueStoryContract } = contracts;
@@ -153,7 +155,7 @@ test('이하린(F9a s1): 오늘과 지난 알림. 도우미 알림도 갚을 약
   const screen = await openHarin();
   assert.ok(await screen.until(() => screen.has('하린님, 새 알림 2개')));
   assert.ok(screen.has('오늘 3월 2일(화)') && screen.has('지난 알림'));
-  assert.equal(rows(screen).length, 7);
+  assert.equal(rows(screen).length, 8);
   assert.ok(rows(screen).some((label) => label.startsWith('갚을 약속, 도우미, 2월 21일 09시')));
   assert.deepEqual(pose(screen), ['glassesRead']);
 });
@@ -185,7 +187,7 @@ test('빨리 여러 칩을 눌러도 마지막 칩의 알림만 보인다', asyn
   await tap(screen, '할 일');
   await tap(screen, '변경');
   await tap(screen, '상환');
-  assert.ok(await screen.until(() => rows(screen).length === 3));
+  assert.ok(await screen.until(() => rows(screen).length === 4));
   await screen.wait(400);
   assert.ok(rows(screen).every((label) => /갚을 약속, (상환|도우미)/.test(label)));
 });
@@ -200,7 +202,7 @@ test('칩을 못 읽으면 목록 자리에서 다시 불러온다. 전체는 �
   await tap(screen, '다시 불러오기');
   assert.ok(await screen.until(() => rows(screen).length === 2));
   await tap(screen, '전체');
-  assert.equal(rows(screen).length, 7);
+  assert.equal(rows(screen).length, 8);
 });
 
 test('모두 읽음: 성공한 뒤에만 점을 지우고 토스트. 두 번 눌러도 한 번만 보낸다', async () => {
@@ -229,7 +231,7 @@ test('모두 읽음은 고른 칩만 보낸다', async () => {
   assert.ok(await screen.until(() => rows(screen).length === 2));
   assert.equal(find(screen, '모두 읽음')?.disabled, true, '할 일은 모두 읽음');
   await tap(screen, '상환');
-  assert.ok(await screen.until(() => rows(screen).length === 3));
+  assert.ok(await screen.until(() => rows(screen).length === 4));
   await tap(screen, '모두 읽음');
   assert.ok(await screen.until(() => toastNow()?.message === '상환 알림을 읽었어요'));
   assert.deepEqual(sent.mock.calls.map((call) => call.arguments[0]), [{ category: 'REPAYMENT' }]);
@@ -277,7 +279,7 @@ test('모두 읽음보다 먼저 보낸 읽기가 늦게 와도 점을 되살리
   };
   await tap(screen, '상환');
   assert.ok(await screen.until(() => toastNow()?.message === '알림을 모두 읽었어요'));
-  assert.ok(await screen.until(() => rows(screen).length === 3));
+  assert.ok(await screen.until(() => rows(screen).length === 4));
   await screen.wait(500);
   assert.equal(late, false, '옛 답이 왔다');
   assert.equal(unreadRows(screen), 0);
@@ -837,6 +839,35 @@ for (const first of [true, false]) {
     assert.ok(screen.has('도윤님'));
   });
 }
+
+test('누른 뒤에 떠난 약속과 회차로 갈 곳을 정한다. 이미 돌던 읽기의 옛 답은 버리고, 그것을 기다리던 곳은 오류 없이 새 답을 받는다', async () => {
+  const [contract, list] = [await getContract(1042), await getInstallments(1042)];
+  for (const [what, queryKey, old, wait, seen] of [
+    ['약속', contractKeys.detail(1042), { ...contract, status: 'COMPLETED' }, 100, (data: unknown) => (data as typeof contract).status === contract.status],
+    ['회차', contractKeys.installments(1042), { ...list, installments: [] }, 400, (data: unknown) => (data as typeof list).installments.length === list.installments.length],
+  ] as const) {
+    const client = newClient();
+    onlyNotice({ type: 'REPAID', createdAt: '2027-02-28T11:05:42Z' });
+    const screen = await openInbox(client);
+    let answer: (value: unknown) => void = () => undefined;
+    // 약속 상세처럼 같은 읽기를 기다리던 곳
+    const other = client.fetchQuery<unknown>({ queryKey, queryFn: () => new Promise((resolve) => (answer = resolve)) }).catch((error: unknown) => error);
+    await tap(screen, '시험 알림');
+    await screen.wait(wait); // 회차는 약속(300ms) 다음에 읽는다
+    await screen.run(() => answer(old));
+    assert.deepEqual(await wentTo(screen), [{ how: 'push', to: { pathname: '/contract/[id]/received', params: { id: '1042' } } }], what);
+    assert.ok(seen(await other), `${what}: 기다리던 곳도 새 답`);
+    assert.ok(seen(client.getQueryData(queryKey)), `${what}: 옛 답이 캐시를 덮지 않는다`);
+    await closeScreens();
+  }
+});
+
+test('도우미의 물음 알림(ASSISTANT_QUESTION): 글 그대로 보이고, 누르면 다른 도우미 알림처럼 도우미', async () => {
+  const screen = await openHarin();
+  assert.ok(rows(screen).some((label) => /갚을 약속, 도우미, .*물어볼 게 생겼어요, 도우미에서 답해 주세요/.test(label)), rows(screen).join('\n'));
+  await tap(screen, '물어볼 게 생겼어요');
+  assert.deepEqual(await wentTo(screen), [{ how: 'push', to: { pathname: '/(tabs)/helper', params: { from: 'inbox' } } }]);
+});
 
 test('다른 휴대폰 로그인 알림: 알림창이 열리면 읽음, 「비밀번호 바꾸기」는 내 정보를 아래에 깔고 연다', async () => {
   const read = mock.fn((_id: number) => {});

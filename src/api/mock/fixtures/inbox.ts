@@ -172,6 +172,15 @@ const HARIN_NOTICES: readonly Notice[] = [
       unread: true,
     },
     {
+      notificationId: 9308, // 모자람 알림을 보고 도우미에게 부탁한 뒤 온 물음(F-NTF-08-7, RT-18). 글은 기능명세 그대로
+      category: 'REPAYMENT',
+      type: 'ASSISTANT_QUESTION',
+      title: '물어볼 게 생겼어요',
+      body: '도우미에서 답해 주세요.',
+      link: { screen: 'ASSISTANT', params: {} },
+      createdAt: '2027-02-21T00:20:00Z',
+    },
+    {
       notificationId: 9304,
       category: 'REPAYMENT',
       type: 'ASSISTANT_SHORTFALL',

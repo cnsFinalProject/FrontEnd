@@ -40,8 +40,10 @@ test('내 계정 알림: 전체 목록에만 있고 분류를 고르면 없다. 
 });
 
 test('명세 모양: 도우미 알림은 갚을 약속, 상환이고 약속 번호 없이 ASSISTANT. 연체 알림에는 회차, 날짜, 금액이 없다', () => {
-  const helper = listed(HARIN).find((notice) => notice.type.startsWith('ASSISTANT_'));
-  assert.deepEqual([helper?.tab, helper?.category, helper?.contractId, helper?.link], ['BORROW', 'REPAYMENT', null, { screen: 'ASSISTANT', params: {} }]);
+  const helpers = listed(HARIN).filter((notice) => notice.type.startsWith('ASSISTANT_'));
+  assert.deepEqual(helpers.map((notice) => notice.type), ['ASSISTANT_QUESTION', 'ASSISTANT_SHORTFALL']);
+  for (const helper of helpers) assert.deepEqual([helper.tab, helper.category, helper.contractId, helper.link], ['BORROW', 'REPAYMENT', null, { screen: 'ASSISTANT', params: {} }]);
+  assert.deepEqual([helpers[0].title, helpers[0].body], ['물어볼 게 생겼어요', '도우미에서 답해 주세요.'], '도우미의 물음(F-NTF-08-7)');
   const overdue = listed().find((notice) => notice.type === 'OVERDUE');
   assert.doesNotMatch(`${overdue?.title} ${overdue?.body}`, /\d/);
 });
@@ -50,8 +52,8 @@ test('알림 글은 온 때 그대로: 지금 상태를 적은 문장이 없다(
   for (const { title, body } of [...listed(), ...listed(HARIN)]) assert.doesNotMatch(`${title}\n${body}`, /약속이에요|지금은|\d에 (수락|거절)했어요/);
 });
 
-test('이하린 스위치: 갚을 약속 여섯과 내 계정 하나, 안 읽은 상환 알림 둘, 오늘은 3월 2일', () => {
-  assert.deepEqual(listed(HARIN).map((notice) => notice.tab).sort(), ['BORROW', 'BORROW', 'BORROW', 'BORROW', 'BORROW', 'BORROW', null]);
+test('이하린 스위치: 갚을 약속 일곱과 내 계정 하나, 안 읽은 상환 알림 둘, 오늘은 3월 2일', () => {
+  assert.deepEqual(listed(HARIN).map((notice) => notice.tab).sort(), ['BORROW', 'BORROW', 'BORROW', 'BORROW', 'BORROW', 'BORROW', 'BORROW', null]);
   assert.equal(mockUnreadCount(HARIN).total, 2);
   assert.equal(mockUnreadCount(HARIN).byTab.BORROW.repayment, 2);
   assert.equal(mockInboxToday(HARIN), '2027-03-02');

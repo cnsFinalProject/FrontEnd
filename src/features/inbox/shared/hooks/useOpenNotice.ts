@@ -3,7 +3,7 @@
 // 내 계정 알림(PIN 잠김, 다른 휴대폰 로그인)은 알림창이 열리면 읽음이다. PIN 은 누른 순간의 내 정보(API-USR-19)로 아직 잠겨 있는지 본다.
 // 여는 동안 다른 카드를 눌러도 하나만 열리고, 읽는 사이 이 화면을 떠났거나 계정이 바뀌었으면 열지 않는다.
 
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
@@ -38,23 +38,22 @@ const settle = <T>(reading: Promise<T>): Promise<Read<T>> =>
 type Found = { target: NoticeTarget; missed: boolean };
 
 /**
- * 누른 뒤에 떠난 내 정보. 이미 돌던 읽기는 PIN 이 잠기기 전의 답일 수 있어 버리고 새로 읽는다(useRereadClosedLists 와 같은 까닭).
+ * 누른 뒤에 떠난 읽기. 이미 돌던 읽기는 약속이 바뀌거나 PIN 이 잠기기 전의 답일 수 있어 버리고 새로 읽는다(useRereadClosedLists 와 같은 까닭).
  * silent 로 버려, 그 읽기를 기다리던 다른 화면도 오류 없이 새 답을 받는다. 멈추기를 기다리지 않고 바로 이어 읽어야 한다
  */
-function readMeNow(client: QueryClient) {
-  void client.cancelQueries({ queryKey: userKeys.me, exact: true }, { silent: true });
-  return client.fetchQuery({ queryKey: userKeys.me, queryFn: getMe, staleTime: 0, networkMode: 'always' });
+function readNow<T>(client: QueryClient, queryKey: QueryKey, queryFn: () => Promise<T>): Promise<T> {
+  void client.cancelQueries({ queryKey, exact: true }, { silent: true });
+  return client.fetchQuery({ queryKey, queryFn, staleTime: 0, networkMode: 'always' });
 }
 
 /** 누른 순간의 약속, 송금, 회차를 읽어 갈 곳을 정한다. 약속과 회차는 캐시에도 담아 여는 화면이 바로 그린다 */
 async function findTarget(client: QueryClient, notice: Notice): Promise<Found> {
-  const fresh = { staleTime: 0, networkMode: 'always' } as const;
-  const readContract = (id: number) => settle(client.fetchQuery({ queryKey: contractKeys.detail(id), queryFn: () => getContract(id), ...fresh }));
-  const readInstallments = (id: number) => settle(client.fetchQuery({ queryKey: contractKeys.installments(id), queryFn: () => getInstallments(id), ...fresh }));
+  const readContract = (id: number) => settle(readNow(client, contractKeys.detail(id), () => getContract(id)));
+  const readInstallments = (id: number) => settle(readNow(client, contractKeys.installments(id), () => getInstallments(id)));
 
   const account = accountNotice(notice);
   if (account || isHelperNotice(notice)) {
-    const me = account === 'pin' ? (await settle(readMeNow(client))).data : null;
+    const me = account === 'pin' ? (await settle(readNow(client, userKeys.me, getMe))).data : null;
     return { target: noticeTarget(notice, { contract: null, transfer: null, installments: null, pinLocked: me?.pinLocked }), missed: account === 'pin' && me === null };
   }
   const transferId = transferIdOf(notice);

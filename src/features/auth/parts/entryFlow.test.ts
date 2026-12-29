@@ -321,3 +321,114 @@ test('로그인이 되면 홈으로, 가입 대기 계정이면 F1c 로 가고 �
     await closeScreens();
   }
 });
+
+// ─── 로그인한 뒤 가려던 화면으로(4.1.6) ───
+
+/** F1a 위의 F1g 에서 로그인한다. 간 곳을 준다 */
+async function loginAt(status: 'ACTIVE' | 'PENDING' = 'ACTIVE', replacedOtherDevice = false) {
+  setRootState({ type: 'stack', index: 0, routes: [{ name: '(auth)', state: { type: 'stack', index: 1, routes: [{ name: 'login' }, { name: 'login-id' }] } }] });
+  setSegments('(auth)', 'login-id');
+  const client = newClient();
+  await openScreen({ path: 'features/auth/parts/SessionEndWatcher', name: 'SessionEndWatcher' }, {}, client);
+  const screen = await openScreen({ path: 'features/auth/F1gLoginWithId', name: 'F1gLoginWithId' }, {}, client);
+  for (const label of ['아이디', '비밀번호']) {
+    const field = screen.parts('Field').find((part) => part.label === label) as { onChangeText: (text: string) => void };
+    await screen.run(() => field.onChangeText('test1234'));
+  }
+  answer = () => json(200, { tokens: pair, status, nextStep: 'NONE', replacedOtherDevice });
+  await screen.press('로그인');
+  await screen.until(() => screen.navigations.length > 0);
+  const went = [...screen.navigations];
+  await closeScreens();
+  return went;
+}
+/** 카카오 창(SDK)이 인가 값을 준 것처럼 하고 F1a 에서 카카오로 로그인한다. 실제 모드의 창은 아직 없다(src/lib/kakao.ts). 간 곳을 준다 */
+async function kakaoLoginAt(status: 'ACTIVE' | 'PENDING' = 'ACTIVE') {
+  setRootState({ type: 'stack', index: 0, routes: [{ name: '(auth)', state: { type: 'stack', index: 0, routes: [{ name: 'login' }] } }] });
+  setSegments('(auth)', 'login');
+  const kakao = real<{ requestKakaoAuth: () => Promise<unknown> }>('lib/kakao');
+  const { requestKakaoAuth } = kakao;
+  kakao.requestKakaoAuth = async () => ({ authorizationCode: 'test-code', redirectUri: 'baroborrow://kakao' });
+  try {
+    const client = newClient();
+    await openScreen({ path: 'features/auth/parts/SessionEndWatcher', name: 'SessionEndWatcher' }, {}, client);
+    const screen = await openScreen({ path: 'features/auth/F1aStart', name: 'F1aStart' }, {}, client);
+    calls = [];
+    answer = () => json(200, { tokens: pair, status, nextStep: 'NONE', replacedOtherDevice: false });
+    const button = screen.parts('Pressable').find((part) => part.accessibilityLabel === '카카오로 로그인') as { onPress: () => void };
+    await screen.run(() => button.onPress());
+    await screen.until(() => screen.navigations.length > 0);
+    assert.equal(calls[0], '/auth/kakao/login');
+    const went = [...screen.navigations];
+    await closeScreens();
+    return went;
+  } finally {
+    kakao.requestKakaoAuth = requestKakaoAuth;
+  }
+}
+/** 로그인 없이 회원 화면을 열어 문에 막힌다 */
+async function blockedAt(segments: string[], params: Record<string, string> = {}) {
+  setSegments(...segments);
+  setSearchParams(params);
+  const screen = await openGate(segments.join('/'));
+  await screen.wait(20);
+  assert.deepEqual(screen.navigations, [LOGIN], '로그인 주소에 가려던 곳을 붙이지 않는다');
+  await closeScreens();
+}
+const HOME = [{ how: 'dismissAll' }, { how: 'replace', to: '/(tabs)/home' }];
+
+test('문에 막힌 뒤 로그인하면 홈을 깔고 그 화면을 한 번만 연다. 본인인증 결과는 따라가지 않는다', async () => {
+  await blockedAt(['contract', '[id]', 'sign'], { id: '42', ...RETURNED });
+  assert.deepEqual(await loginAt('ACTIVE', true), [...HOME, { how: 'push', to: { pathname: '/contract/[id]/sign', params: { id: '42' } } }]);
+  assert.equal(useToastStore.getState().current?.message, '다른 기기의 로그인을 끊었어요');
+  await session.clearTokens();
+  assert.deepEqual(await loginAt(), HOME);
+});
+
+test('카카오로 로그인해도 막혔던 화면을 한 번만 열고, 가입 대기 계정이면 남은 가입으로 가며 버린다', async () => {
+  const home = { how: 'replace', to: '/(tabs)/home' };
+  await blockedAt(['contract', '[id]'], { id: '42' });
+  assert.deepEqual(await kakaoLoginAt(), [home, { how: 'push', to: { pathname: '/contract/[id]', params: { id: '42' } } }]);
+  await session.clearTokens();
+  assert.deepEqual(await kakaoLoginAt(), [home], '한 번 쓰면 지운다');
+  await session.clearTokens();
+  await blockedAt(['contract', '[id]'], { id: '42' });
+  assert.deepEqual(await kakaoLoginAt('PENDING'), [{ how: 'replace', to: '/(auth)/account' }]);
+  await session.clearTokens();
+  assert.deepEqual(await kakaoLoginAt(), [home], '가입 대기로 로그인할 때 버렸다');
+});
+
+test('하단 탭 묶음의 화면은 홈을 따로 깔지 않고 그 탭으로 바꾸며, 내 정보 아래 화면도 받치게 withAnchor 를 준다', async () => {
+  for (const segments of [['(tabs)', 'inbox'], ['(tabs)', 'me', 'password']]) {
+    await blockedAt(segments);
+    assert.deepEqual(await loginAt(), [{ how: 'dismissAll' }, { how: 'replace', to: { pathname: `/${segments.join('/')}`, params: {} }, options: { withAnchor: true } }]);
+    await session.clearTokens();
+  }
+});
+
+test('가입 대기 계정이면 남은 가입이 먼저이고, 가려던 화면은 버린다', async () => {
+  await blockedAt(['contract', '[id]'], { id: '42' });
+  assert.deepEqual(await loginAt('PENDING'), [{ how: 'dismissAll' }, { how: 'replace', to: '/(auth)/account' }]);
+  await session.clearTokens();
+  assert.deepEqual(await loginAt(), HOME);
+});
+
+test('문에 막힌 뒤 회원가입을 열었다 돌아와 로그인하면 홈', async () => {
+  await blockedAt(['contract', '[id]'], { id: '42' });
+  setSegments('(auth)', 'signup');
+  await watch();
+  await closeScreens();
+  assert.deepEqual(await loginAt(), HOME);
+});
+
+test('세션이 끝나 F1a 로 간 것은 보던 화면으로 돌아오지 않는다', async () => {
+  await session.saveTokens(pair, 'ACTIVE');
+  setSegments('contract', '[id]');
+  setSearchParams({ id: '42' });
+  const screen = await watch();
+  answer = () => json(401, { code: 'SESSION_REPLACED', message: '' });
+  await assert.rejects(request('/contracts/42'));
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  await closeScreens();
+  assert.deepEqual(await loginAt(), HOME);
+});

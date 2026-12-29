@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { PENDING_EXPIRED_TOAST } from '@/domain/signup';
 import { FIRST_SCREEN } from '@/features/auth/hooks/entry';
 import { noteRootState, restartAt } from '@/features/auth/hooks/restartAt';
+import { noteScreen } from '@/features/auth/hooks/returnPath';
 import { hostSessionEnd, screenChanged } from '@/lib/sessionEnd';
 import { toast } from '@/ui/toast';
 
@@ -19,6 +20,7 @@ export function SessionEndWatcher() {
   useEffect(() => {
     place.current = segments;
     screenChanged(segments);
+    noteScreen(segments);
   }, [segments]);
   useEffect(() => noteRootState(navigation), [navigation]);
 
