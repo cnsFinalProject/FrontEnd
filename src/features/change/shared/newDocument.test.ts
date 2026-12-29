@@ -232,6 +232,44 @@ for (const code of ['DOCUMENT_NOT_FOUND', 'VERSION_NOT_FOUND']) test(`고른 판
   assert.deepEqual(chips(screen).map(([name]) => name), ['새 차용증']);
 });
 
+test('고른 판이 목록에서 이미 빠졌으면 누르지 않아도 목록을 다시 읽어 지금 판으로 돌아간다. 보던 판이 없어졌을 때도 옛 내용을 두지 않는다', async () => {
+  const drop = () => {
+    mock.withMockChangeDocuments = (id, before) => {
+      const list = originalMock.withMockChangeDocuments(id, before)!;
+      return { ...list, items: list.items.filter(({ version }) => version !== 1) };
+    };
+    api.getSignedDocument = async (id, version) => (version === 1 ? Promise.reject(apiError('DOCUMENT_NOT_FOUND', '', 404)) : original.getSignedDocument(id, version));
+  };
+  const screen = await open('7d');
+  drop();
+  await press(screen, '이전 차용증');
+  await until(screen, () => chips(screen).length === 1 && newPaper(screen) && screen.parts('InstallmentList').length > 0);
+  assert.equal(title(screen), undefined);
+
+  Object.assign(api, original);
+  Object.assign(mock, originalMock);
+  const watching = await open('7d');
+  await press(watching, '이전 차용증');
+  await until(watching, () => oldPaper(watching) && watching.parts('InstallmentList').length > 0);
+  drop();
+  await watching.run(() => client.refetchQueries({ queryKey: ['documents', 'paper', SEND_ID, 1] }));
+  await until(watching, () => chips(watching).length === 1 && newPaper(watching));
+});
+
+test('고른 판의 PDF 가 서명한 원문과 다르면 그 판의 내용과 버튼만 감추고, 다른 판은 그대로 본다. 다시 불러오라고 하지 않는다', async () => {
+  for (const broken of [1, 2]) {
+    api.getSignedDocument = async (id, version) => (version === broken ? Promise.reject(apiError('DOCUMENT_INTEGRITY_FAILED', '', 500)) : original.getSignedDocument(id, version));
+    const screen = await open('7d', newPaper);
+    if (broken === 1) await press(screen, '이전 차용증');
+    await until(screen, () => screen.has('보관된 PDF가 서명한 원문과 달라서 열지 않았어요'));
+    assert.deepEqual([find(screen, 'PDF 보기')?.disabled, find(screen, '내려받기')?.disabled], [true, true]);
+    assert.deepEqual([screen.parts('InstallmentList').length, screen.has('빌린 돈'), screen.has('다시 불러오기'), title(screen)], [0, false, false, undefined]);
+    await press(screen, broken === 1 ? '새 차용증' : '이전 차용증');
+    await until(screen, () => screen.parts('InstallmentList').length > 0);
+    assert.equal(screen.has('서명한 원문과 달라서'), false);
+  }
+});
+
 test('세 판이면 칩이 셋이고, 대체한 때는 바로 다음 판의 서명이다', async () => {
   mock.withMockChangeDocuments = (id, before) => {
     const list = originalMock.withMockChangeDocuments(id, before)!;

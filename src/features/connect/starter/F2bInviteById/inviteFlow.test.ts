@@ -76,6 +76,26 @@ test('보냈는지 모름: 저절로 다시 보내지 않고 알림창. 「닫�
   assert.deepEqual(screen.navigations, []);
 });
 
+test('너무 많이 보냄(429 RATE_LIMITED, 1분 10번): 알림창을 닫고 서버 글로 알린다. 저절로 다시 보내지 않고, 찾은 사람은 남아 다시 누를 수 있다', async () => {
+  const mock = real<{ createJoin: unknown }>('api/mock/fixtures/connect');
+  const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
+  const original = mock.createJoin;
+  let sends = 0;
+  mock.createJoin = () => {
+    sends += 1;
+    throw apiError('RATE_LIMITED', '잠시 뒤에 다시 시도해 주세요.', 429);
+  };
+  try {
+    const screen = await askToSend(newClient());
+    await screen.run(() => sheet(screen)?.primary.onPress());
+    assert.ok(await screen.until(() => useToastStore.getState().current?.message === '잠시 뒤에 다시 시도해 주세요.'));
+    await screen.wait(1_500);
+    assert.deepEqual([sends, sheet(screen), screen.canPress('초대 보내기'), screen.navigations], [1, undefined, true, []]);
+  } finally {
+    mock.createJoin = original;
+  }
+});
+
 for (const failing of ['목록', '요약'] as const) {
   test(`「홈에서 확인하기」: 홈의 ${failing}만 새로 읽지 못해도 알린다`, async () => {
     const client = newClient();

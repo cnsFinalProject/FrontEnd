@@ -268,6 +268,12 @@ export function getConnectContract(contractId: number, flags: DevFlags, now = Da
   return record ? view(record, flags, now) : null;
 }
 
+/** 내가 거절한 받은 초대인지. 서버는 거절한 사람을 당사자로 보지 않아 상세(API-CTR-02)를 주지 않는다(NOT_PARTY) */
+export function isDeclinedInvite(contractId: number): boolean {
+  const record = records.get(contractId);
+  return record?.side === 'joiner' && record.detail.endReason === 'INVITE_DECLINED';
+}
+
 /** 가장 최근에 만든 연결 계약 번호. 없으면 null (받은 초대는 만든 것이 아니라 받은 뒤에만 넣는다) */
 export function latestConnectId(): number | null {
   return lastCreatedId;

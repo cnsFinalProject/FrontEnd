@@ -1,7 +1,7 @@
 // 차용증 「내려받기」(F4n s1, s4), 주인 진성민
 // 누를 때마다 차용증을 새로 읽는다: 송금이 끝났으면 열고, 아직이면 잠김 안내(a1), 만드는 중이면 화면이 「PDF 만드는 중」으로 바뀐다.
 // 웹은 바이트를 받아 파일로 내려받고, 앱은 새 주소를 다른 앱으로 연다. 앱은 저장됐는지 알 수 없어 토스트가 「열었어요」다(영수증 12-21 결정과 같음).
-// 화면을 떠나거나 가려지면 끊는다. 늦게 온 답으로 파일을 받거나 토스트, 알림창을 띄우지 않는다. 받는 사이 약속이나 고른 판을 볼 수 없게 되면(a2) 넘기지 않는다.
+// 화면을 떠나거나 가려지면 끊는다. 늦게 온 답으로 파일을 받거나 토스트, 알림창을 띄우지 않는다. 받는 사이 약속이나 고른 판을 볼 수 없게 되거나 그 판이 서명한 원문과 다르다고 하면 넘기지 않는다.
 
 import { hashKey, isCancelledError, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
@@ -12,6 +12,7 @@ import { changeKeys } from '@/api/change';
 import { isSessionEndedError } from '@/api/client';
 import { fetchSignedBytes, signedPaperKeys } from '@/api/document';
 import { cannotSeeError } from '@/domain/cannotSee';
+import { paperStop } from '@/domain/signedPaper';
 import { openPdfOutside, savePdfOnWeb } from '@/lib/pdfFile';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { toast } from '@/ui/toast';
@@ -25,24 +26,27 @@ const savedText = (name: string) => `${name} PDF를 내려받았어요`;
 const openedText = (name: string) => `${name} PDF를 열었어요`;
 
 /**
- * 약속 전체(watchDenied)에 더해 고른 판 하나만 볼 수 없게 된 것(404 DOCUMENT_NOT_FOUND 등)도 지켜본다. watchDenied 는 문서 하나만 없는 것을 거부로 보지 않지만
- * 이 화면은 그 문서가 전부라 a2 가 된다(usePaperDenied). 7n 이면 변경 이력도 본다(watchDenied 는 이력을 보지 않는다). 화면과 같이, 다른 오류가 뒤따라도 새로 읽어 성공할 때까지 거부다
+ * 약속 전체(watchDenied)에 더해 고른 판 하나만 보여 줄 수 없게 된 것(DOCUMENT_NOT_FOUND, DOCUMENT_INTEGRITY_FAILED 등)도 지켜본다. watchDenied 는 문서 하나의 일을 거부로 보지 않지만
+ * 이 화면은 그 판을 감춘다(usePaperBlock). 7n 이면 변경 이력도 본다(watchDenied 는 이력을 보지 않는다). 화면과 같이, 다른 오류가 뒤따라도 새로 읽어 성공할 때까지 거부다.
+ * 원문과 다름은 그 뒤 성공해도 풀지 않는다. 받던 파일은 그 답 전에 받기 시작한 것이라 원문과 다른 PDF 일 수 있다. 다시 누른 내려받기는 새로 지켜본다
  */
 function watchPaper(client: QueryClient, contractId: number, version: number, changed: boolean): DeniedWatch {
   const whole = watchDenied(client, contractId, []);
   const cache = client.getQueryCache();
   const hashes = [signedPaperKeys.detail(contractId, version), ...(changed ? [changeKeys.history(contractId)] : [])].map((key) => hashKey(key));
   const refused = new Set<string>();
+  let broken = false;
   const look = (hash: string) => {
     const state = cache.get(hash)?.state;
-    if (cannotSeeError(state?.error)) refused.add(hash);
+    broken ||= paperStop(state?.error) === 'broken';
+    if (cannotSeeError(state?.error) || paperStop(state?.error)) refused.add(hash);
     else if (state?.status === 'success') refused.delete(hash);
   };
   hashes.forEach(look);
   const stop = cache.subscribe((event) => {
     if (event.type === 'updated' && hashes.includes(event.query.queryHash)) look(event.query.queryHash);
   });
-  return { denied: () => refused.size > 0 || whole.denied(), stop: () => (stop(), whole.stop()) };
+  return { denied: () => broken || refused.size > 0 || whole.denied(), stop: () => (stop(), whole.stop()) };
 }
 
 /** changed 는 갚는 중 바꾼 약속(7n) */

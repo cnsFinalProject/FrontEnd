@@ -1,5 +1,5 @@
 // F4n 알림창, 피그마 a1 1258:46919, 주인 진성민. 불러오지 못함, 볼 수 없음은 DetailFallback(약속 상세, 영수증과 같음).
-// 내려받기 실패, 아직 서명 전은 피그마에 없어 영수증(F6f a3, 「아직 영수증이 없어요」)과 같은 모양의 가안 글이다(src/api/MISSING.md).
+// 내려받기 실패, 아직 서명 전, 서명한 원문과 다름은 피그마에 없어 영수증(F6f a3, 「아직 영수증이 없어요」)과 같은 모양의 가안 글이다(src/api/MISSING.md).
 
 import { Text } from 'react-native';
 
@@ -39,6 +39,20 @@ export function SaveFailed(props: { visible: boolean; busy: boolean; onRetry: ()
       primary={{ label: '다시 내려받기', onPress: onRetry, busy }}
       secondary={{ label: '닫기', onPress: onClose }}
       onClose={onClose}
+    />
+  );
+}
+
+/** 보관한 PDF 가 서명한 원문과 다름(DOCUMENT_INTEGRITY_FAILED). 다시 읽어도 같아 「다시 불러오기」가 없다. 빈 틀 위에 뜨고 덮개를 눌러도 닫지 않는다 */
+export function BrokenPaper({ visible, onDetail }: { visible: boolean; onDetail: () => void }) {
+  return (
+    <Sheet
+      visible={visible}
+      tone="warn"
+      title="차용증을 열 수 없어요"
+      body={'보관된 PDF가 서명한 원문과 달라요.\n잘못된 내용을 보이지 않으려고 열지 않았어요.'}
+      primary={{ label: '약속 보기', onPress: onDetail }}
+      onClose={() => undefined}
     />
   );
 }

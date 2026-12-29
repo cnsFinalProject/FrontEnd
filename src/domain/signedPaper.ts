@@ -70,11 +70,22 @@ export function isMaking(doc: SignedDocument | null | undefined): boolean {
   return doc === null || (doc !== undefined && (doc.status === 'GENERATING' || !doc.url));
 }
 
-/** 그 판만 없다는 답인지(404). 옛 이름은 VERSION_NOT_FOUND, 명세 v0.6.77 부터 DOCUMENT_NOT_FOUND. 약속을 볼 수 없는 것과는 다르다 */
-export function isMissingPaper(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === 'VERSION_NOT_FOUND' || code === 'DOCUMENT_NOT_FOUND';
+/** 약속은 볼 수 있지만 이 판만 보여 줄 수 없는 까닭. gone 그 판이 없음, broken 보관한 PDF 가 서명한 원문과 다름 */
+export type PaperStop = 'gone' | 'broken';
+
+/**
+ * 차용증 읽기(API-DOC-01 SIGNED)의 오류가 그 판만의 문제인지. 약속을 볼 수 없는 것(NOT_PARTY, CONTRACT_NOT_FOUND)과는 다르다.
+ * DOCUMENT_NOT_FOUND(404, 명세 v0.6.77 전 이름은 VERSION_NOT_FOUND)는 없는 판이거나 아직 두 사람이 서명하지 않은 판이다. 문서 목록을 다시 읽어 지금 판을 찾는다.
+ * DOCUMENT_INTEGRITY_FAILED(500)는 보관한 PDF 의 지문이 저장한 지문과 다르다는 뜻이다(명세 v0.6.82). 다시 읽어도 같으므로 다시 불러오기를 두지 않는다
+ */
+export function paperStop(error: unknown): PaperStop | null {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  if (code === 'DOCUMENT_NOT_FOUND' || code === 'VERSION_NOT_FOUND') return 'gone';
+  return code === 'DOCUMENT_INTEGRITY_FAILED' ? 'broken' : null;
 }
+
+/** broken 일 때 PDF 자리의 글(가안). 다시 불러오라고 하지 않는다 */
+export const BROKEN_PAPER = '보관된 PDF가 서명한 원문과 달라서 열지 않았어요';
 
 /** 내려받기 잠김 글. 켜고 끄는 것은 서버 downloadable 로만 정한다 */
 export type LockText = { line: string; strong: string; rest: string };
