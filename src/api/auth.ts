@@ -435,7 +435,7 @@ export async function checkPassword(body: PasswordCheckRequest): Promise<Passwor
 
 /**
  * API-USR-21 비밀번호 바꾸기(F10d). 204.
- * VERIFICATION_TOKEN_INVALID(확인 토큰 만료, 이미 씀), PASSWORD_POLICY, PASSWORD_CONFIRM_MISMATCH
+ * VERIFICATION_TOKEN_INVALID(확인 토큰 만료, 이미 씀), PASSWORD_POLICY, PASSWORD_CONFIRM_MISMATCH, PASSWORD_SAME_AS_BEFORE
  */
 export async function changePassword(body: PasswordChangeRequest): Promise<void> {
   if (USE_MOCK) return mockCall(() => mockChangePassword(body));

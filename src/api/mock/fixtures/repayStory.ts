@@ -14,7 +14,8 @@
 // 기본 이야기 약속 42(devState 「오늘 갚는 날」, 「연체」를 켜면 갚을 수 있음)도 같은 갚기 처리를 쓴다. 갚기를 마치기 전에는 42 모습이 그대로다.
 //
 // 갚기 처리(API 명세 TR-04 처리 순서): 요청번호 확인 → 금액, 상환일, 진행 중 갚기 → 잔액, 한도, 점검 → 승인 토큰 사용 → REQUESTED 저장 → 202.
-//   같은 요청번호 + 같은 내용이면 첫 결과(202 나 오류)를 그대로, 내용이 다르면 422 IDEMPOTENCY_KEY_REUSED.
+//   같은 요청번호에 회차와 금액이 같으면 첫 송금의 번호와 지금 상태를 202 로, 다르면 422 IDEMPOTENCY_KEY_REUSED(승인 토큰은 견주지 않음).
+//   거절된 요청은 저장하지 않아 같은 번호로 다시 오면 새로 검사한다(명세 v0.6.91).
 //   승인 토큰을 쓰기 전에 거절되면 토큰은 남는다(fixtures/pin.ts spendMockApproval).
 // 송금은 실제 시계로 나아간다: REQUESTED → 1.2초 뒤 CONFIRMING → 2.4초 뒤 COMPLETED(목업 상황마다 다름, 아래 PLANS).
 //   COMPLETED 가 되면 그 회차를 PAID 로 바꾸고 영수증 문서를 만든다(확실히 끝난 뒤에만, 명세 TR-04).
@@ -335,8 +336,8 @@ const repayMock = {
   transfers: new Map<number, MockTransfer>(),
   /** 약속(묶음)마다 만든 송금 수(거래번호, 요청 시각에 씀) */
   perContract: new Map<number, number>(),
-  /** 요청번호 → 첫 내용과 첫 결과 */
-  keys: new Map<string, { fingerprint: string; result: RepayAccepted | ApiError }>(),
+  /** 요청번호 → 접수한 내용(회차, 금액)과 그 송금. 거절된 요청은 넣지 않는다 */
+  keys: new Map<string, { fingerprint: string; transferId: number }>(),
   /** 응답을 한 번 잃은 요청번호(lost, lost-503, unsent) */
   dropped: new Set<string>(),
   /** 다 갚은 회차 → 갚은 시각, 영수증, 목업 시계로 끝난 때(완납을 늦게 바꾸는 데 씀) */
@@ -845,11 +846,11 @@ function processRepay(
     early.details = { dueDate: item.dueDate };
     throw early;
   }
+  if (list.pendingRepayment) throw inProgress(list.pendingRepayment.transferId);
   if (scenario === 'a5') {
     // 먼저 누른 갚기가 은행에서 처리 중인 모습: 그 송금을 만들어 두고(10초 뒤 끝남) 이번 요청은 받지 않는다
     throw inProgress(makeTransfer(contractId, list, item, PLANS.earlier, now).base.transferId);
   }
-  if (list.pendingRepayment) throw inProgress(list.pendingRepayment.transferId);
   // 잔액, 한도, 점검(돈이 빠지기 전에 막음)
   if (scenario === 'a3' || flags.insufficientBalance) throw apiError('INSUFFICIENT_BALANCE', '주계좌 잔액이 모자라요.', 422);
   if (scenario === 'common') throw apiError('DAILY_LIMIT_EXCEEDED', '오늘 보낼 수 있는 돈(1,000만원)을 넘었어요.\n내일 다시 갚아 주세요.', 422);
@@ -867,15 +868,9 @@ const upstreamUnavailable = () => apiError('UPSTREAM_UNAVAILABLE', '은행과 �
 
 const lostConnection = () => apiError('NETWORK_ERROR', '인터넷 연결을 확인해 주세요.', 0);
 
-/** 저장한 첫 결과를 다시 준다(오류면 다시 던짐) */
-function replay(result: RepayAccepted | ApiError): RepayAccepted {
-  if (isApiError(result)) throw { ...result };
-  return { ...result };
-}
-
 /**
  * API-TR-04 갚기 요청. key 는 Idempotency-Key 헤더 값. baseList 는 이야기 약속이 아닌 목업 회차(42)를 주는 함수(api/repay.ts 가 넘김).
- * 같은 요청번호 + 같은 내용이면 첫 결과를 그대로, 내용이 다르면 IDEMPOTENCY_KEY_REUSED(422)
+ * 같은 요청번호에 회차와 금액이 같으면 첫 송금의 번호와 지금 상태, 다르면 IDEMPOTENCY_KEY_REUSED(422). 거절은 저장하지 않는다
  */
 export function mockRepay(
   flags: DevFlags,
@@ -892,26 +887,27 @@ export function mockRepay(
     repayMock.dropped.add(key);
     throw lostConnection();
   }
-  const fingerprint = `${installmentId}|${body.amount}|${body.approvalToken}`;
+  const fingerprint = `${installmentId}|${body.amount}`;
   const seen = repayMock.keys.get(key);
   if (seen) {
     if (seen.fingerprint !== fingerprint) throw apiError('IDEMPOTENCY_KEY_REUSED', '같은 요청번호로 다른 내용을 보냈어요.', 422);
-    return replay(seen.result);
+    return { transferId: seen.transferId, status: mockTransfer(flags, seen.transferId, now).status };
   }
   let result: RepayAccepted | ApiError;
   try {
     result = processRepay(flags, installmentId, body, baseList, now);
+    repayMock.keys.set(key, { fingerprint, transferId: result.transferId });
   } catch (error) {
     if (!isApiError(error)) throw error;
     result = error;
   }
-  repayMock.keys.set(key, { fingerprint, result });
   // 서버는 받았는데 응답을 잃음: 이 번호의 처음 한 번
   if ((scenario === 'lost' || scenario === 'lost-503') && !repayMock.dropped.has(key)) {
     repayMock.dropped.add(key);
     throw scenario === 'lost' ? lostConnection() : upstreamUnavailable();
   }
-  return replay(result);
+  if (isApiError(result)) throw result;
+  return result;
 }
 
 /** API-TR-05 송금 상태. 「갚기 확인 중」 스위치의 송금(7212)은 스위치가 켜져 있는 동안 확인 중 그대로 */

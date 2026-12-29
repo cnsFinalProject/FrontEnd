@@ -118,24 +118,45 @@ test('정상 갚기: 202 뒤 확인 중을 거쳐 완료되면 회차가 PAID �
   assert.ok(docs?.items.some((item) => item.documentId === paid?.receiptDocumentId));
 });
 
-test('같은 요청번호와 같은 내용이면 첫 결과를 그대로, 송금은 하나만 생긴다', () => {
+test('같은 요청번호에 회차와 금액이 같으면 첫 송금의 번호와 지금 상태, 송금은 하나만 생긴다', () => {
   fresh();
   const body = { approvalToken: approve(4605), amount: 30_000 };
-  const first = mockRepay(flags, 4605, body, KEY, base42, T0);
-  const again = mockRepay(flags, 4605, body, KEY, base42, T0 + 500);
-  assert.deepEqual(again, first);
-  // 내용이 다르면 422
+  const { transferId } = mockRepay(flags, 4605, body, KEY, base42, T0);
+  const again = (now: number, approvalToken = body.approvalToken) => mockRepay(flags, 4605, { ...body, approvalToken }, KEY, base42, now);
+  assert.deepEqual(again(T0 + 500), { transferId, status: 'REQUESTED' });
+  assert.deepEqual(again(T0 + 1_500), { transferId, status: 'CONFIRMING' });
+  // 승인 토큰은 견주지 않는다
+  assert.deepEqual(again(T0 + 1_600, 'mock-pin-approval-other'), { transferId, status: 'CONFIRMING' });
+  // 회차나 금액이 다르면 422
   rejectsWith(() => mockRepay(flags, 4605, { ...body, amount: 10_000 }, KEY, base42, T0 + 600), 'IDEMPOTENCY_KEY_REUSED', 422);
+  rejectsWith(() => mockRepay(flags, 4603, body, KEY, base42, T0 + 600), 'IDEMPOTENCY_KEY_REUSED', 422);
   // 새 PIN, 새 번호로 또 보내도 앞의 갚기가 처리 중이라 막힌다
   rejectsWith(() => mockRepay(flags, 4605, { approvalToken: approve(4605), amount: 30_000 }, OTHER_KEY, base42, T0 + 700), 'REPAYMENT_IN_PROGRESS', 409);
+  // 다 갚은 뒤에도 거절이 아니라 그 송금
+  assert.deepEqual(again(T0 + 2_400), { transferId, status: 'COMPLETED' });
+  rejectsWith(() => mockTransfer(flags, transferId + 1, T0 + 2_400), 'TRANSFER_NOT_FOUND', 404);
+
+  fresh('a6');
+  const back = { approvalToken: approve(4605), amount: 30_000 };
+  const returned = mockRepay(flags, 4605, back, KEY, base42, T0);
+  assert.deepEqual(mockRepay(flags, 4605, back, KEY, base42, T0 + 3_000), { transferId: returned.transferId, status: 'FAILED' });
 });
 
-test('처음 거절도 같은 번호로 다시 보내면 같은 거절이다', () => {
+test('거절은 저장하지 않는다: 같은 번호로 다시 보내면 새로 검사하고, 거절됐던 번호에 다른 금액이 와도 막지 않는다', () => {
   fresh('a3');
   const body = { approvalToken: approve(4605), amount: 30_000 };
-  rejectsWith(() => mockRepay(flags, 4605, body, KEY, base42, T0), 'INSUFFICIENT_BALANCE', 422);
+  rejectsWith(() => mockRepay(flags, 4605, { ...body, amount: 10_000 }, KEY, base42, T0), 'INVALID_STATE', 409);
+  for (const at of [T0, T0 + 100]) rejectsWith(() => mockRepay(flags, 4605, body, KEY, base42, at), 'INSUFFICIENT_BALANCE', 422);
   setMockRepayScenario('done');
-  rejectsWith(() => mockRepay(flags, 4605, body, KEY, base42, T0 + 500), 'INSUFFICIENT_BALANCE', 422);
+  assert.equal(mockRepay(flags, 4605, body, KEY, base42, T0 + 500).status, 'REQUESTED');
+});
+
+test('응답을 잃는 상황(lost)에서 서버가 거절했으면 처음은 끊김, 같은 번호로 다시 보내면 그 거절', () => {
+  fresh('lost');
+  const body = { approvalToken: approve(4605), amount: 30_000 };
+  const poor = { ...flags, insufficientBalance: true };
+  rejectsWith(() => mockRepay(poor, 4605, body, KEY, base42, T0), 'NETWORK_ERROR', 0);
+  rejectsWith(() => mockRepay(poor, 4605, body, KEY, base42, T0 + 100), 'INSUFFICIENT_BALANCE', 422);
 });
 
 test('승인 토큰을 쓰기 전에 거절되면 토큰은 남아 새 번호로 다시 쓸 수 있다', () => {
@@ -186,13 +207,18 @@ test('목업 상황: 앞의 갚기 처리 중(a5)은 409 와 그 송금 번호, 
       assert.equal(error.code, 'REPAYMENT_IN_PROGRESS');
       const transferId = error.details?.transferId as number;
       assert.equal(mockTransfer(flags, transferId, T0 + 1_000).status, 'CONFIRMING');
+      // 같은 번호로 다시 보내 새로 검사해도 진행 중인 갚기는 그 하나다
+      assert.throws(
+        () => mockRepay(flags, 4605, { approvalToken: approve(4605), amount: 30_000 }, KEY, base42, T0 + 1_000),
+        (again: { code: string; details?: { transferId?: number } }) => again.code === 'REPAYMENT_IN_PROGRESS' && again.details?.transferId === transferId,
+      );
       assert.equal(mockTransfer(flags, transferId, T0 + 10_000).status, 'COMPLETED');
       return true;
     },
   );
 });
 
-test('목업 상황: 응답을 잃음(lost)은 서버가 처리했고, 같은 번호로 다시 보내면 첫 결과', () => {
+test('목업 상황: 응답을 잃음(lost)은 서버가 처리했고, 같은 번호로 다시 보내면 첫 송금', () => {
   fresh('lost');
   const body = { approvalToken: approve(4605), amount: 30_000 };
   rejectsWith(() => mockRepay(flags, 4605, body, KEY, base42, T0), 'NETWORK_ERROR', 0);

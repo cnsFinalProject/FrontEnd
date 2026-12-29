@@ -293,8 +293,7 @@ export function mockCheckPassword(body: PasswordCheckRequest, now = Date.now()):
 
 /**
  * API-USR-21 비밀번호 바꾸기(F10d). 성공하면 목업 비밀번호가 바뀐다(서버는 모든 기기 세션을 끝낸다).
- * 토큰, 규칙, 확인 칸 순으로 보고 토큰은 성공할 때만 쓴다(mockResetPassword 와 같은 까닭).
- * 지금 비밀번호와 같아도 명세에는 오류가 없어 바꾼다(앱이 먼저 막는다, src/api/MISSING.md)
+ * 토큰, 규칙, 확인 칸, 지금 것과 같음 순으로 보고 토큰은 성공할 때만 쓴다(mockResetPassword 와 같은 까닭)
  */
 export function mockChangePassword(body: PasswordChangeRequest, now = Date.now()): void {
   checkToken(body.verificationToken, 'CHANGE_PASSWORD', now, true);
@@ -304,8 +303,11 @@ export function mockChangePassword(body: PasswordChangeRequest, now = Date.now()
   if (body.newPassword !== body.newPasswordConfirm) {
     throw apiError('PASSWORD_CONFIRM_MISMATCH', '새 비밀번호와 달라요.', 400);
   }
-  authMock.tokens.delete(body.verificationToken);
   const joined = currentJoined();
+  if (body.newPassword === (joined?.password ?? authMock.password)) {
+    throw apiError('PASSWORD_SAME_AS_BEFORE', '지금 비밀번호와 같아요.', 422);
+  }
+  authMock.tokens.delete(body.verificationToken);
   if (joined) joined.password = body.newPassword;
   else authMock.password = body.newPassword;
 }

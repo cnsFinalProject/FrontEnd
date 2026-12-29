@@ -305,7 +305,7 @@ test('첫 답이 503 이고 조회도 계속 실패하면 다시 보내지도 �
   assert.deepEqual(run.calls.send, [KEY]);
 });
 
-// ─── 다시 보낸 답이 첫 요청의 결과가 아닐 때(PR #119 탁유진): 첫 요청이 승인 토큰을 쓰고 REQUESTED 를 저장하기 전이면 403 이 온다 ───
+// ─── 다시 보낸 답이 첫 요청의 결과가 아닐 때(PR #119 탁유진): 승인 오류(403)는 첫 요청이 접수됐는지 말해 주지 않는다 ───
 
 const tokenSpent = () => apiError('PIN_APPROVAL_INVALID', 'PIN 확인 시간이 지났어요. PIN을 다시 눌러 주세요.', 403);
 
@@ -726,7 +726,7 @@ test('떠난 화면의 보내기가 늦게 거절(422)로 끝나면 다시 들�
   assert.deepEqual(await leftRun, { kind: 'alert', alert: 'a3', message: null });
 });
 
-// ─── 「서버가 받지 않음」은 마지막 보내기가 끝나고 60초(가안) 뒤에만(PR #69 검사) ───
+// ─── 「서버가 받지 않음」은 마지막 보내기가 끝나고 60초 뒤에만(PR #69 검사) ───
 
 /** 첫 보내기가 시간 초과(결과 모름)로 끝난 시도. 그 화면은 곧바로 떠났다(시계 0 에서 끝남) */
 async function timedOutAttempt(): Promise<RepayAttempt> {

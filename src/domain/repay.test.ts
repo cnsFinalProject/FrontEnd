@@ -85,12 +85,10 @@ test('F6g 는 나누지 않은 2회차 글(2339:204)', () => {
   assert.deepEqual(view.after, { amount: '10만원', count: '1번 남음', sub: null });
 });
 
-test('s4 다 갚았어요: 서버 송금 값으로 금액, 보낸 시각, 거래번호(F6a 2308:378)', () => {
-  const done = repayDoneView(
-    { amount: 30_000, transferNo: 'T-20270305-0371', requestedAt: '2027-03-05T09:40:00Z', withdrawnAt: '2027-03-05T09:40:01Z', depositedAt: '2027-03-05T09:40:02Z' },
-    '2-2',
-    doyunAsPeer,
-  );
+test('s4 다 갚았어요: 서버 송금 값으로 금액, 보낸 시각(나간 시각), 거래번호(F6a 2308:378)', () => {
+  // 요청 18:39, 나감 18:40, 도착 18:41
+  const sent = { amount: 30_000, transferNo: 'T-20270305-0371', requestedAt: '2027-03-05T09:39:58Z', withdrawnAt: '2027-03-05T09:40:01Z', depositedAt: '2027-03-05T09:41:02Z' };
+  const done = repayDoneView(sent, '2-2', doyunAsPeer);
   assert.deepEqual(done.bubble, { lead: '도윤님과의 약속', title: '3만원 보냈어요!\n2-2회차 다 갚았어요' });
   assert.equal(done.amount, '3만원');
   assert.equal(done.amountFull, '30,000원');
@@ -122,9 +120,10 @@ test('s4 회차 이름이 비면 「영수증 보기」는 영수증 주소 대�
   assert.equal(repayDoneView({ amount: 30_000, transferNo: 'T-20270305-0371', requestedAt: '2027-03-05T09:40:00Z' }, '', doyunAsPeer).bubble.title, '3만원 보냈어요!\n다 갚았어요');
 });
 
-test('보낸 시각은 도착 → 나감 → 요청 시각 순서로 고른다', () => {
-  assert.equal(sentAtOf({ requestedAt: 'a', withdrawnAt: 'b', depositedAt: 'c' }), 'c');
-  assert.equal(sentAtOf({ requestedAt: 'a', withdrawnAt: 'b', depositedAt: null }), 'b');
+test('보낸 시각은 나간 시각, 없으면 요청 시각이다. 도착 시각은 쓰지 않는다(최다인님 12-29)', () => {
+  const arrived = { requestedAt: 'a', withdrawnAt: 'b', depositedAt: 'c' };
+  assert.equal(sentAtOf(arrived), 'b');
+  assert.equal(sentAtOf({ ...arrived, withdrawnAt: null }), 'a');
   assert.equal(sentAtOf({ requestedAt: 'a' }), 'a');
 });
 

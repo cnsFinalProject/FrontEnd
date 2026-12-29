@@ -946,10 +946,10 @@ export type RepayRequest = {
   amount: number;
 };
 
-/** API-TR-04 응답 202. 결과는 API-TR-05 로 확인한다 */
+/** API-TR-04 응답 202. 새로 접수하면 REQUESTED, 같은 요청번호로 다시 온 요청이면 첫 송금의 지금 상태. 결과는 API-TR-05 로 확인한다 */
 export type RepayAccepted = {
   transferId: number;
-  status: 'REQUESTED';
+  status: TransferState;
 };
 
 /**

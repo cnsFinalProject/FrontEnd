@@ -142,6 +142,11 @@ test('계정 관리 목업: 지금 비밀번호 확인 → 비밀번호 바꾸�
     code(() => mockChangePassword({ verificationToken, newPassword: 'newpass1!', newPasswordConfirm: 'newpass1?' }, now)),
     'PASSWORD_CONFIRM_MISMATCH',
   );
+  // 지금 비밀번호와 같으면 PASSWORD_SAME_AS_BEFORE(422, 명세 v0.6.90). 토큰도 남는다
+  assert.throws(
+    () => mockChangePassword({ verificationToken, newPassword: MOCK_LOGIN.password, newPasswordConfirm: MOCK_LOGIN.password }, now),
+    (error: { code: string; status: number }) => error.code === 'PASSWORD_SAME_AS_BEFORE' && error.status === 422,
+  );
   mockChangePassword({ verificationToken, newPassword: 'newpass1!', newPasswordConfirm: 'newpass1!' }, now);
   // 한 번 쓴 토큰은 다시 못 쓴다
   assert.equal(

@@ -24,7 +24,7 @@ export function checkTokenAliveAfter(elapsed: number): boolean {
   return elapsed < PASSWORD_CHECK_TTL_MS - PASSWORD_CHECK_MARGIN_MS;
 }
 
-/** 새 비밀번호가 지금 것과 같을 때(API-USR-21 에는 이 오류가 없어 앱이 먼저 막는다, 12.17 결정) */
+/** 새 비밀번호가 지금 것과 같을 때. 앱이 먼저 막고(12.17 결정), 서버가 PASSWORD_SAME_AS_BEFORE 로 거절해도 같은 글 */
 export const SAME_AS_CURRENT = '지금 비밀번호와 같아요';
 
 /**
@@ -122,6 +122,7 @@ export function isUnknownResultError(error: unknown): boolean {
 /** API-USR-21 이 새 비밀번호를 거절한 까닭을 어느 칸 아래에 무슨 글로 보일지. 다른 코드는 null */
 export function changePasswordRejection(code: string | undefined): { field: 'next' | 'confirm'; text: string } | null {
   if (code === 'PASSWORD_POLICY') return { field: 'next', text: '비밀번호 규칙에 맞지 않아요, 다시 입력해 주세요' };
+  if (code === 'PASSWORD_SAME_AS_BEFORE') return { field: 'next', text: SAME_AS_CURRENT };
   if (code === 'PASSWORD_CONFIRM_MISMATCH') return { field: 'confirm', text: '새 비밀번호와 달라요, 다시 입력해 주세요' };
   return null;
 }

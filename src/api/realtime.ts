@@ -52,10 +52,11 @@ export function createReread(queryClient: QueryClient) {
   const news = new Map<number, (number | null)[]>();
   let all = false;
   let held = 0;
+  let away = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function gather(): void {
-    timer ??= setTimeout(flush, GATHER_MS);
+    if (!away) timer ??= setTimeout(flush, GATHER_MS);
   }
 
   function flush(): void {
@@ -79,8 +80,18 @@ export function createReread(queryClient: QueryClient) {
     held = 0;
   }
 
+  /** 앱이 뒤로 가면 모은 것을 두고 읽기만 멈췄다가, 앞으로 오면 읽는다. 버리면 돌아와서 연결이 안 이어질 때 옛 화면이 남는다(읽은 지 30초 안이면 앱이 앞으로 와도 다시 읽지 않음) */
+  function setAway(next: boolean): void {
+    away = next;
+    if (away) {
+      clearTimeout(timer);
+      timer = undefined;
+    } else if (all || news.size > 0) gather();
+  }
+
   return {
     drop,
+    setAway,
     /** 이어졌다. 끊긴 동안 놓친 소식이 있을 수 있어 보고 있는 것을 모두 다시 읽는다 */
     onReady: () => {
       all = true;

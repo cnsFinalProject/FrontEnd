@@ -107,8 +107,10 @@ test('확인 토큰은 받은 뒤 4분 40초 전까지만 보낸다', () => {
   assert.equal(checkTokenAliveAfter(Number.POSITIVE_INFINITY), false);
 });
 
-test('새 비밀번호 거절: 규칙은 새 비밀번호 칸, 확인 다름은 한 번 더 칸', () => {
+test('새 비밀번호 거절: 규칙과 지금 것과 같음은 새 비밀번호 칸, 확인 다름은 한 번 더 칸', () => {
   assert.equal(changePasswordRejection('PASSWORD_POLICY')?.field, 'next');
+  // 보내기 전에 막을 때와 같은 글
+  assert.deepEqual(changePasswordRejection('PASSWORD_SAME_AS_BEFORE'), { field: 'next', text: SAME_AS_CURRENT });
   assert.equal(changePasswordRejection('PASSWORD_CONFIRM_MISMATCH')?.field, 'confirm');
   assert.equal(changePasswordRejection('TIMEOUT'), null);
 });
