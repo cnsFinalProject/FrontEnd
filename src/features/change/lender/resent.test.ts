@@ -53,6 +53,8 @@ test('이력을 못 읽으면 제안은 그대로 보이고, 눌러서 다시 �
 
 test('비교할 이력만 볼 수 없음이어도 감춘 채 통신 오류로 되살리지 않는다', () => hidesWhenHistoryDenied('7e'));
 
+test('비교할 이력이 404 여도 감춘 채 통신 오류로 되살리지 않는다', () => hidesWhenHistoryDenied('7e', 'CONTRACT_NOT_FOUND', 404));
+
 test('답 기한을 막 넘긴 순간에 수락을 눌러도 보내지 않는다', async () => {
   const accepts = spy('mockStoryAccept');
   const screen = await openChange('7e', asked);

@@ -105,6 +105,8 @@ test('볼 수 없음이 오면 감춘 채 통신 오류로 되살리지 않는�
 
 test('다시 온 제안의 비교할 이력만 볼 수 없음이어도 감춘다', () => hidesWhenHistoryDenied('7h-again'));
 
+test('다시 온 제안의 비교할 이력이 404 여도 감춘 채 통신 오류로 되살리지 않는다', () => hidesWhenHistoryDenied('7h-again', 'CONTRACT_NOT_FOUND', 404));
+
 test('답 기한을 막 넘긴 순간에 거절을 눌러도 보내지 않는다', async () => {
   const rejects = spy('mockStoryReject');
   const screen = await openChange('7h', asked);
