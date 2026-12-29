@@ -15,8 +15,8 @@ import { Sheet } from '@/ui/Sheet';
 import { hangulWord, keepAll, keepUnits } from '@/ui/textWrap';
 import { colors } from '@/ui/theme';
 
-import { BottomSheet } from '../parts/BottomSheet';
-import { NameCircle } from '../parts/BundleParts';
+import { BottomSheet } from '../../shared/parts/BottomSheet';
+import { NameCircle } from '../../shared/parts/BundleParts';
 import { styles } from './MessageSheet.styles';
 
 type FormProps = {

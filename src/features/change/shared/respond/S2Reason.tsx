@@ -6,7 +6,7 @@
 import { View } from 'react-native';
 
 import { REASON_LABEL } from '@/domain/changeRequest';
-import { BundleButtons, BundleNote } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons, BundleNote } from '@/features/helper/shared/parts/BundleParts';
 import type { ReceivedData } from '@/features/helper/lender/R7mBundleReceived/hooks/useReceivedData';
 import { RECEIVED_STEP, ReceivedPage, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import type { RejectDraft } from '@/features/helper/lender/R7mBundleReceived/S2RejectSheet';

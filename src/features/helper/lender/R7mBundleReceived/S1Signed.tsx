@@ -8,11 +8,11 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { Row } from '@/ui/Row';
 
-import { BundleButtons } from '../../borrower/parts/BundleParts';
+import { BundleButtons } from '../../shared/parts/BundleParts';
 import type { ReceivedData } from './hooks/useReceivedData';
 import { SignedIcon, TogetherIcon } from './parts/ReceivedIcons';
 import { RECEIVED_STEP, ReceivedHead, ReceivedPage, ReceivedPlate, RequestSchedule } from './parts/ReceivedParts';
-import { styles } from './R7mBundleReceived.styles';
+import { styles } from '../../shared/parts/PaperSign.styles';
 
 type Props = { data: ReceivedData; onHome: () => void; onUndo: () => void; onBack: () => void };
 

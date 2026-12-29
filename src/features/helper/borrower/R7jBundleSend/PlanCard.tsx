@@ -11,7 +11,7 @@ import { InfoPill } from '@/ui/InfoPill';
 import { hangulWord, keepAll, keepUnits } from '@/ui/textWrap';
 import { colors, spacing } from '@/ui/theme';
 
-import { PersonTag, RailDot } from '../parts/BundleParts';
+import { PersonTag, RailDot } from '../../shared/parts/BundleParts';
 import { styles } from './PlanCard.styles';
 
 type CardProps = {

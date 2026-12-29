@@ -16,6 +16,7 @@ import type {
   InstallmentList,
   ScheduleItem,
 } from '../types/index.ts';
+import type { BatchSignStage } from './bundleSign.ts';
 import { installmentName, peerCall, visibleInstallments } from './contractDetail.ts';
 import { longDate } from './dates.ts';
 import { changeTypeOf, checkRows, contractsWord, countWord, optionKey, peopleWord, sameItem, type Bubble, type CheckRow, type HelperDialog } from './helper.ts';
@@ -221,12 +222,18 @@ export function batchStage(items: readonly Pick<ChangeBatchItem, 'status'>[]): '
   return count === 0 ? 'wait' : count === items.length ? 'all' : 'some';
 }
 
-/** 7k 말풍선. myTurn 은 모두 수락하고 상대 서명도 끝나 내 서명만 남음 */
-export function batchBubble(items: readonly Pick<ChangeBatchItem, 'status' | 'lenderName'>[], myTurn: boolean): Bubble {
+/** 기다리는 동안의 말풍선 큰 글. 7k 와 묶음 서명의 장 목록이 같은 말을 쓴다(뒤의 둘은 피그마에 없음, src/api/MISSING.md) */
+export const WAIT_TITLE = { answer: '답을 기다려요', sign: '서명을\n기다려요', changing: '새 일정으로\n바꾸고 있어요', checking: '최신 내용을\n확인하고 있어요' } as const;
+
+/** 7k 말풍선. stage 는 내가 할 일(bundleSign batchSignStage): 모두 수락한 뒤 sign 내 서명만 남음, signed 나까지 모두 서명함, null 아직 모름 */
+export function batchBubble(items: readonly Pick<ChangeBatchItem, 'status' | 'lenderName'>[], signStage: BatchSignStage | null): Bubble {
   const people = peopleWord(items.length);
   const stage = batchStage(items);
-  if (stage === 'wait') return { lead: `${people}께 보냈어요`, title: '답을 기다려요' };
-  if (stage === 'all') return { lead: `${people} 모두 수락했어요`, title: myTurn ? '새 차용증에\n서명해 주세요' : '서명을\n기다려요' };
+  if (stage === 'wait') return { lead: `${people}께 보냈어요`, title: WAIT_TITLE.answer };
+  if (stage === 'all') {
+    const title = signStage === 'sign' ? '새 차용증에\n서명해 주세요' : signStage === 'signed' ? WAIT_TITLE.changing : signStage === null ? WAIT_TITLE.checking : WAIT_TITLE.sign;
+    return { lead: `${people} 모두 수락했어요`, title };
+  }
   const accepted = items.filter(isAccepted);
   const waiting = items.filter((item) => !isAccepted(item));
   const who = (list: typeof accepted) => (list.length === 1 ? peerCall(list[0].lenderName) : peopleWord(list.length));
@@ -278,13 +285,14 @@ export function swapViews(plan: Plan): SwapView[] {
 export const waitNote = (count: number): string => `모두 서명하기 전까지 지금 일정 그대로예요\n한 분이라도 거절하거나 기한이 지나면\n${contractsWord(count)} 모두 원래대로예요`;
 
 const PAPER_WORDS = ['', '한', '두', '세', '네'];
-const papersWord = (count: number) => `${PAPER_WORDS[count] ?? count}${count > 4 ? '' : ' '}장`;
+/** 「한 장」, 「두 장」, 「5장」 */
+export const papersWord = (count: number) => `${PAPER_WORDS[count] ?? count}${count > 4 ? '' : ' '}장`;
 
-/** 7k s3 글 */
-export const signCopy = (count: number) => ({
+/** 7k s3 글. left 는 내가 아직 서명하지 않은 장 수(한 장만 서명되고 끊겼으면 남은 장만 이어서 한다) */
+export const signCopy = (count: number, left = count) => ({
   dueNote: `서명하지 않으면 ${contractsWord(count)} 모두 원래대로예요`,
-  notes: `인증은 한 번만 하면 돼요\n인증 뒤 10분 안에 ${papersWord(count)} 모두 서명돼요\n지금 차용증은 「대체됨」으로 남아요`,
-  button: `원문 보고 ${papersWord(count)} 서명하기`,
+  notes: `인증은 한 번만 하면 돼요\n인증 뒤 10분 안에 ${left === count ? `${papersWord(count)} 모두` : `남은 ${papersWord(left)}이`} 서명돼요\n지금 차용증은 「대체됨」으로 남아요`,
+  button: `원문 보고 ${left === count ? '' : '남은 '}${papersWord(left)} 서명하기`,
 });
 
 /** 숫자로 끝나는 문서 번호 뒤 「을/를」(이, 사, 오, 구로 읽으면 를) */

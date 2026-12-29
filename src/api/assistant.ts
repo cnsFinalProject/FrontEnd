@@ -27,6 +27,8 @@ import {
   mockUpdateAssistantSettings,
 } from '@/api/mock/fixtures/assistant';
 import {
+  helperScenario,
+  isHelperScenario,
   mockAnswerRun,
   mockAssistantLatest,
   mockDiscardDraft,
@@ -37,6 +39,7 @@ import {
   mockStopRun,
   setMockHelperEntry,
   setMockHelperScenario,
+  settleHelperMock,
   type HelperSource,
 } from '@/api/mock/fixtures/helper';
 import { withMockRepays } from '@/api/mock/fixtures/repayStory';
@@ -170,6 +173,14 @@ export function setHelperDevState(value: string | undefined): void {
 export function setHelperMockEntry(contractId: number | undefined): void {
   if (!USE_MOCK || !__DEV__ || contractId === undefined) return;
   setMockHelperEntry(contractId, mockHelperSource(getDevFlags()));
+}
+
+/** 개발 모드 목업에서만: 묶음 서명 주소로 바로 열 때 상황의 묶음을 만들어 둔다(도우미 화면을 거치지 않아 아직 없다). 상황이 바뀌면 true */
+export function setBatchSignDevState(value: string | undefined): boolean {
+  if (!USE_MOCK || !__DEV__ || value === undefined || !isHelperScenario(value) || value === helperScenario()) return false;
+  setMockHelperScenario(value);
+  settleHelperMock(mockHelperSource(getDevFlags()));
+  return true;
 }
 
 export const assistantKeys = {

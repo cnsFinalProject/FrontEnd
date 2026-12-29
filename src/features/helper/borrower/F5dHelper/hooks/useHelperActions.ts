@@ -24,6 +24,7 @@ import {
 import { cancelChangeBatch, changeKeys, createChange, createChangeBatch, getChangeBatch, getChangeHistory, withdrawChange } from '@/api/change';
 import { isApiError } from '@/api/client';
 import { contractKeys, getContract, getInstallments } from '@/api/contract';
+import { batchSignStage, paperTurn } from '@/domain/bundleSign';
 import { bundleSendDialog, cancelledToast, sentToast, type BundleDialog } from '@/domain/helperBundle';
 import { blockedContractId, endedBy, helperOutcome, isUnknownResult, optionKey, sendItems, sendResult, totalBefore, type HelperAction, type HelperDialog, type SendTry } from '@/domain/helper';
 import { newRequestKey } from '@/lib/requestKey';
@@ -32,6 +33,8 @@ import { useAliveRef } from '@/lib/useAliveRef';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { AssistantAnswer, AssistantDraft, AssistantDraftItem, AssistantLatest, AssistantRunAccepted, ChangeBatch, ChangeRequest, Contract, InstallmentList } from '@/types';
 import { toast } from '@/ui/toast';
+
+import { savedPaperOf } from '../../../shared/hooks/savedPaper';
 
 export type OpenDialog = {
   dialog: HelperDialog | BundleDialog;
@@ -560,7 +563,9 @@ export function useHelperActions() {
           const newest = client.getQueryData<ChangeBatch>(changeKeys.batch(batchId)) ?? batch;
           if (newest && newest.status !== 'OPEN') return refresh();
           if (!batch || contracts.includes(null) || lists.includes(null)) throw new Raised();
-          if (contractIds.some((id) => client.getQueryData<Contract>(contractKeys.detail(id))?.myAction !== 'SIGN_CHANGE')) return refresh();
+          // 이미 서명한 장은 넘어가고, 남은 장이 하나라도 내 차례면 간다
+          const turns = contractIds.map((id) => paperTurn(newest ?? batch, batchId, client.getQueryData<Contract>(contractKeys.detail(id)), null, { saved: savedPaperOf(client, id) }));
+          if (batchSignStage(newest ?? batch, turns) !== 'sign') return refresh();
           const confirming = lists.findIndex((list) => list?.pendingRepayment);
           if (confirming >= 0) throw new Raised('7k-a3', contractIds[confirming]);
           onReady();

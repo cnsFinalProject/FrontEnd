@@ -112,7 +112,7 @@ export function R7mBundleReceived({ contractId, detail, change }: Props) {
   if (section === 'sign')
     return (
       <>
-        <SignNewPaper data={data} sign={sign} onHome={home} onBack={back} />
+        <SignNewPaper data={data} sign={sign} onHome={home} onUndo={() => setOpened('undo')} onBack={back} />
         {dialogs}
       </>
     );

@@ -12,7 +12,7 @@ import { longDate } from '@/domain/dates';
 import { addRow, arrange, canAddRow, dateRange, directGap, directNote, removeRow, rowName, type DirectProblem, type DirectRow } from '@/domain/directEdit';
 import { moneyText } from '@/domain/money';
 import { sumAmount } from '@/domain/schedule';
-import { BundleButtons } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedHead, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import { usePreventRemove } from '@/lib/usePreventRemove';
 import type { InstallmentList, ScheduleItem } from '@/types';

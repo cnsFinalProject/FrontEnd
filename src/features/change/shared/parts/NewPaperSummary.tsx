@@ -9,7 +9,7 @@ import { useMyName } from '@/api/sign';
 import { signDueTitle } from '@/domain/bundleReceived';
 import { formatDeadline, parseDeadline } from '@/domain/remaining';
 import { FitText } from '@/features/contract/shared/parts/FitText';
-import { BundleButtons, BundleNote } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons, BundleNote } from '@/features/helper/shared/parts/BundleParts';
 import type { ReceivedData } from '@/features/helper/lender/R7mBundleReceived/hooks/useReceivedData';
 import { ReceivedHead, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import { DocumentIcon, PencilIcon } from '@/features/sign/shared/parts/SignIcons';

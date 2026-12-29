@@ -23,8 +23,8 @@ const { useToastStore } = real<{ useToastStore: { getState: () => { current: { m
 const draftMock = helperMock as unknown as { mockAssistantLatest: (...args: unknown[]) => { draft: { status: string } | null; lastRejection: unknown } };
 const { clearTokens } = real<{ clearTokens: () => Promise<void> }>('lib/session');
 const { keepUnits } = real<{ keepUnits: (text: string) => string }>('ui/textWrap');
-/** 묶음 서명 화면이 있는지. 화면이 아직 없어 기본값은 꺼짐이고, 가는 길의 시험은 켜고 돌린다 */
-const { signScreens, SIGN_NOT_READY } = real<typeof Helper>('domain/helper');
+/** 약속 하나의 서명 화면(7a)이 아직 없다는 글(F5d b8). 묶음 서명 화면은 있으므로 7k 에는 보이지 않아야 한다 */
+const { SIGN_NOT_READY } = real<typeof Helper>('domain/helper');
 const changeApi = real<Record<'createChangeBatch' | 'cancelChangeBatch' | 'getChangeBatch', (...args: unknown[]) => Promise<unknown>>>('api/change');
 const assistantApi = real<{ getAssistantLatest: () => Promise<unknown>; reviseAssistantDraft: (draftId: string, text: string, key: string) => Promise<unknown> }>('api/assistant');
 const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (...args: unknown[]) => Promise<unknown> }>('api/contract');
@@ -86,11 +86,10 @@ const open7k = (scenario: string, title: string) => openAt(scenario, (screen) =>
 const SIGN = '원문 보고 두 장 서명하기';
 /** 버튼이 흐리지도 잠기지도 않음 */
 const able = (screen: Screen, label: string) => screen.canPress(label) && !(screen.button(label) as { faded?: boolean }).faded;
-/** 묶음 서명 화면이 생긴 것처럼 켜고 7k s3 를 연다 */
+/** 7k s3 를 연다 */
 async function open7kSign(scenario = '7k-all') {
-  signScreens.batch = true;
   const screen = await open7k(scenario, '새 차용증에\n서명해 주세요');
-  assert.ok(able(screen, SIGN) && !screen.has(SIGN_NOT_READY), '켜면 눌리고 까닭 글이 없다');
+  assert.ok(able(screen, SIGN) && !screen.has(SIGN_NOT_READY), '서명 화면이 있어 눌리고 까닭 글이 없다');
   return screen;
 }
 
@@ -98,7 +97,6 @@ test.afterEach(async () => {
   await closeScreens();
   for (const [module] of originals) restore(module);
   useToastStore.setState({ current: null });
-  signScreens.batch = false;
   helperMock.resetHelperMock();
   useHelperSeen.getState().reset();
 });
@@ -513,22 +511,7 @@ test('7k 모두 수락했지만 상대 서명이 남음: 서명 버튼이 없고
   assert.ok(screen.has('수락했어요') && screen.has('수락하고 서명했어요'));
 });
 
-test('7k 내 서명 차례인데 서명 화면이 아직 없음(지금 기본값): 서명 버튼만 흐리게 잠그고 까닭을 보인다', async () => {
-  assert.equal(signScreens.batch, false, '묶음 서명 화면이 생기면 이 시험을 지우고 true 로');
-  const screen = await open7k('7k-all', '새 차용증에\n서명해 주세요');
-  assert.ok(screen.has(SIGN_NOT_READY));
-  const sign = screen.button(SIGN) as { faded?: boolean; accessibilityHint?: string };
-  assert.deepEqual([sign.faded, sign.accessibilityHint], [true, SIGN_NOT_READY]);
-  assert.ok(able(screen, '요청 취소하기'));
-  await screen.press('나중에 하기');
-  assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
-  // 흐린 버튼은 실제 Button 에서 눌리지 않는다
-  await closeScreens();
-  const button = await openScreen({ path: 'ui/Button', name: 'Button' }, { ...sign, renderLabel: undefined }, newClient());
-  assert.deepEqual((button.parts('Pressable') as PressProps[]).map((part) => part.disabled), [true]);
-});
-
-test('7k 내 서명 차례(서명 화면이 있을 때): 새 차용증 두 장, 묶음 서명 화면으로 간다. 취소 확인은 a6', async () => {
+test('7k 내 서명 차례: 새 차용증 두 장, 묶음 서명 화면으로 간다. 취소 확인은 a6', async () => {
   const screen = await open7kSign();
   assert.ok(await screen.until(() => screen.has('-0042-2') && screen.has('-0031-2')), '새 차용증 번호 둘');
   assert.ok(screen.has('0 / 2장 서명') && screen.has('새 차용증 2장'));
@@ -538,7 +521,30 @@ test('7k 내 서명 차례(서명 화면이 있을 때): 새 차용증 두 장, 
   await screen.run(() => sheet(screen)?.secondary?.onPress());
   await screen.press(SIGN);
   assert.ok(await screen.until(() => screen.navigations.length > 0));
-  assert.deepEqual(screen.navigations, [{ how: 'push', to: `/change-batch/${changeMock.lastMockChange(DOYUN)?.batchId}/sign` }]);
+  assert.deepEqual(screen.navigations, [{ how: 'push', to: { pathname: '/change-batch/[batchId]/sign', params: { batchId: String(changeMock.lastMockChange(DOYUN)?.batchId) } } }]);
+});
+
+test('7k 내 서명 차례의 「나중에 하기」는 홈', async () => {
+  const screen = await open7kSign();
+  await screen.press('나중에 하기');
+  assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+});
+
+test('7k 나까지 모두 서명해 바뀌는 중: 「서명을 기다려요」 대신 「새 일정으로 바꾸고 있어요」, 서명 버튼이 없다', async () => {
+  const { getContract } = contractApi;
+  contractApi.getContract = async (id) => ({ ...((await getContract(id)) as object), myAction: 'WAIT_CHANGE', document: { version: 2, signatures: [{ role: 'LENDER', signedAt: AT }, { role: 'BORROWER', signedAt: AT }] } });
+  const screen = await openAt('7k-all', (now) => bubble(now) === '새 일정으로\n바꾸고 있어요');
+  assert.equal(screen.button(SIGN), undefined);
+});
+
+test('7k 한 장만 서명하고 끊김: 서명한 수와 남은 장 수를 보이고, 남은 장을 이어서 서명하러 간다', async () => {
+  const screen = await openAt('7k-sign-one', (now) => now.has('1 / 2장 서명'));
+  const rest = '원문 보고 남은 한 장 서명하기';
+  assert.ok(able(screen, rest) && screen.button(SIGN) === undefined);
+  assert.ok(screen.has('내 차례'), '남은 장');
+  await screen.press(rest);
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.equal((screen.navigations[0].to as { pathname: string }).pathname, '/change-batch/[batchId]/sign');
 });
 
 test('7k a3 결과를 기다리는 갚기가 있으면 서명하러 가지 않는다. 묶음을 못 읽어도 가지 않는다', async () => {

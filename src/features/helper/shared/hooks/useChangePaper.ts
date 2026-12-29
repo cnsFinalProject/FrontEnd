@@ -3,7 +3,7 @@
 // 서버 지문과 비교한다. 받다가 실패하면 원문을 한 번 새로 읽어 새 주소로 한 번 더 받는다. 다른 점은 키와 주소에 판 번호가 들어가는 것뿐이다.
 // 바이트는 계산한 뒤 버린다. 주소와 지문은 로그에 남기지 않는다.
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
 import { useIsFocused } from 'expo-router';
 
@@ -20,6 +20,12 @@ import { normalizeSha256, sha256HexAsync, type Sha256Digest } from '@/lib/sha256
 
 /** 앱(crypto.subtle 이 없음)의 지문 계산: expo-crypto 기기 계산 */
 const deviceSha256: Sha256Digest = (data) => digest(CryptoDigestAlgorithm.SHA256, data);
+
+/**
+ * 다시 수락돼 새로 만들어진 장의 원문을 새로 받는다. 판 번호가 같아 키도 같으므로, 받는 동안 옛 원문을 읽지 못하게 먼저 비운다(「원문을 불러오는 중이에요」, 실패하면 「다시 받기」).
+ * 지문만 바뀐 때의 「다시 받기」(reload)는 받아 둔 원문을 두고 새로 읽는다
+ */
+export const renewChangePaper = (client: QueryClient, contractId: number, version: number): void => void client.resetQueries({ queryKey: changeKeys.paper(contractId, version), exact: true });
 
 /** version 이 null 이면 아직 어느 판인지 몰라 읽지 않는다 */
 export function useChangePaper(contractId: number, version: number | null) {

@@ -10,7 +10,7 @@ import { messageOf } from '@/domain/bundleReceived';
 import { blockedLine, openSchedule, REASON_LABEL, reproposeBlock, sameSchedule, type RejectedResult } from '@/domain/changeRequest';
 import { peerCall } from '@/domain/contractDetail';
 import { longDate } from '@/domain/dates';
-import { BundleButtons, NameCircle } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons, NameCircle } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedPage, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import type { Contract, InstallmentList } from '@/types';
 import { Button } from '@/ui/Button';

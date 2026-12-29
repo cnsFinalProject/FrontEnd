@@ -6,7 +6,7 @@ import { useCallback } from 'react';
 import { BackHandler, Text, View } from 'react-native';
 
 import type { ChangedPaper } from '@/domain/changedPapers';
-import { BundleNote } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleNote } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import { PaperButton } from '@/features/sign/shared/F4nDocument/parts/PaperButton';
 import { styles as paper } from '@/features/sign/shared/F4nDocument/parts/PaperCard.styles';

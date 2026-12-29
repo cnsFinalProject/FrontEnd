@@ -12,7 +12,7 @@ import { keepCopy, openSchedule, REASON_LABEL, reproposeBlock, reproposeBlockCop
 import { peerCall } from '@/domain/contractDetail';
 import { longDate } from '@/domain/dates';
 import { FitText } from '@/features/contract/shared/parts/FitText';
-import { BundleButtons, BundleNote } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons, BundleNote } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import { CalendarMark } from '@/features/overdue/shared/parts/CalendarMark';
 import type { Contract, InstallmentList } from '@/types';

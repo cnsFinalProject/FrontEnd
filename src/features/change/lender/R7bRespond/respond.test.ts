@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, ANSWER_REQUEST_ID, apiError, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, rereadAll, resetChangeTests, sheet, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../../shared/testing/changeScreen.ts';
+import { ANSWER_ID, ANSWER_REQUEST_ID, apiError, changeMock, failReads, failSigns, hidesWhenDenied, identity, leave, openChange, rereadAll, resetChangeTests, sheet, signPaper, spy, story, tap, tapTwice, title, toasts, until, untilRetry } from '../../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -148,6 +148,32 @@ for (const [scenario, after, button, name] of ([['7b', '2027-02-11T12:00:00Z'], 
     assert.equal(screen.canPress('수락하기') || screen.canPress('거절 보내기'), false);
     assert.equal(calls.length, 0);
   });
+
+test('서명이 저장되지 않음(503): 「다시 시도」가 풀리고, 두 번 눌러도 같은 인증으로 한 번만 보낸다', async () => {
+  const bodies = failSigns(1);
+  const host = identity();
+  const screen = await openChange('7b-sign', signing);
+  await signPaper(screen);
+  await untilRetry(screen);
+  assert.equal(bodies.length, 1);
+  await tapTwice(screen);
+  await until(screen, () => title(screen) === '서명했어요');
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[1].identityVerificationId, bodies[0].identityVerificationId);
+  assert.equal(host.opened, 1);
+});
+
+test('「다시 시도」는 먼저 약속을 읽는다: 그사이 저장됐으면 다시 보내지 않는다', async () => {
+  const bodies = failSigns(1);
+  identity();
+  const screen = await openChange('7b-sign', signing);
+  await signPaper(screen);
+  await untilRetry(screen);
+  changeMock.setMockMySignature(ANSWER_ID, { role: 'LENDER', signedAt: '2027-02-11T00:15:00Z' });
+  await tap(screen);
+  await until(screen, () => screen.button('홈으로') !== undefined && sheet(screen) === undefined);
+  assert.equal(bodies.length, 1);
+});
 
 test('서명했는데 상세의 문서가 아직 옛 판이어도 내 줄은 「내 차례」가 아니다', async () => {
   const { withMockChanges } = changeMock;

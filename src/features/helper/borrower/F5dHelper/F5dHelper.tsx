@@ -4,7 +4,7 @@
 // 어느 구역인지는 서버의 마지막 실행(API-AI-03)이 정한다(domain helperView). 앱은 단계를 따로 기억하지 않아, 나갔다 오거나 다른 기기에서 해도 같은 화면이다.
 // 도우미는 요청안만 만들고, 보내기는 늘 사람이 누른다. 새 일정은 상대가 수락하고 두 사람이 서명해야 바뀐다.
 
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { peerCall } from '@/domain/contractDetail';
@@ -47,8 +47,8 @@ const DIALOG_CLOSE_MS = 350;
 const contractPath = (contractId: number) => ({ pathname: '/contract/[id]' as const, params: { id: String(contractId) } });
 const openChange = (contractId: number) => router.push({ pathname: '/contract/[id]/change', params: { id: String(contractId) } });
 
-/** 묶음의 새 차용증 서명. 주소 파일이 아직 없어 7k 가 버튼을 잠근다(domain/helper signScreens). 화면이 생기면 `as Href` 를 뺀다 */
-const openBatchSign = (batchId: number) => router.push(`/change-batch/${batchId}/sign` as Href);
+/** 묶음의 새 차용증 서명(27번) */
+const openBatchSign = (batchId: number) => router.push({ pathname: '/change-batch/[batchId]/sign', params: { batchId: String(batchId) } });
 
 /** 들어온 약속 상세나 연체 화면으로 돌아간다. 뒤에 쌓인 화면이 없으면(카카오톡에서 바로 열림) 새로 연다 */
 function backTo(contractId: number, overdue: boolean): void {

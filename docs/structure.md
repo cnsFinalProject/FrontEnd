@@ -367,12 +367,14 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | 7j | 상환 일정 조정안 보내기 (묶음 조정) | borrower | `helper/borrower/R7jBundleSend/` (큰 화면, 구역 3개: s1, s2 보낼 말 시트, s6 다른 안 시트) | a1~a7 |
 | 7k | 묶음 조정 진행 상황 | borrower | `helper/borrower/R7kBundleProgress/` (구역 3개) | a1~a4, a6 |
 | 7l | 묶음 조정이 취소됨 | borrower | `helper/borrower/R7lBundleCanceled/` (구역 3개) | - |
-| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면: `S1Request`, `S1Signed`, `S2RejectSheet`, `SignNewPaper` 안의 `S4Paper`, `S4bRead`, `S4cVerify`) | a1~a8 |
+| 7m | 묶음 조정 요청 받기 | lender | `helper/lender/R7mBundleReceived/` (큰 화면: `S1Request`, `S1Signed`, `S2RejectSheet`, `SignNewPaper` 안의 `S4Paper`. s4b, s4c 는 `helper/shared/parts/PaperRead`, `PaperVerify`) | a1~a8 |
+| - | 묶음 서명(피그마 그림 없음, 7k 메모) | borrower | `helper/borrower/BatchSign/` (`BatchList` 장 목록, `BatchRead` 원문 한 장, 본인 확인은 `helper/shared/parts/PaperVerify`) | 7m, 7k 의 글을 같이 씀 |
 
 - 도우미는 빌린 사람 기능이다(기능명세 F-AI-01). 빌린 약속이 없는 사람이 탭을 누르면 F5d b3 「도우미가 챙길 약속이 없어요」(`F5dHelper/B3Empty.tsx`, 12.22 피그마 b3. 따로 두려던 `helper/shared/HelperEmpty.tsx` 는 만들지 않음).
 - F5d 는 12.22 판(2444:71)으로 만들었다(15번 묶음). 화면은 `S1Pick`~`S5Sent`, `B1Consent`, `B2Fine`, `B3Empty`, `B8Sign`, 알림창은 `F5dHelper.dialogs.tsx`, 읽기와 요청은 `hooks/useHelperData`, `useHelperActions`, 들어온 주소 값은 `hooks/useHelperEntry`. 화면 고르기와 글은 `src/domain/helper.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「도우미 화면(F5d) 기준」.
-- 7j, 7k, 7l 은 12.16 판(1258:43296, 1258:43809, 1258:44258)으로 만들었다(17번 묶음). 새 주소는 없고 `/(tabs)/helper` 안에서 `F5dHelper.tsx` 가 고른다. 약속이 두 개 이상이면 늘 이 셋이고, F5d 의 b9, b10 은 앱에 없다(12.24 결정). 같이 쓰는 것은 `helper/borrower/parts/`(`BundlePage` 앱바 틀과 머리 말풍선, `BundleParts` 사람 알약과 상태 칩, 회차 줄기, `BottomSheet` 아래 시트, `bundleDialogCopy` 알림창 글), 글과 상태는 `src/domain/helperBundle.ts`(테스트 있음), 하단 탭 숨기기는 `src/ui/tabBarHidden.ts`. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정(7j, 7k, 7l) 기준」.
-- 7m 은 12.16 판(1258:13851)으로 만들었다(18번 묶음). 주소는 7b 와 같은 `/contract/[id]/change/review` 이고 `change/shared/ReceivedChangeRoute.tsx` 가 요청의 `batchId` 로 7m 과 7b 를 고른다. 화면 고르기와 글은 `src/domain/bundleReceived.ts`(테스트 있음), 읽기와 요청은 `hooks/useReceivedData`, `useReceivedAnswer`, 원문과 서명은 `useChangePaper`, `useChangeSign`. 7a 와 7b 도 `parts/ReceivedParts.tsx` 의 화면 틀과 위 훅, `SignNewPaper` 를 같이 쓴다. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정 요청 받기(7m) 기준」.
+- 7j, 7k, 7l 은 12.16 판(1258:43296, 1258:43809, 1258:44258)으로 만들었다(17번 묶음). 새 주소는 없고 `/(tabs)/helper` 안에서 `F5dHelper.tsx` 가 고른다. 약속이 두 개 이상이면 늘 이 셋이고, F5d 의 b9, b10 은 앱에 없다(12.24 결정). 같이 쓰는 것은 `helper/borrower/parts/`(`BundlePage` 앱바 틀과 머리 말풍선, `bundleDialogCopy` 알림창 글)와 7m 도 쓰는 `helper/shared/parts/`(`BundleParts` 사람 알약과 상태 칩, 회차 줄기, `BottomSheet` 아래 시트), 글과 상태는 `src/domain/helperBundle.ts`(테스트 있음), 하단 탭 숨기기는 `src/ui/tabBarHidden.ts`. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정(7j, 7k, 7l) 기준」.
+- 7m 은 12.16 판(1258:13851)으로 만들었다(18번 묶음). 주소는 7b 와 같은 `/contract/[id]/change/review` 이고 `change/shared/ReceivedChangeRoute.tsx` 가 요청의 `batchId` 로 7m 과 7b 를 고른다. 화면 고르기와 글은 `src/domain/bundleReceived.ts`(테스트 있음), 읽기와 요청은 `hooks/useReceivedData`, `useReceivedAnswer`, 원문은 `helper/shared/hooks/useChangePaper`, 서명은 `helper/lender/R7mBundleReceived/hooks/useChangeSign`(속은 `helper/shared/hooks/usePaperSign`). 7a 와 7b 도 `parts/ReceivedParts.tsx` 의 화면 틀과 위 훅, `SignNewPaper` 를 같이 쓴다. 자세한 기준은 [연동 가이드](frontend.md) 「묶음 조정 요청 받기(7m) 기준」.
+- 묶음 서명은 27번에서 만들었다. 주소 `/change-batch/[batchId]/sign`. 읽기는 `hooks/useBatchSignData`, 서명은 7m 과 같이 쓰는 `helper/shared/hooks/usePaperSign`, 판단과 글은 `src/domain/bundleSign.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「묶음 서명(27번) 기준」.
 - F5d 도우미는 만든다. 근거: 기능명세 v0.25 F-AI-01~05 포함(필수), WBS 4.5.4. 정해지지 않은 것은 미정 사항 F-AI-01~04.
 - 7j~7m 묶음 조정은 만든다. 12.15 오후에 9절(지금 만들지 않음)에서 이 표로 옮겼다. 근거: F-AI-06 포함, 2순위, API-CTR-34~37 확정, WBS 4.6.8~4.6.11에 있음. 미정 사항 F-AI-06(묶음 번호, 기한)만 남음 → 01-07 전에 정함.
 - `helper/` 주인은 탁유진이다(7j~7m 포함). 12.22 조정: AI 화면은 탁유진이 디자인과 구현을 모두 맡기로 했다(12.15 조정에서는 진성민). WBS 4.5.4(F5d)와 4.6.8~4.6.11(7j~7m) 담당 칸도 12.22 에 탁유진으로 맞췄다. 구역 수와 알림창은 피그마 「1208 프론트」 12.12 상태 기준.
@@ -627,6 +629,7 @@ export const roleColors = {
 | `app/contract/[id]/sign/document.tsx` | F4n (갚는 중 새 차용증이면 7n). 진성민 폴더 |
 | `app/contract/[id]/negotiate/history.tsx` | F3e. 진성민 폴더 |
 | `app/contract/[id]/fund/transfers.tsx` | F4o (두 역할). 진성민 폴더 |
+| `app/change-batch/[batchId]/sign.tsx` | 묶음 서명(27번, 빌린 사람). 탁유진 |
 
 [^f2c]: 확정판(12.12)은 `open/[inviteId]`였다. API 명세서 초안 v0.6.15에서 초대 조회는 약속 번호로 부른다: API-CTR-12 `GET /api/v1/contracts/{contractId}/invite`, 수락 API-CTR-13 `.../invite/accept`, 거절 API-CTR-14 `.../invite/decline`. 따로 된 초대 번호는 없고 초대는 링크 없이 카카오톡과 알림함으로만 온다(API-CTR-04, 1차에는 휴대폰 푸시 없음). 저장소 `src/api/connect.ts`도 `contractId`로 부른다. 그래서 주소 이름도 `[contractId]`로 맞춘다(12.15 확정).
 
@@ -703,7 +706,8 @@ src/features/
     shared/         ReceivedChangeRoute  R7dChanged  R7dPapers  R7nNewDocument  respond/ (RespondChange  S1Proposal  S2Reason)  parts/BeforeAfter  parts/EditBoxes  parts/PlacesCard  parts/RepayingRow
   helper/
     lender/         R7mBundleReceived/
-    borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress/  R7lBundleCanceled/  parts/
+    borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress/  R7lBundleCanceled/  BatchSign/  hooks/useReadyAt  parts/
+    shared/         hooks/usePaperSign  hooks/savedPaper  hooks/usePaperScroll  hooks/useChangePaper  parts/BundleParts  parts/BottomSheet  parts/PaperRead  parts/PaperVerify  mobileWebPortOne
   me/               F10aMe  F10bAccount  F10cKakao  F10dPassword  F10fWithdraw/  F10gPin  F10hNotifications
 
 src/ui/   theme.ts  roleColors.ts  roleText.ts  RoleRoute  useStepScroll  Page  StepCard  NoticeBar

@@ -7,7 +7,7 @@ import { useMyName } from '@/api/sign';
 import { messageOf } from '@/domain/bundleReceived';
 import { answerQuestion, changedPlaces, comparedPlaces, offerTitle, REASON_LABEL, resentTitle } from '@/domain/changeRequest';
 import { peerCall } from '@/domain/contractDetail';
-import { BundleButtons, BundleNote } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons, BundleNote } from '@/features/helper/shared/parts/BundleParts';
 import type { ReceivedData } from '@/features/helper/lender/R7mBundleReceived/hooks/useReceivedData';
 import { RECEIVED_STEP, ReceivedHead, ReceivedPage, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import type { ChangeRequest, Installment } from '@/types';

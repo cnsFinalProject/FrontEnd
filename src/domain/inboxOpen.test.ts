@@ -194,6 +194,16 @@ test('여러 약속을 묶은 변경 요청: 보낸 쪽은 모두의 답이 보�
   assert.equal(goes(notice('CHANGE_PROPOSED'), { contract: lender({ pendingChange: change('BORROWER', 6501) }) }), '/contract/[id]/change/review requestId=31');
 });
 
+test('묶음에서 상대가 모두 서명했다는 알림: 내가 서명할 차례면 묶음 서명, 아니면 약속 상세', () => {
+  const mine = (over: Partial<ContractDetail> = {}) => ({ contract: contract({ myAction: 'SIGN_CHANGE', pendingChange: change('BORROWER', 6501), ...over }) });
+  assert.equal(goes(notice('PEER_SIGNED'), mine()), '/change-batch/[batchId]/sign batchId=6501');
+  assert.equal(goes(notice('PEER_SIGNED', { link: { screen: 'CHANGE_BATCH', params: { batchId: 9999 } } as Notice['link'] }), mine()), '/change-batch/[batchId]/sign batchId=6501', '알림의 link 는 쓰지 않는다');
+  assert.equal(goes(notice('PEER_SIGNED'), mine({ myAction: 'WAIT_CHANGE' })), DETAIL, '이미 서명했거나 상대를 기다림');
+  assert.equal(goes(notice('PEER_SIGNED'), mine({ pendingChange: change('BORROWER') })), DETAIL, '약속 하나짜리');
+  assert.equal(goes(notice('PEER_SIGNED'), { contract: lender({ myAction: 'SIGN_CHANGE', pendingChange: change('BORROWER', 6501) }) }), DETAIL, '빌려준 사람');
+  assert.equal(goes(notice('PEER_SIGNED'), mine({ pendingChange: null })), DETAIL);
+});
+
 test('도우미 알림은 약속을 읽지 못해도 그 약속의 도우미', () => {
   assert.equal(goes(notice('ASSISTANT_SHORTFALL'), { contract: null }), '/(tabs)/helper contractId=42 from=inbox');
   assert.equal(goes(notice('ASSISTANT_DRAFT_READY', { link: { screen: 'ASSISTANT', params: null } })), '/(tabs)/helper contractId=42 from=inbox');

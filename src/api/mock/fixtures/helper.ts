@@ -42,7 +42,7 @@ import type {
 import { mockAssistantSettings, mockRememberAnswer, mockUpdateAssistantSettings, resetAssistantMock } from './assistant.ts';
 import { receivedStoryDocuments } from './bundleReceived.ts';
 import { changeStoryDocuments } from './changeStory.ts';
-import { answerMockChange, appliedMockChanges, isMockPeerUnsigned, lastMockChange, mockCreateBatch, mockCreateChange, mockPaperVersion, resetChangeMock, seedMockChange, setMockChangeLimits, setMockLenderUnsigned, undoMockAccept } from './change.ts';
+import { answerMockChange, appliedMockChanges, isMockPeerUnsigned, lastMockChange, mockCreateBatch, mockCreateChange, mockPaperVersion, resetChangeMock, seedMockChange, setMockChangeLimits, setMockLenderUnsigned, setMockMySignature, undoMockAccept } from './change.ts';
 import { confirmingRepayment, MOCK_TODAY, yunaContract } from './contract.ts';
 import { F6G_LATE_CONTRACT_ID, repayStoryToday, wholeStory } from './repayStory.ts';
 
@@ -116,17 +116,18 @@ const STORIES: Readonly<Record<number, { detail: ContractDetail; items: Installm
   },
 };
 
-/** 1071 에 적용된 새 일정들(두 사람이 서명함, 된 순서). 다른 약속은 빈 목록 */
-const appliedChanges = (contractId: number): ChangeRequest[] => (contractId === HELPER_DOYUN_CONTRACT_ID ? appliedMockChanges(contractId).filter(({ batchId }) => batchId === null) : []);
+/** 이야기 약속에 적용된 새 일정들(단일 요청과 묶음, 두 사람이 서명함, 된 순서). 다른 약속은 빈 목록 */
+const appliedChanges = (contractId: number): ChangeRequest[] => (STORIES[contractId] ? appliedMockChanges(contractId) : []);
 
-/** 수락한 박도윤이 먼저, 적용됐으면 내 서명까지 */
+/** 수락한 상대가 먼저, 적용됐으면 내 서명까지 */
 const signaturesOf = ({ answeredAt, createdAt, appliedAt }: ChangeRequest): DocumentSignature[] => [
   { role: 'LENDER', signedAt: answeredAt ?? createdAt },
   ...(appliedAt ? [{ role: 'BORROWER' as const, signedAt: appliedAt }] : []),
 ];
 
 /**
- * 1071 에서 도우미가 보낸 단일 요청의 새 차용증(b8 → 7a 서명). 박도윤이 서명한 뒤부터, 새 일정이 되면(APPLIED) 내 서명까지.
+ * 도우미가 보낸 요청의 새 차용증. 1071 의 단일 요청(b8 → 7a 서명)은 박도윤이 서명한 뒤부터, 새 일정이 되면(APPLIED) 단일과 묶음 모두 내 서명까지.
+ * 서명 중인 묶음은 여기서 주지 않는다(내가 서명한 장은 change.ts withMockChanges 가 얹음).
  * 그 뒤 보낸 요청이 거절되거나 거둬져도 마지막으로 적용된 판은 남는다. 없으면 null
  */
 export function helperNewPaper(contractId: number): ContractDetail['document'] {
@@ -147,7 +148,7 @@ export function helperStoryContract(contractId: number): ContractDetail | null {
     ...detail,
     document: helperNewPaper(contractId) ?? detail.document,
     ...(applied.length > 0
-      ? { contractNo: `${detail.contractNo}-${applied.length + 1}`, changeLimits: limits && { ...limits, changesUsed: applied.length, splitsUsed: applied.filter(({ type }) => type === 'SPLIT').length } }
+      ? { contractNo: `${detail.contractNo}-${applied.length + 1}`, changeLimits: limits && { ...limits, changesUsed: limits.changesUsed + applied.length, splitsUsed: limits.splitsUsed + applied.filter(({ type }) => type === 'SPLIT').length } }
       : null),
   };
 }
@@ -158,24 +159,24 @@ export function helperStoryTerms(contractId: number, version: number): Installme
   return story ? scheduleAfter(story.items, appliedChanges(contractId).slice(0, Math.max(0, version - 1)), state.paidId === contractId).items : null;
 }
 
-/** 새 일정이 적용됐으면 갚은 회차 뒤를 새 일정으로 */
-function withApplied(items: Installment[], applied: ChangeRequest): Installment[] {
+/** 새 일정이 적용됐으면 갚은 회차 뒤를 새 일정으로. 회차 번호는 바뀔 때마다 새로 준다(firstId 부터) */
+function withApplied(items: Installment[], applied: ChangeRequest, firstId: number): Installment[] {
   const paid = items.filter(({ status }) => status === 'PAID');
   const base = items.find(({ status }) => status !== 'PAID') as Installment;
-  return [...paid, ...applied.after.map((row, index) => ({ ...base, ...row, installmentId: items[0].installmentId + 9 + paid.length + index }))];
+  return [...paid, ...applied.after.map((row, index) => ({ ...base, ...row, installmentId: firstId + index }))];
 }
 
 /** 적용된 새 일정을 차례로 얹는다. 요청을 보내기 전에 낸 회차(요청의 before 에 없음)는 낸 채로 남긴다. unpaid 는 낸 회차를 아직 얹지 않았는지 */
 function scheduleAfter(items: Installment[], changes: readonly ChangeRequest[], paidOne: boolean): { items: Installment[]; unpaid: boolean } {
   let now = items;
   let unpaid = paidOne;
-  for (const change of changes) {
+  for (const [index, change] of changes.entries()) {
     const next = now.find(({ status }) => status === 'SCHEDULED');
     if (unpaid && next && !change.before.some(({ label }) => label === next.label)) {
       now = payNext(now);
       unpaid = false;
     }
-    now = withApplied(now, change);
+    now = withApplied(now, change, items[0].installmentId + 10 * (index + 1));
   }
   return { items: now, unpaid };
 }
@@ -215,13 +216,15 @@ export function helperStoryDocuments(contractId: number): DocumentList | undefin
 
 // ─── 목업 상황 ─────────────────────────────────────────
 
-/** 처음 화면이 정해진 상황(s2~b13, 7j~7l)과 다음 요청이 그 오류로 끝나는 상황(a3, a5~a12, lost, 7j-a1~a5) */
+/** 처음 화면이 정해진 상황(s2~b13, 7j~7l, 묶음 서명 7k-sign-)과 다음 요청이 그 오류로 끝나는 상황(a3, a5~a12, lost, 7j-a1~a5) */
 export const HELPER_SCENARIOS = [
   's1', 's1-fine', 's2', 's3', 's4', 's5',
   'a1', 'a1-revise', 'a1-again', 'a2', 'a3', 'a4', 'a5', 'a5-expired', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a11-lost', 'a12',
   'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b6-invalid', 'b7', 'b7-expired', 'b7-sign', 'b7-changed', 'b7-ended', 'b8', 'b8-wait', 'b11', 'b12', 'b13',
   '7j', '7j-added', '7j-one', '7j-short', '7j-warning', '7j-again', '7j-a1', '7j-a2', '7j-a3', '7j-a4', '7j-a5', '7j-limit', '7j-lost',
   '7k', '7k-one', '7k-wait-sign', '7k-all', '7k-a3', '7k-a4', '7k-live',
+  // 묶음 서명(27번): 한 장만 서명됨, 둘째 장 실패, 둘째 장 결과 모름(저장됨, 저장 안 됨), 인증 10분 지남, 서명 기한 지남, 상대가 수락 취소, 남은 돈 바뀜
+  '7k-sign-one', '7k-sign-fail', '7k-sign-lost', '7k-sign-lost-none', '7k-sign-late', '7k-sign-expired', '7k-sign-undo', '7k-sign-balance',
   '7l', '7l-noreason', '7l-expired', '7l-sign', '7l-changed',
 ] as const;
 export type HelperScenario = (typeof HELPER_SCENARIOS)[number];
@@ -644,12 +647,21 @@ export function mockAssistantLatest(forceOff: boolean, source: HelperSource, now
   };
 }
 
+/** 개발 모드에서 묶음 서명 화면을 주소로 바로 열 때: 아직 준비하지 않은 상황을 지금 만든다 */
+export const settleHelperMock = (source: HelperSource, now = Date.now()): void => settle(source, now);
+
+/** 지금 목업 상황 */
+export const helperScenario = (): HelperScenario => state.scenario;
+
+/** 결과를 기다리는 갚기가 있는 약속인지(7k-a3) */
+export const helperConfirming = (contractId: number): boolean => state.confirmingId === contractId;
+
 // ─── 요청 ──────────────────────────────────────────────
 
 const lostConnection = () => apiError('NETWORK_ERROR', '인터넷 연결을 확인해 주세요.', 0);
 
-/** 이 상황이 걸려 있으면 한 번만 참 */
-function takeOnce(...names: HelperScenario[]): boolean {
+/** 이 상황이 걸려 있으면 한 번만 참. 묶음 서명 목업(batchPaper.ts)도 쓴다 */
+export function takeOnce(...names: HelperScenario[]): boolean {
   if (!state.once || !names.includes(state.once)) return false;
   state.once = null;
   return true;
@@ -890,6 +902,8 @@ function prepare(source: HelperSource, now: number): void {
   if (scenario === 'b8-wait') setMockLenderUnsigned(id);
   if (scenario.startsWith('7')) prepareBundle(pair, source, now);
   if (['a1-revise', 'a1-again', 'a3', 'a5', 'a5-expired', 'b6-invalid', 'a7', 'a8', 'a9', 'a10', 'a11', 'a11-lost', '7j-a1', '7j-a3', '7j-a5', '7j-lost'].includes(scenario)) state.once = scenario;
+  // 묶음 서명의 상황은 서명을 보낼 때 한 번 일어난다(batchPaper.ts)
+  if (scenario.startsWith('7k-sign-') && scenario !== '7k-sign-one') state.once = scenario;
 }
 
 /** 답을 기다린 지 몇 분: 7k 는 23시간 54분, 7k-one 은 10시간 50분 남는다(피그마) */
@@ -933,7 +947,8 @@ function prepareBundle(pair: number[], source: HelperSource, now: number): void 
   if (scenario.startsWith('7k')) {
     if (scenario === '7k-wait-sign') setMockLenderUnsigned(second);
     if (scenario !== '7k' && scenario !== '7k-live') accept(first);
-    if (['7k-wait-sign', '7k-all', '7k-a3', '7k-a4'].includes(scenario)) accept(second);
+    if (['7k-wait-sign', '7k-all', '7k-a3', '7k-a4'].includes(scenario) || scenario.startsWith('7k-sign-')) accept(second);
+    if (scenario === '7k-sign-one') setMockMySignature(first, { role: 'BORROWER', signedAt: agoFrom(mockHelperNow(), 2) });
     if (scenario === '7k-a3') state.confirmingId = first;
     // 저절로 일어날 일은 지금 보낸 요청에만. 그사이 거두거나 다시 보냈으면 아무 일도 하지 않는다
     const sent = new Map(pair.map((id) => [id, changeOf(id)]));

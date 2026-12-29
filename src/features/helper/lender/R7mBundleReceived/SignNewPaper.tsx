@@ -4,22 +4,22 @@
 // 보는 사이 서버 원문이 바뀌면 끝까지 읽음을 비우고 처음부터 다시 읽게 한다. 모바일 웹은 F4c 처럼 서명할 수 없다(인증 앱을 다녀오면 화면이 새로 열린다).
 // 뒤로: s4c → s4b(원문 자리로), s4b → s4(원문을 접고 맨 위로), s4 → 들어온 곳.
 
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Platform, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { NewPaperSummary, type SummaryText } from '@/features/change/shared/parts/NewPaperSummary';
-import { reachedEnd } from '@/features/sign/shared/hooks/signSubmit';
-import { PORTONE_READY } from '@/lib/portone';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { toast } from '@/ui/toast';
 
-import { useChangePaper } from './hooks/useChangePaper';
+import { useChangePaper } from '../../shared/hooks/useChangePaper';
+import { usePaperScroll } from '../../shared/hooks/usePaperScroll';
+import { isMobileWebPortOne } from '../../shared/mobileWebPortOne';
+import { PaperRead } from '../../shared/parts/PaperRead';
+import { PaperVerify } from '../../shared/parts/PaperVerify';
 import type { useChangeSign } from './hooks/useChangeSign';
 import type { ReceivedData } from './hooks/useReceivedData';
 import { RECEIVED_STEP, ReceivedPage } from './parts/ReceivedParts';
 import { S4Paper } from './S4Paper';
-import { S4bRead } from './S4bRead';
-import { S4cVerify } from './S4cVerify';
 
 /** 묶음이 아닌 변경(7a s4, 7b s3, 진성민 12.28)이 바꾸는 것: 앱바와 진행바, 원문 위 요약, 원문 서명 줄의 상대 차례 글. 없으면 7m 그대로 */
 export type SignLook = {
@@ -28,32 +28,20 @@ export type SignLook = {
   peerWait: string;
 };
 
-type Props = { data: ReceivedData; sign: ReturnType<typeof useChangeSign>; onHome: () => void; onBack: () => void; look?: SignLook };
+type Props = { data: ReceivedData; sign: ReturnType<typeof useChangeSign>; onHome: () => void; onBack: () => void } & (
+  | { look: SignLook; onUndo?: undefined }
+  /** 7m: 「수락 취소하기」가 있다(API-CTR-36 은 묶음 요청용이라 7a, 7b 에는 없음) */
+  | { look?: undefined; onUndo: () => void }
+);
 
-/** 펼친 원문을 화면 위에서 조금 띄워 보인다 */
-const SCROLL_GAP = 12;
-/** 앱바, 진행바 자리(스크롤이 없을 때 화면 높이에서 뺌) */
-const TOP_CHROME = 140;
-
-/** 휴대폰 브라우저에서 포트원 창을 쓰는지(ReadAndSign 과 같은 판단) */
-function isMobileWebPortOne(): boolean {
-  if (Platform.OS !== 'web' || !PORTONE_READY || typeof navigator === 'undefined') return false;
-  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent ?? '');
-}
-
-export function SignNewPaper({ data, sign, onHome, onBack, look }: Props) {
+export function SignNewPaper({ data, sign, onHome, onBack, look, onUndo }: Props) {
   const { contractId, paperVersion } = data;
   const doc = useChangePaper(contractId, paperVersion);
-  const { height: windowHeight } = useWindowDimensions();
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  /** 원문 묶음의 자리와 그 안 종이 끝 표시의 자리. 재기 전에는 null */
-  const paperTop = useRef<number | null>(null);
-  const markerY = useRef<number | null>(null);
-  const lastScroll = useRef<{ offsetY: number; viewportHeight: number } | null>(null);
   /** 끝까지 읽음이 딸린 원문의 지문(확인된 것만) */
   const readHash = useRef<string | null>(null);
   const [opened, setOpened] = useState(false);
   const [readToEnd, setReadToEnd] = useState(false);
+  const { scrollRef, scrollToPaper, placePaper, placeEnd, onScroll, reread, toTop } = usePaperScroll({ done: readToEnd, onEnd: () => setReadToEnd(true), jump: true });
   const verifiedHash = doc.state.kind === 'verified' && doc.original?.content ? doc.state.docHash : null;
 
   useIdentityReturn(() => {
@@ -67,11 +55,8 @@ export function SignNewPaper({ data, sign, onHome, onBack, look }: Props) {
     setReadToEnd(false);
   }
   useEffect(() => {
-    if (sign.restarts === 0) return;
-    markerY.current = null;
-    lastScroll.current = null;
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [sign.restarts]);
+    if (sign.restarts > 0) reread();
+  }, [reread, sign.restarts]);
 
   // 서버가 물리친 지문이면 원문을 다시 받는다
   const reload = useRef(doc.reload);
@@ -91,40 +76,6 @@ export function SignNewPaper({ data, sign, onHome, onBack, look }: Props) {
     }
     if (verifiedHash) readHash.current = verifiedHash;
   });
-
-  const scrollToPaper = (animated: boolean) => {
-    if (paperTop.current !== null) scrollRef.current?.scrollTo({ y: Math.max(0, paperTop.current - SCROLL_GAP), animated });
-  };
-  /** 끝까지 읽었는지. 스크롤이 아직 없으면 맨 위에서 화면 높이만큼 보인다고 본다 */
-  const judgeEnd = () => {
-    if (readToEnd || paperTop.current === null || markerY.current === null) return;
-    const scroll = lastScroll.current ?? { offsetY: 0, viewportHeight: Math.max(0, windowHeight - TOP_CHROME) };
-    if (reachedEnd(scroll, paperTop.current + markerY.current)) setReadToEnd(true);
-  };
-  const placePaper = (event: LayoutChangeEvent) => {
-    const first = paperTop.current === null;
-    paperTop.current = event.nativeEvent.layout.y;
-    // 처음 펼쳤거나 s4c 에서 돌아왔을 때 원문 자리로
-    if (first) scrollToPaper(true);
-    judgeEnd();
-  };
-  const placeEnd = (event: LayoutChangeEvent) => {
-    markerY.current = event.nativeEvent.layout.y;
-    judgeEnd();
-  };
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, layoutMeasurement } = event.nativeEvent;
-    lastScroll.current = { offsetY: contentOffset.y, viewportHeight: layoutMeasurement.height };
-    judgeEnd();
-  };
-
-  /** 화면이 통째로 바뀐다. 다음에 원문이 다시 그려지면 그 자리로 옮기게 잰 값을 비운다 */
-  const toTop = useCallback(() => {
-    paperTop.current = null;
-    markerY.current = null;
-    lastScroll.current = null;
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, []);
 
   const verifying = sign.step === 'verify';
   const { backToRead } = sign;
@@ -158,17 +109,18 @@ export function SignNewPaper({ data, sign, onHome, onBack, look }: Props) {
   if (verifying)
     return (
       <ReceivedPage {...page} onBack={goBack} scrollRef={scrollRef}>
-        <S4cVerify busy={sign.busy} disabled={data.closed || data.sending || data.unread} onVerify={sign.verify} onBack={backToRead} />
+        <PaperVerify busy={sign.busy} disabled={data.closed || data.sending || data.unread} onVerify={sign.verify} onBack={backToRead} />
       </ReceivedPage>
     );
   return (
     <ReceivedPage {...page} onBack={goBack} scrollRef={scrollRef} onScroll={onScroll}>
-      {look ? <NewPaperSummary data={data} {...look.summary} {...summary} /> : <S4Paper data={data} {...summary} />}
+      {look ? <NewPaperSummary data={data} {...look.summary} {...summary} /> : <S4Paper data={data} {...summary} onUndo={onUndo} undoLocked={locked || sign.dialog === 'retry'} />}
       {opened ? (
         <View onLayout={placePaper}>
-          <S4bRead
-            data={data}
-            peerWait={look?.peerWait}
+          <PaperRead
+            myRole={data.detail.myRole}
+            signatures={data.detail.document?.version === paperVersion ? data.detail.document.signatures : []}
+            waitingText={look?.peerWait ?? '모두 수락한 뒤'}
             original={doc.original}
             state={state}
             busy={noVersion ? data.papersReading : doc.busy}
