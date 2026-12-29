@@ -102,6 +102,12 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
   useEffect(() => {
     if (late) void rereadDetail();
   }, [late, rereadDetail]);
+  /** 화면의 시계는 10초마다 가서, 보내기 직전에 누른 순간의 시각으로 답 기한을 다시 본다. 지났으면 새로 읽고 true(진성민 12.29) */
+  const stopIfLate = useCallback((): boolean => {
+    if (expiresAt === null || receivedNow(contractId, Date.now()) < expiresAt) return false;
+    void rereadDetail();
+    return true;
+  }, [contractId, expiresAt, rereadDetail]);
   // 다른 화면에서 돌아오면 한 번 새로 읽는다. 처음 열 때는 갈래(ReceivedChangeRoute)가 막 읽었다
   const visited = useRef(false);
   useFocusEffect(
@@ -145,6 +151,7 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
     peerName: detail.peer?.name ?? '상대',
     now,
     late,
+    stopIfLate,
     sending,
     unread,
     reading: detailQuery.isFetching || history.isFetching,

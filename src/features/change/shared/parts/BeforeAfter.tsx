@@ -70,8 +70,8 @@ export function BeforeAfter({ change, installments, paidWord, rejected = false, 
     <View style={styles.schedule}>
       <InstallmentList items={items} />
       {children}
-      {/* 바뀐 뒤에 낸 회차가 있으면 이 금액은 더는 남은 돈이 아니다 */}
-      {change.after.some(since) ? null : (
+      {/* 바뀐 뒤에 낸 회차가 있거나 있는지 모르면(회차를 새로 읽지 못함) 이 금액을 남은 돈이라고 하지 않는다 */}
+      {(done && !installments) || change.after.some(since) ? null : (
         <Card>
           <View style={styles.sum}>
             <SumRow label="남은 돈" amount={moneyText(before)} ok={sumAmount(change.after) === before} okText="그대로예요" badText="달라져요" />

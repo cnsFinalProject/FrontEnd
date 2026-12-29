@@ -54,7 +54,7 @@ import { S2Confirm } from './S2Confirm';
 /** 날짜가 바뀌는 것(고를 수 있는 첫날)을 보는 간격 */
 const CLOCK_MS = 60_000;
 /** 버튼을 누른 순간의 날짜. 화면의 시계는 1분마다 가므로 누르는 함수 안에서만 부른다 */
-const dayNow = (contractId: number): string => appToday(Date.now(), contractId);
+const todayNow = (contractId: number): string => appToday(Date.now(), contractId);
 
 type Props = {
   contractId: number;
@@ -140,7 +140,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const [stopped, setStopped] = useState<ReproposeBlock | null>(null);
   /** 화면의 시계는 1분마다 가서, 누른 순간의 날짜로 다시 본다. 막혔으면 알리고 true */
   const stopIfOver = (): boolean => {
-    const block = rejected && reproposeBlock(rejected, requestsMax, dayNow(contractId));
+    const block = rejected && reproposeBlock(rejected, requestsMax, todayNow(contractId));
     if (block) setStopped(block);
     return Boolean(block);
   };
@@ -158,7 +158,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const schedule = direct ? directSchedule(open, direct.rows) : draft && newScheduleOf(open, draft);
   /** 넘기기와 보내기 직전에 누른 순간의 날짜로 다시 본다. 고칠 것이 있으면 true */
   const outdated = (): boolean => {
-    const day = dayNow(contractId);
+    const day = todayNow(contractId);
     setPressedDay(day);
     return (direct ? wrongOn(day) : draftWrongOn(day)) !== null;
   };

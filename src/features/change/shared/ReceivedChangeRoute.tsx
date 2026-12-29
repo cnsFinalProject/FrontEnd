@@ -43,8 +43,11 @@ export function ReceivedChangeRoute({ contractId, requestId }: Props) {
   const wanted = bundle?.change.changeId ?? requestId;
   // 고른 뒤에도 같이 본다: 7m, 7b 가 끝난 까닭을 찾으려고 읽은 이력이 볼 수 없음이면 약속을 감춘다
   const inHistory = detail !== undefined && wanted !== undefined && detail.pendingChange?.changeId !== wanted;
-  const history = useChangeHistory(inHistory ? contractId : undefined);
-  const seenHistory = useSeenRead(history, changeKeys.history(inHistory && contractId !== undefined ? contractId : 0));
+  /** 다시 온 제안(7e, 7h)은 지난 안과 견주려고 이력을 읽는다. 그 이력이 볼 수 없음이어도 감춘다 */
+  const compared = bundle !== null && bundle.change.batchId == null && bundle.change.requestNo > 1;
+  const historyOf = inHistory || compared ? contractId : undefined;
+  const history = useChangeHistory(historyOf);
+  const seenHistory = useSeenRead(history, changeKeys.history(historyOf ?? 0));
   const denied = seenDetail.denied ?? seenHistory.denied;
   const pick = detail
     ? pickChange({ pending: detail.pendingChange, wanted: requestId, history: history.data, reading: history.isFetching })

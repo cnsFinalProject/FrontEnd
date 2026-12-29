@@ -227,6 +227,17 @@ test('지난 안과 달라진 날짜와 금액만 말하고, 방법이 다르면
   assert.equal(resentTitle(null, past), '일정을 고쳐서\n다시 보냈어요');
 });
 
+test('그사이 앞 회차를 냈어도 바꾸려는 회차의 달라진 날짜만 말한다', () => {
+  const pieces = (last: string) => [{ label: '3-1', dueDate: '2027-03-31', amount: 50_000 }, { label: '3-2', dueDate: last, amount: 50_000 }];
+  const past = { before: open, after: [second, ...pieces('2027-04-07')] };
+  const now = { before: [third], after: pieces('2027-04-05') };
+  assert.deepEqual(comparedPlaces(past, now).map(({ label, lead, old, next, tail }) => [label, lead, old, next, tail]), [['날짜', '3-2회차', '4월 7일', '4월 5일', null], ['금액', null, null, null, '지난 안과 같아요']]);
+  assert.equal(resentTitle(past, now), '3-2회차를 당겨서\n다시 보냈어요');
+  // 바꾸려던 회차 자체를 냈으면 다른 회차의 안이라 방법으로 견준다
+  const other = { before: open, after: split(72_000, '2027-03-05') };
+  assert.equal(comparedPlaces(other, now)[0].label, '방법');
+});
+
 test('받은 제안의 머리 글과 바뀐 곳', () => {
   assert.equal(offerTitle({ before: open, after: split(72_000, '2027-03-05') }), '2회차를 둘로\n나눠 받겠대요');
   assert.equal(offerTitle({ before: open, after: moved }), '2회차를 3월 5일로\n미뤄 주겠대요');
