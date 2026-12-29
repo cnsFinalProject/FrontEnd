@@ -428,11 +428,15 @@ export function previousRequest(history: Pick<ChangeHistory, 'groups'> | undefin
 export type PlaceLine = { key: string; label: string; lead: string | null; old: string | null; next: string | null; tail: string | null };
 
 const sameLabels = (a: readonly ScheduleItem[], b: readonly ScheduleItem[]) => a.length === b.length && a.every(({ label }, index) => label === b[index].label);
+/** 지난 안에서 이번 안과 견줄 회차. 바꾸지 않은 회차가 이번 요청을 보낼 때 이미 없으면(그사이 냄) 뺀다 */
+const comparableRows = (past: Plan, now: Plan): ScheduleItem[] =>
+  past.after.filter((item) => now.before.some(({ label }) => label === item.label) || !past.before.some((old) => old.label === item.label && old.dueDate === item.dueDate && old.amount === item.amount));
 const waysOf = (plan: Plan): string => swapGroups(plan).map(({ target, rows }) => `${installmentName(target.label)} ${badgeOf(target, rows)}`).join(', ');
 
 /** 7e 「지난 안에서 바뀐 곳」. 회차 모양이 같으면 날짜와 금액을, 다르면(나누기 → 미루기 등) 방법과 지난 안의 새 회차를 말한다 */
 export function comparedPlaces(past: Plan, now: Plan): PlaceLine[] {
-  if (!sameLabels(past.after, now.after)) {
+  const rows = comparableRows(past, now);
+  if (!sameLabels(rows, now.after)) {
     const old = swapGroups(past).flatMap(({ rows }) => rows.map((row) => `${longDate(row.dueDate)} ${moneyText(row.amount)}`)).join(', ');
     return [
       { key: 'way', label: '방법', lead: null, old: waysOf(past), next: waysOf(now), tail: null },
@@ -440,7 +444,7 @@ export function comparedPlaces(past: Plan, now: Plan): PlaceLine[] {
     ];
   }
   const same = (label: string): PlaceLine => ({ key: label, label, lead: null, old: null, next: null, tail: '지난 안과 같아요' });
-  const pairs = now.after.map((item, index) => ({ item, old: past.after[index], name: installmentName(item.label) }));
+  const pairs = now.after.map((item, index) => ({ item, old: rows[index], name: installmentName(item.label) }));
   const dates = pairs.filter(({ item, old }) => item.dueDate !== old.dueDate).map(({ item, old, name }): PlaceLine => ({ key: `날짜${item.label}`, label: '날짜', lead: name, old: longDate(old.dueDate), next: longDate(item.dueDate), tail: null }));
   const amounts = pairs.filter(({ item, old }) => item.amount !== old.amount).map(({ item, old, name }): PlaceLine => ({ key: `금액${item.label}`, label: '금액', lead: name, old: moneyText(old.amount), next: moneyText(item.amount), tail: null }));
   return [...(dates.length > 0 ? dates : [same('날짜')]), ...(amounts.length > 0 ? amounts : [same('금액')])];
@@ -467,7 +471,8 @@ export function changedPlaces(plan: Plan): PlaceLine[] {
 
 /** 7e s1 머리 「2-2회차를 당겨서 다시 보냈어요」. 날짜 하나만 바뀐 때만 회차를 말한다. 당김은 지난 안보다 앞이라는 뜻이다(원래 날짜보다 앞은 아님) */
 export function resentTitle(past: Plan | null, now: Plan): string {
-  const pairs = past && sameLabels(past.after, now.after) ? now.after.map((item, index) => ({ item, old: past.after[index] })) : [];
+  const rows = past ? comparableRows(past, now) : [];
+  const pairs = sameLabels(rows, now.after) ? now.after.map((item, index) => ({ item, old: rows[index] })) : [];
   const [moved, another] = pairs.filter(({ item, old }) => item.dueDate !== old.dueDate);
   if (!moved || another || pairs.some(({ item, old }) => item.amount !== old.amount)) return '일정을 고쳐서\n다시 보냈어요';
   return `${installmentName(moved.item.label)}를 ${moved.item.dueDate < moved.old.dueDate ? '당겨서' : '미뤄서'}\n다시 보냈어요`;

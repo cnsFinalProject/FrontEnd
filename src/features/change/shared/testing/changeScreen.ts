@@ -63,10 +63,10 @@ export async function openChange(scenario: StoryMock.ChangeScenario, ready: (scr
 }
 
 /** 상황을 되돌리지 않고 같은 약속을 보낸 쪽(false)이나 받은 쪽(true) 주소로 다시 연다 */
-export async function reopen(received: boolean, contractId = ANSWER_ID): Promise<Screen> {
+export async function reopen(received: boolean, contractId = ANSWER_ID, requestId?: number): Promise<Screen> {
   await closeScreens();
   client = newClient();
-  return openScreen(received ? ANSWER : SEND, { contractId, requestId: undefined, type: 'SPLIT' }, client);
+  return openScreen(received ? ANSWER : SEND, { contractId, requestId, type: 'SPLIT' }, client);
 }
 
 /** 도우미가 보낸 요청이 있는 약속(s5 답 기다림, b8 내 서명 차례)을 7a 로 연다 */
@@ -120,6 +120,39 @@ export function failReads(code = 'NETWORK_ERROR', status = 0): () => void {
     },
   });
   return () => void Object.assign(story, { changeStoryContract });
+}
+/** 변경 이력 읽기만 실패한다. 돌려준 함수를 부르면 다시 된다 */
+export function failHistory(code = 'NETWORK_ERROR', status = 0): () => void {
+  const { mockChangeHistory } = changeMock;
+  Object.assign(changeMock, {
+    mockChangeHistory: () => {
+      throw apiError(code, '', status);
+    },
+  });
+  return () => void Object.assign(changeMock, { mockChangeHistory });
+}
+/** 비교할 이력만 볼 수 없음이어도 제안과 버튼을 감추고, 그 뒤 통신 오류에도 그대로 둔다. 새로 읽히면 다시 보인다 */
+export async function hidesWhenHistoryDenied(scenario: '7e' | '7h-again'): Promise<void> {
+  const hidden = (screen: Screen) => title(screen) === '이 약속을 볼 수 없어요' && screen.button('수락하기') === undefined;
+  const recover = failHistory('NOT_PARTY', 403);
+  const screen = await openChange(scenario, hidden);
+  recover();
+  const reconnect = failHistory();
+  await rereadAll(screen);
+  assert.ok(hidden(screen), title(screen));
+  reconnect();
+  await rereadAll(screen);
+  await until(screen, () => screen.canPress('수락하기') && screen.has('지난 안에서 바뀐 곳'), 12_000);
+}
+/** 확인창을 연 채 답 기한을 넘긴 바로 그 순간(화면의 시계가 가기 전)에 누르면 보내지 않고 창을 닫는다 */
+export async function stopsWhenLate(screen: Screen, calls: unknown[][]): Promise<void> {
+  const asking = title(screen);
+  assert.ok(asking);
+  Object.assign(story, { changeStoryNow: () => Date.parse('2027-02-14T00:00:00Z') });
+  await tap(screen);
+  await until(screen, () => title(screen) !== asking);
+  await screen.wait(1_000);
+  assert.equal(calls.length, 0);
 }
 export const identity = () => {
   const { host, stop } = identityHost();

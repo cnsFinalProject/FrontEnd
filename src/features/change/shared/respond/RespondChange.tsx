@@ -143,6 +143,8 @@ export function RespondChange({ contractId, detail, change: opened, look }: Resp
 
   const close = () => setDialog(null);
   const body = rejectBody(draft.reason, draft.message);
+  /** 답 기한이 지난 순간에 눌렀으면 보내지 않고 창을 닫는다 */
+  const inTime = (send: () => void) => () => (data.stopIfLate() ? close() : send());
   const ok = { primary: { label: '확인', onPress: close }, onClose: close };
   const toDetail = { primary: { label: '약속 보기', onPress: leave }, onClose: leave };
   const back1 = { label: '돌아가기', onPress: close };
@@ -155,9 +157,9 @@ export function RespondChange({ contractId, detail, change: opened, look }: Resp
     const shown = data.late && !data.sending && (now === 'accept' || now === 'reject') ? null : now;
     switch (shown) {
       case 'accept':
-        return { ...acceptSingleCopy(change, named ? myCall : undefined), tag: '확인', primary: { label: '수락하고 서명하기', onPress: answer.accept, busy: data.sending }, secondary: back1, onClose: close };
+        return { ...acceptSingleCopy(change, named ? myCall : undefined), tag: '확인', primary: { label: '수락하고 서명하기', onPress: inTime(answer.accept), busy: data.sending }, secondary: back1, onClose: close };
       case 'reject':
-        return { ...rejectSingleCopy(call, body), tag: '확인', primary: { label: '거절 보내기', onPress: () => answer.reject(body), busy: data.sending }, secondary: back1, onClose: close };
+        return { ...rejectSingleCopy(call, body), tag: '확인', primary: { label: '거절 보내기', onPress: inTime(() => answer.reject(body)), busy: data.sending }, secondary: back1, onClose: close };
       case 'signed':
         return { ...signedSingleCopy(call), tag: '확인', primary: { label: '홈으로', onPress: home }, onClose: close };
       case 'expired':

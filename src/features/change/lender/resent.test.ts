@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type * as Client from '../../../api/client.ts';
 import { real } from '../../connect/shared/testing/renderScreen.ts';
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, identity, leave, openChange, resetChangeTests, sheet, signPaper, spy, tap, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, hidesWhenHistoryDenied, identity, leave, openChange, resetChangeTests, sheet, signPaper, spy, stopsWhenLate, tap, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 const { apiError } = real<typeof Client>('api/client');
@@ -49,6 +49,15 @@ test('이력을 못 읽으면 제안은 그대로 보이고, 눌러서 다시 �
   } finally {
     Object.assign(change, { mockChangeHistory });
   }
+});
+
+test('비교할 이력만 볼 수 없음이어도 감춘 채 통신 오류로 되살리지 않는다', () => hidesWhenHistoryDenied('7e'));
+
+test('답 기한을 막 넘긴 순간에 수락을 눌러도 보내지 않는다', async () => {
+  const accepts = spy('mockStoryAccept');
+  const screen = await openChange('7e', asked);
+  await screen.press('수락하기');
+  await stopsWhenLate(screen, accepts);
 });
 
 test('수락 → 토스트로 서명 기한 → 먼저 서명', async () => {

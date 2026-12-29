@@ -50,6 +50,8 @@ import { S2Confirm } from './S2Confirm';
 
 /** 날짜가 바뀌는 것(고를 수 있는 첫날)을 보는 간격 */
 const CLOCK_MS = 60_000;
+/** 누른 순간의 날짜. 누를 때만 부른다 */
+const todayNow = (contractId: number): string => appToday(Date.now(), contractId);
 
 type Props = {
   contractId: number;
@@ -85,7 +87,10 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const alive = useAliveRef();
   const go = useNavigateOnce();
   const single = useSingleFlight();
-  const today = appToday(useNow(CLOCK_MS), contractId);
+  const ticked = appToday(useNow(CLOCK_MS), contractId);
+  /** 보내기를 누른 순간의 날짜. 화면의 시계는 1분마다 가서 그보다 앞설 수 있다 */
+  const [pressedDay, setPressedDay] = useState('');
+  const today = pressedDay > ticked ? pressedDay : ticked;
   const call = peerCall(detail.peer?.name);
   const peerName = detail.peer?.name ?? '상대';
   const myCall = peerCall(useMyName(detail.myRole));
@@ -118,7 +123,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const [stopped, setStopped] = useState<ReproposeBlock | null>(null);
   /** 화면의 시계는 1분마다 가서, 누른 순간의 날짜로 다시 본다. 막혔으면 알리고 true */
   const stopIfOver = (): boolean => {
-    const block = rejected && reproposeBlock(rejected, requestsMax, appToday(Date.now(), contractId));
+    const block = rejected && reproposeBlock(rejected, requestsMax, todayNow(contractId));
     if (block) setStopped(block);
     return Boolean(block);
   };
@@ -185,8 +190,10 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
     if (!schedule || !draft || sending || unread) return;
     setDialog(null);
     if (stopIfOver()) return;
-    // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있다. 고치기가 까닭을 보인다
-    if (problem !== null) return setStep('edit');
+    // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있어, 누른 순간의 날짜로 다시 본다. 고치기가 까닭을 보인다
+    const day = todayNow(contractId);
+    setPressedDay(day);
+    if (!target || draftProblem(target, draft, day, nextDueOf(open, target.label)) !== null) return setStep('edit');
     lastSent.current = schedule;
     const text = message.trim();
     single((done) =>

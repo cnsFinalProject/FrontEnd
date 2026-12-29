@@ -78,7 +78,8 @@ export function R7dChanged({ contractId, detail: first, change, title = SEND_TIT
   const openPdf = useCallback((version: number) => go(() => router.push({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId), pdf: String(version) } })), [contractId, go]);
   const closePapers = useCallback(() => setShowPapers(false), [setShowPapers]);
 
-  const item = seenDocuments.data?.items.find((one) => one.kind === 'SIGNED' && one.changeId === change.changeId);
+  // 두 사람 서명이 끝나기 전에 읽어 둔 목록에는 새 판의 서명 시각이 없고 이전 판이 지금 차용증이라, 새로 읽을 때까지 쓰지 않는다
+  const item = seenDocuments.data?.items.find((one) => one.kind === 'SIGNED' && one.changeId === change.changeId && one.signedAt != null);
   const status = item?.status;
   const version = item?.version ?? null;
   const making = useRef(false);

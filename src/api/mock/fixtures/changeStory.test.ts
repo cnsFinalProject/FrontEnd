@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { ChangeRequest, ContractDetail, InstallmentList, ScheduleItem } from '../../../types/index.ts';
+import { sha256Hex } from '../../../lib/sha256.ts';
+import type { DevFlags } from '../../../store/devState.ts';
 import { answerMockChange, editMockChange, lastMockChange, mockChangeHistory, mockCreateChange, mockWithdrawChange, resetChangeMock, withMockChangeDocuments, withMockChanges } from './change.ts';
 import {
   CHANGE_ANSWER_CONTRACT_ID as ANSWER,
@@ -16,8 +18,10 @@ import {
   changeStoryOfRequest,
   changeStorySigned,
   mockStoryAccept,
+  mockStoryPaperBytes,
   mockStoryReject,
   mockStorySend,
+  mockStorySign,
   mockStoryWithdraw,
   setChangeScenario,
 } from './changeStory.ts';
@@ -116,6 +120,17 @@ test('7b-live-withdrawn: 기다리는 요청만 거두고, 그 전에 수락한 
   setChangeScenario('7b-live-withdrawn');
   assert.equal(statusLater(), 'WITHDRAWN');
 });
+
+for (const [scenario, id] of [['7h-again', SEND], ['7e', ANSWER]] as const)
+  test(`${scenario}: 다시 온 제안의 수락과 두 서명은 제안을 보낸 뒤 순서대로다`, () => {
+    setChangeScenario(scenario);
+    const { change } = mockStoryAccept(id);
+    const { signatures } = mockStorySign(id, { version: 2, docHash: sha256Hex(mockStoryPaperBytes(id, 2)), identityVerificationId: `again-${id}` }, {} as DevFlags);
+    editMockChange(change.changeId, { status: 'APPLIED' });
+    const second = changeStoryContract(id)!.document!.signatures[1].signedAt;
+    const times = [change.createdAt, change.answeredAt!, signatures[0].signedAt, second, change.signDueAt!].map((at) => Date.parse(at));
+    assert.deepEqual(times, [...times].sort((a, b) => a - b));
+  });
 
 test('1071: 회차를 낸 뒤 남은 회차를 미뤄도 낸 회차와 원금이 남는다', () => {
   // a9: 요청안을 보내는 사이 다른 기기에서 2회차를 갚음

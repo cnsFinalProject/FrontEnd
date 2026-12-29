@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type * as Client from '../../../api/client.ts';
 import { real } from '../../connect/shared/testing/renderScreen.ts';
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, hidesWhenDenied, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, story, title, toasts, until } from './testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failHistory, hidesWhenDenied, leave, openChange, reopen, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, story, title, toasts, until } from './testing/changeScreen.ts';
 
 resetChangeTests();
 const { apiError } = real<typeof Client>('api/client');
@@ -29,6 +29,7 @@ test('빌린 사람: 새로 읽은 회차로 다음 갚을 날을 말하고, 약
   assert.equal(row(screen, '다음 갚을 날')?.sub, '2-1회차 7만 2천 원, 17일 남았어요');
   assert.ok(screen.has('2월 11일 09:20 두 분 모두 서명했어요'));
   assert.ok(screen.has('변경 횟수 1번을 썼어요. 2번 남음'));
+  assert.equal(screen.parts('SumRow').length, 1);
   await toPapers(screen);
   for (const text of ['이하린, 2월 10일 20:14', '박도윤, 2월 11일 09:12', '박도윤 09:15, 이하린 09:20', '지금 약속', '대체됨']) assert.ok(screen.has(text), text);
   assert.equal(pdfs(screen).length, 2);
@@ -101,6 +102,61 @@ test('2-1회차를 낸 뒤 다시 열면 2회차 아래에서만 냈다고 하�
   assert.deepEqual(items.map(({ name, paid }) => [name, paid]), [['1회차', '냈어요'], ['2회차', undefined], ['3회차', undefined]]);
   assert.deepEqual(items[1].children?.map(({ name, paid }) => [name, paid]), [['2-1회차', '냈어요'], ['2-2회차', undefined]]);
   assert.equal(screen.parts('SumRow').length, 0);
+});
+
+test('일부를 낸 뒤 회차를 새로 읽지 못하면 바꿀 때의 합계를 남은 돈으로 말하지 않는다', async () => {
+  eachList((list, nth) => {
+    if (nth > 1) throw apiError('NETWORK_ERROR', '', 0);
+    return { ...list, installments: list.installments.map((item) => (item.label === '2-1' ? { ...item, status: 'PAID' } : item)) };
+  });
+  const screen = await openChange('7d', changed);
+  await screen.wait(3_000);
+  assert.equal(screen.parts('SumRow').length, 0);
+});
+
+test('새 일정이 된 요청의 번호면 그 뒤에 보낸 요청이 열려 있어도 완료 화면이고, 번호가 없으면 답 기다림이다', async () => {
+  await openChange('7d', changed);
+  const { installments } = story.changeStoryList(SEND_ID)!;
+  const newSchedule = installments.slice(1).map(({ label, dueDate, amount }) => ({ label, dueDate: label === '2-2' ? '2027-03-08' : dueDate, amount }));
+  story.mockStorySend(SEND_ID as 1091, { type: 'POSTPONE', newSchedule });
+  const waiting = (screen: Screen) => screen.has('도윤님 답을 기다려요');
+  const done = await reopen(false, SEND_ID, REQUEST_ID);
+  await until(done, () => changed(done) || waiting(done));
+  assert.equal(waiting(done), false);
+  const latest = await reopen(false, SEND_ID);
+  await until(latest, () => waiting(latest));
+});
+
+test('다 갚은 약속에서 이력이 늦게 읽혀도 약속 상세로 보내지 않고 완료 화면을 연다', async () => {
+  await openChange('7d', changed);
+  const { changeStoryContract } = story;
+  Object.assign(story, { changeStoryContract: (id: number) => ({ ...changeStoryContract(id)!, status: 'COMPLETED' }) });
+  const recover = failHistory();
+  const screen = await reopen(false, SEND_ID, REQUEST_ID);
+  await screen.wait(5_000);
+  assert.deepEqual(screen.navigations, []);
+  recover();
+  await rereadAll(screen);
+  await until(screen, () => changed(screen));
+  assert.deepEqual(screen.navigations, []);
+});
+
+test('마지막 서명 뒤 문서 목록을 새로 읽지 못하면 이전 차용증을 지금 약속이라고 하지 않는다', async () => {
+  const documents = changeMock as unknown as Record<string, (...args: unknown[]) => unknown>;
+  const { withMockChangeDocuments } = documents;
+  const screen = await openChange('7h-live-applied', (one) => one.has('L-20261119-0042-2'));
+  Object.assign(documents, {
+    withMockChangeDocuments: () => {
+      throw apiError('NETWORK_ERROR', '', 0);
+    },
+  });
+  await until(screen, () => changed(screen), 20_000);
+  await until(screen, () => row(screen, '새 차용증을 불러오지 못했어요') !== undefined);
+  assert.equal(row(screen, '새 차용증 보기'), undefined);
+  Object.assign(documents, { withMockChangeDocuments });
+  await screen.run(() => row(screen, '새 차용증을 불러오지 못했어요')?.onPress?.());
+  await toPapers(screen);
+  for (const text of ['지금 약속', '대체됨']) assert.ok(screen.has(text), text);
 });
 
 test('약속은 읽히는데 문서만 볼 수 없음이 와도 감춘다', async () => {

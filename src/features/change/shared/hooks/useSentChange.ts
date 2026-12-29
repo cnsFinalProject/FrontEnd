@@ -109,7 +109,7 @@ export function useSentChange({ contractId, first, opened, onLeave }: Args) {
       return {
         ...withdrawCopy,
         tag: '확인',
-        primary: { label: '요청 거두기', danger: true, busy: data.sending, onPress: () => single((done) => withdraw.mutate({ kind: 'withdraw', changeId: change.changeId }, { onSettled: done })) },
+        primary: { label: '요청 거두기', danger: true, busy: data.sending, onPress: () => (data.stopIfLate() ? close() : single((done) => withdraw.mutate({ kind: 'withdraw', changeId: change.changeId }, { onSettled: done }))) },
         secondary: { label: '계속 기다리기', onPress: close },
         onClose: close,
       };

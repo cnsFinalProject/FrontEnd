@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { hidesWhenDenied, identity, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, signPaper, spy, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { hidesWhenDenied, hidesWhenHistoryDenied, identity, leave, openChange, REQUEST_ID, resetChangeTests, SEND_ID, signPaper, spy, stopsWhenLate, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -101,4 +101,14 @@ for (const [scenario, wanted] of [
 test('볼 수 없음이 오면 감춘 채 통신 오류로 되살리지 않는다', async () => {
   const screen = await openChange('7h', asked);
   await hidesWhenDenied(screen, () => asked(screen));
+});
+
+test('다시 온 제안의 비교할 이력만 볼 수 없음이어도 감춘다', () => hidesWhenHistoryDenied('7h-again'));
+
+test('답 기한을 막 넘긴 순간에 거절을 눌러도 보내지 않는다', async () => {
+  const rejects = spy('mockStoryReject');
+  const screen = await openChange('7h', asked);
+  await screen.press('거절하기');
+  await screen.press('거절 보내기');
+  await stopsWhenLate(screen, rejects);
 });

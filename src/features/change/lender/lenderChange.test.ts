@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, reopen, ANSWER_REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, sheet, signPaper, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, hidesWhenDenied, identity, leave, openChange, reopen, ANSWER_REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, sheet, signPaper, spy, stopsWhenLate, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -211,6 +211,13 @@ test('거두기 확인창을 연 채 답 기한이 지나면 창을 닫고 보�
   Object.assign(story, { changeStoryNow: () => Date.parse('2027-02-11T12:00:00Z') });
   await until(screen, () => sheet(screen) === undefined, 20_000);
   assert.equal(calls.length, 0);
+});
+
+test('답 기한을 막 넘긴 순간에 거두기를 눌러도 보내지 않는다', async () => {
+  const calls = spy('mockStoryWithdraw');
+  const screen = await openChange('7p', waiting);
+  await screen.press(WITHDRAW);
+  await stopsWhenLate(screen, calls);
 });
 
 test('거절 결과를 보는 사이 변경이 끝나면 다시 보내기를 거두고 까닭을 보인다', async () => {

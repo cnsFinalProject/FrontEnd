@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, failReads, leave, openChange, reopen, ANSWER_REQUEST_ID, resetChangeTests, spy, tap, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, leave, openChange, reopen, ANSWER_REQUEST_ID, resetChangeTests, spy, story, tap, title, toasts, until } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -81,6 +81,24 @@ test('갚기 결과를 기다리면 알림창 없이 배너를 두고 다음으�
   assert.equal(title(screen), undefined);
   assert.equal(screen.canPress(NEXT), false);
   assert.ok((screen.parts('Row') as { title: string }[]).some((row) => row.title === '결과를 기다리는 갚기가 있어요'));
+});
+
+test('갚기 결과가 나오면 화면을 나가지 않아도 다시 갈 수 있다', async () => {
+  const screen = await openChange('7f-repaying', (one) => one.has('어떻게 바꿔 줄까요?'));
+  assert.equal(screen.canPress(NEXT), false);
+  const { changeStoryList } = story;
+  Object.assign(story, { changeStoryList: (id: number) => ({ ...changeStoryList(id)!, pendingRepayment: null }) });
+  await until(screen, () => editing(screen));
+});
+
+test('확인 화면에서 자정을 막 넘긴 순간에 눌러도 지난 날짜로 보내지 않고 고치기에서 까닭을 보인다', async () => {
+  const sends = spy('mockStorySend');
+  const screen = await openChange('7f', editing);
+  await screen.press(NEXT);
+  Object.assign(story, { changeStoryToday: () => '2027-03-01' });
+  await screen.press(SEND);
+  await until(screen, () => screen.has('날짜를 다시 골라 주세요'));
+  assert.equal(sends.length, 0);
 });
 
 test('막힘: 3번 다 씀, 상대가 먼저 보냄, 날짜나 합계가 안 맞음', async () => {

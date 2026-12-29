@@ -14,6 +14,7 @@ import { apiError } from '@/api/client';
 import { contractKeys, useContract, useInstallments } from '@/api/contract';
 import { openSchedule, rejectedResult, type RejectedResult } from '@/domain/changeRequest';
 import { peerCall } from '@/domain/contractDetail';
+import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
 import { DetailFallback } from '@/features/contract/shared/DetailFallback';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { useSeenRead } from '@/features/done/shared/hooks/useSeenRead';
@@ -46,7 +47,12 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
   const focused = useIsFocused();
   const go = useNavigateOnce();
   const query = useContract(contractId, { networkMode: 'always', refetchOnMount: 'always' });
-  const list = useInstallments(contractId, { networkMode: 'always', refetchOnMount: 'always' });
+  const list = useInstallments(contractId, {
+    networkMode: 'always',
+    refetchOnMount: 'always',
+    // 결과를 기다리는 갚기가 있으면 보낼 수 없어, 결과가 나올 때까지 다시 읽어 잠금을 푼다(받은 제안 RespondChange 와 같음)
+    refetchInterval: (query) => (focused && query.state.data?.pendingRepayment ? CONFIRMING_POLL_MS : false),
+  });
   const history = useChangeHistory(contractId);
   // 볼 수 없음(403, 404)이 한 번 오면 그 뒤 통신 오류로 끝나도 새로 읽힐 때까지 약속을 감춘다(FundRoute, F4n 과 같음)
   const seenDetail = useSeenRead(query, contractKeys.detail(contractId ?? 0));
@@ -61,19 +67,24 @@ export function SendChangeRoute({ contractId, type, requestId }: Props) {
   const pending = detail?.pendingChange ?? null;
   const lender = detail?.myRole === 'LENDER';
   const mine = pending !== null && pending.requesterRole === detail?.myRole;
-  const ready = detail !== undefined && read(list) && list.data !== undefined && read(history) && history.data !== undefined;
+  const historyRead = read(history) && history.data !== undefined;
+  const ready = detail !== undefined && read(list) && list.data !== undefined && historyRead;
+  /** 주소로 온 번호가 지금 열린 요청이 아니면 이력에서 먼저 찾는다. 새 요청이 열려 있거나 다 갚은 약속이어도 같다 */
+  const past = requestId !== undefined && requestId !== pending?.changeId;
   /** 주소로 온 번호가 이미 새 일정이 된 내 요청 */
-  const applied = requestId !== undefined && ready && !mine ? (history.data?.groups.flatMap(({ requests }) => requests).find((one) => one.changeId === requestId && one.status === 'APPLIED' && one.batchId === null && one.requesterRole === detail.myRole) ?? null) : null;
+  const applied = past && detail && historyRead ? (history.data?.groups.flatMap(({ requests }) => requests).find((one) => one.changeId === requestId && one.status === 'APPLIED' && one.batchId === null && one.requesterRole === detail.myRole) ?? null) : null;
+  /** 그 번호를 이력에서 찾기 전이라 아직 고르지 않음 */
+  const looking = past && !historyRead;
   /** 여기서 볼 것이 없음 */
   const away =
-    shown !== null || !detail || applied
+    shown !== null || !detail || looking || applied
       ? null
       : mine && pending.batchId !== null
         ? 'helper'
         : detail.status !== 'REPAYING' || (ready && !pending && openSchedule(list.data?.installments ?? []).length === 0)
           ? 'detail'
           : null;
-  if (shown === null && detail && away === null) {
+  if (shown === null && detail && !looking && away === null) {
     if (applied) setShown({ kind: 'done', change: applied });
     else if (mine) setShown({ kind: 'waiting', detail, change: pending });
     else if (ready) {

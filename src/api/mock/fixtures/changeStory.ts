@@ -1,7 +1,7 @@
 // 갚는 중 변경 목업(7a~7f, 7h), 주인 진성민(4.6.1~4.6.7). 피그마 「1208 프론트」 1258:9906, 1258:11076, 1258:11467, 7d, 7e, 7f, 7h 의 이야기다.
 // 약속 하나를 두 사람 쪽에서 본다: 1091 은 이하린(빌린 사람, 7a, 7c, 7h, 7d), 1092 는 박도윤(빌려준 사람, 7b, 7e, 7f, 7p, 7d-lender). 두 번호의 상태는 따로지만, 상황 7f 로 보낸 요청은 1091 에도 생겨 7h 에서 답하고 서명하면 1092(7p)에 이어진다(syncPair).
 // 30만 원 3회, 1회차는 1월 31일에 냄, 2회차 2월 28일과 3회차 3월 31일은 10만 원씩. 변경은 아직 쓰지 않음(3번 남음).
-// 요청은 2월 10일 20:14 에 보내고 2월 11일 09:12 에 수락한다. 다시 온 제안(7e)은 2월 12일 10:00 에 와서 그날 밤 21:40 에 수락한다. 수락한 사람이 먼저 서명한다. 화면의 「지금」도 이야기 시각이고 실제 시계는 live 상황에서만 쓴다.
+// 요청은 2월 10일 20:14 에 보내고 2월 11일 09:12 에 수락한다. 다시 온 제안(7e, 7h-again)은 2월 12일 10:00 에 와서 그날 밤 21:40 에 수락한다. 수락한 사람이 먼저 서명한다. 화면의 「지금」도 이야기 시각이고 실제 시계는 live 상황에서만 쓴다.
 // 요청은 fixtures/change.ts 에 두어 상세, 이력, 문서 목록에 다른 요청과 같은 길로 얹힌다. 여기는 이야기 값과 서버 처리(보내기, 거두기, 답, 서명)만 맡는다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -79,7 +79,7 @@ const FIRST_SIGNED_AT = '2027-02-11T00:15:00Z';
 const SECOND_SIGNED_AT = '2027-02-11T00:20:00Z';
 const SIGN_DUE_AT = '2027-02-12T00:12:00Z';
 const LATE_AT = '2027-02-11T12:00:00Z';
-/** 다시 온 제안(7e): 2월 12일 10:00 에 옴, 연 때 21:36, 수락 21:40, 서명 21:43 과 21:50, 답 기한 13일 10:00 */
+/** 다시 온 제안(7e, 7h-again): 2월 12일 10:00 에 옴, 연 때 21:36, 수락 21:40, 서명 21:43 과 21:50, 답 기한 13일 10:00 */
 const RESENT_AT = '2027-02-12T01:00:00Z';
 const RESENT_EXPIRES_AT = '2027-02-13T01:00:00Z';
 const RESENT_OPENED_AT = '2027-02-12T12:36:00Z';
@@ -147,7 +147,7 @@ const usedIdentityIds = new Set<string>();
 export const isChangeStory = (contractId: number): contractId is StoryId => contractId === CHANGE_SEND_CONTRACT_ID || contractId === CHANGE_ANSWER_CONTRACT_ID;
 
 const storyIdOf = (scenario: ChangeScenario): StoryId => (/^7[befp]|^7d-lender/.test(scenario) ? CHANGE_ANSWER_CONTRACT_ID : CHANGE_SEND_CONTRACT_ID);
-const timesOf = (scenario: ChangeScenario): Times => (scenario.startsWith('7e') ? RESENT_TIMES : TIMES);
+const timesOf = (scenario: ChangeScenario): Times => (scenario.startsWith('7e') || scenario === '7h-again' ? RESENT_TIMES : TIMES);
 /** 수락한 사람. 새 차용증에 먼저 서명한다 */
 const acceptorOf = (change: Pick<ChangeRequest, 'requesterRole'>): PartyRole => (change.requesterRole === 'BORROWER' ? 'LENDER' : 'BORROWER');
 const myRoleOf = (contractId: StoryId): PartyRole => (contractId === CHANGE_ANSWER_CONTRACT_ID ? 'LENDER' : 'BORROWER');
