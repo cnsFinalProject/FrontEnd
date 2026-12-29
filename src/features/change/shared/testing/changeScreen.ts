@@ -132,9 +132,9 @@ export function failHistory(code = 'NETWORK_ERROR', status = 0): () => void {
   return () => void Object.assign(changeMock, { mockChangeHistory });
 }
 /** 비교할 이력만 볼 수 없음이어도 제안과 버튼을 감추고, 그 뒤 통신 오류에도 그대로 둔다. 새로 읽히면 다시 보인다 */
-export async function hidesWhenHistoryDenied(scenario: '7e' | '7h-again'): Promise<void> {
+export async function hidesWhenHistoryDenied(scenario: '7e' | '7h-again', code = 'NOT_PARTY', status = 403): Promise<void> {
   const hidden = (screen: Screen) => title(screen) === '이 약속을 볼 수 없어요' && screen.button('수락하기') === undefined;
-  const recover = failHistory('NOT_PARTY', 403);
+  const recover = failHistory(code, status);
   const screen = await openChange(scenario, hidden);
   recover();
   const reconnect = failHistory();
