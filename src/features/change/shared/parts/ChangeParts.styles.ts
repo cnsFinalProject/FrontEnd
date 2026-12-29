@@ -11,6 +11,7 @@ export const styles = StyleSheet.create({
   // 가운데 수달 머리(7a s3, 7c s1)
   center: { alignItems: 'center', paddingTop: spacing.lg, paddingHorizontal: spacing.gutter, paddingBottom: spacing.gutter },
   centerTitle: { ...typography.headline, color: colors.ink, textAlign: 'center', marginTop: spacing.md },
+  centerTitleLg: { ...typography.changedTitle },
   centerSub: { ...typography.body, color: colors.muted, textAlign: 'center', marginTop: spacing.sm },
 
   bubbleHead: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },

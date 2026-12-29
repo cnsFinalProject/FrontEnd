@@ -32,6 +32,8 @@ export type SummaryText = {
   title: string;
   /** 낸 회차 글 「냈어요」, 「받았어요」 */
   paidWord: string;
+  /** 빌려준 사람이 낸 안(7h) */
+  giving?: boolean;
   /** 바뀐 일정 아래 안내 */
   note: string;
 };
@@ -46,13 +48,14 @@ type Props = SummaryText & {
   onLater: () => void;
 };
 
-export function NewPaperSummary({ data, installments, title, paidWord, note, waiting = false, disabled, onRead, onLater }: Props) {
+export function NewPaperSummary({ data, installments, title, paidWord, giving, note, waiting = false, disabled, onRead, onLater }: Props) {
   const { detail, change, paper, paperVersion, call, peerName } = data;
   const { myRole, document } = detail;
   const myName = useMyName(myRole);
   const due = signDueTitle(change.signDueAt);
   /** 새 판에 서명한 시각 */
   const signedAt = (role: PartyRole) => (document?.version === paperVersion ? document?.signatures.find((one) => one.role === role)?.signedAt : undefined);
+  const bothSigned = Boolean(signedAt('LENDER') && signedAt('BORROWER'));
   const row = (role: PartyRole) => {
     const at = parseDeadline(signedAt(role));
     const mine = role === myRole;
@@ -60,6 +63,8 @@ export function NewPaperSummary({ data, installments, title, paidWord, note, wai
     // 서명했는지는 할 일로도 안다(domain/changeSigned, waiting). 상세의 문서가 아직 옛 판이면 시각 없이 서명함만 보인다
     if (mine && waiting && at === null) return <Row icon={<PencilIcon />} title={name} sub="서명했어요" right="check" />;
     if (at !== null) return <Row icon={<PencilIcon />} title={name} sub={formatDeadline(at)} right="check" />;
+    // 내가 나중에 서명하는 차례면 상대는 이미 서명했다
+    if (!mine && !waiting && change.requesterRole === myRole) return <Row icon={<PencilIcon />} title={name} sub="서명했어요" right="check" />;
     // 수락한 사람이 먼저다. 내가 먼저면 「먼저 서명해요」와 「내 차례」 알약, 내가 나중이면 「내 차례」
     if (mine && change.requesterRole !== myRole) return <Row icon={<PencilIcon />} title={name} sub="먼저 서명해요" right={<RowPill label="내 차례" />} />;
     if (mine) return <Row icon={<PencilIcon />} title={name} sub="내 차례" right="wait" />;
@@ -72,7 +77,7 @@ export function NewPaperSummary({ data, installments, title, paidWord, note, wai
         <ReceivedHead look="paperOnly" title={title} />
       </View>
       <View style={styles.signPlate}>
-        {due ? (
+        {due && !bothSigned ? (
           <Card>
             <Row icon={<ClockMark size={size.icon} color={colors.action} />} title={waiting ? due.replace('서명해요', '서명하면 돼요') : due} sub="지나면 지금 일정 그대로예요" />
           </Card>
@@ -104,7 +109,7 @@ export function NewPaperSummary({ data, installments, title, paidWord, note, wai
         바뀐 일정
       </Text>
       <ReceivedPlate>
-        <BeforeAfter change={change} installments={installments} paidWord={paidWord} />
+        <BeforeAfter change={change} installments={installments} paidWord={paidWord} giving={giving} />
       </ReceivedPlate>
       <BundleNote text={note} />
       <BundleButtons>

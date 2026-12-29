@@ -6,6 +6,7 @@
 
 import { Text, View } from 'react-native';
 
+import { Highlight } from './Highlight';
 import { styles } from './InstallmentList.styles';
 
 export type ScheduleBadgeTone = 'split' | 'rejected' | 'change';
@@ -16,6 +17,8 @@ export type ScheduleLine = {
   name: string;
   /** 「2월 28일」. 나뉜 회차는 빈 글이면 그리지 않는다(7k 는 이름 자리에 날짜) */
   date: string;
+  /** 바뀌기 전 날짜. 있으면 줄을 긋고 새 날짜를 형광으로(7e 지난 안, 7h 미뤄 준 날짜) */
+  oldDate?: string;
   /** 「7만 2천 원」 */
   amount: string;
   /** 낸(받은) 회차면 금액 자리에 이 글을 꼬리표 없는 회색 글자로. 예: 「냈어요」, 「받았어요」 */
@@ -51,7 +54,21 @@ function Badge({ label, tone }: { label: string; tone: ScheduleBadgeTone }) {
 /** 읽기 도구 글. 지운 금액과 거절된 안은 말로 알려 준다 */
 function lineLabel(line: ScheduleLine, extra: { struck?: boolean; rejected?: boolean } = {}): string {
   const money = line.paid ?? line.same ?? (extra.struck ? `${line.amount}, 지운 금액` : line.amount);
-  return [line.name, line.date, money, extra.rejected ? '거절된 안' : undefined].filter(Boolean).join(', ');
+  return [line.name, line.oldDate ? `${line.oldDate}에서 ${line.date}로` : line.date, money, extra.rejected ? '거절된 안' : undefined].filter(Boolean).join(', ');
+}
+
+function DateLine({ line, faded }: { line: ScheduleLine; faded: boolean }) {
+  return (
+    <Text style={[styles.date, faded && styles.paidText]}>
+      {line.oldDate ? (
+        <>
+          <Text style={styles.oldDate}>{line.oldDate}</Text> <Highlight>{line.date}</Highlight>
+        </>
+      ) : (
+        line.date
+      )}
+    </Text>
+  );
 }
 
 type Props = {
@@ -78,7 +95,7 @@ export function InstallmentList({ items, look = 'default' }: Props) {
               <View style={styles.left}>
                 <View style={styles.nameCol}>
                   <Text style={[styles.name, small && styles.nameSmall, changeName && styles.nameChange, item.paid ? styles.paidText : null]}>{item.name}</Text>
-                  <Text style={[styles.date, item.paid ? styles.paidText : null]}>{item.date}</Text>
+                  <DateLine line={item} faded={Boolean(item.paid)} />
                 </View>
                 {item.badge ? <Badge label={item.badge.label} tone={item.badge.tone} /> : null}
               </View>
@@ -96,7 +113,7 @@ export function InstallmentList({ items, look = 'default' }: Props) {
                 {index < kids.length - 1 ? <View style={[styles.stemDown, rejected && styles.stemRejected]} /> : null}
                 <View style={styles.kidLeft}>
                   <Text style={[styles.kidName, rejected && styles.kidNameRejected]}>{kid.name}</Text>
-                  {kid.date ? <Text style={[styles.date, rejected && styles.paidText]}>{kid.date}</Text> : null}
+                  {kid.date ? <DateLine line={kid} faded={rejected} /> : null}
                 </View>
                 {kid.paid ? (
                   <Text style={styles.paidLabel}>{kid.paid}</Text>

@@ -1,4 +1,5 @@
 // 7a 변경 요청 보내기: 고치기(s1) → 확인(s2). 피그마 1208 프론트 1258:9906(12.16), 빌린 사람 화면, 주인 진성민(4.6.1)
+// 빌려준 사람이 먼저 바꿔 주는 7f(lender/R7fOffer)도 규칙이 같아 이 화면을 쓴다. 다른 것은 글, 미루기 칸의 「지금」 줄, 갚기 결과를 기다릴 때의 배너다.
 // 보낸 뒤(s3 답 기다림, s4 새 차용증 서명)는 R7aWaiting, 어느 화면을 그릴지는 SendChangeRoute 가 서버 상태로 고른다.
 // 요청에는 요청번호가 없다(API-CTR-29). 결과를 모르면 다시 보내지 않고 약속을 먼저 읽어, 저장돼 있으면 답 기다림으로, 그대로면 사용자가 다시 누르게 한다.
 // 회차가 바뀌면(그사이 갚음, 다른 기기에서 바꿈) 고치던 안을 버리고 지금 일정에서 다시 시작한다.
@@ -28,6 +29,7 @@ import {
   sendCount,
   sendFailure,
   type ChangeDraft,
+  type ReproposeBlock,
   type SendDialog,
 } from '@/domain/changeRequest';
 import { peerCall } from '@/domain/contractDetail';
@@ -48,6 +50,8 @@ import { S2Confirm } from './S2Confirm';
 
 /** 날짜가 바뀌는 것(고를 수 있는 첫날)을 보는 간격 */
 const CLOCK_MS = 60_000;
+/** 누른 순간의 날짜. 누를 때만 부른다 */
+const todayNow = (contractId: number): string => appToday(Date.now(), contractId);
 
 type Props = {
   contractId: number;
@@ -61,6 +65,8 @@ type Props = {
   /** 7c 에서 고쳐서 다시 제안할 거절된 요청 */
   from: ChangeRequest | null;
   onSent: (change: ChangeRequest) => void;
+  /** 이미 보낸 요청 보기(a1). 없으면 onSent 와 같다 */
+  onSeeSent?: (change: ChangeRequest) => void;
   /** 약속 상세로 */
   onLeave: () => void;
   onBack: () => void;
@@ -76,16 +82,20 @@ function blockOf(detail: Contract, list: InstallmentList): SendDialog | null {
   return list.pendingRepayment ? 'repaying' : null;
 }
 
-export function R7aSendRequest({ contractId, detail, readAt, list, history, type, from, onSent, onLeave, onBack, onReread, rereading }: Props) {
+export function R7aSendRequest({ contractId, detail, readAt, list, history, type, from, onSent, onSeeSent = onSent, onLeave, onBack, onReread, rereading }: Props) {
   const client = useQueryClient();
   const alive = useAliveRef();
   const go = useNavigateOnce();
   const single = useSingleFlight();
-  const today = appToday(useNow(CLOCK_MS), contractId);
+  const ticked = appToday(useNow(CLOCK_MS), contractId);
+  /** 보내기를 누른 순간의 날짜. 화면의 시계는 1분마다 가서 그보다 앞설 수 있다 */
+  const [pressedDay, setPressedDay] = useState('');
+  const today = pressedDay > ticked ? pressedDay : ticked;
   const call = peerCall(detail.peer?.name);
   const peerName = detail.peer?.name ?? '상대';
   const myCall = peerCall(useMyName(detail.myRole));
   const limits = detail.changeLimits ?? null;
+  const lender = detail.myRole === 'LENDER';
   const sending = useAnswerSending(contractId);
   const unread = useAnswerUnread(contractId, readAt);
 
@@ -103,13 +113,20 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   }
 
   const blocked = blockOf(detail, list);
-  // 이미 막혀 있으면 들어오자마자 까닭을 알린다(a1, a1b, a6)
-  const [dialog, setDialog] = useState<SendDialog | null>(blocked);
-  // 7c 에서 왔으면 고치는 사이 다시 제안 기한이 지났는지 넘기기와 보내기 직전에 다시 본다(7c a1, a2)
+  /** 7f 는 갚기 결과를 기다리는 동안 배너로 말하고 「확인하러 가기」를 끈다(피그마 7f a2 상태) */
+  const waitingPay = lender && blocked === 'repaying';
+  // 이미 막혀 있으면 들어오자마자 까닭을 알린다(a1, a1b, a6). 배너로 말하는 것은 뺀다
+  const [dialog, setDialog] = useState<SendDialog | null>(waitingPay ? null : blocked);
+  // 거절 결과(7c, 7p)에서 왔으면 고치는 사이 다시 제안 기한이 지났는지 넘기기와 보내기 직전에 다시 본다(7c a1, a2)
   const requestsMax = limits?.requestsMax ?? 3;
   const rejected = from && rejectedResult(history, detail.myRole, from.changeId);
-  const stopped = rejected && reproposeBlock(rejected, requestsMax, today);
-  const [stopShown, setStopShown] = useState(false);
+  const [stopped, setStopped] = useState<ReproposeBlock | null>(null);
+  /** 화면의 시계는 1분마다 가서, 누른 순간의 날짜로 다시 본다. 막혔으면 알리고 true */
+  const stopIfOver = (): boolean => {
+    const block = rejected && reproposeBlock(rejected, requestsMax, todayNow(contractId));
+    if (block) setStopped(block);
+    return Boolean(block);
+  };
   /** 서버가 거절된 안과 같다고 한 일정 */
   const [refused, setRefused] = useState<ScheduleItem[] | null>(null);
   /** 보냈는데 약속을 다시 못 읽음. 다시 읽히면 저장됐는지 가린다 */
@@ -141,6 +158,12 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
           return setRefused(lastSent.current);
         case 'other':
           return toastConnectError(error);
+        case 'repaying':
+          if (lender) {
+            setStep('edit');
+            onReread();
+          }
+          return setDialog(next);
         case 'schedule':
         case 'splits':
           setStep('edit');
@@ -166,9 +189,11 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const submit = () => {
     if (!schedule || !draft || sending || unread) return;
     setDialog(null);
-    if (stopped) return setStopShown(true);
-    // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있다. 고치기가 까닭을 보인다
-    if (problem !== null) return setStep('edit');
+    if (stopIfOver()) return;
+    // 확인 화면에서 자정을 넘기면 날짜가 안 맞을 수 있어, 누른 순간의 날짜로 다시 본다. 고치기가 까닭을 보인다
+    const day = todayNow(contractId);
+    setPressedDay(day);
+    if (!target || draftProblem(target, draft, day, nextDueOf(open, target.label)) !== null) return setStep('edit');
     lastSent.current = schedule;
     const text = message.trim();
     single((done) =>
@@ -190,7 +215,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
   const ok = { primary: { label: '확인', onPress: close }, onClose: close };
   const toDetail = { primary: { label: '약속 보기', onPress: onLeave }, onClose: onLeave };
   const actions: Record<SendDialog, Pick<DialogSpec, 'primary' | 'secondary' | 'onClose'>> = {
-    mine: pending ? { primary: { label: '보낸 요청 보기', onPress: () => onSent(pending) }, secondary: closer, onClose: close } : ok,
+    mine: pending ? { primary: { label: '보낸 요청 보기', onPress: () => onSeeSent(pending) }, secondary: closer, onClose: close } : ok,
     theirs: pending
       ? {
           primary: { label: '받은 요청 보기', onPress: () => go(() => router.push({ pathname: '/contract/[id]/change/review', params: { id: String(contractId), requestId: String(pending.changeId) } })) },
@@ -203,14 +228,14 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
     requests: toDetail,
     splits: ok,
     repaying: ok,
-    schedule: ok,
+    schedule: lender ? { ...ok, primary: { label: '다시 고치기', onPress: close } } : ok,
     unsure: ok,
   };
   const spec: DialogSpec | null = unread
     ? unreadSpec({ reread: onReread, reading: rereading, home: () => go(goHome) })
-    : rejected && stopped && stopShown
+    : rejected && stopped
       ? { ...reproposeBlockCopy(stopped, rejected, requestsMax), tag: '예외', ...toDetail }
-      : dialog && { ...sendCopy(dialog, call, { changesMax: limits?.changesMax ?? 3, requestsMax }), tag: '예외', ...actions[dialog] };
+      : dialog && { ...sendCopy(dialog, call, { changesMax: limits?.changesMax ?? 3, requestsMax }, lender), tag: '예외', ...actions[dialog] };
   // 고치는 사이 회차를 모두 갚음(다른 기기 등): 빈 화면 대신 까닭을 알리고 약속 상세로
   if (!draft || !target || !schedule)
     return (
@@ -218,7 +243,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
         <ReceivedPage title={SEND_TITLE} steps={SEND_STEPS} step={0} onBack={onBack}>
           {null}
         </ReceivedPage>
-        <ChangeSheet spec={unread ? spec : { ...nothingToChangeCopy, tag: '예외', ...toDetail }} />
+        <ChangeSheet spec={unread ? spec : { ...nothingToChangeCopy(lender), tag: '예외', ...toDetail }} />
       </>
     );
   return (
@@ -226,6 +251,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
       <ReceivedPage key={step} title={SEND_TITLE} steps={SEND_STEPS} step={confirming ? 1 : 0} onBack={back}>
         {confirming ? (
           <S2Confirm
+            lender={lender}
             peerName={peerName}
             call={call}
             myCall={myCall}
@@ -243,6 +269,8 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
           />
         ) : (
           <S1Edit
+            lender={lender}
+            repaying={waitingPay}
             peerName={peerName}
             limits={limits}
             list={list}
@@ -257,7 +285,7 @@ export function R7aSendRequest({ contractId, detail, readAt, list, history, type
             }}
             onChange={setDraft}
             onNext={() => {
-              if (stopped) return setStopShown(true);
+              if (stopIfOver()) return;
               if (!blocked) return setStep('confirm');
               setDialog(blocked);
               onReread();

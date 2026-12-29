@@ -5,8 +5,7 @@
 
 import { View } from 'react-native';
 
-import { canRepropose, REASON_LABEL } from '@/domain/changeRequest';
-import { kstDateOf } from '@/domain/dates';
+import { REASON_LABEL } from '@/domain/changeRequest';
 import { BundleButtons, BundleNote } from '@/features/helper/borrower/parts/BundleParts';
 import type { ReceivedData } from '@/features/helper/lender/R7mBundleReceived/hooks/useReceivedData';
 import { RECEIVED_STEP, ReceivedPage, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
@@ -18,17 +17,16 @@ import { Card } from '@/ui/Card';
 import { Choice } from '@/ui/Choice';
 import { Field } from '@/ui/Field';
 
-import { styles } from '../../shared/parts/ChangeParts.styles';
+import { styles } from '../parts/ChangeParts.styles';
 
 const REASONS = (['MORE_INSTALLMENTS', 'DATE', 'AMOUNT', 'OTHER'] as const).map((value) => ({ value, label: REASON_LABEL[value] }));
 /** 덧붙이는 말 글자 수(API-CTR-32 message) */
 const MESSAGE_MAX = 100;
 
-type Props = { data: ReceivedData; draft: RejectDraft; onChange: (draft: RejectDraft) => void; disabled: boolean; onSend: () => void; onBack: () => void };
+type Props = { data: ReceivedData; draft: RejectDraft; onChange: (draft: RejectDraft) => void; /** 거절하면 상대가 고쳐서 다시 보낼 수 있음 */ again: boolean; disabled: boolean; onSend: () => void; onBack: () => void };
 
-export function S2Reason({ data, draft, onChange, disabled, onSend, onBack }: Props) {
+export function S2Reason({ data, draft, onChange, again, disabled, onSend, onBack }: Props) {
   const { reason, message } = draft;
-  const again = canRepropose(data.change, data.limits?.requestsMax ?? 3, kstDateOf(data.now));
   return (
     <ReceivedPage step={RECEIVED_STEP.answer} onBack={onBack}>
       <View style={styles.bubbleHead}>

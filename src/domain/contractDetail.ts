@@ -369,11 +369,11 @@ export function changeTile(change: ChangeRequest | null | undefined, myRole: Rol
   const link = mine ? ({ text: '보낸 요청 보기 ›', to: 'sentChange' } as const) : ({ text: '받은 요청 보기 ›', to: 'receivedChange', requestId: change.changeId } as const);
   if (change.status === 'ACCEPTED') {
     // 「수락했어요, 이제 서명만 남았어요」는 7번 흐름 피그마 원문. 그 아래 줄은 원문에 없어 두지 않는다
-    const waiting = signed && !mine && myRole === 'lender';
+    const waiting = signed && !mine;
     return { tag: '변경 요청 중', title, body: waiting ? '수락하고 서명했어요' : '수락했어요, 이제 서명만 남았어요', note: null, link };
   }
   const due = deadline ? `${deadline}까지 답이 없으면 원래 약속 그대로예요` : '답하기 전까지는 원래 약속 그대로예요';
-  // 받은 요청 글은 피그마에 없는 임시 문구(7b, 7h 묶음 때 확정, src/api/MISSING.md)
+  // 받은 요청 글은 피그마에 없는 임시 문구(src/api/MISSING.md)
   return mine
     ? { tag: '변경 요청 중', title, body: `${peer} 답을 기다리고 있어요`, note: due, link }
     : { tag: '변경 요청 중', title, body: `${peer}이 일정을 바꾸자고 했어요`, note: due, link };
@@ -395,7 +395,7 @@ export function changeBlockReason(input: {
     if (!mine) return '받은 요청에 먼저 답해 주세요';
     return role === 'lender' ? `${peerCall(peerName)}이 답하면 다시 보낼 수 있어요` : `${peerCall(peerName)}이 답하면 다시 요청할 수 있어요`;
   }
-  // 횟수를 다 쓴 이유는 피그마에 없는 임시 문구(7b, 7h 묶음 때 확정, src/api/MISSING.md)
+  // 횟수를 다 쓴 이유는 피그마에 없는 임시 문구(src/api/MISSING.md)
   if (limits && limits.changesUsed >= limits.changesMax) return `일정은 약속마다 ${limits.changesMax}번까지 바꿀 수 있어요`;
   return null;
 }

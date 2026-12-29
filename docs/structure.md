@@ -117,7 +117,7 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 | F4o 송금 기록 | 빌려준 사람 | 보낸 돈과 받은 돈 낱말. 피그마에 빌린 사람 쪽이 없어 받는 사람 말로 그림(4.4.11, 글자는 팀 확인. 송금 내역 조회 API-TR-06은 당사자 기준) |
 | F6f 영수증 | 빌린 사람 | 「갚았어요」→「받았어요」 |
 | F9e 끝난 약속 상세 | 빌려준 사람 | 「받은 돈」→「갚은 돈」 |
-| 7d 변경 완료 | 둘 다 같음 | 없음 |
+| 7d 변경 완료 | 빌린 사람 | 「갚을 날」→「받을 날」, 「냈어요」→「받았어요」 |
 | 7n 새 차용증 보기 | 둘 다 같음 | 없음 |
 
 ### 3-4. 피그마에 두 쪽이 다 그려진 화면은 파일을 나눈다
@@ -345,19 +345,19 @@ return <RoleRoute query={query} lender={F5aLenderDetail} borrower={F5cBorrowerDe
 |---|---|---|---|---|
 | 7a | 변경 요청 보내기 | borrower | `change/borrower/R7aSendRequest/` (큰 화면: `S1Edit`, `S2Confirm`, 보낸 뒤 `R7aWaiting`) | a1~a6 |
 | 7c | 거절 결과와 다시 제안 | borrower | `change/borrower/R7cRejected.tsx` | a1~a3 |
-| 7h | 날짜 미뤄 주기, 나눠 받기 제안 받기 | borrower | `change/borrower/R7hOfferReceived/` (큰 화면) | a1~a4 |
+| 7h | 날짜 미뤄 주기, 나눠 받기 제안 받기 | borrower | `change/borrower/R7hOfferReceived/` (흐름은 `change/shared/respond/`) | a1~a4 |
 | 7o | 회차 직접 고치기 | borrower | `change/borrower/R7oEditInstallments.tsx` | a1, a2 |
-| 7b | 받은 변경 제안에 답하기 | lender | `change/lender/R7bRespond/` (큰 화면: `S1Proposal`, `S2Reason`) | a1, a3~a7 |
-| 7e | 다시 온 제안 받기 | lender | `change/lender/R7eResent/` (큰 화면) | a1~a3 |
-| 7f | 조건 바꿔 주기 요청 | lender | `change/lender/R7fOffer.tsx` | a1~a5 |
+| 7b | 받은 변경 제안에 답하기 | lender | `change/lender/R7bRespond/` (흐름은 `change/shared/respond/RespondChange.tsx`: `S1Proposal`, `S2Reason`) | a1, a3~a7 |
+| 7e | 다시 온 제안 받기 | lender | `change/lender/R7eResent/` (흐름은 `change/shared/respond/`) | a1~a3 |
+| 7f | 조건 바꿔 주기 요청 | lender | `change/lender/R7fOffer.tsx` (고치기와 확인은 `R7aSendRequest/`) | a1~a5 |
 | 7p | 빌려준 사람이 일정 바꿔 주기 | lender | `change/lender/R7pLenderChange/` (큰 화면) | a1~a4 |
-| 7d | 변경 완료 | shared | `change/shared/R7dChanged.tsx` | - |
+| 7d | 변경 완료 | shared | `change/shared/R7dChanged.tsx` (s2 약속 문서 `R7dPapers.tsx`) | - |
 | 7n | 새 차용증 보기 | shared | `change/shared/R7nNewDocument.tsx` | a1 |
 
 - 피그마 7d, 7n 제목은 「변경 합의서」지만 화면 글자는 이미 「새 차용증」이다(기능명세 v0.15부터 합의서 없음). 코드 이름도 `NewDocument`.
 - 바뀌기 전 / 후 회차 비교 카드는 `change/shared/parts/BeforeAfter.tsx`(7a, 7b, 7d, 7e, 7h, 7n).
 - 7a와 7b는 12.12에 새 차용증 서명 구역이 늘었다(7a s4b 원문 읽기, s4c 본인인증과 서명 / 7b s3b 원문 읽기, s3c 본인인증과 서명). 7b는 구역 5개라 큰 화면이다.
-- 7a, 7b, 7c 는 12.16 판으로 만들었다(4.6.1~4.6.3). 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a, 7b, 7c) 기준」.
+- 7a~7f, 7h 는 12.16 판으로 만들었다(4.6.1~4.6.7). 받은 제안 셋(7b, 7e, 7h)은 두 역할이 같은 규칙이라 `change/shared/respond/` 의 흐름을 같이 쓰고, 7f 는 7a 의 화면을 쓴다. 7p(4.6.14)는 `R7pLenderChange.tsx`(기다림과 서명), `R7pRejected.tsx`(거절 결과), `SentHead.tsx` 이고, 보낸 뒤의 규칙은 7a 의 `R7aWaiting.tsx` 와 함께 `change/shared/hooks/useSentChange.ts` 를 쓴다. 보내는 쪽 갈래는 `change/borrower/SendChangeRoute.tsx`, 받는 쪽 갈래는 7m 과 같이 쓰는 `change/shared/ReceivedChangeRoute.tsx`. 읽기, 답, 서명은 7m 의 훅(`useReceivedData`, `useReceivedAnswer`, `useChangeSign`)과 `SignNewPaper`, 셈과 글은 `src/domain/changeRequest.ts`(테스트 있음). 자세한 기준은 [연동 가이드](frontend.md) 「갚는 중 변경(7a~7f, 7h, 7p) 기준」.
 
 ### 4-12. 도우미 `helper/` (주인 탁유진)
 
@@ -700,7 +700,7 @@ src/features/
   change/
     lender/         R7bRespond/  R7eResent/  R7fOffer  R7pLenderChange/
     borrower/       SendChangeRoute  R7aSendRequest/  R7cRejected  R7hOfferReceived/  R7oEditInstallments
-    shared/         R7dChanged  R7nNewDocument  parts/BeforeAfter
+    shared/         ReceivedChangeRoute  R7dChanged  R7dPapers  R7nNewDocument  respond/ (RespondChange  S1Proposal  S2Reason)  parts/BeforeAfter  parts/PlacesCard  parts/RepayingRow
   helper/
     lender/         R7mBundleReceived/
     borrower/       F5dHelper/  R7jBundleSend/  R7kBundleProgress/  R7lBundleCanceled/  parts/

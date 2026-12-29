@@ -33,6 +33,8 @@ type Props = {
   visible: boolean;
   /** 「하린님」 */
   call: string;
+  /** 버튼 위 안내. 없으면 7m 글(진성민 12.28 더함, 7e 와 7h 가 자기 글을 넘긴다) */
+  note?: string;
   draft: RejectDraft;
   onChange: (draft: RejectDraft) => void;
   disabled: boolean;
@@ -41,7 +43,7 @@ type Props = {
   children: ReactNode;
 };
 
-export function S2RejectSheet({ visible, call, draft, onChange, disabled, onSend, onClose, children }: Props) {
+export function S2RejectSheet({ visible, call, note, draft, onChange, disabled, onSend, onClose, children }: Props) {
   const { reason, message } = draft;
   return (
     <BottomSheet visible={visible} onClose={onClose} grab>
@@ -66,7 +68,7 @@ export function S2RejectSheet({ visible, call, draft, onChange, disabled, onSend
           </View>
         </Card>
       </View>
-      <BundleNote text={`${call}만 봐요\n거절하면 함께 바꾸던 약속이 모두 원래대로예요`} />
+      <BundleNote text={note ?? `${call}만 봐요\n거절하면 함께 바꾸던 약속이 모두 원래대로예요`} />
       <View style={styles.buttons}>
         <Button label="거절 보내기" onPress={onSend} disabled={disabled} />
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="돌아가기" style={({ pressed }) => [styles.back, pressed && styles.backPressed]}>

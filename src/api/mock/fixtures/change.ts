@@ -48,6 +48,8 @@ const changeMock = {
   limits: new Map<number, Partial<ChangeLimits>>(),
   /** 수락했지만 아직 상대가 새 차용증에 서명하지 않은 약속(목업 상황) */
   unsigned: new Set<number>(),
+  /** 새 일정은 적용됐는데 새 차용증 PDF 를 아직 만드는 약속(목업 상황) */
+  making: new Set<number>(),
   /** 받은 요청(7m)을 수락한 내가 새 차용증에 서명한 것 */
   mySignatures: new Map<number, DocumentSignature>(),
 };
@@ -64,6 +66,7 @@ export function resetChangeMock(): void {
   changeMock.later.clear();
   changeMock.limits.clear();
   changeMock.unsigned.clear();
+  changeMock.making.clear();
   changeMock.mySignatures.clear();
 }
 
@@ -78,9 +81,9 @@ export function putMockChange(contractId: number, change: ChangeRequest): void {
 
 /**
  * 갚는 중 변경 이야기(7a, 7b, 7c, fixtures/changeStory.ts)를 처음 모습으로: 한 변경 안에서 오간 요청 모두와 다시 제안할 수 있는 마지막 날.
- * unsigned 는 수락한 상대가 새 차용증에 아직 서명하지 않음, ended 는 다시 제안 기한이 지나 변경이 끝남, later 는 그 뒤에 있었던 변경. 그 약속의 앞 요청, 서명, 남은 횟수는 지운다
+ * unsigned 는 수락한 상대가 새 차용증에 아직 서명하지 않음, ended 는 다시 제안 기한이 지나 변경이 끝남, later 는 그 뒤에 있었던 변경, making 은 새 차용증 PDF 를 만드는 중. 그 약속의 앞 요청, 서명, 남은 횟수는 지운다
  */
-export function putMockChangeStory(contractId: number, changes: ChangeRequest[], opts: { reproposeUntil?: string | null; unsigned?: boolean; ended?: boolean; later?: ChangeGroup } = {}): void {
+export function putMockChangeStory(contractId: number, changes: ChangeRequest[], opts: { reproposeUntil?: string | null; unsigned?: boolean; ended?: boolean; later?: ChangeGroup; making?: boolean } = {}): void {
   changeMock.changes.set(contractId, changes);
   changeMock.applied.delete(contractId);
   changeMock.mySignatures.delete(contractId);
@@ -92,7 +95,17 @@ export function putMockChangeStory(contractId: number, changes: ChangeRequest[],
   else changeMock.ended.delete(contractId);
   if (opts.unsigned) changeMock.unsigned.add(contractId);
   else changeMock.unsigned.delete(contractId);
+  if (opts.making) changeMock.making.add(contractId);
+  else changeMock.making.delete(contractId);
 }
+
+/** 새 차용증 PDF 가 다 만들어짐(목업 상황) */
+export function finishMockPaper(contractId: number): void {
+  changeMock.making.delete(contractId);
+}
+
+/** 새 차용증 PDF 를 아직 만드는지(목업 상황) */
+export const isMockPaperMaking = (contractId: number): boolean => changeMock.making.has(contractId);
 
 /** 그 약속의 요청을 이 목업에 둔 적이 있는지(빈 목록이어도 참). 다른 목업이 모두 지우면 거짓 */
 export const hasMockChangeStory = (contractId: number): boolean => changeMock.changes.has(contractId);
@@ -100,6 +113,11 @@ export const hasMockChangeStory = (contractId: number): boolean => changeMock.ch
 /** 상대가 새 차용증에 서명함(목업 상황) */
 export function signMockPeer(contractId: number): void {
   changeMock.unsigned.delete(contractId);
+}
+
+/** 수락했지만 상대가 아직 새 차용증에 서명하지 않음(목업 상황) */
+export function holdMockPeer(contractId: number): void {
+  changeMock.unsigned.add(contractId);
 }
 
 /** 상대가 새 차용증에 아직 서명하지 않았는지(목업 상황) */
@@ -115,6 +133,9 @@ const isOpenStatus = (status: ChangeRequest['status'] | undefined) => status ===
 const isOpen = (change: ChangeRequest) => isOpenStatus(change.status);
 
 const listOf = (contractId: number) => changeMock.changes.get(contractId) ?? [];
+
+/** 그 약속의 지금 변경에서 오간 요청 모두 */
+export const mockChangesOf = (contractId: number): readonly ChangeRequest[] => listOf(contractId);
 
 /** 그 약속에 마지막으로 보낸 요청. 없으면 null */
 export function lastMockChange(contractId: number): ChangeRequest | null {
@@ -184,10 +205,11 @@ export function withMockChanges(detail: ContractDetail): ContractDetail {
 /** 수락된 요청과 앞서 새 일정이 된 요청의 새 차용증(번호 끝에 판 번호). 원래 차용증은 두 사람이 서명할 때까지(APPLIED) 대체되지 않는다 */
 export function withMockChangeDocuments(contractId: number, list: DocumentList | undefined): DocumentList | undefined {
   const accepted = listOf(contractId).filter(({ status }) => status === 'ACCEPTED');
-  return list && [...appliedMockChanges(contractId), ...accepted].reduce(withPaper, list);
+  // 만드는 중인 것은 마지막 판뿐이다
+  return list && [...appliedMockChanges(contractId), ...accepted].reduce((now, change, index, all) => withPaper(now, change, index === all.length - 1 && changeMock.making.has(contractId)), list);
 }
 
-function withPaper(list: DocumentList, accepted: ChangeRequest): DocumentList {
+function withPaper(list: DocumentList, accepted: ChangeRequest, making: boolean): DocumentList {
   const signed = list.items.filter((item) => item.kind === 'SIGNED');
   const now = signed.reduce<DocumentItem | null>((last, item) => (!last || (item.version ?? 0) > (last.version ?? 0) ? item : last), null);
   if (!now) return list;
@@ -197,12 +219,14 @@ function withPaper(list: DocumentList, accepted: ChangeRequest): DocumentList {
     ...now,
     documentId: 9700 + accepted.changeId,
     docNo: `${root}-${version}`,
-    verifyCode: null,
+    // 문서확인번호는 두 사람 서명이 끝난 판에만 있다
+    verifyCode: accepted.status === 'APPLIED' ? `BR-2027-MOCK-${accepted.changeId}` : null,
     signedAt: accepted.appliedAt ?? null,
     version,
     changeId: accepted.changeId,
     changeType: accepted.type,
     superseded: false,
+    status: making ? 'GENERATING' : now.status,
     createdAt: accepted.answeredAt ?? accepted.createdAt,
   };
   const items = accepted.status === 'APPLIED' ? list.items.map((item) => (item === now ? { ...item, superseded: true } : item)) : list.items;

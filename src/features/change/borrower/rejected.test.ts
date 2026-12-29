@@ -108,3 +108,15 @@ test('7c 를 보는 사이 변경이 끝나면 새로 읽은 결과로 바꿔 �
   await until(screen, () => title(screen) === '다시 제안 기한이 지났어요');
   assert.equal(screen.canPress('고쳐서 다시 제안하기 (1/3)'), false);
 });
+
+test('확인 화면에서 자정을 넘긴 직후(화면 시계가 가기 전)에 눌러도 기한이 지난 다시 제안은 보내지 않는다', async () => {
+  const sends = spy('mockStorySend');
+  const screen = await openChange('7c', rejected);
+  await screen.press('고쳐서 다시 제안하기 (1/3)');
+  await screen.run(() => amounts(screen)[0].onChangeText('80000'));
+  await screen.press(NEXT);
+  Object.assign(story, { changeStoryToday: () => '2027-02-28' });
+  await screen.press('도윤님께 보내기 (2/3)');
+  assert.equal(title(screen), '다시 제안 기한이 지났어요');
+  assert.equal(sends.length, 0);
+});

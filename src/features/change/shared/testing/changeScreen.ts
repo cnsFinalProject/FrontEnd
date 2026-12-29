@@ -1,4 +1,4 @@
-// 갚는 중 변경(7a, 7b, 7c) 화면 시험 도우미(시험 전용): 상황을 두고 주소의 갈래를 연다. 시계는 F4f 도우미의 가짜 시계를 쓴다. 주인 진성민(4.6.1)
+// 갚는 중 변경(7a~7f, 7h, 7p) 화면 시험 도우미(시험 전용): 상황을 두고 주소의 갈래를 연다. 시계는 F4f 도우미의 가짜 시계를 쓴다. 주인 진성민(4.6.1)
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -14,7 +14,7 @@ import { identityHost, layout, scrollTo, SIGN, VERIFY, watchToasts } from '../..
 
 type Fn = (...args: unknown[]) => unknown;
 export const story = real<typeof StoryMock & Record<string, Fn>>('api/mock/fixtures/changeStory');
-export const changeMock = real<{ withMockChanges: (detail: ContractDetail) => ContractDetail; mockChangeHistory: Fn; putMockChangeStory: (id: number, changes: ChangeRequest[], opts: { ended?: boolean }) => void; lastMockChange: (id: number) => ChangeRequest | null; editMockChange: (id: number, patch: Partial<ChangeRequest>) => void }>('api/mock/fixtures/change');
+export const changeMock = real<{ withMockChanges: (detail: ContractDetail) => ContractDetail; mockChangeHistory: Fn; putMockChangeStory: (id: number, changes: ChangeRequest[], opts: { ended?: boolean }) => void; lastMockChange: (id: number) => ChangeRequest | null; editMockChange: (id: number, patch: Partial<ChangeRequest>) => void; signMockPeer: (id: number) => void }>('api/mock/fixtures/change');
 export const { apiError } = real<typeof Client>('api/client');
 const { useDevState } = real<typeof DevState>('store/devState');
 
@@ -48,15 +48,25 @@ export function resetChangeTests(): void {
   });
 }
 
-export async function openChange(scenario: StoryMock.ChangeScenario, ready: (screen: Screen) => boolean, props: object = {}): Promise<Screen> {
+export async function openChange(scenario: StoryMock.ChangeScenario, ready: (screen: Screen) => boolean, props: object = {}, path?: 'send' | 'review'): Promise<Screen> {
   await closeScreens();
   story.setChangeScenario(scenario);
-  const lender = scenario.startsWith('7b');
-  const base = lender ? { contractId: ANSWER_ID, requestId: undefined } : { contractId: SEND_ID, requestId: undefined, type: 'SPLIT' };
+  // 받은 쪽 주소(7b, 7e, 7h, 받은 요청의 7d)인지, 빌려준 사람의 약속(1092)인지
+  const received = path ? path === 'review' : /^7[beh]|^7d-(lender|offer)/.test(scenario);
+  const contractId = /^7[befp]|^7d-lender/.test(scenario) ? ANSWER_ID : SEND_ID;
+  const requestId = !scenario.startsWith('7d') ? undefined : contractId === ANSWER_ID ? ANSWER_REQUEST_ID : REQUEST_ID;
+  const base = received ? { contractId, requestId } : { contractId, requestId, type: 'SPLIT' };
   client = newClient();
-  const screen = await openScreen(lender ? ANSWER : SEND, { ...base, ...props }, client);
+  const screen = await openScreen(received ? ANSWER : SEND, { ...base, ...props }, client);
   assert.ok(await screen.until(() => ready(screen)), scenario);
   return screen;
+}
+
+/** 상황을 되돌리지 않고 같은 약속을 보낸 쪽(false)이나 받은 쪽(true) 주소로 다시 연다 */
+export async function reopen(received: boolean, contractId = ANSWER_ID, requestId?: number): Promise<Screen> {
+  await closeScreens();
+  client = newClient();
+  return openScreen(received ? ANSWER : SEND, { contractId, requestId, type: 'SPLIT' }, client);
 }
 
 /** 도우미가 보낸 요청이 있는 약속(s5 답 기다림, b8 내 서명 차례)을 7a 로 연다 */
@@ -75,9 +85,11 @@ export async function rereadAll(screen: Screen): Promise<void> {
   await screen.wait(1_000);
 }
 /** 보는 사이 볼 수 없음이 오면 감추고, 그 뒤 통신 오류에도 그대로 둔다. 새로 읽히면 다시 보인다. shown 은 약속 내용이 보이는지 */
-export async function hidesWhenDenied(screen: Screen, shown: () => boolean): Promise<void> {
+export async function hidesWhenDenied(screen: Screen, shown: () => boolean, reread = false): Promise<void> {
   const hidden = () => title(screen) === '이 약속을 볼 수 없어요' && !shown();
   const recover = failReads('NOT_PARTY', 403);
+  // 저절로 다시 읽지 않는 화면(7d)
+  if (reread) await rereadAll(screen);
   await until(screen, hidden, 12_000);
   recover();
   const reconnect = failReads();
@@ -108,6 +120,39 @@ export function failReads(code = 'NETWORK_ERROR', status = 0): () => void {
     },
   });
   return () => void Object.assign(story, { changeStoryContract });
+}
+/** 변경 이력 읽기만 실패한다. 돌려준 함수를 부르면 다시 된다 */
+export function failHistory(code = 'NETWORK_ERROR', status = 0): () => void {
+  const { mockChangeHistory } = changeMock;
+  Object.assign(changeMock, {
+    mockChangeHistory: () => {
+      throw apiError(code, '', status);
+    },
+  });
+  return () => void Object.assign(changeMock, { mockChangeHistory });
+}
+/** 비교할 이력만 볼 수 없음이어도 제안과 버튼을 감추고, 그 뒤 통신 오류에도 그대로 둔다. 새로 읽히면 다시 보인다 */
+export async function hidesWhenHistoryDenied(scenario: '7e' | '7h-again', code = 'NOT_PARTY', status = 403): Promise<void> {
+  const hidden = (screen: Screen) => title(screen) === '이 약속을 볼 수 없어요' && screen.button('수락하기') === undefined;
+  const recover = failHistory(code, status);
+  const screen = await openChange(scenario, hidden);
+  recover();
+  const reconnect = failHistory();
+  await rereadAll(screen);
+  assert.ok(hidden(screen), title(screen));
+  reconnect();
+  await rereadAll(screen);
+  await until(screen, () => screen.canPress('수락하기') && screen.has('지난 안에서 바뀐 곳'), 12_000);
+}
+/** 확인창을 연 채 답 기한을 넘긴 바로 그 순간(화면의 시계가 가기 전)에 누르면 보내지 않고 창을 닫는다 */
+export async function stopsWhenLate(screen: Screen, calls: unknown[][]): Promise<void> {
+  const asking = title(screen);
+  assert.ok(asking);
+  Object.assign(story, { changeStoryNow: () => Date.parse('2027-02-14T00:00:00Z') });
+  await tap(screen);
+  await until(screen, () => title(screen) !== asking);
+  await screen.wait(1_000);
+  assert.equal(calls.length, 0);
 }
 export const identity = () => {
   const { host, stop } = identityHost();

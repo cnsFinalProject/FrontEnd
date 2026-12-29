@@ -166,10 +166,12 @@ test('변경 요청 타일: 내가 보낸 요청은 답 기한, 받은 요청은
   assert.equal(changeTile({ ...postponeRequest, status: 'REJECTED' } as ChangeRequest, 'lender', '이하린'), null);
   const accepted = changeTile({ ...postponeRequest, status: 'ACCEPTED' } as ChangeRequest, 'borrower', '박도윤');
   assert.deepEqual([accepted?.body, accepted?.note], ['수락했어요, 이제 서명만 남았어요', null]);
-  // 빌려준 사람이 받은 요청에 수락하고 서명까지 했으면 7m 과 같은 말. 빌린 사람 글은 서명 여부와 상관없이 그대로
+  // 받은 요청에 수락하고 서명까지 했으면 두 역할 모두 7m 과 같은 말
   const answered = { ...postponeRequest, status: 'ACCEPTED' } as ChangeRequest;
   assert.equal(changeTile(answered, 'lender', '이하린', true)?.body, '수락하고 서명했어요');
   assert.equal(changeTile(answered, 'lender', '이하린', false)?.body, '수락했어요, 이제 서명만 남았어요');
+  assert.equal(changeTile({ ...answered, requesterRole: 'LENDER' }, 'borrower', '박도윤', true)?.body, '수락하고 서명했어요');
+  // 내가 보낸 요청은 서명 여부와 상관없이 그대로
   assert.equal(changeTile(answered, 'borrower', '박도윤', true)?.body, '수락했어요, 이제 서명만 남았어요');
 });
 
