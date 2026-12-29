@@ -142,6 +142,26 @@ test('변경 이력을 못 읽거나 이력이 차용증의 조건과 다르면 
   assert.equal(screen.has('제안'), false);
 });
 
+test('회차를 새로 읽지 못하면 남은 일정과 남은 돈을 말하지 않고, 다시 읽히면 그린다', async () => {
+  const { changeStoryList } = story;
+  const screen = await open('7d', (one) => newPaper(one) && one.has('남은 일정'));
+  const reread = () => screen.run(() => client.invalidateQueries({ queryKey: contractKeys.all }));
+  const sums = () => (screen.parts('SumRow') as { label: string }[]).map(({ label }) => label);
+  assert.deepEqual(sums(), ['빌린 돈', '남은 돈']);
+  Object.assign(story, {
+    changeStoryList: () => {
+      throw apiError('NETWORK_ERROR', '', 0);
+    },
+  });
+  await reread();
+  await until(screen, () => screen.has('이 차용증의 일정'));
+  assert.equal(screen.has('남은 일정'), false);
+  assert.deepEqual(sums(), ['빌린 돈']);
+  Object.assign(story, { changeStoryList });
+  await reread();
+  await until(screen, () => screen.has('남은 일정'));
+});
+
 test('고른 판을 못 읽으면 화면을 닫지 않고 그 자리에서 다시 읽는다', async () => {
   const screen = await open('7d');
   api.getSignedDocument = async (id, version) => (version === 1 ? Promise.reject(apiError('NETWORK_ERROR', '', 0)) : original.getSignedDocument(id, version));

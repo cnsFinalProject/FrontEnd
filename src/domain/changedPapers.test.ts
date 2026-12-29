@@ -65,7 +65,9 @@ test('머리는 무엇을 바꿨는지 말하고, 요청을 모르면 문서 목
 
 test('이력의 새 일정이 차용증의 조건과 다르면 바뀐 회차를 그리지 않는다. 조건에만 있는 회차는 먼저 낸 회차다', () => {
   const terms = { amount: 300_000, installments: [line('1', '2027-01-31', 100_000), ...plan.after] } as never;
-  assert.deepEqual(changedLedger(terms, plan, undefined), [line('1', '2027-01-31', 100_000, 'PAID')]);
+  assert.deepEqual(changedLedger(terms, plan, []), [line('1', '2027-01-31', 100_000, 'PAID')]);
+  // 회차를 못 읽었으면 그 뒤에 낸 회차가 있는지 몰라 남은 일정이라고 하지 않는다
+  assert.equal(changedLedger(terms, plan, undefined), null);
   assert.deepEqual(changedLedger(terms, plan, [line('1', '2027-01-31', 100_000, 'PAID'), line('2-1', '2027-02-28', 50_000, 'PAID'), line('2-2', '2027-03-15', 50_000)])?.map(({ label }) => label), ['1', '2-1']);
   assert.equal(changedLedger(terms, { after: [line('2', '2027-02-28', 100_000)] } as unknown as ChangeRequest, []), null);
   assert.equal(changedLedger(terms, null, []), null);

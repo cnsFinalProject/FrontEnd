@@ -103,16 +103,16 @@ export function replacedText(papers: readonly DocumentItem[], item: DocumentItem
 
 export type LedgerRow = Pick<Installment, 'label' | 'dueDate' | 'amount' | 'status'>;
 /**
- * 지금 판의 「남은 일정」을 바뀐 회차까지 그릴 수 있는지. 새 일정(after)이 이 차용증의 조건(API-DOC-01 terms)과 똑같을 때만이고, 아니면 null(조건만 그린다).
+ * 지금 판의 「남은 일정」을 바뀐 회차까지 그릴 수 있는지. 새 일정(after)이 이 차용증의 조건(API-DOC-01 terms)과 똑같을 때만이고, 다르거나 회차 목록을 새로 읽지 못했으면 null(조건만 그린다). 그 뒤에 낸 회차가 있는지 모르면 남은 돈을 말할 수 없다.
  * 조건에는 있는데 새 일정에 없는 회차는 바꾸기 전에 끝난 회차다(API-CTR-29 newSchedule 은 안 끝난 회차 전부). 그 뒤에 낸 회차는 회차 목록으로 안다
  */
 export function changedLedger(terms: SignedDocument['terms'], change: Pick<ChangeRequest, 'after'> | null, installments: readonly LedgerRow[] | undefined): LedgerRow[] | null {
-  if (!change) return null;
+  if (!change || !installments) return null;
   const same = change.after.every((row) => terms.installments.some(({ label, dueDate, amount }) => label === row.label && dueDate === row.dueDate && amount === row.amount));
   if (!same) return null;
   const mine = new Set(change.after.map(({ label }) => label));
   return [
     ...terms.installments.filter(({ label }) => !mine.has(label)).map(({ label, dueDate, amount }): LedgerRow => ({ label, dueDate, amount, status: 'PAID' })),
-    ...(installments ?? []).filter(({ label, status }) => status === 'PAID' && mine.has(label)),
+    ...installments.filter(({ label, status }) => status === 'PAID' && mine.has(label)),
   ];
 }

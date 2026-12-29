@@ -84,7 +84,10 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   // 7n 만 읽는 변경 이력과 회차도 볼 수 없음이면 화면을 감춘다. 통신 오류뿐이면 차용증의 조건만 그린다
   const changedId = changed ? contractId : undefined;
   const history = useSeenRead(useChangeHistory(changedId), changeKeys.history(contractId ?? 0));
-  const installments = useSeenRead(useInstallments(changedId, { networkMode: 'always', refetchOnMount: 'always' }), contractKeys.installments(contractId ?? 0));
+  const installmentsRead = useInstallments(changedId, { networkMode: 'always', refetchOnMount: 'always' });
+  const installments = useSeenRead(installmentsRead, contractKeys.installments(contractId ?? 0));
+  /** 이 화면이 새로 읽은 회차만. 캐시의 옛 회차로는 그사이 낸 회차를 몰라 「남은 돈」이 틀릴 수 있다(7d 와 같음) */
+  const freshInstallments = installmentsRead.isFetchedAfterMount && !installmentsRead.isError ? installments.data?.installments : undefined;
   const paperDenied = usePaperDenied(contractId, version, { contract, documents, paper });
   const denied = paperDenied ?? (changed ? (history.denied ?? installments.denied) : null);
 
@@ -143,7 +146,7 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
           contract={contract.data}
           list={documents.data}
           history={history.data}
-          installments={installments.data?.installments}
+          installments={freshInstallments}
           papers={papers}
           item={item}
           doc={doc}
