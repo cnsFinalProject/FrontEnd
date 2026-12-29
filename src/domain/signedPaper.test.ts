@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DocumentItem, DocumentList, SignedDocument } from '../types/index.ts';
-import { awaitsMoney, connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, offersText, paperNote, paperVersion, scheduleItems, signatureText, signedLine } from './signedPaper.ts';
+import { awaitsMoney, connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, offersText, paperNote, paperStop, paperVersion, scheduleItems, signatureText, signedLine } from './signedPaper.ts';
 
 const item = { docNo: 'L-20261119-0042', signedAt: '2026-11-19T09:47:00Z' };
 const record = (lenderAt: string, borrowerAt: string): DocumentList['signatureRecord'] => ({
@@ -66,6 +66,13 @@ test('만드는 중: 409(null), GENERATING, READY 인데 주소 없음. 아직 �
   assert.equal(isMaking(null), true);
   assert.equal(isMaking({ ...doc, url: null }), true);
   assert.equal(isMaking({ ...doc, status: 'GENERATING', url: null }), true);
+});
+
+test('이 판만 보여 줄 수 없음: 없는 판과 서명한 원문과 다른 PDF 만. 약속을 볼 수 없음과 통신 오류는 아님', () => {
+  for (const code of ['DOCUMENT_NOT_FOUND', 'VERSION_NOT_FOUND']) assert.equal(paperStop({ code, status: 404 }), 'gone', code);
+  assert.equal(paperStop({ code: 'DOCUMENT_INTEGRITY_FAILED', status: 500 }), 'broken');
+  for (const code of ['NOT_PARTY', 'CONTRACT_NOT_FOUND', 'HTTP_404', 'INTERNAL_ERROR', 'UPSTREAM_UNAVAILABLE', 'NETWORK_ERROR']) assert.equal(paperStop({ code }), null, code);
+  for (const none of [null, undefined, new Error('x')]) assert.equal(paperStop(none), null);
 });
 
 test('일정, 뷰어 둘째 줄, 주소의 판 번호', () => {

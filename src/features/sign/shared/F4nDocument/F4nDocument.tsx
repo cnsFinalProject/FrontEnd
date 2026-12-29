@@ -4,7 +4,8 @@
 // 지금 차용증 = 두 사람이 서명한, 대체되지 않은 마지막 판. 갚는 중 바꾼 약속이면 새 차용증 보기(7n, change/shared/R7nNewDocument)로 그리고 칩으로 판을 고른다.
 // 돈과 일정은 이 차용증의 조건(API-DOC-01 terms)으로만 그린다. 내려받기는 서버 downloadable 로만 연다(송금 전 잠김, 누르면 a1).
 // PDF 를 만드는 중이면 3초마다 다시 읽고, 다 되면 토스트 「차용증 PDF가 준비됐어요」 + 「PDF 보기」. 「PDF 보기」는 같은 주소에 pdf 값(판 번호)을 붙여 뷰어(F4nPdfViewer)를 연다.
-// 읽기 하나라도 볼 수 없음(403, 404)이면 예전 값이 있어도 새로 읽어 성공할 때까지 a2 다. 문서 목록을 새로 읽어도 차용증이 없으면 「아직 차용증이 없어요」.
+// 이 판만 없으면(DOCUMENT_NOT_FOUND, 옛 이름 VERSION_NOT_FOUND) 그 내용만 감추고 문서 목록을 다시 읽어 지금 판으로 간다. 보관한 PDF 가 서명한 원문과 다르면(DOCUMENT_INTEGRITY_FAILED) 내용과 PDF 를 감추고 그렇다고 알린다(가안).
+// 약속을 볼 수 없음(403 등)이 읽기 하나라도 오면 예전 값이 있어도 새로 읽어 성공할 때까지 a2 다. 문서 목록을 새로 읽어도 차용증이 없으면 「아직 차용증이 없어요」.
 
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -19,7 +20,7 @@ import { useOfferRecord } from '@/api/negotiate';
 import { hasChangedPaper, signedPapers } from '@/domain/changedPapers';
 import { currentContractDocument } from '@/domain/contractDetail';
 import { moneyText } from '@/domain/money';
-import { connectText, hasUnsignedPaper, isLiveContract, isMaking, isMissingPaper, lockText, NEW_PAPER_WAITS, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
+import { connectText, hasUnsignedPaper, isLiveContract, isMaking, lockText, NEW_PAPER_WAITS, offersText, scheduleItems, signatureText } from '@/domain/signedPaper';
 import { transferLine } from '@/domain/transferLog';
 import { NEW_PAPER_TITLE, R7nNewDocument } from '@/features/change/shared/R7nNewDocument';
 import { canShowPdf } from '@/lib/pdfFile';
@@ -35,10 +36,10 @@ import { toast } from '@/ui/toast';
 
 import { DetailFallback } from '../../../contract/shared/DetailFallback';
 import { useSeenRead } from '../../../done/shared/hooks/useSeenRead';
-import { A1Locked, NotSignedYet, SaveFailed } from './F4nDocument.dialogs';
+import { A1Locked, BrokenPaper, NotSignedYet, SaveFailed } from './F4nDocument.dialogs';
 import { styles } from './F4nDocument.styles';
 import { useSavePaper } from './hooks/useSavePaper';
-import { usePaperContract, usePaperDenied, useReadOnArrival, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
+import { usePaperBlock, usePaperContract, useReadOnArrival, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { PaperCard } from './parts/PaperCard';
 import { RecordCard } from './parts/RecordCard';
 
@@ -46,8 +47,8 @@ const PAPER_TITLE = '차용증 보기';
 
 /** 주소의 약속 번호가 잘못됨: 없는 약속과 같이 a2 */
 const BAD_ADDRESS = apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
-/** 약속은 볼 수 있는데 그 판만 없음. DetailFallback 이 「볼 수 없어요」 대신 다시 불러오게 한다 */
-const PAPER_MISSING = new Error('PAPER_MISSING');
+/** 목록에는 있는데 그 판이 없다고 함: 약속은 볼 수 있어 a2 가 아니라 a1 */
+const NO_PAPER = new Error('NO_PAPER');
 
 export function F4nDocument({ contractId }: { contractId: number | undefined }) {
   const router = useRouter();
@@ -72,10 +73,16 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   // 송금 기록만 볼 수 없음(403, 404)으로 끝나도 새로 읽힐 때까지 그 줄을 감춘다. 통신 오류뿐이면 보이던 줄을 둔다
   const transfers = useSeenRead(useContractTransfers(contractId), fundKeys.transfers(contractId ?? 0));
   const saver = useSavePaper(contractId ?? 0, version, paperWord, changed);
+  const { denied: paperDenied, stop } = usePaperBlock(contractId, version, { contract, documents, paper });
+  const doc = stop ? undefined : paper.data;
 
   /** 그 판만 없다고 하면 문서 목록이 바뀐 것이라 목록도 다시 읽는다. 목록에서도 빠졌으면 지금 판으로 돌아간다 */
+  const { refetch: rereadList } = documents;
+  useEffect(() => {
+    if (stop === 'gone') void rereadList();
+  }, [stop, version, rereadList]);
   const rereadPaper = () => {
-    if (isMissingPaper(paper.error)) void documents.refetch();
+    if (stop === 'gone') void rereadList();
     void paper.refetch();
   };
 
@@ -96,12 +103,11 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   const installments = useSeenRead(installmentsRead, contractKeys.installments(contractId ?? 0));
   /** 이 화면이 새로 읽은 회차만. 캐시의 옛 회차로는 그사이 낸 회차를 몰라 「남은 돈」이 틀릴 수 있다(7d 와 같음) */
   const freshInstallments = installmentsRead.isFetchedAfterMount && !installmentsRead.isError ? installments.data?.installments : undefined;
-  const paperDenied = usePaperDenied(contractId, version, { contract, documents, paper });
   const denied = paperDenied ?? (changed ? (history.denied ?? installments.denied) : null);
 
   // 이 화면이 보일 때 만드는 중을 본 그 판이 준비되면 한 번 알린다. 뷰어 등 다른 화면에서 준비된 것을 이미 봤거나 볼 수 없음(a2)이면 알리지 않는다
-  const making = isMaking(paper.data);
-  const ready = paper.data !== undefined && !making;
+  const making = isMaking(doc);
+  const ready = doc !== undefined && !making;
   /** 만드는 중을 본 판 번호 */
   const sawMaking = useRef<number | null>(null);
   const announce = useEffectEvent(() => toast(`${paperWord} PDF가 준비됐어요`, { action: { label: 'PDF 보기', onPress: openPdf } }));
@@ -114,21 +120,21 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
   }, [making, ready, focused, version, denied]);
 
   const missing = documents.isSuccess && !item && documents.isFetchedAfterMount && !documents.isFetching;
-  if (contractId === undefined || denied || !contract.data || !documents.data || !item || (paper.data === undefined && picked === null)) {
+  if (contractId === undefined || denied || !contract.data || !documents.data || !item || (doc === undefined && picked === null && !(changed && stop))) {
     // 차용증이 없던 옛 목록만 남고 다시 읽기가 실패했으면 그것도 못 읽은 것이다
-    const reads = [contract, documents, paper].filter((read) => read.data === undefined || (read === documents && !item));
-    const readError = reads.find((read) => read.isError)?.error ?? null;
-    const error = contractId === undefined ? BAD_ADDRESS : (denied ?? (isMissingPaper(readError) ? PAPER_MISSING : readError));
-    const retry = () => reads.forEach((read) => read.isError && void (read === paper ? rereadPaper() : read.refetch()));
+    const reads = [contract, documents, paper].filter((read) => read.data === undefined || (read === documents && !item) || (read === paper && stop));
+    const failed = reads.find((read) => read.isError && !(read === paper && stop))?.error;
+    const error = contractId === undefined ? BAD_ADDRESS : (denied ?? failed ?? (stop === 'gone' ? NO_PAPER : null));
+    const retry = () => reads.forEach((read) => (read.isError || (read === paper && stop)) && void (read === paper ? rereadPaper() : read.refetch()));
     return (
       <>
         <DetailFallback title={changed ? NEW_PAPER_TITLE : PAPER_TITLE} error={error} onRetry={retry} retrying={reads.some((read) => read.isFetching)} onBack={goBack} />
         <NotSignedYet visible={missing && !error} onDetail={toDetail} />
+        <BrokenPaper visible={focused && stop === 'broken' && !error} onDetail={toDetail} />
       </>
     );
   }
 
-  const doc = paper.data;
   const lock = doc && !doc.downloadable ? lockText(contract.data.status, doc.terms.amount, canShowPdf()) : null;
   const download = making ? { kind: 'making' as const } : lock ? { kind: 'locked' as const, line: lock.line } : { kind: 'open' as const };
   const waits = hasUnsignedPaper(documents.data.items);
@@ -159,7 +165,8 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
           papers={papers}
           item={item}
           doc={doc}
-          failed={paper.isError && !paper.isFetching}
+          failed={(paper.isError || stop === 'gone') && !paper.isFetching && !(stop === 'gone' && documents.isFetching)}
+          broken={stop === 'broken'}
           waits={waits}
           download={download}
           saving={saver.saving}

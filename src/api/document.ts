@@ -211,11 +211,17 @@ function mockSigned(contractId: number, version: number, flags: DevFlags): Signe
 
 /**
  * API-DOC-01 서명한 차용증 한 판(type=SIGNED, version). 대체된 예전 판도 같은 주소로 연다(F9e 「예전 차용증」).
- * downloadable 이 false 면(송금 전에 취소) 보기만 한다. 없는 판이면 DOCUMENT_NOT_FOUND(404). 옛 이름 VERSION_NOT_FOUND 와 DOCUMENT_GENERATING(409)도 받는다
+ * downloadable 이 false 면(송금 전에 취소) 보기만 한다. 오류: DOCUMENT_NOT_FOUND(404, 없는 판이거나 체결 전),
+ * DOCUMENT_INTEGRITY_FAILED(500, 보관한 PDF 가 서명한 원문과 다름. 다시 읽어도 같음), UPSTREAM_UNAVAILABLE(503).
+ * 옛 이름 VERSION_NOT_FOUND 와 DOCUMENT_GENERATING(409)도 받는다. 스위치 「차용증 PDF가 원문과 다름」 → DOCUMENT_INTEGRITY_FAILED
  */
 export async function getSignedDocument(contractId: number, version: number): Promise<SignedDocument> {
   if (USE_MOCK) {
-    return mockCall((flags) => withMaking(mockSigned(contractId, version, flags), flags));
+    return mockCall((flags) => {
+      const doc = mockSigned(contractId, version, flags);
+      if (flags.signedPdfBroken) return mockFail('DOCUMENT_INTEGRITY_FAILED', '차용증을 확인하지 못했어요.', 500);
+      return withMaking(doc, flags);
+    });
   }
   return request<SignedDocument>(`/contracts/${encodeURIComponent(String(contractId))}/document`, { query: { type: 'SIGNED', version } });
 }

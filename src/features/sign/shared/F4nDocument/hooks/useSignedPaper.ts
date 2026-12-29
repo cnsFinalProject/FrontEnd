@@ -11,8 +11,8 @@ import { changeKeys } from '@/api/change';
 import { contractKeys, useContract } from '@/api/contract';
 import { documentKeys, getSignedDocument, signedPaperKeys } from '@/api/document';
 import { fundKeys } from '@/api/fund';
-import { cannotSeeError } from '@/domain/cannotSee';
-import { awaitsMoney, isMaking, isMissingPaper } from '@/domain/signedPaper';
+import { cannotSeeError, contractCannotSeeError } from '@/domain/cannotSee';
+import { awaitsMoney, isMaking, type PaperStop, paperStop } from '@/domain/signedPaper';
 import type { ContractDetail, ContractStatus, DocumentList } from '@/types';
 
 import { CONFIRMING_POLL_MS } from '../../../../contract/shared/hooks/detailPoll';
@@ -58,8 +58,8 @@ export function useSignedPaper(contractId: number | undefined, version: number |
     enabled,
     staleTime: FRESH_MS,
     refetchInterval: (q) => {
-      // 연결이 끊겨 실패해도 이어 읽고, 볼 수 없음이면 멈춘다(약속 상세 detailPoll 과 같음)
-      if (!focused || cannotSeeError(q.state.error)) return false;
+      // 연결이 끊겨 실패해도 이어 읽고, 볼 수 없음이면 멈춘다(약속 상세 detailPoll 과 같음). 서명한 원문과 다른 PDF 는 다시 읽어도 같다
+      if (!focused || cannotSeeError(q.state.error) || paperStop(q.state.error)) return false;
       if (isMaking(q.state.data)) return ORIGINAL_GENERATING_POLL_MS;
       return awaitsMoney(status, q.state.data) ? CONFIRMING_POLL_MS : false;
     },
@@ -68,31 +68,39 @@ export function useSignedPaper(contractId: number | undefined, version: number |
 
 type PaperReads = { contract: UseQueryResult<ContractDetail, Error>; documents: UseQueryResult<DocumentList, Error>; paper: UseQueryResult<SignedRead, Error> };
 
-/** 차용증 보기나 뷰어가 본 볼 수 없음: 캐시의 읽기마다 그 오류와, 그때 갖고 있던 내용을 받은 때. 캐시에서 지워지면 같이 없어진다 */
+/** 차용증 보기나 뷰어가 본 볼 수 없음(그 판만 없음, 서명한 원문과 다름도): 캐시의 읽기마다 그 오류와, 그때 갖고 있던 내용을 받은 때. 캐시에서 지워지면 같이 없어진다 */
 const refusals = new WeakMap<Query, { at: number; error: Error }>();
 
 /**
  * useSeenRead 의 거부를 F4n 의 두 화면이 나눠 쓴다. useSeenRead 는 그 화면이 본 것만 기억해, 거부 뒤 통신 오류가 온 다음 새로 연 뷰어
- * (준비 토스트의 「PDF 보기」)는 아래 깔린 차용증 보기가 붙들고 있는 옛 내용을 그린다. 새로 성공하면 받은 때가 달라 풀린다
+ * (준비 토스트의 「PDF 보기」)는 아래 깔린 차용증 보기가 붙들고 있는 옛 내용을 그린다. 새로 성공하면 받은 때가 달라 풀린다.
+ * 그 판만의 문제(paperStop)도 같이 붙들되, 약속 전체를 볼 수 없다는 답이 먼저 왔으면 그것을 바꾸지 않는다
  */
 function useSharedDenied<T>(query: UseQueryResult<T, Error>, queryKey: readonly unknown[]): Error | null {
   const cached = useQueryClient().getQueryCache().get(hashKey(queryKey));
-  const { denied } = useSeenRead(query, queryKey);
+  const seen = useSeenRead(query, queryKey);
   const at = query.dataUpdatedAt;
+  const saved = cached ? refusals.get(cached) : undefined;
+  const kept = saved?.at === at ? saved.error : null;
+  const whole = [seen.denied, kept].find(contractCannotSeeError);
+  const denied = whole ?? (paperStop(query.error) ? query.error : (seen.denied ?? kept));
   useEffect(() => {
     if (cached && denied) refusals.set(cached, { at, error: denied });
   }, [cached, denied, at]);
-  const kept = cached ? refusals.get(cached) : undefined;
-  return denied ?? (kept?.at === at ? kept.error : null);
+  return denied;
 }
 
-/** 세 읽기 가운데 볼 수 없음으로 끝난 것. 받은 적 없는 판이 없다는 답은 넣지 않는다(뷰어는 지금 차용증으로 보내고, 차용증 보기는 다시 불러오게 한다). 그 뒤 다른 오류(인터넷 끊김 등)로 끝나도 그 읽기가 새로 성공할 때까지 그대로다(F9e 와 같은 useSeenRead) */
-export function usePaperDenied(contractId: number | undefined, version: number | null, { contract, documents, paper }: PaperReads): Error | null {
+/**
+ * denied 세 읽기 가운데 약속을 볼 수 없음으로 끝난 것(화면 전체 a2), stop 약속은 볼 수 있지만 이 판만 보여 줄 수 없음(그 판의 내용과 PDF 만 감춤).
+ * 그 뒤 다른 오류(인터넷 끊김 등)로 끝나도 그 읽기가 새로 성공할 때까지 그대로다(F9e 와 같은 useSeenRead)
+ */
+export function usePaperBlock(contractId: number | undefined, version: number | null, { contract, documents, paper }: PaperReads): { denied: Error | null; stop: PaperStop | null } {
   const id = contractId ?? 0;
   const noContract = useSharedDenied(contract, contractKeys.detail(id));
   const noList = useSharedDenied(documents, documentKeys.list(id));
   const noSigned = useSharedDenied(paper, signedPaperKeys.detail(id, version ?? 0));
-  return noContract ?? noList ?? (paper.data === undefined && isMissingPaper(noSigned) ? null : noSigned);
+  const stop = paperStop(noSigned);
+  return { denied: noContract ?? noList ?? (stop ? null : noSigned), stop };
 }
 
 /** 화면으로 돌아오면 약속(API-CTR-02), 문서 목록(API-DOC-02), 송금 기록(API-TR-06), 차용증(API-DOC-01), 7n 이면(changed) 변경 이력과 회차를 같이 다시 읽는다. 처음 들어올 때는 각 훅이 읽는다 */

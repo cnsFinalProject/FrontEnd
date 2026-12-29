@@ -1,6 +1,7 @@
 // F4n s4 PDF 뷰어, 피그마 1208 프론트 2027:134(12.16 A1. 7n, 7d s2 가 같이 쓰는 부품), 주인 진성민
 // 주소 /contract/[id]/sign/document?pdf=판번호. 지금 판과 대체된 판을 모두 연다(F-CTR-20). ✕ 와 뒤로는 연 화면으로, 없으면 차용증 보기로.
 // PDF 는 받은 바이트로 그린다(src/ui/PdfView). 그릴 수 없는 곳(휴대폰 웹, 그리는 부품이 없는 안드로이드 앱)은 받지 않고 안내만 보인다(src/lib/pdfFile.ts).
+// 보관한 PDF 가 서명한 원문과 다르면(DOCUMENT_INTEGRITY_FAILED) PDF 를 그리지 않고 안내만 보인다(가안).
 // 아래 「PDF 내려받기」는 차용증 보기의 「내려받기」와 같다(송금 전 잠김). 이유 글을 버튼 아래에 두고, 보고 있는 동안 송금이 끝나면 풀린다.
 
 import { useIsFocused, useRouter } from 'expo-router';
@@ -9,7 +10,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useContractDocuments } from '@/api/document';
-import { isMaking, isMissingPaper, lockText, paperNote } from '@/domain/signedPaper';
+import { BROKEN_PAPER, isMaking, lockText, paperNote } from '@/domain/signedPaper';
 import { canShowPdf, isMobileWeb } from '@/lib/pdfFile';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import { Button } from '@/ui/Button';
@@ -22,7 +23,7 @@ import { SaveFailed } from './F4nDocument.dialogs';
 import { styles } from './F4nPdfViewer.styles';
 import { usePaperPdf } from './hooks/usePaperPdf';
 import { useSavePaper } from './hooks/useSavePaper';
-import { usePaperContract, usePaperDenied, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
+import { usePaperBlock, usePaperContract, useReadOnReturn, useSignedPaper } from './hooks/useSignedPaper';
 import { CloseMark, DownloadMark } from './parts/PaperIcons';
 
 /** 문서 자리 가운데 글(불러오는 중, 만드는 중, 못 불러옴, 그릴 수 없는 기기) */
@@ -49,11 +50,11 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
   const item = documents.data?.items.find((one) => one.kind === 'SIGNED' && one.version === version);
   const paper = useSignedPaper(contractId, version, contract.data?.status);
   useReadOnReturn(contractId, version);
-  const denied = usePaperDenied(contractId, version, { contract, documents, paper });
+  const { denied, stop } = usePaperBlock(contractId, version, { contract, documents, paper });
   const shows = canShowPdf();
-  const doc = paper.data;
+  const doc = stop ? undefined : paper.data;
   const making = isMaking(doc);
-  const pdf = usePaperPdf(contractId, version, shows && doc !== undefined && !making);
+  const pdf = usePaperPdf(contractId, version, shows && doc !== undefined && !making, stop === 'broken');
   const saver = useSavePaper(contractId, version);
   /** 받았지만 그리지 못한 바이트(앱). 다시 받은 것은 새 바이트라 다시 그려 본다 */
   const [brokenBytes, setBrokenBytes] = useState<typeof pdf.data>(undefined);
@@ -67,7 +68,7 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
 
   // 없는 판 번호이거나 아직 두 사람이 서명하지 않은 판이면 지금 차용증으로 보낸다. 서명 전인지는 들어와서 새로 읽은 목록으로만 본다
   const listRead = documents.isSuccess && documents.isFetchedAfterMount && !documents.isFetching;
-  const noPaper = (!denied && isMissingPaper(paper.error)) || (listRead && item !== undefined && item.signedAt == null);
+  const noPaper = stop === 'gone' || (listRead && item !== undefined && item.signedAt == null);
   useEffect(() => {
     if (noPaper && focused) router.replace({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } });
   }, [noPaper, focused, router, contractId]);
@@ -85,6 +86,8 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
   const docNo = doc?.contractNo ?? item?.docNo;
 
   const view = () => {
+    // 다시 받아도 같은 PDF 라 「다시 불러오기」를 두지 않는다
+    if (stop === 'broken') return <Notice text={BROKEN_PAPER} />;
     if (failed) return <Notice text="PDF를 불러오지 못했어요" onRetry={reload} />;
     if (making) return <Notice busy text={shows ? 'PDF를 만드는 중이에요. 다 되면 여기에 보여요' : 'PDF를 만드는 중이에요'} />;
     if (doc && isMobileWeb()) {

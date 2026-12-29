@@ -9,7 +9,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useMyName } from '@/api/sign';
 import { changedLedger, changedPapers, changeOf, newPaperTitle, paperName, replacedText, replacesText } from '@/domain/changedPapers';
 import { moneyText } from '@/domain/money';
-import { isLiveContract, NEW_PAPER_WAITS, scheduleItems, signatureText } from '@/domain/signedPaper';
+import { BROKEN_PAPER, isLiveContract, NEW_PAPER_WAITS, scheduleItems, signatureText } from '@/domain/signedPaper';
 import { styles as paper } from '@/features/sign/shared/F4nDocument/F4nDocument.styles';
 import { PaperCard, type PaperDownload } from '@/features/sign/shared/F4nDocument/parts/PaperCard';
 import { styles as record } from '@/features/sign/shared/F4nDocument/parts/RecordCard.styles';
@@ -47,6 +47,8 @@ type Props = {
   doc: SignedDocument | null | undefined;
   /** 고른 판을 못 읽음 */
   failed: boolean;
+  /** 고른 판의 보관된 PDF 가 서명한 원문과 다름. 내용과 버튼을 감추고 「다시 불러오기」도 두지 않는다 */
+  broken: boolean;
   /** 서명을 기다리는 새 차용증이 또 있음 */
   waits: boolean;
   download: PaperDownload;
@@ -59,7 +61,7 @@ type Props = {
   firstRecord: ReactNode;
 };
 
-export function R7nNewDocument({ contract, list, history, installments, papers, item, doc, failed, waits, download, saving, onPick, onRetry, onView, onDownload, firstRecord }: Props) {
+export function R7nNewDocument({ contract, list, history, installments, papers, item, doc, failed, broken, waits, download, saving, onPick, onRetry, onView, onDownload, firstRecord }: Props) {
   const myName = useMyName(contract.myRole);
   const peerName = contract.peer?.name ?? '상대';
   const lender = contract.myRole === 'LENDER';
@@ -71,8 +73,9 @@ export function R7nNewDocument({ contract, list, history, installments, papers, 
   const lines = (change && changedPapers(list, change, names).find(({ version }) => version === item.version)?.lines) ?? (signatures ? [{ label: '서명', value: signatures }] : []);
   const current = live && isLiveContract(contract.status);
   const ledger = doc && current ? changedLedger(doc.terms, change, installments) : null;
-  const state: PaperDownload =
-    doc === undefined ? { kind: 'reading' } : download.kind !== 'making' ? download : item.status === 'FAILED' ? { kind: 'failed', text: live ? twoLines(STATE_TEXT.FAILED) : 'PDF를 만들지 못했어요' } : live ? { kind: 'making', text: twoLines(STATE_TEXT.GENERATING) } : download;
+  const state: PaperDownload = broken
+    ? { kind: 'failed', text: BROKEN_PAPER }
+    : doc === undefined ? { kind: 'reading' } : download.kind !== 'making' ? download : item.status === 'FAILED' ? { kind: 'failed', text: live ? twoLines(STATE_TEXT.FAILED) : 'PDF를 만들지 못했어요' } : live ? { kind: 'making', text: twoLines(STATE_TEXT.GENERATING) } : download;
   return (
     <View style={paper.body}>
       <BubbleHeader
@@ -137,7 +140,7 @@ export function R7nNewDocument({ contract, list, history, installments, papers, 
             )}
           </StepCard>
         </>
-      ) : doc === undefined ? (
+      ) : doc === undefined && !broken ? (
         <View style={styles.reading} accessibilityLiveRegion="polite">
           {failed ? null : <ActivityIndicator color={colors.action} />}
           <Text style={[styles.readingText, keepAll]}>{failed ? '이 차용증을 불러오지 못했어요' : '차용증을 불러오는 중이에요'}</Text>
