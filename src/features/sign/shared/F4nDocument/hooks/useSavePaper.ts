@@ -27,15 +27,18 @@ const openedText = (name: string) => `${name} PDF를 열었어요`;
 
 /**
  * 약속 전체(watchDenied)에 더해 고른 판 하나만 보여 줄 수 없게 된 것(DOCUMENT_NOT_FOUND, DOCUMENT_INTEGRITY_FAILED 등)도 지켜본다. watchDenied 는 문서 하나의 일을 거부로 보지 않지만
- * 이 화면은 그 판을 감춘다(usePaperBlock). 7n 이면 변경 이력도 본다(watchDenied 는 이력을 보지 않는다). 화면과 같이, 다른 오류가 뒤따라도 새로 읽어 성공할 때까지 거부다
+ * 이 화면은 그 판을 감춘다(usePaperBlock). 7n 이면 변경 이력도 본다(watchDenied 는 이력을 보지 않는다). 화면과 같이, 다른 오류가 뒤따라도 새로 읽어 성공할 때까지 거부다.
+ * 원문과 다름은 그 뒤 성공해도 풀지 않는다. 받던 파일은 그 답 전에 받기 시작한 것이라 원문과 다른 PDF 일 수 있다. 다시 누른 내려받기는 새로 지켜본다
  */
 function watchPaper(client: QueryClient, contractId: number, version: number, changed: boolean): DeniedWatch {
   const whole = watchDenied(client, contractId, []);
   const cache = client.getQueryCache();
   const hashes = [signedPaperKeys.detail(contractId, version), ...(changed ? [changeKeys.history(contractId)] : [])].map((key) => hashKey(key));
   const refused = new Set<string>();
+  let broken = false;
   const look = (hash: string) => {
     const state = cache.get(hash)?.state;
+    broken ||= paperStop(state?.error) === 'broken';
     if (cannotSeeError(state?.error) || paperStop(state?.error)) refused.add(hash);
     else if (state?.status === 'success') refused.delete(hash);
   };
@@ -43,7 +46,7 @@ function watchPaper(client: QueryClient, contractId: number, version: number, ch
   const stop = cache.subscribe((event) => {
     if (event.type === 'updated' && hashes.includes(event.query.queryHash)) look(event.query.queryHash);
   });
-  return { denied: () => refused.size > 0 || whole.denied(), stop: () => (stop(), whole.stop()) };
+  return { denied: () => broken || refused.size > 0 || whole.denied(), stop: () => (stop(), whole.stop()) };
 }
 
 /** changed 는 갚는 중 바꾼 약속(7n) */

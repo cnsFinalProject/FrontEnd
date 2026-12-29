@@ -78,9 +78,10 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
 
   /** 그 판만 없다고 하면 문서 목록이 바뀐 것이라 목록도 다시 읽는다. 목록에서도 빠졌으면 지금 판으로 돌아간다 */
   const { refetch: rereadList } = documents;
+  const gone = stop === 'gone' && !paperDenied;
   useEffect(() => {
-    if (stop === 'gone') void rereadList();
-  }, [stop, version, rereadList]);
+    if (gone) void rereadList();
+  }, [gone, version, rereadList]);
   const rereadPaper = () => {
     if (stop === 'gone') void rereadList();
     void paper.refetch();
@@ -125,7 +126,13 @@ export function F4nDocument({ contractId }: { contractId: number | undefined }) 
     const reads = [contract, documents, paper].filter((read) => read.data === undefined || (read === documents && !item) || (read === paper && stop));
     const failed = reads.find((read) => read.isError && !(read === paper && stop))?.error;
     const error = contractId === undefined ? BAD_ADDRESS : (denied ?? failed ?? (stop === 'gone' ? NO_PAPER : null));
-    const retry = () => reads.forEach((read) => (read.isError || (read === paper && stop)) && void (read === paper ? rereadPaper() : read.refetch()));
+    // 서명한 원문과 다른 판은 다시 읽어도 같아 다른 읽기만 다시 한다
+    const retry = () =>
+      reads.forEach((read) => {
+        if (read === paper && stop === 'broken') return;
+        if (read === paper && (read.isError || stop)) rereadPaper();
+        else if (read.isError) void read.refetch();
+      });
     return (
       <>
         <DetailFallback title={changed ? NEW_PAPER_TITLE : PAPER_TITLE} error={error} onRetry={retry} retrying={reads.some((read) => read.isFetching)} onBack={goBack} />

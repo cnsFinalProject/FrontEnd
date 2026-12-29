@@ -49,16 +49,20 @@ export function usePaperContract(contractId: number | undefined) {
   });
 }
 
-/** version null 이면(목록을 아직 모름) 읽지 않는다. status 는 약속 상태(취소된 약속은 풀리기를 기다리지 않음) */
+/**
+ * version null 이면(목록을 아직 모름) 읽지 않는다. status 는 약속 상태(취소된 약속은 풀리기를 기다리지 않음).
+ * 서명한 원문과 다른 판은 다시 읽어도 같아(명세 v0.6.82) 읽기를 꺼 둔다. 몇 초마다, 돌아왔을 때, 앱이 앞으로 왔을 때, 무효화됐을 때 모두 읽지 않는다.
+ * 서버가 고친 뒤에는 차용증을 그리는 화면을 모두 닫고(뷰어 아래 깔린 차용증 보기도) 새로 열면 읽는다(gcTime 0 이라 닫으면 오류도 지워짐)
+ */
 export function useSignedPaper(contractId: number | undefined, version: number | null, status: ContractStatus | undefined) {
   const focused = useIsFocused();
   const enabled = contractId !== undefined && version !== null;
   return useQuery({
     ...paperQuery(contractId ?? 0, version ?? 0),
-    enabled,
+    enabled: (q) => enabled && !heldBroken(q),
     staleTime: FRESH_MS,
     refetchInterval: (q) => {
-      // 연결이 끊겨 실패해도 이어 읽고, 볼 수 없음이면 멈춘다(약속 상세 detailPoll 과 같음). 서명한 원문과 다른 PDF 는 다시 읽어도 같다
+      // 연결이 끊겨 실패해도 이어 읽고, 그 판만 없음이나 볼 수 없음이면 멈춘다(약속 상세 detailPoll 과 같음)
       if (!focused || cannotSeeError(q.state.error) || paperStop(q.state.error)) return false;
       if (isMaking(q.state.data)) return ORIGINAL_GENERATING_POLL_MS;
       return awaitsMoney(status, q.state.data) ? CONFIRMING_POLL_MS : false;
@@ -70,6 +74,12 @@ type PaperReads = { contract: UseQueryResult<ContractDetail, Error>; documents: 
 
 /** 차용증 보기나 뷰어가 본 볼 수 없음(그 판만 없음, 서명한 원문과 다름도): 캐시의 읽기마다 그 오류와, 그때 갖고 있던 내용을 받은 때. 캐시에서 지워지면 같이 없어진다 */
 const refusals = new WeakMap<Query, { at: number; error: Error }>();
+
+/** 이 읽기가 서명한 원문과 다름으로 끝났고 그 뒤 새로 성공한 적이 없는지 */
+function heldBroken(query: Pick<Query<SignedRead>, 'state'>): boolean {
+  const kept = refusals.get(query as Query);
+  return paperStop(query.state.error) === 'broken' || (kept?.at === query.state.dataUpdatedAt && paperStop(kept.error) === 'broken');
+}
 
 /**
  * useSeenRead 의 거부를 F4n 의 두 화면이 나눠 쓴다. useSeenRead 는 그 화면이 본 것만 기억해, 거부 뒤 통신 오류가 온 다음 새로 연 뷰어
@@ -103,7 +113,7 @@ export function usePaperBlock(contractId: number | undefined, version: number | 
   return { denied: noContract ?? noList ?? (stop ? null : noSigned), stop };
 }
 
-/** 화면으로 돌아오면 약속(API-CTR-02), 문서 목록(API-DOC-02), 송금 기록(API-TR-06), 차용증(API-DOC-01), 7n 이면(changed) 변경 이력과 회차를 같이 다시 읽는다. 처음 들어올 때는 각 훅이 읽는다 */
+/** 화면으로 돌아오면 약속(API-CTR-02), 문서 목록(API-DOC-02), 송금 기록(API-TR-06), 차용증(API-DOC-01), 7n 이면(changed) 변경 이력과 회차를 같이 다시 읽는다. 처음 들어올 때는 각 훅이 읽는다. 서명한 원문과 다른 판은 읽기가 꺼져 있어 빠진다(useSignedPaper) */
 export function useReadOnReturn(contractId: number | undefined, version: number | null, changed = false) {
   const focused = useIsFocused();
   const client = useQueryClient();

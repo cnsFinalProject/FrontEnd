@@ -239,7 +239,7 @@ test('볼 수 없음은 예전 값이 있어도 a2, 받는 사이 볼 수 없게
   assert.deepEqual([handed, toasts.messages], [[], []]);
 });
 
-test('받는 사이 그 차용증만 볼 수 없게 되거나(404) 원문과 다르다고 하면 넘기지 않는다. 통신 오류가 뒤따라도 같고, 새로 읽어 성공하면 넘긴다', async () => {
+test('받는 사이 그 차용증만 볼 수 없게 되거나(404) 원문과 다르다고 하면 넘기지 않는다. 통신 오류가 뒤따라도 같다. 새로 읽어 성공하면 404 는 넘기고 원문과 다름은 넘기지 않는다', async () => {
   const fetchBytes = saved.fetchSignedBytes as (...input: unknown[]) => Promise<Uint8Array>;
   const key = ['documents', 'paper', MINJAE_CONTRACT_ID, 1];
   for (const file of [PAPER, VIEWER]) {
@@ -253,6 +253,7 @@ test('받는 사이 그 차용증만 볼 수 없게 되거나(404) 원문과 다
       const held = new Promise<void>((resolve) => (release = resolve));
       let fetching = false;
       let finished = false;
+      const paperBroken = code === 'DOCUMENT_INTEGRITY_FAILED';
       api.fetchSignedBytes = async (...input: unknown[]) => {
         // 붙들어 두는 것은 내려받기뿐. 원문과 다르다가 풀리면 뷰어는 그릴 PDF 를 새로 받는다
         if (fetching) return fetchBytes(...input);
@@ -264,6 +265,8 @@ test('받는 사이 그 차용증만 볼 수 없게 되거나(404) 원문과 다
       assert.ok(await screen.until(() => fetching), name);
       const reread = (answer: unknown) => {
         api.getSignedDocument = answer;
+        // 원문과 다른 판은 화면이 스스로 다시 읽지 않는다. 다른 곳이 읽어 답이 바뀐 것으로 본다
+        if (paperBroken) return screen.run(() => client.fetchQuery({ queryKey: key, queryFn: () => (answer as typeof readSigned)(MINJAE_CONTRACT_ID, 1), gcTime: 0, staleTime: 0, retry: false }).catch(() => undefined));
         return screen.run(() => client.refetchQueries({ queryKey: key, exact: true }));
       };
       await reread(async () => Promise.reject(apiError(code, '', code === 'DOCUMENT_INTEGRITY_FAILED' ? 500 : 404)));
@@ -286,7 +289,14 @@ test('받는 사이 그 차용증만 볼 수 없게 되거나(404) 원문과 다
       await screen.run(release);
       assert.ok(await screen.until(() => finished), name);
       await screen.wait(50);
-      assert.deepEqual([handed, toasts.messages], then === 'success' ? [['L-20261207-0043.pdf'], ['차용증 PDF를 내려받았어요']] : [[], []], name);
+      const given = [['L-20261207-0043.pdf'], ['차용증 PDF를 내려받았어요']];
+      // 원문과 다르다는 답 전에 받기 시작한 파일은 그 뒤 성공해도 넘기지 않는다. 다시 누르면 새로 받아 넘긴다
+      assert.deepEqual([handed, toasts.messages], then === 'success' && !paperBroken ? given : [[], []], name);
+      if (then === 'success' && paperBroken) {
+        await (file === PAPER ? tap(screen, '내려받기') : screen.press('PDF 내려받기'));
+        assert.ok(await screen.until(() => handed.length === 1), name);
+        assert.deepEqual([handed, toasts.messages], given, name);
+      }
       await screen.close();
       Object.assign(api, { getSignedDocument: saved.getSignedDocument, fetchSignedBytes: saved.fetchSignedBytes });
       handed = [];
@@ -335,10 +345,71 @@ test('뷰어: PDF 를 보던 중 원문과 다르다고 하면 받은 PDF 를 �
   assert.ok(await screen.until(() => screen.has(BROKEN_TEXT)));
   await screen.wait(300);
   assert.deepEqual([drawn(), client.getQueryData(['documents', 'paperPdf', MINJAE_CONTRACT_ID, 1]), downloads, reads], [[], undefined, 1, 2]);
+  await screen.close();
+  await screen.wait(50);
   useDevState.setState({ signedPdfBroken: false });
-  await reread();
-  assert.ok(await screen.until(() => drawn().length === 1));
-  assert.deepEqual([drawn(), downloads, reads], [[[2]], 2, 3]);
+  const again = await openScreen(VIEWER, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'web');
+  assert.ok(await again.until(() => again.parts('PdfView').length === 1));
+  assert.deepEqual([[...(again.parts('PdfView')[0].bytes as Uint8Array)], downloads, reads], [[2], 2, 3]);
+});
+
+test('원문과 다른 판은 다른 화면에서 돌아오거나 무효화돼도 다시 읽지 않는다. 화면을 새로 열면 읽어, 서버가 고쳤으면 보인다', async () => {
+  for (const file of [PAPER, VIEWER]) {
+    let reads = 0;
+    api.getSignedDocument = async (id: number, version: number) => ((reads += 1), readSigned(id, version));
+    useDevState.setState({ signedPdfBroken: true });
+    const client = newClient();
+    const screen = await openScreen(file, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'web');
+    const hidden = () => (file === PAPER ? sheetTitle(screen) === BROKEN_TITLE : screen.has(BROKEN_TEXT));
+    assert.ok(await screen.until(hidden), file.name);
+    useDevState.setState({ signedPdfBroken: false });
+    await screen.run(() => setFocused(false));
+    await screen.run(() => setFocused(true));
+    await screen.run(() => client.invalidateQueries({ queryKey: ['documents'] }));
+    await screen.wait(1_000);
+    assert.deepEqual([reads, hidden()], [1, true], file.name);
+    await screen.close();
+    await screen.wait(50);
+    const again = await openScreen(file, { contractId: MINJAE_CONTRACT_ID, version: 1 }, client, 'web');
+    assert.ok(await again.until(() => again.parts('PdfView').length === 1 || Boolean(pressable(again, 'PDF 보기'))), file.name);
+    await again.close();
+  }
+});
+
+test('약속만 못 읽었을 때 「다시 불러오기」는 원문과 다른 판을 다시 읽지 않는다', async () => {
+  let reads = 0;
+  api.getSignedDocument = async () => ((reads += 1), Promise.reject(apiError('DOCUMENT_INTEGRITY_FAILED', '', 500)));
+  const client = newClient();
+  client.setQueryData(['documents', 'contract', MINJAE_CONTRACT_ID], await readList(MINJAE_CONTRACT_ID));
+  useDevState.setState({ networkError: true });
+  const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, client, 'web');
+  assert.ok(await screen.until(() => sheetTitle(screen) === '약속을 불러오지 못했어요' && reads === 1));
+  useDevState.setState({ networkError: false });
+  await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
+  assert.ok(await screen.until(() => sheetTitle(screen) === BROKEN_TITLE));
+  await screen.wait(300);
+  assert.equal(reads, 1);
+});
+
+test('약속을 볼 수 없으면(NOT_PARTY) 판이 없다는 답이 뒤따라도 뷰어는 이동하지 않고, 차용증 보기는 목록을 다시 읽지 않는다', async () => {
+  // 차용증의 답이 약속의 답보다 늦게 온다
+  api.getSignedDocument = async () => {
+    await new Promise((done) => setTimeout(done, 800));
+    throw apiError('DOCUMENT_NOT_FOUND', '', 404);
+  };
+  const list = ['documents', 'contract', BORROWER_CONTRACT_ID];
+  const items = await readList(BORROWER_CONTRACT_ID);
+  useDevState.setState({ notParty: true });
+  for (const file of [PAPER, VIEWER]) {
+    const client = newClient();
+    client.setQueryData(list, items);
+    const screen = await openScreen(file, { contractId: BORROWER_CONTRACT_ID, version: 2 }, client, 'web');
+    assert.ok(await screen.until(() => sheetTitle(screen) === '이 약속을 볼 수 없어요'), file.name);
+    await screen.wait(1_500);
+    assert.equal(client.getQueryState(['documents', 'paper', BORROWER_CONTRACT_ID, 2])?.status, 'error', file.name);
+    assert.deepEqual([sheetTitle(screen), screen.navigations, client.getQueryState(list)?.errorUpdateCount], ['이 약속을 볼 수 없어요', [], 1], file.name);
+    await screen.close();
+  }
 });
 
 test('내려받으려고 새로 읽었더니 원문과 다르면, 실패 알림창(다시 내려받기) 대신 보이던 내용을 감추고 알린다', async () => {

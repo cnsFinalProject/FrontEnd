@@ -68,7 +68,7 @@ export function F4nPdfViewer({ contractId, version }: { contractId: number; vers
 
   // 없는 판 번호이거나 아직 두 사람이 서명하지 않은 판이면 지금 차용증으로 보낸다. 서명 전인지는 들어와서 새로 읽은 목록으로만 본다
   const listRead = documents.isSuccess && documents.isFetchedAfterMount && !documents.isFetching;
-  const noPaper = stop === 'gone' || (listRead && item !== undefined && item.signedAt == null);
+  const noPaper = (!denied && stop === 'gone') || (listRead && item !== undefined && item.signedAt == null);
   useEffect(() => {
     if (noPaper && focused) router.replace({ pathname: '/contract/[id]/sign/document', params: { id: String(contractId) } });
   }, [noPaper, focused, router, contractId]);
