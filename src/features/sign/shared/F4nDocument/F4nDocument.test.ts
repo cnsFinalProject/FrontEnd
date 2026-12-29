@@ -406,6 +406,29 @@ test('뷰어: PDF 를 앱 안에서 못 보는 기기에는 만드는 중에 「
   }
 });
 
+test('차용증 보기: PDF 를 앱 안에서 못 보는 휴대폰 웹에는 만드는 중에 「여기서 열 수 있어요」라고 하지 않는다', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator') as PropertyDescriptor;
+  useDevState.setState({ signedPdfMaking: true });
+  try {
+    for (const [platform, userAgent, maxTouchPoints, here] of [
+      ['web', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0, true],
+      ['ios', '', 0, true],
+      ['android', '', 0, true],
+      ['web', 'Mozilla/5.0 (Linux; Android 10; K) Mobile', 5, false],
+      ['web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, false],
+      ['web', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5, false],
+    ] as const) {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, maxTouchPoints } });
+      const screen = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, newClient(), platform);
+      assert.ok(await screen.until(() => screen.has('PDF를 만드는 중이에요')), platform);
+      assert.equal(screen.has('다 되면 여기서 열 수 있어요'), here, `${platform} ${userAgent}`);
+      await screen.close();
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', before);
+  }
+});
+
 test('금액과 일정은 그 차용증의 조건(terms)으로 그린다', async () => {
   // 약속 값과 다른 조건을 줘도 조건대로
   api.getSignedDocument = async (id: number, version: number) => ({
@@ -881,6 +904,10 @@ test('안드로이드 개발 빌드: 그리는 부품이 있으면 그리고, �
     assert.ok(await making.until(() => making.has('PDF를 만드는 중이에요')));
     assert.equal(making.has('다 되면 여기에 보여요'), false);
     await making.close();
+    const waiting = await openScreen(PAPER, { contractId: MINJAE_CONTRACT_ID }, newClient(), 'android');
+    assert.ok(await waiting.until(() => waiting.has('PDF를 만드는 중이에요')));
+    assert.equal(waiting.has('다 되면 여기서 열 수 있어요'), false);
+    await waiting.close();
   });
   assert.equal(bytes, 0);
 });

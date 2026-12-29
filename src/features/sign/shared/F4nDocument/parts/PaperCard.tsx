@@ -4,6 +4,7 @@
 import { Text, View } from 'react-native';
 
 import { signedLine } from '@/domain/signedPaper';
+import { canShowPdf } from '@/lib/pdfFile';
 import { Card } from '@/ui/Card';
 import { CheckMark, ClockMark, LockMark } from '@/ui/Marks';
 import { StepCard } from '@/ui/StepCard';
@@ -88,7 +89,7 @@ export function PaperCard({ docNo, signedAt, live, name = '차용증', replaced 
             <View style={styles.making} accessibilityLiveRegion="polite">
               <ClockMark size={MARK} color={colors.dueText} />
               <Text style={[styles.makingText, keepAll]} {...hangulWord}>
-                {download.text ?? 'PDF를 만드는 중이에요. 다 되면 여기서 열 수 있어요'}
+                {download.text ?? (canShowPdf() ? 'PDF를 만드는 중이에요. 다 되면 여기서 열 수 있어요' : 'PDF를 만드는 중이에요')}
               </Text>
             </View>
           ) : null}
