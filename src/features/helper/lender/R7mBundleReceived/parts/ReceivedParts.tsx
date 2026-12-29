@@ -16,7 +16,7 @@ import { StepProgress } from '@/ui/StepProgress';
 import { SumRow } from '@/ui/SumRow';
 import { hangulWord, keepAll, keepUnits } from '@/ui/textWrap';
 
-import { NameCircle } from '../../../borrower/parts/BundleParts';
+import { NameCircle } from '../../../shared/parts/BundleParts';
 import { styles } from './ReceivedParts.styles';
 
 const STEPS = ['제안 보기', '답하기', '새 차용증'] as const;

@@ -5,7 +5,7 @@ import { useState, type ComponentProps } from 'react';
 import { Text, View } from 'react-native';
 
 import type { DialogCopy } from '@/domain/bundleReceived';
-import { NameCircle } from '@/features/helper/borrower/parts/BundleParts';
+import { NameCircle } from '@/features/helper/shared/parts/BundleParts';
 import { Card } from '@/ui/Card';
 import { Otter } from '@/ui/Otter';
 import { Sheet, type SheetAction } from '@/ui/Sheet';

@@ -12,11 +12,11 @@ import { Card } from '@/ui/Card';
 import { CountdownRow } from '@/ui/CountdownRow';
 import { Row } from '@/ui/Row';
 
-import { BundleButtons, BundleNote } from '../../borrower/parts/BundleParts';
+import { BundleButtons, BundleNote } from '../../shared/parts/BundleParts';
 import type { ReceivedData } from './hooks/useReceivedData';
 import { TogetherIcon } from './parts/ReceivedIcons';
 import { RECEIVED_STEP, ReceivedHead, ReceivedPage, ReceivedPlate, RequestSchedule, SentMessage } from './parts/ReceivedParts';
-import { styles } from './R7mBundleReceived.styles';
+import { styles } from '../../shared/parts/PaperSign.styles';
 
 type Props = {
   data: ReceivedData;

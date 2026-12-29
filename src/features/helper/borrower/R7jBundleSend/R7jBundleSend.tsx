@@ -21,7 +21,7 @@ import { colors } from '@/ui/theme';
 import type { HelperActions } from '../F5dHelper/hooks/useHelperActions';
 import type { HelperData } from '../F5dHelper/hooks/useHelperData';
 import { Notice } from '../F5dHelper/parts/HelperTiles';
-import { BundleButtons } from '../parts/BundleParts';
+import { BundleButtons } from '../../shared/parts/BundleParts';
 import { BundlePage } from '../parts/BundlePage';
 import { ConfirmCard } from './ConfirmCard';
 import { MessageSheet } from './MessageSheet';

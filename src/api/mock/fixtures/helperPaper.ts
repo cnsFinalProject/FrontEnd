@@ -1,6 +1,6 @@
 // 도우미가 보낸 단일 요청의 새 차용증 원문과 서명 목업(약속 1071, F5d b8 → 7a s4), 주인 진성민(4.6.1)
 // 약속과 사람은 변경 이야기(1091)와 같아 원문 글을 함께 쓰고 요청과 수락 시각만 다르다. 서명하면 새 일정과 새 차용증이 1071 에 적용된다(fixtures/helper.ts).
-// 묶음(7k)의 서명은 여기서 맡지 않는다. 다른 약속으로 연 b8(?contractId=)에도 원문이 없다.
+// 묶음(7k)의 서명은 여기서 맡지 않는다(batchPaper.ts). 다른 약속으로 연 b8(?contractId=)에도 원문이 없다.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
 import { apiError } from '../../client.ts';
@@ -9,7 +9,8 @@ import type { DevFlags } from '../../../store/devState.ts';
 import type { ChangeRequest, OriginalDocument, SignResult } from '../../../types/index.ts';
 import type { MockPaperSign } from './bundleReceived.ts';
 import { editMockChange, isMockPeerUnsigned, lastMockChange, mockPaperVersion } from './change.ts';
-import { changePaperBytes, changePaperOf, paperNo } from './changeStory.ts';
+import { changePaperBytes, changePaperDocument } from './changePaper.ts';
+import { paperNo, storyPaperFacts } from './changeStory.ts';
 import { HELPER_DOYUN_CONTRACT_ID, helperNewPaper, mockHelperNow } from './helper.ts';
 
 /** 서명에 쓴 포트원 인증 번호. 한 건은 서명 한 번에만 쓴다(API-CTR-22) */
@@ -23,10 +24,11 @@ function paperChange(contractId: number, version: number): ChangeRequest {
   return change;
 }
 
-export const mockHelperPaperBytes = (contractId: number, version: number): Uint8Array => changePaperBytes(paperChange(contractId, version), version);
+export const mockHelperPaperBytes = (contractId: number, version: number): Uint8Array => changePaperBytes(storyPaperFacts(contractId, version, paperChange(contractId, version)));
 
 /** API-DOC-01 type=ORIGINAL&version=n */
-export const mockHelperPaper = (contractId: number, version: number, flags: DevFlags): OriginalDocument => changePaperOf(contractId, version, paperChange(contractId, version), flags);
+export const mockHelperPaper = (contractId: number, version: number, flags: DevFlags, clock = Date.now()): OriginalDocument =>
+  changePaperDocument(storyPaperFacts(contractId, version, paperChange(contractId, version)), flags, clock);
 
 /** API-CTR-22. 빌려준 사람이 먼저 서명했으므로 내 서명으로 바로 새 일정이다. 서명 스위치는 처음 차용증(fixtures/sign.ts)과 같은 뜻 */
 export function mockHelperSign(contractId: number, body: MockPaperSign, flags: DevFlags): SignResult {

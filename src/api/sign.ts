@@ -19,11 +19,13 @@ import { contractKeys } from '@/api/contract';
 import { mockCall } from '@/api/mock';
 import { mockMyParty } from '@/api/mock/fixtures/original';
 import * as store from '@/api/mock/fixtures/sign';
+import { isBatchPaperContract, mockSignBatchPaper } from '@/api/mock/fixtures/batchPaper';
 import { mockSignChangePaper, RECEIVED_CONTRACT_ID } from '@/api/mock/fixtures/bundleReceived';
 import { isChangeStory, mockStorySign } from '@/api/mock/fixtures/changeStory';
 import { isHelperPaper, mockHelperSign } from '@/api/mock/fixtures/helperPaper';
 import { endNegotiation, negotiateKeys } from '@/api/negotiate';
 import { useMe } from '@/api/user';
+import type { SavedPaper } from '@/domain/changeSigned';
 import { buildMultipart } from '@/lib/multipart';
 import { INSECURE_API_BASE, isSecureApiBase } from '@/lib/secureTransport';
 import type { Sealed } from '@/lib/sealOnce';
@@ -75,6 +77,11 @@ export async function submitSignature(contractId: number, input: SignRequest): P
       const { version, docHash, identityVerificationId } = input;
       return mockCall((flags) => mockStorySign(contractId, { version, docHash, identityVerificationId }, flags));
     }
+    // 빌린 사람이 보낸 묶음의 새 차용증(27번). 같은 1071 이라도 하나만 보낸 요청은 아래 도우미 목업이 맡는다
+    if (isBatchPaperContract(contractId)) {
+      const { version, docHash, identityVerificationId } = input;
+      return mockCall((flags) => mockSignBatchPaper(contractId, { version, docHash, identityVerificationId }, flags));
+    }
     if (isHelperPaper(contractId)) {
       const { version, docHash, identityVerificationId } = input;
       return mockCall((flags) => mockHelperSign(contractId, { version, docHash, identityVerificationId }, flags));
@@ -114,6 +121,8 @@ export const signKeys = {
   request: (contractId: number) => ['sign', 'request', contractId] as const,
   /** 요청 뒤 상세를 다시 읽지 못했으면 그때 남은 상세를 받은 시각, 읽었으면 null */
   unread: (contractId: number) => ['sign', 'unread', contractId] as const,
+  /** 갚는 중 새 차용증의 서명이 저장된 것을 이 기기가 안 판(domain/changeSigned SavedPaper). 상세가 늦게 따라와도 또 보내지 않는다 */
+  saved: (contractId: number) => ['sign', 'saved', contractId] as const,
   /** STOPPED 응답. 상세에는 도움받을 곳이 없어 F4b, F4m 이 이 값을 쓴다 */
   stopped: (contractId: number) => ['sign', 'stopped', contractId] as const,
   /** 이 기기에서 다시 협상(API-CTR-21)을 보낸 합의안의 제안 번호. 합의를 누가 풀었는지 SignRoute 가 이것으로 가린다 */
@@ -258,6 +267,11 @@ export function useSignSending(contractId: number): boolean {
 export function useSignUnread(contractId: number, updatedAt: number): boolean {
   const { data } = useQuery<number | null>({ queryKey: signKeys.unread(contractId), queryFn: skipToken });
   return data != null && updatedAt <= data;
+}
+
+/** 이 기기가 서명이 저장된 것을 안 갚는 중 새 차용증의 판. 없으면 undefined */
+export function useSavedPaper(contractId: number): SavedPaper | undefined {
+  return useQuery<SavedPaper>({ queryKey: signKeys.saved(contractId), queryFn: skipToken, staleTime: Infinity }).data;
 }
 
 /**

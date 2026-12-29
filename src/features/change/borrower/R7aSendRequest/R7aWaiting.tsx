@@ -7,7 +7,7 @@ import { View } from 'react-native';
 
 import { messageOf } from '@/domain/bundleReceived';
 import { rejectedCopy, sentAtText, type RejectedResult } from '@/domain/changeRequest';
-import { BundleButtons } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedPage, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import { SignNewPaper } from '@/features/helper/lender/R7mBundleReceived/SignNewPaper';
 import type { ChangeRequest, Contract } from '@/types';

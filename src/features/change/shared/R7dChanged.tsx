@@ -18,7 +18,7 @@ import { DetailFallback } from '@/features/contract/shared/DetailFallback';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { BellIcon } from '@/features/connect/shared/parts/ConnectIcons';
 import { useSeenRead } from '@/features/done/shared/hooks/useSeenRead';
-import { BundleButtons, BundleNote } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons, BundleNote } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import { CalendarMark } from '@/features/overdue/shared/parts/CalendarMark';
 import { ORIGINAL_GENERATING_POLL_MS } from '@/features/sign/shared/hooks/originalState';

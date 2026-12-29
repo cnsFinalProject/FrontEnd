@@ -13,9 +13,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { receivedNow, refreshAfterChange, useAnswerSending, useAnswerUnread, useChangeHistory, useNewDocument } from '@/api/change';
 import { useContract } from '@/api/contract';
 import { useContractDocuments } from '@/api/document';
-import { useSignSending, useSignUnread } from '@/api/sign';
+import { useSavedPaper, useSignSending, useSignUnread } from '@/api/sign';
 import { isOver, paperOf, paperVersionOf, pickChange, receivedView, type NewPaper, type ReceivedView } from '@/domain/bundleReceived';
-import { signedByMe } from '@/domain/changeSigned';
+import { isSavedPaper, signedByMe } from '@/domain/changeSigned';
 import { peerCall } from '@/domain/contractDetail';
 import { parseDeadline } from '@/domain/remaining';
 import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
@@ -76,7 +76,9 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
   const documents = useContractDocuments(accepted ? contractId : undefined);
   const paper = accepted ? paperOf(documents.data, changeId, answered) : null;
   const paperVersion = accepted ? paperVersionOf(paper, detail.document) : null;
-  const signed = signedByMe(detail, paperVersion);
+  /** 서버가 이미 서명했다고 답한 판이면 상세가 늦어도 서명함으로 본다 */
+  const savedHere = isSavedPaper(useSavedPaper(contractId), pending, paperVersion);
+  const signed = signedByMe(detail, paperVersion) || savedHere;
   const view = pick.state === 'ready' ? receivedView(change, { signed, accepted }) : null;
   const signedAt = detail.document?.version === paperVersion ? detail.document?.signatures.find((one) => one.role === detail.myRole)?.signedAt : undefined;
 
@@ -141,6 +143,8 @@ export function useReceivedData(contractId: number, first: Contract, opened: Cha
     paper: drawn.paper,
     paperVersion: drawn.paperVersion,
     signedAt: drawn.signedAt,
+    /** 이 기기에서 내 서명이 저장된 것을 앎(서버가 답함). view 의 signed 는 할 일로 짐작한 것일 수 있다 */
+    savedHere,
     /** 다 읽었는데도 새 차용증 판 번호를 모름 */
     papersFailed: drawn.paperVersion === null && !documents.isFetching && (documents.isError || documents.data !== undefined),
     papersReading: documents.isFetching,

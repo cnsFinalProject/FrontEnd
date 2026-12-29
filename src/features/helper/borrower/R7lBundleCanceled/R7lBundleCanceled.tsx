@@ -15,8 +15,8 @@ import { colors, size, spacing } from '@/ui/theme';
 
 import type { HelperData } from '../F5dHelper/hooks/useHelperData';
 import { BundleHead, BundlePage } from '../parts/BundlePage';
-import { AnswerChip, BundleButtons, NameCircle, PersonTag, RailDot } from '../parts/BundleParts';
-import { styles as shared } from '../parts/BundleParts.styles';
+import { AnswerChip, BundleButtons, NameCircle, PersonTag, RailDot } from '../../shared/parts/BundleParts';
+import { styles as shared } from '../../shared/parts/BundleParts.styles';
 import { styles } from './R7lBundleCanceled.styles';
 
 type Props = {

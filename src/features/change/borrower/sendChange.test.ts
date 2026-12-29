@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type { CreateChangeRequest, SignedDocument } from '../../../types/index.ts';
 import { real } from '../../connect/shared/testing/renderScreen.ts';
 import type { Screen } from '../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
-import { ANSWER_ID, changeMock, failReads, HELPER_ID, hidesWhenDenied, identity, leave, openChange, openHelperChange, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, signPaper, source, spy, story, tap, tapTwice, title, toasts, until } from '../shared/testing/changeScreen.ts';
+import { ANSWER_ID, changeMock, failReads, failSigns, HELPER_ID, hidesWhenDenied, identity, leave, openChange, openHelperChange, REQUEST_ID, rereadAll, resetChangeTests, SEND_ID, signPaper, source, spy, story, tap, tapTwice, title, toasts, until, untilRetry } from '../shared/testing/changeScreen.ts';
 
 resetChangeTests();
 
@@ -175,6 +175,70 @@ test('두 사람이 서명했는데 아직 수락됨이면 상대 차례라고 �
   const screen = await openChange('7a-applying', (one) => one.has('두 사람 서명이 끝났어요'));
   assert.equal(screen.has('차례예요'), false);
   assert.equal(screen.button('원문 보고 서명하기'), undefined);
+});
+
+/** 약속 상세의 차용증이 아직 옛 판(1판)이다 */
+function keepOldPaper() {
+  const { changeStoryContract } = story;
+  Object.assign(story, {
+    changeStoryContract: (id: number) => {
+      const detail = changeStoryContract(id);
+      const signedAt = '2026-11-19T09:40:00Z';
+      return detail?.document ? { ...detail, document: { ...detail.document, version: 1, signatures: [{ role: 'LENDER' as const, signedAt }, { role: 'BORROWER' as const, signedAt }] } } : detail;
+    },
+  });
+}
+
+test('내 서명은 저장됐는데 상세가 늦고 옛 판이면 상대 서명을 기다린다고 하지 않는다', async () => {
+  identity();
+  keepOldPaper();
+  const screen = await openChange('7a-sign', (one) => one.canPress('원문 보고 서명하기'));
+  // 저장했다고 답하지만 상세는 아직 내 차례다
+  Object.assign(story, { mockStorySign: () => ({ status: 'REPAYING', contractNo: null, signatures: [], disburseDueAt: null }) });
+  await signPaper(screen);
+  await until(screen, () => screen.has('두 사람 서명이 끝났어요'));
+  assert.ok(screen.has('새 일정으로 바꾸고 있어요'));
+  assert.equal(screen.has('차례예요'), false);
+  assert.equal(screen.button('원문 보고 서명하기'), undefined);
+});
+
+test('빌려준 사람(7p)도 같다: 상세가 늦고 옛 판이면 두 줄 모두 서명했다고 한다', async () => {
+  identity();
+  keepOldPaper();
+  const screen = await openChange('7p-sign', (one) => one.canPress('원문 보고 서명하기'));
+  Object.assign(story, { mockStorySign: () => ({ status: 'REPAYING', contractNo: null, signatures: [], disburseDueAt: null }) });
+  await signPaper(screen);
+  await until(screen, () => (screen.parts('BubbleHeader') as { title: string }[]).some((head) => head.title === '새 일정으로 바꾸고 있어요'));
+  const rows = (screen.parts('Row') as { title: string; sub?: string; right?: unknown }[]).filter((row) => row.title.endsWith(' 서명'));
+  assert.deepEqual(rows.map(({ title: name, sub, right }) => [name, sub, right]), [['이하린 서명', '서명했어요', 'check'], ['박도윤 서명', '서명했어요', 'check']]);
+  assert.equal(screen.parts('NoticeBar').length, 0);
+});
+
+test('상대가 수락만 했고 상세가 옛 판이면 두 사람 서명이 끝났다고 하지 않는다', async () => {
+  keepOldPaper();
+  const screen = await openChange('7a-accepted', (one) => one.has('도윤님이 수락했어요'));
+  assert.ok(screen.has('도윤님 서명이 끝나면'));
+  assert.equal(screen.has('두 사람 서명이 끝났어요'), false);
+});
+
+test('서명이 저장되지 않음(503): 「다시 시도」는 실패할 때마다 다시 풀리고, 두 번 눌러도 같은 인증으로 한 번씩만 보낸다', async () => {
+  const bodies = failSigns(2);
+  const host = identity();
+  const screen = await openChange('7a-sign', (one) => one.canPress('원문 보고 서명하기'));
+  await signPaper(screen);
+  await untilRetry(screen);
+  assert.equal(bodies.length, 1);
+  await tapTwice(screen);
+  await until(screen, () => bodies.length === 2);
+  await untilRetry(screen);
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(screen.navigations, []);
+  await tapTwice(screen);
+  await until(screen, () => screen.has('일정이\n바뀌었어요'));
+  assert.equal(bodies.length, 3);
+  assert.equal(new Set(bodies.map(({ identityVerificationId }) => identityVerificationId)).size, 1);
+  assert.equal(host.opened, 1);
+  assert.deepEqual(screen.navigations, []);
 });
 
 test('상대가 수락만 했으면 서명도 거두기도 없이 기다린다', async () => {

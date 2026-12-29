@@ -12,8 +12,8 @@ import { Choice, type ChoiceOption } from '@/ui/Choice';
 import { Field } from '@/ui/Field';
 import { hangulWord, keepAll } from '@/ui/textWrap';
 
-import { BottomSheet } from '../../borrower/parts/BottomSheet';
-import { BundleNote } from '../../borrower/parts/BundleParts';
+import { BottomSheet } from '../../shared/parts/BottomSheet';
+import { BundleNote } from '../../shared/parts/BundleParts';
 import { styles } from './S2RejectSheet.styles';
 
 const REASONS: readonly ChoiceOption<ChangeRejectReason>[] = [

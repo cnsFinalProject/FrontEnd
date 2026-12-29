@@ -10,7 +10,7 @@ import { Page } from '@/ui/Page';
 import { useHideTabBar } from '@/ui/tabBarHidden';
 import { colors, spacing } from '@/ui/theme';
 
-import { styles } from './BundleParts.styles';
+import { styles } from '../../shared/parts/BundleParts.styles';
 
 type Props = { onBack: () => void; children: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>> };
 

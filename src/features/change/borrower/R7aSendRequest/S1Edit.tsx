@@ -11,7 +11,7 @@ import { installmentName, visibleInstallments } from '@/domain/contractDetail';
 import { longDate } from '@/domain/dates';
 import { moneyText } from '@/domain/money';
 import { sumAmount } from '@/domain/schedule';
-import { BundleButtons } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedHead, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import type { ChangeLimits, ChangeType, InstallmentList, ScheduleItem } from '@/types';
 import { Button } from '@/ui/Button';

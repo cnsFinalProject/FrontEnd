@@ -14,17 +14,27 @@ import { Row, RowPill } from '@/ui/Row';
 import { hangulWord, keepAll } from '@/ui/textWrap';
 import { colors, size } from '@/ui/theme';
 
-import { BundleButtons } from '../../borrower/parts/BundleParts';
+import { BundleButtons } from '../../shared/parts/BundleParts';
 import type { ReceivedData } from './hooks/useReceivedData';
 import { ReceivedHead, ReceivedPlate, RequestSchedule } from './parts/ReceivedParts';
-import { styles } from './R7mBundleReceived.styles';
+import { styles } from '../../shared/parts/PaperSign.styles';
 
 /** 문서 번호는 이 크기 아래로 줄이지 않고 하이픈 뒤에서 줄을 바꾼다 */
 const PAPER_NO_MIN = 11;
 
-type Props = { data: ReceivedData; disabled: boolean; /** 「원문 보고 서명하기」 */ onRead: () => void; /** 「나중에 하기」 */ onLater: () => void };
+type Props = {
+  data: ReceivedData;
+  disabled: boolean;
+  /** 「원문 보고 서명하기」 */
+  onRead: () => void;
+  /** 「나중에 하기」 */
+  onLater: () => void;
+  /** 「수락 취소하기」(진성민 12-24 답). 서명을 보내는 중이거나 결과를 모르면 잠근다 */
+  onUndo: () => void;
+  undoLocked: boolean;
+};
 
-export function S4Paper({ data, disabled, onRead, onLater }: Props) {
+export function S4Paper({ data, disabled, onRead, onLater, onUndo, undoLocked }: Props) {
   const { change, paper, call, peerName } = data;
   const myName = useMyName(data.detail.myRole);
   const due = signDueTitle(change.signDueAt);
@@ -79,6 +89,7 @@ export function S4Paper({ data, disabled, onRead, onLater }: Props) {
         <Button label="원문 보고 서명하기" onPress={onRead} disabled={disabled} />
         <View style={styles.under}>
           <Button label="나중에 하기" kind="text" onPress={onLater} />
+          <Button label="수락 취소하기" kind="text" danger onPress={onUndo} disabled={undoLocked} />
         </View>
       </BundleButtons>
     </>

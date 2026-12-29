@@ -22,6 +22,7 @@ import { unreadSince } from '@/api/connectRefresh';
 import { contractKeys } from '@/api/contract';
 import { documentKeys, fetchOriginalBytes, throwIfAborted } from '@/api/document';
 import { mockCall, mockFail } from '@/api/mock';
+import { isBatchPaperContract, mockBatchPaper, mockBatchPaperBytes } from '@/api/mock/fixtures/batchPaper';
 import {
   isReceivedScenario,
   mockAcceptChange,
@@ -205,6 +206,7 @@ export async function cancelAcceptChange(changeId: number): Promise<ChangeReques
 export async function getChangePaper(contractId: number, version: number): Promise<OriginalDocument> {
   if (USE_MOCK) return mockCall((flags) => {
     if (isChangeStory(contractId)) return mockStoryPaper(contractId, version, flags);
+    if (isBatchPaperContract(contractId)) return mockBatchPaper(contractId, version, flags);
     return isHelperPaper(contractId) ? mockHelperPaper(contractId, version, flags) : mockChangePaper(contractId, version, flags);
   });
   return request<OriginalDocument>(`/contracts/${idOf(contractId)}/document`, { query: { type: 'ORIGINAL', version } });
@@ -212,6 +214,7 @@ export async function getChangePaper(contractId: number, version: number): Promi
 
 function mockPaperBytes(contractId: number, version: number): Uint8Array {
   if (isChangeStory(contractId)) return mockStoryPaperBytes(contractId, version);
+  if (isBatchPaperContract(contractId)) return mockBatchPaperBytes(contractId, version);
   return isHelperPaper(contractId) ? mockHelperPaperBytes(contractId, version) : mockChangePaperBytes(contractId, version);
 }
 

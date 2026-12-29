@@ -14,7 +14,7 @@ import { identityHost, layout, scrollTo, SIGN, VERIFY, watchToasts } from '../..
 
 type Fn = (...args: unknown[]) => unknown;
 export const story = real<typeof StoryMock & Record<string, Fn>>('api/mock/fixtures/changeStory');
-export const changeMock = real<{ withMockChanges: (detail: ContractDetail) => ContractDetail; mockChangeHistory: Fn; putMockChangeStory: (id: number, changes: ChangeRequest[], opts: { ended?: boolean }) => void; lastMockChange: (id: number) => ChangeRequest | null; editMockChange: (id: number, patch: Partial<ChangeRequest>) => void; signMockPeer: (id: number) => void }>('api/mock/fixtures/change');
+export const changeMock = real<{ withMockChanges: (detail: ContractDetail) => ContractDetail; mockChangeHistory: Fn; putMockChangeStory: (id: number, changes: ChangeRequest[], opts: { ended?: boolean }) => void; lastMockChange: (id: number) => ChangeRequest | null; editMockChange: (id: number, patch: Partial<ChangeRequest>) => void; signMockPeer: (id: number) => void; setMockMySignature: Fn }>('api/mock/fixtures/change');
 export const { apiError } = real<typeof Client>('api/client');
 const { useDevState } = real<typeof DevState>('store/devState');
 
@@ -111,6 +111,21 @@ export function spy(name: string): unknown[][] {
   });
   return calls;
 }
+/** 서명(API-CTR-22)이 처음 times 번 저장되지 않고 503 으로 끝난다. 보낸 본문들을 돌려준다 */
+export function failSigns(times: number): { identityVerificationId: string }[] {
+  const { mockStorySign } = story;
+  const bodies: { identityVerificationId: string }[] = [];
+  Object.assign(story, {
+    mockStorySign: (...args: Parameters<typeof mockStorySign>) => {
+      bodies.push(args[1]);
+      if (bodies.length <= times) throw apiError('UPSTREAM_UNAVAILABLE', '', 503);
+      return mockStorySign(...args);
+    },
+  });
+  return bodies;
+}
+/** 「지금 서명을 마치지 못했어요」가 뜨고 「다시 시도」가 눌리는 때까지 */
+export const untilRetry = (screen: Screen) => until(screen, () => title(screen) === '지금 서명을 마치지 못했어요' && sheet(screen)?.primary.busy !== true, 10_000);
 /** 약속 다시 읽기가 실패한다(기본은 연결 끊김). 돌려준 함수를 부르면 다시 된다 */
 export function failReads(code = 'NETWORK_ERROR', status = 0): () => void {
   const { changeStoryContract } = story;

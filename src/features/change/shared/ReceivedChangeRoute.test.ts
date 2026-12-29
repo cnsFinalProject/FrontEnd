@@ -119,7 +119,7 @@ const PAPER = '제1조 (차용일과 지급)';
 const READY: Record<string, (screen: Screen) => boolean> = {
   request: (screen) => Boolean(screen.button('수락하기')),
   sign: (screen) => Boolean(screen.button('원문 보고 서명하기')),
-  signed: (screen) => Boolean(screen.button('수락 취소하기')),
+  signed: (screen) => rows(screen).includes('수락하고 서명했어요'),
 };
 async function openAt(scenario: Parameters<typeof setReceivedScenario>[0], ready: (screen: Screen) => boolean = READY.request, props: object = {}, client = newClient()) {
   setReceivedScenario(scenario);
@@ -238,6 +238,28 @@ test('수락 취소: 물어본 뒤 한 번 보내고, 답하기 화면으로 돌
   assert.equal(sheet(screen), undefined);
   assert.equal(screen.canPress('수락하기'), true);
   assert.equal(screen.navigations.length, 0);
+});
+
+test('서명하기 전(s4)에도 수락을 취소할 수 있고, 서명 결과를 모르는 동안은 잠긴다', async () => {
+  const undos = spy('mockCancelAcceptChange');
+  const signs = spy('mockSignChangePaper');
+  const { screen } = await openAt('7m-sign', READY.sign);
+  await screen.press('수락 취소하기');
+  assert.equal(undos.length, 0, '먼저 묻는다');
+  await tapSheet(screen, 'secondary');
+  identity();
+  useDevState.setState({ signUnavailable: true });
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.ok(await screen.until(() => title(screen) === '지금 서명을 마치지 못했어요', 8_000));
+  assert.equal(signs.length, 1);
+  await screen.press('원문으로 돌아가기');
+  if (sheet(screen)) assert.equal(screen.canPress('수락 취소하기'), false, '「다시 시도」가 떠 있는 동안');
+  await tapSheet(screen, 'secondary');
+  await screen.press('수락 취소하기');
+  await tapSheet(screen);
+  assert.ok(await screen.until(() => READY.request(screen)));
+  assert.equal(undos.length, 1);
 });
 
 test('답 기한이 지난 뒤 수락을 취소하면 요청이 끝난 것이라 「취소했어요」 대신 a8 로 알린다', async () => {
@@ -397,7 +419,7 @@ test('서명이 저장되지 않음: 「다시 시도」는 같은 인증으로 
   await toVerify(screen);
   useDevState.setState({ signUnavailable: true });
   await screen.press(VERIFY);
-  assert.ok(await screen.until(() => title(screen) === '지금 서명을 마치지 못했어요', 8_000));
+  assert.ok(await screen.until(() => title(screen) === '지금 서명을 마치지 못했어요' && !sheet(screen)?.primary.busy, 8_000));
   useDevState.setState({ signUnavailable: false });
   await tapSheet(screen);
   assert.ok(await screen.until(() => READY.signed(screen)));

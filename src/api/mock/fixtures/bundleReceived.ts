@@ -7,8 +7,6 @@
 
 import { apiError } from '../../client.ts';
 import { kstDateOf } from '../../../domain/dates.ts';
-import { withComma } from '../../../domain/money.ts';
-import { swapGroups } from '../../../domain/helperBundle.ts';
 import { sha256Hex } from '../../../lib/sha256.ts';
 import type { DevFlags } from '../../../store/devState.ts';
 import type {
@@ -18,7 +16,6 @@ import type {
   DocumentList,
   Installment,
   InstallmentList,
-  OriginalContent,
   OriginalDocument,
   RejectChangeRequest,
   ScheduleItem,
@@ -26,7 +23,8 @@ import type {
 } from '../../../types/index.ts';
 import { editMockChange, hasMockMySignature, lastMockChange, putMockChange, setMockMySignature } from './change.ts';
 import { baseContractAsLender, harinAsPeer } from './contract.ts';
-import { mockMyParty, ORIGINAL_COMMON_ARTICLES, ORIGINAL_NOTES, ORIGINAL_PREAMBLE, utf8Bytes } from './original.ts';
+import { changePaperBytes, changePaperDocument, paperTime, type PaperFacts } from './changePaper.ts';
+import { mockMyParty } from './original.ts';
 
 export const RECEIVED_CONTRACT_ID = 1081;
 /** 주소 requestId. 다른 목업 요청(6101~)과 겹치지 않는다 */
@@ -48,7 +46,6 @@ const LATE_AT = '2027-02-11T12:00:00Z';
 const SIGN_DUE_AT = '2027-02-12T00:30:00Z';
 /** live 상황: 화면을 연 뒤 이만큼 지나면 서버 상태가 바뀐다 */
 const LIVE_MS = 8_000;
-const URL_TTL_MS = 5 * 60_000;
 
 /**
  * 개발 모드 ?devState= 값.
@@ -322,52 +319,23 @@ export function mockCancelAcceptChange(changeId: number): ChangeRequest {
 
 // ─── 새 차용증 원문과 서명 ──────────────────────────────
 
-const fullDate = (date: string) => date.split('-').map(Number);
-const dayWords = (date: string) => ((d) => `${d[0]}년 ${d[1]}월 ${d[2]}일`)(fullDate(date));
-const dayDots = (date: string) => `${fullDate(date).join('. ')}.`;
-const won = (amount: number) => `${withComma(amount)}원`;
-
-/** 원문 글. 피그마 F7m s4b 의 종이 글이고 실제 글은 서버 몫이다. 다른 점: 계약일은 날짜 대신 「두 사람 서명이 모두 끝난 날」 */
-function paperContent(change: ChangeRequest): OriginalContent {
-  const [me, harin] = [mockMyParty('LENDER'), mockMyParty('BORROWER')];
-  const kept = BEFORE.filter((old) => change.after.some((next) => next.label === old.label && next.dueDate === old.dueDate));
-  return {
-    parties: [
-      { role: 'LENDER', name: me.name, birthDate: me.birthDate, phoneMasked: me.phoneMasked, identityVerified: true },
-      { role: 'BORROWER', name: harin.name, birthDate: harin.birthDate, phoneMasked: harin.phoneMasked, identityVerified: true },
-    ],
-    replaces: `이 차용증은 2026년 12월 5일 두 사람이 서명한 차용증 ${FIRST_NO}을 대체하며, 이전 차용증은 이 차용증 서명일부터 효력이 없다.`,
-    preamble: ORIGINAL_PREAMBLE,
-    articles: [
-      { no: 1, title: '차용일과 지급', body: '차용일은 2026년 12월 5일로 하며, 채권자는 채무자에게 위 금액을 이체하여 지급한다. 이체가 확인된 때 대여가 실행된 것으로 본다.' },
-      { no: 2, title: '변제 방법', body: `채무자는 남은 돈 80,000원을 다음과 같이 ${change.after.length}회에 나누어 채권자에게 변제한다.` },
-      ...ORIGINAL_COMMON_ARTICLES,
-      {
-        no: 5,
-        title: '체결 방식',
-        body: `이 계약은 ${harin.name}의 변경 요청(2027년 2월 10일 20:14)과 ${me.name}의 수락(2027년 2월 11일 09:30)을 거쳐 각자의 기기에서 본인인증 후 전자서명하는 방식으로 체결한다.`,
-      },
-      { no: 6, title: '지금까지 거래', body: '채무자는 2026년 12월 5일 120,000원을 빌렸다. 1회차 40,000원은 2027년 1월 9일에 갚았고 남은 돈은 80,000원이다.' },
-      { no: 7, title: '바뀐 내용', body: '' },
-    ],
-    changes: {
-      article: 7,
-      rows: swapGroups(change).flatMap(({ target, rows }) =>
-        rows.map((row, index) => {
-          const moved = rows.length === 1 && row.dueDate !== target.dueDate;
-          return {
-            label: row.label,
-            before: index > 0 ? null : moved ? dayDots(target.dueDate) : `${target.label}회차 ${won(target.amount)}`,
-            after: moved ? dayDots(row.dueDate) : won(row.amount),
-          };
-        }),
-      ),
-      note: kept.map((one) => `${one.label}회차 ${dayWords(one.dueDate)} ${won(one.amount)}은 그대로다.`).join(' ') || null,
-    },
-    notes: [...ORIGINAL_NOTES],
-    contractDateLine: '계약일 두 사람 서명이 모두 끝난 날',
-  };
-}
+/** 새 차용증에 적히는 것(글은 changePaper.ts) */
+const factsOf = (change: ChangeRequest): PaperFacts => ({
+  contractId: RECEIVED_CONTRACT_ID,
+  version: PAPER_VERSION,
+  documentId: 8182,
+  contractNo: SECOND_NO,
+  oldNo: FIRST_NO,
+  oldSignedOn: '2026-12-05',
+  lentOn: '2026-12-05',
+  principal: 120_000,
+  lender: mockMyParty('LENDER'),
+  borrower: mockMyParty('BORROWER'),
+  change: { before: BEFORE, after: change.after, requesterRole: change.requesterRole },
+  requestedAt: paperTime(REQUESTED_AT),
+  acceptedAt: paperTime(ACCEPTED_AT),
+  paid: [{ label: FIRST.label, amount: FIRST.amount, date: kstDateOf(Date.parse(PAID_AT)) }],
+});
 
 /** 원문이 있는 판인지. 수락한 동안의 새 판만 준다 */
 function paperChange(contractId: number, version: number): ChangeRequest {
@@ -376,31 +344,12 @@ function paperChange(contractId: number, version: number): ChangeRequest {
   return change;
 }
 
-const termsOf = (change: ChangeRequest) => ({ amount: 120_000, installments: change.after });
+/** 새 차용증 원문 「PDF」 바이트 */
+export const mockChangePaperBytes = (contractId: number, version: number): Uint8Array => changePaperBytes(factsOf(paperChange(contractId, version)));
 
-/** 새 차용증 원문 「PDF」 바이트. 진짜 PDF 가 아니라 글을 이은 것(original.ts 와 같은 방식) */
-export function mockChangePaperBytes(contractId: number, version: number): Uint8Array {
-  const change = paperChange(contractId, version);
-  return utf8Bytes(`%PDF-1.7 baroborrow mock change paper\n${JSON.stringify({ contractNo: SECOND_NO, terms: termsOf(change), content: paperContent(change) })}\n%%EOF`);
-}
-
-/** API-DOC-01 type=ORIGINAL&version=n. 원문 스위치(만드는 중, 지문 다름)는 처음 차용증과 같다 */
-export function mockChangePaper(contractId: number, version: number, flags: DevFlags, clock = Date.now()): OriginalDocument {
-  const change = paperChange(contractId, version);
-  const ready = !flags.originalGenerating;
-  const hash = ready ? sha256Hex(mockChangePaperBytes(contractId, version)) : null;
-  return {
-    documentId: 8182,
-    contractNo: SECOND_NO,
-    docHash: hash && flags.originalHashMismatch ? sha256Hex(utf8Bytes(`${hash}:other`)) : hash,
-    url: ready ? `https://example.invalid/mock-original/${contractId}-${version}.pdf` : null,
-    urlExpiresAt: ready ? new Date(clock + URL_TTL_MS).toISOString() : null,
-    status: ready ? 'READY' : 'GENERATING',
-    downloadable: false,
-    terms: termsOf(change),
-    content: paperContent(change),
-  };
-}
+/** API-DOC-01 type=ORIGINAL&version=n */
+export const mockChangePaper = (contractId: number, version: number, flags: DevFlags, clock = Date.now()): OriginalDocument =>
+  changePaperDocument(factsOf(paperChange(contractId, version)), flags, clock);
 
 export type MockPaperSign = { version: number; docHash: string; identityVerificationId: string };
 

@@ -1,22 +1,23 @@
-// 7m s4b 새 차용증 원문 읽기(12.16 1971:825, 끝까지 읽은 뒤 1971:924): s4 아래로 이어 펼친다. 주인 탁유진(18번)
+// 새 차용증 원문 읽기, 7m s4b(12.16 1971:825, 끝까지 읽은 뒤 1971:924): s4 아래로 이어 펼친다. 묶음 서명(BatchSign)은 한 장이 한 화면이다. 주인 탁유진(18번, 27번)
 // 원문 종이는 처음 차용증과 같은 부품(ui/sign/SignDocument)이고, 새 차용증에만 있는 「대체」 상자와 「바뀐 내용」 표를 서버 글로 더 그린다.
 
 import { Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { signerLines } from '@/domain/originalPaper';
 import type { OriginalState } from '@/features/sign/shared/hooks/originalState';
-import type { OriginalDocument } from '@/types';
+import type { DocumentSignature, OriginalDocument, PartyRole } from '@/types';
 import { Button } from '@/ui/Button';
 import { SignDocument } from '@/ui/sign/SignDocument';
 import { keepAll } from '@/ui/textWrap';
 
-import type { ReceivedData } from './hooks/useReceivedData';
-import { styles } from './R7mBundleReceived.styles';
+import { styles } from './PaperSign.styles';
 
 type Props = {
-  data: ReceivedData;
-  /** 상대가 아직 서명하지 않았을 때 서명 줄 글. 기본은 묶음(7m) 「모두 수락한 뒤」 */
-  peerWait?: string;
+  myRole: PartyRole;
+  /** 새 판의 서명만. 옛 차용증의 서명을 새 서명으로 보이지 않게 */
+  signatures: DocumentSignature[];
+  /** 아직 서명하지 않은 상대 줄의 상태 글 */
+  waitingText: string;
   original: OriginalDocument | undefined;
   state: OriginalState;
   /** 원문을 다시 받는 중 */
@@ -29,21 +30,37 @@ type Props = {
   ready: boolean;
   disabled: boolean;
   onSign: () => void;
+  /** 버튼 글. 묶음 서명은 마지막 장이 아니면 「다음 원문 보기」 */
+  signLabel?: string;
+  /** 제목 위 작은 글 「원문 1/2, 도윤님」. 있으면 위 회색 띠가 없다(따로 연 화면) */
+  label?: string;
 };
 
 const MOBILE_WEB_CAPTION = '휴대폰 웹에서는 서명할 수 없어요. 앱에서 해 주세요';
 const READ_CAPTION = '원문을 끝까지 보면 켜져요';
 
-export function S4bRead({ data, peerWait = '모두 수락한 뒤', original, state, busy, onReload, onPaperEnd, mobileWeb, ready, disabled, onSign }: Props) {
-  const { myRole, document } = data.detail;
+export function PaperRead({
+  myRole,
+  signatures,
+  waitingText,
+  original,
+  state,
+  busy,
+  onReload,
+  onPaperEnd,
+  mobileWeb,
+  ready,
+  disabled,
+  onSign,
+  signLabel = '인증하고 서명하기',
+  label,
+}: Props) {
   const content = state.kind === 'verified' ? original?.content : undefined;
   const caption = mobileWeb ? MOBILE_WEB_CAPTION : ready ? null : READ_CAPTION;
-  // 새 판의 서명 상태만 쓴다. 옛 차용증의 서명을 새 서명으로 보이지 않게
-  const signatures = document?.version === data.paperVersion ? (document?.signatures ?? []) : [];
   return (
     <>
-      <View style={styles.band} />
-      <Text style={[styles.heading, styles.readHeading, keepAll]} accessibilityRole="header">
+      {label ? <Text style={[styles.readLabel, keepAll]}>{label}</Text> : <View style={styles.band} />}
+      <Text style={[styles.heading, label ? styles.pageHeading : styles.readHeading, keepAll]} accessibilityRole="header">
         새 차용증 원문을 끝까지 읽어요
       </Text>
       {original && content ? (
@@ -54,7 +71,7 @@ export function S4bRead({ data, peerWait = '모두 수락한 뒤', original, sta
               terms={original.terms}
               content={content}
               signers={signerLines(content.parties, myRole, signatures).map((line) =>
-                line.mine || signatures.some((one) => one.role === line.role) ? line : { ...line, state: peerWait },
+                line.mine || signatures.some((one) => one.role === line.role) ? line : { ...line, state: waitingText },
               )}
             />
           </View>
@@ -64,7 +81,7 @@ export function S4bRead({ data, peerWait = '모두 수락한 뒤', original, sta
         <PaperMessage state={state} busy={busy} onReload={onReload} />
       )}
       <View style={styles.readButton}>
-        <Button label="인증하고 서명하기" onPress={onSign} disabled={!ready || mobileWeb || disabled} accessibilityHint={caption ?? undefined} />
+        <Button label={signLabel} onPress={onSign} disabled={!ready || mobileWeb || disabled} accessibilityHint={caption ?? undefined} />
         {caption ? <Text style={[styles.caption, keepAll]}>{caption}</Text> : null}
       </View>
     </>

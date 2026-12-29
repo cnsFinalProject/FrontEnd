@@ -26,7 +26,7 @@ test('로그인 없이 열리는 화면은 정한 것뿐이다. 나머지 화면
 
 test('회원 화면을 새로 만들면 목록을 고치지 않아도 막힌다', () => {
   const before = new Set(rootScreens());
-  const added = rootScreens('./change-batch/[batchId]/sign.tsx', './contract/[id]/new.tsx', './connect/open/other.tsx').filter((name) => !before.has(name));
+  const added = rootScreens('./change-batch/[batchId]/other.tsx', './contract/[id]/new.tsx', './connect/open/other.tsx').filter((name) => !before.has(name));
   assert.equal(added.length, 3);
   assert.deepEqual(added.filter(isPublicScreen), []);
 });

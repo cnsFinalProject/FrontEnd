@@ -4,7 +4,7 @@
 import { Text, View } from 'react-native';
 
 import { FitText } from '@/features/contract/shared/parts/FitText';
-import { BundleButtons } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedHead, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import { DocumentIcon } from '@/features/sign/shared/parts/SignIcons';
 import type { ChangeLimits, ChangeRequest, Installment } from '@/types';

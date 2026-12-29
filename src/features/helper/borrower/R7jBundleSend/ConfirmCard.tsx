@@ -9,7 +9,7 @@ import { hangulWord, keepAll, keepUnits } from '@/ui/textWrap';
 import { colors } from '@/ui/theme';
 
 import { CheckRing } from '../F5dHelper/parts/HelperTiles';
-import { NameCircle } from '../parts/BundleParts';
+import { NameCircle } from '../../shared/parts/BundleParts';
 import { styles } from './ConfirmCard.styles';
 
 type Props = { names: readonly string[]; copy: BundleCopy; option: Pick<AssistantDraftOption, 'items' | 'checks'> };

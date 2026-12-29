@@ -184,11 +184,13 @@ test('7k 말풍선: 기다림, 일부 수락, 모두 수락(상대 서명 남음
   const some = [batchItem(1, 'ACCEPTED'), batchItem(2, 'PENDING')];
   const all = [batchItem(1, 'ACCEPTED'), batchItem(2, 'ACCEPTED')];
   assert.deepEqual([wait, some, all].map(batchStage), ['wait', 'some', 'all']);
-  assert.deepEqual(batchBubble(wait, false), { lead: '두 분께 보냈어요', title: '답을 기다려요' });
-  assert.deepEqual(batchBubble(some, false), { lead: '도윤님이 수락했어요', title: '유나님 답을\n기다려요' });
-  assert.deepEqual(batchBubble(all, false), { lead: '두 분 모두 수락했어요', title: '서명을\n기다려요' });
-  assert.deepEqual(batchBubble(all, true), { lead: '두 분 모두 수락했어요', title: '새 차용증에\n서명해 주세요' });
-  assert.deepEqual(batchBubble([...some, batchItem(3, 'PENDING')], false), { lead: '도윤님이 수락했어요', title: '두 분 답을\n기다려요' });
+  assert.deepEqual(batchBubble(wait, 'wait'), { lead: '두 분께 보냈어요', title: '답을 기다려요' });
+  assert.deepEqual(batchBubble(some, 'wait'), { lead: '도윤님이 수락했어요', title: '유나님 답을\n기다려요' });
+  assert.deepEqual(batchBubble(all, 'wait'), { lead: '두 분 모두 수락했어요', title: '서명을\n기다려요' });
+  assert.equal(batchBubble(all, 'signed').title, '새 일정으로\n바꾸고 있어요');
+  assert.equal(batchBubble(all, null).title, '최신 내용을\n확인하고 있어요');
+  assert.deepEqual(batchBubble(all, 'sign'), { lead: '두 분 모두 수락했어요', title: '새 차용증에\n서명해 주세요' });
+  assert.deepEqual(batchBubble([...some, batchItem(3, 'PENDING')], 'wait'), { lead: '도윤님이 수락했어요', title: '두 분 답을\n기다려요' });
 });
 
 test('7k 회차 칸과 안내 글', () => {

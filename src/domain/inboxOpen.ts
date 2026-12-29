@@ -31,6 +31,8 @@ const page = {
   repay: (id: number) => ({ pathname: '/contract/[id]/repay', params: { id: String(id) } }) as const,
   change: (id: number) => ({ pathname: '/contract/[id]/change', params: { id: String(id) } }) as const,
   review: (id: number, requestId: number) => ({ pathname: '/contract/[id]/change/review', params: { id: String(id), requestId: String(requestId) } }) as const,
+  /** 묶음의 새 차용증 여러 장에 이어서 서명(27번) */
+  batchSign: (batchId: number) => ({ pathname: '/change-batch/[batchId]/sign', params: { batchId: String(batchId) } }) as const,
   /** 도우미(F5d, 7k). from 이 있으면 「닫기」와 앱바 뒤로가 알림함이다. 서버의 도우미 알림에는 약속 번호가 없어, 도우미의 약속 고르기에서 미리 체크되는 약속이 없다 */
   helper: (id: number | null) => ({ pathname: '/(tabs)/helper', params: { ...(id !== null && { contractId: String(id) }), from: 'inbox' } }) as const,
 };
@@ -160,6 +162,8 @@ function repayingTarget(notice: Notice, contract: ContractDetail, { installments
     if (change.requesterRole !== contract.myRole) return open(page.review(id, change.changeId));
     return open(change.batchId ? page.helper(id) : page.change(id));
   }
+  // 묶음에서 상대가 모두 서명했다는 알림(빌린 사람에게 한 번). 지금도 내가 서명할 차례일 때만 서명 화면으로. 묶음 번호는 새로 읽은 약속의 것만 쓴다
+  if (notice.type === 'PEER_SIGNED' && !lender && contract.myAction === 'SIGN_CHANGE' && change?.requesterRole === contract.myRole && isId(change.batchId)) return open(page.batchSign(change.batchId));
   if (notice.type === 'REPAID' && lender && isLastPaid(notice, installments)) return open(page.received(id));
   if (notice.type === 'OVERDUE_NOTE' && lender) return open(page.overdue(id));
   return open(page.detail(id));

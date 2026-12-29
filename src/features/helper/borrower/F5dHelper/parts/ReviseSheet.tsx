@@ -9,7 +9,7 @@ import { HELPER_TEXT_MAX } from '@/domain/helper';
 import { Button } from '@/ui/Button';
 import { Field } from '@/ui/Field';
 
-import { BottomSheet } from '../../parts/BottomSheet';
+import { BottomSheet } from '../../../shared/parts/BottomSheet';
 import { LinkButton } from './HelperTiles';
 import { styles } from './ReviseSheet.styles';
 

@@ -10,8 +10,8 @@ import { CheckMark } from '@/ui/Marks';
 import { hangulWord, keepAll, keepUnits } from '@/ui/textWrap';
 import { colors } from '@/ui/theme';
 
-import { BottomSheet } from '../parts/BottomSheet';
-import { styles as shared } from '../parts/BundleParts.styles';
+import { BottomSheet } from '../../shared/parts/BottomSheet';
+import { styles as shared } from '../../shared/parts/BundleParts.styles';
 import { styles } from './OptionSheet.styles';
 
 type Props = {

@@ -1,4 +1,4 @@
-// 7m s4c 서명 저장 전에 본인 확인(12.16 1971:937): 끝까지 읽은 원문과 포트원 본인인증. 손서명 줄은 없다(F297). 주인 탁유진(18번)
+// 서명 저장 전에 본인 확인, 7m s4c(12.16 1971:937): 끝까지 읽은 원문과 포트원 본인인증. 손서명 줄은 없다(F297). 묶음 서명(BatchSign)도 쓴다. 주인 탁유진(18번, 27번)
 
 import { Text, View } from 'react-native';
 
@@ -9,12 +9,12 @@ import { Card } from '@/ui/Card';
 import { Row } from '@/ui/Row';
 import { keepAll } from '@/ui/textWrap';
 
-import { BundleButtons } from '../../borrower/parts/BundleParts';
-import { styles } from './R7mBundleReceived.styles';
+import { BundleButtons } from './BundleParts';
+import { styles } from './PaperSign.styles';
 
-type Props = { busy: boolean; disabled: boolean; onVerify: () => void; onBack: () => void };
+type Props = { /** 원문 줄 제목. 여러 장이면 「새 차용증 원문 두 장」 */ title?: string; busy: boolean; disabled: boolean; onVerify: () => void; onBack: () => void };
 
-export function S4cVerify({ busy, disabled, onVerify, onBack }: Props) {
+export function PaperVerify({ title = '새 차용증 원문', busy, disabled, onVerify, onBack }: Props) {
   return (
     <>
       <Text style={[styles.verifyHeading, keepAll]} accessibilityRole="header">
@@ -22,7 +22,7 @@ export function S4cVerify({ busy, disabled, onVerify, onBack }: Props) {
       </Text>
       <View style={[styles.signPlate, styles.tilePlate]}>
         <Card>
-          <Row icon={<DocumentIcon />} title="새 차용증 원문" sub="끝까지 읽었어요" right="check" />
+          <Row icon={<DocumentIcon />} title={title} sub="끝까지 읽었어요" right="check" />
         </Card>
         <View style={styles.current}>
           <View style={styles.currentInside}>

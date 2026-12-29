@@ -7,7 +7,7 @@ import { Text, View } from 'react-native';
 import { messageOf, signDueTitle } from '@/domain/bundleReceived';
 import type { RejectedResult } from '@/domain/changeRequest';
 import { formatDeadline, parseDeadline } from '@/domain/remaining';
-import { BundleButtons, BundleNote } from '@/features/helper/borrower/parts/BundleParts';
+import { BundleButtons, BundleNote } from '@/features/helper/shared/parts/BundleParts';
 import { ReceivedPage, ReceivedPlate } from '@/features/helper/lender/R7mBundleReceived/parts/ReceivedParts';
 import { SignNewPaper } from '@/features/helper/lender/R7mBundleReceived/SignNewPaper';
 import { PencilIcon } from '@/features/sign/shared/parts/SignIcons';
@@ -116,8 +116,8 @@ export function R7pLenderChange({ contractId, detail: first, change: opened, onR
                 <Row
                   icon={<PencilIcon />}
                   title={`${peerName} 서명`}
-                  sub={peerSignedAt ? (at(peerSignedAt) ?? undefined) : myTurn ? '서명했어요' : '먼저 서명해요'}
-                  right={peerSignedAt || myTurn ? 'check' : <Text style={styles.turn}>서명 전</Text>}
+                  sub={peerSignedAt ? (at(peerSignedAt) ?? undefined) : myTurn || bothSigned ? '서명했어요' : '먼저 서명해요'}
+                  right={peerSignedAt || myTurn || bothSigned ? 'check' : <Text style={styles.turn}>서명 전</Text>}
                 />
               </Card>
               <Card>

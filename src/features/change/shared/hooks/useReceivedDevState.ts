@@ -33,6 +33,7 @@ export function useReceivedDevState(contractId: number | undefined, devState: st
         changeKeys.newDocumentAll,
         changeKeys.papers(contractId),
         signKeys.unread(contractId),
+        signKeys.saved(contractId),
       ];
       for (const queryKey of keys) void client.resetQueries({ queryKey });
     }

@@ -20,6 +20,18 @@ export type BundleDialogContext = {
   received: boolean;
 };
 
+/** 7k a3, 묶음 서명도 쓴다. call 은 걸린 약속의 부름말(모르면 null) */
+export function repayingCopy(call: string | null, signDueAt: string | null | undefined): { title: string; body: string } {
+  const until = signDueAt && parseDeadline(signDueAt) !== null ? `\n${formatDeadline(signDueAt)}까지 서명해 주세요.` : '';
+  return { title: '결과를 기다리는 갚기가 있어요', body: `${call ? `${call} 약속에 ` : ''}결과를 기다리는 갚기가 있어요.\n결과가 나오면 서명할 수 있어요.${until}` };
+}
+
+/** 7k a4, 묶음 서명도 쓴다 */
+export const balanceCopy = (count: number): { title: string; body: string } => ({
+  title: '그사이 남은 돈이 바뀌었어요',
+  body: `이 요청으로는 서명할 수 없어요.\n${contractsWord(count)} 모두 지금 일정 그대로예요.`,
+});
+
 export function bundleDialogCopy(dialog: BundleDialog, { call, targets, batch, received }: BundleDialogContext, acts: DialogActs): DialogCopy {
   const ok = { label: '확인', onPress: acts.close };
   const close = { label: '닫기', onPress: acts.close };
@@ -64,12 +76,9 @@ export function bundleDialogCopy(dialog: BundleDialog, { call, targets, batch, r
         secondary: { label: dialog === '7k-a6' ? '닫기' : '계속 기다리기', onPress: acts.close },
       };
     }
-    case '7k-a3': {
-      const due = batch?.signDueAt;
-      const until = due && parseDeadline(due) !== null ? `\n${formatDeadline(due)}까지 서명해 주세요.` : '';
-      return { tone: 'warn', title: '결과를 기다리는 갚기가 있어요', body: `${call ? `${call} 약속에 ` : ''}결과를 기다리는 갚기가 있어요.\n결과가 나오면 서명할 수 있어요.${until}`, primary: ok };
-    }
+    case '7k-a3':
+      return { tone: 'warn', ...repayingCopy(call, batch?.signDueAt), primary: ok };
     case '7k-a4':
-      return { tone: 'warn', title: '그사이 남은 돈이 바뀌었어요', body: `이 요청으로는 서명할 수 없어요.\n${same}`, primary: { label: '확인', onPress: acts.ended } };
+      return { tone: 'warn', ...balanceCopy(count), primary: { label: '확인', onPress: acts.ended } };
   }
 }

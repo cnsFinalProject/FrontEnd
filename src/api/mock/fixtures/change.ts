@@ -50,7 +50,7 @@ const changeMock = {
   unsigned: new Set<number>(),
   /** 새 일정은 적용됐는데 새 차용증 PDF 를 아직 만드는 약속(목업 상황) */
   making: new Set<number>(),
-  /** 받은 요청(7m)을 수락한 내가 새 차용증에 서명한 것 */
+  /** 내가 새 차용증에 서명한 것: 받은 요청(7m)을 수락한 뒤, 또는 보낸 묶음에 상대가 모두 서명한 뒤(27번) */
   mySignatures: new Map<number, DocumentSignature>(),
 };
 
@@ -123,7 +123,7 @@ export function holdMockPeer(contractId: number): void {
 /** 상대가 새 차용증에 아직 서명하지 않았는지(목업 상황) */
 export const isMockPeerUnsigned = (contractId: number): boolean => changeMock.unsigned.has(contractId);
 
-/** 받은 요청을 수락한 내가 새 차용증에 서명함. null 이면 서명을 거둠(수락 취소, 끝남) */
+/** 내가 새 차용증에 서명함. null 이면 서명을 거둠(수락 취소, 끝남) */
 export function setMockMySignature(contractId: number, signature: DocumentSignature | null): void {
   if (signature) changeMock.mySignatures.set(contractId, signature);
   else changeMock.mySignatures.delete(contractId);
@@ -198,6 +198,16 @@ export function withMockChanges(detail: ContractDetail): ContractDetail {
   const mates = (open.batchId === null ? undefined : changeMock.batches.get(open.batchId)?.changeIds) ?? [open.changeId];
   const canSign = !changeMock.unsigned.has(detail.contractId) && mates.every((id) => findChange(id)?.status === 'ACCEPTED');
   const signing = canSign ? 'SIGN_CHANGE' : 'WAIT_CHANGE';
+  const mine = changeMock.mySignatures.get(detail.contractId);
+  if (open.status === 'ACCEPTED' && mine) {
+    // 내가 서명한 장. 묶음의 다른 장까지 서명해야 함께 바뀐다
+    const document = {
+      version: (detail.document?.version ?? 1) + 1,
+      signatures: [{ role: detail.myRole === 'BORROWER' ? ('LENDER' as const) : ('BORROWER' as const), signedAt: open.answeredAt ?? mine.signedAt }, mine],
+      signOrder: detail.document?.signOrder ?? ['LENDER', 'BORROWER'],
+    };
+    return { ...detail, changeLimits, pendingChange: open, myAction: 'WAIT_CHANGE', document };
+  }
   const myAction = open.status === 'ACCEPTED' ? signing : open.requesterRole === detail.myRole ? 'WAIT_CHANGE' : 'RESPOND_CHANGE';
   return { ...detail, changeLimits, pendingChange: open, myAction };
 }
@@ -323,7 +333,7 @@ function limitsOf(detail: ContractDetail): ChangeLimits {
   return withMockChanges(detail).changeLimits as ChangeLimits;
 }
 
-/** 받은 요청의 새 차용증에 내가 이미 서명했는지 */
+/** 새 차용증에 내가 이미 서명했는지 */
 export const hasMockMySignature = (contractId: number): boolean => changeMock.mySignatures.has(contractId);
 
 /** 요청의 칸을 바꾼다. 없는 번호면 null */
@@ -345,7 +355,8 @@ function edit(changeId: number, patch: Partial<ChangeRequest>): ChangeRequest | 
   return null;
 }
 
-const findChange = (changeId: number) => [...changeMock.changes.values()].flat().find((change) => change.changeId === changeId) ?? null;
+/** 새 일정이 된 앞 변경의 요청도 찾는다(적용된 묶음을 그 뒤에 읽을 때) */
+const findChange = (changeId: number) => [...changeMock.changes.values(), ...[...changeMock.applied.values()].flat()].flat().find((change) => change.changeId === changeId) ?? null;
 
 type AnswerExtra = {
   reason?: string;
@@ -374,15 +385,30 @@ export function answerMockChange(changeId: number, answer: 'ACCEPTED' | 'REJECTE
   }
 }
 
-/** 상대가 수락을 취소함(API-CTR-36, 목업 상황): 다시 답 기다림 */
+/** 상대가 수락을 취소함(API-CTR-36, 목업 상황): 다시 답 기다림. 그 약속의 새 차용증과 서명만 없어지고, 묶음의 다른 약속에 내가 한 서명은 남는다(F-AI-06) */
 export function undoMockAccept(changeId: number): void {
+  for (const [contractId, changes] of changeMock.changes) if (changes.some((change) => change.changeId === changeId)) changeMock.mySignatures.delete(contractId);
   edit(changeId, { status: 'PENDING', answeredAt: null, signDueAt: null });
+}
+
+/** 묶음이 끝나면 그 묶음에 내가 한 서명도 모두 거둔다 */
+function dropSignatures(batchId: number | null): void {
+  for (const contractId of (batchId === null ? undefined : changeMock.batches.get(batchId)?.contractIds) ?? []) changeMock.mySignatures.delete(contractId);
+}
+
+/** 묶음의 약속들(없는 번호면 빈 목록) */
+export const mockBatchContracts = (batchId: number): readonly number[] => changeMock.batches.get(batchId)?.contractIds ?? [];
+
+/** 묶음의 약속마다 두 사람 서명이 끝남: 모두 함께 새 일정으로(하나씩 바뀌지 않는다) */
+export function applyMockBatch(batchId: number, at: string): void {
+  for (const changeId of changeMock.batches.get(batchId)?.changeIds ?? []) edit(changeId, { status: 'APPLIED', appliedAt: at });
 }
 
 function endBatch(batchId: number, at: string, endReason: ChangeBatch['endReason']): void {
   const batch = changeMock.batches.get(batchId);
   if (!batch) return;
   changeMock.batches.set(batchId, { ...batch, endedAt: at, endReason });
+  dropSignatures(batchId);
   for (const changeId of batch.changeIds) {
     // 이미 수락한 약속도 함께 원래대로
     if (isOpenStatus(findChange(changeId)?.status)) edit(changeId, { status: 'WITHDRAWN', answeredAt: at });
@@ -425,6 +451,7 @@ export function mockCancelBatch(batchId: number, now: string): { batchId: number
   if (batch.endedAt || confirmed) throw apiError('INVALID_STATE', '이미 끝난 요청이에요.', 409);
   for (const changeId of batch.changeIds) edit(changeId, { status: 'WITHDRAWN', answeredAt: now });
   changeMock.batches.set(batchId, { ...batch, endedAt: now, endReason: 'WITHDRAWN' });
+  dropSignatures(batchId);
   return { batchId, status: 'CANCELLED' };
 }
 
