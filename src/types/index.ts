@@ -274,14 +274,14 @@ export type ReadAllResponse = { updated: number };
  */
 export type Peer = {
   name: string;
-  /** @ 없이 */
-  loginId?: string;
+  /** @ 없이. QR 연결이 끊긴 상세(CONNECT_REJECTED, CONNECT_CANCELLED, CONNECT_EXPIRED)는 이름만 오고 나머지는 null(명세 v0.6.74) */
+  loginId?: string | null;
   /** 예: 1999.03.** */
-  birthDateMasked?: string;
+  birthDateMasked?: string | null;
   /** 서명 전 확인 화면(ContractDetail.peer)에서만 채우고 나머지는 null */
   birthDate?: string | null;
   /** 예: 010-****-5678 */
-  phoneMasked?: string;
+  phoneMasked?: string | null;
 };
 
 // ─── 로그인 (API-USR-11) ────────────────────────────────
@@ -1138,10 +1138,8 @@ export type JoinResponse = {
 export type ScanResult = {
   contractId: number;
   /** 명세 타입은 Peer. 이 응답은 이 칸만 채움(API-CTR-06 설명 「띄운 사람(빌려주는 사람) 이름, 생년월일 일부, 휴대폰 일부」) */
-  peer: Required<Pick<Peer, 'name' | 'birthDateMasked' | 'phoneMasked'>>;
-  /** 고르지 않고 보여 주기만 */
-  myPrimaryAccount: AccountView;
-  /** 연결된 시각(서버 시계) */
+  peer: { name: string; birthDateMasked: string; phoneMasked: string };
+  /** 연결된 시각(서버 시계). 확인하기 전에 같은 QR 을 다시 찍으면 처음 값 그대로 */
   joinedAt: string;
 };
 

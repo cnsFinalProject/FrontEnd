@@ -88,7 +88,7 @@ export function PaperCard({ docNo, signedAt, live, name = '차용증', replaced 
             <View style={styles.making} accessibilityLiveRegion="polite">
               <ClockMark size={MARK} color={colors.dueText} />
               <Text style={[styles.makingText, keepAll]} {...hangulWord}>
-                {download.text ?? 'PDF를 만드는 중이에요. 다 되면 알려 드려요'}
+                {download.text ?? 'PDF를 만드는 중이에요. 다 되면 여기서 열 수 있어요'}
               </Text>
             </View>
           ) : null}

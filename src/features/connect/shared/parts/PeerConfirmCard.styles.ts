@@ -15,7 +15,7 @@ export const styles = StyleSheet.create({
     backgroundImage: linearGradient(gradients.face),
     boxShadow: shadow.faceCard,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 62 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', columnGap: spacing.md, rowGap: spacing.xxs, minHeight: 62, paddingVertical: spacing.s },
   rowDivided: { borderTopWidth: 1.5, borderTopColor: colors.faceDivider },
   num: {
     width: size.numCircle,
@@ -28,8 +28,8 @@ export const styles = StyleSheet.create({
   },
   numText: { ...typography.label, color: colors.faceText },
   label: { ...typography.bodyStrong, color: colors.muted },
-  value: { ...typography.peerValue, flex: 1, color: colors.ink, textAlign: 'right' },
-  phone: { ...typography.peerPhone, flex: 1, color: colors.ink, textAlign: 'right' },
+  value: { ...typography.peerValue, flexGrow: 1, flexShrink: 1, color: colors.ink, textAlign: 'right' },
+  phone: { ...typography.peerPhone, flexGrow: 1, flexShrink: 1, color: colors.ink, textAlign: 'right' },
 
   cardBlue: { backgroundColor: colors.lendBg, backgroundImage: linearGradient(gradients.nonFace), boxShadow: shadow.nonFaceCard },
   rowBlue: { borderTopColor: colors.lendShade },

@@ -104,4 +104,19 @@ for (const [name, id] of SIDES) {
     await screen.press(SEND);
     assert.equal(confirms(), 1);
   });
+
+  test(`${name}: 첫 회차 날짜만 지났으면 지난 회차가 있다고 알리고, 같은 기한을 다시 고르면 보낼 수 있다`, async () => {
+    const dueDate = `${new Date().getFullYear() + 2}-03-31`;
+    const past = { amount: 300_000, dueDate, installments: [{ seq: 1, dueDate: '2025-12-31', amount: 100_000 }, { seq: 2, dueDate, amount: 200_000 }] };
+    const detail = reopened(id, { terms: past });
+    const screen = await open(detail);
+    const confirms = () => screen.sheets().filter((sheet) => sheet.visible).length;
+    await screen.press(SEND);
+    assert.equal(confirms(), 0);
+    const { message, sub } = useToastStore.getState().current as { message: string; sub?: string };
+    assert.deepEqual([message, sub], ['지난 회차 날짜가 있어요', `${detail.myRole === 'LENDER' ? '돌려받을' : '갚을'} 기한을 다시 골라 주세요`]);
+    await screen.run(() => (screen.parts('DateSheet')[0].onPick as (date: string) => void)(dueDate));
+    await screen.press(SEND);
+    assert.equal(confirms(), 1);
+  });
 }

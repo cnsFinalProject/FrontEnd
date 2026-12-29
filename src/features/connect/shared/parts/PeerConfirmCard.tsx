@@ -1,6 +1,7 @@
 // 상대 확인 카드: 1 이름, 2 휴대폰 일부 (F2a s4, F2c, F2d 같이 씀), 주인 진성민
 // 비대면(F2c s2)은 tone="blue" 연파랑 면에 셋째 줄 「내 역할」. 피그마 F2c s2 1258:26035.
 // 피그마 F2a s4 12.10 확정 시안 C3(금색 면 + 번호 원 + 오른쪽 큰 값). 빌려줄 돈, 생년월일은 넣지 않는다(F-CTR-06).
+// 상대를 확인하는 값이라 이름과 휴대폰을 「…」로 자르지 않는다. 좁으면 값이 다음 줄로 내려간다.
 
 import { Text, View } from 'react-native';
 
@@ -34,7 +35,7 @@ export function PeerConfirmCard({ name, phoneMasked, tone = 'gold', myRole }: Pr
             <Text style={[styles.numText, blue && styles.numTextBlue]}>{index + 1}</Text>
           </View>
           <Text style={styles.label}>{row.label}</Text>
-          <Text style={row.phone ? styles.phone : styles.value} numberOfLines={1} adjustsFontSizeToFit>
+          <Text style={row.phone ? styles.phone : styles.value}>
             {row.value}
           </Text>
         </View>
