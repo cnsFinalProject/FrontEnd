@@ -8,7 +8,7 @@
 // 다시 읽기: 만드는 중 2초, 답 기다림과 보냈는지 모르는 동안 5초(다른 기다림 화면과 같음). 화면이 보일 때만 하고, 다시 보이면 한 번 새로 읽는다.
 // 약속 하나의 읽기가 실패해도 그 줄만 값 없이 그린다. 마지막 실행을 못 읽으면 화면 전체가 실패(a11).
 
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQueries } from '@tanstack/react-query';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -16,15 +16,16 @@ import { helperNow, helperToday, useAssistantLatest } from '@/api/assistant';
 import { changeKeys, getChangeHistory, useChangeBatch, useChangeHistory } from '@/api/change';
 import { contractKeys, getContract, getInstallments } from '@/api/contract';
 import { documentKeys, getContractDocuments } from '@/api/document';
+import { signKeys } from '@/api/sign';
 import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
 import { draftItems, endedBatchOf, endedRequest, helperPollMs, helperView, onlySent, sentAlone, sentMissing, type HelperView } from '@/domain/helper';
 import { batchSignStage, isSigned, paperTurn } from '@/domain/bundleSign';
+import type { SavedPaper } from '@/domain/changeSigned';
 import { useHelperSeen } from '@/store/helperSeen';
 import type { AssistantDraft, AssistantLatest, ChangeRequest, Contract, DocumentList, InstallmentList } from '@/types';
 import { useNow } from '@/ui/useNow';
 
-import { savedPaperOf } from '../../../shared/hooks/savedPaper';
-import { isReadBefore, useReadyAt } from '../../hooks/useReadyAt';
+import { useReadyAt } from '../../hooks/useReadyAt';
 import type { HelperActions } from './useHelperActions';
 
 /** 남은 시간은 분까지만 보여 30초마다 다시 그린다 */
@@ -40,7 +41,6 @@ function detailIdsOf(latest: AssistantLatest | undefined): number[] {
 }
 
 export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure }: Pick<HelperActions, 'refresh' | 'sent' | 'unsure'>) {
-  const client = useQueryClient();
   const focused = useIsFocused();
   const clock = useNow(CLOCK_MS);
   /** 이 요청안을 보냈는지 모르는 동안(보낸 것이 보이면 SENT 가 된다) */
@@ -216,7 +216,15 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   const batchItems = view?.kind === 'batch' && batch.data?.status === 'OPEN' ? batch.data.items : [];
   // 새 판 번호(문서 목록)는 내 차례가 된 뒤에 읽으므로 여기서는 할 일(myAction)로 본다
   const readyAt = useReadyAt(batchId, batch.data, batch.dataUpdatedAt);
-  const turnOf = (id: number) => (batchId === undefined ? null : paperTurn(batch.data, batchId, detailOf(id), null, { saved: savedPaperOf(client, id), old: isReadBefore(client, id, readyAt) }));
+  /** 서버가 이미 서명했다고 답한 판. 상세가 늦어도 서명한 것으로 본다 */
+  const saved = useQueries({ queries: detailIds.map((id) => ({ queryKey: signKeys.saved(id), queryFn: skipToken, staleTime: Infinity })) });
+  // 읽은 때와 저장된 판을 저장소에서 바로 꺼내면, 다시 읽은 값이 앞과 같을 때 화면이 다시 그려지지 않아 5초 뒤에야 바뀐다. 구독한 결과에서 읽는다
+  const turnOf = (id: number) => {
+    if (batchId === undefined) return null;
+    const index = detailIds.indexOf(id);
+    const old = readyAt !== null && (details[index]?.dataUpdatedAt ?? 0) <= readyAt;
+    return paperTurn(batch.data, batchId, detailOf(id), null, { saved: saved[index]?.data as SavedPaper | undefined, old });
+  };
   // 한 장만 서명하고 끊겨도 남은 장을 이어서 할 수 있게 그대로 7k s3 이다
   const signStage = batchItems.length > 0 ? batchSignStage(batch.data, batchItems.map((item) => turnOf(item.contractId))) : null;
   const myTurn = signStage === 'sign';

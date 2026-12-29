@@ -1,6 +1,7 @@
 // 묶음 서명 화면(/change-batch/[batchId]/sign)이 읽는 값. 주인 탁유진(27번)
 // 묶음(API-CTR-37)에서 약속 목록, 상대 서명, 서명 기한을, 약속 상세(API-CTR-02)에서 내 서명을, 문서 목록(API-DOC-02)에서 새 차용증의 번호와 판을 읽는다.
 // 화면을 연 뒤에 새로 읽은 값으로만 시작한다. 열려 있고 화면이 보이는 동안 5초마다 다시 읽고(실시간 연결 전, 7k 와 같음), 서명을 보내는 동안은 쉰다.
+// 볼 수 없음(403, 404)이 오면 감추고, 그 뒤 다시 읽기가 다른 오류로 끝나도 새로 읽힐 때까지 그대로 둔다(useSeenRead). 묶음이 끝난 뒤의 상세 오류는 보지 않는다.
 // 묶음이 끝나면 상세에서 요청이 사라지므로, 마지막으로 그린 장들을 그대로 둔다(버튼은 stage 로 끈다).
 
 import { skipToken, useIsMutating, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,9 +16,9 @@ import { signKeys } from '@/api/sign';
 import { paperOf, paperVersionOf, type NewPaper, type ReceivedView } from '@/domain/bundleReceived';
 import { batchSignStage, isSigned, paperTurn, readyToSign, viewOfTurn, type PaperTurn } from '@/domain/bundleSign';
 import type { SavedPaper } from '@/domain/changeSigned';
-import { firstCannotSee } from '@/domain/cannotSee';
 import { peerCall } from '@/domain/contractDetail';
 import { CONFIRMING_POLL_MS } from '@/features/contract/shared/hooks/detailPoll';
+import { useSeenRead, useSeenReads } from '@/features/done/shared/hooks/useSeenRead';
 import type { ChangeBatch, ChangeRequest, Contract } from '@/types';
 
 import { savedPaperOf } from '../../../shared/hooks/savedPaper';
@@ -39,8 +40,8 @@ export type BatchPaper = {
 const NO_IDS: readonly number[] = [];
 const NOT_MINE = apiError('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
 /** 없는 묶음(404 BATCH_NOT_FOUND)은 없는 약속과 같은 「볼 수 없어요」로 보인다 */
-export const NO_BATCH = apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
-const batchError = (error: unknown): unknown => (isApiError(error) && error.code === 'BATCH_NOT_FOUND' ? NO_BATCH : error);
+export const NO_BATCH = { name: 'ApiError', ...apiError('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404) };
+const batchError = (error: Error | null): Error | null => (isApiError(error) && error.code === 'BATCH_NOT_FOUND' ? NO_BATCH : error);
 /** 장 목록이 달라졌는지 견주는 글 */
 const keyOf = (papers: readonly BatchPaper[]) => papers.map((one) => [one.contractId, one.turn, one.version, one.paper?.docNo, one.paper?.replaces, one.change?.changeId].join('|')).join(',');
 
@@ -95,17 +96,22 @@ export function useBatchSignData(batchId: number) {
     return { contractId: item.contractId, peerName: item.lenderName, call: peerCall(item.lenderName), detail, change, paper, version, turn: paperTurn(batch, batchId, detail, version, seen) };
   });
   const stage = batchSignStage(batch, live.map((one) => one.turn));
+  const over = stage === 'ended' || stage === 'applied';
   /** 묶음이 끝났거나 다 바뀌었거나 아직 모름. 더 누를 수 없고, 마지막으로 그린 장들을 둔다 */
-  const closed = stage === null || stage === 'ended' || stage === 'applied';
+  const closed = stage === null || over;
   const [kept, setKept] = useState<{ key: string; papers: BatchPaper[] } | null>(null);
   const liveKey = keyOf(live);
   if (!closed && kept?.key !== liveKey) setKept({ key: liveKey, papers: live });
   const papers = closed ? (kept?.papers ?? live) : live;
 
   const readFailed = !loaded && (batchQuery.isError || (batch?.status === 'OPEN' && details.some((query) => query.isError)));
+  const { denied: batchDenied } = useSeenRead({ data: batch, error: batchError(batchQuery.error), dataUpdatedAt: batchQuery.dataUpdatedAt }, changeKeys.batch(batchId));
+  const detailsDenied = useSeenReads(ids.map((id, index) => ({ query: details[index], queryKey: contractKeys.detail(id) })));
   const lender = details.some((query) => query.data?.myRole === 'LENDER');
   const error: unknown =
-    firstCannotSee([batchError(batchQuery.error), ...(closed && loaded ? [] : details.map((query) => query.error))]) ??
+    batchDenied ??
+    // 아직 모름(null)이면 끝난 것이 아니므로 상세의 거부를 그대로 본다
+    (over && loaded ? null : detailsDenied.find((denied) => denied !== null)) ??
     (lender ? NOT_MINE : readFailed ? (batchQuery.error ?? details.find((query) => query.isError)?.error) : null);
 
   const { refetch: rereadBatch } = batchQuery;

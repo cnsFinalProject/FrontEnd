@@ -31,6 +31,7 @@ const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>
 const mockApi = real<{ mockCall: (work: (flags: unknown) => unknown) => Promise<unknown> }>('api/mock');
 const { assistantKeys } = real<{ assistantKeys: { latest: readonly unknown[] } }>('api/assistant');
 const { contractKeys } = real<{ contractKeys: { detail: (contractId: number) => readonly unknown[] } }>('api/contract');
+const { signKeys } = real<{ signKeys: { saved: (contractId: number) => readonly unknown[] } }>('api/sign');
 const { changeKeys } = real<{ changeKeys: { history: (contractId: number) => readonly unknown[] } }>('api/change');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
 
@@ -75,10 +76,10 @@ const changeId = (contractId: number) => changeMock.lastMockChange(contractId)?.
 const on7j = (screen: Screen) => screen.has('자동 확인') || Boolean(link(screen, '도윤님께 보낼 말') ?? link(screen, '유나님께 보낼 말'));
 const onPick = (screen: Screen) => screen.parts('StepCard').some((part) => (part as { header?: { title: string } }).header?.title === '약속 고르기');
 
-async function openAt(scenario: string, ready: (screen: Screen) => boolean, props: Record<string, unknown> = {}, client = newClient()) {
+async function openAt(scenario: string, ready: (screen: Screen) => boolean, props: Record<string, unknown> = {}, client = newClient(), ms?: number) {
   helperMock.setMockHelperScenario(scenario);
   const screen = await openScreen(ROUTE, { tabSpace: 78, ...props }, client);
-  assert.ok(await screen.until(() => ready(screen)), scenario);
+  assert.ok(await screen.until(() => ready(screen), ms), scenario);
   return screen;
 }
 const open7j = (scenario = '7j', props?: Record<string, unknown>) => openAt(scenario, on7j, props);
@@ -86,6 +87,11 @@ const open7k = (scenario: string, title: string) => openAt(scenario, (screen) =>
 const SIGN = '원문 보고 두 장 서명하기';
 /** 버튼이 흐리지도 잠기지도 않음 */
 const able = (screen: Screen, label: string) => screen.canPress(label) && !(screen.button(label) as { faded?: boolean }).faded;
+/**
+ * 5초마다 다시 읽기(CONFIRMING_POLL_MS)보다 짧은 기다림. 읽기는 300ms 네 번이라 1.3초쯤이면 뜬다.
+ * 저절로 다시 그려지지 않고 다음 다시 읽기까지 멈춰 있으면 실패한다
+ */
+const BEFORE_POLL_MS = 3_000;
 /** 7k s3 를 연다 */
 async function open7kSign(scenario = '7k-all') {
   const screen = await open7k(scenario, '새 차용증에\n서명해 주세요');
@@ -533,18 +539,29 @@ test('7k 내 서명 차례의 「나중에 하기」는 홈', async () => {
 test('7k 나까지 모두 서명해 바뀌는 중: 「서명을 기다려요」 대신 「새 일정으로 바꾸고 있어요」, 서명 버튼이 없다', async () => {
   const { getContract } = contractApi;
   contractApi.getContract = async (id) => ({ ...((await getContract(id)) as object), myAction: 'WAIT_CHANGE', document: { version: 2, signatures: [{ role: 'LENDER', signedAt: AT }, { role: 'BORROWER', signedAt: AT }] } });
-  const screen = await openAt('7k-all', (now) => bubble(now) === '새 일정으로\n바꾸고 있어요');
+  const screen = await openAt('7k-all', (now) => bubble(now) === '새 일정으로\n바꾸고 있어요', {}, newClient(), BEFORE_POLL_MS);
   assert.equal(screen.button(SIGN), undefined);
 });
 
 test('7k 한 장만 서명하고 끊김: 서명한 수와 남은 장 수를 보이고, 남은 장을 이어서 서명하러 간다', async () => {
-  const screen = await openAt('7k-sign-one', (now) => now.has('1 / 2장 서명'));
+  const screen = await openAt('7k-sign-one', (now) => now.has('1 / 2장 서명'), {}, newClient(), BEFORE_POLL_MS);
   const rest = '원문 보고 남은 한 장 서명하기';
   assert.ok(able(screen, rest) && screen.button(SIGN) === undefined);
   assert.ok(screen.has('내 차례'), '남은 장');
   await screen.press(rest);
   assert.ok(await screen.until(() => screen.navigations.length > 0));
   assert.equal((screen.navigations[0].to as { pathname: string }).pathname, '/change-batch/[batchId]/sign');
+});
+
+test('7k 를 보는 사이 서명이 저장된 것을 앎(서명 화면을 나온 뒤 답이 옴): 약속 상세가 아직 내 차례여도 바로 서명한 장으로 센다', async () => {
+  const client = newClient();
+  const screen = await openAt('7k-all', (now) => now.has('0 / 2장 서명'), {}, client);
+  // 다른 읽기가 끝나며 우연히 다시 그려지는 것에 기대지 않게, 읽기가 모두 끝난 뒤에 본다
+  assert.ok(await screen.until(() => screen.has('-0031-2') && client.isFetching() === 0));
+  const { changeId: id, answeredAt } = changeMock.lastMockChange(DOYUN) as unknown as { changeId: number; answeredAt: string };
+  await screen.run(() => client.setQueryData(signKeys.saved(DOYUN), { version: 2, changeId: id, answeredAt }));
+  assert.ok(await screen.until(() => screen.has('1 / 2장 서명'), 1_000));
+  assert.ok(able(screen, '원문 보고 남은 한 장 서명하기'));
 });
 
 test('7k a3 결과를 기다리는 갚기가 있으면 서명하러 가지 않는다. 묶음을 못 읽어도 가지 않는다', async () => {

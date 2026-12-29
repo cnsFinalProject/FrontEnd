@@ -10,7 +10,7 @@ import { contractKeys } from '@/api/contract';
 import { readyToSign } from '@/domain/bundleSign';
 import type { ChangeBatch, Contract } from '@/types';
 
-/** 그 약속 상세를 묶음보다 먼저 읽었는지. readyAt 이 null 이면 견줄 것이 없다 */
+/** 그 약속 상세를 묶음보다 먼저 읽었는지. readyAt 이 null 이면 견줄 것이 없다. 누른 뒤나 effect 에서만 쓴다: 그리는 중에는 구독한 결과의 dataUpdatedAt 을 견줘야 같은 값이 다시 읽혀도 새로 그려진다 */
 export const isReadBefore = (client: QueryClient, contractId: number, readyAt: number | null): boolean => readyAt !== null && (client.getQueryState(contractKeys.detail(contractId))?.dataUpdatedAt ?? 0) <= readyAt;
 
 export function useReadyAt(batchId: number | undefined, batch: ChangeBatch | undefined, updatedAt: number): number | null {

@@ -968,6 +968,102 @@ test('못 읽는 사이 인증 10분이 지났거나 계정이 바뀌면 그 인
   }
 });
 
+for (const [name, api, method, code] of [
+  ['묶음', changeApi, 'getChangeBatch', 'NOT_PARTY'],
+  ['없어진 묶음', changeApi, 'getChangeBatch', 'BATCH_NOT_FOUND'],
+  ['약속 상세', contractApi, 'getContract', 'NOT_PARTY'],
+] as const) {
+  test(`보는 사이 볼 수 없게 됨(${name}): 그 뒤 다시 읽기가 통신 오류로 끝나도 장 목록과 서명 버튼이 되살아나지 않고, 새로 읽히면 다시 보인다`, async () => {
+    const { screen, client } = await openAt();
+    const hiddenNow = () => sheet(screen)?.title === '이 약속을 볼 수 없어요' && screen.button(BOTH) === undefined && !screen.has('유나님');
+    const read = api[method];
+    // 약속 상세는 두 약속 가운데 한 약속만 막는다
+    const fail = (error: Error) => {
+      api[method] = (...args) => (method === 'getContract' && args[0] !== YUNA ? read(...args) : Promise.reject(error));
+    };
+    fail(apiError(code, '', code === 'NOT_PARTY' ? 403 : 404));
+    await refetchAll(screen, client);
+    assert.ok(await screen.until(hiddenNow));
+    // 여러 번 끊겨도 그대로. 다시 읽는 도중에도 되살아나지 않는다
+    fail(apiError('NETWORK_ERROR', '', 0));
+    const seen: boolean[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      await refetchAll(screen, client);
+      await screen.until(() => {
+        seen.push(hiddenNow());
+        return false;
+      }, 700);
+    }
+    assert.ok(!seen.includes(false));
+    api[method] = read;
+    await refetchAll(screen, client);
+    assert.ok(await screen.until(() => screen.canPress(BOTH) && sheet(screen) === undefined));
+  });
+}
+
+test('볼 수 없는 채 화면을 떠나면 그 약속과 묶음의 옛 내용을 저장소에서 지운다. 볼 수 있던 약속은 둔다', async () => {
+  const { screen, client } = await openAt();
+  const keep = (id: number) => client.getQueryData(['contracts', 'detail', id]) !== undefined;
+  assert.deepEqual([keep(DOYUN), keep(YUNA)], [true, true]);
+  const { getContract } = contractApi;
+  contractApi.getContract = (...args) => (args[0] === YUNA ? Promise.reject(apiError('NOT_PARTY', '', 403)) : getContract(...args));
+  await refetchAll(screen, client);
+  assert.ok(await screen.until(() => sheet(screen)?.title === '이 약속을 볼 수 없어요'));
+  await screen.close();
+  assert.deepEqual([keep(DOYUN), keep(YUNA)], [true, false]);
+});
+
+test('묶음이 끝난 뒤에는 약속 상세가 볼 수 없음이어도 「볼 수 없어요」로 덮지 않고 할 일(7l 로 가기)을 한다', async () => {
+  const { screen, client } = await openAt();
+  changeMock.answerMockChange(changeMock.lastMockChange(YUNA)?.changeId, 'EXPIRED', AT, { endReason: 'SIGN_EXPIRED' });
+  contractApi.getContract = () => new Promise((_resolve, reject) => setTimeout(() => reject(apiError('NOT_PARTY', '', 403)), 600));
+  await refetchAll(screen, client);
+  assert.ok(await left(screen));
+  await screen.wait(800);
+  assert.equal(sheet(screen)?.title === '이 약속을 볼 수 없어요', false);
+});
+
+for (const end of ['새로 읽힘', '묶음이 끝남'] as const) {
+  test(`상대 서명을 기다리다 한 약속을 볼 수 없게 되고 묶음은 모두 서명함으로 바뀜(아직 모름): 장 목록이 되살아나지 않고, ${end}이면 풀린다`, async () => {
+    const { getChangeBatch } = changeApi;
+    const { getContract } = contractApi;
+    const { screen, client } = await openAt('7k-wait-sign', (now) => Boolean(now.button('진행 상황 보기')));
+    const hiddenNow = () => sheet(screen)?.title === '이 약속을 볼 수 없어요' && !screen.has('유나님');
+    const fail = (error: Error) => {
+      contractApi.getContract = (...args) => (args[0] === YUNA ? Promise.reject(error) : getContract(...args));
+    };
+    fail(apiError('NOT_PARTY', '', 403));
+    await refetchAll(screen, client);
+    assert.ok(await screen.until(hiddenNow));
+    // 유나님 상세는 옛것(기다림)이라 내 차례인지 알 수 없다. 거부가 이어지든 통신이 끊기든 감춘 그대로
+    changeApi.getChangeBatch = async (...args) => {
+      const batch = (await getChangeBatch(...args)) as ChangeBatch;
+      return { ...batch, items: batch.items.map((one) => ({ ...one, signed: true })) };
+    };
+    const seen: boolean[] = [];
+    for (const error of [apiError('NOT_PARTY', '', 403), apiError('NETWORK_ERROR', '', 0)]) {
+      fail(error);
+      await refetchAll(screen, client);
+      await screen.until(() => {
+        seen.push(hiddenNow());
+        return false;
+      }, 1_000);
+    }
+    assert.ok(!seen.includes(false));
+    if (end === '묶음이 끝남') {
+      changeApi.getChangeBatch = getChangeBatch;
+      changeMock.answerMockChange(changeMock.lastMockChange(YUNA)?.changeId, 'EXPIRED', AT, { endReason: 'SIGN_EXPIRED' });
+      await refetchAll(screen, client);
+      assert.ok(await left(screen));
+      assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/helper' }]);
+      return assert.equal(sheet(screen), undefined);
+    }
+    contractApi.getContract = async (...args) => ({ ...((await getContract(...args)) as object), myAction: 'SIGN_CHANGE' });
+    await refetchAll(screen, client);
+    assert.ok(await screen.until(() => screen.canPress(BOTH) && sheet(screen) === undefined));
+  });
+}
+
 // ─── 기다림과 모름 ───────────────────────────────────────
 
 test('상대가 모두 서명한 것을 막 봄: 그 전에 읽은 「기다림」을 내 서명으로 짐작하지 않고, 바로 다시 읽어 내 차례를 안다', async () => {
