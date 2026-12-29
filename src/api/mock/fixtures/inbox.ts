@@ -1,6 +1,7 @@
 // 알림함(notification) 목업 데이터, 주인 탁유진(16번 F9a, F9b)
 // 모양: API 명세 v0.6.71 API-NTF-01~04. 글과 약속은 피그마 12.20 F9b s1, s2(로그인한 박도윤)와 F9a s1(이하린, 「이하린 알림함」 스위치)을 옮기고,
 // 날짜는 그 약속을 보이는 다른 목업(contract.ts, closedStory.ts, document.ts)의 값에 맞췄다(회차 나누기는 2/1 에 요청하고 수락, 체결은 2026-11-19).
+// 글은 알림이 온 때 그대로다. 서버가 저장한 글을 나중에 바꾸지 않아 「끝난 약속이에요」 같은 지금 상태는 적지 않는다(F-NTF-06). 연체 알림은 연체가 생긴 사실만 적는다(F-NTF-03-2).
 // 내 계정 알림(PIN 잠김, 다른 휴대폰 로그인)은 tab 과 category 가 null 이라 전체(ALL) 목록에만 있고, 안 읽은 수는 total 에만 든다.
 // PIN 잠김 알림을 누르면 내 정보의 pinLocked 를 새로 읽는다. 잠긴 모습은 「PIN 잠김」 스위치(pinLocked)를 켜고 본다.
 // 읽음은 앱을 다시 켜기 전까지 목업 안에 남는다. 처음으로는 resetInboxMock.
@@ -81,8 +82,8 @@ const DOYUN_NOTICES: readonly Notice[] = [
       notificationId: 9104,
       category: 'REPAYMENT',
       type: 'OVERDUE',
-      title: '민재님이 갚을 날이 지났어요',
-      body: '눌러서 약속 보기',
+      title: '받을 돈의 상환일이 지났어요',
+      body: '앱에서 약속을 확인해 주세요.',
       contractId: MINJAE_CONTRACT_ID,
       createdAt: '2027-02-18T00:00:00Z',
     },
@@ -91,7 +92,7 @@ const DOYUN_NOTICES: readonly Notice[] = [
       category: 'CHANGE',
       type: 'CHANGE_PROPOSED',
       title: '하린님이 2회차를 나눠 갚고 싶대요',
-      body: '2-1회차 7만원 2/28, 2-2회차 3만원 3/5\n2/1에 수락했어요',
+      body: '2-1회차 7만원 2/28, 2-2회차 3만원 3/5',
       contractId: LENDER_CONTRACT_ID,
       createdAt: '2027-02-01T00:00:00Z',
     },
@@ -138,7 +139,7 @@ const DOYUN_NOTICES: readonly Notice[] = [
       category: 'TODO',
       type: 'CONCLUDED',
       title: '유나님과 약속을 맺었어요',
-      body: '끝난 약속이에요. 눌러서 약속 보기',
+      body: '눌러서 약속 보기',
       contractId: CLOSED_YUNA_ID,
       createdAt: '2026-12-03T05:00:00Z',
     },
@@ -193,7 +194,7 @@ const HARIN_NOTICES: readonly Notice[] = [
       category: 'TODO',
       type: 'PEER_SIGNED',
       title: '도윤님이 서명했어요. 하린님 차례예요',
-      body: '서명을 마친 약속이에요. 눌러서 약속 보기',
+      body: '눌러서 약속 보기',
       contractId: BORROWER_CONTRACT_ID,
       createdAt: '2026-11-19T09:35:00Z',
     },
@@ -202,7 +203,7 @@ const HARIN_NOTICES: readonly Notice[] = [
       category: 'TODO',
       type: 'CONNECT_INVITED',
       title: '도윤님이 약속 초대를 보냈어요',
-      body: '지금은 맺은 약속이에요. 눌러서 약속 보기',
+      body: '눌러서 약속 보기',
       contractId: BORROWER_CONTRACT_ID,
       createdAt: '2026-11-18T10:20:00Z',
     },
