@@ -162,8 +162,14 @@ function repayingTarget(notice: Notice, contract: ContractDetail, { installments
     if (change.requesterRole !== contract.myRole) return open(page.review(id, change.changeId));
     return open(change.batchId ? page.helper(id) : page.change(id));
   }
-  // 묶음에서 상대가 모두 서명했다는 알림(빌린 사람에게 한 번). 지금도 내가 서명할 차례일 때만 서명 화면으로. 묶음 번호는 새로 읽은 약속의 것만 쓴다
-  if (notice.type === 'PEER_SIGNED' && !lender && contract.myAction === 'SIGN_CHANGE' && change?.requesterRole === contract.myRole && isId(change.batchId)) return open(page.batchSign(change.batchId));
+  // 상대가 새 차용증에 서명했다는 알림. 지금도 내가 서명할 차례일 때만 서명 화면으로(F-NTF-06). 요청과 묶음 번호는 새로 읽은 약속의 것만 쓴다
+  if (notice.type === 'PEER_SIGNED' && contract.myAction === 'SIGN_CHANGE' && change) {
+    // 받은 쪽은 review(7b, 7e, 7h, 묶음이면 7m), 보낸 쪽은 change(7a, 7p). 두 주소 모두 내 차례면 서명부터 그린다
+    if (change.requesterRole !== contract.myRole) return open(page.review(id, change.changeId));
+    if (change.batchId == null) return open(page.change(id));
+    // 묶음은 빌린 사람만 보낸다. 여러 장에 이어서 서명한다
+    if (!lender && isId(change.batchId)) return open(page.batchSign(change.batchId));
+  }
   if (notice.type === 'REPAID' && lender && isLastPaid(notice, installments)) return open(page.received(id));
   if (notice.type === 'OVERDUE_NOTE' && lender) return open(page.overdue(id));
   return open(page.detail(id));
@@ -179,7 +185,10 @@ export function noticeTarget(notice: Notice, facts: NoticeFacts): NoticeTarget {
   if (id === null) return { kind: 'stay' };
   const result = transfer && transferTarget(id, transfer, facts);
   if (result) return result;
-  // 약속을 읽지 못했으면 약속 상세가 불러오지 못함, 볼 수 없음을 알린다
+  // 초대는 받기 전에는 당사자가 아니라 약속을 볼 수 없다(NOT_PARTY). 초대 열기(F2c)가 초대를 직접 읽어 만료, 거둠, 내 초대 아님을 알린다.
+  // 통신이 끊겨 못 읽은 때도 같다: 그 화면에 다시 불러오기가 있고, 이미 받은 초대면 스스로 지금 화면으로 넘긴다
+  if (!contract && notice.type === 'CONNECT_INVITED') return open(cardHref({ open: 'connectOpen', contractId: id }));
+  // 그 밖에 약속을 읽지 못했으면 약속 상세가 불러오지 못함, 볼 수 없음을 알린다
   if (!contract) return open(page.detail(id));
   if (isOver(contract)) return endedTarget(notice, contract, facts.installments);
   if (contract.status === 'REPAYING') return repayingTarget(notice, contract, facts);

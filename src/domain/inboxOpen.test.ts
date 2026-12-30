@@ -173,6 +173,12 @@ test('연결 단계 약속: 홈 카드와 같은 연결 화면', () => {
   assert.equal(goes(notice('CONNECT_INVITED')), DETAIL, '지금은 상환 중인 약속');
 });
 
+test('받은 초대: 약속을 못 읽으면(받기 전에는 당사자가 아님, 통신 끊김) 초대 열기, 다른 알림은 약속 상세', () => {
+  assert.equal(goes(notice('CONNECT_INVITED'), { contract: null }), '/connect/open/[contractId] contractId=42');
+  assert.equal(goes(notice('CONNECT_JOINED'), { contract: null }), DETAIL);
+  assert.equal(goes(notice('CONNECT_INVITED'), { contract: contract({ status: 'NEGOTIATING' }) }), '/contract/[id]/negotiate', '이미 받은 초대');
+});
+
 test('협상, 서명, 송금 단계는 그 단계 주소. 알림 종류가 아니라 지금 상태로 고른다', () => {
   for (const [status, path] of [['NEGOTIATING', 'negotiate'], ['SIGNING', 'sign'], ['CONCLUDED', 'fund'], ['DISBURSING', 'fund']] as const) {
     assert.equal(goes(notice('OFFER_SENT'), { contract: contract({ status }) }), `/contract/[id]/${path}`, status);
@@ -199,9 +205,21 @@ test('묶음에서 상대가 모두 서명했다는 알림: 내가 서명할 차
   assert.equal(goes(notice('PEER_SIGNED'), mine()), '/change-batch/[batchId]/sign batchId=6501');
   assert.equal(goes(notice('PEER_SIGNED', { link: { screen: 'CHANGE_BATCH', params: { batchId: 9999 } } as Notice['link'] }), mine()), '/change-batch/[batchId]/sign batchId=6501', '알림의 link 는 쓰지 않는다');
   assert.equal(goes(notice('PEER_SIGNED'), mine({ myAction: 'WAIT_CHANGE' })), DETAIL, '이미 서명했거나 상대를 기다림');
-  assert.equal(goes(notice('PEER_SIGNED'), mine({ pendingChange: change('BORROWER') })), DETAIL, '약속 하나짜리');
-  assert.equal(goes(notice('PEER_SIGNED'), { contract: lender({ myAction: 'SIGN_CHANGE', pendingChange: change('BORROWER', 6501) }) }), DETAIL, '빌려준 사람');
+  assert.equal(goes(notice('PEER_SIGNED'), { contract: lender({ myAction: 'SIGN_CHANGE', pendingChange: change('BORROWER', 6501) }) }), '/contract/[id]/change/review requestId=31', '묶음을 받은 사람은 7m');
   assert.equal(goes(notice('PEER_SIGNED'), mine({ pendingChange: null })), DETAIL);
+});
+
+test('약속 하나를 바꾸는 요청에서 상대가 서명했다는 알림: 내가 서명할 차례면 보낸 화면이나 받은 화면(둘 다 서명부터), 아니면 약속 상세(F-NTF-06)', () => {
+  const signed = (myRole: 'LENDER' | 'BORROWER', requesterRole: 'LENDER' | 'BORROWER', myAction: ContractDetail['myAction'] = 'SIGN_CHANGE') =>
+    goes(notice('PEER_SIGNED'), { contract: contract({ myRole, myAction, pendingChange: change(requesterRole) }) });
+  assert.equal(signed('BORROWER', 'BORROWER'), '/contract/[id]/change', '7a');
+  assert.equal(signed('LENDER', 'LENDER'), '/contract/[id]/change', '7p');
+  assert.equal(signed('LENDER', 'BORROWER'), '/contract/[id]/change/review requestId=31', '7b, 7e');
+  assert.equal(signed('BORROWER', 'LENDER'), '/contract/[id]/change/review requestId=31', '7h');
+  for (const myAction of ['WAIT_CHANGE', 'RESPOND_CHANGE', 'REPAY'] as const) {
+    assert.equal(signed('BORROWER', 'BORROWER', myAction), DETAIL, myAction);
+    assert.equal(signed('LENDER', 'BORROWER', myAction), DETAIL, myAction);
+  }
 });
 
 test('도우미 알림은 약속을 읽지 못해도 그 약속의 도우미', () => {
