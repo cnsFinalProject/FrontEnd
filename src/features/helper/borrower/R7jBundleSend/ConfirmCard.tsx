@@ -2,6 +2,7 @@
 
 import { Text, View } from 'react-native';
 
+import { CHECK_WORD } from '@/domain/helper';
 import { bundleChecks, type BundleCopy } from '@/domain/helperBundle';
 import type { AssistantDraftOption } from '@/types';
 import { CheckMark, ClockMark } from '@/ui/Marks';
@@ -12,9 +13,9 @@ import { CheckRing } from '../F5dHelper/parts/HelperTiles';
 import { NameCircle } from '../../shared/parts/BundleParts';
 import { styles } from './ConfirmCard.styles';
 
-type Props = { names: readonly string[]; copy: BundleCopy; option: Pick<AssistantDraftOption, 'items' | 'checks'> };
+type Props = { names: readonly string[]; copy: BundleCopy; option: Pick<AssistantDraftOption, 'items' | 'checks'>; incomeUnknown: boolean };
 
-export function ConfirmCard({ names, copy, option }: Props) {
+export function ConfirmCard({ names, copy, option, incomeUnknown }: Props) {
   return (
     <View style={styles.card}>
       <View style={styles.head}>
@@ -35,10 +36,10 @@ export function ConfirmCard({ names, copy, option }: Props) {
         </View>
       </View>
       <View style={styles.checks}>
-        {bundleChecks(option).map(({ key, ok, text }) => (
-          <View key={key} style={styles.check} accessible accessibilityLabel={`${ok ? '확인됨' : '확인 안 됨'}, ${text}`}>
-            <View style={styles.mark}>{ok ? <CheckMark size={16} color={colors.action} /> : <CheckRing state="bad" />}</View>
-            <Text style={[styles.checkText, !ok && styles.checkBad, keepAll]} {...hangulWord}>
+        {bundleChecks(option, incomeUnknown).map(({ key, state, text }) => (
+          <View key={key} style={styles.check} accessible accessibilityLabel={`${CHECK_WORD[state]}, ${text}`}>
+            <View style={styles.mark}>{state === 'ok' ? <CheckMark size={16} color={colors.action} /> : <CheckRing state={state === 'bad' ? 'bad' : 'off'} />}</View>
+            <Text style={[styles.checkText, state === 'bad' && styles.checkBad, keepAll]} {...hangulWord}>
               {keepUnits(text)}
             </Text>
           </View>

@@ -17,8 +17,9 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { BackHandler, Pressable, Text, View } from 'react-native';
 
-import { ASSISTANT_CONSENT_VERSION, useAssistantMemories, useAssistantSettings, useUpdateAssistantSettings } from '@/api/assistant';
+import { useAssistantMemories, useAssistantSettings, useUpdateAssistantSettings } from '@/api/assistant';
 import { borrowerFooterReasons, changeBlockReason, peerMemories, repayBlockReason, repayLateNote } from '@/domain/contractDetail';
+import { ASSISTANT_CONSENT_VERSION } from '@/domain/helper';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
@@ -103,12 +104,6 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
 
   const turnOn = () =>
     once((done) => {
-      // 실서버에서는 동의 버전이 정해지기 전까지 켜기를 보내지 않는다(가짜 동의 기록이 서버에 남지 않게, src/api/assistant.ts)
-      if (ASSISTANT_CONSENT_VERSION === null) {
-        toast('도우미를 켜지 못했어요', { sub: '잠시 뒤 다시 켜 주세요' });
-        done();
-        return;
-      }
       update.mutate(
         { enabled: true, consentVersion: ASSISTANT_CONSENT_VERSION },
         {

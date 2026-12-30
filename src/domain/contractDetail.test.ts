@@ -185,17 +185,18 @@ test('변경 요청 타일 「바꾸기 전」 날짜는 회차 원장과 같다
   assert.equal(changeTile(postponeRequestFor('none'), 'borrower', '박도윤')?.title, '2-2회차 3/5 → 3/12');
 });
 
-test('기억한 답은 이 약속 상대(빌려준 사람)의 답만, 상대 이름을 모르면 가르지 않는다', () => {
+test('기억한 답은 이 약속 상대(빌려준 사람)의 답과 나 자신에 대한 답(이름 null), 상대 이름을 모르면 가르지 않는다', () => {
   const memories = [
     { memoryId: 501, lenderName: '박도윤', value: '매달 5일 월급' },
     { memoryId: 502, lenderName: '최민재', value: '매달 10일 용돈' },
+    { memoryId: 503, lenderName: null, value: '3/5' },
   ];
   assert.deepEqual(
     peerMemories(memories, '박도윤').map((memory) => memory.memoryId),
-    [501],
+    [501, 503],
   );
-  assert.deepEqual(peerMemories(memories, '정유나'), []);
-  assert.equal(peerMemories(memories, null).length, 2);
+  assert.deepEqual(peerMemories(memories, '정유나'), [memories[2]]);
+  assert.equal(peerMemories(memories, null).length, 3);
 });
 
 test('버튼 막는 이유: 확인 중 > 열린 요청 > 횟수 다 씀. 갚기는 서버 payable 만 보고 상환일 전에만 안내 글', () => {

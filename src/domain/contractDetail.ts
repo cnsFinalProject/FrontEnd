@@ -43,10 +43,11 @@ export function peerCall(name: string | null | undefined): string {
 /**
  * 약속 상세(F5c s3)에 보일 기억한 답: 이 약속 상대(빌려준 사람)의 답만. API-AI-09 는 빌려준 사람별로 기억한 답을 모두 주고(F-AI-03),
  * 답에 약속 번호나 사람 번호가 없어 이름(lenderName)으로 가른다(이름이 같은 두 사람은 함께 보임, src/api/MISSING.md).
+ * 이름이 null 이면 누구 약속인지와 상관없는 나 자신에 대한 답(다음 돈이 들어오는 날)이라 어느 약속에서나 보인다.
  * 상대 이름을 아직 모르면(서버가 비워 줌) 가르지 않는다
  */
-export function peerMemories<T extends { lenderName: string }>(memories: readonly T[], peerName: string | null | undefined): T[] {
-  return peerName ? memories.filter((memory) => memory.lenderName === peerName) : [...memories];
+export function peerMemories<T extends { lenderName: string | null }>(memories: readonly T[], peerName: string | null | undefined): T[] {
+  return peerName ? memories.filter((memory) => memory.lenderName === null || memory.lenderName === peerName) : [...memories];
 }
 
 /** 대체된 회차(SUPERSEDED)를 빼고 회차 순서(1, 2-1, 2-2, 3)로 */

@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { peerCall } from '@/domain/contractDetail';
-import { draftOptionAt, firstPicked, myPicks, otherContractNote, sendResult } from '@/domain/helper';
+import { draftOptionAt, firstPicked, myPicks, otherContractId, otherContractNote, sendResult } from '@/domain/helper';
 import { cancelDialog, type MessageEdits } from '@/domain/helperBundle';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { sessionGeneration } from '@/lib/session';
@@ -294,17 +294,15 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
     if (view.kind === 'empty') return <B3Empty tabSpace={tabSpace} onHome={() => go(goHome)} />;
     if (view.kind === 'fine') return <B2Fine data={data} latest={latest} tabSpace={tabSpace} onOpen={(id) => go(() => router.push(contractPath(id)))} />;
     if (view.kind === 'running' && run) {
-      return <S2Running data={data} run={run} nameOf={nameOf} tabSpace={tabSpace} locked={locked} onLeave={() => go(goHome)} onStop={() => actions.open('a2')} />;
+      return <S2Running data={data} run={run} contracts={latest.contracts} nameOf={nameOf} tabSpace={tabSpace} locked={locked} onLeave={() => go(goHome)} onStop={() => actions.open('a2')} />;
     }
     if (view.kind === 'question' && run && latest.question) {
       const { question } = latest;
-      // 둘째 질문이 말하는 다른 약속: 같이 고른 약속이 있으면 그 약속, 아니면 고르지 않은 약속 하나
-      const other = run.contractIds[1] ?? latest.contracts.find((item) => !run.contractIds.includes(item.contractId))?.contractId;
+      const other = otherContractId(question.topic, run.contractIds, latest.contracts);
       return (
         <S3Question
           key={question.questionId}
           question={question}
-          previousAnswer={question.previousAnswer?.trim() || null}
           note={other === undefined ? null : otherContractNote(nameOf(other), data.listOf(other)?.installments)}
           tabSpace={tabSpace}
           sending={actions.busy === 'answer'}

@@ -111,6 +111,19 @@ test('7j 모자랄 돈: 이 안에 든 약속의 가장 이른 날, 모자라지
   assert.equal(lackCard(contracts, [doyun], '2027-03-01'), null);
 });
 
+test('7j 모자랄 돈: 같은 날 갚을 약속이 둘이면 나눠 온 몫 하나가 아니라 그날 모자랄 돈 전부', () => {
+  const on = (contractId: number, lacking: number, extra: object = {}, date = '2027-02-28') => ({ contractId, lenderName: '', statusLine: null, selectable: true, shortfall: { date, lacking, ...extra } });
+  const day = { needed: 140_000, balance: 20_000 };
+  const card = { label: '2월 28일에 모자랄 돈', amount: '12만원' };
+  assert.deepEqual(lackCard([on(1, 80_000, day), on(2, 40_000, day)], [doyun, yuna], '2027-02-21'), card);
+  assert.deepEqual(lackCard([on(1, 80_000, day), on(2, 40_000, day)], [doyun], '2027-02-21'), card, '한 약속만 든 안이어도 그날 전체');
+  assert.deepEqual(lackCard([on(1, 80_000), on(2, 40_000)], [doyun, yuna], '2027-02-21'), card, '옛 서버는 그날의 몫을 더한다');
+  assert.equal(lackCard([on(1, 80_000), on(2, 40_000, {}, '2027-03-09')], [doyun, yuna], '2027-02-21')?.amount, '8만원', '다른 날의 몫은 더하지 않는다');
+  assert.equal(lackCard([on(1, 80_000, { needed: 140_000, balance: null })], [doyun], '2027-02-21')?.amount, '8만원', '한 칸만 비어도 몫으로');
+  assert.equal(lackCard([on(1, 80_000, { needed: 20_000, balance: 140_000 })], [doyun], '2027-02-21')?.amount, '8만원', '뺀 값이 음수면 쓰지 않는다');
+  assert.equal(lackCard([on(1, 0, { needed: 20_000, balance: 20_000 })], [doyun], '2027-02-21'), null, '모자란 돈이 없으면 카드도 없다');
+});
+
 test('7j 큰 글: 두 분, 한 분, 세 분, 막힘, 거절 뒤', () => {
   const two = bundleCopy(['박도윤', '정유나'], false, null);
   assert.deepEqual(two, {
@@ -133,10 +146,12 @@ test('7j 큰 글: 두 분, 한 분, 세 분, 막힘, 거절 뒤', () => {
 });
 
 test('7j 자동 확인: 되는 줄은 7j 글, 안 되는 줄은 s4 와 같은 이유', () => {
-  assert.deepEqual(bundleChecks({ items: [doyun, yuna], checks: okChecks }).map((row) => row.text), ['남은 돈 합계는 그대로예요', '마지막 상환일은 그대로예요', '바뀐 날짜에 낼 돈이 있어요']);
-  const bad = bundleChecks({ items: [doyun, yuna], checks: { ...okChecks, payable: false, payableReason: '2/28에 있는 돈보다 8천원 많아요' } });
-  assert.deepEqual(bad.map((row) => row.ok), [true, true, false]);
+  assert.deepEqual(bundleChecks({ items: [doyun, yuna], checks: okChecks }, false).map((row) => row.text), ['남은 돈 합계는 그대로예요', '마지막 상환일은 그대로예요', '바뀐 날짜에 낼 돈이 있어요']);
+  const bad = bundleChecks({ items: [doyun, yuna], checks: { ...okChecks, payable: false, payableReason: '2/28에 있는 돈보다 8천원 많아요' } }, true);
+  assert.deepEqual(bad.map((row) => row.state), ['ok', 'ok', 'bad']);
   assert.equal(bad[2].text, '2/28에 있는 돈보다 8천원 많아요');
+  const unknown = bundleChecks({ items: [doyun, yuna], checks: okChecks }, true)[2];
+  assert.deepEqual([unknown.state, unknown.text], ['unknown', '갚는 날 낼 수 있는지 확인하지 못했어요']);
 });
 
 test('7j 고친 말: 안마다 약속마다 따로, 빈 말도 그대로 간다', () => {
@@ -155,14 +170,16 @@ test('7j 시트 안내: 다른 분 약속은 볼 수 없다', () => {
 });
 
 test('7j 다른 안: 함께 가는 안은 날짜만, 한 분에게만 가는 안은 금액까지', () => {
-  const both = optionView({ items: [doyun, yuna], checks: okChecks }, 0, nameOf);
+  const both = optionView({ items: [doyun, yuna], checks: okChecks }, 0, nameOf, false);
   assert.deepEqual([both.title, both.lines, both.onlyTo], ['안 1 두 약속 함께 나누기', ['도윤님 2월 28일, 3월 5일', '유나님 3월 9일, 4월 6일'], null]);
   assert.deepEqual(both.checks.map((check) => check.text), ['합계 그대로', '마지막 상환일 그대로', '낼 수 있어요']);
-  const one = optionView({ items: [doyun], checks: { ...okChecks, payable: false } }, 1, nameOf);
+  const one = optionView({ items: [doyun], checks: { ...okChecks, payable: false } }, 1, nameOf, true);
   assert.deepEqual([one.title, one.lines, one.onlyTo], ['안 2 도윤님 약속만 나누기', ['도윤님 2월 28일 7만 2천원, 3월 5일 2만 8천원'], '도윤님께만 가는 요청이에요']);
-  assert.deepEqual([one.checks[2].ok, one.checks[2].text], [false, '낼 돈이 모자라요']);
-  assert.equal(optionView({ items: [postpone], checks: okChecks }, 2, nameOf).title, '안 3 도윤님 약속만 미루기');
-  assert.equal(optionView({ items: [postpone, yuna], checks: okChecks }, 1, nameOf).title, '안 2 두 약속 함께 바꾸기');
+  assert.deepEqual([one.checks[2].state, one.checks[2].text], ['bad', '낼 돈이 모자라요']);
+  const unknown = optionView({ items: [doyun], checks: okChecks }, 1, nameOf, true).checks[2];
+  assert.deepEqual([unknown.state, unknown.text], ['unknown', '낼 수 있는지 확인하지 못했어요']);
+  assert.equal(optionView({ items: [postpone], checks: okChecks }, 2, nameOf, false).title, '안 3 도윤님 약속만 미루기');
+  assert.equal(optionView({ items: [postpone, yuna], checks: okChecks }, 1, nameOf, false).title, '안 2 두 약속 함께 바꾸기');
 });
 
 test('보낸 토스트: 기한을 모르면 첫 줄만', () => {

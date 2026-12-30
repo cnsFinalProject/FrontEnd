@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { ApiError, AssistantContract, AssistantDraft, AssistantDraftItem, AssistantLatest, AssistantRun, ChangeGroup, ChangeRequest, Installment, InstallmentList } from '../types/index.ts';
+import type { ApiError, AssistantContract, AssistantDraft, AssistantDraftItem, AssistantLatest, AssistantRun, AssistantWarning, ChangeGroup, ChangeRequest, Installment, InstallmentList } from '../types/index.ts';
 import {
   answerChips,
   answerSentence,
@@ -30,6 +30,7 @@ import {
   helperView,
   hoursLeft,
   incomeView,
+  isIncomeUnknown,
   isBundle,
   isUnknownResult,
   myPicks,
@@ -37,9 +38,11 @@ import {
   nextPayLead,
   onlySent,
   optionKey,
+  otherContractId,
   otherContractNote,
   peopleWord,
   pickRow,
+  questionView,
   rejectedLine,
   rejectionView,
   runLead,
@@ -207,13 +210,50 @@ test('고르기 줄: 알약 글은 서버 그대로, 모양과 이유만 앱이 
   });
   assert.equal(pickRow(yuna, undefined, undefined).due, null, '회차를 못 읽으면 날짜 없이');
   assert.equal(pickRow(yuna, undefined, undefined).pill.tone, 'fine');
-  assert.deepEqual(pickRow(doyun, { installments: latePlan }, undefined).pill, { text: '2만 8천원 모자람', tone: 'late', lateDays: 1 });
+  assert.deepEqual(pickRow(doyun, { installments: latePlan }, undefined).pill, { text: '연체 1일', tone: 'late', lateDays: 1 }, '연체가 모자람보다 먼저');
   const blocked = { ...doyun, selectable: false };
   const waiting = pickRow(blocked, list, { pendingChange: change('PENDING') });
   assert.deepEqual([waiting.pill.tone, waiting.reason], ['wait', '답을 기다리는 요청이 있어요']);
   const used = pickRow(blocked, list, { pendingChange: null, changeLimits: { changesUsed: 3, changesMax: 3 } as never });
   assert.deepEqual([used.pill.tone, used.reason], ['quiet', '일정을 3번 다 바꿨어요']);
   assert.equal(pickRow(blocked, list, undefined).reason, null, '모르면 이유를 지어내지 않는다');
+});
+
+test('고르기 줄, 서버가 준 열린 요청(pendingChangeStatus): 답 기다림과 서명 기다림을 가르고, 모자람 글이 와도 까닭을 말한다', () => {
+  const blocked = { ...doyun, statusLine: '2만원 모자람', selectable: false };
+  const shown = (row: ReturnType<typeof pickRow>) => [row.pill.text, row.pill.tone, row.reason];
+  const WAIT = ['답 기다림', 'wait', '답을 기다리는 요청이 있어요'];
+  const SIGN = ['서명 기다림', 'wait', '서명을 기다리는 요청이 있어요'];
+  assert.deepEqual(shown(pickRow({ ...blocked, pendingChangeStatus: 'PENDING' }, list, undefined)), WAIT, '상세를 못 읽어도 안다');
+  assert.deepEqual(shown(pickRow({ ...blocked, pendingChangeStatus: 'ACCEPTED' }, list, { pendingChange: change('PENDING') })), SIGN, '서버 값이 옛 상세보다 먼저');
+  assert.deepEqual(shown(pickRow({ ...blocked, statusLine: null, shortfall: null, pendingChangeStatus: 'ACCEPTED' }, undefined, undefined)), SIGN);
+  assert.deepEqual(shown(pickRow({ ...blocked, statusLine: '연체 1일', pendingChangeStatus: 'PENDING' }, { installments: latePlan }, undefined)), WAIT, '연체 중에도');
+  // 옛 서버: 칸이 없으면 약속 상세로
+  assert.deepEqual(shown(pickRow(blocked, list, { pendingChange: change('ACCEPTED') })), SIGN);
+  assert.deepEqual(shown(pickRow(blocked, list, { pendingChange: change('PENDING') })), WAIT);
+  // 서버가 열린 요청이 없다고 했으면 상세에 남은 옛 요청을 믿지 않는다. 남은 까닭은 횟수
+  const used = { changesUsed: 3, changesMax: 3 } as never;
+  assert.deepEqual(shown(pickRow({ ...blocked, pendingChangeStatus: null }, list, { pendingChange: change('PENDING'), changeLimits: used })), ['3번 바꿈', 'quiet', '일정을 3번 다 바꿨어요']);
+  assert.deepEqual(shown(pickRow({ ...blocked, pendingChangeStatus: null }, list, { pendingChange: change('PENDING'), changeLimits: { changesUsed: 2, changesMax: 3 } as never })), ['3번 바꿈', 'quiet', '일정을 3번 다 바꿨어요'], '상세의 횟수가 옛 값이어도');
+  const noCount = ['다 바꿈', 'quiet', '변경 횟수를 다 썼어요'];
+  assert.deepEqual(shown(pickRow({ ...blocked, pendingChangeStatus: null }, list, undefined)), noCount, '상세를 못 읽으면 숫자 없이');
+  assert.deepEqual(shown(pickRow({ ...yuna, statusLine: null, selectable: false, pendingChangeStatus: null }, undefined, undefined)), noCount, '흐린 줄에 「괜찮아요」만 뜨지 않는다');
+});
+
+test('고르기 줄, statusLine 이 null: 앱이 채우고 글과 모양이 어긋나지 않는다', () => {
+  const pill = (value: AssistantContract, installments?: Installment[]) => pickRow(value, installments && { installments }, undefined).pill;
+  assert.deepEqual(pill({ ...yuna, statusLine: null, pendingChangeStatus: null }, plan), { text: '괜찮아요', tone: 'fine', lateDays: 0 });
+  assert.deepEqual(pill({ ...doyun, statusLine: null }, plan), { text: '2만 8천원 모자람', tone: 'lack', lateDays: 0 });
+  assert.deepEqual(pill({ ...yuna, statusLine: null }, latePlan), { text: '연체 1일', tone: 'late', lateDays: 1 });
+  assert.deepEqual(pill({ ...yuna, statusLine: '연체 3일' }), { text: '연체 3일', tone: 'late', lateDays: 3 }, '회차를 못 읽어도 연체 모양');
+});
+
+test('고르기 줄, 모자람 글: 서버의 「28,000원 모자람」을 팀 표기로 만든다. 연체 글은 서버 그대로이고 모자람보다 먼저', () => {
+  const pill = (statusLine: string, extra: Partial<AssistantContract> = {}) => pickRow({ ...doyun, statusLine, ...extra }, list, undefined).pill;
+  assert.deepEqual(pill('28,000원 모자람'), { text: '2만 8천원 모자람', tone: 'lack', lateDays: 0 });
+  assert.equal(pill('2만원 모자람', { shortfall: { date: '2027-02-28', lacking: 20_000 } }).text, '2만원 모자람');
+  assert.deepEqual(pill('연체 3일'), { text: '연체 3일', tone: 'late', lateDays: 3 });
+  assert.equal(pill('28,000원 모자람', { shortfall: null }).text, '28,000원 모자람', '금액을 모르면 서버 글 그대로');
 });
 
 test('카드로 보일 약속: 밀린 약속 > 모자란 약속 > 처음 고른 약속', () => {
@@ -232,6 +272,29 @@ test('s1 카드와 낼 돈: 피그마 글 그대로', () => {
   assert.equal(lack.balance, '7만 2천원');
   assert.equal(focusView(doyun, plan, '2027-02-28').tile?.sub, '2회차, 오늘이에요');
   assert.equal(focusView({ ...doyun, shortfall: { date: '2027-02-28', lacking: 28_000 } }, plan, TODAY).balance, null, '잔액이 없으면 줄을 빼려고 null');
+});
+
+test('모자라는 날이 뒤 회차: 말풍선, 카드, 타일, 고르기 줄, 만드는 중이 모두 그날의 회차를 말한다', () => {
+  const at = (date: string): AssistantContract => ({ ...doyun, shortfall: { date, lacking: 28_000, balance: 72_000 } });
+  const last = [plan[0], plan[1], { ...plan[2], amount: 120_000 } as Installment];
+  const value = focusView(at('2027-03-31'), last, TODAY);
+  assert.deepEqual([value.bubble.lead, value.card?.label], ['3/31(수) 3회차', '3/31(수)에 모자란 돈']);
+  assert.deepEqual(value.tile, { title: '3/31(수)에 낼 돈', sub: '3회차, 38일 남았어요', amount: '12만원' });
+  assert.deepEqual(value.card?.bars.map((bar) => bar.state), ['paid', 'current', 'future'], '막대는 회차 원장 그대로');
+  assert.equal(pickRow(at('2027-03-31'), { installments: last }, undefined).due, '3/31(수) 12만원');
+  const running = { name: '박도윤', items: last, lackDate: '2027-03-31' };
+  assert.equal(runLead([running]), '도윤님 3회차');
+  assert.equal(stepViews(['가', '나', '다', '라', '마'].map((name) => ({ name, done: false })), [running])[0].sub, '도윤님 약속, 3회차 3/31(수) 12만원');
+  // 그날의 회차를 못 찾으면 날짜만
+  for (const items of [plan, [plan[1], { ...plan[1], installmentId: 99, label: '9', dueDate: '2027-03-15', status: 'PAID' } as Installment]]) {
+    const blind = focusView(at('2027-03-15'), items, TODAY);
+    assert.deepEqual([blind.bubble.lead, blind.card?.label, blind.tile], ['3/15(월)', '3/15(월)에 모자란 돈', null]);
+  }
+  assert.equal(pickRow(at('2027-03-15'), list, undefined).due, '3/15(월)');
+  assert.equal(runLead([{ ...running, lackDate: '2027-03-15' }]), '도윤님 약속');
+  // 밀린 회차가 있으면 그것이 먼저, 고를 수 없는 줄은 다음 회차
+  assert.equal(focusView(at('2027-03-31'), latePlan, '2027-03-01').bubble.lead, '2회차 10만원');
+  assert.equal(pickRow({ ...at('2027-03-31'), selectable: false, pendingChangeStatus: 'PENDING' }, list, undefined).due, '2/28(일) 10만원');
 });
 
 test('b13 연체 카드와 모자라지 않은 약속, 회차를 못 읽은 약속', () => {
@@ -273,10 +336,32 @@ test('b7 거절 칸: 이유와 기한은 있을 때만, 기한 지남은 끝난 
   assert.equal(rejectionView({ ...rejection, reason: null }, '박도윤', undefined, null).title, '요청 기한이 지났어요', '모르면 상대 탓으로 말하지 않는다');
 });
 
+test('b7 서버 answer: 이력을 못 찾아도 거절과 기한 지남을 가른다. 이력과 다르면 answer 가 먼저', () => {
+  const kept = '원래 약속은 그대로예요';
+  const silent = { ...rejection, answer: 'REJECTED', reason: null } as const;
+  assert.deepEqual(rejectionView(silent, '박도윤', undefined, null), { title: '2/22(월) 도윤님이 거절했어요', reason: null, note: kept });
+  assert.deepEqual(rejectionView({ ...silent, answer: 'EXPIRED' }, '박도윤', undefined, null), { title: '요청 기한이 지났어요', reason: null, note: kept });
+  assert.equal(rejectionView({ ...silent, answer: null }, '박도윤', undefined, null).title, '요청 기한이 지났어요');
+  assert.equal(rejectionView(silent, '박도윤', { status: 'EXPIRED', endReason: 'SIGN_EXPIRED' }, null).title, '2/22(월) 도윤님이 거절했어요');
+  assert.equal(rejectionView({ ...silent, answer: 'EXPIRED' }, '박도윤', { status: 'REJECTED' }, null).title, '요청 기한이 지났어요');
+  assert.equal(rejectionView({ ...silent, answer: 'EXPIRED' }, '박도윤', { status: 'EXPIRED', endReason: 'SIGN_EXPIRED' }, null).title, '2/22(월) 서명할 시간이 지났어요', '같으면 이력의 끝난 이유까지');
+});
+
+test('b7 거절 이유: 글이 없으면 이력의 글, 그것도 없으면 고른 칩의 글', () => {
+  const reasonOf = (reason: string | null, ended: Partial<ChangeRequest>) => rejectionView({ ...rejection, answer: 'REJECTED', reason }, '박도윤', { status: 'REJECTED', ...ended }, null).reason;
+  assert.equal(reasonOf(null, { rejectReasonCode: 'DATE', rejectMessage: null }), '날짜');
+  assert.equal(reasonOf(null, { rejectReasonCode: 'MORE_INSTALLMENTS', rejectMessage: ' ' }), '회차가 늘어나요');
+  assert.equal(reasonOf(null, { rejectReasonCode: 'DATE', rejectMessage: '한 번에 받고 싶어요' }), '한 번에 받고 싶어요');
+  assert.equal(reasonOf('3/5는 어려워요', { rejectReasonCode: 'DATE' }), '3/5는 어려워요');
+  assert.equal(reasonOf(null, { rejectReasonCode: null }), null);
+  assert.equal(rejectionView({ ...rejection, reason: null }, '박도윤', { status: 'EXPIRED', rejectReasonCode: 'DATE' }, null).reason, null, '기한 지남에는 거절 이유가 없다');
+});
+
 test('b7 이 말하는 요청: 내가 도우미로 보내 끝난 것. 그 뒤 상대의 새 요청이나 직접 보낸 요청은 아니다', () => {
   const ended = (changeId: number, status: ChangeRequest['status'], extra: Partial<ChangeRequest> = {}) => change(status, { changeId, answeredAt: '2027-02-22T01:00:00Z', ...extra });
   const group = (reproposeUntil: string | null, ...requests: ChangeRequest[]): ChangeGroup => ({ changeGroupId: 1, status: 'OPEN', reproposeUntil, requests });
-  const pick = (...groups: ReturnType<typeof group>[]) => endedRequest({ groups }, '2027-02-22');
+  let answer: 'REJECTED' | 'EXPIRED' | undefined;
+  const pick = (...groups: ReturnType<typeof group>[]) => endedRequest({ groups }, { date: '2027-02-22', answer });
   const late = ended(1, 'EXPIRED', { endReason: 'SIGN_EXPIRED' });
   const asked = ended(2, 'PENDING', { requesterRole: 'LENDER', source: 'MANUAL', answeredAt: null });
   for (const found of [pick(group(null, late, asked)), pick(group(null, late), group(null, asked))]) {
@@ -290,7 +375,13 @@ test('b7 이 말하는 요청: 내가 도우미로 보내 끝난 것. 그 뒤 �
   assert.equal(pick(group(null, ended(6, 'EXPIRED', { answeredAt: null, expiresAt: '2027-02-21T16:00:00Z' })))?.request.changeId, 6);
   assert.equal(pick(group(null, asked)), undefined);
   assert.equal(pick(group('2027-02-20', ended(7, 'REJECTED', { answeredAt: '2027-02-15T01:00:00Z' }))), undefined, '앞서 거절된 다른 요청을 지금 요청으로 쓰지 않는다');
-  assert.equal(endedRequest(undefined, '2027-02-22'), undefined);
+  assert.equal(endedRequest(undefined, { date: '2027-02-22' }), undefined);
+  // 서버 answer 와 결과가 다른 요청은 다른 요청일 수 있다: 같은 날 결과까지 같은 것을 고르고, 없으면 쓰지 않는다
+  answer = 'REJECTED';
+  assert.equal(pick(group('2027-02-27', refused, ended(8, 'EXPIRED')))?.request.changeId, 3, '같은 날 뒤에 기한이 지난 다른 요청이 있어도');
+  assert.equal(pick(group('2027-02-27', late)), undefined);
+  answer = 'EXPIRED';
+  assert.equal(pick(group('2027-02-27', refused)), undefined, '다시 요청 기한도 쓰지 않는다');
 });
 
 test('s2 단계: 다섯이면 피그마 이름, 아니면 서버 이름에서 가운데 점만 바꾼다', () => {
@@ -346,14 +437,26 @@ test('요청안 카드: 총액과 남은 돈은 서버 값, 막대는 낸 회차
 });
 
 test('보내기 전 확인: 되고 안 되고는 서버 값, 이유 글', () => {
-  assert.deepEqual(checkRows({ items: [split], checks: okChecks }).map((row) => row.text), ['남은 돈 20만원 그대로', '마지막 갚는 날 3/31 그대로', '갚는 날마다 있는 돈으로 낼 수 있어요']);
+  assert.deepEqual(checkRows({ items: [split], checks: okChecks }, false).map((row) => row.text), ['남은 돈 20만원 그대로', '마지막 갚는 날 3/31 그대로', '갚는 날마다 있는 돈으로 낼 수 있어요']);
   assert.equal(blockedReason({ items: [split], checks: okChecks }), null);
   assert.equal(blockedReason({ items: [split], checks: { ...okChecks, payable: false, payableReason: '2/28에 있는 돈보다 8천원 많아요' } }), '2/28에 있는 돈보다 8천원 많아요');
   assert.equal(blockedReason({ items: [split], checks: { ...okChecks, payable: false } }), '갚는 날 있는 돈으로 낼 수 없어요');
   assert.equal(blockedReason({ items: [split], checks: { ...okChecks, totalSame: false } }), '남은 돈과 합계가 달라요');
   assert.equal(blockedReason({ items: [split], checks: { ...okChecks, lastDateSame: false } }), '마지막 갚는 날이 3/31로 바뀌어요');
-  assert.equal(changesLeftText(3), '변경 3번 남음');
+  assert.equal(changesLeftText({ changesMax: 3, changesUsed: 1 }), '변경 2번 남음');
+  assert.equal(changesLeftText({ changesMax: 3, changesUsed: 4 }), '변경 0번 남음');
   assert.deepEqual([peopleWord(2), peopleWord(3), peopleWord(5)], ['두 분', '세 분', '5분']);
+});
+
+test('낼 수 있는지 확인하지 못함(INCOME_UNKNOWN): 낼 수 있다고도 없다고도 하지 않고 막지 않는다. 안 된다는 서버 값이 먼저', () => {
+  const unknown = [{ contractId: 2 }, { code: 'INCOME_UNKNOWN' }];
+  assert.deepEqual([isIncomeUnknown(unknown), isIncomeUnknown([{ code: 'REVISE_DECLINED' }, '정유나']), isIncomeUnknown(undefined)], [true, false, false]);
+  const option = { items: [split], checks: okChecks };
+  assert.deepEqual(checkRows(option, true).map((row) => row.state), ['ok', 'ok', 'unknown']);
+  assert.equal(checkRows(option, true)[2].text, '갚는 날 낼 수 있는지 확인하지 못했어요');
+  assert.equal(blockedReason(option), null);
+  const short = { items: [split], checks: { ...okChecks, payable: false } };
+  assert.deepEqual([checkRows(short, true)[2].state, checkRows(short, true)[2].text], ['bad', '갚는 날 있는 돈으로 낼 수 없어요']);
 });
 
 test('보낸 것: 열린 요청의 값만 쓰고, 모르면 초안으로 채우지 않는다', () => {
@@ -389,12 +492,57 @@ test('요청안 말풍선: b6 보낼 수 없음이 b11, s4 보다 먼저', () =>
 
 test('b5 안내: 문자열 이름, 약속 번호, 문장(이름 모름)', () => {
   const contracts = [doyun, yuna];
-  assert.equal(warningView([], contracts, ['박도윤']), null);
-  assert.equal(warningView(undefined, contracts, ['박도윤']), null);
-  assert.equal(warningView(['정유나'], contracts, ['박도윤'])?.title, '유나님 약속은 불러오지 못했어요');
-  assert.equal(warningView([{ contractId: 2 }], contracts, ['박도윤'])?.title, '유나님 약속은 불러오지 못했어요');
-  assert.equal(warningView(['일부 약속을 읽지 못함'], contracts, ['박도윤'])?.title, '일부 약속은 불러오지 못했어요');
-  assert.deepEqual(warningView([{ contractId: 2 }], contracts, ['박도윤'])?.lines, ['그래서 도윤님 약속만 바꾸는 안이에요', '못 불러온 약속 때문에 돈이 모자랄 수 있어요']);
+  assert.equal(warningView([], contracts, ['박도윤'], true), null);
+  assert.equal(warningView(undefined, contracts, ['박도윤'], true), null);
+  assert.equal(warningView(['정유나'], contracts, ['박도윤'], true)?.title, '유나님 약속은 불러오지 못했어요');
+  assert.equal(warningView([{ contractId: 2 }], contracts, ['박도윤'], true)?.title, '유나님 약속은 불러오지 못했어요');
+  assert.equal(warningView(['일부 약속을 읽지 못함'], contracts, ['박도윤'], true)?.title, '일부 약속은 불러오지 못했어요');
+  assert.deepEqual(warningView([{ contractId: 2 }], contracts, ['박도윤'], true)?.lines, ['그래서 도윤님 약속만 바꾸는 안이에요', '못 불러온 약속 때문에 돈이 모자랄 수 있어요']);
+});
+
+test('질문 모양: 무엇을 묻는지는 topic, 첫 번째 답은 있을 때만. topic 이 없으면 앞 답으로 고른다', () => {
+  const base = { questionId: 'q', text: '?', chips: [], recentIncome: [{ date: '2027-02-05', amount: 420_000 }] };
+  const income = { title: null, dates: '2/5에 들어왔어요' };
+  const ONE = '하나만 물어볼게요';
+  const MORE = '하나 더 물어볼게요';
+  // 서버는 앞 답을 주지 않고, 들어온 돈은 어느 질문에나 준다
+  assert.deepEqual(questionView({ ...base, topic: 'SHARE_DELAY' }), { lead: ONE, sharing: true, answer: null, income: null });
+  assert.deepEqual(questionView({ ...base, topic: 'SHARE_DELAY', previousAnswer: '3/5 월급' }), { lead: MORE, sharing: true, answer: '3/5에 월급이 들어와요', income: null });
+  assert.deepEqual(questionView({ ...base, topic: 'NEXT_INCOME_DATE' }), { lead: ONE, sharing: false, answer: null, income });
+  assert.deepEqual(questionView({ ...base, topic: 'NEXT_INCOME_DATE', previousAnswer: '이 약속만 바꿔요' }), { lead: MORE, sharing: false, answer: '이 약속만 바꿔요', income });
+  assert.deepEqual(questionView(base), { lead: ONE, sharing: false, answer: null, income });
+  assert.deepEqual(questionView({ ...base, previousAnswer: '3/5 월급' }), { lead: MORE, sharing: true, answer: '3/5에 월급이 들어와요', income: null });
+});
+
+test('같이 바꿀지 묻는 약속: 고르지 않은 약속이 하나일 때만 안다', () => {
+  const contracts = [1, 2, 3].map((contractId) => ({ contractId }));
+  assert.equal(otherContractId('SHARE_DELAY', [1], contracts.slice(0, 2)), 2);
+  assert.equal(otherContractId('SHARE_DELAY', [1, 2], contracts), 3, '같이 고른 약속을 묻는 것이 아니다');
+  assert.equal(otherContractId('SHARE_DELAY', [1], contracts), undefined, '둘이면 어느 쪽인지 모른다');
+  assert.equal(otherContractId('SHARE_DELAY', [1, 2], contracts.slice(0, 2)), 2);
+  assert.equal(otherContractId(undefined, [1, 2], contracts), 2);
+  assert.equal(otherContractId(undefined, [1], contracts), 2);
+});
+
+test('다시 부탁을 들어줄 수 없음(REVISE_DECLINED): 못 불러온 약속으로 세지 않고, 같이 오면 두 뜻이 모두 보인다', () => {
+  const contracts = [doyun, yuna];
+  const show = (...warnings: AssistantWarning[]) => warningView(warnings, contracts, ['박도윤'], true);
+  const DECLINED = { code: 'REVISE_DECLINED' };
+  const title = '그 부탁대로는 바꿀 수 없어요';
+  const kept = '전에 짠 요청안을 그대로 보여 드려요';
+  const lost = ['유나님 약속은 불러오지 못했어요', '그래서 도윤님 약속만 바꾸는 안이에요', '못 불러온 약속 때문에 돈이 모자랄 수 있어요'];
+  assert.deepEqual(show(DECLINED), { title, lines: [kept] });
+  assert.deepEqual(show(DECLINED, DECLINED), { title, lines: [kept] });
+  assert.deepEqual(show({ contractId: 2, lenderName: '정유나' }, DECLINED), { title, lines: [kept, ...lost] });
+  assert.deepEqual(show({ contractId: 2 }, DECLINED, { contractId: 2, lenderName: '정유나' }, DECLINED), { title, lines: [kept, ...lost] }, '같은 경고가 두 번 와도 한 번만');
+  assert.equal(show({ code: 'SOMETHING_NEW' }), null, '모르는 code 를 못 불러왔다고 하지 않는다');
+  const INCOME = { code: 'INCOME_UNKNOWN' };
+  const income = ['낼 수 있는지 확인하지 못했어요', '지난 3달 들어온 돈을 찾지 못했어요', '갚는 날에 낼 돈이 있을지 보고 보내 주세요'];
+  assert.deepEqual(show(INCOME), { title: income[0], lines: income.slice(1) });
+  assert.deepEqual(show(INCOME, { contractId: 2 }), { title: lost[0], lines: [...lost.slice(1), ...income] });
+  assert.deepEqual(show(INCOME, DECLINED), { title, lines: [kept, ...income] });
+  assert.deepEqual(show({ contractId: 2 }, INCOME, DECLINED, INCOME), { title, lines: [kept, ...lost, ...income] }, '셋이 모두 와도 다 보인다');
+  assert.equal(warningView([INCOME], contracts, ['박도윤'], false), null, '낼 수 없다고 한 안에는 말하지 않는다');
 });
 
 test('b11 거절 줄: 요청안에 거절된 약속이 있고 이유가 있을 때만', () => {
@@ -402,6 +550,9 @@ test('b11 거절 줄: 요청안에 거절된 약속이 있고 이유가 있을 �
   assert.deepEqual(rejectedLine(value, [split]), { title: '도윤님이 거절했어요: 「3/5는 어려워요」', note: '이 이유를 넣어 다시 짰어요' });
   assert.equal(rejectedLine(value, [{ ...split, contractId: 2 }]), null);
   assert.equal(rejectedLine(latest({ lastRejection: { ...rejection, reason: null } }), [split]), null);
+  assert.equal(rejectedLine(latest({ lastRejection: { ...rejection, answer: 'REJECTED', reason: null } }), [split]), null);
+  assert.equal(rejectedLine(latest({ lastRejection: { ...rejection, answer: 'EXPIRED' } }), [split]), null, '기한이 지난 것을 거절이라 하지 않는다');
+  assert.ok(rejectedLine(latest({ lastRejection: { ...rejection, answer: 'REJECTED' } }), [split]));
 });
 
 test('남은 시간: 시간, 한 시간 아래는 분, 지났거나 모르면 없음', () => {

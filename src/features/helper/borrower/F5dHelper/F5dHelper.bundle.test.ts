@@ -426,6 +426,52 @@ test('7j 화면 안 칸으로 다시 부탁: 빈 말은 보내지 않고, 보내
   assert.deepEqual(texts, ['조금 나중으로']);
 });
 
+test('7j 낼 수 있는지 확인하지 못함: 안내, 중립 확인 줄, 다른 안 시트와 고른 안까지 낼 수 있다고 하지 않고 보내기는 된다', async () => {
+  const screen = await open7j('7j-income');
+  const spoken = (text: string) => (screen.parts('View') as { accessibilityLabel?: string }[]).some((part) => part.accessibilityLabel === text);
+  const unsure = () => {
+    assert.ok(spoken('낼 수 있는지 확인하지 못했어요, 지난 3달 들어온 돈을 찾지 못했어요, 갚는 날에 낼 돈이 있을지 보고 보내 주세요'));
+    assert.ok(spoken('확인하지 못함, 갚는 날 낼 수 있는지 확인하지 못했어요'));
+    assert.ok(!screen.has('낼 돈이 있어요') && !screen.has('낼 수 있어요'));
+    assert.deepEqual([screen.parts('CheckMark').length, screen.has('!')], [2, false], '체크는 합계와 마지막 날 둘뿐, 막힘 표시도 없다');
+  };
+  unsure();
+  await tap(screen, '다른 안 보기');
+  for (const plan of ['안 1', '안 2']) assert.ok(link(screen, plan)?.accessibilityLabel?.includes('낼 수 있는지 확인하지 못했어요'), plan);
+  assert.ok(!screen.has('낼 수 있어요'));
+  await tap(screen, '안 2');
+  await screen.press('고른 안으로 돌아가기');
+  unsure();
+  assert.ok(able(screen, '이대로 도윤님께 보내기'));
+});
+
+test('7j 모자랄 돈: 같은 날 갚을 두 약속이면 그날 모자랄 돈 전부를 보인다', async () => {
+  const mock = helperMock as unknown as { mockAssistantLatest: (...args: unknown[]) => { contracts: object[] } };
+  const read = mock.mockAssistantLatest;
+  mock.mockAssistantLatest = (...args) => {
+    const value = read(...args);
+    return { ...value, contracts: value.contracts.map((item, at) => ({ ...item, shortfall: { date: '2027-02-28', needed: 140_000, balance: 20_000, lacking: at === 0 ? 80_000 : 40_000 } })) };
+  };
+  const screen = await open7j();
+  assert.ok((screen.parts('View') as { accessibilityLabel?: string }[]).some((part) => part.accessibilityLabel === '2월 28일에 모자랄 돈, 12만원'));
+});
+
+test('7j 다시 부탁을 들어줄 수 없음: 앞의 안으로 돌아와 안내를 보인다. 못 불러온 약속 안내도 남는다', async () => {
+  for (const [scenario, lost] of [[undefined, false], ['7j-warning', true]] as const) {
+    const screen = await (scenario ? open7j(scenario) : open7j());
+    await screen.run(() => (screen.parts('Field')[0] as { onChangeText: (text: string) => void }).onChangeText('회차를 빼 줘'));
+    await tap(screen, '다시 부탁하기');
+    assert.ok(await screen.until(() => !on7j(screen)));
+    assert.ok(await screen.until(() => on7j(screen), 15_000), scenario);
+    const spoken = (screen.parts('View') as { accessibilityLabel?: string }[]).map((part) => part.accessibilityLabel).find((label) => label?.startsWith('그 부탁대로는'));
+    assert.ok(spoken?.startsWith('그 부탁대로는 바꿀 수 없어요, 전에 짠 요청안을 그대로 보여 드려요'), '화면 낭독');
+    assert.equal(spoken?.includes('민재님 약속은 불러오지 못했어요'), lost);
+    assert.ok(screen.has('그 부탁대로는 바꿀 수 없어요') && screen.has('전에 짠 요청안을 그대로 보여 드려요'));
+    assert.equal(screen.has('불러오지 못했어요'), lost);
+    await closeScreens();
+  }
+});
+
 test('하단 탭: 7j, 7k, 7l 이 보이는 동안만 숨고, 다른 탭으로 가거나 화면이 닫히면 다시 보인다', async () => {
   const screens: [string, (screen: Screen) => boolean][] = [['7j', on7j], ['7k', (screen) => bubble(screen) === '답을 기다려요'], ['7l', (screen) => screen.has('도우미가 다시 짜지 않아요')]];
   for (const [scenario, ready] of screens) {

@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { peerCall } from '@/domain/contractDetail';
-import { changesLeftText } from '@/domain/helper';
+import { changesLeft, changesLeftText } from '@/domain/helper';
 import { messageNote, planRows, planTitle, type PlanRow } from '@/domain/helperBundle';
 import type { AssistantDraftItem, ChangeLimits } from '@/types';
 import { InfoPill } from '@/ui/InfoPill';
@@ -23,7 +23,6 @@ type CardProps = {
 
 export function PlanCard({ item, name, limits }: CardProps) {
   const rows = planRows(item);
-  const left = limits ? Math.max(0, limits.changesMax - limits.changesUsed) : null;
   const title = planTitle(item);
   const why = item.checked ? '' : item.why.trim();
   return (
@@ -35,11 +34,11 @@ export function PlanCard({ item, name, limits }: CardProps) {
             <Text style={styles.unpickedText}>체크 안 한 약속</Text>
           </View>
         )}
-        {left === null ? null : (
+        {limits ? (
           <View style={styles.left}>
-            <InfoPill text={changesLeftText(left)} strong={`${left}번`} />
+            <InfoPill text={changesLeftText(limits)} strong={`${changesLeft(limits)}번`} />
           </View>
-        )}
+        ) : null}
       </View>
       <Text style={[styles.title, keepAll]} accessibilityRole="header" accessibilityLabel={title} {...hangulWord}>
         {keepUnits(title)}

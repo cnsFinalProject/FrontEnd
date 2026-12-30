@@ -1,6 +1,6 @@
 // F5c s3 기억한 답 보기, 고치기(12.19 2243:1718): 「도우미가 기억한 답」 + 「AI 도우미」, 답마다 타일(「고치기」 → F5d, 「지우기」),
 // 「도우미 끄기」 줄(빨강, → a4). 주인 탁유진. 빈 목록, 불러오는 중, 실패도 같은 판 안에 한 줄로 보인다.
-// 보이는 글은 피그마 그대로(2243:2313 답, 물은 것)이고, 읽기 도구 글에는 누구에게 한 답인지(빌려준 사람 「도윤님」)를 앞에 붙인다.
+// 보이는 글은 피그마 그대로(2243:2313 답, 물은 것)이고, 읽기 도구 글에는 누구와의 약속에 대한 답인지(빌려준 사람 「도윤님」)를 앞에 붙인다. 나 자신에 대한 답이면 붙일 이름이 없다.
 
 import { Pressable, Text, View } from 'react-native';
 
@@ -30,15 +30,16 @@ export function HelperMemory({ memories, loading, failed, onRetry, onEdit, onDel
       <SectionTitle text="도우미가 기억한 답" />
       {memories && memories.length > 0
         ? memories.map((memory) => {
-            const lender = peerCall(memory.lenderName);
+            const lender = memory.lenderName ? [peerCall(memory.lenderName)] : [];
+            const spoken = [...lender, memory.value];
             return (
               <View key={memory.memoryId} style={[styles.tile, styles.memory]}>
-                <View style={styles.memoryText} accessible accessibilityLabel={`${lender}, ${memory.value}, ${memory.question}`}>
+                <View style={styles.memoryText} accessible accessibilityLabel={[...spoken, memory.question].join(', ')}>
                   <Text style={styles.memoryValue}>{memory.value}</Text>
                   <Text style={styles.memoryQuestion}>{memory.question}</Text>
                 </View>
-                <Badge label="고치기" onPress={onEdit} accessibilityLabel={`${lender} ${memory.value} 고치기`} />
-                <Badge label="지우기" onPress={() => onDelete(memory)} accessibilityLabel={`${lender} ${memory.value} 지우기`} />
+                <Badge label="고치기" onPress={onEdit} accessibilityLabel={[...spoken, '고치기'].join(' ')} />
+                <Badge label="지우기" onPress={() => onDelete(memory)} accessibilityLabel={[...spoken, '지우기'].join(' ')} />
               </View>
             );
           })
