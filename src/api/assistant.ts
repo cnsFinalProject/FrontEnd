@@ -4,6 +4,7 @@
 //   API-AI-01 GET    /assistant/settings              도우미 켜짐 여부와 동의한 버전(처음에는 꺼짐)
 //   API-AI-02 PUT    /assistant/settings              켜기(동의 버전 필요, domain/helper ASSISTANT_CONSENT_VERSION), 끄기(기억한 답도 지움)
 //   API-AI-09 GET    /assistant/memories              기억한 답 목록(빌려준 사람별)
+//   API-AI-10 PUT    /assistant/memories/{memoryId}   기억한 답 하나 고치기. 도우미는 다음 실행부터 고친 답을 쓴다
 //   API-AI-11 DELETE /assistant/memories/{memoryId}   기억한 답 하나 지우기. 되살리는 API 는 없다
 //   API-AI-03 GET    /assistant/runs/latest           마지막 실행, 질문, 요청안, 고를 약속(도우미 탭 F5d 가 이 값으로 화면을 고른다)
 //   API-AI-04 POST   /assistant/runs                  요청안 만들기(헤더 Idempotency-Key, 202)
@@ -11,7 +12,7 @@
 //   API-AI-06 POST   /assistant/drafts/{draftId}/discard  이 안 버리기
 //   API-AI-07 POST   /assistant/runs/{runId}/stop     그만두기(errorCode STOPPED_BY_USER)
 //   API-AI-08 POST   /assistant/drafts/{draftId}/revise   글로 다시 부탁하기(헤더 Idempotency-Key, 202)
-// API-AI-10(기억한 답 고치기)은 쓰는 화면이 없어 만들지 않았다. 경로 기준은 F5d 부터 v0.6.57. 요청안 보내기는 src/api/change.ts.
+// 경로 기준은 F5d 부터 v0.6.57. 요청안 보내기는 src/api/change.ts.
 // 답과 부탁 글, 거래 날짜, 금액은 로그와 저장소에 남기지 않는다.
 
 import { type UseQueryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,6 +24,7 @@ import {
   mockAssistantMemories,
   mockAssistantSettings,
   mockDeleteAssistantMemory,
+  mockUpdateAssistantMemory,
   mockUpdateAssistantSettings,
 } from '@/api/mock/fixtures/assistant';
 import {
@@ -43,12 +45,14 @@ import {
 } from '@/api/mock/fixtures/helper';
 import { withMockRepays } from '@/api/mock/fixtures/repayStory';
 import { kstDateOf } from '@/domain/dates';
+import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
 import { getDevFlags, type DevFlags } from '@/store/devState';
 import type {
   AssistantAnswer,
   AssistantLatest,
   AssistantMemory,
+  AssistantMemoryUpdated,
   AssistantRunAccepted,
   AssistantRunStatus,
   AssistantSettings,
@@ -79,6 +83,14 @@ export async function getAssistantMemories(): Promise<AssistantMemory[]> {
   if (USE_MOCK) return mockCall((flags) => mockAssistantMemories(flags.helperOff));
   const { memories } = await request<{ memories: AssistantMemory[] }>('/assistant/memories');
   return memories;
+}
+
+/** API-AI-10 기억한 답 하나 고치기. 서버가 개인정보를 가릴 수 있어 화면은 돌려받은 value 를 쓴다. 오류: MEMORY_NOT_FOUND(404) */
+export async function updateAssistantMemory(memoryId: number, value: string): Promise<AssistantMemoryUpdated> {
+  if (USE_MOCK) {
+    return mockCall(() => mockUpdateAssistantMemory(memoryId, value, mockHelperNow()) ?? mockFail('MEMORY_NOT_FOUND', '기억한 답을 찾을 수 없어요.', 404));
+  }
+  return request<AssistantMemoryUpdated>(`/assistant/memories/${encodeURIComponent(String(memoryId))}`, { method: 'PUT', body: { value } });
 }
 
 /** API-AI-11 기억한 답 하나 지우기(204) */
@@ -231,6 +243,32 @@ export function useUpdateAssistantSettings() {
     onSettled: (_saved, _error, _body, sent) => {
       if (sent?.generation !== sessionGeneration()) return;
       void queryClient.invalidateQueries({ queryKey: assistantKeys.all });
+    },
+  });
+}
+
+/**
+ * 기억한 답 고치기. 되면 캐시의 그 답만 서버가 준 값으로 바꾸고, 끝나면(성공, 실패 모두) 목록을 다시 읽는다.
+ * 요청 기록에 답을 남기지 않는다: 보낼 답은 sealOnce 로 감싸고, 서버가 준 답은 요청 함수 안에서 목록에 적고 돌려주지 않는다(gcTime 0 은 pin.ts 와 같음).
+ * 보낸 뒤 계정이 바뀌었으면 늦은 응답을 버린다
+ */
+export function useUpdateAssistantMemory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ memoryId, value }: { memoryId: number; value: Sealed<string> }): Promise<void> => {
+      const generation = sessionGeneration();
+      const saved = await updateAssistantMemory(memoryId, value());
+      if (generation !== sessionGeneration()) return;
+      queryClient.setQueryData<AssistantMemory[]>(assistantKeys.memories, (memories) =>
+        memories?.map((memory) => (memory.memoryId === memoryId ? { ...memory, value: saved.value, updatedAt: saved.updatedAt } : memory)),
+      );
+    },
+    networkMode: 'always',
+    gcTime: 0,
+    onMutate: () => ({ generation: sessionGeneration() }),
+    onSettled: (_done, _error, _edit, sent) => {
+      if (sent?.generation !== sessionGeneration()) return;
+      void queryClient.invalidateQueries({ queryKey: assistantKeys.memories });
     },
   });
 }

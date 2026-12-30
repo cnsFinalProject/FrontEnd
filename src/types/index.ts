@@ -1429,6 +1429,9 @@ export type AssistantMemory = {
   updatedAt: string;
 };
 
+/** API-AI-10 응답. value 는 서버가 저장한 값(개인정보를 가렸을 수 있음) */
+export type AssistantMemoryUpdated = Pick<AssistantMemory, 'memoryId' | 'value' | 'updatedAt'>;
+
 export type AssistantRunStatus = 'RUNNING' | 'NEEDS_USER' | 'SUCCEEDED' | 'FAILED';
 
 /**
