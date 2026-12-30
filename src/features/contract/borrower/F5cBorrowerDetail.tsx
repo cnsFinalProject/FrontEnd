@@ -3,7 +3,7 @@
 // 회차 원장, 상환 일정 도우미, 차용증), 「상환 알림 설정은 내 정보에서 ›」(F10h), 아래 고정 「일정 바꾸기 요청」(7a) + 「2-2회차 3만원 갚기」(F6a, F6g).
 // 갚기 버튼은 서버 payable 로만 켠다. 꺼져 있으면 흐리게 + 이유(상환일 전 「3/5(금)부터 갚을 수 있어요」, 12.19 결정).
 // 도우미 「열기 ›」: 켜져 있으면 F5d, 꺼져 있으면 s2 켜기 동의(→ a3 → 켜짐, F5d). s3 기억한 답은 도우미가 켜져 있을 때만 도우미 줄 바로 아래
-// 「기억한 답 ›」로 연다(피그마에 화살표가 없어 12.27 팀이 정한 자리. 주소 값 section=memory 로도 열린다). 「고치기」 → F5d, 「지우기」 → 토스트 + 되돌리기, 「도우미 끄기」 → a4.
+// 「기억한 답 ›」로 연다(피그마에 화살표가 없어 12.27 팀이 정한 자리. 주소 값 section=memory 로도 열린다). 「고치기」 → 그 자리에서 고치기 창(MemoryEditSheet, 「1208 프론트」에 없음), 「지우기」 → 토스트 + 되돌리기, 「도우미 끄기」 → a4.
 // 도우미는 빌려준 사람에게 보이지 않고 저절로 보내지 않는다. 상태: b1 오늘 갚는 날, b2 연체, b3 갚기 확인 중, b4 보낸 변경 요청 답 기다림.
 // 연체인 동안은 늘 상태 타일 「어떻게 할까요? ›」 → 연체 안내 F8b. 갚을 날을 알렸으면 그 날과 상대의 답도 이 타일이 보인다(domain/overdue overdueTile).
 // s2, s3 에서 상세로 돌아오면 그 답을 새로 읽는다. 같은 주소 안의 구역이라 화면이 다시 보일 때의 읽기가 돌지 않아서다(toDetail, PR #127 리뷰).
@@ -21,6 +21,7 @@ import { useAssistantMemories, useAssistantSettings, useUpdateAssistantSettings 
 import { borrowerFooterReasons, changeBlockReason, peerMemories, repayBlockReason, repayLateNote } from '@/domain/contractDetail';
 import { ASSISTANT_CONSENT_VERSION } from '@/domain/helper';
 import { useSingleFlight } from '@/lib/useSingleFlight';
+import type { AssistantMemory } from '@/types';
 import { BubbleHeader } from '@/ui/BubbleHeader';
 import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
@@ -40,6 +41,7 @@ import { useMemoryDelete } from './hooks/useMemoryDelete';
 import { BorrowerFooter } from './parts/BorrowerFooter';
 import { HelperConsent } from './parts/HelperConsent';
 import { HelperMemory } from './parts/HelperMemory';
+import { MemoryEditSheet } from './parts/MemoryEditSheet';
 
 const TITLE = roleText.borrower.detailTitle;
 
@@ -57,7 +59,11 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
   const once = useSingleFlight();
   const [agreed, setAgreed] = useState(false);
   const [dialog, setDialog] = useState<'on' | 'off' | null>(null);
+  /** 「고치기」를 누른 답(고치기 창) */
+  const [editing, setEditing] = useState<AssistantMemory | null>(null);
   const { view, installments, blocked, rereadNotes } = data;
+  // 구역을 떠나거나 도우미가 꺼지거나 약속을 볼 수 없게 되면 고치기 창도 닫는다(React 「이전 값으로 상태 고치기」, 효과 대신)
+  if (editing && (section !== 'memory' || settings.data?.enabled === false || blocked)) setEditing(null);
   /** s2, s3 에서 상세 구역으로. 그사이 상대가 답했을 수 있어 날짜 알림을 새로 읽는다 */
   const toDetail = useCallback(() => {
     setSection('detail');
@@ -226,12 +232,13 @@ export function F5cBorrowerDetail({ contract }: RoleScreenProps) {
             loading={memories.isPending}
             failed={memories.isError}
             onRetry={() => void memories.refetch()}
-            onEdit={links.helper}
+            onEdit={setEditing}
             onDelete={(memory) => removal.hide(memory.memoryId)}
             onTurnOff={settings.data?.enabled ? () => setDialog('off') : null}
           />
         ) : null}
       </View>
+      {editing ? <MemoryEditSheet memory={editing} onClose={() => setEditing(null)} /> : null}
       <A3TurnOnHelper visible={dialog === 'on'} busy={update.isPending} onTurnOn={turnOn} onClose={() => setDialog(null)} />
       <A4TurnOffHelper
         visible={dialog === 'off'}

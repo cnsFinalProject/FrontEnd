@@ -198,6 +198,9 @@ export function setReduceMotion(reduce: boolean): void {
   for (const listener of motion.listeners) listener(reduce);
 }
 
+/** iOS 읽기 도구에 읽어 준 글. closeScreens 가 비운다(탁유진 기억한 답 고치기 더함) */
+export const announced: string[] = [];
+
 /** 움직이는 값. 움직임은 바로 끝난 것으로 친다. interpolate 는 어느 값을 보는지만 남긴다 */
 export class FakeAnimatedValue {
   value: number;
@@ -247,9 +250,8 @@ const FAKES: Record<string, unknown> = {
     PanResponder: { create: (config: unknown) => ({ panHandlers: { panConfig: config } }) },
     // 홈의 이름 알약과 돌아가는 단어(탁유진 홈 돌아가는 단어 더함)
     AccessibilityInfo: {
+      announceForAccessibility: (text: string) => void announced.push(text),
       isReduceMotionEnabled: () => Promise.resolve(motion.reduce),
-      // 안드로이드 본인인증 창(IdentityWindowFrame)이 열릴 때 창 이름을 읽어 준다(탁유진 12.30 더함)
-      announceForAccessibility: () => undefined,
       addEventListener: (_event: string, listener: (reduce: boolean) => void) => {
         motion.listeners.add(listener);
         return { remove: () => void motion.listeners.delete(listener) };
@@ -380,6 +382,7 @@ export async function closeScreens(): Promise<void> {
   address.params = {};
   address.focused = true;
   motion.reduce = false;
+  announced.length = 0;
   tabListeners.clear();
 }
 
