@@ -5,7 +5,7 @@
 // 안드로이드 뒤로 키는 어느 구역에서나 「닫기」와 같다(leave: 들어온 약속 상세, 연체 화면, 알림함, 탭으로 열었으면 홈). 알림창이나 아래에서 올라온 창(다시 부탁, 7j 의 보낼 말과 다른 안)이 떠 있으면 그 창이 받아 닫고, 읽기 실패(a11)를 닫을 때도 들어온 곳으로 간다.
 // 도우미는 요청안만 만들고, 보내기는 늘 사람이 누른다. 새 일정은 상대가 수락하고 두 사람이 서명해야 바뀐다.
 
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler } from 'react-native';
 
@@ -52,17 +52,30 @@ const openChange = (contractId: number) => router.push({ pathname: '/contract/[i
 /** 묶음의 새 차용증 서명(27번) */
 const openBatchSign = (batchId: number) => router.push({ pathname: '/change-batch/[batchId]/sign', params: { batchId: String(batchId) } });
 
+/** 이 화면이 가려지고(blur) 다시 보이는(focus) 때를 듣는다. 돌려주는 함수로 그만 듣는다 */
+type FocusEvents = { addListener: (type: 'blur' | 'focus', listener: () => void) => () => void };
+
 /**
  * 들어온 약속 상세나 연체 화면으로 돌아간다. 뒤에 쌓인 화면이 없으면(카카오톡에서 바로 열림) 새로 연다.
- * 도우미 위에 바로 열면 그 화면의 뒤로가 다시 도우미로 와 두 화면을 맴돌아서, 홈으로 옮긴 뒤 연다(goDone 과 같은 방법, 뒤로 → 홈)
+ * 도우미 위에 바로 열면 그 화면의 뒤로가 다시 도우미로 와 두 화면을 맴돌아서, 홈으로 옮긴 뒤 연다(뒤로 → 홈).
+ * 홈으로 옮기며 바로 이어 열면(goDone 처럼) 도우미가 하단 탭에 살아 있는 채 blur 를 받지 못한다: 한 번에 처리돼 blur 가 홈으로 간다(expo-router useFocusEvents).
+ * 그러면 옮겨 간 화면에서도 도우미가 뒤로 키를 막고, 다시 연 도우미의 「닫기」가 잠겨 있다. 그래서 도우미가 blur 를 받은 뒤에 연다
  */
-function backTo(contractId: number, overdue: boolean): void {
+function backTo(navigation: FocusEvents, contractId: number, overdue: boolean): void {
   const params = { id: String(contractId) };
   const to = overdue ? { pathname: '/contract/[id]/overdue' as const, params } : { pathname: '/contract/[id]' as const, params };
   if (router.canDismiss()) router.dismissTo(to);
   else {
+    const stops = [
+      navigation.addListener('blur', () => {
+        stop();
+        router.push(to);
+      }),
+      // blur 를 못 받고 다시 보이면(그사이 다른 화면이 열림) 버린다. 남겨 두면 다음에 나갈 때 엉뚱하게 이 약속이 열린다
+      navigation.addListener('focus', () => stop()),
+    ];
+    const stop = () => stops.forEach((off) => off());
     goHome();
-    router.push(to);
   }
 }
 
@@ -71,6 +84,7 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
   const actions = useHelperActions();
   const data = useHelperData(entry.contractId !== null && !entry.used, actions);
   const go = useNavigateOnce();
+  const navigation = useNavigation();
   const seenRunId = useHelperSeen((state) => state.failedRunId);
   const see = useHelperSeen((state) => state.see);
   const seeEnded = useHelperSeen((state) => state.seeEnded);
@@ -94,9 +108,9 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
       go(() => {
         if (from === 'inbox') router.dismissTo('/(tabs)/inbox');
         else if (enteredId === null) goHome();
-        else backTo(enteredId, from === 'overdue');
+        else backTo(navigation, enteredId, from === 'overdue');
       }),
-    [go, from, enteredId],
+    [go, navigation, from, enteredId],
   );
   // 그냥 두면 하단 탭의 기본 동작이라 늘 홈으로 간다. 알림창과 창(Modal)이 떠 있는 동안에는 안드로이드가 그 창의 onRequestClose 로만 보내 여기로 오지 않는다
   useFocusEffect(

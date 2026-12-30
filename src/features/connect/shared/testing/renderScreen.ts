@@ -128,10 +128,11 @@ export function setSearchParams(params: Record<string, string | undefined>): voi
   for (const listener of address.listeners) listener();
 }
 
-/** 다른 화면에 가려지거나 다시 보인 것처럼 한다. 화면의 run 안에서 부른다 */
+/** 다른 화면에 가려지거나 다시 보인 것처럼 한다. 화면의 run 안에서 부른다. useNavigation 으로 듣는 blur, focus 도 부른다(탁유진 도우미 뒤로 키 더함) */
 export function setFocused(focused: boolean): void {
   address.focused = focused;
   for (const listener of address.listeners) listener();
+  for (const listener of [...navigationListeners[focused ? 'focus' : 'blur']]) listener();
 }
 
 /** 화면이 듣고 있는 안드로이드 뒤로 키. 나중에 들은 것부터 부른다(탁유진 13번 더함) */
@@ -142,21 +143,49 @@ export function pressHardwareBack(): boolean {
   return [...backHandlers].reverse().some((handler) => handler() === true);
 }
 
-/** 간 곳을 기록한다. 이동 옵션({ withAnchor: true } 등)은 줬을 때만 넣는다(탁유진 13번 더함) */
-const move = (how: Navigation['how']) => (to: unknown, options?: unknown) => navigations.push(options === undefined ? { how, to } : { how, to, options });
+/**
+ * 하단 탭 화면이 옮겨 갈 때 받는 blur 를 흉내 낼지(setTabBlur). 꺼져 있으면(기본) 옮겨도 화면은 그대로 보이는 것으로 친다.
+ * expo-router 는 이어 부른 이동을 한 번에 처리하고, blur 는 처리한 뒤의 모습을 보고 보낸다(useFocusEvents). moves 는 아직 처리하지 않은 이동
+ */
+const tabBlur = { tab: null as string | null, moves: [] as Navigation[] };
 
-/** 하단 탭 누름을 듣는 함수. closeScreens 가 비운다 */
-const tabListeners = new Set<() => void>();
+/** 이어 부른 이동을 한 번에 처리한다. 탭도 바뀌고 그 위에 화면도 열렸으면 blur 는 새 탭으로 가고, 있던 탭 화면은 받지 못한다 */
+function settleMoves(): void {
+  const moves = tabBlur.moves.splice(0);
+  if (tabBlur.tab === null) return;
+  const isTab = ({ to }: Navigation) => typeof to === 'string' && to.startsWith('/(tabs)/');
+  const changed = moves.some((item) => isTab(item) && item.to !== tabBlur.tab);
+  const covered = moves.some((item) => item.how === 'push' && !isTab(item));
+  if (changed !== covered) setFocused(false);
+}
+
+/** tab(예: '/(tabs)/helper')에 있는 하단 탭 화면으로 보고, 옮겨 가면 blur 를 보낸다. closeScreens 가 끈다(탁유진 도우미 뒤로 키 더함) */
+export function setTabBlur(tab: string): void {
+  tabBlur.tab = tab;
+}
+
+/** 간 곳을 기록한다. 이동 옵션({ withAnchor: true } 등)은 줬을 때만 넣는다(탁유진 13번 더함) */
+const move = (how: Navigation['how']) => (to: unknown, options?: unknown) => {
+  const made: Navigation = options === undefined ? { how, to } : { how, to, options };
+  navigations.push(made);
+  if (tabBlur.tab !== null && tabBlur.moves.push(made) === 1) queueMicrotask(settleMoves);
+};
+
+/** useNavigation 으로 듣는 함수: 하단 탭 누름, 화면이 가려짐, 다시 보임. closeScreens 가 비운다 */
+const navigationListeners = { tabPress: new Set<() => void>(), blur: new Set<() => void>(), focus: new Set<() => void>() };
 const tabNavigation = {
-  addListener: (type: string, listener: () => void) => {
-    if (type === 'tabPress') tabListeners.add(listener);
-    return () => tabListeners.delete(listener);
+  addListener: (type: keyof typeof navigationListeners, listener: () => void) => {
+    navigationListeners[type]?.add(listener);
+    return () => void navigationListeners[type]?.delete(listener);
   },
 };
 
+/** 화면이 useNavigation 으로 듣고 있는 blur, focus 의 수. 옮긴 뒤 남은 것이 없는지 본다(탁유진 도우미 뒤로 키 더함) */
+export const focusListenerCount = (): number => navigationListeners.blur.size + navigationListeners.focus.size;
+
 /** 지금 보이는 탭을 다시 누른 것처럼 한다. 화면의 run 안에서 부른다 */
 export function pressTab(): void {
-  for (const listener of tabListeners) listener();
+  for (const listener of navigationListeners.tabPress) listener();
 }
 
 const router = {
@@ -284,7 +313,7 @@ const FAKES: Record<string, unknown> = {
       const focused = React.useSyncExternalStore(subscribeAddress, () => address.focused);
       React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
     },
-    // 하단 탭 누름을 듣는 화면(도우미 F5d). pressTab 이 듣는 함수를 부른다(탁유진 15번 더함)
+    // 하단 탭 누름과 blur, focus 를 듣는 화면(도우미 F5d). pressTab 과 setFocused 가 듣는 함수를 부른다(탁유진 15번 더함)
     useNavigation: () => tabNavigation,
     usePreventRemove: (on: boolean, onBack: (event: { repeat: () => void }) => void) => {
       React.useLayoutEffect(() => {
@@ -384,7 +413,9 @@ export async function closeScreens(): Promise<void> {
   address.params = {};
   address.focused = true;
   motion.reduce = false;
-  tabListeners.clear();
+  tabBlur.tab = null;
+  tabBlur.moves.length = 0;
+  for (const listeners of Object.values(navigationListeners)) listeners.clear();
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

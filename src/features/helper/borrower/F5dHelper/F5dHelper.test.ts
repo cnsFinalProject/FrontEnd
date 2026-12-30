@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import type * as Helper from '../../../../domain/helper.ts';
 import type * as Session from '../../../../lib/session.ts';
 import type * as DevState from '../../../../store/devState.ts';
-import { closeScreens, openScreen, pressHardwareBack, pressTab, query, real, setCanDismiss, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, focusListenerCount, openScreen, pressHardwareBack, pressTab, query, real, setCanDismiss, setFocused, setTabBlur } from '../../../connect/shared/testing/renderScreen.ts';
 
 type Schedule = { label: string; dueDate: string; amount: number }[];
 
@@ -40,6 +40,7 @@ const changeApi = real<Record<'createChange' | 'withdrawChange', (...args: unkno
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
 const { contractKeys } = real<{ contractKeys: { detail: (contractId: number) => readonly unknown[] } }>('api/contract');
 const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (contractId: number) => Promise<unknown> }>('api/contract');
+const { goDone } = real<{ goDone: (contractId: number) => void }>('features/contract/shared/hooks/useDetailLinks');
 const session = real<typeof Session>('lib/session');
 const { SIGN_NOT_READY } = real<typeof Helper>('domain/helper');
 const { useToastStore } = real<{ useToastStore: { getState: () => { current: { id: number; message: string } | null }; setState: (state: object) => void } }>('ui/toast');
@@ -79,6 +80,11 @@ async function pressBackKey(screen: Screen): Promise<boolean> {
     handled = pressHardwareBack();
   });
   return handled;
+}
+/** 카카오톡에서 바로 열린 것처럼: 아래에 쌓인 화면이 없고, 옮겨 가면 실제 하단 탭처럼 blur 를 받는다 */
+function openedDirectly(): void {
+  setCanDismiss(false);
+  setTabBlur('/(tabs)/helper');
 }
 /** 나가 있는 읽기가 없음 */
 const idle = (client: { isFetching: () => number }) => client.isFetching() === 0;
@@ -307,17 +313,44 @@ test('안드로이드 뒤로 키: 다른 화면으로 간 뒤에는 듣지 않�
 });
 
 test('쌓인 화면 없이 바로 열림: 뒤로 키와 「닫기」는 홈을 거쳐 약속 상세를 열어, 그 뒤로가 도우미로 되돌아오지 않는다', async () => {
-  const expected = [
-    { how: 'dismissTo', to: '/(tabs)/home' },
-    { how: 'push', to: { pathname: '/contract/[id]', params: { id: '1071' } } },
-  ];
-  for (const leave of [pressBackKey, (screen: Screen) => tap(screen, '닫기')]) {
-    setCanDismiss(false);
-    const screen = await openAt('s1', '약속 고르기', { contractId: DOYUN });
-    await leave(screen);
-    assert.deepEqual(screen.navigations, expected);
-    await closeScreens();
+  for (const from of [undefined, 'overdue']) {
+    const expected = [
+      { how: 'dismissTo', to: '/(tabs)/home' },
+      { how: 'push', to: { pathname: from ? '/contract/[id]/overdue' : '/contract/[id]', params: { id: '1071' } } },
+    ];
+    for (const leave of [pressBackKey, (screen: Screen) => tap(screen, '닫기')]) {
+      openedDirectly();
+      const screen = await openAt('s1', '약속 고르기', { contractId: DOYUN, from });
+      await leave(screen);
+      assert.deepEqual(screen.navigations, expected);
+      // 옮겨 간 화면과 그 뒤 홈에서 도우미가 뒤로 키를 막지 않는다
+      assert.equal(await pressBackKey(screen), false);
+      assert.deepEqual(screen.navigations, expected);
+      assert.equal(focusListenerCount(), 0, '듣던 것이 남지 않는다');
+      // 도우미 탭을 다시 열면(들어온 곳을 잊음) 「닫기」가 다시 듣고, 홈으로만 간다
+      await screen.run(() => setFocused(true));
+      await screen.run(() => pressTab());
+      await tap(screen, '닫기');
+      assert.deepEqual(screen.navigations, [...expected, expected[0]]);
+      assert.equal(await pressBackKey(screen), false);
+      await closeScreens();
+    }
   }
+});
+
+test('쌓인 화면 없이 바로 열림: 나가는 순간 다른 화면이 끼어들어 약속 상세를 못 열었으면, 다시 보일 때 버린다', async () => {
+  openedDirectly();
+  const screen = await openAt('s1', '약속 고르기', { contractId: DOYUN });
+  await screen.run(() => {
+    link(screen, '닫기')?.onPress?.();
+    goDone(YUNA);
+  });
+  const moved = [...screen.navigations];
+  assert.ok(!moved.some((item) => (item.to as { pathname?: string }).pathname === '/contract/[id]'), '끼어든 화면 위에 열지 않는다');
+  await screen.run(() => setFocused(true));
+  assert.equal(focusListenerCount(), 0);
+  await screen.run(() => setFocused(false));
+  assert.deepEqual(screen.navigations, moved, '나중에 나갈 때 뒤늦게 열지 않는다');
 });
 
 test('처음 읽기 실패(a11) 「닫기」도 들어온 곳으로: 약속 상세, 연체 화면, 알림함, 탭으로 열었으면 홈', async () => {
