@@ -11,7 +11,7 @@ import { apiError } from '@/api/client';
 
 import { retryOnFail } from './retryOnFail';
 
-/** SDK 가 준 것 가운데 서버와 맞출 때 쓸 값. 화면과 저장소에 두지 않는다 */
+/** SDK 가 준 것 가운데 서버에 보낼 값. 로그와 저장소에 남기지 않는다 */
 export type KakaoSdkLogin = { accessToken: string };
 
 /** 네이티브 앱 키(공개 값). app.config.ts 와 같은 값을 읽는다 */

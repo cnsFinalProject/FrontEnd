@@ -193,10 +193,10 @@ export type CompleteSignupResponse = {
   tokens: TokenPair;
 };
 
-/** API-USR-15 POST /me/social/kakao 요청. 명세는 인가 코드 방식(앱 SDK 와 맞출 것, src/api/MISSING.md) */
+/** API-USR-15 POST /me/social/kakao 요청. 12-30 에 인가 코드에서 액세스 토큰으로 바꾸기로 함(명세와 서버는 아직 옛 값, src/api/MISSING.md) */
 export type KakaoLinkRequest = {
-  authorizationCode: string;
-  redirectUri: string;
+  /** 카카오 SDK 가 준 액세스 토큰. HTTPS 본문으로만 보낸다. 로그와 저장소에 남기지 않고 화면에 보이지 않는다 */
+  accessToken: string;
 };
 
 /** API-USR-15 응답. 연결 끊기 API 는 없다 */
@@ -312,7 +312,7 @@ export type LoginResponse = {
   replacedOtherDevice: boolean;
 };
 
-/** API-USR-14 POST /auth/kakao/login 요청. 연동(API-USR-15)과 같은 인가 값. 응답은 LoginResponse(ACTIVE 만) */
+/** API-USR-14 POST /auth/kakao/login 요청. 연동(API-USR-15)과 같은 값(카카오 액세스 토큰). 응답은 LoginResponse(ACTIVE 만) */
 export type KakaoLoginRequest = KakaoLinkRequest;
 
 // ─── 가입 (API-USR-01~05) ───────────────────────────────

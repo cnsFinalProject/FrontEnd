@@ -350,7 +350,7 @@ export async function kakaoLogin(body: KakaoLoginRequest): Promise<LoginResponse
 }
 
 /**
- * F1a 「카카오로 로그인」: 카카오 창에서 인가 값을 받아(src/lib/kakao.ts) 로그인하고 토큰을 저장한다.
+ * F1a 「카카오로 로그인」: 카카오 창에서 액세스 토큰을 받아(src/lib/kakao.ts) 로그인하고 토큰을 저장한다.
  * 사용자가 카카오 창을 닫으면 null(아무 일 없음). onLoggedIn 은 useLogin 과 같은 까닭으로 훅 옵션으로 받는다
  */
 export function useKakaoLogin(options: { onLoggedIn?: (result: LoginResponse) => void } = {}) {

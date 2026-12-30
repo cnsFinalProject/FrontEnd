@@ -223,10 +223,10 @@ export function mockSubmitIdentity(flags: DevFlags, token: string, body: SignupI
 /**
  * API-USR-14 카카오 로그인. 목업 카카오가 연결된 계정(처음은 박도윤, 카카오 연동에 성공한 아이디로 바뀜)으로 로그인한다.
  * 그 계정이 가입 대기면 PENDING(F1c 부터), 아니면 ACTIVE. 가입 대기인지는 아이디 로그인(mockLogin), 내 정보(mockMe)와 같은 기준이다.
- * 「카카오 미연동 로그인」 스위치: KAKAO_NOT_LINKED(404) → F1a a1. 인가 값이 비면 KAKAO_AUTH_FAILED(422)
+ * 「카카오 미연동 로그인」 스위치: KAKAO_NOT_LINKED(404) → F1a a1. 토큰이 비면 KAKAO_AUTH_FAILED(422)
  */
 export function mockKakaoLogin(flags: DevFlags, body: KakaoLoginRequest): LoginResponse {
-  if (!body.authorizationCode) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 하지 못했어요.', 422);
+  if (!body.accessToken) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 하지 못했어요.', 422);
   if (flags.kakaoNotLinked) throw apiError('KAKAO_NOT_LINKED', '연결된 계정이 없어요.', 404);
   // 연동과 로그인이 같은 기록(mockKakaoOwner)을 본다. 내 정보 목업이 그 사람으로 주게 로그인한 아이디를 적는다(PR #37 코드레빗)
   const owner = mockKakaoOwner();

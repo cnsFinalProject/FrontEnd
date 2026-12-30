@@ -4,7 +4,7 @@
 //   「아이디로 로그인」 → F1g, 「카카오로 로그인」 → 연동됐으면 홈, 아니면 a1, 아래 글자 줄 「아이디 찾기 | 비밀번호 재설정」 → F1h, 「회원가입」 → F1b.
 // 알림창: a1 카카오 미연동(KAKAO_NOT_LINKED). 피그마 a2 「다시 로그인해 주세요」(다른 기기 로그인으로 로그아웃됨)는 띄우지 않는다(F-USR-14, 12-28).
 // 세션 끝(SESSION_REPLACED)을 받으면 SessionEndWatcher 가 주소 값 reason=replaced 를 붙여 여기로 보내지만(4.1.4, src/lib/sessionEnd.ts), 이 화면은 그 값을 보지 않는다.
-// 카카오로 가입하는 경로는 없다(12.09 팀 확정). 서버로 보낼 값이 정해질 때까지 실제 모드는 「준비 중」 토스트(src/lib/kakao.ts).
+// 카카오로 가입하는 경로는 없다(12.09 팀 확정). 서버가 카카오 액세스 토큰을 받을 때까지 실제 모드는 「준비 중」 토스트(src/lib/kakao.ts).
 
 import { router } from 'expo-router';
 import { useState } from 'react';

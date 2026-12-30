@@ -342,13 +342,13 @@ async function loginAt(status: 'ACTIVE' | 'PENDING' = 'ACTIVE', replacedOtherDev
   await closeScreens();
   return went;
 }
-/** 카카오 창(SDK)이 인가 값을 준 것처럼 하고 F1a 에서 카카오로 로그인한다. 실제 모드의 창은 아직 없다(src/lib/kakao.ts). 간 곳을 준다 */
+/** 카카오 창(SDK)이 토큰을 준 것처럼 하고 F1a 에서 카카오로 로그인한다. 실제 모드의 창은 아직 꺼 두었다(src/lib/kakao.ts). 간 곳을 준다 */
 async function kakaoLoginAt(status: 'ACTIVE' | 'PENDING' = 'ACTIVE') {
   setRootState({ type: 'stack', index: 0, routes: [{ name: '(auth)', state: { type: 'stack', index: 0, routes: [{ name: 'login' }] } }] });
   setSegments('(auth)', 'login');
   const kakao = real<{ requestKakaoAuth: () => Promise<unknown> }>('lib/kakao');
   const { requestKakaoAuth } = kakao;
-  kakao.requestKakaoAuth = async () => ({ authorizationCode: 'test-code', redirectUri: 'baroborrow://kakao' });
+  kakao.requestKakaoAuth = async () => ({ accessToken: 'test-kakao-token' });
   try {
     const client = newClient();
     await openScreen({ path: 'features/auth/parts/SessionEndWatcher', name: 'SessionEndWatcher' }, {}, client);
