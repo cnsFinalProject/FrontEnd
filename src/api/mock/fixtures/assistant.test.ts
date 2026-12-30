@@ -6,6 +6,8 @@ import {
   mockAssistantMemories,
   mockAssistantSettings,
   mockDeleteAssistantMemory,
+  mockRememberAnswer,
+  mockUpdateAssistantMemory,
   mockUpdateAssistantSettings,
   resetAssistantMock,
 } from './assistant.ts';
@@ -31,6 +33,17 @@ test('켤 때 동의 버전이 비면 CONSENT_REQUIRED', () => {
   mockUpdateAssistantSettings({ enabled: false });
   assert.equal(mockUpdateAssistantSettings({ enabled: true, consentVersion: '' }), 'CONSENT_REQUIRED');
   assert.equal(mockAssistantSettings(false).enabled, false);
+});
+
+test('기억한 답 고치기: 그 답만 빈칸을 떼어 바뀌고, 없는 번호는 null(MEMORY_NOT_FOUND)', () => {
+  mockRememberAnswer('박도윤', '다른 약속도 같이 바꿀까요?', '네', '2027-02-02T00:00:00Z');
+  const [mine, other] = mockAssistantMemories(false);
+  const updatedAt = '2027-02-03T00:00:00Z';
+  assert.deepEqual(mockUpdateAssistantMemory(mine.memoryId, ' 매달 10일 ', updatedAt), { memoryId: mine.memoryId, value: '매달 10일', updatedAt });
+  assert.deepEqual(mockAssistantMemories(false), [{ ...mine, value: '매달 10일', updatedAt }, other]);
+  mockDeleteAssistantMemory(mine.memoryId);
+  assert.equal(mockUpdateAssistantMemory(mine.memoryId, '매달 10일', updatedAt), null);
+  assert.deepEqual(mockAssistantMemories(false), [other]);
 });
 
 test('기억한 답 지우기: 한 번 지우면 없고, 없는 번호는 false(MEMORY_NOT_FOUND)', () => {
