@@ -6,6 +6,7 @@
 // 서명(F4c s5) 두 곳이라 뿌리에 하나만 둔다(자리가 둘이면 열린 창 하나를 두 자리가 같이 그린다).
 // - 목업 모드 테스트 인증 창(TestIdentityWindow, 탁유진): 포트원 키가 없을 때.
 // - 휴대폰 앱 포트원 창(PortOneIdentityWindow, 탁유진): 포트원 React Native SDK 웹뷰. 웹은 빈 자리(.web.tsx)라 웹 번들에 웹뷰가 들어가지 않는다.
+// - 안드로이드는 두 창이 Modal 이 아니라 앱 화면 위를 덮는 View 라, Stack 을 BehindIdentityWindow 로 감싸 창이 열린 동안 TalkBack 이 아래 화면을 읽지 않게 한다. 토스트와 DEV 는 창보다 뒤에 두어 창 위에 보인다.
 // 로그인이 끝났을 때(다른 기기 로그인, 재발급 거절) 로그인 화면으로 보내는 부품(SessionEndWatcher, 탁유진 4.1.4)도 여기 하나 둔다.
 // 상대가 한 일을 바로 보이게 하는 실시간 연결(RealtimeWatcher, 탁유진 4.1.5)도 그 옆에 하나 둔다.
 // 로그인 없이 회원 화면을 열지 못하게 뿌리 Stack 의 모든 화면을 문(gateScreen, 탁유진 4.1.3)으로 감싼다.
@@ -27,6 +28,7 @@ import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DevStatePanel } from '@/dev/DevStatePanel';
+import { BehindIdentityWindow } from '@/features/auth/parts/IdentityWindowFrame';
 import { gateScreen } from '@/features/auth/parts/MemberGate';
 import { PortOneIdentityWindow } from '@/features/auth/parts/PortOneIdentityWindow';
 import { RealtimeWatcher } from '@/features/auth/parts/RealtimeWatcher';
@@ -73,7 +75,9 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <Stack screenLayout={gateScreen} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+        <BehindIdentityWindow>
+          <Stack screenLayout={gateScreen} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+        </BehindIdentityWindow>
         <SessionEndWatcher />
         <RealtimeWatcher />
         <TestIdentityWindow />

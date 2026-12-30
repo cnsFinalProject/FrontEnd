@@ -248,6 +248,8 @@ const FAKES: Record<string, unknown> = {
     // 홈의 이름 알약과 돌아가는 단어(탁유진 홈 돌아가는 단어 더함)
     AccessibilityInfo: {
       isReduceMotionEnabled: () => Promise.resolve(motion.reduce),
+      // 안드로이드 본인인증 창(IdentityWindowFrame)이 열릴 때 창 이름을 읽어 준다(탁유진 12.30 더함)
+      announceForAccessibility: () => undefined,
       addEventListener: (_event: string, listener: (reduce: boolean) => void) => {
         motion.listeners.add(listener);
         return { remove: () => void motion.listeners.delete(listener) };

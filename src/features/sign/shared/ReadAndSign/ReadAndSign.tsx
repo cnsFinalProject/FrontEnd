@@ -23,6 +23,7 @@ import { BackHandler, type LayoutChangeEvent, type NativeScrollEvent, type Nativ
 import { useMyName } from '@/api/sign';
 import { ROLE_TITLE, signerLines } from '@/domain/originalPaper';
 import { callName } from '@/domain/people';
+import { isIdentityWindowOpen } from '@/lib/identityWindowOpen';
 import { PORTONE_READY } from '@/lib/portone';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
 import { Button } from '@/ui/Button';
@@ -166,6 +167,8 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
   useEffect(() => {
     if (!verifying) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      // 본인인증 창이 떠 있으면 그 창이 받는다(취소)
+      if (isIdentityWindowOpen()) return false;
       backToRead();
       return true;
     });

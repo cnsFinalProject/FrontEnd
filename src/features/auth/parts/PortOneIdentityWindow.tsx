@@ -1,6 +1,6 @@
 // 포트원 본인인증 창(휴대폰 앱 iOS, Android), 주인 탁유진
 // 「본인인증 하기」(F1b s4, F1h s1, F1j s1)가 openPortOneIdentity(src/lib/portone.ts)로 열고, 이 창이 포트원 React Native SDK 의
-// IdentityVerification 웹뷰를 화면 전체 창(Modal)에 그린다. 열고 닫기는 src/lib/portoneWindow.ts, 창 자리는 app/_layout.tsx 에 하나.
+// IdentityVerification 웹뷰를 화면 전체 창(IdentityWindowFrame: iOS 는 Modal, 안드로이드는 앱 화면 위를 덮는 View)에 그린다. 열고 닫기는 src/lib/portoneWindow.ts, 창 자리는 app/_layout.tsx 에 하나.
 // 웹은 PortOneIdentityWindow.web.tsx(빈 자리)가 쓰여 웹뷰 패키지가 웹 번들에 들어가지 않는다(웹은 portone.web.ts 가 브라우저 창을 엶).
 // - 마침: SDK 가 portone://blank?결과 로 가는 것을 가로채 onComplete 로 준다. code 가 있으면 실패나 취소, 연 ID 와 다른 ID 도 실패(toPortOneResult).
 // - 오류: SDK 스크립트가 던진 오류(onError), 웹뷰가 페이지를 못 읽음(인터넷 끊김 등), 인증 페이지가 HTTP 오류 문서(503 등)를 줌(onHttpError),
@@ -41,7 +41,7 @@
 import { IdentityVerification, type PortOneController } from '@portone/react-native-sdk';
 import { usePathname } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Modal, Platform, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Text, View } from 'react-native';
 
 import {
   finishPortOneWindow,
@@ -59,6 +59,7 @@ import { quietPortOneLogs, quietWebViewUrlLogs } from '@/lib/quietPortOneLogs';
 import { Page } from '@/ui/Page';
 import { colors } from '@/ui/theme';
 
+import { IdentityWindowFrame } from './IdentityWindowFrame';
 import { styles } from './PortOneIdentityWindow.styles';
 
 /** SDK 가 웹뷰에 읽히는 페이지 주소(SDK 0.8.2 의 baseUrl). 여기서 브라우저 SDK 를 불러 인증 페이지로 넘어간다 */
@@ -212,36 +213,34 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
   };
 
   return (
-    <Modal visible={!hidden} animationType="slide" onRequestClose={cancel} onDismiss={settle} accessibilityLabel="포트원 본인인증">
-      <View style={styles.root} accessibilityViewIsModal>
-        <Page title="본인인증" onBack={cancel} scroll={false}>
-          <View style={styles.body}>
-            {PORTONE_TEST_CHANNEL ? <Text style={styles.testNote}>테스트 채널, 실제 서비스 본인인증이 아니에요</Text> : null}
-            <View style={styles.frame}>
-              <IdentityVerification
-                ref={controller}
-                style={styles.web}
-                request={sdkRequest}
-                onComplete={onComplete}
-                onError={onSdkError}
-                onLoadStart={onLoadStart}
-                onLoadEnd={onLoadEnd}
-                onHttpError={onHttpError}
-                onContentProcessDidTerminate={processGone}
-                onRenderProcessGone={processGone}
-                allowsBackForwardNavigationGestures={false}
-                userAgent={userAgent}
-              />
-              {loading ? (
-                <View style={styles.loading} accessible accessibilityLabel="본인인증 창을 여는 중">
-                  <ActivityIndicator color={colors.action} />
-                  <Text style={styles.loadingText}>본인인증 창을 여는 중이에요</Text>
-                </View>
-              ) : null}
-            </View>
+    <IdentityWindowFrame label="포트원 본인인증" visible={!hidden} onCancel={cancel} onDismiss={settle}>
+      <Page title="본인인증" onBack={cancel} scroll={false}>
+        <View style={styles.body}>
+          {PORTONE_TEST_CHANNEL ? <Text style={styles.testNote}>테스트 채널, 실제 서비스 본인인증이 아니에요</Text> : null}
+          <View style={styles.frame}>
+            <IdentityVerification
+              ref={controller}
+              style={styles.web}
+              request={sdkRequest}
+              onComplete={onComplete}
+              onError={onSdkError}
+              onLoadStart={onLoadStart}
+              onLoadEnd={onLoadEnd}
+              onHttpError={onHttpError}
+              onContentProcessDidTerminate={processGone}
+              onRenderProcessGone={processGone}
+              allowsBackForwardNavigationGestures={false}
+              userAgent={userAgent}
+            />
+            {loading ? (
+              <View style={styles.loading} accessible accessibilityLabel="본인인증 창을 여는 중">
+                <ActivityIndicator color={colors.action} />
+                <Text style={styles.loadingText}>본인인증 창을 여는 중이에요</Text>
+              </View>
+            ) : null}
           </View>
-        </Page>
-      </View>
-    </Modal>
+        </View>
+      </Page>
+    </IdentityWindowFrame>
   );
 }

@@ -6,7 +6,6 @@ import { StyleSheet } from 'react-native';
 import { borderWidth, colors, layout, spacing, typography } from '@/ui/theme';
 
 export const styles = StyleSheet.create({
-  root: { flex: 1 },
   body: { flex: 1, gap: spacing.s },
   // 테스트 채널 안내(테스트 인증 창 「테스트 인증 창, 실제 본인인증이 아니에요」와 같은 모양)
   testNote: { ...typography.notice, color: colors.dueText, paddingHorizontal: layout.appBarX },

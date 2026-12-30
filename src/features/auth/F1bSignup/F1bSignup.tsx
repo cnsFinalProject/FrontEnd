@@ -38,6 +38,7 @@ import {
 import { termsKey } from '@/domain/terms';
 import { IdentityPlate } from '@/features/auth/F1hFindAccount/parts/IdentityPlate';
 import { acceptReturnedIdentity, CAN_SKIP_IDENTITY, startIdentityVerification, testIdentityId } from '@/lib/identity';
+import { isIdentityWindowOpen } from '@/lib/identityWindowOpen';
 import { sessionGeneration } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
 import { useIdentityReturn } from '@/lib/useIdentityReturn';
@@ -520,6 +521,8 @@ export function F1bSignup() {
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        // 본인인증 창이 떠 있으면 그 창이 받는다(취소)
+        if (isIdentityWindowOpen()) return false;
         if (busy) return true;
         if (previousStep(step) || step === 'done') {
           goBack();

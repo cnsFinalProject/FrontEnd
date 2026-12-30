@@ -7,7 +7,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import type * as SignupMock from '../../../api/mock/fixtures/signup.ts';
 import type * as TestIdentity from '../../../lib/testIdentity.ts';
 import type * as Toast from '../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real } from '../../connect/shared/testing/renderScreen.ts';
 
 const mock = real<{ -readonly [K in keyof typeof SignupMock]: (typeof SignupMock)[K] }>('api/mock/fixtures/signup');
 const { closeTestIdentityWindow, getTestIdentityOpenId, registerTestIdentityHost } = real<typeof TestIdentity>('lib/testIdentity');
@@ -41,9 +41,9 @@ afterEach(async () => {
 });
 
 /** s1 을 채우고 s2 에서 모두 동의한 데까지. resumed 면 앞 가입 요청을 이어 아이디 확인 창이 없다 */
-async function openTerms(resumed = false): Promise<Screen> {
+async function openTerms(resumed = false, platform: 'ios' | 'android' = 'ios'): Promise<Screen> {
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const screen = await openScreen({ path: 'features/auth/F1bSignup/F1bSignup', name: 'F1bSignup' }, {}, client);
+  const screen = await openScreen({ path: 'features/auth/F1bSignup/F1bSignup', name: 'F1bSignup' }, {}, client, platform);
   const fields = () => screen.parts('Field') as { onChangeText: (text: string) => void }[];
   await screen.run(() => fields()[0].onChangeText('hello123'));
   await screen.run(() => fields()[1].onChangeText('Test1234!'));
@@ -68,13 +68,18 @@ async function pressSheet(screen: Screen, label: string) {
   await screen.run(() => sheet()?.primary.onPress());
 }
 
-/** s4 에서 테스트 인증 창까지 마친다 */
-async function verify(screen: Screen) {
+/** s4 에서 테스트 인증 창을 연다 */
+async function openIdentity(screen: Screen) {
   await screen.press('본인인증하기');
   assert.ok(await screen.until(() => screen.canPress('휴대폰으로 인증하기')));
   await screen.press('휴대폰으로 인증하기');
   await screen.press('본인인증 하기');
   assert.ok(getTestIdentityOpenId() > 0);
+}
+
+/** s4 에서 테스트 인증 창까지 마친다 */
+async function verify(screen: Screen) {
+  await openIdentity(screen);
   await screen.run(() => closeTestIdentityWindow(true));
 }
 
@@ -179,3 +184,15 @@ for (const [code, status, title] of [
     assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(auth)/login' }]);
   });
 }
+
+test('안드로이드: 본인인증 창이 떠 있을 때 뒤로 버튼은 창만 취소하고 가입 화면은 s4 그대로다', async () => {
+  await openScreen({ path: 'features/auth/parts/TestIdentityWindow', name: 'TestIdentityWindow' }, {}, new query.QueryClient(), 'android');
+  const screen = await openTerms(false, 'android');
+  await openIdentity(screen);
+  await screen.run(() => assert.equal(pressHardwareBack(), true));
+  assert.equal(getTestIdentityOpenId(), 0);
+  // 취소 알림창(a2)이 뜨고, 화면은 앞 단계로 가지 않는다
+  assert.ok(await screen.until(() => screen.sheet() !== undefined), 'a2');
+  assert.ok(screen.button('본인인증 하기'));
+  assert.deepEqual(screen.navigations, []);
+});

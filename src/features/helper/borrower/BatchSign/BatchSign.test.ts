@@ -19,6 +19,7 @@ const { useDevState } = real<{ useDevState: { setState: (state: object) => void 
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
 const { sha256Hex } = real<{ sha256Hex: (bytes: Uint8Array) => string }>('lib/sha256');
 const identityApi = real<Record<'startIdentityVerification', (...args: unknown[]) => Promise<unknown>>>('lib/identity');
+const { getTestIdentityOpenId } = real<{ getTestIdentityOpenId: () => number }>('lib/testIdentity');
 const session = real<{ sessionGeneration: () => number }>('lib/session');
 
 const ROUTE = { path: 'features/helper/borrower/BatchSign/BatchSign', name: 'BatchSign' };
@@ -84,9 +85,9 @@ function setScenario(value: string) {
   env.__DEV__ = false;
 }
 const batchIdNow = () => changeMock.lastMockChange(DOYUN)?.batchId ?? 0;
-async function openAt(scenario = '7k-all', ready: (screen: Screen) => boolean = (screen) => Boolean(screen.canPress(BOTH)), client = newClient(), batchId?: number) {
+async function openAt(scenario = '7k-all', ready: (screen: Screen) => boolean = (screen) => Boolean(screen.canPress(BOTH)), client = newClient(), batchId?: number, platform: 'ios' | 'android' = 'ios') {
   setScenario(scenario);
-  const screen = await openScreen(ROUTE, { batchId: batchId ?? batchIdNow() }, client);
+  const screen = await openScreen(ROUTE, { batchId: batchId ?? batchIdNow() }, client, platform);
   assert.ok(await screen.until(() => ready(screen)), scenario);
   return { screen, client };
 }
@@ -173,6 +174,21 @@ test('뒤로: 본인 확인 → 원문 2 → 원문 1 → 장 목록 → 들어�
   assert.deepEqual(screen.navigations, []);
   await screen.run(() => void pressHardwareBack());
   assert.deepEqual((screen.navigations as { how: string }[]).map((one) => one.how), ['back']);
+});
+
+test('안드로이드: 본인인증 창이 떠 있을 때 뒤로 버튼은 창만 닫고 본인 확인 화면은 그대로다. 서명은 보내지 않는다', async () => {
+  const sent = watchSigns();
+  await openScreen({ path: 'features/auth/parts/TestIdentityWindow', name: 'TestIdentityWindow' }, {}, newClient(), 'android');
+  const { screen } = await openAt(undefined, undefined, undefined, undefined, 'android');
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.notEqual(getTestIdentityOpenId(), 0);
+  await screen.run(() => assert.equal(pressHardwareBack(), true));
+  assert.equal(getTestIdentityOpenId(), 0);
+  assert.ok(await screen.until(() => sheet(screen) !== undefined), '본인 확인 안 됨 알림');
+  assert.ok(onVerify(screen));
+  assert.deepEqual(screen.navigations, []);
+  assert.equal(sent.length, 0);
 });
 
 test('들어온 곳이 없으면 뒤로는 도우미, 「나중에 하기」는 홈', async () => {
