@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request, USE_MOCK } from '@/api/client';
 import { mockCall } from '@/api/mock';
 import { mockAccountCandidates, mockLinkKakao, mockMe, mockSetPrimaryAccount } from '@/api/mock/fixtures/user';
+import type { Sealed } from '@/lib/sealOnce';
 import { sessionGeneration } from '@/lib/session';
 import type {
   AccountCandidatePurpose,
@@ -101,12 +102,16 @@ export function useSetPrimaryAccount() {
   });
 }
 
-/** 카카오 연동. 되면 내 정보 kakaoLinked 를 바로 true 로 바꾸고 다시 읽는다(세션이 바뀌었으면 응답을 버림, 위와 같음) */
+/**
+ * 카카오 연동. 되면 내 정보 kakaoLinked 를 바로 true 로 바꾸고 다시 읽는다(세션이 바뀌었으면 응답을 버림, 위와 같음).
+ * mutate 에 sealOnce(본문)을 넘긴다: 요청 기록(variables)에 카카오 토큰이 남지 않게(PIN 훅과 같음, src/api/pin.ts)
+ */
 export function useLinkKakao() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: linkKakao,
+    mutationFn: (take: Sealed<KakaoLinkRequest>) => linkKakao(take()),
     networkMode: 'always',
+    gcTime: 0,
     onMutate: () => ({ generation: sessionGeneration() }),
     onSuccess: (_result, _body, sent) => {
       if (sent?.generation !== sessionGeneration()) return;

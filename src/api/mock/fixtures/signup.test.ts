@@ -153,10 +153,10 @@ test('가입 시간 지남: 약관 동의와 본인인증 확인 모두 SIGNUP_E
 });
 
 test('카카오 로그인: 연동됐으면 ACTIVE, 미연동 스위치면 KAKAO_NOT_LINKED(404)', () => {
-  const request = { authorizationCode: 'mock-kakao-code', redirectUri: 'baroborrow://kakao' };
+  const request = { accessToken: 'mock-kakao-token' };
   assert.equal(mockKakaoLogin(off, request).status, 'ACTIVE');
   assert.throws(() => mockKakaoLogin({ ...off, kakaoNotLinked: true }, request), { code: 'KAKAO_NOT_LINKED', status: 404 });
-  assert.throws(() => mockKakaoLogin(off, { ...request, authorizationCode: '' }), { code: 'KAKAO_AUTH_FAILED', status: 422 });
+  assert.throws(() => mockKakaoLogin(off, { accessToken: '' }), { code: 'KAKAO_AUTH_FAILED', status: 422 });
 });
 
 /** 다른 아이디로 가입 시작부터 본인인증 확인까지 */
@@ -197,7 +197,7 @@ test('가입 대기에서 카카오로 로그인하면 내 정보는 박도윤(�
   resetUserMock();
   joinAs('mina01');
   assert.equal(mockMe(off).loginId, 'mina01');
-  mockKakaoLogin(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  mockKakaoLogin(off, { accessToken: 'mock-kakao-token' });
   assert.equal(mockMe(off).loginId, 'doyun_park');
   assert.equal(mockMe(off).status, 'ACTIVE');
 });
@@ -206,23 +206,23 @@ test('카카오 연동과 카카오 로그인은 같은 기록을 본다: 새로
   resetUserMock();
   joinAs('mina01');
   assert.equal(mockCompleteSignup(off, finishBody()).status, 'ACTIVE');
-  mockLinkKakao(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  mockLinkKakao(off, { accessToken: 'mock-kakao-token' });
   assert.equal(mockMe(off).kakaoLinked, true);
   mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
-  const login = mockKakaoLogin(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  const login = mockKakaoLogin(off, { accessToken: 'mock-kakao-token' });
   assert.equal(login.status, 'ACTIVE');
   assert.equal(mockMe(off).loginId, 'mina01');
   assert.equal(mockMe(off).kakaoLinked, true);
   // 처음으로 되돌리면 다시 박도윤
   resetAuthMock();
-  mockKakaoLogin(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  mockKakaoLogin(off, { accessToken: 'mock-kakao-token' });
   assert.equal(mockMe(off).loginId, 'doyun_park');
 });
 
 test('카카오 로그인도 아이디 로그인, 내 정보와 같은 기준으로 가입 대기를 본다: 「주계좌 없음」 박도윤은 가입을 마치기 전 PENDING(PR #37 코드레빗)', () => {
   resetUserMock();
   const pending = { ...off, noMainAccount: true, loginReplacedDevice: true } as DevFlags;
-  const kakao = { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' };
+  const kakao = { accessToken: 'mock-kakao-token' };
   const before = mockKakaoLogin(pending, kakao);
   assert.equal(before.status, 'PENDING');
   assert.equal(before.nextStep, 'ACCOUNT');
@@ -240,7 +240,7 @@ test('카카오 로그인도 아이디 로그인, 내 정보와 같은 기준으
 
 test('카카오가 연결된 새 가입 계정: 가입 완료 전이면 PENDING 으로 그 사람, 마친 뒤에는 ACTIVE(PR #37 코드레빗)', () => {
   resetUserMock();
-  const kakao = { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' };
+  const kakao = { accessToken: 'mock-kakao-token' };
   joinAs('jun02');
   setMockKakaoOwner('jun02');
   mockLogin(off, { loginId: 'doyun_park', password: 'barobaro1!' });
@@ -295,7 +295,7 @@ test('주계좌, 카카오 연동, 계좌 등록(F10b)은 계정마다 따로: �
   // 주계좌 바꾸기는 계좌 등록(API-TR-11 CHANGE)부터(PR #39)
   mockRegisterAccount(off, { purpose: 'CHANGE' });
   mockSetPrimaryAccount(off, { candidateId: 'acc-doyun-02' });
-  mockLinkKakao(off, { authorizationCode: 'mock-code', redirectUri: 'baroborrow://kakao' });
+  mockLinkKakao(off, { accessToken: 'mock-kakao-token' });
   mockLogin(off, { loginId: 'mina01', password: 'barobaro2@' });
   assert.equal(mockCompleteSignup(off, finishBody()).status, 'ACTIVE');
   assert.equal(mockMe(off).primaryAccount?.accountRef, 'acc-doyun-01');

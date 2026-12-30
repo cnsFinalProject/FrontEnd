@@ -26,7 +26,7 @@ npm run web
 npx expo run:android
 ```
 
-로컬 빌드(`npx expo run:android`, Android Studio 필요)와 EAS(`npx eas-cli build --profile development --platform android`, `eas.json`) 둘 다 된다. 카카오 부품이 들어가(4.1.8) 그 전에 만든 개발 빌드는 다시 만들어야 한다. 카카오 네이티브 앱 키는 `.env` 의 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY` 에 넣고, 넣거나 바꾸면 개발 빌드를 다시 만든다. 키가 없어도 앱은 만들어지고 카카오만 「준비 중」이다. 지금은 서버로 보낼 값을 정하는 중이라 키가 있어도 꺼 두었다. 차례는 [docs/frontend.md](docs/frontend.md) 「카카오」.
+로컬 빌드(`npx expo run:android`, Android Studio 필요)와 EAS(`npx eas-cli build --profile development --platform android`, `eas.json`) 둘 다 된다. 카카오 부품이 들어가(4.1.8) 그 전에 만든 개발 빌드는 다시 만들어야 한다. 카카오 네이티브 앱 키는 `.env` 의 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY` 에 넣고, 넣거나 바꾸면 개발 빌드를 다시 만든다. 키가 없어도 앱은 만들어지고 카카오만 「준비 중」이다. 지금은 서버가 아직 카카오 액세스 토큰을 받지 않아 키가 있어도 꺼 두었다. 차례는 [docs/frontend.md](docs/frontend.md) 「카카오」.
 
 안드로이드 패키지명은 `com.baroborrow.app` 이다(`app.json` `android.package`, 영문 이름 BaroBorrow 에 맞춤, 12.23 결정). 앱을 가르는 이름이라 바꾸면 다른 앱으로 설치된다. iOS 번들 ID(`ios.bundleIdentifier`)도 같은 이름이다. 환경 변수를 읽어야 하는 카카오 설정만 `app.config.ts` 에 있고 나머지는 모두 `app.json` 에 있다.
 

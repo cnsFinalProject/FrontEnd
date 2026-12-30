@@ -14,6 +14,8 @@ import { isApiError, USE_MOCK } from '@/api/client';
 import { useLinkKakao, useMe } from '@/api/user';
 import { callName } from '@/domain/people';
 import { requestKakaoAuth } from '@/lib/kakao';
+import { sealOnce } from '@/lib/sealOnce';
+import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { KakaoLinkRequest } from '@/types';
 import { initialOf } from '@/ui/Avatar';
 import { BubbleHeader } from '@/ui/BubbleHeader';
@@ -30,6 +32,7 @@ import { MePlate } from './parts/MePlate';
 export function F10cKakao() {
   const me = useMe();
   const link = useLinkKakao();
+  const once = useSingleFlight();
   const [authorizing, setAuthorizing] = useState(false);
   const [auth, setAuth] = useState<KakaoLinkRequest | null>(null);
   const [takenOpen, setTakenOpen] = useState(false);
@@ -55,17 +58,22 @@ export function F10cKakao() {
 
   const confirmLink = () => {
     if (!auth) return;
-    link.mutate(auth, {
-      onSuccess: () => {
-        setAuth(null);
-        backToMe();
-        toast('카카오를 연결했어요');
-      },
-      onError: (error) => {
-        setAuth(null);
-        if (isApiError(error) && error.code === 'KAKAO_ALREADY_LINKED') setTakenOpen(true);
-        else toast('카카오를 연결하지 못했어요', { sub: '잠시 뒤 다시 해 주세요' });
-      },
+    once((done) => {
+      // 화면이 가려져 아래 콜백이 불리지 않아도 잠금은 풀리게, 요청 자체가 끝날 때 done
+      void link
+        .mutateAsync(sealOnce(auth), {
+          onSuccess: () => {
+            setAuth(null);
+            backToMe();
+            toast('카카오를 연결했어요');
+          },
+          onError: (error) => {
+            setAuth(null);
+            if (isApiError(error) && error.code === 'KAKAO_ALREADY_LINKED') setTakenOpen(true);
+            else toast('카카오를 연결하지 못했어요', { sub: '잠시 뒤 다시 해 주세요' });
+          },
+        })
+        .then(done, done);
     });
   };
 

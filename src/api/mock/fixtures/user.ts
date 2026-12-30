@@ -198,7 +198,7 @@ export function mockSetPrimaryAccount(flags: DevFlags, body: SetPrimaryAccountRe
 /** API-USR-15 카카오 연동. 「이미 다른 아이디의 카카오」면 KAKAO_ALREADY_LINKED(409) */
 export function mockLinkKakao(flags: DevFlags, body: KakaoLinkRequest): KakaoLinkResponse {
   if (flags.kakaoAlreadyLinked) throw apiError('KAKAO_ALREADY_LINKED', '이미 다른 아이디에 연결된 카카오예요.', 409);
-  if (!body.authorizationCode) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 확인하지 못했어요.', 422);
+  if (!body.accessToken) throw apiError('KAKAO_AUTH_FAILED', '카카오 로그인을 확인하지 못했어요.', 422);
   currentState().kakaoLinked = true;
   // 카카오 로그인 목업이 이 아이디로 들어가게 적는다(새로 가입한 사람이 연동해도 다음 카카오 로그인이 그 사람으로, PR #37 코드레빗)
   setMockKakaoOwner(mockCurrentLoginId() ?? DOYUN.loginId);

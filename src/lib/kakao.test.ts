@@ -1,5 +1,5 @@
 // 실제 모드의 카카오 로그인 창(kakao.ts, kakaoSdk.ts)을 가짜 SDK 로 돌려 본다. 키와 토큰은 모두 가짜 값이다. 주인 탁유진
-// 진짜 창은 개발 빌드에서만 열려 휴대폰에서 본다(docs/frontend.md 「카카오」). 목업 모드는 kakaoMock.test.ts.
+// 진짜 창은 개발 빌드에서만 열려 휴대폰에서 본다(docs/frontend.md 「카카오」). 목업 모드는 kakaoMock.test.ts, 서버로 보내는 요청은 src/api/kakaoTransport.test.ts.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -130,8 +130,8 @@ test('두 번 눌러도 창은 하나만 열린다. 둘째는 아무 일 없고(
   assert.equal(sdkCalls.filter((call) => call === 'login').length, 2);
 });
 
-test('서버로 보낼 값이 정해지기 전에는 로그인이 되어도 서버를 부르지 않고 KAKAO_NOT_READY', async () => {
-  assert.deepEqual(await failureOf(requestWithSdk), NOT_READY);
+test('서버로 보낼 값은 액세스 토큰 하나뿐이다. 갱신 토큰, ID 토큰, 권한 목록은 담지 않는다', async () => {
+  assert.deepEqual(await requestWithSdk(), { accessToken: TOKENS.accessToken });
 });
 
 test('키가 없거나(빈칸 포함) 네이티브 부품이 없으면 SDK 를 건드리지 않고 KAKAO_NOT_READY', async () => {
