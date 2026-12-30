@@ -9,7 +9,6 @@ import type {
   AssistantDraftOption,
   ChangeBatch,
   ChangeBatchItem,
-  ChangeRejectReason,
   ChangeRequest,
   ChangeRequestStatus,
   DocumentList,
@@ -19,7 +18,7 @@ import type {
 import type { BatchSignStage } from './bundleSign.ts';
 import { installmentName, peerCall, visibleInstallments } from './contractDetail.ts';
 import { longDate } from './dates.ts';
-import { changeTypeOf, checkRows, contractsWord, countWord, optionKey, peopleWord, sameItem, type Bubble, type CheckRow, type HelperDialog } from './helper.ts';
+import { changeTypeOf, checkRows, contractsWord, countWord, optionKey, peopleWord, REJECT_REASON, sameItem, type Bubble, type CheckRow, type HelperDialog } from './helper.ts';
 import { moneyTight } from './money.ts';
 import { formatDeadline, formatRemaining, parseDeadline } from './remaining.ts';
 import { compareInstallmentLabel } from './schedule.ts';
@@ -69,13 +68,21 @@ export function planTitle(plan: Plan): string {
   return moved ? `${what}을 ${longDate(moved.dueDate)}로 미뤄요` : `${what}을 바꿔요`;
 }
 
-/** 7j 위 카드 「2월 28일에 모자랄 돈」. 이 안에 든 약속 가운데 가장 먼저 모자라는 날. 모자라지 않거나 이미 지난 날이면 null */
+/**
+ * 7j 위 카드 「2월 28일에 모자랄 돈」. 이 안에 든 약속 가운데 가장 먼저 모자라는 날과, 그날 모자랄 돈 전부.
+ * 같은 날 갚을 약속이 여럿이면 서버가 lacking 을 약속마다 나눠 주므로 하나만 쓰면 적게 보인다. 그날 갚을 돈(needed)에서 있을 돈(balance)을 빼고,
+ * 두 칸이 없으면(옛 서버) 그날의 lacking 을 더한다. 날을 말하는 칸이라 이 안에 없는 약속의 몫도 든다. 모자라지 않거나 이미 지난 날이면 null
+ */
 export function lackCard(contracts: readonly AssistantContract[], items: readonly AssistantDraftItem[], today: string): { label: string; amount: string } | null {
   const [first] = contracts
     .filter((contract) => items.some((item) => item.contractId === contract.contractId))
     .flatMap(({ shortfall }) => (shortfall && shortfall.date >= today ? [shortfall] : []))
     .sort((a, b) => a.date.localeCompare(b.date));
-  return first ? { label: `${longDate(first.date)}에 모자랄 돈`, amount: moneyTight(first.lacking) } : null;
+  if (!first) return null;
+  const { date, needed, balance } = first;
+  const left = needed != null && balance != null ? needed - balance : 0;
+  const lacking = left > 0 ? left : contracts.reduce((sum, { shortfall }) => sum + (shortfall?.date === date ? shortfall.lacking : 0), 0);
+  return lacking > 0 ? { label: `${longDate(date)}에 모자랄 돈`, amount: moneyTight(lacking) } : null;
 }
 
 export type BundleCopy = {
@@ -115,8 +122,9 @@ export function bundleCopy(names: readonly string[], blocked: boolean, refusedCa
 
 const BUNDLE_OK: Readonly<Record<CheckRow['key'], string>> = { total: '남은 돈 합계는 그대로예요', last: '마지막 상환일은 그대로예요', payable: '바뀐 날짜에 낼 돈이 있어요' };
 
-/** 7j 자동 확인 셋. 안 되는 줄의 글은 약속 하나일 때(s4)와 같다 */
-export const bundleChecks = (option: Pick<AssistantDraftOption, 'items' | 'checks'>): CheckRow[] => checkRows(option).map((row) => (row.ok ? { ...row, text: BUNDLE_OK[row.key] } : row));
+/** 7j 자동 확인 셋. 안 되거나 확인하지 못한 줄의 글은 약속 하나일 때(s4)와 같다 */
+export const bundleChecks = (option: Pick<AssistantDraftOption, 'items' | 'checks'>, incomeUnknown: boolean): CheckRow[] =>
+  checkRows(option, incomeUnknown).map((row) => (row.state === 'ok' ? { ...row, text: BUNDLE_OK[row.key] } : row));
 
 /** 고쳐 쓴 말. 안과 약속마다 하나(messageKey) */
 export type MessageEdits = Readonly<Record<string, string>>;
@@ -143,7 +151,7 @@ export type OptionView = {
   title: string;
   /** 사람마다 한 줄. 약속 하나짜리 안은 금액까지 */
   lines: string[];
-  checks: { key: CheckRow['key']; ok: boolean; text: string }[];
+  checks: CheckRow[];
   /** 약속 하나짜리 안 「도윤님께만 가는 요청이에요」 */
   onlyTo: string | null;
 };
@@ -153,11 +161,13 @@ const OPTION_CHECK: Readonly<Record<CheckRow['key'], readonly [string, string]>>
   last: ['마지막 상환일 그대로', '마지막 상환일이 바뀌어요'],
   payable: ['낼 수 있어요', '낼 돈이 모자라요'],
 };
+/** 확인하지 못하는 것은 낼 수 있는지뿐이다 */
+const OPTION_UNKNOWN = '낼 수 있는지 확인하지 못했어요';
 
 const moneyDates = (rows: readonly ScheduleItem[]) => rows.map((row) => `${longDate(row.dueDate)} ${moneyTight(row.amount)}`).join(', ');
 
 /** 다른 안 시트(s6)의 안 하나 */
-export function optionView(option: Pick<AssistantDraftOption, 'items' | 'checks'>, index: number, nameOf: (contractId: number) => string): OptionView {
+export function optionView(option: Pick<AssistantDraftOption, 'items' | 'checks'>, index: number, nameOf: (contractId: number) => string, incomeUnknown: boolean): OptionView {
   const { items } = option;
   const one = items.length === 1;
   const types = new Set(items.map(changeTypeOf));
@@ -169,7 +179,7 @@ export function optionView(option: Pick<AssistantDraftOption, 'items' | 'checks'
       const rows = changedOf(item);
       return `${peerCall(nameOf(item.contractId))} ${one ? moneyDates(rows) : rows.map((row) => longDate(row.dueDate)).join(', ')}`;
     }),
-    checks: checkRows(option).map(({ key, ok }) => ({ key, ok, text: OPTION_CHECK[key][ok ? 0 : 1] })),
+    checks: checkRows(option, incomeUnknown).map(({ key, state }) => ({ key, state, text: state === 'unknown' ? OPTION_UNKNOWN : OPTION_CHECK[key][state === 'ok' ? 0 : 1] })),
     onlyTo: one ? `${call}께만 가는 요청이에요` : null,
   };
 }
@@ -330,9 +340,6 @@ export function batchNews(before: Pick<ChangeBatch, 'items'>, after: Pick<Change
 export const cancelledToast = (count: number): BatchNews => ({ message: '요청을 취소했어요', sub: `${contractsWord(count)} 모두 지금 일정 그대로예요` });
 
 // ─── 7l 취소됨 ──────────────────────────────────────────
-
-/** 이유 칩 글(피그마 「날짜」, 나머지는 앱의 거절 이유 고르기와 같은 글) */
-const REJECT_REASON: Readonly<Record<ChangeRejectReason, string>> = { MORE_INSTALLMENTS: '회차가 늘어나요', DATE: '날짜', AMOUNT: '금액', OTHER: '기타' };
 
 /** 회차 줄: paid 낸 회차, kept 바꾸려던 원래 회차(「그대로」), next 그다음 회차 */
 export type EndedRow = { key: string; date: string; amount: string; kind: 'paid' | 'kept' | 'next' };

@@ -14,6 +14,7 @@ import {
   draftBubble,
   draftCard,
   draftOptionAt,
+  isIncomeUnknown,
   nextOptionIndex,
   optionKey,
   rejectedLine,
@@ -61,7 +62,8 @@ export function S4Draft({ data, latest, draft, nameOf, invalidKeys, tabSpace, bu
   const name = nameOf(item.contractId);
   const blocked = blockedReason(option) ?? (invalidKeys.includes(optionKey(draft.draftId, items)) ? '이대로는 보낼 수 없어요' : null);
   const refused = rejectedLine(latest, items);
-  const warning = warningView(latest.run?.warnings, latest.contracts, [name]);
+  const warning = warningView(latest.run?.warnings, latest.contracts, [name], option.checks.payable);
+  const limits = data.detailOf(item.contractId)?.changeLimits;
   const sendLabel = `${peerCall(name)}께 요청 보내기`;
   const list = data.listOf(item.contractId);
   const locked = busy !== null;
@@ -118,13 +120,15 @@ export function S4Draft({ data, latest, draft, nameOf, invalidKeys, tabSpace, bu
           </Tile>
           <Tile label="보내기 전 확인">
             <View style={styles.checks}>
-              {checkRows(option).map((row) => (
-                <CheckLine key={row.key} ok={row.ok} text={row.text} />
+              {checkRows(option, isIncomeUnknown(latest.run?.warnings)).map((row) => (
+                <CheckLine key={row.key} state={row.state} text={row.text} />
               ))}
             </View>
-            <WellRow label="남은 횟수">
-              <Badge label={changesLeftText(draft.changeRequestsLeft)} tone="white" />
-            </WellRow>
+            {limits ? (
+              <WellRow label="남은 횟수">
+                <Badge label={changesLeftText(limits)} tone="white" />
+              </WellRow>
+            ) : null}
           </Tile>
         </Stack>
       </StepCard>

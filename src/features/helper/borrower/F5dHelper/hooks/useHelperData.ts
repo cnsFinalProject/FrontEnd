@@ -105,7 +105,7 @@ export function useHelperData(hasEntry: boolean, { refresh, sent: answer, unsure
   const historyKnown = historyOf !== null && (historyOf.fresh || !history.isSuccess);
   if (rejectedId !== undefined && draftId !== undefined && !historyOld && !historyKnown && history.isFetched && !history.isFetching) setHistoryOf({ draftId, fresh: history.isSuccess });
   const historyRead = rejectedId === undefined || historyOf?.draftId === draftId;
-  const ended = historyOf?.fresh && historyOf.draftId === draftId ? endedRequest(history.data, latest?.lastRejection?.date) : undefined;
+  const ended = historyOf?.fresh && historyOf.draftId === draftId ? endedRequest(history.data, latest?.lastRejection) : undefined;
   // 끝난 묶음(overIds)의 번호가 다시 못 읽은 약속 상세에 남아 있을 수 있다. 그 뒤에 보낸 요청(다른 묶음, 한 분께만)이 있으면 그것이 먼저다
   const [overIds, setOverIds] = useState(NO_IDS);
   const batchIds = waiting ? [...draftItems(latest.draft as AssistantDraft).map((item) => changeOf(item.contractId)?.batchId), sent?.batchId].filter((id) => id != null) : NO_IDS;

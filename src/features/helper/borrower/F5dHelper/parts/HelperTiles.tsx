@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { CHECK_WORD, type CheckState } from '@/domain/helper';
 import { Avatar } from '@/ui/Avatar';
 import { CheckMark } from '@/ui/Marks';
 import { hangulWord, keepAll } from '@/ui/textWrap';
@@ -30,7 +31,7 @@ export function Tile({ label, children }: { label?: string; children?: ReactNode
   );
 }
 
-/** 파인 줄 「지금 있는 돈 | 7만 2천원」. children 을 주면 오른쪽 값 대신 그린다 */
+/** 파인 줄 「2/28에 있을 돈 | 7만 2천원」. children 을 주면 오른쪽 값 대신 그린다 */
 export function WellRow({ label, value, small = false, children }: { label: string; value?: string; small?: boolean; children?: ReactNode }) {
   return (
     <View style={styles.well} accessible={children === undefined} accessibilityLabel={value ? `${label}, ${value}` : undefined}>
@@ -110,12 +111,14 @@ export function CheckRing({ state }: { state: 'on' | 'off' | 'bad' }) {
   );
 }
 
-/** 보내기 전 확인 한 줄 */
-export function CheckLine({ ok, text }: { ok: boolean; text: string }) {
+const CHECK_RING = { ok: 'on', bad: 'bad', unknown: 'off' } as const;
+
+/** 보내기 전 확인 한 줄. 확인하지 못한 것은 빈 원 */
+export function CheckLine({ state, text }: { state: CheckState; text: string }) {
   return (
-    <View style={styles.checkRow} accessible accessibilityLabel={`${ok ? '확인됨' : '확인 안 됨'}, ${text}`}>
-      <CheckRing state={ok ? 'on' : 'bad'} />
-      <Text style={[styles.checkText, !ok && styles.checkBadText, keepAll]} {...hangulWord}>
+    <View style={styles.checkRow} accessible accessibilityLabel={`${CHECK_WORD[state]}, ${text}`}>
+      <CheckRing state={CHECK_RING[state]} />
+      <Text style={[styles.checkText, state === 'bad' && styles.checkBadText, keepAll]} {...hangulWord}>
         {text}
       </Text>
     </View>

@@ -6,7 +6,7 @@ import { Text, View } from 'react-native';
 import { runLead, stepViews, type StepView } from '@/domain/helper';
 import { HelperMark } from '@/features/contract/borrower/parts/HelperConsent';
 import { styles as steps } from '@/features/repay/borrower/F6aRepay/parts/CheckingSteps.styles';
-import type { AssistantRun } from '@/types';
+import type { AssistantContract, AssistantRun } from '@/types';
 import { Button } from '@/ui/Button';
 import { CheckMark } from '@/ui/Marks';
 import { StepCard } from '@/ui/StepCard';
@@ -21,6 +21,7 @@ import { styles } from './S2Running.styles';
 type Props = {
   data: HelperData;
   run: AssistantRun;
+  contracts: readonly AssistantContract[];
   nameOf: (contractId: number) => string;
   tabSpace: number;
   locked: boolean;
@@ -30,12 +31,17 @@ type Props = {
 
 const STATE_TEXT: Record<StepView['state'], string> = { done: '끝남', current: '지금', todo: '아직' };
 
-export function S2Running({ data, run, nameOf, tabSpace, locked, onLeave, onStop }: Props) {
-  const contracts = run.contractIds.map((id) => ({ name: nameOf(id), items: data.listOf(id)?.installments, limits: data.detailOf(id)?.changeLimits }));
-  const views = stepViews(run.steps, contracts);
+export function S2Running({ data, run, contracts, nameOf, tabSpace, locked, onLeave, onStop }: Props) {
+  const picked = run.contractIds.map((id) => ({
+    name: nameOf(id),
+    items: data.listOf(id)?.installments,
+    lackDate: contracts.find((item) => item.contractId === id)?.shortfall?.date,
+    limits: data.detailOf(id)?.changeLimits,
+  }));
+  const views = stepViews(run.steps, picked);
   return (
     <HelperFrame
-      bubble={{ lead: runLead(contracts), title: '요청안을\n만들고 있어요' }}
+      bubble={{ lead: runLead(picked), title: '요청안을\n만들고 있어요' }}
       pose="glassesRead"
       tabSpace={tabSpace}
       footer={

@@ -16,10 +16,13 @@ const { useDevState } = real<typeof DevState>('store/devState');
 const helperMock = real<{
   resetHelperMock: () => void;
   setMockHelperScenario: (value: string) => void;
+  mockAssistantLatest: (...args: unknown[]) => Latest;
   mockStartRun: (forceOff: boolean, ids: readonly number[], key: string, source: unknown, now: number) => { runId: string; status: string };
 }>('api/mock/fixtures/helper');
+const { mockAssistantSettings } = real<{ mockAssistantSettings: (forceOff: boolean) => object }>('api/mock/fixtures/assistant');
 const changeMock = real<{
   seedMockChange: (detail: unknown, list: unknown, body: { type: string; newSchedule: unknown }, at: string, role: string) => unknown;
+  mockChangeHistory: (detail: unknown) => object;
   lastMockChange: (contractId: number) => { changeId: number; requestNo: number; status: string; before: Schedule; after: Schedule } | null;
   mockWithdrawChange: (changeId: number, now: string) => unknown;
   answerMockChange: (changeId: number, answer: string, at: string, extra?: object) => void;
@@ -49,7 +52,7 @@ const newClient = () => new query.QueryClient({ defaultOptions: { queries: { ret
 
 const readContract = contractApi.getContract;
 /** 시험이 바꿔 끼우는 요청들. 시험마다 되돌린다 */
-const originals = [contractApi, api, changeApi].map((module) => [module, { ...module }] as const);
+const originals = [contractApi, api, changeApi, helperMock, changeMock].map((module) => [module, { ...module }] as const);
 const lost = () => apiError('NETWORK_ERROR', '', 0);
 const AI = { type: 'SPLIT', source: 'AI' };
 
@@ -78,6 +81,14 @@ async function askAgain(screen: Screen, text: string) {
   await screen.run(() => (screen.parts('Field')[0] as { onChangeText: (text: string) => void }).onChangeText(text));
   await screen.press('다시 부탁하기');
 }
+/** 고르기 목록 줄을 읽어 주는 글: 이름, 회차, 알약, 고를 수 없는 이유(알약 모양은 domain/helper.test.ts) */
+const rows = (screen: Screen) => (screen.parts('Pressable') as PressProps[]).filter((part) => part.accessibilityRole === 'checkbox').map((part) => part.accessibilityLabel);
+type Latest = { run: object | null; question: object | null; draft: object | null; lastRejection: object | null; contracts: object[] };
+/** 목업 응답을 진짜 서버가 준 모양으로 바꿔 끼운다 */
+function fromServer(change: (value: Latest) => Latest) {
+  const read = helperMock.mockAssistantLatest;
+  helperMock.mockAssistantLatest = (...args) => change(read(...args));
+}
 const sent = (contractId: number) => changeMock.lastMockChange(contractId)?.requestNo ?? 0;
 
 async function openAt(scenario: string, title: string, props: Record<string, unknown> = {}) {
@@ -102,7 +113,8 @@ test('정상 흐름: s1 → s2 → s3 → s4 → 보내기 → s5 → 요청 취
   // s1: 약속 상세에서 들어왔으니 그 약속이 체크돼 있다
   assert.ok(screen.has('2만 8천원이\n모자라요'));
   assert.ok(screen.has('2/28(일)에 모자란 돈'));
-  assert.ok(screen.has('7만 2천원'), '지금 있는 돈');
+  assert.ok(screen.has('2/28에 있을 돈') && !screen.has('지금 있는 돈'), '모자라는 날이 뒤면 그날을 말한다');
+  assert.equal(spokenOf(screen, '2/28에 있을 돈'), '2/28에 있을 돈, 7만 2천원', '읽기 도구 글도 같다');
   assert.ok(screen.has('2회차, 7일 남았어요'));
   assert.equal(starts(screen, '박도윤')?.accessibilityState?.checked, true);
   assert.equal(starts(screen, '정유나')?.accessibilityState?.checked, false);
@@ -330,6 +342,7 @@ test('b1 켜기: 동의해야 누를 수 있고, 켜면 약속 고르기', async
   assert.equal(sheet(screen)?.title, '도우미를 켤까요?');
   await screen.run(() => sheet(screen)?.primary.onPress());
   assert.ok(await screen.until(() => plate(screen, '약속 고르기')));
+  assert.deepEqual(mockAssistantSettings(false), { enabled: true, consentVersion: 'v1' });
 });
 
 test('b2 지금 일정으로 갚을 수 있음, b3 빌린 약속 없음', async () => {
@@ -351,10 +364,77 @@ test('b4 고를 수 있는 약속 없음: 이유가 보이고 누를 수 없다'
   assert.ok(screen.has('지금은 고를 수 있는\n약속이 없어요'));
   assert.ok(screen.has('답을 기다리는 요청이 있어요'));
   assert.ok(screen.has('일정을 3번 다 바꿨어요'));
+  assert.deepEqual(rows(screen), ['박도윤, 2/28(일) 10만원, 답 기다림, 답을 기다리는 요청이 있어요', '정유나, 3/9(화) 4만원, 3번 바꿈, 일정을 3번 다 바꿨어요']);
   assert.equal(starts(screen, '박도윤')?.disabled, true);
   assert.equal(able(screen, '요청안 만들어 줘요'), false);
   assert.ok(screen.has('고를 수 있는 약속이 없어요'));
   assert.equal(pose(screen), 'scratchSweat');
+});
+
+test('고르기, 서버 응답 그대로: 상태 글이 null 이면 「괜찮아요」, 수락된 요청이 있으면 「서명 기다림」', async () => {
+  fromServer((value) => ({ ...value, contracts: [
+    { contractId: DOYUN, lenderName: '박도윤', statusLine: '28,000원 모자람', selectable: false, pendingChangeStatus: 'ACCEPTED', shortfall: { date: '2027-02-28', needed: 100_000, balance: 72_000, lacking: 28_000 } },
+    { contractId: YUNA, lenderName: '정유나', statusLine: null, selectable: true, pendingChangeStatus: null, shortfall: null },
+  ] }));
+  const screen = await openAt('s1', '약속 고르기');
+  assert.deepEqual(rows(screen), ['박도윤, 2/28(일) 10만원, 서명 기다림, 서명을 기다리는 요청이 있어요', '정유나, 3/9(화) 4만원, 괜찮아요']);
+  assert.equal(starts(screen, '박도윤')?.disabled, true);
+  await closeScreens();
+  fromServer((value) => ({ ...value, contracts: value.contracts.map((item, at) => (at === 0 ? { ...item, statusLine: '28,000원 모자람', selectable: true, pendingChangeStatus: null } : item)) }));
+  assert.equal(rows(await openAt('s1', '약속 고르기'))[0], '박도윤, 2/28(일) 10만원, 2만 8천원 모자람', '모자람은 팀 표기로');
+});
+
+test('고르기, 변경을 다 쓴 약속: 약속 상세를 못 읽어도 흐린 줄에 「괜찮아요」만 뜨지 않고 까닭을 말한다', async () => {
+  contractApi.getContract = () => Promise.reject(lost());
+  fromServer((value) => ({ ...value, contracts: value.contracts.map((item, at) => (at === 1 ? { ...item, statusLine: null, selectable: false, pendingChangeStatus: null } : item)) }));
+  const screen = await openAt('s1', '약속 고르기');
+  assert.equal(rows(screen)[1], '정유나, 3/9(화) 4만원, 다 바꿈, 변경 횟수를 다 썼어요');
+  assert.ok(screen.has('변경 횟수를 다 썼어요'));
+});
+
+test('모자라는 날이 뒤 회차: 고르기 카드, 타일, 줄과 만드는 중이 모두 3회차를 말한다. 그날의 회차를 못 찾으면 날짜만', async () => {
+  const lackOn = (date: string) => fromServer((value) => ({ ...value, contracts: value.contracts.map((item, at) => (at === 0 ? { ...item, shortfall: { date, needed: 100_000, balance: 72_000, lacking: 28_000 } } : item)) }));
+  const read = helperMock.mockAssistantLatest;
+  lackOn('2027-03-31');
+  const screen = await openAt('s1', '약속 고르기', { contractId: DOYUN });
+  assert.ok(screen.has('3/31(수)에 모자란 돈') && screen.has('3/31(수)에 낼 돈') && screen.has('3회차, 38일 남았어요'));
+  assert.ok(screen.has('3/31(수) 3회차'), '말풍선');
+  assert.equal(rows(screen)[0], '박도윤, 3/31(수) 10만원, 2만 8천원 모자람');
+  await screen.press('요청안 만들어 줘요');
+  assert.ok(await screen.until(() => screen.has('도윤님 약속, 3회차 3/31(수) 10만원')));
+  assert.ok(screen.has('도윤님 3회차'), '만드는 중 말풍선');
+  await closeScreens();
+  helperMock.mockAssistantLatest = read;
+  lackOn('2027-03-15');
+  const blind = await openAt('s1', '약속 고르기', { contractId: DOYUN });
+  assert.ok(blind.has('3/15(월)에 모자란 돈') && !blind.has('낼 돈'));
+  assert.equal(rows(blind)[0], '박도윤, 3/15(월), 2만 8천원 모자람');
+});
+
+/** 읽기 도구가 읽는 글 가운데 text 로 시작하는 것 */
+const spokenOf = (screen: Screen, text: string) => (screen.parts('View') as PressProps[]).map((part) => part.accessibilityLabel).find((label) => label?.startsWith(text));
+
+test('낼 수 있는지 확인하지 못함: 안내와 중립 확인 줄, 낼 수 있다고 하지 않고 보내기는 된다. 다른 안도 같다', async () => {
+  const screen = await openAt('b5-income', '요청안');
+  for (const plan of ['2회차를 둘로 나눠요', '2회차 날짜를 미뤄요']) {
+    assert.ok(screen.has(plan));
+    assert.equal(spokenOf(screen, '낼 수 있는지'), '낼 수 있는지 확인하지 못했어요, 지난 3달 들어온 돈을 찾지 못했어요, 갚는 날에 낼 돈이 있을지 보고 보내 주세요');
+    assert.ok(screen.has('갚는 날 낼 수 있는지 확인하지 못했어요') && !screen.has('있는 돈으로 낼 수 있어요'));
+    assert.equal(spokenOf(screen, '확인하지 못함'), '확인하지 못함, 갚는 날 낼 수 있는지 확인하지 못했어요');
+    assert.deepEqual([screen.parts('CheckMark').length, screen.has('!')], [2, false], '체크는 합계와 마지막 날 둘뿐, 막힘 표시도 없다');
+    assert.ok(screen.has('요청안을\n만들었어요') && able(screen, '도윤님께 요청 보내기'));
+    await tap(screen, '다른 안 보기');
+  }
+  await screen.press('도윤님께 요청 보내기');
+  assert.ok(await screen.until(() => plate(screen, '답 기다림')));
+});
+
+test('요청안의 남은 횟수: 도우미의 요청 횟수가 아니라 약속 상세의 변경 횟수', async () => {
+  contractApi.getContract = async (id) => {
+    const detail = (await readContract(id)) as { changeLimits: object };
+    return { ...detail, changeLimits: { ...detail.changeLimits, changesUsed: 2, requestsInCurrent: 0 } };
+  };
+  assert.ok(badges(await openAt('s4', '요청안')).includes('변경 1번 남음'));
 });
 
 test('b5 일부 못 불러옴 안내, b11 거절 뒤 다시 짠 안', async () => {
@@ -387,6 +467,22 @@ test('다시 부탁하기: 글을 써야 보낼 수 있고, 보내면 새 실행
   assert.ok(await screen.until(() => screen.has('이대로는\n보낼 수 없어요'), 15_000), '8만원 안은 b6');
 });
 
+test('다시 부탁을 들어줄 수 없음: 앞의 요청안으로 돌아와 안내를 보인다. 못 불러온 약속 안내도 남고 보내기는 된다', async () => {
+  for (const [scenario, lost] of [['s4', false], ['b5', true]] as const) {
+    const screen = await openAt(scenario, '요청안');
+    await askAgain(screen, '3만원 줄여 줘');
+    assert.ok(await screen.until(() => plate(screen, '살펴보는 중')));
+    assert.ok(await screen.until(() => plate(screen, '요청안'), 15_000), scenario);
+    assert.ok(screen.has('그 부탁대로는 바꿀 수 없어요') && screen.has('전에 짠 요청안을 그대로 보여 드려요'), scenario);
+    assert.equal(screen.has('불러오지 못했어요'), lost, scenario);
+    assert.ok(screen.has('2회차를 둘로 나눠요'), '앞의 안 그대로');
+    const spoken = (screen.parts('View') as PressProps[]).map((part) => part.accessibilityLabel).find((label) => label?.startsWith('그 부탁대로는'));
+    assert.equal(spoken, ['그 부탁대로는 바꿀 수 없어요', '전에 짠 요청안을 그대로 보여 드려요', ...(lost ? ['유나님 약속은 불러오지 못했어요', '그래서 도윤님 약속만 바꾸는 안이에요', '못 불러온 약속 때문에 돈이 모자랄 수 있어요'] : [])].join(', '), '화면 낭독');
+    assert.ok(able(screen, '도윤님께 요청 보내기'));
+    await closeScreens();
+  }
+});
+
 test('이 안 버리기: 확인창 없이 s1, 만들던 약속은 체크된 채', async () => {
   const screen = await openAt('s4', '요청안');
   await tap(screen, '이 안 버리기');
@@ -417,6 +513,37 @@ test('b7 거절된 뒤: 이유와 다시 요청 기한, 만들던 약속이 체�
     assert.ok(!ended.has('거절했어요') && !ended.has('까지 보낼 수 있어요'), scenario);
     await closeScreens();
   }
+});
+
+test('b7 서버 응답 그대로: 이유 글 없는 거절이고 이력도 못 찾아도 거절이라 말한다. 기한 지남은 거절이라 하지 않는다', async () => {
+  const history = changeMock.mockChangeHistory;
+  for (const [answer, title] of [['REJECTED', '2/22(월) 도윤님이 거절했어요'], ['EXPIRED', '요청 기한이 지났어요']] as const) {
+    helperMock.setMockHelperScenario('b7');
+    fromServer((value) => ({ ...value, lastRejection: { contractId: DOYUN, date: '2027-02-22', answer, reason: null } }));
+    changeMock.mockChangeHistory = (detail) => ({ ...history(detail), groups: [] });
+    const screen = await open();
+    assert.ok(await screen.until(() => screen.has(title)), answer);
+    assert.equal(screen.has('거절했어요'), answer === 'REJECTED');
+    await closeScreens();
+  }
+});
+
+test('b7 서버 answer 와 다르게 끝난 이력은 다른 요청일 수 있어 이유와 다시 요청 기한을 쓰지 않는다', async () => {
+  helperMock.setMockHelperScenario('b7');
+  fromServer((value) => ({ ...value, lastRejection: { contractId: DOYUN, date: '2027-02-22', answer: 'EXPIRED', reason: null } }));
+  const screen = await open();
+  assert.ok(await screen.until(() => screen.has('요청 기한이 지났어요')));
+  assert.ok(!screen.has('거절했어요') && !screen.has('다시 요청은') && !screen.has('3/5는 어려워요'));
+});
+
+test('b7 이유 글이 없고 고른 칩만 있으면 칩의 글을 이유로 보인다', async () => {
+  helperMock.setMockHelperScenario('b7');
+  await api.getAssistantLatest();
+  changeMock.answerMockChange(changeMock.lastMockChange(DOYUN)?.changeId ?? 0, 'REJECTED', '2027-02-22T01:00:00Z', { code: 'MORE_INSTALLMENTS' });
+  fromServer((value) => ({ ...value, lastRejection: { contractId: DOYUN, date: '2027-02-22', answer: 'REJECTED', reason: null } }));
+  const screen = await open();
+  assert.ok(await screen.until(() => screen.has('2/22(월) 도윤님이 거절했어요')));
+  assert.ok(screen.has('회차가 늘어나요'));
 });
 
 test('b7 뒤에 상대가 새 변경 요청을 보내도 끝난 이유는 그대로다(거절로 바뀌지 않는다)', async () => {
@@ -616,6 +743,33 @@ test('b12 두 번째 질문: 첫 번째 답을 보이고 기억하기 줄은 없
   assert.equal(starts(screen, '이 답 기억하기'), undefined);
 });
 
+test('b12 서버 응답 그대로(앞 답 없음, 들어온 돈은 옴): 다른 약속 줄이 있고 들어온 돈 칸, 첫 번째 답 칸, 기억하기가 없다', async () => {
+  const question = { questionId: 'q-server', topic: 'SHARE_DELAY', text: '다른 약속도 같이 바꿀까요?', chips: ['같이 미뤄도 돼요', '이 약속만 바꿔요', '잘 모르겠어요'], recentIncome: [{ date: '2027-02-05', amount: 420_000 }] };
+  fromServer((value) => ({ ...value, run: value.run && { ...value.run, contractIds: [DOYUN] }, question }));
+  const bodies: object[] = [];
+  api.answerAssistantRun = async (_runId, body) => {
+    bodies.push(body);
+    return { status: 'RUNNING' };
+  };
+  const screen = await openAt('b12', '도우미 질문');
+  assert.ok(screen.has('하나만 물어볼게요') && !screen.has('하나 더 물어볼게요'));
+  assert.ok(await screen.until(() => screen.has('유나님 약속도 3/9(화)에 4만원 갚을 날이에요')));
+  assert.ok(!screen.has('2/5에 들어왔어요') && !screen.has('최근 3달 들어온 돈') && !screen.has('첫 번째 답'));
+  assert.equal(starts(screen, '이 답 기억하기'), undefined);
+  await tap(screen, '같이 미뤄도 돼요');
+  await screen.press('답하기');
+  assert.deepEqual(bodies, [{ questionId: 'q-server', value: '같이 미뤄도 돼요', remember: false }]);
+});
+
+test('날짜 질문인데 앞 답이 있음: 첫 번째 답과 들어온 돈이 같이 보이고 기억할 수 있다', async () => {
+  fromServer((value) => ({ ...value, question: value.question && { ...value.question, previousAnswer: '이 약속만 바꿔요' } }));
+  const screen = await openAt('s3', '도우미 질문');
+  assert.ok(screen.has('하나 더 물어볼게요') && screen.has('이 약속만 바꿔요'));
+  assert.ok(screen.has('매달 5일쯤 월급이 들어왔어요'));
+  assert.ok(starts(screen, '이 답 기억하기'));
+  assert.ok(!screen.has('유나님 약속도 3/9(화)에 4만원 갚을 날이에요'));
+});
+
 test('b13 연체 중: 연체 글, 날짜와 안내, 만들기는 된다', async () => {
   const screen = await openAt('b13', '약속 고르기', { contractId: 1049, from: 'overdue' });
   assert.ok(screen.has('갚을 날이\n하루 지났어요'));
@@ -623,6 +777,14 @@ test('b13 연체 중: 연체 글, 날짜와 안내, 만들기는 된다', async 
   assert.ok(screen.has('새 일정에 서명하기 전까지 연체는 그대로예요'));
   assert.equal(pose(screen), 'scratchSweat');
   assert.ok(able(screen, '요청안 만들어 줘요'));
+  assert.ok(screen.has('지금 있는 돈') && !screen.has('있을 돈'), '모자라는 날이 이미 지난 날');
+  await closeScreens();
+  // 연체 회차는 낼 수 있고 뒤 회차가 모자랄 때: 카드는 연체를 말해도 이 줄은 그 뒤의 날
+  fromServer((value) => ({ ...value, contracts: value.contracts.map((item, at) => (at === 0 ? { ...item, shortfall: { date: '2027-03-31', needed: 100_000, balance: 40_000, lacking: 60_000 } } : item)) }));
+  const later = await openAt('b13', '약속 고르기', { contractId: 1049, from: 'overdue' });
+  assert.ok(later.has('2/28(일)에 못 낸 돈'));
+  assert.equal(spokenOf(later, '3/31에 있을 돈'), '3/31에 있을 돈, 4만원');
+  assert.ok(!later.has('지금 있는 돈'));
 });
 
 test('불러오지 못함: a11, 「다시 해 보기」로 다시 읽는다', async () => {
@@ -735,7 +897,7 @@ test('보내기 결과 모름: 다른 기기에서 다른 안을 보냈으면 �
 test('약속 상세를 못 읽어도 보내기 응답으로 보낸 안을 보이고, 응답까지 잃으면 요청안으로 채우지 않는다', async () => {
   contractApi.getContract = () => Promise.reject(lost());
   const screen = await openAt('s4', '요청안');
-  assert.ok(badges(screen).includes('변경 3번 남음'), '남은 횟수는 요청안의 값이라 상세 없이도 보인다');
+  assert.ok(!badges(screen).some((label) => label.includes('번 남음')), '남은 변경 횟수는 약속 상세 값이라 못 읽으면 줄을 뺀다');
   await tap(screen, '다른 안 보기');
   await screen.press('도윤님께 요청 보내기');
   assert.ok(await screen.until(() => plate(screen, '답 기다림')));

@@ -1,6 +1,7 @@
 // 도우미 켜기 동의(F5c s2 12.19 2243:1668, F5d b1 12.22 2444:1670): 판 제목 + 「AI 도우미」, 할 일 타일 셋, 동의 줄, 안내 두 줄. 주인 탁유진
 // 기본 글은 F5c. F5d 는 상대가 정해지지 않아 다른 글만 copy 로 받고 번호 배지를 뺀다(numbered).
 // 동의 줄을 켜야 「도우미 켜기」를 누를 수 있다(버튼은 화면 아래 고정 영역, F5cBorrowerDetail). 「자세히 ›」는 갈 곳이 정해지지 않아 그리지 않는다.
+// 동의 문구를 바꾸면 서버에 남는 동의 버전(domain/helper ASSISTANT_CONSENT_VERSION)도 v2, v3 으로 올린다.
 
 import { Pressable, Text, View } from 'react-native';
 

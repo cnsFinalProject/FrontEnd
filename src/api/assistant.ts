@@ -2,7 +2,7 @@
 // 화면은 이 함수들(또는 아래 훅)만 부른다. 목업/실제 전환은 EXPO_PUBLIC_USE_MOCK.
 // 경로 기준: API 명세 v0.6.41 「API 목록」. 앞의 /api/v1 은 client.ts 가 붙인다. 빌린 사람만 쓰고, 빌려준 사람에게는 보이지 않는다.
 //   API-AI-01 GET    /assistant/settings              도우미 켜짐 여부와 동의한 버전(처음에는 꺼짐)
-//   API-AI-02 PUT    /assistant/settings              켜기(동의 버전 필요), 끄기(기억한 답도 지움)
+//   API-AI-02 PUT    /assistant/settings              켜기(동의 버전 필요, domain/helper ASSISTANT_CONSENT_VERSION), 끄기(기억한 답도 지움)
 //   API-AI-09 GET    /assistant/memories              기억한 답 목록(빌려준 사람별)
 //   API-AI-11 DELETE /assistant/memories/{memoryId}   기억한 답 하나 지우기. 되살리는 API 는 없다
 //   API-AI-03 GET    /assistant/runs/latest           마지막 실행, 질문, 요청안, 고를 약속(도우미 탭 F5d 가 이 값으로 화면을 고른다)
@@ -20,7 +20,6 @@ import { request, USE_MOCK } from '@/api/client';
 import { findMockContract, mockInstallmentList } from '@/api/contract';
 import { mockCall, mockFail } from '@/api/mock';
 import {
-  MOCK_CONSENT_VERSION,
   mockAssistantMemories,
   mockAssistantSettings,
   mockDeleteAssistantMemory,
@@ -55,13 +54,6 @@ import type {
   AssistantSettings,
   AssistantSettingsUpdate,
 } from '@/types';
-
-/**
- * 켤 때 보내는 동의 문구 버전. 화면(F5c s2)이 보여 준 문구의 버전이어야 한다.
- * TODO(결정필요): 버전 값을 서버에서 받는지, 앱이 문구와 함께 들고 있는지 명세에 없다(src/api/MISSING.md).
- * 목업에서만 목업 값을 쓰고, 실서버에서는 null 이라 화면이 켜기를 보내지 않는다(지어낸 버전으로 동의 기록이 서버에 남지 않게)
- */
-export const ASSISTANT_CONSENT_VERSION: string | null = USE_MOCK ? MOCK_CONSENT_VERSION : null;
 
 /** API-AI-01 도우미 설정 */
 export async function getAssistantSettings(): Promise<AssistantSettings> {

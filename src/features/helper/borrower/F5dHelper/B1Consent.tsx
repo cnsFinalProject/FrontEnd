@@ -3,9 +3,9 @@
 
 import { useState } from 'react';
 
-import { ASSISTANT_CONSENT_VERSION, useUpdateAssistantSettings } from '@/api/assistant';
+import { useUpdateAssistantSettings } from '@/api/assistant';
 import { useMe } from '@/api/user';
-import { helloLead } from '@/domain/helper';
+import { ASSISTANT_CONSENT_VERSION, helloLead } from '@/domain/helper';
 import { A3TurnOnHelper } from '@/features/contract/borrower/F5cBorrowerDetail.dialogs';
 import { HelperConsent, type HelperConsentCopy } from '@/features/contract/borrower/parts/HelperConsent';
 import { useAliveRef } from '@/lib/useAliveRef';
@@ -16,6 +16,7 @@ import { toast } from '@/ui/toast';
 import { HelperFrame } from './parts/HelperFrame';
 import { Footer, LinkButton } from './parts/HelperTiles';
 
+// 이 문구를 바꾸면 동의 버전(domain/helper ASSISTANT_CONSENT_VERSION)도 올린다
 const COPY: HelperConsentCopy = {
   makeTitle: '모자라면 변경 요청안 만들기',
   send: '도우미는 상대에게 아무것도 보내지 않아요.\n상대가 수락해야 바뀌어요',
@@ -37,12 +38,6 @@ export function B1Consent({ lenderNames, tabSpace, onLater }: Props) {
 
   const turnOn = () =>
     once((done) => {
-      // 실서버에서는 동의 버전이 정해지기 전까지 켜기를 보내지 않는다(F5c 와 같음, src/api/assistant.ts)
-      if (ASSISTANT_CONSENT_VERSION === null) {
-        failed();
-        done();
-        return;
-      }
       update.mutate(
         { enabled: true, consentVersion: ASSISTANT_CONSENT_VERSION },
         {

@@ -1,13 +1,13 @@
 // 7j 상환 일정 조정안 보내기(12.16 1258:43296), 빌린 사람 이하린, 주인 탁유진(17번)
 // 도우미가 짠 안(다른 안 포함)에 약속이 두 개 이상이면 F5d s4 대신 이 화면. 다른 안을 골라 약속이 하나가 되면 한 분에게 맞춘 글.
-// 회차, 금액, 자동 확인, 남은 횟수, 모자랄 돈은 서버 값 그대로 보인다. 모르는 값의 줄은 그리지 않는다.
+// 회차, 금액, 자동 확인, 남은 횟수는 서버 값 그대로 보이고, 모자랄 돈은 서버가 준 그날 값으로 구한다(lackCard). 모르는 값의 줄은 그리지 않는다.
 // 고쳐 쓴 말과 고른 안은 보내기를 취소하고 돌아와도 남게 F5dHelper 가 들고 있다(화면 기억에만, 저장하지 않음).
 
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, Text, useWindowDimensions, View, type ScrollView } from 'react-native';
 
 import { peerCall } from '@/domain/contractDetail';
-import { blockedReason, draftOptionAt, HELPER_TEXT_MAX, optionKey, rejectedLine, warningView } from '@/domain/helper';
+import { blockedReason, draftOptionAt, HELPER_TEXT_MAX, isIncomeUnknown, optionKey, rejectedLine, warningView } from '@/domain/helper';
 import { bundleCopy, lackCard, messageKey, withMessages, type MessageEdits } from '@/domain/helperBundle';
 import { SendIcon } from '@/features/connect/shared/parts/ConnectIcons';
 import { FitText } from '@/features/contract/shared/parts/FitText';
@@ -63,7 +63,8 @@ export function R7jBundleSend({ data, latest, draft, nameOf, invalidKeys, busy, 
   const blocked = blockedReason(option) ?? (invalidKeys.includes(optionKey(draft.draftId, items)) ? '이대로는 보낼 수 없어요' : null);
   const refused = rejectedLine(latest, items);
   const refusedName = refused ? latest.contracts.find((item) => item.contractId === latest.lastRejection?.contractId)?.lenderName : undefined;
-  const warning = warningView(latest.run?.warnings, latest.contracts, names);
+  const warning = warningView(latest.run?.warnings, latest.contracts, names, option.checks.payable);
+  const incomeUnknown = isIncomeUnknown(latest.run?.warnings);
   const copy = bundleCopy(names, blocked !== null, refused ? peerCall(refusedName) : null);
   const lack = lackCard(latest.contracts, items, data.today);
   const locked = busy !== null;
@@ -118,7 +119,7 @@ export function R7jBundleSend({ data, latest, draft, nameOf, invalidKeys, busy, 
           </View>
         ))}
       </View>
-      <ConfirmCard names={names} copy={copy} option={option} />
+      <ConfirmCard names={names} copy={copy} option={option} incomeUnknown={incomeUnknown} />
       <View style={styles.links}>
         {draft.options.length > 0 ? <PlainLink label="다른 안 보기" onPress={() => setChoosing(true)} disabled={locked} /> : null}
         <PlainLink label="직접 고치기" onPress={() => onEdit(items[0].contractId)} disabled={locked} />
@@ -186,6 +187,7 @@ export function R7jBundleSend({ data, latest, draft, nameOf, invalidKeys, busy, 
         visible={choosing && data.focused}
         draft={draft}
         index={index}
+        incomeUnknown={incomeUnknown}
         nameOf={nameOf}
         onPick={(next) => {
           setChoosing(false);

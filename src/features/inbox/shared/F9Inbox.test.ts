@@ -4,6 +4,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, mock, test } from 'node:test';
 
+import type * as BundleMock from '../../../api/mock/fixtures/bundleReceived.ts';
+import type * as StoryMock from '../../../api/mock/fixtures/changeStory.ts';
+import type * as ConnectMock from '../../../api/mock/fixtures/connect.ts';
 import type * as InboxMock from '../../../api/mock/fixtures/inbox.ts';
 import type { mockCall as MockCall } from '../../../api/mock/index.ts';
 import type * as NoticeApi from '../../../api/notice.ts';
@@ -53,6 +56,7 @@ const { overdueStoryContract } = contracts;
 // 회차 읽기(API-TR-03) 목업이 부르는 것
 const turns = real<{ withMockRepays: (...args: unknown[]) => unknown }>('api/mock/fixtures/repayStory');
 const { withMockRepays } = turns;
+const connect = real<typeof ConnectMock>('api/mock/fixtures/connect');
 const helperMock = real<{ setMockHelperEntry: (contractId: number, source: unknown) => void; resetHelperMock: () => void }>('api/mock/fixtures/helper');
 
 /** 이 요청은 서버가 바로 처리하고(run) 답만 늦는다. answer 를 부르면 가장 먼저 보낸 것의 답이 온다 */
@@ -631,6 +635,64 @@ test('연결이나 서버 오류로 못 읽으면 안 읽음으로 남아 다시
     }
     await closeScreens();
   }
+});
+
+test('받은 초대 알림: 받기 전이라 약속을 볼 수 없어도(NOT_PARTY) 초대 열기와 읽음, 통신이 끊겼으면 초대 열기와 안 읽음. 받은 뒤면 협상', async () => {
+  const read = mock.fn((_id: number) => {});
+  mocks.mockReadNotice = read;
+  const id = connect.MOCK_INVITE_CONTRACT_ID;
+  const openTo = { pathname: '/connect/open/[contractId]', params: { contractId: String(id) } };
+  const press = async () => {
+    onlyNotice({ contractId: id, type: 'CONNECT_INVITED', read: false });
+    const screen = await openInbox();
+    await tap(screen, '시험 알림');
+    const to = (await wentTo(screen)).map((one) => one.to);
+    await screen.wait(400);
+    await closeScreens();
+    return to;
+  };
+  connect.resetConnectMock();
+  assert.deepEqual(await press(), [openTo]);
+  assert.equal(read.mock.callCount(), 1);
+  connect.acceptInvite(id, useDevState.getState());
+  assert.deepEqual(await press(), [{ pathname: '/contract/[id]/negotiate', params: { id: String(id) } }]);
+  assert.equal(read.mock.callCount(), 2);
+  failWith('NETWORK_ERROR', 0);
+  assert.deepEqual(await press(), [openTo]);
+  assert.equal(read.mock.callCount(), 2, '못 읽었으면 안 읽음 그대로');
+  connect.resetConnectMock();
+});
+
+test('갚는 중 약속에서 상대가 서명했다는 알림: 내 차례면 연 주소가 바로 서명을 그린다(7a, 7p, 7b, 7e, 7h, 7m). 상대 서명 전이면 약속 상세', async () => {
+  const story = real<typeof StoryMock>('api/mock/fixtures/changeStory');
+  const bundle = real<typeof BundleMock>('api/mock/fixtures/bundleReceived');
+  const [mine, theirs, joint] = [story.CHANGE_SEND_CONTRACT_ID, story.CHANGE_ANSWER_CONTRACT_ID, bundle.RECEIVED_CONTRACT_ID];
+  const press = async (contractId: number) => {
+    onlyNotice({ contractId, type: 'PEER_SIGNED' });
+    const screen = await openInbox();
+    await tap(screen, '시험 알림');
+    const [{ to }] = await wentTo(screen);
+    await closeScreens();
+    return to as { pathname: string; params: { id: string; requestId?: string } };
+  };
+  for (const [scenario, contractId, path] of [['7a-sign', mine, 'change'], ['7p-sign', theirs, 'change'], ['7b-sign', theirs, 'review'], ['7e-sign', theirs, 'review'], ['7h-sign', mine, 'review'], ['7m-sign', joint, 'review']] as const) {
+    if (scenario === '7m-sign') bundle.setReceivedScenario(scenario);
+    else story.setChangeScenario(scenario);
+    const { pathname, params } = await press(contractId);
+    const sent = path === 'change';
+    assert.equal(pathname, sent ? '/contract/[id]/change' : '/contract/[id]/change/review', scenario);
+    assert.equal(params.requestId === undefined, sent, scenario);
+    const route = sent ? { path: 'features/change/borrower/SendChangeRoute', name: 'SendChangeRoute' } : { path: 'features/change/shared/ReceivedChangeRoute', name: 'ReceivedChangeRoute' };
+    const opened = await openScreen(route, { contractId: Number(params.id), requestId: params.requestId && Number(params.requestId), type: 'SPLIT' }, newClient());
+    assert.ok(await opened.until(() => opened.canPress('원문 보고 서명하기')), scenario);
+    assert.equal(opened.navigations.length, 0, scenario);
+    await closeScreens();
+  }
+  story.setChangeScenario('7a-accepted');
+  assert.deepEqual(await press(mine), { pathname: '/contract/[id]', params: { id: String(mine) } });
+  story.setChangeScenario('7a');
+  story.setChangeScenario('7b');
+  bundle.setReceivedScenario('7m');
 });
 
 test('약속 번호 없이 송금만 아는 알림: 못 읽으면 안 읽음, 없는 송금이면 열 수 없다고 알리고 읽음. 갈 곳이 원래 없는 알림도 읽음', async () => {

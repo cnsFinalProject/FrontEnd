@@ -27,7 +27,7 @@ const isGone = (error: unknown): boolean => cannotSeeError(error) || (isApiError
 type Read<T> = { data: T | null; failed: boolean };
 const NOT_ASKED = { data: null, failed: false };
 
-/** 읽지 못한 것은 null(noticeTarget 이 약속 상세로 보낸다) */
+/** 읽지 못한 것은 null(noticeTarget 이 약속 상세나 초대 열기로 보낸다) */
 const settle = <T>(reading: Promise<T>): Promise<Read<T>> =>
   reading.then(
     (data) => ({ data, failed: false }),

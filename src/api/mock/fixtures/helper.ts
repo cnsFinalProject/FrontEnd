@@ -220,8 +220,8 @@ export function helperStoryDocuments(contractId: number): DocumentList | undefin
 export const HELPER_SCENARIOS = [
   's1', 's1-fine', 's2', 's3', 's4', 's5',
   'a1', 'a1-revise', 'a1-again', 'a2', 'a3', 'a4', 'a5', 'a5-expired', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a11-lost', 'a12',
-  'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b6-invalid', 'b7', 'b7-expired', 'b7-sign', 'b7-changed', 'b7-ended', 'b8', 'b8-wait', 'b11', 'b12', 'b13',
-  '7j', '7j-added', '7j-one', '7j-short', '7j-warning', '7j-again', '7j-a1', '7j-a2', '7j-a3', '7j-a4', '7j-a5', '7j-limit', '7j-lost',
+  'b1', 'b2', 'b3', 'b4', 'b5', 'b5-income', 'b6', 'b6-invalid', 'b7', 'b7-expired', 'b7-sign', 'b7-changed', 'b7-ended', 'b8', 'b8-wait', 'b11', 'b12', 'b13',
+  '7j', '7j-added', '7j-one', '7j-short', '7j-warning', '7j-income', '7j-again', '7j-a1', '7j-a2', '7j-a3', '7j-a4', '7j-a5', '7j-limit', '7j-lost',
   '7k', '7k-one', '7k-wait-sign', '7k-all', '7k-a3', '7k-a4', '7k-live',
   // 묶음 서명(27번): 한 장만 서명됨, 둘째 장 실패, 둘째 장 결과 모름(저장됨, 저장 안 됨), 인증 10분 지남, 서명 기한 지남, 상대가 수락 취소, 남은 돈 바뀜
   '7k-sign-one', '7k-sign-fail', '7k-sign-lost', '7k-sign-lost-none', '7k-sign-late', '7k-sign-expired', '7k-sign-undo', '7k-sign-balance',
@@ -258,6 +258,8 @@ type Run = {
   noShortfall: boolean;
   /** 다 살펴본 뒤 요청안 대신 실패로 끝난다(a1-revise, a1-again) */
   fails: boolean;
+  /** 다시 부탁한 말을 들어줄 수 없어 앞의 요청안을 그대로 두고 끝난다 */
+  declines: boolean;
   /** 내가 고르지 않았지만 도우미가 같이 바꾼 약속(7j-added) */
   added: number[];
   errorCode: string | null;
@@ -265,7 +267,7 @@ type Run = {
   draftId: string | null;
 };
 
-type Rejection = { contractId: number; date: string; reason: string | null };
+type Rejection = NonNullable<AssistantLatest['lastRejection']>;
 
 const fresh = () => ({
   scenario: 's1' as HelperScenario,
@@ -285,7 +287,7 @@ const fresh = () => ({
   sentAgo: 1,
   seq: 0,
   run: null as Run | null,
-  draft: null as (AssistantDraft & { sent: { contractId: number; changeId: number }[] }) | null,
+  draft: null as (AssistantDraft & { sent: { contractId: number; changeId: number }[]; warnings: AssistantWarning[] }) | null,
   rejection: null as Rejection | null,
   keys: new Map<string, { fingerprint: string; result: AssistantRunAccepted | ApiError }>(),
   /** 화면 상황 준비를 아직 안 했으면 true(약속 읽기 함수가 있을 때 만든다) */
@@ -374,6 +376,13 @@ function lackingOf(list: InstallmentList): { item: Installment; lacking: number 
 
 const isLate = (list: InstallmentList) => live(list).some((item) => item.status === 'OVERDUE');
 
+/** 그날 갚을 돈 전부(빌린 약속 모두, 안 낸 회차) */
+const neededOn = (date: string, source: HelperSource): number =>
+  contractIds(source).reduce((sum, id) => {
+    const list = source.list(id);
+    return sum + (list ? live(list).filter((item) => item.dueDate === date).reduce((total, item) => total + item.amount, 0) : 0);
+  }, 0);
+
 function contractRow(contractId: number, source: HelperSource): AssistantContract | null {
   const detail = source.detail(contractId);
   const list = source.list(contractId);
@@ -382,21 +391,14 @@ function contractRow(contractId: number, source: HelperSource): AssistantContrac
   const usedUp = limits ? limits.changesUsed >= limits.changesMax : false;
   const lack = lackingOf(list);
   const late = live(list).find((item) => item.status === 'OVERDUE');
-  const statusLine = detail.pendingChange
-    ? '답 기다림'
-    : usedUp
-      ? '3번 바꿈'
-      : late
-        ? `연체 ${late.overdueDays}일`
-        : lack
-          ? `${moneyTight(lack.lacking)} 모자람`
-          : '괜찮아요';
   return {
     contractId,
     lenderName: detail.peer?.name ?? '',
-    statusLine,
+    // 서버처럼 연체와 모자람만 준다. 답 기다림, 변경 다 씀, 괜찮음은 null 이고 앱이 채운다(domain/helper pickRow)
+    statusLine: late ? `연체 ${late.overdueDays}일` : lack ? `${moneyTight(lack.lacking)} 모자람` : null,
     selectable: !detail.pendingChange && !usedUp,
-    shortfall: lack ? { date: lack.item.dueDate, lacking: lack.lacking, balance: state.balance } : null,
+    pendingChangeStatus: detail.pendingChange ? (detail.pendingChange.status === 'ACCEPTED' ? 'ACCEPTED' : 'PENDING') : null,
+    shortfall: lack ? { date: lack.item.dueDate, needed: neededOn(lack.item.dueDate, source), balance: state.balance, lacking: lack.lacking } : null,
   };
 }
 
@@ -496,14 +498,15 @@ function makeOptions(ids: readonly number[], plan: Plan, source: HelperSource, a
 function makeDraft(run: Run, source: HelperSource): void {
   const [main, ...options] = makeOptions([...run.contractIds, ...run.added], run.plan, source, run.added);
   state.seq += 1;
-  const limits = source.detail(run.contractIds[0])?.changeLimits;
+  const left = main.items.flatMap(({ contractId }) => source.detail(contractId)?.changeLimits ?? []).map((limits) => Math.max(0, limits.requestsMax - limits.requestsInCurrent));
   state.draft = {
     draftId: `mock-draft-${state.seq}`,
     status: 'READY',
     ...main,
     options,
-    changeRequestsLeft: limits ? limits.changesMax - limits.changesUsed : 0,
+    changeRequestsLeft: left.length > 0 ? Math.min(...left) : 0,
     sent: [],
+    warnings: run.warnings,
   };
   run.draftId = state.draft.draftId;
 }
@@ -523,6 +526,7 @@ function newRun(contractIds: number[], now: number, extra: Partial<Run> = {}): R
     frozen: false,
     noShortfall: false,
     fails: false,
+    declines: false,
     added: [],
     errorCode: null,
     warnings: [],
@@ -560,9 +564,10 @@ function questionOf(run: Run, source: HelperSource): AssistantQuestion {
   if (run.asking === 1) {
     return {
       questionId: `${run.runId}-q2`,
+      topic: 'SHARE_DELAY',
       text: '다른 약속도 같이 바꿀까요?',
       chips: ['같이 미뤄도 돼요', '이 약속만 바꿔요', '잘 모르겠어요'],
-      recentIncome: [],
+      recentIncome,
       previousAnswer: run.answers[0] ?? null,
     };
   }
@@ -571,6 +576,7 @@ function questionOf(run: Run, source: HelperSource): AssistantQuestion {
   const payday = nextIncome(after < mockHelperToday() ? mockHelperToday() : after);
   return {
     questionId: `${run.runId}-q1`,
+    topic: 'NEXT_INCOME_DATE',
     text: '다음 돈은 언제 들어와요?',
     chips: [`${shortDate(payday)} 월급`, '잘 모르겠어요', '직접 쓸게요'],
     recentIncome,
@@ -586,7 +592,7 @@ function followSent(): void {
   const refused = changes.find(({ change }) => change?.status === 'REJECTED' || change?.status === 'EXPIRED');
   if (refused?.change) {
     draft.status = 'REJECTED';
-    state.rejection = { contractId: refused.contractId, date: mockHelperToday(), reason: refused.change.rejectMessage ?? null };
+    state.rejection = { contractId: refused.contractId, date: mockHelperToday(), answer: refused.change.status === 'REJECTED' ? 'REJECTED' : 'EXPIRED', reason: refused.change.rejectMessage ?? null };
   } else if (changes.every(({ change }) => change?.status === 'WITHDRAWN')) draft.status = 'READY';
   else if (changes.every(({ change }) => change?.status === 'APPLIED')) draft.status = 'DONE';
 }
@@ -602,7 +608,11 @@ function settle(source: HelperSource, now: number): void {
   if (run && !run.draftId && !run.errorCode && !run.noShortfall && run.asking === null && runStatus(run, now) === 'SUCCEEDED') {
     // 새 안이 READY 가 될 때 앞의 안이 없어진다(명세 AI-08). 실패하거나 그만두면 앞의 안이 그대로 남는다
     if (run.fails) run.errorCode = 'UPSTREAM_UNAVAILABLE';
-    else makeDraft(run, source);
+    else if (run.declines && state.draft) {
+      // 서버(runs.py decline)처럼 앞 요청안의 경고에 이어 붙인다
+      run.draftId = state.draft.draftId;
+      run.warnings = [...state.draft.warnings, { code: 'REVISE_DECLINED' }];
+    } else makeDraft(run, source);
   }
   followSent();
 }
@@ -724,7 +734,7 @@ export function mockAnswerRun(runId: string, body: AssistantAnswer, source: Help
   if (!run || run.runId !== runId) throw apiError('RUN_NOT_FOUND', '실행을 찾을 수 없어요.', 404);
   if (runStatus(run, now) !== 'NEEDS_USER' || questionOf(run, source).questionId !== body.questionId) throw apiError('INVALID_STATE', '이미 답한 질문이에요.', 409);
   run.answers.push(body.value);
-  if (body.remember) mockRememberAnswer(source.detail(run.contractIds[0])?.peer?.name ?? '', INCOME_MEMORY, body.value, mockHelperNow());
+  if (body.remember) mockRememberAnswer(null, INCOME_MEMORY, body.value, mockHelperNow());
   if (run.asking === 0 && run.contractIds.length > 1) {
     // 둘째 질문은 잠깐 살펴본 뒤에(단계 하나)
     run.asking = 1;
@@ -755,7 +765,7 @@ export function mockStopRun(runId: string, source: HelperSource, now = Date.now(
   run.errorCode = 'STOPPED_BY_USER';
 }
 
-/** API-AI-08 다시 부탁. 부탁에 「8만」이 있으면 있는 돈보다 많은 안(b6), 아니면 나중 날을 늦춘 안 */
+/** API-AI-08 다시 부탁. 부탁에 「8만」이 있으면 있는 돈보다 많은 안(b6), 「줄여」나 「빼」가 있으면 들어줄 수 없어 앞의 안 그대로, 아니면 나중 날을 늦춘 안 */
 export function mockReviseDraft(draftId: string, text: string, key: string, source: HelperSource, now = Date.now()): AssistantRunAccepted {
   settle(source, now);
   return withKey(key, `revise|${draftId}|${text}`, () => {
@@ -771,6 +781,7 @@ export function mockReviseDraft(draftId: string, text: string, key: string, sour
       answeredAt: now,
       plan: text.includes('8만') ? 'tooMuch' : 'later',
       fails: takeOnce('a1-revise'),
+      declines: /줄여|빼/.test(text),
     });
     return { runId: run.runId, status: 'RUNNING' };
   });
@@ -879,6 +890,7 @@ function prepare(source: HelperSource, now: number): void {
   }
   if (['s4', 's5', 'a1-revise', 'a4', 'a5', 'a5-expired', 'a6', 'a7', 'a8', 'a9', 'a10', 'a11', 'a11-lost', 'a12', 'b6-invalid', 'b8', 'b8-wait'].includes(scenario)) readyDraft([id], source, now);
   if (scenario === 'b5') readyDraft([id], source, now, { warnings: [{ contractId: HELPER_YUNA_CONTRACT_ID, lenderName: '정유나' }] });
+  if (scenario === 'b5-income') readyDraft([id], source, now, { warnings: [{ code: 'INCOME_UNKNOWN' }] });
   if (scenario === 'b6') readyDraft([id], source, now, { plan: 'tooMuch' });
   // 요청안을 만든 뒤 횟수가 다 찬 모습: 보내면 a6, a12
   if (scenario === 'a6') setMockChangeLimits(id, { changesUsed: 3 });
@@ -920,6 +932,7 @@ function prepareBundle(pair: number[], source: HelperSource, now: number): void 
   const changeOf = (id: number) => lastMockChange(id)?.changeId ?? 0;
   const extra: Partial<Run> = {
     ...(scenario === '7j-short' ? { plan: 'tooMuch' as const } : null),
+    ...(scenario === '7j-income' ? { warnings: [{ code: 'INCOME_UNKNOWN' }] } : null),
     ...(scenario === '7j-warning' ? { warnings: [{ lenderName: '최민재' }] } : null),
   };
   if (scenario === '7j-added') readyDraft([first], source, now, { ...extra, added: [second] });

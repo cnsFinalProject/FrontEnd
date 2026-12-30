@@ -44,12 +44,13 @@ export function S1Pick({ data, latest, rejected, first, tabSpace, busy, locked, 
   const focus = focusContract(contracts, picked, data.isLate);
   const view = focus ? focusView(focus, data.listOf(focus.contractId)?.installments, data.today) : null;
   const refusal = rejected ? lastRejection : null;
-  const refuser = refusal ? contracts.find((item) => item.contractId === refusal.contractId)?.lenderName : undefined;
+  const refused = refusal ? contracts.find((item) => item.contractId === refusal.contractId) : undefined;
+  const refuser = refused?.lenderName;
   const rejection = refusal ? rejectionView(refusal, refuser, data.rejection.ended, data.rejection.until) : null;
 
   const bubble =
     refusal && refuser
-      ? { lead: runLead([{ name: refuser, items: data.listOf(refusal.contractId)?.installments }]), title: '다시 같이\n짜 볼까요?' }
+      ? { lead: runLead([{ name: refuser, items: data.listOf(refusal.contractId)?.installments, lackDate: refused?.shortfall?.date }]), title: '다시 같이\n짜 볼까요?' }
       : none
         ? NO_CHOICE
         : (view?.bubble ?? NOTHING);

@@ -58,8 +58,8 @@ export function DraftCard({ card }: { card: DraftCardView }) {
   );
 }
 
-/** 「2/28(일)에 낼 돈 / 2회차, 7일 남았어요 / 10만원」 + 「지금 있는 돈」 */
-export function DueTile({ tile, balance, late }: { tile: NonNullable<FocusView['tile']>; balance: string | null; late: boolean }) {
+/** 「2/28(일)에 낼 돈 / 2회차, 7일 남았어요 / 10만원」 + 「2/28에 있을 돈」이나 「지금 있는 돈」(글은 domain focusView) */
+export function DueTile({ tile, balance, late }: { tile: NonNullable<FocusView['tile']>; balance: FocusView['balance']; late: boolean }) {
   // 연체면 날짜만 빨강 「2/28(일)」 + 「이 지났어요」
   const cut = late ? tile.sub.indexOf('이 지났어요') : -1;
   return (
@@ -78,7 +78,7 @@ export function DueTile({ tile, balance, late }: { tile: NonNullable<FocusView['
       </View>
       {balance ? (
         <View style={styles.dueWell}>
-          <WellRow label="지금 있는 돈" value={balance} />
+          <WellRow label={balance.label} value={balance.amount} />
         </View>
       ) : null}
     </Tile>

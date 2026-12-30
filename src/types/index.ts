@@ -1417,10 +1417,11 @@ export type AssistantSettings = {
 /** API-AI-02 PUT /assistant/settings. 켤 때만 consentVersion 이 필요하다 */
 export type AssistantSettingsUpdate = { enabled: true; consentVersion: string } | { enabled: false };
 
-/** API-AI-09 기억한 답 하나. 빌려준 사람별로 기억한다 */
+/** API-AI-09 기억한 답 하나 */
 export type AssistantMemory = {
   memoryId: number;
-  lenderName: string;
+  /** 누구와의 약속에 대한 답인지(빌려준 사람). 나 자신에 대한 답(다음 돈이 들어오는 날)이면 null */
+  lenderName: string | null;
   /** 도우미가 물었던 것 */
   question: string;
   /** 기억한 답 */
@@ -1430,8 +1431,12 @@ export type AssistantMemory = {
 
 export type AssistantRunStatus = 'RUNNING' | 'NEEDS_USER' | 'SUCCEEDED' | 'FAILED';
 
-/** 못 불러온 약속. 명세에 모양이 없어 이름 글이나 {contractId, lenderName} 으로 가정한다(src/api/MISSING.md) */
-export type AssistantWarning = string | { contractId?: number; lenderName?: string | null };
+/**
+ * 못 불러온 약속 {contractId, lenderName} 이거나, 약속과 상관없는 알림 {code}(12-30 서버). 옛 가정인 이름 글도 받는다(src/api/MISSING.md).
+ * code REVISE_DECLINED 는 다시 부탁한 말을 들어줄 수 없어(금액 줄이기, 회차 빼기) 앞의 요청안이 그대로 남은 것,
+ * INCOME_UNKNOWN 은 지난 3달(이번 달은 뺌) 들어온 돈을 못 찾아 낼 수 있는지 확인하지 못한 것(checks.payable 은 true 로 온다)
+ */
+export type AssistantWarning = string | { contractId?: number; lenderName?: string | null; code?: string };
 
 /** 마지막 실행. errorCode STOPPED_BY_USER 는 내가 멈춘 것 */
 export type AssistantRun = {
@@ -1448,6 +1453,8 @@ export type AssistantRun = {
 /** 도우미 질문(NEEDS_USER). 한 번에 하나, 한 번 짤 때 최대 3개 */
 export type AssistantQuestion = {
   questionId: string;
+  /** NEXT_INCOME_DATE 다음 돈이 들어오는 날, SHARE_DELAY 고르지 않은 다른 약속도 같이 바꿀지. 옛 서버는 주지 않는다 */
+  topic?: 'NEXT_INCOME_DATE' | 'SHARE_DELAY' | null;
   text: string;
   chips: string[];
   /** 최근 3달 들어온 돈(날짜, 금액만) */
@@ -1487,7 +1494,7 @@ export type AssistantDraft = AssistantDraftOption & {
   draftId: string;
   status: AssistantDraftStatus;
   options: AssistantDraftOption[];
-  /** 남은 변경 횟수 */
+  /** 이번 변경에서 남은 요청 횟수(약속이 여러 개면 가장 적은 값). 변경 횟수가 아니라 화면의 「변경 N번 남음」에는 쓰지 않는다 */
   changeRequestsLeft: number;
 };
 
@@ -1495,14 +1502,20 @@ export type AssistantDraft = AssistantDraftOption & {
 export type AssistantContract = {
   contractId: number;
   lenderName: string;
-  /** 「2만 8천원 모자람」, 「괜찮아요」처럼 서버가 준 상태 한 줄 */
-  statusLine: string;
-  /** false 면 변경 요청 진행 중 등으로 고를 수 없음 */
+  /** 「연체 3일」, 「2만원 모자람」. 연체도 모자람도 아니면 null 이고 앱이 채운다(domain/helper pickRow) */
+  statusLine: string | null;
+  /** false 면 변경 요청이 진행 중이거나 변경 3번을 다 써서 고를 수 없음 */
   selectable: boolean;
+  /** 열린 변경 요청: PENDING 답 기다림, ACCEPTED 상대가 수락해 두 사람 서명 기다림, null 없음. 옛 서버는 주지 않는다(undefined) */
+  pendingChangeStatus?: 'PENDING' | 'ACCEPTED' | null;
+  /** 처음 모자라는 갚는 날. 모자라지 않거나, 서버가 통장을 못 읽었으면 null(둘을 가를 수 없음, src/api/MISSING.md) */
   shortfall: {
     date: string;
+    /** 그날 갚을 돈 전부. 약속이 여러 개면 합친 값 */
+    needed?: number | null;
+    /** needed 에서 이 약속에서 모자란 돈 */
     lacking: number;
-    /** 지금 있는 돈. 명세에 없는 선택 칸(src/api/MISSING.md) */
+    /** 앞 회차를 내고 그날 남아 있을 것으로 계산한 돈. 0보다 작아지지 않는다 */
     balance?: number | null;
   } | null;
 };
@@ -1513,8 +1526,8 @@ export type AssistantLatest = {
   run: AssistantRun | null;
   question: AssistantQuestion | null;
   draft: AssistantDraft | null;
-  /** 마지막 거절(답 기한이 지난 것 포함). reason 은 상대가 쓴 글 */
-  lastRejection: { contractId: number; date: string; reason: string | null } | null;
+  /** 마지막으로 끝난 요청. answer 는 거절 REJECTED, 기한 지남 EXPIRED(옛 서버는 주지 않음). reason 은 거절이고 상대가 글을 썼을 때만 */
+  lastRejection: { contractId: number; date: string; answer?: 'REJECTED' | 'EXPIRED' | null; reason: string | null } | null;
   contracts: AssistantContract[];
 };
 

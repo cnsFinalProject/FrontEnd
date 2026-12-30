@@ -15,6 +15,7 @@ import {
   getConnectContract,
   getInvite,
   isConnectContract,
+  isUnjoinedInvite,
   latestConnectId,
   listConnectContracts,
   MOCK_INVITE_CONTRACT_ID,
@@ -573,6 +574,18 @@ test('F2c a1, a2, a3: 만료, 거둠, 다른 계정, 거절', () => {
   assert.equal(getConnectContract(MOCK_INVITE_CONTRACT_ID, off, T0)?.endReason, 'INVITE_DECLINED');
   // 거절한 초대는 다시 열 수 없다
   rejectsWith(() => getInvite(MOCK_INVITE_CONTRACT_ID, off, T0), 'INVALID_STATE');
+});
+
+test('받지 않은 초대(받기 전, 만료, 거절)는 상세를 볼 수 없는 약속. 받은 뒤와 내가 보낸 초대는 볼 수 있음', () => {
+  assert.equal(isUnjoinedInvite(MOCK_INVITE_CONTRACT_ID, T0), true);
+  assert.equal(isUnjoinedInvite(MOCK_INVITE_CONTRACT_ID, T0 + CONNECT_TTL_MS), true);
+  acceptInvite(MOCK_INVITE_CONTRACT_ID, off, T0);
+  assert.equal(isUnjoinedInvite(MOCK_INVITE_CONTRACT_ID, T0), false);
+  declineInvite(MOCK_LENDER_INVITE_CONTRACT_ID, off, T0);
+  assert.equal(isUnjoinedInvite(MOCK_LENDER_INVITE_CONTRACT_ID, T0), true);
+  const sent = createJoin({ method: 'INVITE', myRole: 'LENDER', inviteeLoginId: 'harin_lee' }, off, T0);
+  assert.equal(isUnjoinedInvite(sent.contractId, T0), false);
+  assert.equal(isUnjoinedInvite(42, T0), false);
 });
 
 test('F2c 받은 초대도 보낸 초대와 같은 규칙: 초대받은 사람 할 일은 CONFIRM_PEER, 만료와 거둠은 상세에도 끝남으로', () => {

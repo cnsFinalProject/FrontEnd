@@ -179,7 +179,7 @@ export function repayErrorOutcome(error: unknown): RepayOutcome | { kind: 'unkno
  * 목록을 한 번 읽어 비어 있어도 첫 요청이 아직 저장 전일 수 있어, 받지 않음과 같은 60초 규칙을 쓴다
  * 넣지 않은 것(이유로 보일 수 없음. 60초 뒤에도 흔적이 없으면 공통 알림창)
  * - PIN_APPROVAL_INVALID: 승인만의 문제라 첫 요청이 접수됐는지는 말해 주지 않는다(PR #119 탁유진).
- *   서버는 같은 번호와 같은 토큰이면 10분 안에는 이 코드로 막지 않는다(명세 v0.6.91)
+ *   서버가 이 승인을 이미 썼으면 같은 번호와 같은 토큰은 10분 안에 통과한다. 쓰기 전에 끝났으면 토큰은 3분 뒤 만료되고, 그 뒤에는 이 코드가 온다(PR #175 최다인)
  * - REPAYMENT_IN_PROGRESS, INSTALLMENT_NOT_PAYABLE, INVALID_STATE: 처리 중이거나 이미 갚은 것이 첫 요청일 수 있다
  * - REQUEST_IN_PROGRESS, IDEMPOTENCY_KEY_REUSED: 서버가 이 번호를 이미 받았다
  *   (금액이 다른 것도 명세 v0.6.86 부터 INVALID_STATE 다. 목록의 AMOUNT_MISMATCH 는 옛 이름)

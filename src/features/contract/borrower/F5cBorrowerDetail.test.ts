@@ -10,7 +10,7 @@ import type * as DevState from '../../../store/devState.ts';
 import { closeScreens, openScreen, pressHardwareBack, query, real, setFocused } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
-const { resetAssistantMock } = real<{ resetAssistantMock: () => void }>('api/mock/fixtures/assistant');
+const { mockAssistantSettings, mockUpdateAssistantSettings, resetAssistantMock } = real<{ mockAssistantSettings: (forceOff: boolean) => object; mockUpdateAssistantSettings: (body: object) => unknown; resetAssistantMock: () => void }>('api/mock/fixtures/assistant');
 
 const ROUTE = { path: 'features/contract/shared/ContractDetailRoute', name: 'ContractDetailRoute' };
 const newClient = () => new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
@@ -61,6 +61,22 @@ const tap = async (screen: Screen, label: string) => {
 };
 const MEMORY = '기억한 답 보기';
 const onMemory = (screen: Screen) => screen.has('도우미가 기억한 답');
+const TURN_ON = '도우미 켜기';
+
+/**
+ * 도우미가 꺼져 있을 때 도우미 줄을 눌러 켜기 동의(s2)로 간다.
+ * 설정이 화면에 닿기 전의 누름은 앱이 무시한다(읽기가 끝나도 화면은 조금 늦을 수 있다). 그래서 동의가 보일 때까지 다시 누른다
+ */
+async function openConsent(screen: Screen): Promise<void> {
+  const helper = () => (screen.parts('Badge') as Press[]).find((part) => part.accessibilityLabel === '상환 일정 도우미 열기');
+  const asked = () => screen.button(TURN_ON) !== undefined;
+  assert.ok(await screen.until(() => screen.button('5만원 갚기') !== undefined && helper() !== undefined), '상세 구역');
+  for (let tries = 0; tries < 100 && !asked(); tries += 1) {
+    await screen.run(() => helper()?.onPress());
+    await screen.until(asked, 50);
+  }
+  assert.ok(asked(), '켜기 동의(s2)가 보인다');
+}
 
 test('「기억한 답 ›」: 도우미가 켜져 있으면 도우미 줄 아래에 보이고 누르면 s3. 뒤로와 「약속 상세로」는 s1 로 돌아온다', async () => {
   const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
@@ -74,6 +90,18 @@ test('「기억한 답 ›」: 도우미가 켜져 있으면 도우미 줄 아�
   await screen.press('약속 상세로');
   assert.ok(!onMemory(screen) && link(screen, MEMORY), '「약속 상세로」');
   assert.deepEqual(screen.navigations, [], '약속 상세를 떠나지 않는다');
+});
+
+test('기억한 답: 나 자신에 대한 답(이름 null)은 어느 빌린 약속에서나 보이고 이름 없이 읽으며 지울 수 있다', async () => {
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  assert.ok(await screen.until(() => link(screen, MEMORY) !== undefined));
+  await tap(screen, MEMORY);
+  assert.ok(await screen.until(() => screen.has('매달 5일 월급')));
+  assert.ok((screen.parts('View') as Partial<Press>[]).some((part) => part.accessibilityLabel === '매달 5일 월급, 돈이 들어오는 날'));
+  const badge = (label: string) => (screen.parts('Badge') as Press[]).find((part) => part.accessibilityLabel === label);
+  assert.ok(badge('매달 5일 월급 고치기'));
+  await screen.run(() => badge('매달 5일 월급 지우기')?.onPress());
+  assert.ok(!screen.has('매달 5일 월급') && screen.has('아직 기억한 답이 없어요'));
 });
 
 test('「기억한 답 ›」: s3 에서 도우미를 끄면 s1 로 돌아오고 링크가 사라진다', async () => {
@@ -90,9 +118,11 @@ test('「기억한 답 ›」: s3 에서 도우미를 끄면 s1 로 돌아오고
 
 test('「기억한 답 ›」: 도우미가 꺼져 있으면 없다', async () => {
   useDevState.setState({ helperOff: true });
-  const client = newClient();
-  const screen = await openScreen(ROUTE, { contractId: 1050 }, client);
-  assert.ok(await screen.until(() => screen.button('5만원 갚기') !== undefined && client.isFetching() === 0));
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  // 동의(s2)가 열리면 꺼진 설정이 화면에 닿은 것이다. 돌아와서 본다(읽는 중에도 링크는 없어 그냥 보면 거짓 통과)
+  await openConsent(screen);
+  await screen.back();
+  assert.ok(screen.button(TURN_ON) === undefined && screen.button('5만원 갚기'), '상세 구역으로 돌아옴');
   assert.equal(link(screen, MEMORY), undefined);
 });
 
@@ -120,15 +150,22 @@ test('안드로이드 뒤로 키: 기억한 답(s3)에서는 상세 구역으로
   assert.deepEqual(screen.navigations, []);
 });
 
+test('도우미 켜기 동의(s2) → 「켜기」: 동의 버전 v1 로 켜지고 도우미로 간다', async () => {
+  mockUpdateAssistantSettings({ enabled: false });
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  await openConsent(screen);
+  await screen.run(() => (screen.parts('Pressable') as Press[]).find((part) => part.accessibilityLabel?.startsWith('거래내역 읽기에 동의해요'))?.onPress());
+  await screen.press(TURN_ON);
+  await screen.run(() => (screen.sheet()?.primary as { onPress: () => void }).onPress());
+  assert.ok(await screen.until(() => screen.navigations.length > 0));
+  assert.deepEqual(mockAssistantSettings(false), { enabled: true, consentVersion: 'v1' });
+});
+
 test('안드로이드 뒤로 키: 도우미 켜기 동의(s2)에서도 상세 구역으로', async () => {
   useDevState.setState({ helperOff: true });
-  const client = newClient();
-  const screen = await openScreen(ROUTE, { contractId: 1050 }, client);
-  assert.ok(await screen.until(() => screen.button('5만원 갚기') !== undefined && client.isFetching() === 0));
-  const open = (screen.parts('Badge') as Press[]).find((part) => part.accessibilityLabel === '상환 일정 도우미 열기');
-  await screen.run(() => open?.onPress());
-  assert.ok(screen.button('도우미 켜기'));
+  const screen = await openScreen(ROUTE, { contractId: 1050 }, newClient());
+  await openConsent(screen);
   assert.equal(await hardwareBack(screen), true);
-  assert.ok(screen.button('도우미 켜기') === undefined && screen.button('5만원 갚기'));
+  assert.ok(screen.button(TURN_ON) === undefined && screen.button('5만원 갚기'));
   assert.deepEqual(screen.navigations, []);
 });

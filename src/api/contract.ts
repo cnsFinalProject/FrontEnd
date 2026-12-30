@@ -12,7 +12,7 @@ import { keepPreviousData, useInfiniteQuery, type UseQueryOptions, useQuery, use
 import { request, USE_MOCK } from '@/api/client';
 import { getContractDocuments } from '@/api/document';
 import { mockCall, mockFail } from '@/api/mock';
-import { getConnectContract, isConnectContract, isDeclinedInvite, listConnectContracts } from '@/api/mock/fixtures/connect';
+import { getConnectContract, isConnectContract, isUnjoinedInvite, listConnectContracts } from '@/api/mock/fixtures/connect';
 import { getNegotiateContract, isNegotiateContract, negotiatedInstallments, peekNegotiateContract } from '@/api/mock/fixtures/negotiate';
 import { receivedStoryContract, receivedStoryList } from '@/api/mock/fixtures/bundleReceived';
 import { withMockChanges } from '@/api/mock/fixtures/change';
@@ -144,7 +144,7 @@ function baseMockContract(contractId: number, flags: DevFlags): ContractDetail |
 export async function getContract(contractId: number): Promise<Contract> {
   if (USE_MOCK) {
     return mockCall((flags) => {
-      if (mockNotParty(contractId, flags) || isDeclinedInvite(contractId)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
+      if (mockNotParty(contractId, flags) || isUnjoinedInvite(contractId)) return mockFail('NOT_PARTY', '약속을 맺은 두 사람만 볼 수 있어요.', 403);
       const found = findMockContract(contractId, flags);
       if (!found) return mockFail('CONTRACT_NOT_FOUND', '약속을 찾을 수 없어요.', 404);
       return toContract(found);

@@ -18,12 +18,16 @@ type Props = {
   draft: AssistantDraft;
   /** 지금 7j 에 보이는 안 */
   index: number;
+  /** 낼 수 있는지 확인하지 못한 실행(isIncomeUnknown) */
+  incomeUnknown: boolean;
   nameOf: (contractId: number) => string;
   onPick: (index: number) => void;
   /** 날짜와 금액 직접 고치기 */
   onEdit: () => void;
   onClose: () => void;
 };
+
+const OPTION_MARK = { ok: '✓', bad: '!', unknown: '?' } as const;
 
 export function OptionSheet({ visible, ...form }: Props & { visible: boolean }) {
   return (
@@ -33,7 +37,7 @@ export function OptionSheet({ visible, ...form }: Props & { visible: boolean }) 
   );
 }
 
-function OptionForm({ draft, index, nameOf, onPick, onEdit }: Omit<Props, 'onClose'>) {
+function OptionForm({ draft, index, incomeUnknown, nameOf, onPick, onEdit }: Omit<Props, 'onClose'>) {
   const [picked, setPicked] = useState(index);
   return (
     <>
@@ -43,7 +47,7 @@ function OptionForm({ draft, index, nameOf, onPick, onEdit }: Omit<Props, 'onClo
       <View style={shared.plate} accessibilityRole="radiogroup">
         <View style={styles.tile}>
           {[draft, ...draft.options].map((option, at) => {
-            const view = optionView(option, at, nameOf);
+            const view = optionView(option, at, nameOf, incomeUnknown);
             const on = at === picked;
             const label = [view.title, at === index ? '지금 안' : null, ...view.lines, ...view.checks.map((check) => check.text), view.onlyTo].filter(Boolean).join(', ');
             return (
@@ -70,8 +74,8 @@ function OptionForm({ draft, index, nameOf, onPick, onEdit }: Omit<Props, 'onClo
                   ))}
                   <View style={styles.checks}>
                     {view.checks.map((check) => (
-                      <Text key={check.key} style={[styles.check, !check.ok && styles.checkBad, keepAll]} {...hangulWord}>
-                        <Text style={check.ok ? styles.checkMark : null}>{check.ok ? '✓' : '!'}</Text>
+                      <Text key={check.key} style={[styles.check, check.state === 'bad' && styles.checkBad, keepAll]} {...hangulWord}>
+                        <Text style={check.state === 'ok' ? styles.checkMark : null}>{OPTION_MARK[check.state]}</Text>
                         {` ${check.text}`}
                       </Text>
                     ))}

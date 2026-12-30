@@ -73,9 +73,9 @@ test('처음: 켜져 있고 실행 없음, 약속 둘, 모자란 돈은 낼 돈�
   assert.equal(value.run, null);
   assert.deepEqual(value.contracts.map((item) => [item.lenderName, item.statusLine, item.selectable]), [
     ['박도윤', '2만 8천원 모자람', true],
-    ['정유나', '괜찮아요', true],
+    ['정유나', null, true],
   ]);
-  assert.deepEqual(value.contracts[0].shortfall, { date: '2027-02-28', lacking: 28_000, balance: 72_000 });
+  assert.deepEqual(value.contracts[0].shortfall, { date: '2027-02-28', needed: 100_000, balance: 72_000, lacking: 28_000 });
   assert.equal(value.contracts[1].shortfall, null);
 });
 
@@ -89,6 +89,7 @@ test('한 약속: 단계 셋 → 질문 → 답 → 단계 둘 → 요청안(남
   const asked = latest();
   assert.equal(asked.run?.status, 'NEEDS_USER');
   assert.deepEqual(asked.question?.chips, ['3/5 월급', '잘 모르겠어요', '직접 쓸게요']);
+  assert.equal(asked.question?.topic, 'NEXT_INCOME_DATE');
   assert.equal(asked.question?.recentIncome.length, 3);
   answer('3/5 월급');
   assert.equal(latest().run?.status, 'RUNNING');
@@ -108,6 +109,12 @@ test('한 약속: 단계 셋 → 질문 → 답 → 단계 둘 → 요청안(남
   assert.equal(draft?.changeRequestsLeft, 3);
 });
 
+test('요청안의 changeRequestsLeft 는 서버처럼 남은 요청 횟수(변경 횟수가 아님)', () => {
+  setMockHelperScenario('s4');
+  setMockChangeLimits(DOYUN, { changesUsed: 2, requestsInCurrent: 1 });
+  assert.equal(latest().draft?.changeRequestsLeft, 2);
+});
+
 test('두 약속: 둘째 질문에 앞의 답이 같이 오고, 「이 약속만 바꿔요」면 한 장', () => {
   start([YUNA, DOYUN]);
   step(3);
@@ -115,6 +122,7 @@ test('두 약속: 둘째 질문에 앞의 답이 같이 오고, 「이 약속만
   assert.equal(latest().run?.status, 'RUNNING');
   step(1);
   assert.equal(latest().question?.text, '다른 약속도 같이 바꿀까요?');
+  assert.equal(latest().question?.topic, 'SHARE_DELAY');
   assert.equal(latest().question?.previousAnswer, '3/5 월급');
   answer('이 약속만 바꿔요');
   step(2);
@@ -147,7 +155,7 @@ test('기억하기는 켰을 때만 남는다', () => {
   answer('3/5 월급', true);
   const memories = mockAssistantMemories(false);
   assert.ok(memories.length >= before);
-  assert.ok(memories.some((memory) => memory.lenderName === '박도윤' && JSON.stringify(memory).includes('3/5 월급')));
+  assert.ok(memories.some((memory) => memory.lenderName === null && JSON.stringify(memory).includes('3/5 월급')));
 });
 
 test('버리기, 다시 부탁: 8만은 보낼 수 없는 안, 그 밖은 날을 늦춘 안', () => {
@@ -201,10 +209,22 @@ test('두 장에서 다시 부탁하면 두 약속 모두로 다시 만든다', 
   }
 });
 
+test('들어줄 수 없는 부탁(줄이기, 빼기): 앞의 요청안이 그대로 남고 앞 경고 뒤에 REVISE_DECLINED 가 붙는다. 다시 해도 한 번만', () => {
+  const before = at('b5').draft;
+  for (const key of ['d1', 'd2']) {
+    mockReviseDraft(before?.draftId ?? '', '3회차는 빼 줘', key, source, clock);
+    assert.equal(latest().run?.status, 'RUNNING');
+    step(2);
+    const { run, draft } = latest();
+    assert.deepEqual([run?.status, run?.noShortfall, draft], ['SUCCEEDED', false, before]);
+    assert.deepEqual(run?.warnings, [{ contractId: YUNA, lenderName: '정유나' }, { code: 'REVISE_DECLINED' }]);
+  }
+});
+
 test('기한이 지나 끝난 이유 셋, 이유 없음', () => {
   for (const [scenario, reason] of [['b7-expired', 'ANSWER_EXPIRED'], ['b7-sign', 'SIGN_EXPIRED'], ['b7-changed', 'SCHEDULE_CHANGED'], ['b7-ended', null]] as const) {
     const { draft, lastRejection } = at(scenario);
-    assert.deepEqual([draft?.status, lastRejection?.reason ?? null], ['REJECTED', null], scenario);
+    assert.deepEqual([draft?.status, lastRejection?.answer, lastRejection?.reason ?? null], ['REJECTED', 'EXPIRED', null], scenario);
     assert.deepEqual([lastMockChange(DOYUN)?.status, lastMockChange(DOYUN)?.endReason], ['EXPIRED', reason], scenario);
   }
 });
@@ -216,6 +236,7 @@ test('보내기 → 답 기다림(고를 수 없음) → 거두면 요청안으�
   assert.equal(sent?.status, 'PENDING');
   assert.equal(latest().draft?.status, 'SENT');
   assert.equal(latest().contracts[0].selectable, false);
+  assert.equal(latest().contracts[0].pendingChangeStatus, 'PENDING');
   assert.equal(source.detail(DOYUN)?.myAction, 'WAIT_CHANGE');
   fails('CHANGE_ALREADY_OPEN', sendNow);
   mockWithdrawChange(sent?.changeId ?? 0, mockHelperNow());
@@ -227,7 +248,7 @@ test('보내기 → 답 기다림(고를 수 없음) → 거두면 요청안으�
 });
 
 test('수락: 서명할 차례와 새 차용증, 원래 차용증은 그대로', () => {
-  at('b8');
+  assert.equal(at('b8').contracts[0].pendingChangeStatus, 'ACCEPTED');
   assert.equal(source.detail(DOYUN)?.myAction, 'SIGN_CHANGE');
   const documents = withMockChangeDocuments(DOYUN, helperStoryDocuments(DOYUN));
   const signed = documents?.items.filter((item) => item.kind === 'SIGNED') ?? [];
@@ -240,7 +261,7 @@ test('수락: 서명할 차례와 새 차용증, 원래 차용증은 그대로',
 test('거절: 이유와 다시 요청 기한, 같은 안은 다시 못 보내고, 다시 짠 안은 보낼 수 있다', () => {
   const rejected = at('b7');
   assert.equal(mockHelperToday(), '2027-02-22');
-  assert.deepEqual(rejected.lastRejection, { contractId: DOYUN, date: '2027-02-22', reason: '3/5는 어려워요' });
+  assert.deepEqual(rejected.lastRejection, { contractId: DOYUN, date: '2027-02-22', answer: 'REJECTED', reason: '3/5는 어려워요' });
   const detail = source.detail(DOYUN) as ContractDetail;
   assert.equal(mockChangeHistory(detail).groups[0].reproposeUntil, '2027-02-27');
   const same = lastMockChange(DOYUN);
@@ -371,7 +392,8 @@ test('켜기 전(b1), 약속 없음(b3), 고를 수 없음(b4), 모자라지 않
   assert.equal(at('b1').assistantEnabled, false);
   assert.equal(mockAssistantSettings(false).enabled, false);
   assert.deepEqual(at('b3').contracts, []);
-  assert.deepEqual(at('b4').contracts.map((item) => [item.statusLine, item.selectable]), [['답 기다림', false], ['3번 바꿈', false]]);
+  // 서버처럼 답 기다림과 변경 다 씀은 statusLine 에 오지 않는다(화면 글은 domain/helper pickRow 가 채움)
+  assert.deepEqual(at('b4').contracts.map((item) => [item.statusLine, item.selectable, item.pendingChangeStatus]), [['2만 8천원 모자람', false, 'PENDING'], [null, false, null]]);
   const fine = at('b2');
   assert.deepEqual([fine.run?.status, fine.run?.noShortfall, fine.contracts.some((item) => item.shortfall)], ['SUCCEEDED', true, false]);
 });
@@ -379,7 +401,7 @@ test('켜기 전(b1), 약속 없음(b3), 고를 수 없음(b4), 모자라지 않
 test('연체 약속(b13): 오늘은 그 약속의 오늘, 밀린 회차는 날짜만 미룬다', () => {
   const value = at('b13');
   assert.equal(value.contracts[0].contractId, F6G_LATE_CONTRACT_ID);
-  assert.ok(value.contracts[0].statusLine.startsWith('연체'));
+  assert.ok(value.contracts[0].statusLine?.startsWith('연체'));
   start([F6G_LATE_CONTRACT_ID]);
   step(3);
   answer('3/5 월급');
