@@ -358,6 +358,11 @@ export function setCanGoBack(on: boolean): void {
   router.canGoBack = () => on;
 }
 
+/** 아래에 쌓인 화면이 없어 dismissTo 로 돌아갈 곳이 없게 한다(카카오톡에서 바로 열림). closeScreens 가 되돌린다(탁유진 도우미 뒤로 키 더함) */
+export function setCanDismiss(on: boolean): void {
+  router.canDismiss = () => on;
+}
+
 /** 아직 닫지 않은 화면과 그 쿼리 저장소 */
 const opened = new Map<() => void, Query.QueryClient>();
 
@@ -372,6 +377,7 @@ export async function closeScreens(): Promise<void> {
   }
   opened.clear();
   setCanGoBack(true);
+  setCanDismiss(true);
   route.pathname = '/test';
   route.segments = [];
   rootState = ROOT_STATE;

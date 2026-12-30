@@ -536,7 +536,7 @@ test('뒤로: 들어온 약속 상세, 연체 화면, 알림함으로, 없으면
       handled = pressHardwareBack();
     });
     assert.equal(handled, true);
-    assert.deepEqual(android.navigations, [{ how: 'dismissTo', to }]);
+    assert.deepEqual(android.navigations, [{ how: 'dismissTo', to }], '도우미와 묶음 화면 틀이 함께 듣지만 한 번만 옮긴다');
     await closeScreens();
   }
 });
@@ -979,6 +979,14 @@ test('7k 못 읽음: 요청안으로 채우지 않는다. 묶음을 못 읽으�
   const half = await openAt('7k', (now) => bubble(now) === '답을 기다려요');
   assert.ok(await half.until(() => half.parts('InstallmentList').length === 1));
   assert.ok(half.has('불러오는 중이에요'));
+});
+
+test('7k 묶음을 못 읽음(a11) 「닫기」: 약속 상세에서 왔으면 홈이 아니라 그 약속 상세로', async () => {
+  failBatch();
+  const screen = await openAt('7k', (now) => sheet(now)?.title === '연결이 잠시 끊겼어요', { contractId: DOYUN });
+  assert.equal(sheet(screen)?.secondary?.label, '닫기');
+  await screen.run(() => sheet(screen)?.secondary?.onPress());
+  assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: { pathname: '/contract/[id]', params: { id: String(DOYUN) } } }]);
 });
 
 const refetchAll = (screen: Screen, client: ReturnType<typeof newClient>) => screen.run(() => client.refetchQueries());

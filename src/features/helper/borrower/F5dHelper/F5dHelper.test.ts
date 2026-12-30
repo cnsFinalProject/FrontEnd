@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import type * as Helper from '../../../../domain/helper.ts';
 import type * as Session from '../../../../lib/session.ts';
 import type * as DevState from '../../../../store/devState.ts';
-import { closeScreens, openScreen, pressTab, query, real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, pressTab, query, real, setCanDismiss, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
 
 type Schedule = { label: string; dueDate: string; amount: number }[];
 
@@ -72,6 +72,14 @@ const able = (screen: Screen, label: string) => screen.canPress(label) && !(scre
 const pose = (screen: Screen) => (screen.parts('Otter')[0] as { pose: string } | undefined)?.pose;
 const badges = (screen: Screen) => (screen.parts('Badge') as { label: string }[]).map((part) => part.label);
 const open = (props: Record<string, unknown> = {}, client = newClient()) => openScreen(ROUTE, { tabSpace: 78, ...props }, client);
+/** 안드로이드 뒤로 키를 누른다. 도우미가 맡았으면 true, 아니면(하단 탭 기본 동작) false */
+async function pressBackKey(screen: Screen): Promise<boolean> {
+  let handled = false;
+  await screen.run(() => {
+    handled = pressHardwareBack();
+  });
+  return handled;
+}
 /** 나가 있는 읽기가 없음 */
 const idle = (client: { isFetching: () => number }) => client.isFetching() === 0;
 const toasted = () => useToastStore.getState().current;
@@ -237,8 +245,89 @@ test('닫기: 알림함에서 왔으면 약속 번호가 있든 없든 알림함
   }
 });
 
-test('처음 읽기 실패(a11) 「닫기」: 알림함에서 왔으면 알림함, 아니면 홈', async () => {
-  for (const [props, to] of [[{ contractId: DOYUN, from: 'inbox' }, '/(tabs)/inbox'], [{ contractId: DOYUN }, '/(tabs)/home'], [{}, '/(tabs)/home']] as const) {
+test('안드로이드 뒤로 키: 약속 상세, 연체 화면, 알림함, 탭 어디서 왔든 「닫기」와 같은 곳으로 한 번만', async () => {
+  const cases = [
+    [{ contractId: DOYUN }, { pathname: '/contract/[id]', params: { id: '1071' } }],
+    [{ contractId: DOYUN, from: 'overdue' }, { pathname: '/contract/[id]/overdue', params: { id: '1071' } }],
+    [{ contractId: DOYUN, from: 'inbox' }, '/(tabs)/inbox'],
+    [{ from: 'inbox' }, '/(tabs)/inbox'],
+    [{}, '/(tabs)/home'],
+  ] as const;
+  for (const [props, to] of cases) {
+    const closed = await openAt('s1', '약속 고르기', props);
+    await tap(closed, '닫기');
+    assert.deepEqual(closed.navigations, [{ how: 'dismissTo', to }]);
+    await closeScreens();
+    const screen = await openAt('s1', '약속 고르기', props);
+    assert.equal(await pressBackKey(screen), true);
+    assert.equal(await pressBackKey(screen), true, '옮기는 사이 또 눌러도 기본 동작(홈)으로 새지 않는다');
+    assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to }]);
+    await closeScreens();
+  }
+});
+
+test('안드로이드 뒤로 키: 처음 불러오는 중과 도우미의 모든 구역에서 들어온 약속 상세로', async () => {
+  const to = { pathname: '/contract/[id]', params: { id: '1071' } };
+  const loading = await open({ contractId: DOYUN });
+  assert.ok(!plate(loading, '약속 고르기'), '아직 읽는 중');
+  assert.equal(await pressBackKey(loading), true);
+  assert.deepEqual(loading.navigations, [{ how: 'dismissTo', to }]);
+  await closeScreens();
+  const zones = [
+    ['s2', '살펴보는 중'],
+    ['s3', '도우미 질문'],
+    ['s4', '요청안'],
+    ['s5', '답 기다림'],
+    ['b1', '도우미 켜기 동의'],
+    ['b2', '내가 빌린 약속'],
+    ['b3', '내가 빌린 약속'],
+    ['b8', '서명할 차례'],
+  ] as const;
+  for (const [scenario, title] of zones) {
+    // b2 는 들어온 약속이 있으면 요청안을 만든 뒤에만 보여(helperView), 알림함에서 약속 번호 없이 온 것으로 본다
+    const inbox = scenario === 'b2';
+    const screen = await openAt(scenario, title, inbox ? { from: 'inbox' } : { contractId: DOYUN });
+    assert.equal(await pressBackKey(screen), true, scenario);
+    assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: inbox ? '/(tabs)/inbox' : to }], scenario);
+    await closeScreens();
+  }
+});
+
+test('안드로이드 뒤로 키: 다른 화면으로 간 뒤에는 듣지 않고, 돌아오면 다시 듣는다. 하단 탭을 다시 누른 뒤에는 홈', async () => {
+  const screen = await openAt('s1', '약속 고르기', { contractId: DOYUN });
+  await screen.run(() => setFocused(false));
+  assert.equal(await pressBackKey(screen), false);
+  assert.deepEqual(screen.navigations, []);
+  await screen.run(() => setFocused(true));
+  await screen.run(() => pressTab());
+  assert.equal(await pressBackKey(screen), true);
+  assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+  await screen.close();
+  assert.equal(pressHardwareBack(), false, '화면이 닫히면 뗀다');
+});
+
+test('쌓인 화면 없이 바로 열림: 뒤로 키와 「닫기」는 홈을 거쳐 약속 상세를 열어, 그 뒤로가 도우미로 되돌아오지 않는다', async () => {
+  const expected = [
+    { how: 'dismissTo', to: '/(tabs)/home' },
+    { how: 'push', to: { pathname: '/contract/[id]', params: { id: '1071' } } },
+  ];
+  for (const leave of [pressBackKey, (screen: Screen) => tap(screen, '닫기')]) {
+    setCanDismiss(false);
+    const screen = await openAt('s1', '약속 고르기', { contractId: DOYUN });
+    await leave(screen);
+    assert.deepEqual(screen.navigations, expected);
+    await closeScreens();
+  }
+});
+
+test('처음 읽기 실패(a11) 「닫기」도 들어온 곳으로: 약속 상세, 연체 화면, 알림함, 탭으로 열었으면 홈', async () => {
+  const cases = [
+    [{ contractId: DOYUN, from: 'inbox' }, '/(tabs)/inbox'],
+    [{ contractId: DOYUN }, { pathname: '/contract/[id]', params: { id: '1071' } }],
+    [{ contractId: DOYUN, from: 'overdue' }, { pathname: '/contract/[id]/overdue', params: { id: '1071' } }],
+    [{}, '/(tabs)/home'],
+  ] as const;
+  for (const [props, to] of cases) {
     useDevState.setState({ networkError: true });
     const screen = await open(props);
     assert.ok(await screen.until(() => sheet(screen)?.title === '연결이 잠시 끊겼어요'));
