@@ -113,7 +113,8 @@ test('정상 흐름: s1 → s2 → s3 → s4 → 보내기 → s5 → 요청 취
   // s1: 약속 상세에서 들어왔으니 그 약속이 체크돼 있다
   assert.ok(screen.has('2만 8천원이\n모자라요'));
   assert.ok(screen.has('2/28(일)에 모자란 돈'));
-  assert.ok(screen.has('7만 2천원'), '지금 있는 돈');
+  assert.ok(screen.has('2/28에 있을 돈') && !screen.has('지금 있는 돈'), '모자라는 날이 뒤면 그날을 말한다');
+  assert.equal(spokenOf(screen, '2/28에 있을 돈'), '2/28에 있을 돈, 7만 2천원', '읽기 도구 글도 같다');
   assert.ok(screen.has('2회차, 7일 남았어요'));
   assert.equal(starts(screen, '박도윤')?.accessibilityState?.checked, true);
   assert.equal(starts(screen, '정유나')?.accessibilityState?.checked, false);
@@ -776,6 +777,14 @@ test('b13 연체 중: 연체 글, 날짜와 안내, 만들기는 된다', async 
   assert.ok(screen.has('새 일정에 서명하기 전까지 연체는 그대로예요'));
   assert.equal(pose(screen), 'scratchSweat');
   assert.ok(able(screen, '요청안 만들어 줘요'));
+  assert.ok(screen.has('지금 있는 돈') && !screen.has('있을 돈'), '모자라는 날이 이미 지난 날');
+  await closeScreens();
+  // 연체 회차는 낼 수 있고 뒤 회차가 모자랄 때: 카드는 연체를 말해도 이 줄은 그 뒤의 날
+  fromServer((value) => ({ ...value, contracts: value.contracts.map((item, at) => (at === 0 ? { ...item, shortfall: { date: '2027-03-31', needed: 100_000, balance: 40_000, lacking: 60_000 } } : item)) }));
+  const later = await openAt('b13', '약속 고르기', { contractId: 1049, from: 'overdue' });
+  assert.ok(later.has('2/28(일)에 못 낸 돈'));
+  assert.equal(spokenOf(later, '3/31에 있을 돈'), '3/31에 있을 돈, 4만원');
+  assert.ok(!later.has('지금 있는 돈'));
 });
 
 test('불러오지 못함: a11, 「다시 해 보기」로 다시 읽는다', async () => {

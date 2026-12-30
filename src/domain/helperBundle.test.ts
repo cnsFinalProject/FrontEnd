@@ -122,6 +122,21 @@ test('7j 모자랄 돈: 같은 날 갚을 약속이 둘이면 나눠 온 몫 하
   assert.equal(lackCard([on(1, 80_000, { needed: 140_000, balance: null })], [doyun], '2027-02-21')?.amount, '8만원', '한 칸만 비어도 몫으로');
   assert.equal(lackCard([on(1, 80_000, { needed: 20_000, balance: 140_000 })], [doyun], '2027-02-21')?.amount, '8만원', '뺀 값이 음수면 쓰지 않는다');
   assert.equal(lackCard([on(1, 0, { needed: 20_000, balance: 20_000 })], [doyun], '2027-02-21'), null, '모자란 돈이 없으면 카드도 없다');
+  assert.equal(lackCard([on(1, 80_000, { needed: 20_000, balance: 20_000 })], [doyun], '2027-02-21')?.amount, '8만원', '두 칸이 같은데 몫이 있으면 몫으로');
+});
+
+test('7j 모자랄 돈, 새 칸이 다 있을 때: 다른 날이면 먼저 오는 날의 것만, 같은 날 한 약속만 모자라면 그 돈', () => {
+  const on = (contractId: number, shortfall: AssistantContract['shortfall']) => ({ contractId, lenderName: names[contractId], statusLine: null, selectable: true, shortfall });
+  const apart = [
+    on(2, { date: '2027-03-09', needed: 40_000, balance: 22_000, lacking: 18_000 }),
+    on(1, { date: '2027-02-28', needed: 100_000, balance: 72_000, lacking: 28_000 }),
+  ];
+  assert.deepEqual(lackCard(apart, [doyun, yuna], '2027-02-21'), { label: '2월 28일에 모자랄 돈', amount: '2만 8천원' });
+  assert.deepEqual(lackCard(apart, [yuna], '2027-02-21'), { label: '3월 9일에 모자랄 돈', amount: '1만 8천원' });
+  assert.deepEqual(lackCard(apart, [doyun, yuna], '2027-03-01'), { label: '3월 9일에 모자랄 돈', amount: '1만 8천원' }, '앞의 날이 지났으면 다음 날');
+  // 그날 갚을 돈 14만원, 있을 돈 11만원: 도윤님 10만원은 되고 유나님만 3만원 모자람
+  const oneShort = [on(1, null), on(2, { date: '2027-02-28', needed: 140_000, balance: 110_000, lacking: 30_000 })];
+  assert.deepEqual(lackCard(oneShort, [doyun, yuna], '2027-02-21'), { label: '2월 28일에 모자랄 돈', amount: '3만원' });
 });
 
 test('7j 큰 글: 두 분, 한 분, 세 분, 막힘, 거절 뒤', () => {

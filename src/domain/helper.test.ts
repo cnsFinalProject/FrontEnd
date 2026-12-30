@@ -269,9 +269,53 @@ test('s1 카드와 낼 돈: 피그마 글 그대로', () => {
   assert.deepEqual(lack.bubble, { lead: '2/28(일) 2회차', title: '2만 8천원이\n모자라요' });
   assert.deepEqual([lack.card?.label, lack.card?.amount, lack.card?.unit], ['2/28(일)에 모자란 돈', '2만 8천원', '모자람']);
   assert.deepEqual(lack.tile, { title: '2/28(일)에 낼 돈', sub: '2회차, 7일 남았어요', amount: '10만원' });
-  assert.equal(lack.balance, '7만 2천원');
+  assert.deepEqual(lack.balance, { label: '2/28에 있을 돈', amount: '7만 2천원' }, '피그마는 「지금 있는 돈」(12-30 결정으로 다름)');
   assert.equal(focusView(doyun, plan, '2027-02-28').tile?.sub, '2회차, 오늘이에요');
   assert.equal(focusView({ ...doyun, shortfall: { date: '2027-02-28', lacking: 28_000 } }, plan, TODAY).balance, null, '잔액이 없으면 줄을 빼려고 null');
+});
+
+test('s1 있는 돈 줄: 모자라는 날이 오늘보다 뒤면 「2/28에 있을 돈」, 오늘이거나 지났으면 「지금 있는 돈」', () => {
+  const row = (shortfall: AssistantContract['shortfall'], today: string, items: Installment[] | undefined = plan) => focusView({ ...doyun, shortfall }, items, today).balance;
+  const lack = { date: '2027-02-28', lacking: 28_000, balance: 72_000 };
+  assert.deepEqual(row(lack, '2027-02-27'), { label: '2/28에 있을 돈', amount: '7만 2천원' }, '하루 전');
+  assert.deepEqual(row(lack, '2027-02-28'), { label: '지금 있는 돈', amount: '7만 2천원' }, '오늘');
+  assert.deepEqual(row(lack, '2027-03-01', latePlan), { label: '지금 있는 돈', amount: '7만 2천원' }, '지난 날');
+  assert.deepEqual(row({ ...lack, balance: 0 }, TODAY), { label: '2/28에 있을 돈', amount: '0원' }, '0원도 줄이 있다');
+  assert.equal(row({ ...lack, balance: null }, TODAY), null);
+  assert.equal(row(null, TODAY), null);
+  assert.equal(row({ date: '2027-03-31', lacking: 28_000 }, '2027-03-01', latePlan), null, '연체여도 금액이 없으면 줄이 없다');
+  // 연체 카드는 2회차(2/28)를 말해도, 이 줄은 돈이 모자라는 3회차 날이다
+  const late = focusView({ ...doyun, shortfall: { date: '2027-03-31', lacking: 60_000, balance: 40_000 } }, latePlan, '2027-03-01');
+  assert.deepEqual([late.kind, late.tile?.sub, late.balance], ['late', '2/28(일)이 지났어요', { label: '3/31에 있을 돈', amount: '4만원' }]);
+});
+
+test('s1 있는 돈 줄: 지금 잔액이 아니라 서버가 계산한 그날의 돈이라 날짜를 말한다(오늘 12/30)', () => {
+  const today = '2026-12-30';
+  // 잔액 1만원, 한 달 입금 5만원, 2/28 에 20만원
+  const once = focusView({ ...doyun, shortfall: { date: '2027-02-28', needed: 200_000, balance: 110_000, lacking: 90_000 } }, [inst(1, '1', '2027-02-28', 200_000, 'SCHEDULED')], today);
+  assert.deepEqual(once.balance, { label: '2/28에 있을 돈', amount: '11만원' });
+  // 잔액 9만원, 한 달 입금 2만원, 1/31 과 2/28 에 10만원씩
+  const two = [inst(1, '1', '2027-01-31', 100_000, 'SCHEDULED'), inst(2, '2', '2027-02-28', 100_000, 'SCHEDULED')];
+  const second = focusView({ ...doyun, shortfall: { date: '2027-02-28', needed: 100_000, balance: 30_000, lacking: 70_000 } }, two, today);
+  assert.deepEqual(second.balance, { label: '2/28에 있을 돈', amount: '3만원' });
+  assert.equal(second.tile?.title, '2/28(일)에 낼 돈');
+});
+
+test('s1 같은 날 갚을 약속이 둘: 낼 돈과 모자란 돈은 고른 약속의 몫, 있을 돈은 그날 하나', () => {
+  const yunaPlan = [inst(21, '1', '2027-02-28', 40_000, 'SCHEDULED')];
+  const shown = (contract: AssistantContract, items: Installment[]) => {
+    const { kind, card, tile, balance } = focusView(contract, items, TODAY);
+    return [kind, card?.amount, tile?.amount, balance?.label, balance?.amount];
+  };
+  const both = { date: '2027-02-28', needed: 140_000, balance: 20_000 };
+  assert.deepEqual(shown({ ...doyun, shortfall: { ...both, lacking: 80_000 } }, plan), ['lack', '8만원', '10만원', '2/28에 있을 돈', '2만원']);
+  assert.deepEqual(shown({ ...yuna, shortfall: { ...both, lacking: 40_000 } }, yunaPlan), ['lack', '4만원', '4만원', '2/28에 있을 돈', '2만원']);
+  // 도윤님 몫은 되고 유나님 몫만 모자람
+  const one = { ...yuna, shortfall: { date: '2027-02-28', needed: 140_000, balance: 110_000, lacking: 30_000 } };
+  const fine = { ...doyun, shortfall: null };
+  assert.equal(focusContract([fine, one], [1, 2], () => false)?.contractId, 2, '모자란 약속을 카드로');
+  assert.deepEqual(shown(one, yunaPlan), ['lack', '3만원', '4만원', '2/28에 있을 돈', '11만원']);
+  assert.deepEqual(shown(fine, plan), ['fine', undefined, '10만원', undefined, undefined]);
 });
 
 test('모자라는 날이 뒤 회차: 말풍선, 카드, 타일, 고르기 줄, 만드는 중이 모두 그날의 회차를 말한다', () => {

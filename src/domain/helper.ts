@@ -277,8 +277,8 @@ export type FocusView = {
   card: { label: string; amount: string; unit: string; bars: BarView[] } | null;
   /** 낼 돈 타일. 회차를 못 읽었거나 모자라는 날의 회차를 못 찾았으면 null */
   tile: { title: string; sub: string; amount: string } | null;
-  /** 「지금 있는 돈」 금액(shortfall.balance, 줄 이름은 12-30 결정으로 그대로). 서버가 주지 않으면 null */
-  balance: string | null;
+  /** 타일 아래 파인 줄 「2/28에 있을 돈 | 7만 2천원」(balanceRow). 서버가 금액을 주지 않으면 null */
+  balance: { label: string; amount: string } | null;
 };
 
 const lateDaysText = (days: number) => (days === 1 ? '하루' : `${days}일`);
@@ -288,11 +288,21 @@ function leftText(from: string, to: string): string {
   return days > 0 ? `${days}일 남았어요` : '오늘이에요';
 }
 
+/**
+ * 모자라는 날(shortfall.date)에 있을 돈. 서버의 balance 는 지금 잔액이 아니라 다음 달부터 들어올 돈(최근 3달 평균)을 더하고 앞 회차를 뺀 그날의 계산값이라,
+ * 그날이 오늘보다 뒤면 「2/28에 있을 돈」, 오늘이거나 지났으면 「지금 있는 돈」이다(12-30 결정). 연체 카드도 낼 돈 타일의 날이 아니라 이 날로 정한다
+ */
+function balanceRow(shortfall: AssistantContract['shortfall'], today: string): FocusView['balance'] {
+  if (shortfall?.balance == null) return null;
+  const later = daysBetween(today, shortfall.date) > 0;
+  return { label: later ? `${shortDate(shortfall.date)}에 있을 돈` : '지금 있는 돈', amount: moneyTight(shortfall.balance) };
+}
+
 export function focusView(contract: AssistantContract, items: readonly DueSource[] | undefined, today: string): FocusView {
   const { shortfall } = contract;
   const next = items ? turnOf(items, shortfall?.date) : null;
   const bars = items ? detailBars(items) : [];
-  const balance = shortfall?.balance == null ? null : moneyTight(shortfall.balance);
+  const balance = balanceRow(shortfall, today);
   if (next?.status === 'OVERDUE') {
     const day = shortDateWithDay(next.dueDate);
     const amount = moneyTight(next.amount);

@@ -31,7 +31,7 @@ export function Tile({ label, children }: { label?: string; children?: ReactNode
   );
 }
 
-/** 파인 줄 「지금 있는 돈 | 7만 2천원」. children 을 주면 오른쪽 값 대신 그린다 */
+/** 파인 줄 「2/28에 있을 돈 | 7만 2천원」. children 을 주면 오른쪽 값 대신 그린다 */
 export function WellRow({ label, value, small = false, children }: { label: string; value?: string; small?: boolean; children?: ReactNode }) {
   return (
     <View style={styles.well} accessible={children === undefined} accessibilityLabel={value ? `${label}, ${value}` : undefined}>
