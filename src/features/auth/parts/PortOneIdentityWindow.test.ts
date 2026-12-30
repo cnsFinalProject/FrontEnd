@@ -26,7 +26,7 @@ const { getTestIdentityOpenId } = real<{ getTestIdentityOpenId: () => number }>(
 const { getPortOneWindow, PORTONE_TEST_CHANNEL } = real<{ getPortOneWindow: () => unknown; PORTONE_TEST_CHANNEL: boolean }>('lib/portoneWindow');
 const { PORTONE_LOG_PREFIX } = real<{ PORTONE_LOG_PREFIX: string }>('lib/quietPortOneLogs');
 const { useToastStore } = real<{ useToastStore: { getState: () => { current: { message: string } | null; show: (item: unknown) => void } } }>('ui/toast');
-const windowModule = real<{ CHECK_SDK: string; COVER_MS: number; SDK_SCRIPT_LIMIT_MS: number; DISMISS_WAIT_MS: number }>(
+const windowModule = real<{ CHECK_SDK: string; COVER_MS: number; SDK_SCRIPT_LIMIT_MS: number; DISMISS_WAIT_MS: number; COVER_LOG: string }>(
   'features/auth/parts/PortOneIdentityWindow',
 );
 
@@ -567,7 +567,10 @@ function captureDevLogs() {
   }
   g.__DEV__ = true;
   return {
-    lines,
+    /** 창이 열릴 때마다 남는 고정된 한 줄(COVER_LOG)은 빼고 본다. 그 줄은 PortOneIdentityWindow.keyboard.test.ts 가 본다 */
+    get lines() {
+      return lines.filter((line) => line !== windowModule.COVER_LOG);
+    },
     restore: () => {
       g.__DEV__ = saved.dev;
       for (const level of levels) console[level] = saved[level] as (...args: unknown[]) => void;

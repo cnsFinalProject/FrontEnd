@@ -19,6 +19,9 @@
 //   onDismiss 가 오지 않아도 1.5초 뒤에는 넘긴다(기다림이 끝나지 않는 일이 없게). 안드로이드는 바로 넘긴다.
 // - 안드로이드 뒤로 버튼은 웹뷰 안에서 뒤로 가지 않고 창을 닫는다(취소). 인증 페이지는 단계마다 양식을 보내는 페이지라 뒤로 가면
 //   「만료된 페이지」가 뜨거나 첫 페이지(SDK)로 돌아가 창을 처음부터 다시 연다. 페이지 안에 이전, 취소 버튼이 있다. iOS 밀어서 뒤로도 같은 이유로 끈다.
+// - 안드로이드는 자판이 떠도 우리 쪽 배치를 바꾸지 않는다(Page 의 avoidKeyboard 를 끔, 12.30). 안드로이드 WebView 는 139 부터 자판과 겹친 만큼
+//   페이지가 보이는 높이를 스스로 줄이는 것으로 안다. 여기에 Page 가 웹뷰까지 줄이면 두 번 줄어 하얗게 된 것으로 추정한다. 끈 뒤 갤럭시 S24+(Expo Go)에서 페이지가 남는 것을 확인했다(12.30).
+//   개발 모드에서는 이 배치로 열렸다는 한 줄(COVER_LOG)을 남겨, 새 코드로 켰는지 개발 서버 터미널에서 알아본다. iOS 는 Page 가 그대로 자판을 피한다.
 // - PASS, 카카오 같은 인증 앱은 SDK 가 Linking.openURL 로 연다. 인증 앱에서 돌아오면 웹뷰가 그대로 남아 이어서 portone://blank 로 끝난다.
 //   본인인증 요청에는 앱으로 돌아올 주소(appScheme)가 없어(브라우저 SDK 0.2.3 타입), 인증 앱이 baroborrow:// 로 앱을 여는 일은 없다.
 //   안드로이드 웹뷰는 이동을 JS 에 묻고 0.25초 안에 답이 없으면 스스로 읽는데(react-native-webview 14.0.1 네이티브 상수, 바꿀 수 없음),
@@ -70,6 +73,9 @@ export const COVER_MS = 4_000;
 
 /** SDK 스크립트 읽기 단계가 이만큼 지나도 끝나지 않으면 CHECK_SDK 로 다시 보고, 스크립트가 없을 때만 창 오류로 끝낸다 */
 export const SDK_SCRIPT_LIMIT_MS = 15_000;
+
+/** 안드로이드 개발 모드에서 창이 열릴 때 남기는 한 줄. 새 코드로 켰는지 알아보는 용도라 고정된 글만 쓴다 */
+export const COVER_LOG = '[바로바로 포트원 창] 안드로이드 덮개로 열림, 자판 피하기 끔';
 
 /** iOS 에서 창이 닫힌 알림(onDismiss)을 이만큼까지 기다린다. 넘으면 그냥 결과를 넘긴다 */
 export const DISMISS_WAIT_MS = 1_500;
@@ -163,6 +169,7 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
 
   // 창을 열 때: 가림판 시간과 SDK 스크립트 읽기 제한 시간을 건다. 웹뷰가 주소를 담아 남기는 경고는 창이 열린 동안 버린다
   useEffect(() => {
+    if (__DEV__ && Platform.OS === 'android') console.info(COVER_LOG);
     coverTimer.current = setTimeout(() => setLoading(false), COVER_MS);
     scriptTimer.current = setTimeout(() => {
       scriptTimer.current = null;
@@ -214,7 +221,7 @@ function PortOneSheet({ request }: { request: PortOneWindowRequest }) {
 
   return (
     <IdentityWindowFrame label="포트원 본인인증" visible={!hidden} onCancel={cancel} onDismiss={settle}>
-      <Page title="본인인증" onBack={cancel} scroll={false}>
+      <Page title="본인인증" onBack={cancel} scroll={false} avoidKeyboard={Platform.OS !== 'android'}>
         <View style={styles.body}>
           {PORTONE_TEST_CHANNEL ? <Text style={styles.testNote}>테스트 채널, 실제 서비스 본인인증이 아니에요</Text> : null}
           <View style={styles.frame}>

@@ -34,6 +34,8 @@ type Props = {
   onContentSizeChange?: (width: number, height: number) => void;
   /** false 면 본문 스크롤을 멈춘다(F4c 손서명칸에 그리는 동안). 기본 true */
   scrollEnabled?: boolean;
+  /** false 면 키보드가 떠도 본문과 footer 를 올리지 않는다(안드로이드 포트원 웹뷰는 자판을 스스로 피함, 탁유진 12.30 더함). 기본 true */
+  avoidKeyboard?: boolean;
 };
 
 /** 키보드가 떠 있는지. iOS 는 뜨기 시작할 때(will), 안드로이드는 뜬 뒤(did) 알려 준다 */
@@ -51,7 +53,7 @@ function useKeyboardShown(): boolean {
   return shown;
 }
 
-export function Page({ title, onBack, progress, children, footer, scroll = true, scrollRef, onScroll, onLayout, onContentSizeChange, scrollEnabled = true }: Props) {
+export function Page({ title, onBack, progress, children, footer, scroll = true, scrollRef, onScroll, onLayout, onContentSizeChange, scrollEnabled = true, avoidKeyboard = true }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   // 키보드가 떠 있으면 아래 안전 영역(홈 막대)은 키보드 뒤라 footer 아래 여백에서 뺀다
@@ -68,7 +70,7 @@ export function Page({ title, onBack, progress, children, footer, scroll = true,
         </Text>
       </View>
       {progress ? <View style={styles.progress}>{progress}</View> : null}
-      <KeyboardAvoidingView style={styles.scroll} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+      <KeyboardAvoidingView style={styles.scroll} behavior={Platform.OS === 'web' ? undefined : 'padding'} enabled={avoidKeyboard}>
         {scroll ? (
           <ScrollView
             ref={scrollRef}
