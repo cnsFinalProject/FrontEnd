@@ -45,6 +45,8 @@ const originals = [helperMock, changeMock, changeApi, assistantApi, contractApi,
 /** 바꿔 끼운 것을 되돌린다 */
 const restore = (module: object) => Object.assign(module, originals.find(([one]) => one === module)?.[1]);
 const lost = () => apiError('NETWORK_ERROR', '', 0);
+const realNow = Date.now;
+const realTimeout = globalThis.setTimeout;
 /** 묶음 상태(API-CTR-37)를 읽지 못하게 한다. 훅(useChangeBatch)까지 막으려고 목업에서 */
 const failBatch = () => {
   changeMock.mockChangeBatch = () => {
@@ -100,6 +102,8 @@ async function open7kSign(scenario = '7k-all') {
 }
 
 test.afterEach(async () => {
+  Date.now = realNow;
+  globalThis.setTimeout = realTimeout;
   await closeScreens();
   for (const [module] of originals) restore(module);
   useToastStore.setState({ current: null });
@@ -1506,4 +1510,220 @@ test('7k 다른 기기에서 취소하면 7l 이 아니라 7j', async () => {
   changeMock.mockCancelBatch(changeMock.lastMockChange(DOYUN)?.batchId ?? 0, AT);
   assert.ok(await screen.until(() => on7j(screen), 10_000));
   assert.equal(((await changeApi.getChangeBatch(changeMock.lastMockChange(DOYUN)?.batchId ?? 0)) as ChangeBatch).endReason, 'WITHDRAWN');
+});
+
+// ─── 보냄 소식이 요청안에 늦게 닿는 서버(12-30 점검 C2) ───
+
+/** 요청은 만들어졌는데 마지막 실행은 아직 READY 를 준다. left 번 그러고 나면 진짜 상태 */
+function lateNews(left: number) {
+  const late = { left, seen: 0 };
+  const read = draftMock.mockAssistantLatest;
+  draftMock.mockAssistantLatest = (...args) => {
+    const value = read(...args);
+    if (late.left <= 0 || !value.draft || value.draft.status === 'READY') return value;
+    late.left -= 1;
+    late.seen += 1;
+    return { ...value, lastRejection: null, draft: { ...value.draft, status: 'READY' } };
+  };
+  return late;
+}
+/** 기다리는 동안 7j 가 한 번이라도 보였는지 */
+function watch7j(screen: Screen) {
+  const watch = { back: false };
+  const until = (done: () => boolean, ms = 20_000) =>
+    screen.until(() => {
+      watch.back ||= on7j(screen);
+      return done();
+    }, ms);
+  return { watch, until };
+}
+
+test('묶음을 보낸 뒤 서버가 몇 번 READY 를 주다가 SENT 를 줘도 7k 그대로, 거두면 7j', async () => {
+  const screen = await open7j();
+  const late = lateNews(3);
+  await screen.press(SEND);
+  assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요'));
+  const { watch, until } = watch7j(screen);
+  assert.ok(await until(() => late.left === 0), '5초마다 다시 읽는다');
+  await until(() => false, 1_000);
+  assert.deepEqual([watch.back, bubble(screen)], [false, '답을 기다려요']);
+  changeMock.mockCancelBatch(changeMock.lastMockChange(DOYUN)?.batchId ?? 0, AT);
+  assert.ok(await screen.until(() => on7j(screen), 12_000));
+});
+
+test('묶음 보냄 소식이 닿기 전: 여기서 거두면 7j, 다시 보내면 7k, 다른 곳에서 거두면 7j', async () => {
+  const screen = await open7j();
+  lateNews(Infinity);
+  await screen.press(SEND);
+  assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요' && screen.canPress('요청 취소하기')));
+  await screen.press('요청 취소하기');
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.ok(await screen.until(() => on7j(screen) && !sheet(screen)));
+  await screen.press(SEND);
+  assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요'));
+  const { watch, until } = watch7j(screen);
+  await until(() => false, 1_500);
+  assert.equal(watch.back, false);
+  changeMock.mockCancelBatch(changeMock.lastMockChange(DOYUN)?.batchId ?? 0, AT);
+  assert.ok(await screen.until(() => on7j(screen), 12_000));
+});
+
+test('묶음 보냄 소식이 닿기 전: 앱을 다시 켜도 7k, 거절되면 7l 을 지키고 요청안이 바뀌어도 7l', async () => {
+  const sender = await open7j();
+  const late = lateNews(Infinity);
+  await sender.press(SEND);
+  assert.ok(await sender.until(() => bubble(sender) === '답을 기다려요'));
+  await closeScreens();
+  const screen = await openScreen(ROUTE, { tabSpace: 78 }, newClient());
+  const { watch, until } = watch7j(screen);
+  assert.ok(await until(() => bubble(screen) === '답을 기다려요'));
+  assert.equal(watch.back, false);
+  // 묶음이 끝난 것을 먼저 읽게 약속 상세는 그 뒤에 새로 읽힌다
+  const read = contractApi.getContract;
+  const kept = new Map<number, unknown>();
+  for (const id of [DOYUN, YUNA]) kept.set(id, await read(id));
+  const hold = { on: true };
+  contractApi.getContract = (id) => (hold.on && kept.has(id) ? Promise.resolve(kept.get(id)) : read(id));
+  changeMock.answerMockChange(changeId(DOYUN), 'REJECTED', AT, { reason: '이번에는 어려워요' });
+  assert.ok(await until(() => screen.has('도우미가 다시 짜지 않아요'), 12_000), '7l');
+  hold.on = false;
+  await until(() => false, 7_000);
+  late.left = 0;
+  await until(() => false, 7_000);
+  assert.deepEqual([watch.back, screen.has('도우미가 다시 짜지 않아요')], [false, true]);
+});
+
+test('7j 에서 한 분께만 보낸 뒤 서버가 아직 READY 여도 s5, 거두면 7j', async () => {
+  const screen = await open7j();
+  const late = lateNews(3);
+  await sendDoyunOnly(screen);
+  assert.ok(await screen.until(() => waitsDoyun(screen)));
+  const { watch, until } = watch7j(screen);
+  assert.ok(await until(() => late.left === 0));
+  await until(() => false, 1_000);
+  assert.deepEqual([watch.back, waitsDoyun(screen)], [false, true]);
+  await tap(screen, '요청 취소하기');
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.ok(await screen.until(() => on7j(screen) && !sheet(screen)));
+});
+
+/** 화면의 시계를 앞으로. 시험마다 되돌린다 */
+const later = (ms: number) => {
+  Date.now = () => realNow() + ms;
+};
+/** 늦은 소식을 기다리는 60초(useHelperData LATE_NEWS_MS)만 짧게. 시험마다 되돌린다 */
+const shortWait = (ms: number) => {
+  globalThis.setTimeout = ((work: () => void, delay?: number, ...rest: []) => realTimeout(work, delay === 60_000 ? ms : delay, ...rest)) as typeof setTimeout;
+};
+
+/** 묶음 상태는 지금 값에 붙들어, 약속 상세가 먼저 읽히게 한다 */
+function holdBatch() {
+  const read = changeMock.mockChangeBatch;
+  const old = read(changeMock.lastMockChange(DOYUN)?.batchId ?? 0, () => '박도윤');
+  const hold = { on: true };
+  changeMock.mockChangeBatch = (...args) => (hold.on ? old : read(...args));
+  return hold;
+}
+/** 약속 상세는 지금 값에 붙들어, 묶음 상태가 먼저 읽히게 한다 */
+async function holdDetails() {
+  const read = contractApi.getContract;
+  const kept = new Map<number, unknown>();
+  for (const id of [DOYUN, YUNA]) kept.set(id, await read(id));
+  contractApi.getContract = (id) => (kept.has(id) ? Promise.resolve(kept.get(id)) : read(id));
+}
+const canceled7l = (screen: Screen) => screen.has('도우미가 다시 짜지 않아요');
+
+for (const [how, answer] of [
+  ['보낸 뒤 바로', 'REJECTED'],
+  ['앱을 다시 켠 뒤', 'REJECTED'],
+  ['앱을 다시 켠 뒤', 'EXPIRED'],
+  ['보내고 60초가 넘은 뒤', 'REJECTED'],
+] as const) {
+  test(`묶음 보냄 소식이 닿기 전, ${how} ${answer}, 약속 상세가 먼저 읽힘: 7j 를 거치지 않고 7l`, async () => {
+    let screen = await open7j();
+    const late = lateNews(Infinity);
+    await screen.press(SEND);
+    assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요'));
+    if (how === '앱을 다시 켠 뒤') {
+      await closeScreens();
+      screen = await openScreen(ROUTE, { tabSpace: 78 }, newClient());
+      assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요'));
+    } else if (how === '보내고 60초가 넘은 뒤') later(61_000);
+    const hold = holdBatch();
+    const { watch, until } = watch7j(screen);
+    changeMock.answerMockChange(changeId(DOYUN), answer, AT, { reason: '이번에는 어려워요' });
+    await until(() => false, 7_000);
+    assert.deepEqual([watch.back, bubble(screen)], [false, '답을 기다려요'], '묶음을 읽기 전에는 7k 그대로');
+    hold.on = false;
+    assert.ok(await until(() => canceled7l(screen), 8_000), '7l');
+    late.left = 0;
+    await until(() => false, 7_000);
+    assert.deepEqual([watch.back, canceled7l(screen)], [false, true]);
+  });
+}
+
+test('묶음 보냄 소식이 닿기 전에 확정됨: 7j 가 아니라 약속 고르기', async () => {
+  const screen = await open7j();
+  const late = lateNews(Infinity);
+  await screen.press(SEND);
+  assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요'));
+  const { watch, until } = watch7j(screen);
+  const hold = holdBatch();
+  for (const id of [DOYUN, YUNA]) Object.assign(changeMock.lastMockChange(id) as object, { status: 'APPLIED' });
+  await until(() => false, 7_000);
+  hold.on = false;
+  assert.ok(await until(() => onPick(screen), 8_000), 's1');
+  late.left = 0;
+  await until(() => false, 6_000);
+  assert.deepEqual([watch.back, onPick(screen)], [false, true]);
+});
+
+test('묶음을 보낸 직후 약속 상세를 계속 못 읽어도 7k, 묶음이 거둬진 것을 읽으면 7j', async () => {
+  for (const failed of [[DOYUN, YUNA], [YUNA]]) {
+    const screen = await open7j();
+    lateNews(Infinity);
+    shortWait(500);
+    const read = contractApi.getContract;
+    contractApi.getContract = (id) => (failed.includes(id) ? Promise.reject(lost()) : read(id));
+    await screen.press(SEND);
+    assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요'));
+    const { watch, until } = watch7j(screen);
+    await until(() => false, 7_000);
+    assert.deepEqual([watch.back, bubble(screen)], [false, '답을 기다려요'], '기다리는 시간이 지나도 그대로');
+    changeMock.mockCancelBatch(changeMock.lastMockChange(DOYUN)?.batchId ?? 0, AT);
+    assert.ok(await screen.until(() => on7j(screen), 12_000), '다른 기기에서 거둠');
+    await closeScreens();
+    restore(contractApi);
+    restore(helperMock);
+    helperMock.resetHelperMock();
+  }
+});
+
+test('묶음이 거둬진 것을 읽었으면 약속 상세에 옛 요청이 남아 있어도 7j', async () => {
+  const screen = await open7j();
+  lateNews(Infinity);
+  await screen.press(SEND);
+  assert.ok(await screen.until(() => bubble(screen) === '답을 기다려요' && screen.canPress('요청 취소하기')));
+  await screen.wait(1_000);
+  await holdDetails();
+  changeMock.mockCancelBatch(changeMock.lastMockChange(DOYUN)?.batchId ?? 0, AT);
+  assert.ok(await screen.until(() => on7j(screen), 12_000));
+  await screen.wait(1_000);
+  assert.ok(on7j(screen));
+});
+
+test('7j 에서 한 분께만 보낸 뒤 보냄 소식보다 거절이 먼저: s5 를 지키다가 b7', async () => {
+  const screen = await open7j();
+  const late = lateNews(Infinity);
+  await sendDoyunOnly(screen);
+  assert.ok(await screen.until(() => waitsDoyun(screen)));
+  await screen.wait(1_000);
+  const { watch, until } = watch7j(screen);
+  changeMock.answerMockChange(changeId(DOYUN), 'REJECTED', AT, { reason: '이번에는 어려워요' });
+  let left = false;
+  await until(() => ((left ||= !waitsDoyun(screen)), false), 8_000);
+  assert.deepEqual([watch.back, left], [false, false]);
+  late.left = 0;
+  assert.ok(await until(() => screen.has('이번에는 어려워요'), 10_000), 'b7');
+  assert.equal(watch.back, false);
 });

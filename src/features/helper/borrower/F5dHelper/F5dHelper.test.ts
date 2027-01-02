@@ -36,7 +36,7 @@ const api = real<{
   mockHelperSource: (flags: object) => unknown;
   startAssistantRun: (ids: readonly number[], key: string) => Promise<unknown>;
 }>('api/assistant');
-const changeApi = real<Record<'createChange' | 'withdrawChange', (...args: unknown[]) => Promise<unknown>>>('api/change');
+const changeApi = real<Record<'createChange' | 'withdrawChange' | 'getChangeHistory', (...args: unknown[]) => Promise<unknown>>>('api/change');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
 const { contractKeys } = real<{ contractKeys: { detail: (contractId: number) => readonly unknown[] } }>('api/contract');
 const contractApi = real<{ getContract: (contractId: number) => Promise<unknown>; getInstallments: (contractId: number) => Promise<unknown> }>('api/contract');
@@ -54,6 +54,8 @@ const readContract = contractApi.getContract;
 /** 시험이 바꿔 끼우는 요청들. 시험마다 되돌린다 */
 const originals = [contractApi, api, changeApi, helperMock, changeMock].map((module) => [module, { ...module }] as const);
 const lost = () => apiError('NETWORK_ERROR', '', 0);
+const realNow = Date.now;
+const realTimeout = globalThis.setTimeout;
 const AI = { type: 'SPLIT', source: 'AI' };
 
 type Screen = Awaited<ReturnType<typeof openScreen>>;
@@ -99,6 +101,8 @@ async function openAt(scenario: string, title: string, props: Record<string, unk
 }
 
 test.afterEach(async () => {
+  Date.now = realNow;
+  globalThis.setTimeout = realTimeout;
   await closeScreens();
   for (const [module, saved] of originals) Object.assign(module, saved);
   useToastStore.setState({ current: null });
@@ -1278,4 +1282,266 @@ test('옛 거절: 이번 거절과 날짜가 다른 요청의 이유와 기한�
   assert.ok(await screen.until(() => plate(screen, '약속 고르기')));
   assert.ok(screen.has('도윤님이 거절했어요'), '옛 기한(1/20)이 지났다고 이번 거절을 숨기지 않는다');
   assert.ok(!screen.has('서명할 시간이 지났어요'));
+});
+
+// ─── 보냄 소식이 요청안에 늦게 닿는 서버(12-30 점검 C2) ───
+
+/** 요청은 만들어졌는데 마지막 실행은 아직 READY(as 를 바꾸면 SENT)를 준다. left 번 그러고 나면 진짜 상태 */
+function lateNews(left: number) {
+  const late = { left, seen: 0, as: 'READY' };
+  fromServer((value) => {
+    const { draft } = value as { draft: { status: string } | null };
+    if (late.left <= 0 || !draft || draft.status === 'READY') return value;
+    late.left -= 1;
+    late.seen += 1;
+    return { ...value, lastRejection: null, draft: { ...draft, status: late.as } };
+  });
+  return late;
+}
+/** 보내서 s5 가 뜰 때까지. 돌려주는 back 은 그 뒤 보내기 전 화면(s4)이 한 번이라도 보였는지 */
+async function sendLate(screen: Screen) {
+  await screen.press('도윤님께 요청 보내기');
+  assert.ok(await screen.until(() => plate(screen, '답 기다림')), 's5');
+  const watch = { back: false };
+  const until = (done: () => boolean, ms = 20_000) =>
+    screen.until(() => {
+      watch.back ||= plate(screen, '요청안');
+      return done();
+    }, ms);
+  return { watch, until };
+}
+
+test('보낸 뒤 서버가 몇 번 READY 를 주다가 SENT 를 줘도 s5 그대로이고 계속 다시 읽는다', async () => {
+  const screen = await openAt('s4', '요청안');
+  const late = lateNews(3);
+  const { watch, until } = await sendLate(screen);
+  assert.ok(await until(() => late.left === 0), '5초마다 다시 읽는다');
+  await until(() => false, 1_000);
+  assert.deepEqual([watch.back, plate(screen, '답 기다림'), sent(DOYUN)], [false, true, 1]);
+  assert.notEqual(link(screen, '요청 취소하기')?.disabled, true);
+  // SENT 를 본 뒤 다른 곳에서 거두면 요청안으로
+  changeMock.mockWithdrawChange(changeMock.lastMockChange(DOYUN)?.changeId ?? 0, '2027-02-21T03:02:00Z');
+  assert.ok(await screen.until(() => plate(screen, '요청안'), 12_000), '보냄에 갇히지 않는다');
+});
+
+test('보냄 소식이 닿기 전에 거두면(여기서, 다른 곳에서) 요청안으로 돌아온다', async () => {
+  const here = await openAt('s4', '요청안');
+  lateNews(Infinity);
+  await sendLate(here);
+  assert.ok(await here.until(() => link(here, '요청 취소하기')?.disabled !== true));
+  await tap(here, '요청 취소하기');
+  await here.run(() => sheet(here)?.primary.onPress());
+  assert.ok(await here.until(() => plate(here, '요청안') && !sheet(here)));
+  assert.equal(changeMock.lastMockChange(DOYUN)?.status, 'WITHDRAWN');
+  // 거둔 뒤 다시 보내도 s5
+  const { watch, until } = await sendLate(here);
+  await until(() => false, 1_500);
+  assert.deepEqual([watch.back, plate(here, '답 기다림')], [false, true]);
+  changeMock.mockWithdrawChange(changeMock.lastMockChange(DOYUN)?.changeId ?? 0, '2027-02-21T03:02:00Z');
+  assert.ok(await here.until(() => plate(here, '요청안'), 12_000), '약속 상세에서 사라진 것을 읽으면 풀린다');
+});
+
+test('보냄 소식이 닿기 전에 나갔다 오거나 앱을 다시 켜도 s5: 약속 상세의 열린 요청으로 안다', async () => {
+  const client = newClient();
+  helperMock.setMockHelperScenario('s4');
+  const first = await open({}, client);
+  assert.ok(await first.until(() => plate(first, '요청안')));
+  const late = lateNews(Infinity);
+  await sendLate(first);
+  await first.run(() => setFocused(false));
+  await first.run(() => setFocused(true));
+  assert.ok(!(await first.until(() => plate(first, '요청안'), 1_500)), '다른 화면에 다녀옴');
+  await closeScreens();
+  for (const again of [client, newClient()]) {
+    const screen = await open({}, again);
+    let back = false;
+    assert.ok(await screen.until(() => ((back ||= plate(screen, '요청안')), plate(screen, '답 기다림'))));
+    assert.equal(back, false);
+    const { seen } = late;
+    assert.ok(await screen.until(() => late.seen > seen, 8_000), '계속 다시 읽는다');
+    await closeScreens();
+  }
+});
+
+test('보냄 소식이 닿기 전에 수락함: b8', async () => {
+  const accepted = await openAt('s4', '요청안');
+  lateNews(Infinity);
+  const first = await sendLate(accepted);
+  changeMock.answerMockChange(changeMock.lastMockChange(DOYUN)?.changeId ?? 0, 'ACCEPTED', '2027-02-21T03:02:00Z');
+  assert.ok(await first.until(() => Boolean(accepted.button('새 차용증 보고 서명하기')) && !plate(accepted, '답 기다림')), 'b8');
+  assert.equal(first.watch.back, false);
+});
+
+test('보냄 소식이 닿기 전에 거절함: 요청이 사라진 뒤에도 계속 읽어 b7', async () => {
+  const refused = await openAt('s4', '요청안');
+  const late = lateNews(Infinity);
+  await sendLate(refused);
+  changeMock.answerMockChange(changeMock.lastMockChange(DOYUN)?.changeId ?? 0, 'REJECTED', '2027-02-21T03:02:00Z', { reason: '이번에는 어려워요' });
+  const { seen } = late;
+  assert.ok(await refused.until(() => late.seen >= seen + 2, 12_000), '요청이 사라진 뒤에도 계속 읽는다');
+  late.left = 0;
+  assert.ok(await refused.until(() => refused.has('이번에는 어려워요'), 8_000), 'b7');
+});
+
+/** 화면의 시계를 앞으로. 시험마다 되돌린다 */
+const later = (ms: number) => {
+  Date.now = () => realNow() + ms;
+};
+/** 늦은 소식을 기다리는 60초(useHelperData LATE_NEWS_MS)만 짧게. 시험마다 되돌린다 */
+const shortWait = (ms: number) => {
+  globalThis.setTimeout = ((work: () => void, delay?: number, ...rest: []) => realTimeout(work, delay === 60_000 ? ms : delay, ...rest)) as typeof setTimeout;
+};
+
+const answerDoyun = (answer: string, extra?: object) => changeMock.answerMockChange(changeMock.lastMockChange(DOYUN)?.changeId ?? 0, answer, '2027-02-21T03:02:00Z', extra);
+
+for (const [how, answer] of [
+  ['앱을 다시 켠 뒤', 'REJECTED'],
+  ['앱을 다시 켠 뒤', 'EXPIRED'],
+  ['보내고 60초가 넘은 뒤', 'REJECTED'],
+] as const) {
+  test(`보냄 소식이 닿기 전, ${how} ${answer}: s4 로 돌아가지 않고 소식이 오면 b7`, async () => {
+    let screen = await openAt('s4', '요청안');
+    const late = lateNews(Infinity);
+    await sendLate(screen);
+    if (how === '앱을 다시 켠 뒤') {
+      await closeScreens();
+      screen = await open({}, newClient());
+      assert.ok(await screen.until(() => plate(screen, '답 기다림')));
+    } else later(61_000);
+    let back = false;
+    const until = (done: () => boolean, ms: number) => screen.until(() => ((back ||= plate(screen, '요청안')), done()), ms);
+    answerDoyun(answer, { reason: '이번에는 어려워요' });
+    await until(() => false, 7_000);
+    const { seen } = late;
+    assert.ok(await until(() => late.seen > seen, 7_000), '요청이 사라진 뒤에도 계속 읽는다');
+    assert.deepEqual([back, plate(screen, '답 기다림'), sent(DOYUN)], [false, true, 1]);
+    // 그사이 「요청 취소하기」를 눌러도 거두지 않는다. 이미 답이 온 것이면 a5
+    if (answer === 'REJECTED') {
+      await tap(screen, '요청 취소하기');
+      await screen.run(() => sheet(screen)?.primary.onPress());
+      assert.ok(await until(() => sheet(screen)?.title !== '요청을 취소할까요?', 5_000));
+      assert.equal(sheet(screen)?.title, '도윤님이 먼저 답했어요');
+      await screen.run(() => sheet(screen)?.primary.onPress());
+      assert.equal(changeMock.lastMockChange(DOYUN)?.status, 'REJECTED');
+    }
+    late.left = 0;
+    assert.ok(await until(() => plate(screen, '약속 고르기'), 8_000), 'b7');
+    assert.equal(back, false);
+    if (answer === 'REJECTED') assert.ok(await screen.until(() => screen.has('이번에는 어려워요')));
+  });
+}
+
+test('보냄 소식이 닿기 전에 새 일정으로 바뀜: b8 이나 s4 가 아니라 약속 고르기', async () => {
+  const screen = await openAt('s4', '요청안');
+  const late = lateNews(Infinity);
+  const { watch, until } = await sendLate(screen);
+  answerDoyun('ACCEPTED');
+  assert.ok(await until(() => Boolean(screen.button('새 차용증 보고 서명하기')), 12_000), 'b8');
+  shortWait(500);
+  Object.assign(changeMock.lastMockChange(DOYUN) as object, { status: 'APPLIED' });
+  assert.ok(await until(() => plate(screen, '약속 고르기'), 12_000), 's1');
+  await until(() => false, 2_000);
+  assert.ok(plate(screen, '약속 고르기'), '기다리는 시간이 지나도 이미 바뀐 안으로 돌아가지 않는다');
+  late.left = 0;
+  await until(() => false, 6_000);
+  assert.deepEqual([watch.back, plate(screen, '약속 고르기')], [false, true]);
+});
+
+test('새 일정이 된 것을 먼저 안 뒤 소식이 READY → SENT → DONE 으로 와도 약속 고르기 그대로', async () => {
+  const screen = await openAt('s4', '요청안');
+  const late = lateNews(Infinity);
+  const { until } = await sendLate(screen);
+  Object.assign(changeMock.lastMockChange(DOYUN) as object, { status: 'APPLIED' });
+  assert.ok(await until(() => plate(screen, '약속 고르기'), 12_000), 's1');
+  let left = false;
+  const stays = (done: () => boolean, ms: number) => screen.until(() => ((left ||= !plate(screen, '약속 고르기')), done()), ms);
+  late.as = 'SENT';
+  const { seen } = late;
+  assert.ok(await stays(() => late.seen >= seen + 2, 14_000), 'SENT 를 읽음');
+  late.left = 0;
+  await stays(() => false, 7_000);
+  assert.equal(left, false);
+});
+
+test('거절된 것을 먼저 안 뒤 소식이 READY → SENT → REJECTED 로 와도 보던 s5 내용 그대로 있다가 b7', async () => {
+  const screen = await openAt('s4', '요청안');
+  const late = lateNews(Infinity);
+  await sendLate(screen);
+  const full = () => plate(screen, '답 기다림') && screen.has('2-1회차') && !screen.has('불러오는 중이에요');
+  assert.ok(await screen.until(full));
+  let left = false;
+  const stays = (done: () => boolean, ms: number) => screen.until(() => ((left ||= !full()), done()), ms);
+  answerDoyun('REJECTED', { reason: '이번에는 어려워요' });
+  await stays(() => false, 7_000);
+  late.as = 'SENT';
+  const { seen } = late;
+  assert.ok(await stays(() => late.seen >= seen + 2, 14_000), 'SENT 를 읽음');
+  await stays(() => false, 500);
+  assert.equal(left, false);
+  late.left = 0;
+  assert.ok(await screen.until(() => screen.has('이번에는 어려워요'), 8_000), 'b7');
+});
+
+test('거절된 뒤 SENT 가 와도 기다리는 시간은 그대로: 지나면 앞 내용을 붙들지 않는다', async () => {
+  const screen = await openAt('s4', '요청안');
+  const late = lateNews(Infinity);
+  await sendLate(screen);
+  await screen.wait(1_000);
+  shortWait(3_000);
+  late.as = 'SENT';
+  answerDoyun('REJECTED');
+  assert.ok(await screen.until(() => plate(screen, '답 기다림') && screen.has('불러오는 중이에요'), 15_000), '서버 값대로');
+  late.left = 0;
+  assert.ok(await screen.until(() => plate(screen, '약속 고르기'), 8_000), 'b7');
+});
+
+test('거절된 뒤 기다려도 소식이 없으면 풀고 그만 읽는다. 다른 화면에 있는 동안은 세지 않는다', async () => {
+  const screen = await openAt('s4', '요청안');
+  const late = lateNews(Infinity);
+  const { watch, until } = await sendLate(screen);
+  shortWait(5_000);
+  await screen.wait(1_000); // 보낸 뒤 새로 읽기가 끝난 뒤
+  const read = contractApi.getContract;
+  let gone = false;
+  contractApi.getContract = async (id) => {
+    const value = (await read(id)) as { pendingChange: object | null };
+    if (id === DOYUN) gone = !value.pendingChange;
+    return value;
+  };
+  answerDoyun('REJECTED');
+  assert.ok(await until(() => gone, 8_000));
+  await screen.run(() => setFocused(false));
+  await until(() => false, 6_000);
+  assert.equal(watch.back, false);
+  await screen.run(() => setFocused(true));
+  await until(() => false, 1_500);
+  assert.equal(watch.back, false);
+  assert.ok(await screen.until(() => plate(screen, '요청안'), 8_000), '갇히지 않는다');
+  await screen.wait(1_000);
+  const { seen } = late;
+  await screen.wait(6_000);
+  assert.equal(late.seen, seen);
+});
+
+test('요청이 사라졌는데 이력을 못 읽으면 s5 그대로 두고, 거둬진 것을 읽으면 s4. 여기서 거둔 것은 이력 없이도 s4', async () => {
+  const screen = await openAt('s4', '요청안');
+  lateNews(Infinity);
+  const { watch, until } = await sendLate(screen);
+  const read = changeApi.getChangeHistory;
+  let fails = 0;
+  changeApi.getChangeHistory = () => {
+    fails += 1;
+    return Promise.reject(lost());
+  };
+  changeMock.mockWithdrawChange(changeMock.lastMockChange(DOYUN)?.changeId ?? 0, '2027-02-21T03:02:00Z');
+  assert.ok(await until(() => fails >= 2, 14_000), '다시 읽는다');
+  assert.equal(watch.back, false);
+  changeApi.getChangeHistory = read;
+  assert.ok(await screen.until(() => plate(screen, '요청안'), 7_000));
+  await sendLate(screen);
+  changeApi.getChangeHistory = () => Promise.reject(lost());
+  assert.ok(await screen.until(() => link(screen, '요청 취소하기')?.disabled !== true));
+  await tap(screen, '요청 취소하기');
+  await screen.run(() => sheet(screen)?.primary.onPress());
+  assert.ok(await screen.until(() => plate(screen, '요청안') && !sheet(screen), 3_000));
 });

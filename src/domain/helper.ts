@@ -755,6 +755,25 @@ export function sendResult({ draftId, items }: SendTry, latest: AssistantLatest 
   return open.length === items.length ? 'sent' : 'part';
 }
 
+/**
+ * 서버의 요청안은 아직 보내기 전(READY)인데 약속 상세에는 이 안(「다른 안」도)이 그대로 열려 있음. 보냄 소식은 요청이 만들어진 뒤 조금 늦게 요청안에 닿는다.
+ * changeOf 는 약속 상세의 열린 요청. 아직 못 읽었으면 undefined
+ */
+export function sentOpen({ draftId, items, options }: Pick<AssistantDraft, 'draftId' | 'items' | 'options'>, changeOf: (contractId: number) => ChangeRequest | null | undefined): boolean {
+  return [{ items }, ...options].some((option) => sendResult({ draftId, items: option.items }, null, option.items.map((item) => changeOf(item.contractId))) === 'sent');
+}
+
+/** 보낸 것을 아는 요청안(sentId)은 서버가 아직 READY 라 해도 보냄으로 본다. 다른 요청안이거나 서버가 SENT 나 그 뒤 상태를 주면 서버 값 그대로 */
+export function withSent<T extends AssistantLatest | undefined>(latest: T, sentId: string | null): T {
+  if (!latest?.draft || latest.draft.status !== 'READY' || latest.draft.draftId !== sentId) return latest;
+  return { ...latest, draft: { ...latest.draft, status: 'SENT' } };
+}
+
+/** 변경 이력(API-CTR-33)에서 그 번호의 요청이 어떻게 됐는지. 아직 못 읽었거나 이력에 없으면 undefined */
+export function requestStatus(history: Pick<ChangeHistory, 'groups'> | undefined, changeId: number): ChangeRequest['status'] | undefined {
+  return history?.groups.flatMap((group) => group.requests).find((request) => request.changeId === changeId)?.status;
+}
+
 /** 거두려는 사이 끝난 요청: answered 상대가 답함(a5), quiet 기한이 지났거나 다르게 끝남(다시 읽으면 b7 이 말해 준다) */
 export function endedBy(status: ChangeRequest['status'] | undefined): 'answered' | 'quiet' {
   return status === 'ACCEPTED' || status === 'APPLIED' || status === 'REJECTED' ? 'answered' : 'quiet';

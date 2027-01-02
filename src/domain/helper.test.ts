@@ -45,15 +45,18 @@ import {
   questionView,
   rejectedLine,
   rejectionView,
+  requestStatus,
   runLead,
   scheduleRows,
   sendItems,
   sendResult,
   sentItem,
   sentMissing,
+  sentOpen,
   stepViews,
   twoLines,
   warningView,
+  withSent,
   type HelperAction,
 } from './helper.ts';
 
@@ -653,6 +656,37 @@ test('보낸 것 확인: 요청안이 SENT 거나, 같은 일정의 내 요청�
   assert.equal(sendResult(both, ready, [mine({ batchId: 7 }), mine({ batchId: 8 })]), 'other');
   assert.equal(sendResult(both, ready, [mine(), mine()]), 'other', '따로 보낸 요청 둘은 이 묶음이 아니다');
   assert.equal(sendResult(both, ready, [null, null]), 'not');
+});
+
+test('보냄 소식이 늦은 요청안: 약속 상세에 이 안이 열려 있으면 보낸 것, 보냄으로 바꾸는 것은 READY 인 그 요청안만', () => {
+  const mine = (extra: Partial<ChangeRequest> = {}) => change('PENDING', { after: split.after, batchId: null, ...extra });
+  const two = { ...split, contractId: 2 };
+  const option = { ...draft('READY'), items: [split] };
+  const both = { ...draft('READY'), draftId: 'd1', items: [split, two], options: [option] };
+  const by = (one: ChangeRequest | null | undefined, other: ChangeRequest | null | undefined) => sentOpen(both, (id) => (id === 1 ? one : other));
+  assert.equal(by(mine({ batchId: 7 }), mine({ batchId: 7 })), true);
+  assert.equal(by(mine(), null), true, '「다른 안」을 한 분께만');
+  assert.equal(by(mine({ batchId: 7 }), null), false, '묶음의 일부만 보임');
+  assert.equal(by(null, null), false);
+  assert.equal(by(undefined, undefined), false, '못 읽음');
+  assert.equal(by(mine({ after: before }), null), false, '다른 일정');
+  assert.equal(by(mine({ source: 'MANUAL' }), null), false, '직접 보낸 요청');
+  const ready = latest({ draft: { ...draft('READY'), draftId: 'd1' } });
+  assert.equal(withSent(ready, 'd1').draft?.status, 'SENT');
+  assert.equal(withSent(ready, 'd2'), ready);
+  assert.equal(withSent(ready, null), ready);
+  assert.equal(withSent(undefined, 'd1'), undefined);
+  for (const status of ['SENT', 'REJECTED', 'DONE', 'DISCARDED'] as const) {
+    const value = latest({ draft: { ...draft(status), draftId: 'd1' } });
+    assert.equal(withSent(value, 'd1'), value, status);
+  }
+});
+
+test('사라진 요청이 어떻게 끝났는지: 이력에서 그 번호의 것만, 못 읽었거나 없으면 모름', () => {
+  const group = (...requests: ChangeRequest[]) => ({ changeGroupId: 1, status: 'OPEN' as const, reproposeUntil: null, requests });
+  const history = { groups: [group(change('PENDING', { changeId: 3 })), group(change('WITHDRAWN', { changeId: 1 }), change('REJECTED', { changeId: 2 }))] };
+  assert.deepEqual([1, 2, 3, 4].map((id) => requestStatus(history, id)), ['WITHDRAWN', 'REJECTED', 'PENDING', undefined]);
+  assert.equal(requestStatus(undefined, 1), undefined);
 });
 
 test('오류 → 알림창: 총괄 결정 표', () => {

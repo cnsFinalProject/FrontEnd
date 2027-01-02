@@ -53,8 +53,11 @@ export type CancelTarget = { contractId: number; batch: boolean; id: number };
 
 const isTarget = ({ id }: CancelTarget, change: ChangeRequest | null) => change?.changeId === id;
 
-/** 보내기 응답으로 안 것. 약속 상세를 아직 못 읽었을 때 s5 가 쓴다(화면 기억에만 둔다) */
-export type SentAnswer = { draftId: string; contractId: number; change: ChangeRequest | null; batchId: number | undefined };
+/**
+ * 보내기 응답으로 안 것. 약속 상세를 아직 못 읽었을 때 s5 가 쓴다(화면 기억에만 둔다).
+ * contractIds 와 at(응답이 온 시각)은 서버의 요청안이 아직 보내기 전(READY)일 때 보냄으로 볼지 정하는 데 쓴다(useHelperData)
+ */
+export type SentAnswer = { draftId: string; contractId: number; change: ChangeRequest | null; batchId: number | undefined; contractIds: readonly number[]; at: number };
 
 type Attempt = { body: string; key: string };
 
@@ -93,6 +96,8 @@ export function useHelperActions() {
     setUnsure(value);
   }, []);
   const [sent, setSent] = useState<SentAnswer | null>(null);
+  /** 여기서 거둔 마지막 요청. 약속 상세에서 사라져도 상대의 답을 기다리지 않는다(useHelperData) */
+  const [withdrawn, setWithdrawn] = useState<CancelTarget | null>(null);
   /** 거뒀는지 모르는 묶음 번호 */
   const unsureCancel = useRef<number | null>(null);
   /** 이 화면에서 만들거나 다시 부탁한 마지막 실행 */
@@ -295,7 +300,7 @@ export function useHelperActions() {
     [perform, runThenRead],
   );
 
-  /** 보낸 것으로 화면을 바꾼다: 요청안 SENT(그사이 답이 와 끝난 상태는 덮지 않는다). 이어서 새로 읽어 서버 값으로 맞춘다 */
+  /** 보낸 것으로 화면을 바꾼다: 요청안 SENT(그사이 답이 와 끝난 상태는 덮지 않는다). 이어서 새로 읽어 서버 값으로 맞춘다. 서버가 아직 READY 를 주면 useHelperData 가 보냄으로 본다 */
   const markSent = useCallback(
     ({ draftId, items }: SendTry, expiresAt: string | null | undefined) => {
       markUnsure(null);
@@ -381,7 +386,7 @@ export function useHelperActions() {
           if (generation !== sessionGeneration()) return;
           setSent(null);
           const bodies = sendItems(draftId, items);
-          let answer: SentAnswer;
+          let answer: Omit<SentAnswer, 'contractIds' | 'at'>;
           let expiresAt: string | undefined;
           try {
             if (bodies.length === 1) {
@@ -413,7 +418,7 @@ export function useHelperActions() {
           }
           if (generation !== sessionGeneration()) return;
           const { change } = answer;
-          setSent(answer);
+          setSent({ ...answer, contractIds: items.map((item) => item.contractId), at: Date.now() });
           if (change) client.setQueryData<Contract>(contractKeys.detail(answer.contractId), (old) => (old ? { ...old, pendingChange: change } : old));
           markSent({ draftId, items }, expiresAt);
         },
@@ -448,16 +453,18 @@ export function useHelperActions() {
    * 어떻게 끝났는지 못 읽었으면 a11
    */
   const afterEnded = useCallback(
-    async ({ contractId, id }: CancelTarget) => {
-      let answered: boolean;
+    async (target: CancelTarget) => {
+      const { contractId, id } = target;
+      let status: ChangeRequest['status'] | undefined;
       try {
         const requests = (await getChangeHistory(contractId)).groups.flatMap((group) => group.requests);
-        answered = endedBy(requests.find((change) => change.changeId === id)?.status) === 'answered';
+        status = requests.find((change) => change.changeId === id)?.status;
       } catch {
         throw new Raised();
       }
-      if (answered) throw new Raised('a5', contractId);
+      if (endedBy(status) === 'answered') throw new Raised('a5', contractId);
       await readLatest();
+      if (status === 'WITHDRAWN') setWithdrawn(target);
       await forgetRequest([contractId], (change) => change.changeId === id);
       refresh();
     },
@@ -500,6 +507,7 @@ export function useHelperActions() {
       }
       await readLatest();
       if (gone()) return;
+      if (cancelled) setWithdrawn({ contractId: before.items[0].contractId, batch: true, id });
       if (cancelled) await forgetRequest(before.items.map((item) => item.contractId), (change) => change.batchId === id);
       if (gone()) return;
       refresh();
@@ -533,6 +541,7 @@ export function useHelperActions() {
           }
           setSent(null);
           await readLatest();
+          setWithdrawn(target);
           await forgetRequest([contractId], (change) => change.changeId === id);
           refresh();
         },
@@ -586,6 +595,7 @@ export function useHelperActions() {
     unsure,
     settle,
     sent,
+    withdrawn,
     startedRunId,
     refresh,
     readContract,
