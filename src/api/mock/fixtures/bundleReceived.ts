@@ -50,7 +50,7 @@ const LIVE_MS = 8_000;
 /**
  * 개발 모드 ?devState= 값.
  * 7m s1, 7m-three 셋으로 나누기, 7m-postpone 날짜 미루기, 7m-nomessage 보낸 말 없음, 7m-sign s4, 7m-signed 서명함, 7m-late 서명함인데 답 기한이 지남(a4),
- * 7m-expired a5, 7m-ended a8, 7m-applied 새 일정 토스트, 7m-a5~a7 수락하면 막힘, 7m-sign-a6, 7m-sign-a7 서명하면 막힘,
+ * 7m-expired a5, 7m-ended a8, 7m-applied 완료 화면 7d, 7m-a5~a7 수락하면 막힘, 7m-sign-a6, 7m-sign-a7 서명하면 막힘,
  * 7m-lost 답은 저장되고 응답만 못 받음, 7m-lost-none 첫 답이 서버에 닿지 않음, 7m-live-ended, 7m-live-applied 보는 동안 바뀜
  */
 export const RECEIVED_SCENARIOS = [

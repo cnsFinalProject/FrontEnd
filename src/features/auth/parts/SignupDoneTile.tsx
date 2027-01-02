@@ -1,10 +1,11 @@
-// F1d s3 가입 완료 타일, 피그마 1208 F1d 새 판 1681:595: 이름(원 「박」), 주계좌(원 「모」, 가린 번호), PIN 설정(자물쇠), 줄마다 초록 체크.
+// F1d s3 가입 완료 타일, 피그마 1208 F1d 새 판 1681:595: 이름(원은 다른 화면과 같이 성을 뺀 「도」, 피그마는 「박」), 주계좌(원 「모」, 가린 번호), PIN 설정(자물쇠), 줄마다 초록 체크.
 // 주인 탁유진
 
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 import type { AccountView } from '@/types';
+import { initialOf } from '@/ui/Avatar';
 import { CheckMark, LockMark } from '@/ui/Marks';
 import { colors, size } from '@/ui/theme';
 
@@ -31,7 +32,7 @@ export function SignupDoneTile({ name, account }: { name: string; account: Accou
       {/* 이름을 못 읽었으면(내 정보 실패) 이름 줄은 그리지 않는다 */}
       {name ? (
         <>
-          <Row icon={<Text style={styles.doneIconText}>{name.slice(0, 1)}</Text>} title={name} />
+          <Row icon={<Text style={styles.doneIconText}>{initialOf(name)}</Text>} title={name} />
           <View style={styles.doneDivider} />
         </>
       ) : null}

@@ -15,7 +15,7 @@ export type CalendarSource = {
   list: InstallmentList;
 };
 
-const minjae = (installmentId: number, label: string, status: CalendarItem['status'], overdue?: CalendarOverdue[]): CalendarItem => ({
+const minjae = (installmentId: number, label: string, status: CalendarItem['status'], overdue: CalendarOverdue[] = []): CalendarItem => ({
   contractId: MINJAE_CONTRACT_ID,
   installmentId,
   label,
@@ -23,10 +23,10 @@ const minjae = (installmentId: number, label: string, status: CalendarItem['stat
   amount: 30_000,
   status,
   peerName: '최민재',
-  ...(overdue ? { overdue } : {}),
+  overdue,
 });
 
-/** 피그마 F5f 의 두 달. 밀린 2회차는 12월 첫 최민재 항목(3회차)에 붙는다 */
+/** 피그마 F5f 의 두 달. 밀린 2회차는 12월에 안 갚은 첫 최민재 항목(3회차)에 붙는다 */
 const FIGMA_MONTHS: Readonly<Record<string, CalendarDay[]>> = {
   '2026-11': [
     { date: '2026-11-06', items: [minjae(4301, '1', 'PAID')] },
@@ -36,21 +36,21 @@ const FIGMA_MONTHS: Readonly<Record<string, CalendarDay[]>> = {
     { date: '2026-12-06', items: [minjae(4303, '3', 'SCHEDULED', [{ installmentId: 4302, label: '2', dueDate: '2026-11-18', amount: 30_000 }])] },
     {
       date: '2026-12-17',
-      items: [{ contractId: YUNA_CONTRACT_ID, installmentId: 4401, label: '1', direction: 'REPAY', amount: 50_000, status: 'SCHEDULED', peerName: '정유나' }],
+      items: [{ contractId: YUNA_CONTRACT_ID, installmentId: 4401, label: '1', direction: 'REPAY', amount: 50_000, status: 'SCHEDULED', peerName: '정유나', overdue: [] }],
     },
     { date: '2026-12-24', items: [minjae(4304, '4', 'SCHEDULED')] },
   ],
 };
 
-function withTotals(days: CalendarDay[]): MeCalendar {
-  const items = days.flatMap((day) => day.items);
+/** 합계는 그 달이 상환일인 회차(items)만. 오늘 날짜로 준 밀린 회차는 넣지 않는다 */
+function withTotals(days: CalendarDay[], items = days.flatMap((day) => day.items)): MeCalendar {
   const total = (direction: CalendarItem['direction']) => items.filter((item) => item.direction === direction).reduce((sum, item) => sum + item.amount, 0);
   return { receiveTotal: total('RECEIVE'), repayTotal: total('REPAY'), days };
 }
 
 /**
- * 한 달 캘린더. 명세 규칙: 그 달보다 먼저 밀린 회차는 그 달 같은 계약의 첫 항목에 overdue 로 붙이고,
- * 이번 달인데 그 계약의 항목이 없으면 오늘 날짜에 OVERDUE 항목으로 준다
+ * 한 달 캘린더. 명세 규칙(v0.6.96): 그 달보다 먼저 밀린 회차는 그 달 같은 계약의 안 갚은 첫 항목에 overdue 로 붙이고(없으면 []),
+ * 이번 달인데 그 계약에 안 갚은 항목이 없으면 오늘 날짜에 OVERDUE 항목으로 준다. 이번 달이 아니면 따로 주지 않는다
  */
 export function buildCalendar(sources: readonly CalendarSource[], month: string, today: string): MeCalendar {
   const figma = FIGMA_MONTHS[month];
@@ -59,6 +59,7 @@ export function buildCalendar(sources: readonly CalendarSource[], month: string,
     return withTotals(figma.map((day) => ({ ...day, items: day.items.filter((item) => shown.has(item.contractId)) })).filter((day) => day.items.length > 0));
   }
   const byDate = new Map<string, CalendarItem[]>();
+  const due: CalendarItem[] = [];
   const put = (date: string, item: CalendarItem) => byDate.set(date, [...(byDate.get(date) ?? []), item]);
   for (const { contractId, myRole, peerName, list } of sources) {
     const live = list.installments.filter((item) => item.status !== 'SUPERSEDED').sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -72,12 +73,16 @@ export function buildCalendar(sources: readonly CalendarSource[], month: string,
       amount,
       status: status as CalendarItem['status'],
       peerName,
+      overdue: [],
     });
-    inMonth.forEach((item, index) => {
-      const overdue = late.map(({ installmentId, label, dueDate, amount }) => ({ installmentId, label, dueDate, amount }));
-      put(item.dueDate, index === 0 && overdue.length > 0 ? { ...toItem(item), overdue } : toItem(item));
-    });
-    if (inMonth.length === 0 && today.startsWith(`${month}-`)) for (const item of late) put(today, toItem(item));
+    const firstUnpaid = inMonth.find((item) => item.status !== 'PAID');
+    for (const one of inMonth) {
+      const item = toItem(one);
+      if (one === firstUnpaid) item.overdue = late.map(({ installmentId, label, dueDate, amount }) => ({ installmentId, label, dueDate, amount }));
+      due.push(item);
+      put(one.dueDate, item);
+    }
+    if (!firstUnpaid && today.startsWith(`${month}-`)) for (const item of late) put(today, toItem(item));
   }
-  return withTotals([...byDate].map(([date, items]) => ({ date, items })).sort((a, b) => a.date.localeCompare(b.date)));
+  return withTotals([...byDate].map(([date, items]) => ({ date, items })).sort((a, b) => a.date.localeCompare(b.date)), due);
 }

@@ -1,13 +1,14 @@
 // 끝난 약속 주소(/contract/[id]/done)를 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 주인 탁유진(13번)
 // F9c 완납(?view=paid), F9e 끝난 약속 상세. 목업 약속은 src/api/mock/fixtures/closedStory.ts(1301~1307). 글과 값 계산은 domain/closed.test.ts.
-// 6분 걸리던 시험을 넷으로 나눴다(node --test 는 파일을 동시에 돌림). 여기는 화면 모습, 화면 고르기, PDF 열기와 만드는 중이고,
+// 6분 걸리던 시험을 나눴다(node --test 는 파일을 동시에 돌림). 여기는 화면 모습, 화면 고르기, PDF 열기이고,
+// PDF 만드는 중 다시 읽기는 donePdfMaking.test.ts,
 // 늦게 오는 문서와 영수증은 doneWaiting.test.ts, 확인서와 증명서 다시 읽기는 donePreviewReread.test.ts, 약속, 회차, 문서 목록 다시 읽기는
 // doneReread.test.ts. 같이 쓰는 준비 코드는 testing/doneScreen.ts
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { closeScreens, openScreen, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
 import {
   apiError,
   canPressPdf,
@@ -27,7 +28,6 @@ import {
   pressBadge,
   pressPdf,
   resetYunaRepay,
-  restorePatches,
   retryButtons,
   ROUTE,
   type Screen,
@@ -48,17 +48,6 @@ const bubble = (screen: Screen) => {
 
 const pressQuiet = (screen: Screen, label: string) =>
   screen.run(() => (screen.parts('Pressable').find((part) => part.accessibilityLabel === label) as { onPress: () => void }).onPress());
-
-/** 만드는 중 다시 읽기(3초)를 0.1초로 줄여 돌린다(횟수만 본다) */
-async function withFastPolls(run: () => Promise<void>): Promise<void> {
-  const saved = globalThis.setInterval;
-  globalThis.setInterval = ((fn: () => void, ms?: number, ...rest: unknown[]) => (saved as (...args: unknown[]) => unknown)(fn, ms === 3_000 ? 100 : ms, ...rest)) as typeof setInterval;
-  try {
-    await run();
-  } finally {
-    globalThis.setInterval = saved;
-  }
-}
 
 test('F9c 빌려준 사람: 말풍선, 판 셋, 확인서와 증명서 미리보기, 아래 버튼', async () => {
   const screen = await openScreen(ROUTE, { contractId: 1301, view: 'paid' }, newClient());
@@ -201,6 +190,34 @@ test('F9e b4 PDF 만드는 중: 피그마처럼 완납 확인서 버튼만 흐�
   assert.equal(screen.has('거래 내역 증명서 PDF를 만드는 중이에요'), false);
   assert.ok(await screen.until(() => canPressPdf(screen, '거래 내역 증명서 PDF 저장')));
   assert.equal(pdf(screen, 'PDF 만드는 중')?.accessibilityState?.disabled, true);
+});
+
+test('F9e 보관된 차용증이 서명한 원문과 다르면 「다시 받기」 없이 까닭을 알린다', async () => {
+  await withTabs(async (opened, tabs) => {
+    const screen = await openScreen(ROUTE, { contractId: 1301, view: undefined }, newClient(), 'web');
+    assert.ok(await screen.until(() => screen.has('예전 차용증')));
+    const shown = () => screen.sheets().filter((part) => part.visible) as SheetProps[];
+    useDevState.setState({ signedPdfBroken: true });
+    // 여는 동안 도는 표시로 바뀌었다 돌아온 줄은 맨 뒤로 간다. 그래서 다음 줄이 늘 첫 「보기 ›」다
+    for (const row of ['지금 차용증', '예전 차용증']) {
+      await pressBadge(screen, '보기 ›', 0);
+      assert.ok(await screen.until(() => shown().length > 0), row);
+      const [sheet] = shown();
+      assert.equal(shown().length, 1);
+      assert.equal(sheet.title, '차용증을 열 수 없어요');
+      assert.ok(sheet.body.includes('보관된 PDF가 서명한 원문과 달라요'));
+      assert.deepEqual([sheet.primary.label, sheet.secondary], ['확인', undefined]);
+      await screen.run(() => sheet.primary.onPress());
+      assert.deepEqual(shown(), []);
+    }
+    assert.deepEqual(opened, []);
+    assert.ok(tabs.every((tab) => tab.closed), '먼저 연 빈 창을 닫는다');
+    // 서버가 고친 뒤 누르면 열린다
+    useDevState.setState({ signedPdfBroken: false });
+    await pressBadge(screen, '보기 ›', 2);
+    assert.ok(await screen.until(() => opened.length === 1));
+    assert.deepEqual(shown(), []);
+  });
 });
 
 test('F9e s2 취소된 약속: 회색 카드, 큰 안내, 기록, 보기만 차용증, 아래 안내', async () => {
@@ -501,82 +518,6 @@ test('갚기 목업 1050 을 앱으로 다 갚으면 F9e 에 완납 확인서와
     resetYunaRepay();
   }
 });
-
-// ─── PR #83 코드래빗: PDF 만드는 중은 10번까지 ─────────────
-
-for (const [name, contractId, view, failTitle] of [
-  ['F9c 빌려준 사람', 1301, 'paid', 'PDF를 저장하지 못했어요'],
-  ['F9c 빌린 사람', 1302, 'paid', 'PDF를 저장하지 못했어요'],
-  ['F9e', 1301, undefined, 'PDF를 받지 못했어요'],
-] as const) {
-  const SAVE = '완납 확인서 PDF 저장';
-  const making = (screen: Screen) => Boolean(pdf(screen, 'PDF 만드는 중'));
-
-  test(`${name} PDF 를 끝내 만들지 못하면 10번 읽고 멈춰 버튼이 풀리고, 누르면 다시 읽어 아직이면 알림창 없이 또 10번, 나왔으면 연다`, async () => {
-    await withFastPolls(() =>
-      withTabs(async (opened) => {
-        let reads = 0;
-        setClosedScenario('pdfGenerating');
-        patch('closedStoryPayoff', (original) => (...args) => {
-          reads += 1;
-          return original(...args);
-        });
-        const screen = await openScreen(ROUTE, { contractId, view }, newClient(), 'web');
-        assert.ok(await screen.until(() => making(screen)));
-        assert.ok(await screen.until(() => canPressPdf(screen, SAVE), 10_000), '버튼이 풀린다');
-        assert.equal(reads, 10);
-        await screen.wait(700);
-        assert.equal(reads, 10, '멈춘 뒤 더 읽지 않는다');
-        // 눌렀는데 아직 만드는 중
-        await pressPdf(screen, SAVE);
-        assert.ok(await screen.until(() => making(screen)));
-        assert.equal(reads, 11);
-        assert.equal(sheetTitle(screen), undefined);
-        assert.deepEqual(opened, []);
-        assert.ok(await screen.until(() => canPressPdf(screen, SAVE), 10_000), '또 10번 읽고 풀린다');
-        assert.equal(reads, 21);
-        assert.equal(sheetTitle(screen), undefined);
-        // PDF 가 나온 뒤 누르면 연다
-        setClosedScenario('normal');
-        await pressPdf(screen, SAVE);
-        assert.ok(await screen.until(() => opened.length === 1));
-        assert.equal(sheetTitle(screen), undefined);
-      }),
-    );
-  });
-
-  for (const [code, status] of [
-    ['NETWORK_ERROR', 0],
-    ['HTTP_500', 500],
-  ] as const) {
-    test(`${name} PDF 만드는 중 다시 읽기가 ${code} 로 실패하면 바로 멈추고 버튼이 풀린다. 눌러 또 실패하면 실패 알림창`, async () => {
-      await withFastPolls(() =>
-        withTabs(async (opened) => {
-          setClosedScenario('pdfGenerating');
-          const screen = await openScreen(ROUTE, { contractId, view }, newClient(), 'web');
-          assert.ok(await screen.until(() => making(screen)));
-          let reads = 0;
-          patch('closedStoryPayoff', () => () => {
-            reads += 1;
-            throw apiError(code, '요청을 처리하지 못했어요.', status);
-          });
-          assert.ok(await screen.until(() => canPressPdf(screen, SAVE)));
-          await screen.wait(700);
-          assert.equal(reads, 1, '실패 뒤 더 읽지 않는다');
-          assert.equal(sheetTitle(screen), undefined);
-          await pressPdf(screen, SAVE);
-          assert.ok(await screen.until(() => sheetTitle(screen) === failTitle));
-          assert.equal(reads, 2);
-          // 알림창의 다시 저장하기: 읽히지만 아직 만드는 중이면 알림창이 닫히고 다시 기다린다
-          restorePatches();
-          await screen.run(() => (screen.sheet() as SheetProps).primary.onPress());
-          assert.ok(await screen.until(() => making(screen) && sheetTitle(screen) === undefined));
-          assert.deepEqual(opened, []);
-        }),
-      );
-    });
-  }
-}
 
 for (const [name, view] of [
   ['F9c', 'paid'],

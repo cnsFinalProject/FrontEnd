@@ -12,13 +12,13 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { isApiError, USE_MOCK } from '@/api/client';
 import { useLinkKakao, useMe } from '@/api/user';
-import { callName } from '@/domain/people';
 import { requestKakaoAuth } from '@/lib/kakao';
 import { sealOnce } from '@/lib/sealOnce';
 import { useSingleFlight } from '@/lib/useSingleFlight';
 import type { KakaoLinkRequest } from '@/types';
 import { initialOf } from '@/ui/Avatar';
 import { BubbleHeader } from '@/ui/BubbleHeader';
+import { Button } from '@/ui/Button';
 import { Page } from '@/ui/Page';
 import { colors } from '@/ui/theme';
 import { toast } from '@/ui/toast';
@@ -87,7 +87,7 @@ export function F10cKakao() {
         <View style={styles.tile}>
           <View style={styles.cell} accessible accessibilityLabel={`내 아이디, ${me.data?.loginId ?? ''}`}>
             <View style={styles.avatar} aria-hidden>
-              <Text style={styles.initial}>{name ? initialOf(callName(name)) : ''}</Text>
+              <Text style={styles.initial}>{initialOf(name)}</Text>
             </View>
             <Text style={styles.cellLabel}>내 아이디</Text>
             <Text style={styles.cellValue} numberOfLines={1}>
@@ -127,7 +127,13 @@ export function F10cKakao() {
           </Pressable>
         </View>
       ) : null}
-      {me.isError && !me.data ? <Text style={styles.error}>내 정보를 불러오지 못했어요. 뒤로 갔다가 다시 들어와 주세요</Text> : null}
+      {/* 내 정보 카드(F10a), 계좌 관리(F10b)와 같은 글과 버튼 */}
+      {me.isError && !me.data ? (
+        <View style={styles.message}>
+          <Text style={styles.messageText}>내 정보를 불러오지 못했어요</Text>
+          <Button kind="text" label="다시 불러오기" onPress={() => void me.refetch()} />
+        </View>
+      ) : null}
       <A1LinkKakao visible={auth !== null} busy={link.isPending} onClose={() => setAuth(null)} onLink={confirmLink} />
       <A2KakaoTaken visible={takenOpen} onClose={() => setTakenOpen(false)} />
     </Page>

@@ -4,8 +4,6 @@
 
 import { Text, View } from 'react-native';
 
-import { callName } from '@/domain/people';
-
 import { Avatar } from './Avatar';
 import { styles } from './ContextBand.styles';
 
@@ -21,7 +19,7 @@ type Props = {
 export function ContextBand({ name, line, tag }: Props) {
   return (
     <View style={styles.root} accessible accessibilityLabel={[name, line, tag].filter(Boolean).join(', ')}>
-      <Avatar name={callName(name)} size="lg" />
+      <Avatar name={name} size="lg" />
       <View style={styles.text}>
         <Text style={styles.name}>{name}</Text>
         {line ? <Text style={styles.line}>{line}</Text> : null}

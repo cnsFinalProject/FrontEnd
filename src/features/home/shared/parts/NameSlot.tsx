@@ -6,7 +6,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
 
-import { callName } from '@/domain/people';
 import type { StatusPillView } from '@/domain/homeCards';
 import type { Role } from '@/types';
 import { Avatar } from '@/ui/Avatar';
@@ -66,7 +65,7 @@ export function NameSlot({ role, name, pill, showStatus, reduceMotion }: Props) 
       {name !== null ? (
         <Animated.View style={[styles.layer, shown === 'name' ? enter : leave]}>
           <View style={styles.namePill}>
-            <Avatar name={callName(name)} size="md" />
+            <Avatar name={name} size="md" />
             <Text style={styles.name} numberOfLines={1}>
               {name}
             </Text>

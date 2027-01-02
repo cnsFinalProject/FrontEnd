@@ -40,7 +40,7 @@ export function SendMoneyCard({ label, amount, peerName }: Props) {
           </FitText>
           <View style={styles.pill}>
             <View style={styles.avatar} aria-hidden>
-              <Text style={styles.initial}>{initialOf(peer)}</Text>
+              <Text style={styles.initial}>{initialOf(peerName)}</Text>
             </View>
             <Text style={styles.name} numberOfLines={1}>
               {peerName}

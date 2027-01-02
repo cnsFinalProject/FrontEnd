@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { applyFound, editInviteForm, inviteeInitial, inviteEntry, inviteePhone, inviteFailure, normalizeLoginId } from './inviteForm.ts';
+import { applyFound, editInviteForm, inviteEntry, inviteePhone, inviteFailure, normalizeLoginId } from './inviteForm.ts';
 
 const harin = { nameMasked: '이하*', phoneLast4: '7730' };
 
@@ -30,12 +30,6 @@ test('늦게 온 앞 찾기 결과는 버린다', () => {
 
 test('휴대폰은 뒤 4자리만 붙인다', () => {
   assert.equal(inviteePhone(harin), '010-****-7730');
-});
-
-test('원 안 글자: 이하* → 하, 이* → 이, 이** → 이', () => {
-  assert.equal(inviteeInitial('이하*'), '하');
-  assert.equal(inviteeInitial('이*'), '이');
-  assert.equal(inviteeInitial('이**'), '이');
 });
 
 test('실패 나누기: 시간 초과, 끊김, 500, 504, 코드 없는 5xx 는 보냈는지 모름', () => {

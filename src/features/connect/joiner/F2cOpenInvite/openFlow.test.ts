@@ -1,4 +1,5 @@
 // F2c 화면을 실제 화면과 목업으로 돌려 본다(connect/shared/testing/renderScreen.ts). 규칙만 보는 것은 hooks/openStage.test.ts.
+// 읽기와 요청이 끝나는 차례를 보므로 가짜 시계(F4f 도우미)로 돌린다. 진짜 시계로는 PC 가 바쁠 때 0.2초 차이의 차례가 뒤바뀌었다.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -9,7 +10,8 @@ import type * as NegotiateMock from '../../../../api/mock/fixtures/negotiate.ts'
 import type * as Session from '../../../../lib/session.ts';
 import type * as DevState from '../../../../store/devState.ts';
 import type * as Toast from '../../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real } from '../../shared/testing/renderScreen.ts';
+import { openScreen, pass, resetEachTest } from '../../../fund/lender/F4fSendMoney/testing/fundScreen.ts';
+import { query, real } from '../../shared/testing/renderScreen.ts';
 
 const connect = real<typeof ConnectMock>('api/mock/fixtures/connect');
 const { MOCK_LOGIN, resetAuthMock } = real<typeof AuthMock>('api/mock/fixtures/auth');
@@ -60,6 +62,7 @@ async function logIn(screen: Screen, password = MOCK_LOGIN.password) {
   await screen.press('로그인하고 초대 열기');
 }
 
+resetEachTest();
 test.beforeEach(async () => {
   connect.resetConnectMock();
   resetNegotiateMock();
@@ -68,7 +71,6 @@ test.beforeEach(async () => {
   useToastStore.setState({ current: null });
 });
 test.afterEach(async () => {
-  await closeScreens();
   useDevState.getState().reset();
   query.onlineManager.setOnline(true);
 });
@@ -416,7 +418,7 @@ test('못 읽은 채 돌아오면 첫 다시 읽기까지 버튼을 잠그고, �
   const screen = await openConfirm(client);
   await screen.close();
   useDevState.setState({ networkError: true });
-  await client.refetchQueries({ queryKey: connectKeys.invite(ID), type: 'all' });
+  await Promise.all([client.refetchQueries({ queryKey: connectKeys.invite(ID), type: 'all' }), pass(400)]);
   useDevState.setState({ networkError: false });
   const held = await openScreen(OPEN, { contractId: ID }, client);
   assert.ok(await held.until(() => held.button(ACCEPT) !== undefined));
@@ -426,7 +428,7 @@ test('못 읽은 채 돌아오면 첫 다시 읽기까지 버튼을 잠그고, �
   await held.close();
 
   useDevState.setState({ networkError: true });
-  await client.refetchQueries({ queryKey: connectKeys.invite(ID), type: 'all' });
+  await Promise.all([client.refetchQueries({ queryKey: connectKeys.invite(ID), type: 'all' }), pass(400)]);
   const failed = await openScreen(OPEN, { contractId: ID }, client);
   assert.ok(await failed.until(() => failed.has('불러오지 못했어요'), 2_000));
   assert.equal(failed.button(ACCEPT), undefined);

@@ -25,7 +25,7 @@ import { sumAmount } from './schedule.ts';
 
 /**
  * respond s1, sign s4, signed s1 변형 「수락하고 서명했어요」, expired a5, ended a8,
- * applied 토스트 뒤 약속 상세, rejected 약속 상세
+ * applied 완료 화면 7d, rejected 약속 상세
  */
 export type ReceivedView = 'respond' | 'sign' | 'signed' | 'applied' | 'rejected' | 'expired' | 'ended';
 
@@ -339,7 +339,6 @@ export function shownDialog(opened: ReceivedDialog | null, view: ReceivedView | 
 export type ToastCopy = { message: string; sub?: string };
 
 export const rejectedToast: ToastCopy = { message: '거절을 보냈어요', sub: '지금 일정 그대로예요' };
-export const appliedToast = (peer: string): ToastCopy => ({ message: '새 일정으로 바뀌었어요', sub: `${peer}까지 서명해서 새 차용증이 됐어요` });
 export function undoneToast(expiresAt: string): ToastCopy {
   const due = deadlineText(expiresAt);
   return { message: '수락을 취소했어요', ...(due ? { sub: `${due}까지 다시 답할 수 있어요` } : null) };

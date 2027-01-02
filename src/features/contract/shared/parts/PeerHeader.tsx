@@ -9,7 +9,6 @@
 import { Text, View } from 'react-native';
 
 import type { DetailCardView } from '@/domain/contractDetail';
-import { callName } from '@/domain/people';
 import type { Role } from '@/types';
 import { Avatar } from '@/ui/Avatar';
 import { InstallmentBar } from '@/ui/InstallmentBar';
@@ -41,7 +40,7 @@ export function PeerHeader({ role, peerName, card, barNotes }: Props) {
           <StatusPill role={role} tone={card.overduePill.tone} front={card.overduePill.front} back={card.overduePill.back} />
         ) : (
           <View style={styles.namePill}>
-            {peerName ? <Avatar name={callName(peerName)} size="md" /> : null}
+            {peerName ? <Avatar name={peerName} size="md" /> : null}
             <Text style={styles.name} numberOfLines={1}>
               {peerName ?? ''}
             </Text>

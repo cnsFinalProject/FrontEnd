@@ -40,6 +40,7 @@ import { Page } from '@/ui/Page';
 import { StepCard } from '@/ui/StepCard';
 
 import { InstallmentLedger } from '../../contract/shared/parts/InstallmentLedger';
+import { BrokenPaper } from '../../sign/shared/F4nDocument/F4nDocument.dialogs';
 import { ClosedFallback } from './ClosedFallback';
 import { OTTER_140_CROP, styles } from './closed.styles';
 import { PdfReceiveFailed } from './F9Closed.dialogs';
@@ -209,6 +210,7 @@ export function F9eClosedDetail({ contract }: { contract: Contract }) {
           signedPdf.closeFailed();
         }}
       />
+      <BrokenPaper visible={signedPdf.broken} onClose={signedPdf.closeFailed} />
     </Page>
   );
 }

@@ -1074,7 +1074,7 @@ export type MeSummary = {
 /** 보는 사람 기준. RECEIVE = 받을 날, REPAY = 갚을 날 */
 export type CalendarDirection = 'RECEIVE' | 'REPAY';
 
-/** 같은 약속의 밀린 회차. 명세에 칸 모양이 없어 앱이 쓰는 최소 모양(src/api/MISSING.md) */
+/** 같은 약속의 밀린 회차(명세 v0.6.96) */
 export type CalendarOverdue = {
   installmentId: number;
   label: string;
@@ -1091,7 +1091,7 @@ export type CalendarItem = {
   amount: number;
   status: Exclude<InstallmentStatus, 'SUPERSEDED'>;
   peerName: string;
-  /** 밀린 회차. 그 달 같은 계약의 첫 항목에만 붙는다 */
+  /** 밀린 회차(상환일 순, 없으면 []). 그 달 같은 계약의 안 갚은 첫 항목에만 붙는다 */
   overdue?: CalendarOverdue[];
 };
 

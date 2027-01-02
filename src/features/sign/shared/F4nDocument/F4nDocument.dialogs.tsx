@@ -43,16 +43,20 @@ export function SaveFailed(props: { visible: boolean; busy: boolean; onRetry: ()
   );
 }
 
-/** 보관한 PDF 가 서명한 원문과 다름(DOCUMENT_INTEGRITY_FAILED). 다시 읽어도 같아 「다시 불러오기」가 없다. 빈 틀 위에 뜨고 덮개를 눌러도 닫지 않는다 */
-export function BrokenPaper({ visible, onDetail }: { visible: boolean; onDetail: () => void }) {
+/**
+ * 보관한 PDF 가 서명한 원문과 다름(DOCUMENT_INTEGRITY_FAILED). 다시 읽어도 같아 「다시 불러오기」가 없다. 빈 틀 위에 뜨고 덮개를 눌러도 닫지 않는다.
+ * 내용이 보이는 화면 위에 뜨면(끝난 약속 F9e) onClose 를 준다. 「확인」이나 덮개로 닫는다
+ */
+export function BrokenPaper({ visible, ...to }: { visible: boolean } & ({ onDetail: () => void } | { onClose: () => void })) {
+  const closes = 'onClose' in to;
   return (
     <Sheet
       visible={visible}
       tone="warn"
       title="차용증을 열 수 없어요"
       body={'보관된 PDF가 서명한 원문과 달라요.\n잘못된 내용을 보이지 않으려고 열지 않았어요.'}
-      primary={{ label: '약속 보기', onPress: onDetail }}
-      onClose={() => undefined}
+      primary={closes ? { label: '확인', onPress: to.onClose } : { label: '약속 보기', onPress: to.onDetail }}
+      onClose={closes ? to.onClose : () => undefined}
     />
   );
 }

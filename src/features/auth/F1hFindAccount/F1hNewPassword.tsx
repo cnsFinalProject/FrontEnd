@@ -92,10 +92,11 @@ export function F1hNewPassword() {
   const confirmOk = confirm.length > 0 && confirm === password && isPasswordValid(password);
 
   const goFind = () => router.replace(from === 'change' ? { pathname: '/(auth)/find', params: { from } } : '/(auth)/find');
+  /** a2: 아래에 있는 F1h 로 돌아가 처음부터 다시. 새로 쌓지 않아 끝난 F1h 가 뒤로에 남지 않는다. again 이 바뀌면 F1h 를 새로 그린다(app/(auth)/find.tsx) */
   const findAgain = () => {
     setNeedIdentity(false);
     clearResetTicket(ticket?.flow);
-    goFind();
+    router.dismissTo({ pathname: '/(auth)/find', params: { from, again: flow ?? 'new' } });
   };
 
   // 버튼과 키보드 「완료」를 같은 순간 눌러도 한 번만 보낸다(isPending 은 다음 그리기에서야 바뀜). 끝나면(성공, 실패) 푼다

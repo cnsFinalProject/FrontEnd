@@ -80,6 +80,7 @@ test('로그인한 채 연 것은 새 비밀번호 화면(F1h 이어서)과 거�
   await closeScreens();
 
   // 재설정 표가 없어 a2 「아이디가 기억 안 나요」 → 다시 F1h. 온 화면이 없을 때의 뒤로도 F1h
+  // a2 는 아래에 있는 F1h 로 돌아간다(새로 쌓으면 끝난 F1h 가 뒤로에 남는다)
   for (const [from, href] of [
     ['change', FIND_SIGNED_IN],
     [undefined, '/(auth)/find'],
@@ -91,10 +92,28 @@ test('로그인한 채 연 것은 새 비밀번호 화면(F1h 이어서)과 거�
     await next.run(() => (next.sheet() as Sheet).primary.onPress());
     assert.deepEqual(next.navigations, [
       { how: 'replace', to: href },
-      { how: 'replace', to: href },
+      { how: 'dismissTo', to: { pathname: '/(auth)/find', params: { from, again: 'gone' } } },
     ]);
     await closeScreens();
   }
+});
+
+test('새 비밀번호 a2 에서 돌아온 F1h 는 찾은 결과를 비우고 본인인증부터 다시 한다', async () => {
+  setSearchParams({});
+  const screen = await open('../app/(auth)/find', 'default');
+  await screen.press('본인인증 하기');
+  await screen.run(() => closeTestIdentityWindow(true));
+  await found(screen);
+  await screen.press('비밀번호도 재설정');
+  await screen.run(() => setSearchParams({ again: 'flow-1' }));
+  assert.ok(screen.canPress('본인인증 하기'));
+  assert.equal(screen.button('새 비밀번호 설정'), undefined);
+  // 두 번째에도 다시 처음부터
+  await screen.press('본인인증 하기');
+  await screen.run(() => closeTestIdentityWindow(true));
+  await found(screen);
+  await screen.run(() => setSearchParams({ again: 'flow-2' }));
+  assert.ok(screen.canPress('본인인증 하기'));
 });
 
 test('a3 가입한 아이디 없음: 로그인 전이면 「회원가입」, 로그인한 채면 가입 대신 비밀번호 바꾸기로 돌아간다', async () => {

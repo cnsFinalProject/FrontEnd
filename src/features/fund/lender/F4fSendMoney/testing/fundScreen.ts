@@ -50,7 +50,15 @@ export const refetch = (screen: Screen, client: Client, id: number) => screen.ru
 
 /** 한 번에 돌리는 시간. 사이사이 약속(promise)이 끝나게 두어 이어서 거는 타이머가 제때 걸린다 */
 const TICK_MS = 10;
-const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
+/** 가짜 시계가 못 세는 진짜 일(원문 지문 계산 crypto.subtle.digest)로 아직 안 끝난 것 */
+const working = new Set<Promise<unknown>>();
+/** 걸린 일이 끝나게 둔다. 진짜 일이 남았으면 끝날 때까지 시계를 세워 둬서, PC 가 느려도 시계만 먼저 지나가지 않는다 */
+async function settled(): Promise<void> {
+  do {
+    await Promise.allSettled(working);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  } while (working.size > 0);
+}
 
 /** 시계를 ms 만큼 돌린다. 화면을 연 동안에는 screen.wait 를 쓴다 */
 export async function pass(ms: number): Promise<void> {
@@ -77,15 +85,26 @@ export async function openScreen(...args: Parameters<typeof openRealClock>): Pro
 }
 
 const realNow = performance.now;
+const { subtle } = globalThis.crypto;
+const realDigest = subtle.digest;
 /** Date 와 performance.now(승인 토큰의 남은 시간)도 같이 간다 */
 function startClock(): void {
   const start = { wall: Date.now(), mono: performance.now() };
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: start.wall });
   performance.now = () => start.mono + (Date.now() - start.wall);
+  subtle.digest = (...args) => {
+    const work = realDigest.apply(subtle, args);
+    const done = () => void working.delete(work);
+    working.add(work);
+    work.then(done, done);
+    return work;
+  };
 }
 function stopClock(): void {
   mock.timers.reset();
   performance.now = realNow;
+  subtle.digest = realDigest;
+  working.clear();
 }
 
 export async function open(id: number, client = newClient()) {

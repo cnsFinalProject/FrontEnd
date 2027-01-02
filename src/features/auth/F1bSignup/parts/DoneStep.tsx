@@ -4,7 +4,6 @@
 
 import { Text, View } from 'react-native';
 
-import { callName } from '@/domain/people';
 import { SIGNUP_STEP_TITLE } from '@/domain/signup';
 import { styles as found } from '@/features/auth/F1hFindAccount/parts/FoundPlates.styles';
 import { initialOf } from '@/ui/Avatar';
@@ -33,7 +32,7 @@ export function DoneStep({ name, loginId, birthDateMasked, phoneMasked }: Props)
         <View style={found.resultCard}>
           <View style={found.person}>
             <View style={found.avatar}>
-              <Text style={found.initial}>{initialOf(callName(name))}</Text>
+              <Text style={found.initial}>{initialOf(name)}</Text>
             </View>
             <View>
               <Text style={found.name}>{name}</Text>

@@ -5,7 +5,6 @@
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { accountLine } from '@/domain/me';
-import { callName } from '@/domain/people';
 import type { Me } from '@/types';
 import { initialOf } from '@/ui/Avatar';
 import { colors } from '@/ui/theme';
@@ -40,7 +39,7 @@ export function ProfileCard({ me, loading, onRetry }: Props) {
     <View style={styles.root}>
       <View style={styles.top}>
         <View style={styles.avatar} aria-hidden>
-          <Text style={styles.initial}>{initialOf(callName(me.name))}</Text>
+          <Text style={styles.initial}>{initialOf(me.name)}</Text>
         </View>
         <View style={styles.names}>
           <Text style={styles.name}>{me.name}</Text>

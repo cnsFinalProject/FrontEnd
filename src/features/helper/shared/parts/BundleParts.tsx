@@ -4,7 +4,6 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
-import { callName } from '@/domain/people';
 import type { AnswerPill, SwapView } from '@/domain/helperBundle';
 import { initialOf } from '@/ui/Avatar';
 import { InstallmentList } from '@/ui/InstallmentList';
@@ -25,7 +24,7 @@ const CIRCLE = {
 export function NameCircle({ name, size }: { name: string; size: keyof typeof CIRCLE }) {
   return (
     <View style={[styles.circle, CIRCLE[size].box]} aria-hidden>
-      <Text style={[styles.initial, CIRCLE[size].text]}>{initialOf(callName(name))}</Text>
+      <Text style={[styles.initial, CIRCLE[size].text]}>{initialOf(name)}</Text>
     </View>
   );
 }
