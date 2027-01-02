@@ -3,6 +3,7 @@
 
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
+import { initialOf } from '@/ui/Avatar';
 import { Field } from '@/ui/Field';
 import { CheckMark } from '@/ui/Marks';
 import { StepCard } from '@/ui/StepCard';
@@ -10,7 +11,7 @@ import { colors, size } from '@/ui/theme';
 
 import { ClearIcon, PhoneIcon } from '../../shared/parts/ConnectIcons';
 import { styles } from './F2bInviteById.styles';
-import { type FoundInvitee, inviteeInitial, inviteePhone } from './hooks/inviteForm';
+import { type FoundInvitee, inviteePhone } from './hooks/inviteForm';
 
 type Props = {
   text: string;
@@ -79,7 +80,7 @@ export function S1FindById({ text, onChangeText, onFind, canFind, finding, found
           accessibilityLabel={`찾은 사람 ${found.invitee.nameMasked}, 아이디 ${found.loginId}, 휴대폰 뒤 4자리 ${found.invitee.phoneLast4}`}
         >
           <View style={styles.foundAvatar}>
-            <Text style={styles.foundInitial}>{inviteeInitial(found.invitee.nameMasked)}</Text>
+            <Text style={styles.foundInitial}>{initialOf(found.invitee.nameMasked)}</Text>
             <View style={styles.foundCheck}>
               <CheckMark size={size.checkIcon - 5} color={colors.surface} />
             </View>

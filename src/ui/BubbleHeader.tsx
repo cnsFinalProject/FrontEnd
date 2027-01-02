@@ -16,7 +16,6 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
-
 import { initialOf } from './Avatar';
 import { styles } from './BubbleHeader.styles';
 import { Otter, type OtterPose } from './Otter';

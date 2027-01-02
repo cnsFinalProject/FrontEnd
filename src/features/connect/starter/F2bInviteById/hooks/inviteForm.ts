@@ -29,12 +29,6 @@ export function inviteePhone(invitee: Pick<Invitee, 'phoneLast4'>): string {
   return `010-****-${invitee.phoneLast4}`;
 }
 
-/** 찾은 사람 원 안 글자. 가린 이름 「이하*」 는 성을 뺀 「하」(피그마), 「이*」 처럼 남는 글자가 없으면 첫 글자 */
-export function inviteeInitial(nameMasked: string): string {
-  const chars = Array.from(nameMasked.trim());
-  return (chars.length >= 3 && chars[1] !== '*' ? chars[1] : chars[0]) ?? '';
-}
-
 export type InviteFailure =
   /** a1 아이디를 못 찾았어요 */
   | 'notFound'

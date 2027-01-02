@@ -4,7 +4,6 @@
 
 import { Text, View } from 'react-native';
 
-
 import { Avatar } from './Avatar';
 import { styles } from './ContextBand.styles';
 

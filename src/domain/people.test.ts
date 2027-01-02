@@ -28,9 +28,20 @@ test('이름 동그라미는 성을 뺀 이름의 첫 글자', () => {
   assert.equal(initialOf('김하늘별'), '하');
 });
 
-test('이름 동그라미: 두 글자 이름, 가린 이름, 한글이 아닌 이름은 첫 글자, 빈 값은 빈 글', () => {
+test('이름 동그라미: 가린 이름은 둘째 글자가 보이면 그 글자, 안 보이면 첫 글자', () => {
+  assert.equal(initialOf('이하*'), '하');
+  assert.equal(initialOf(' 이하* '), '하');
+  assert.equal(initialOf('김하늘*'), '하');
+  assert.equal(initialOf('이*'), '이');
+  assert.equal(initialOf('이**'), '이');
+  assert.equal(initialOf('이*린'), '이');
+  assert.equal(initialOf('Al*'), 'A');
+  // 연결 앞(가린 이름)과 뒤(실명)의 글자가 같다
+  assert.equal(initialOf('이하*'), initialOf('이하린'));
+});
+
+test('이름 동그라미: 두 글자 이름, 한글이 아닌 이름은 첫 글자, 빈 값은 빈 글', () => {
   assert.equal(initialOf('이준'), '이');
-  assert.equal(initialOf('이하*'), '이');
   assert.equal(initialOf('Alex Kim'), 'A');
   assert.equal(initialOf('🙂웃음'), '🙂');
   assert.equal(initialOf(' '), '');

@@ -74,6 +74,7 @@ export async function getCalendar(month: string): Promise<MeCalendar> {
     return mockCall((flags) => {
       if (flags.emptyList) return buildCalendar([], month, MOCK_TODAY);
       // 홈 요약과 같은 약속, 같은 회차(이번 세션 갚기 결과 포함). 아직 회차가 없는 약속은 뺀다
+      // 서버는 다 갚은 약속의 회차도 준다(명세 v0.6.96). 끝난 약속 목업은 날짜가 목업의 오늘(MOCK_TODAY)보다 뒤라 어긋나서 여기서는 뺀다
       const sources: CalendarSource[] = contractFixtures
         .filter((contract) => contract.contractId !== BORROWER_CONTRACT_ID && contract.status === 'REPAYING')
         .flatMap((contract) => {
