@@ -106,26 +106,26 @@ test('F10b: 처음 등록의 답도 못 받고 다시 읽기도 실패하면 「
   assert.equal(useToastStore.getState().current?.message, '주계좌가 등록됐는지 확인하지 못했어요');
 });
 
-/** 뿌리 스택에서 본 하단 탭 묶음. goBack 이면 그 위에 쌓인 탭 묶음이 통째로 걷힌다 */
-const tabs = { under: true, closed: 0, asked: [] as unknown[] };
+/** 뿌리 스택에서 본 하단 탭 묶음. 뿌리 스택을 target 으로 준 GO_BACK 만 이 묶음을 걷는다(없으면 맨 위 화면이 걷힘) */
+const tabs = { under: true, sent: [] as unknown[], asked: [] as unknown[] };
 fakePackage('expo-router', {
   useNavigation: (parent: unknown) => {
     tabs.asked.push(parent);
-    return { canGoBack: () => tabs.under, goBack: () => void (tabs.closed += 1) };
+    return { canGoBack: () => tabs.under, getState: () => ({ key: 'root-stack' }), dispatch: (action: unknown) => void tabs.sent.push(action) };
   },
 });
 
 test('F10b: a0 에서 열었으면(back=1) 등록한 뒤 열었던 화면으로 돌아가고 토스트는 그대로. 아래에 화면이 없거나 내 정보에서 열었으면 내 정보로', async () => {
   const me = [{ how: 'dismissTo', to: '/(tabs)/me' }];
   for (const lost of [false, true]) {
-    for (const [back, under, closed, moves] of [
-      ['1', true, 1, []],
-      ['1', false, 0, me],
-      [undefined, true, 0, me],
+    for (const [back, under, sent, moves] of [
+      ['1', true, [{ type: 'GO_BACK', target: 'root-stack' }], []],
+      ['1', false, [], me],
+      [undefined, true, [], me],
     ] as const) {
       users.resetUserMock();
       useToastStore.setState(useToastStore.getInitialState());
-      Object.assign(tabs, { under, closed: 0, asked: [] });
+      Object.assign(tabs, { under, sent: [], asked: [] });
       let registered = false;
       users.mockMe = (flags) => (registered ? load(flags) : { ...load(flags), primaryAccount: null });
       users.mockSetPrimaryAccount = (...args) => {
@@ -145,7 +145,7 @@ test('F10b: a0 에서 열었으면(back=1) 등록한 뒤 열었던 화면으로 
       await screen.run(() => (screen.sheet()?.primary as { onPress: () => void }).onPress());
       assert.ok(await screen.until(() => useToastStore.getState().current != null));
       assert.equal(useToastStore.getState().current?.message, '주계좌를 등록했어요');
-      assert.deepEqual([tabs.closed, screen.navigations], [closed, moves], `${back} ${under} ${lost}`);
+      assert.deepEqual([tabs.sent, screen.navigations], [sent, moves], `${back} ${under} ${lost}`);
       assert.ok(tabs.asked.every((parent) => parent === '/'));
       // 돌아간 화면이 읽을 내 정보에는 이미 새 주계좌가 있다
       assert.ok(client.getQueryData<{ primaryAccount: unknown }>(['user', 'me'])?.primaryAccount);
