@@ -9,12 +9,12 @@ import type * as Session from '../../../lib/session.ts';
 import type * as TestIdentity from '../../../lib/testIdentity.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type * as Toast from '../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real, setRootState, setSearchParams, setSegments } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real, setRootState, setSearchParams, setSegments } from '../../connect/shared/testing/renderScreen.ts';
 
 const { useDevState } = real<typeof DevState>('store/devState');
 const session = real<typeof Session>('lib/session');
 const pinMock = real<{ -readonly [K in keyof typeof PinMock]: (typeof PinMock)[K] }>('api/mock/fixtures/pin');
-const { closeTestIdentityWindow, registerTestIdentityHost } = real<typeof TestIdentity>('lib/testIdentity');
+const { closeTestIdentityWindow, getTestIdentityOpenId, registerTestIdentityHost } = real<typeof TestIdentity>('lib/testIdentity');
 const { useToastStore } = real<typeof Toast>('ui/toast');
 
 const { mockResetPin } = pinMock;
@@ -118,4 +118,17 @@ test('저장 응답을 잃은 뒤 다시 저장할 때 로그인이 끝나면, P
   await typePin(screen);
   await left(screen, PLAIN);
   assert.equal(toastText(), 'PIN이 이미 바뀌었을 수 있어요.');
+});
+
+test('안드로이드: 본인인증 창이 떠 있을 때 뒤로 버튼은 창만 취소하고 새 PIN 화면은 떠나지 않는다', async () => {
+  const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await openScreen({ path: 'features/auth/parts/TestIdentityWindow', name: 'TestIdentityWindow' }, {}, client, 'android');
+  const screen = await openScreen({ path: 'features/auth/F1jResetPin/F1jResetPin', name: 'F1jResetPin' }, {}, client, 'android');
+  await screen.wait(400);
+  await screen.press('본인인증 하기');
+  assert.notEqual(getTestIdentityOpenId(), 0);
+  await screen.run(() => assert.equal(pressHardwareBack(), true));
+  assert.equal(getTestIdentityOpenId(), 0);
+  assert.ok(await screen.until(() => screen.canPress('본인인증 하기')));
+  assert.deepEqual(screen.navigations, []);
 });

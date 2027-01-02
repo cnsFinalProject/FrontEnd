@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type * as BundleReceivedMock from '../../../../api/mock/fixtures/bundleReceived.ts';
-import { closeScreens, openScreen, query, real } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real } from '../../../connect/shared/testing/renderScreen.ts';
 import { identityHost, layout, type Screen, scrollTo, SIGN, VERIFY, watchToasts } from '../../../sign/shared/testing/signing.ts';
 
 type Fn = (...args: unknown[]) => unknown;
@@ -13,6 +13,7 @@ const receivedMock = real<typeof BundleReceivedMock & Record<string, Fn>>('api/m
 const changeMock = real<{ setMockMySignature: Fn; undoMockAccept: Fn; answerMockChange: Fn; lastMockChange: (id: number) => { changeId: number } | null }>('api/mock/fixtures/change');
 const changeApi = real<Record<'getChangePaper', Fn>>('api/change');
 const identityApi = real<Record<'startIdentityVerification', Fn>>('lib/identity');
+const { getTestIdentityOpenId } = real<{ getTestIdentityOpenId: () => number }>('lib/testIdentity');
 const session = real<{ sessionGeneration: () => number }>('lib/session');
 const { apiError } = real<{ apiError: (code: string, message: string, status: number) => Error }>('api/client');
 
@@ -47,13 +48,16 @@ function failFirst(code: string, also?: () => void) {
 }
 const signElsewhere = () => changeMock.setMockMySignature(ID, { role: 'LENDER', signedAt: '2027-02-11T00:20:00Z' });
 
-/** s4 를 열고 끝까지 읽어 s4c 까지 */
+/** s4 를 열고 끝까지 읽어 s4c 까지. 인증 창은 열리면 바로 「인증 완료」로 닫힌다 */
 async function openVerify() {
   const { host, stop } = identityHost();
   stops.push(stop);
+  return { ...(await readToVerify()), host };
+}
+async function readToVerify(platform: 'ios' | 'android' = 'ios') {
   setReceivedScenario('7m-sign');
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-  const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, client);
+  const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, client, platform);
   assert.ok(await screen.until(() => Boolean(screen.button('원문 보고 서명하기'))));
   await screen.press('원문 보고 서명하기');
   assert.ok(await screen.until(() => screen.has(PAPER)));
@@ -61,7 +65,7 @@ async function openVerify() {
   await scrollTo(screen, 2_000);
   await screen.press(SIGN);
   assert.ok(await screen.until(() => screen.has('서명 저장 전에 본인 확인해요')));
-  return { screen, host, client };
+  return { screen, client };
 }
 
 test.afterEach(async () => {
@@ -70,6 +74,20 @@ test.afterEach(async () => {
   stops = [];
   for (const [module, original] of originals) Object.assign(module, original);
   setReceivedScenario('7m');
+});
+
+test('안드로이드: 본인인증 창이 떠 있을 때 뒤로 버튼은 창만 닫고 본인 확인 화면은 그대로다. 서명은 보내지 않는다', async () => {
+  const calls = failFirst('TIMEOUT');
+  await openScreen({ path: 'features/auth/parts/TestIdentityWindow', name: 'TestIdentityWindow' }, {}, new query.QueryClient(), 'android');
+  const { screen } = await readToVerify('android');
+  await screen.press(VERIFY);
+  assert.notEqual(getTestIdentityOpenId(), 0);
+  await screen.run(() => assert.equal(pressHardwareBack(), true));
+  assert.equal(getTestIdentityOpenId(), 0);
+  assert.ok(await screen.until(() => sheet(screen) !== undefined), '본인 확인 안 됨 알림');
+  assert.ok(screen.has('서명 저장 전에 본인 확인해요'));
+  assert.deepEqual(screen.navigations, []);
+  assert.equal(calls.length, 0);
 });
 
 test('「다시 시도」를 띄운 사이 저장됨: 누르면 먼저 읽고 다시 보내지 않는다', async () => {

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, mock, test } from 'node:test';
 
-import { closeScreens, openScreen, query, real, setPathname } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, pressHardwareBack, query, real, setPathname } from '../../connect/shared/testing/renderScreen.ts';
 
 // 앱 번들처럼 공개 키가 있는 모습(가짜 값). portone.ts 를 읽기 전에 넣는다
 process.env.EXPO_PUBLIC_PORTONE_STORE_ID = 'store-test';
@@ -26,7 +26,7 @@ const { getTestIdentityOpenId } = real<{ getTestIdentityOpenId: () => number }>(
 const { getPortOneWindow, PORTONE_TEST_CHANNEL } = real<{ getPortOneWindow: () => unknown; PORTONE_TEST_CHANNEL: boolean }>('lib/portoneWindow');
 const { PORTONE_LOG_PREFIX } = real<{ PORTONE_LOG_PREFIX: string }>('lib/quietPortOneLogs');
 const { useToastStore } = real<{ useToastStore: { getState: () => { current: { message: string } | null; show: (item: unknown) => void } } }>('ui/toast');
-const windowModule = real<{ CHECK_SDK: string; COVER_MS: number; SDK_SCRIPT_LIMIT_MS: number; DISMISS_WAIT_MS: number }>(
+const windowModule = real<{ CHECK_SDK: string; COVER_MS: number; SDK_SCRIPT_LIMIT_MS: number; DISMISS_WAIT_MS: number; COVER_LOG: string }>(
   'features/auth/parts/PortOneIdentityWindow',
 );
 
@@ -55,6 +55,8 @@ type ModalProps = { visible: boolean; onRequestClose: () => void; onDismiss: () 
 
 const sdk = (screen: Screen) => screen.parts('IdentityVerification')[0] as SdkProps | undefined;
 const modal = (screen: Screen) => screen.parts('Modal')[0] as ModalProps | undefined;
+/** 창이 보이는지. 안드로이드는 Modal 이 아니라 앱 화면 위를 덮는 View 라 웹뷰가 있는지로 본다 */
+const shown = (screen: Screen) => sdk(screen) !== undefined;
 const done = (id: string) => ({ transactionType: 'IDENTITY_VERIFICATION', identityVerificationId: id, identityVerificationTxId: 'tx-test' });
 
 /**
@@ -95,7 +97,7 @@ test('창 자리가 없으면 IDENTITY_NOT_READY 로 바로 끝난다(버튼이 
 
 test('닫혀 있으면 아무것도 그리지 않고, 열면 SDK 웹뷰에 요청과 테스트 채널 글, 여는 중 표시가 보인다', async () => {
   const screen = await openScreen(HOST, {}, newClient(), 'android');
-  assert.equal(modal(screen), undefined);
+  assert.equal(shown(screen), false);
   assert.equal(sdk(screen), undefined);
 
   let waiting!: Promise<Settled<Result>>;
@@ -110,7 +112,7 @@ test('닫혀 있으면 아무것도 그리지 않고, 열면 SDK 웹뷰에 요�
   assert.equal((props.request as { redirectUrl?: string }).redirectUrl, undefined);
   assert.equal(props.allowsBackForwardNavigationGestures, false);
   assert.equal(props.userAgent, undefined);
-  assert.equal(modal(screen)?.visible, true);
+  assert.equal(shown(screen), true);
   assert.equal(screen.parts('Page')[0]?.title, '본인인증');
   assert.ok(screen.has('테스트 채널, 실제 서비스 본인인증이 아니에요'));
   assert.ok(screen.has(LOADING));
@@ -125,7 +127,7 @@ test('닫혀 있으면 아무것도 그리지 않고, 열면 SDK 웹뷰에 요�
 
   await screen.run(() => sdk(screen)?.onComplete(done('iv-test-1')));
   assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: false });
-  assert.equal(modal(screen), undefined);
+  assert.equal(shown(screen), false);
   assert.equal(getPortOneWindow(), null);
 });
 
@@ -155,7 +157,7 @@ test('포트원이 code 를 주면(취소, 실패) failed 로 끝난다', async 
   );
   assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: true });
   assert.equal(screen.has('fake-message'), false);
-  assert.equal(modal(screen), undefined);
+  assert.equal(shown(screen), false);
 });
 
 test('돌아온 본인인증 ID 가 연 ID 와 다르면 실패로 끝난다', async () => {
@@ -169,7 +171,7 @@ test('SDK 오류(onError)는 IDENTITY_WINDOW_FAILED, 포트원 글은 보이지 
   await screen.run(() => sdk(screen)?.onError(Object.assign(new Error('fake-portone-error'), { code: 'SDK_NOT_LOADED' })));
   assert.deepEqual(await waiting, { error: 'IDENTITY_WINDOW_FAILED' });
   assert.equal(screen.has('fake-portone-error'), false);
-  assert.equal(modal(screen), undefined);
+  assert.equal(shown(screen), false);
 });
 
 test('웹뷰가 페이지를 못 읽으면(인터넷 끊김) IDENTITY_WINDOW_FAILED 로 끝나고, 웹뷰 오류 화면은 막는다', async () => {
@@ -185,7 +187,7 @@ test('웹뷰가 페이지를 못 읽으면(인터넷 끊김) IDENTITY_WINDOW_FAI
   );
   assert.deepEqual(await waiting, { error: 'IDENTITY_WINDOW_FAILED' });
   assert.equal(prevented, true);
-  assert.equal(modal(screen), undefined);
+  assert.equal(shown(screen), false);
 });
 
 test('인증 페이지가 HTTP 오류 문서(503)를 주면 읽기 끝이 정상으로 와도 IDENTITY_WINDOW_FAILED, 주소는 로그에 남지 않는다', async () => {
@@ -203,7 +205,7 @@ test('인증 페이지가 HTTP 오류 문서(503)를 주면 읽기 끝이 정상
     await screen.run(() => sdk(screen)?.onHttpError({ nativeEvent: { url: `${PG_PAGE}?identityVerificationId=iv-test-1`, statusCode: 503, description: 'fake' } }));
     await screen.run(() => sdk(screen)?.onLoadEnd({ nativeEvent: { url: PG_PAGE } }));
     assert.deepEqual(await waiting, { error: 'IDENTITY_WINDOW_FAILED' });
-    assert.equal(modal(screen), undefined);
+    assert.equal(shown(screen), false);
     assert.equal(JSON.stringify(logged.map((args) => args.map(String))).includes('iv-test-1'), false);
   } finally {
     Object.assign(console, saved);
@@ -234,12 +236,29 @@ test('원형 뒤로는 취소(failed)로 닫는다', async () => {
   const { screen, waiting } = await openWindow();
   await screen.back();
   assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: true });
-  assert.equal(modal(screen), undefined);
+  assert.equal(shown(screen), false);
 });
 
-test('안드로이드 뒤로 버튼(onRequestClose)도 취소로 닫는다', async () => {
+test('안드로이드: Modal(따로 뜬 창)을 쓰지 않고, 뒤로 버튼은 창이 받아 취소로 닫는다. 닫힌 뒤에는 듣지 않는다', async () => {
   const { screen, waiting } = await openWindow();
+  assert.equal(shown(screen), true);
+  assert.equal(screen.parts('Modal').length, 0);
+  await screen.run(() => assert.equal(pressHardwareBack(), true));
+  // 닫히지 않았으면 결과를 기다리다 매달리지 않고 여기서 바로 실패한다
+  assert.equal(shown(screen), false);
+  assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: true });
+  await screen.run(() => assert.equal(pressHardwareBack(), false));
+});
+
+test('iOS: 창은 Modal 그대로이고(아래에서 올라옴, 창 이름, 읽기 도구 범위) 닫기 요청도 창이 다 닫힌 뒤 취소로 넘긴다', async () => {
+  const { screen, waiting } = await openWindow('iv-test-1', 'ios');
+  const { visible, animationType, accessibilityLabel } = modal(screen) as ModalProps & { animationType?: string; accessibilityLabel?: string };
+  assert.deepEqual({ visible, animationType, accessibilityLabel }, { visible: true, animationType: 'slide', accessibilityLabel: '포트원 본인인증' });
+  assert.ok(screen.parts('View').some((part) => part.accessibilityViewIsModal === true));
   await screen.run(() => modal(screen)?.onRequestClose());
+  assert.equal(modal(screen)?.visible, false);
+  assert.equal(await peek(waiting), 'pending');
+  await screen.run(() => modal(screen)?.onDismiss());
   assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: true });
 });
 
@@ -254,7 +273,7 @@ test('주소가 바뀌면(창을 연 화면을 떠남) 열린 창은 취소로 �
   const { screen, waiting } = await openWindow();
   await screen.run(() => setPathname('/(auth)/login'));
   assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: true });
-  assert.equal(modal(screen), undefined);
+  assert.equal(shown(screen), false);
 });
 
 test('열린 채 다시 열면 앞 기다림은 취소, 앞 웹뷰가 늦게 보낸 결과는 새 창을 닫지 않는다', async () => {
@@ -268,7 +287,7 @@ test('열린 채 다시 열면 앞 기다림은 취소, 앞 웹뷰가 늦게 보
   assert.equal(sdk(screen)?.request.identityVerificationId, 'iv-test-2');
 
   await screen.run(() => oldProps?.onComplete(done('iv-test-1')));
-  assert.ok(modal(screen));
+  assert.equal(shown(screen), true);
   await screen.run(() => sdk(screen)?.onComplete(done('iv-test-2')));
   assert.deepEqual(await second, { identityVerificationId: 'iv-test-2', failed: false });
 });
@@ -342,7 +361,7 @@ test('15초 뒤 확인에서 스크립트가 있으면(about:blank 만 오고 �
   // 답이 없음(PortOne 있음). 오래 지나도 창은 열려 있고, 인증을 마치면 성공
   await screen.run(() => mock.timers.tick(10 * 60_000));
   assert.equal(await peek(waiting), 'pending');
-  assert.equal(modal(screen)?.visible, true);
+  assert.equal(shown(screen), true);
   await screen.run(() => sdk(screen)?.onComplete(done('iv-test-1')));
   assert.deepEqual(await waiting, { identityVerificationId: 'iv-test-1', failed: false });
 });
@@ -497,9 +516,21 @@ test('F1h 계정 찾기(안드로이드): 앱 창을 취소하면 토스트 뒤 
   assert.ok(windowPage);
   await screen.run(() => windowPage.onBack());
   assert.ok(await screen.until(() => useToastStore.getState().current?.message === '본인인증을 마치지 못했어요. 다시 해 주세요.'));
-  assert.equal(modal(screen), undefined);
+  assert.equal(shown(screen), false);
   assert.ok(screen.canPress('본인인증 하기'));
   assert.equal(screen.navigations.length, 0);
+});
+
+test('F1h 계정 찾기(안드로이드): 창이 떠 있을 때 뒤로 버튼은 창만 닫고 화면은 그대로다', async () => {
+  useToastStore.getState().show(null as unknown);
+  const screen = await openScreen(F1H, {}, newClient(), 'android');
+  await screen.press('본인인증 하기');
+  assert.equal(shown(screen), true);
+  await screen.run(() => assert.equal(pressHardwareBack(), true));
+  assert.equal(shown(screen), false);
+  assert.ok(await screen.until(() => useToastStore.getState().current?.message === '본인인증을 마치지 못했어요. 다시 해 주세요.'));
+  assert.ok(screen.canPress('본인인증 하기'));
+  assert.deepEqual(screen.navigations, []);
 });
 
 test('F1h 계정 찾기(iOS): 앱 창을 마치면 창이 다 닫힌 뒤 아이디 찾기(API-USR-16, 17)로 이어져 아이디 확인이 보인다', async () => {
@@ -536,7 +567,10 @@ function captureDevLogs() {
   }
   g.__DEV__ = true;
   return {
-    lines,
+    /** 창이 열릴 때마다 남는 고정된 한 줄(COVER_LOG)은 빼고 본다. 그 줄은 PortOneIdentityWindow.keyboard.test.ts 가 본다 */
+    get lines() {
+      return lines.filter((line) => line !== windowModule.COVER_LOG);
+    },
     restore: () => {
       g.__DEV__ = saved.dev;
       for (const level of levels) console[level] = saved[level] as (...args: unknown[]) => void;
@@ -548,14 +582,14 @@ test('12.22 아이폰: 브라우저 SDK 가 준비 뒤 오류를 던지면(onErr
   const logs = captureDevLogs();
   try {
     const { screen, waiting } = await openWindow();
-    assert.equal(modal(screen)?.visible, true);
+    assert.equal(shown(screen), true);
     // SDK 페이지가 postMessage 로 보내는 오류 모양: { ...e, message } (code 와 포트원 글)
     const thrown = Object.assign(new Error('본인인증 창 호출에 실패하였습니다. redirectUrl은 http:// 또는 https://로 시작해야 합니다.'), {
       code: 'UnknownError',
     });
     await screen.run(() => sdk(screen)?.onError(thrown));
     assert.deepEqual(await waiting, { error: 'IDENTITY_WINDOW_FAILED' });
-    assert.equal(modal(screen), undefined);
+    assert.equal(shown(screen), false);
     assert.deepEqual(logs.lines, ['[바로바로 포트원 창] 끝: sdk-error UnknownError']);
   } finally {
     logs.restore();

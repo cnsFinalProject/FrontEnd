@@ -7,7 +7,6 @@ import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { borderWidth, colors, gradients, linearGradient, opacity, radius, shadow, size, spacing, typography } from '@/ui/theme';
 
 export const styles = StyleSheet.create({
-  root: { flex: 1 },
   // 피그마 F1b s4 「테스트 인증 창, 실제 본인인증이 아니에요」
   testNote: { ...typography.notice, color: colors.dueText, paddingHorizontal: spacing.sm },
   realNote: { ...typography.note, color: colors.muted, textAlign: 'center', paddingHorizontal: spacing.sm },

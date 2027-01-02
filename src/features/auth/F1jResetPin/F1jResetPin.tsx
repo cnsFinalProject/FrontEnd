@@ -46,6 +46,7 @@ import { pinProblem } from '@/domain/pinRules';
 import { clockNow, type ClockStamp, elapsedMs } from '@/lib/elapsedClock';
 import { CAN_SKIP_IDENTITY, IDENTITY_FAILED_TEXT, startIdentityVerification, testIdentityId } from '@/lib/identity';
 import { TEST_IDENTITY_PREFIX } from '@/lib/identityReturn';
+import { isIdentityWindowOpen } from '@/lib/identityWindowOpen';
 import { sealOnce } from '@/lib/sealOnce';
 import { hasSession } from '@/lib/session';
 import { useAliveRef } from '@/lib/useAliveRef';
@@ -427,6 +428,8 @@ function ResetPin() {
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        // 본인인증 창이 떠 있으면 그 창이 받는다(취소)
+        if (isIdentityWindowOpen()) return false;
         if (busy || dialog !== null) return true;
         goBack();
         return true;

@@ -4,13 +4,13 @@
 // 입력은 12.19 전 앱 안 본인인증 판과 같다: 통신사, 이름, 생년월일, 휴대폰 + 「인증번호 받기」 → 노랑 카드(6칸, 3분 막대).
 // 아무것도 보내지 않는다. 숫자 6자리면 「인증 완료」로 닫히고, 결과는 목업이 받는다(「본인인증 창 실패」 스위치는 그 뒤에 본다).
 // 칸에는 피그마 예시 값(박도윤)을 미리 넣어 둔다. 실제 이름과 번호를 넣지 않아도 되게(테스트 데이터는 가짜 값만).
-// 창 자리는 app/_layout.tsx 에 하나 둔다. 「취소」, 뒤로, 안드로이드 뒤로 버튼, 웹 Esc 는 취소로 끝난다.
+// 창 자리는 app/_layout.tsx 에 하나 둔다. 겉 틀은 포트원 창과 같은 IdentityWindowFrame(iOS, 웹은 Modal, 안드로이드는 앱 화면 위를 덮는 View). 「취소」, 뒤로, 안드로이드 뒤로 버튼, 웹 Esc 는 취소로 끝난다.
 // 창을 연 화면을 떠나 주소가 바뀌어도(웹 「뒤로」 등) 취소로 끝낸다. 창 자리(app/_layout.tsx 뿌리)는 남아 사라지지 않기 때문(PR #54 코드레빗).
 // 「인증 완료」는 누른 순간의 시각으로 3분을 다시 잰다(canFinishCode). 1초마다 읽는 시각은 늦을 수 있어서다.
 
 import { usePathname } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Modal, Pressable, Text, type TextInputInstance, View } from 'react-native';
+import { Pressable, Text, type TextInputInstance, View } from 'react-native';
 
 import {
   canFinishCode,
@@ -34,6 +34,7 @@ import { useNow } from '@/ui/useNow';
 
 import { CarrierSelect } from './CarrierSelect';
 import { CodeCells } from './CodeCells';
+import { IdentityWindowFrame } from './IdentityWindowFrame';
 import { styles } from './TestIdentityWindow.styles';
 
 /** 피그마 F1b s4 예시 값(가짜 값) */
@@ -92,95 +93,93 @@ function TestIdentitySheet() {
   );
 
   return (
-    <Modal visible animationType="slide" onRequestClose={cancel} accessibilityLabel="테스트 본인인증">
-      <View style={styles.root} accessibilityViewIsModal>
-        <Page title="본인인증" onBack={cancel} footer={footer}>
-          <Text style={styles.testNote}>테스트 인증 창, 실제 본인인증이 아니에요</Text>
-          <StepCard title="본인 정보를 확인해요">
-            <View style={styles.fields}>
-              <CarrierSelect value={form.carrier} onChange={(carrier) => setForm({ ...form, carrier })} disabled={sent} />
-              <Field
-                label="이름"
-                value={form.name}
-                onChangeText={(name) => setForm({ ...form, name })}
-                disabled={sent}
-                inputProps={{ autoComplete: 'off', autoCorrect: false, returnKeyType: 'next' }}
-              />
-              <Field
-                label="생년월일"
-                value={form.birthDate}
-                onChangeText={(text) => setForm({ ...form, birthDate: formatBirthDate(text) })}
-                placeholder="1999.04.12"
-                maxLength={10}
-                disabled={sent}
-                inputProps={{ keyboardType: 'number-pad', inputMode: 'numeric', autoComplete: 'off' }}
-              />
-              <View style={styles.phoneRow}>
-                <View style={styles.phoneField}>
-                  <Field
-                    label="휴대폰"
-                    value={form.phone}
-                    onChangeText={(text) => setForm({ ...form, phone: formatPhone(text) })}
-                    placeholder="010-1234-5678"
-                    maxLength={13}
-                    disabled={sent}
-                    inputProps={{ keyboardType: 'phone-pad', inputMode: 'tel', autoComplete: 'off' }}
-                  />
+    <IdentityWindowFrame label="테스트 본인인증" onCancel={cancel}>
+      <Page title="본인인증" onBack={cancel} footer={footer}>
+        <Text style={styles.testNote}>테스트 인증 창, 실제 본인인증이 아니에요</Text>
+        <StepCard title="본인 정보를 확인해요">
+          <View style={styles.fields}>
+            <CarrierSelect value={form.carrier} onChange={(carrier) => setForm({ ...form, carrier })} disabled={sent} />
+            <Field
+              label="이름"
+              value={form.name}
+              onChangeText={(name) => setForm({ ...form, name })}
+              disabled={sent}
+              inputProps={{ autoComplete: 'off', autoCorrect: false, returnKeyType: 'next' }}
+            />
+            <Field
+              label="생년월일"
+              value={form.birthDate}
+              onChangeText={(text) => setForm({ ...form, birthDate: formatBirthDate(text) })}
+              placeholder="1999.04.12"
+              maxLength={10}
+              disabled={sent}
+              inputProps={{ keyboardType: 'number-pad', inputMode: 'numeric', autoComplete: 'off' }}
+            />
+            <View style={styles.phoneRow}>
+              <View style={styles.phoneField}>
+                <Field
+                  label="휴대폰"
+                  value={form.phone}
+                  onChangeText={(text) => setForm({ ...form, phone: formatPhone(text) })}
+                  placeholder="010-1234-5678"
+                  maxLength={13}
+                  disabled={sent}
+                  inputProps={{ keyboardType: 'phone-pad', inputMode: 'tel', autoComplete: 'off' }}
+                />
+              </View>
+              {sent ? (
+                <View style={styles.sentChip} accessible accessibilityLabel="인증번호를 보냈어요">
+                  <CheckMark size={size.checkIcon} color={colors.ok} />
+                  <Text style={styles.sentText}>보냈어요</Text>
                 </View>
-                {sent ? (
-                  <View style={styles.sentChip} accessible accessibilityLabel="인증번호를 보냈어요">
-                    <CheckMark size={size.checkIcon} color={colors.ok} />
-                    <Text style={styles.sentText}>보냈어요</Text>
+              ) : (
+                <Pressable
+                  style={[styles.sendButton, !canSend && styles.sendOff]}
+                  onPress={send}
+                  disabled={!canSend}
+                  accessibilityRole="button"
+                  accessibilityLabel="인증번호 받기"
+                  accessibilityState={{ disabled: !canSend }}
+                >
+                  <Text style={[styles.sendText, !canSend && styles.sendTextOff]}>인증번호 받기</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+          {sent ? (
+            <View style={styles.codeCard}>
+              <Text style={styles.label}>인증번호 6자리</Text>
+              <CodeCells value={code} onChange={setCode} disabled={expired} inputRef={codeRef} />
+              <Text style={styles.codeHelp}>테스트 창이라 아무 숫자 6자리나 넣으면 돼요</Text>
+              {expired ? (
+                <Text style={styles.expired}>인증 시간이 지났어요. 인증번호를 다시 받아 주세요.</Text>
+              ) : (
+                <View style={styles.timeRow}>
+                  <View style={styles.track}>
+                    <View style={[styles.fill, { width: `${codeTimeRatio(leftMs ?? 0) * 100}%` }]} />
                   </View>
-                ) : (
-                  <Pressable
-                    style={[styles.sendButton, !canSend && styles.sendOff]}
-                    onPress={send}
-                    disabled={!canSend}
-                    accessibilityRole="button"
-                    accessibilityLabel="인증번호 받기"
-                    accessibilityState={{ disabled: !canSend }}
-                  >
-                    <Text style={[styles.sendText, !canSend && styles.sendTextOff]}>인증번호 받기</Text>
-                  </Pressable>
-                )}
+                  <Text style={styles.clock} accessibilityLabel={`남은 시간 ${formatClock(leftMs ?? 0)}`}>
+                    {formatClock(leftMs ?? 0)}
+                  </Text>
+                </View>
+              )}
+              <View style={styles.divider} />
+              <View style={styles.resendRow}>
+                <Text style={styles.resendAsk}>문자가 안 왔나요?</Text>
+                <Pressable
+                  style={({ pressed }) => [styles.resendButton, pressed && styles.resendPressed]}
+                  onPress={send}
+                  accessibilityRole="button"
+                  accessibilityLabel="인증번호 다시 받기"
+                >
+                  <Text style={styles.resendText}>인증번호 다시 받기</Text>
+                </Pressable>
               </View>
             </View>
-            {sent ? (
-              <View style={styles.codeCard}>
-                <Text style={styles.label}>인증번호 6자리</Text>
-                <CodeCells value={code} onChange={setCode} disabled={expired} inputRef={codeRef} />
-                <Text style={styles.codeHelp}>테스트 창이라 아무 숫자 6자리나 넣으면 돼요</Text>
-                {expired ? (
-                  <Text style={styles.expired}>인증 시간이 지났어요. 인증번호를 다시 받아 주세요.</Text>
-                ) : (
-                  <View style={styles.timeRow}>
-                    <View style={styles.track}>
-                      <View style={[styles.fill, { width: `${codeTimeRatio(leftMs ?? 0) * 100}%` }]} />
-                    </View>
-                    <Text style={styles.clock} accessibilityLabel={`남은 시간 ${formatClock(leftMs ?? 0)}`}>
-                      {formatClock(leftMs ?? 0)}
-                    </Text>
-                  </View>
-                )}
-                <View style={styles.divider} />
-                <View style={styles.resendRow}>
-                  <Text style={styles.resendAsk}>문자가 안 왔나요?</Text>
-                  <Pressable
-                    style={({ pressed }) => [styles.resendButton, pressed && styles.resendPressed]}
-                    onPress={send}
-                    accessibilityRole="button"
-                    accessibilityLabel="인증번호 다시 받기"
-                  >
-                    <Text style={styles.resendText}>인증번호 다시 받기</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-          </StepCard>
-          <Text style={styles.realNote}>실제 서비스에서는 이 창에서 통신사나 인증 앱을 골라요</Text>
-        </Page>
-      </View>
-    </Modal>
+          ) : null}
+        </StepCard>
+        <Text style={styles.realNote}>실제 서비스에서는 이 창에서 통신사나 인증 앱을 골라요</Text>
+      </Page>
+    </IdentityWindowFrame>
   );
 }

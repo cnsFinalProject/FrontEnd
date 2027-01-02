@@ -14,7 +14,7 @@ import type * as SignApi from '../../../api/sign.ts';
 import type * as TestIdentity from '../../../lib/testIdentity.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
-import { closeScreens, fakeSvg, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, fakeSvg, openScreen, pressHardwareBack, query, real, setSearchParams } from '../../connect/shared/testing/renderScreen.ts';
 import { bubbleTitle, checkBoth, consents, draw, fillAll, identityHost, layout, replaceOriginal, rereadOriginal, type Screen, scrollTo, SIGN, toVerify, VERIFY, watchToasts } from './testing/signing.ts';
 
 const { getNegotiateContract, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
@@ -45,8 +45,8 @@ const toastTexts = () => JSON.stringify(useToastStore.getState());
 let hostStop: (() => void) | null = null;
 let originalStop: (() => void) | null = null;
 
-async function openSigning(client = newClient()) {
-  const screen = await openScreen(ROUTE, { contractId: id }, client);
+async function openSigning(client = newClient(), platform: 'ios' | 'android' = 'ios') {
+  const screen = await openScreen(ROUTE, { contractId: id }, client, platform);
   assert.ok(await screen.until(() => screen.has('이자 없이 빌려줘요')));
   await screen.press('원문 보고 서명하기');
   assert.ok(await screen.until(() => screen.has('제1조 (차용일과 지급)')));
@@ -460,6 +460,22 @@ test('인증 창이 떠 있을 때 지문이 바뀌면 이 화면이 연 창을 
   assert.equal(screen.sheet(), undefined);
   assert.equal(signRequests(client), 0);
   await assertStartsOver(screen);
+});
+
+test('안드로이드: 인증 창이 떠 있는 동안 화면이 다시 그려져도 뒤로 버튼은 창만 취소하고 s5 그대로다', async () => {
+  await openScreen({ path: 'features/auth/parts/TestIdentityWindow', name: 'TestIdentityWindow' }, {}, newClient(), 'android');
+  const { screen, client } = await openSigning(newClient(), 'android');
+  await toVerify(screen);
+  await screen.press(VERIFY);
+  assert.notEqual(getTestIdentityOpenId(), 0);
+  // 다시 읽기 등으로 다시 그려지면 이 화면이 뒤로 키를 창보다 나중에 다시 듣는다
+  await screen.run(() => setSearchParams({ again: '1' }));
+  await screen.run(() => assert.equal(pressHardwareBack(), true));
+  assert.equal(getTestIdentityOpenId(), 0);
+  // 취소 알림(a1)이 뜨고, 원문으로 돌아가지 않는다
+  assert.ok(await screen.until(() => screen.sheet() !== undefined));
+  assert.ok(screen.has(VERIFY_TITLE));
+  assert.equal(signRequests(client), 0);
 });
 
 test('인증을 막 마친 때(창은 닫혔고 결과를 기다림) 지문이 바뀌어도 옛 원문으로 서명을 보내지 않는다', async () => {
