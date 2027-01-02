@@ -1,6 +1,6 @@
 // 협상 요청 실패 나누기(순수 함수), 주인 진성민
 // 추천안(prep 4절 「추천안으로 정하고 적어만 둔 것」): 409(VERSION_CONFLICT, INVALID_STATE, 옛 이름 NOT_YOUR_TURN, OFFER_NOT_WITHDRAWABLE) → F3a a6, F3b a9,
-// 503(UPSTREAM_UNAVAILABLE) → F3a a7, F3b a10, COUNTER_LIMIT_EXCEEDED → F3f N2 「역제안을 더 보낼 수 없어요」, TERMS_INVALID → 보내기 버튼 위 글,
+// 503(UPSTREAM_UNAVAILABLE) → F3a a7, F3b a10, COUNTER_LIMIT_EXCEEDED → parts/CounterLimitNotice 「역제안을 더 보낼 수 없어요」, TERMS_INVALID → 보내기 버튼 위 글,
 // 결과를 모름(isResultUnknown: NETWORK_ERROR, TIMEOUT, HTTP_504) → 다시 보내지 않고 다시 읽은 상세를 보이며 토스트, 그 밖 → 서버 글 토스트.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 

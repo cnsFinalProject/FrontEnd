@@ -4,13 +4,13 @@
 // - 합의됨(SIGNING)이 보이면 /contract/[id]/sign 으로(내가 합의했으면 바로).
 // - 보는 도중 끝나면(ENDED) a8 「협상이 끝났어요」, 내가 끝냈으면(거절, 연결 끊기) 바로 끝남 틀(onEnded).
 // - 요청은 한 번에 하나(useSingleFlight). 훅(src/api/negotiate.ts)이 성공, 실패 모두 상세를 다시 읽고 끝날 때까지 isPending(잠금).
-// - 실패: 409 → 「내용이 바뀌었어요」(다시 불러오기), 503 → 「지금 합의를 마치지 못했어요」(다시 합의), COUNTER_LIMIT_EXCEEDED → 「역제안을 더 보낼 수 없어요」,
+// - 실패: 409 → 「내용이 바뀌었어요」(다시 불러오기), 503 → 「지금 합의를 마치지 못했어요」(다시 합의), COUNTER_LIMIT_EXCEEDED → 「역제안을 더 보낼 수 없어요」(협상은 그대로, 받은 제안으로),
 //   TERMS_INVALID → 보내기 위 글, 그 밖 → 토스트.
 // - 받던 제안이 거둬지면 토스트 「하린님이 제안을 거뒀어요」(피그마 없음, MISSING.md M7). 거두고 새로 보낸 것을 한 번에 읽으면 「새 제안을 보냈어요」.
 // - 합의는 확인창을 연 제안(target)으로만 보낸다. 「다시 합의」도 처음 합의하려던 제안이 그대로일 때만.
 // - 못 읽은 채 나갔다 들어오면 첫 다시 읽기가 끝날 때까지 요청 중처럼 잠근다(held). 앱 뒤로와 「홈에서 기다리기」는 그대로.
 // - 요청 뒤 상세를 다시 읽지 못하면(unread) 옛 조건으로 이어서 누르지 못하게 「불러오지 못했어요」(다시 불러오기)를 띄운다.
-// - 끝났으면 409, 503 알림창은 거두고 a8 하나만 보인다(알림창 두 개를 겹쳐 띄우지 않음). 판정은 negotiateFlowRules.ts(테스트 있음).
+// - 끝났으면 실패 알림창은 거두고 a8 하나만 보인다(알림창 두 개를 겹쳐 띄우지 않음). 판정은 negotiateFlowRules.ts(테스트 있음).
 // - 내가 제안을 거두면 F3f s3 「다시 내 차례예요」(withdrawn)를 보이고, 「다시 쓰기」를 눌러야 쓰기 칸을 연다. 앱 뒤로는 다시 s3.
 // 화면이 보이지 않으면(다른 화면이 위에 쌓임) 다시 읽기와 주소 옮기기를 멈춘다.
 
@@ -67,7 +67,7 @@ type Options = {
   detail: Contract;
   /** 상대 부름말(「도윤」). 토스트 글 */
   peerCall: string;
-  /** 끝남 틀로 바꾼다(내가 끝냄, a8 「끝난 이유 보기」, N2 「끝난 이유 보기」) */
+  /** 끝남 틀로 바꾼다(내가 끝냄, a8 「끝난 이유 보기」) */
   onEnded: () => void;
   /** 다시 읽기(a6 「다시 불러오기」) */
   refetch: RefetchDetail;
@@ -210,12 +210,12 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
   useEffect(() => {
     if (ended && endingByMe) onEnded();
   }, [ended, endingByMe, onEnded]);
-  // 끝났으면 409, 503 알림창은 거두고 a8 하나만(두 알림창을 겹쳐 띄우지 않음, negotiateFlowRules)
+  // 끝났으면 실패 알림창은 거두고 a8 하나만(두 알림창을 겹쳐 띄우지 않음, negotiateFlowRules)
   const unread = detailUnread(unreadAt, detailUpdatedAt);
-  // 409(a6, a9)와 5번 넘김(N2)은 그 알림창이 다시 읽기를 맡으므로 그대로 두고, 그 밖에는 다시 읽기부터
+  // 409(a6, a9)와 역제안 5번 다 씀은 그 알림창이 다시 읽기를 맡으므로 그대로 두고, 그 밖에는 다시 읽기부터
   const unreadNotice = unread && rawProblem !== 'conflict' && rawProblem !== 'counterLimit';
   const shownProblem = unreadNotice ? null : visibleProblem(problem, ended);
-  /** a8 「협상이 끝났어요」: 보는 도중 끝났고 내가 끝낸 것이 아니며, 다른 알림창(5번 넘김 N2 등)이 떠 있지 않을 때 */
+  /** a8 「협상이 끝났어요」: 보는 도중 끝났고 내가 끝낸 것이 아니며, 다른 알림창이 떠 있지 않을 때 */
   const endedNotice = endedNoticeVisible({ ended, endingByMe, closed: endedNoticeClosed, problem });
 
   const fail = (error: unknown, agreeOfferId?: number) => {
@@ -234,7 +234,7 @@ export function useNegotiateFlow({ contractId, detail, peerCall, onEnded, refetc
   };
 
   /**
-   * a6, a9 「다시 불러오기」: 다시 읽은 뒤에 닫고, 쓰던 역제안을 닫고, 읽은 구역으로 바로. 읽지 못하면 알림창과 쓰던 조건을 그대로 두고 다시 누르게 한다.
+   * a6, a9 「다시 불러오기」, 역제안 5번 다 씀 「받은 제안 보기」: 다시 읽은 뒤에 닫고, 쓰던 역제안을 닫고, 읽은 구역으로 바로. 읽지 못하면 알림창과 쓰던 조건을 그대로 두고 다시 누르게 한다.
    * 요청 뒤 못 읽은 상세(unreadNotice)도 이것으로 읽는데, 그때는 쓰던 조건이 틀렸다는 뜻이 아니라 받은 제안이 그대로면 쓰던 것을 남긴다
    */
   const reload = () => {

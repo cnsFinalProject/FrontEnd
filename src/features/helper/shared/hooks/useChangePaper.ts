@@ -9,13 +9,7 @@ import { useIsFocused } from 'expo-router';
 
 import { changeKeys, fetchChangePaperBytes, getChangePaper } from '@/api/change';
 import { throwIfAborted } from '@/api/document';
-import {
-  generatingAsNull,
-  isOriginalGenerating,
-  ORIGINAL_GENERATING_POLL_MS,
-  originalState,
-  type OriginalRead,
-} from '@/features/sign/shared/hooks/originalState';
+import { generatingAsNull, originalPollMs, originalState, type OriginalRead } from '@/features/sign/shared/hooks/originalState';
 import { normalizeSha256, sha256HexAsync, type Sha256Digest } from '@/lib/sha256';
 
 /** 앱(crypto.subtle 이 없음)의 지문 계산: expo-crypto 기기 계산 */
@@ -40,7 +34,7 @@ export function useChangePaper(contractId: number, version: number | null) {
     networkMode: 'always',
     retry: false,
     gcTime: 0,
-    refetchInterval: (query) => (focused && isOriginalGenerating(query.state.data) ? ORIGINAL_GENERATING_POLL_MS : false),
+    refetchInterval: (query) => focused && originalPollMs(query.state.data, query.state.error),
   });
   const serverHash = normalizeSha256(paper.data?.docHash) ?? '';
 
@@ -77,7 +71,7 @@ export function useChangePaper(contractId: number, version: number | null) {
   return {
     /** 받은 원문. 아직 없거나 만드는 중이면 undefined */
     original: paper.data ?? undefined,
-    state: originalState({ original: paper.data, originalFailed: paper.isError, computed: hash.data, hashFailed: hash.isError }),
+    state: originalState({ original: paper.data, originalFailed: paper.isError, originalError: paper.error, computed: hash.data, hashFailed: hash.isError }),
     /** 서버가 지금 원문이라고 준 지문(소문자). 아직 없거나 지문 모양이 아니면 빈 글 */
     serverHash,
     busy: paper.isFetching || hash.isFetching,

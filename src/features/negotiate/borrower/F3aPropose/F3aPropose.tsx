@@ -19,6 +19,7 @@ import { counterUsedUp, writeBlockedByCounter } from '../../shared/hooks/negotia
 import { refillTerms } from '../../shared/hooks/offerForm';
 import { type RefetchDetail, useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
 import { useOfferDialog } from '../../shared/hooks/useOfferDialog';
+import { CounterLimitNotice } from '../../shared/parts/CounterLimitNotice';
 import { WaitingPlate } from '../../shared/parts/NegotiatePlates';
 import { UnreadNotice } from '../../shared/parts/UnreadNotice';
 import {
@@ -29,7 +30,6 @@ import {
   A7AgreeFailed,
   A8Ended,
   A9Disconnect,
-  CounterLimitEnded,
   CounterUsedUp,
 } from './F3aPropose.dialogs';
 import { styles } from './F3aPropose.styles';
@@ -202,7 +202,7 @@ export function F3aPropose({ contractId, detail, refetch, detailUpdatedAt, entry
         onRetry={flow.retryAgree}
         onClose={flow.closeProblem}
       />
-      <CounterLimitEnded visible={flow.problem === 'counterLimit'} onShow={flow.showEnded} />
+      <CounterLimitNotice visible={flow.problem === 'counterLimit'} busy={flow.reloading} failed={flow.reloadFailed} onReload={flow.reload} onHome={flow.goHome} />
       <A8Ended visible={flow.endedNotice} onShow={flow.showEnded} onHome={flow.goHome} />
     </Page>
   );

@@ -22,6 +22,7 @@ import { StepProgress } from '@/ui/StepProgress';
 import { A0NoMainAccount } from '../shared/A0NoMainAccount';
 import { errorCode, onboardingStep, toastConnectError } from '../shared/connectErrors';
 import { CONNECT_STEPS } from '../shared/connectSteps';
+import { goRegisterAccount } from '../shared/registerAccount';
 import { styles } from './F2aChoose.styles';
 import { MethodCard } from './parts/MethodCard';
 
@@ -137,9 +138,8 @@ export function F2aChoose({ openNoAccount = false }: { openNoAccount?: boolean }
         visible={noAccount}
         onClose={() => setNoAccount(false)}
         onRegister={() => {
-          // Me.nextStep=ACCOUNT(가입 대기)라 F1c 주계좌 고르기(/(auth)/account, #19)로 보낸다. 등록 뒤 돌아오는 길은 F1c 화면이 정한다
           setNoAccount(false);
-          router.push('/(auth)/account');
+          goRegisterAccount(me.data);
         }}
       />
     </Page>

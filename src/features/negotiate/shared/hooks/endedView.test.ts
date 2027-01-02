@@ -69,19 +69,10 @@ test('24시간 지남: 답을 기다리던 제안을 받은 쪽으로 고르고,
   assert.deepEqual(lender({ ...expired, turnRole: 'LENDER' }), unknown);
 });
 
-test('F3f s2 역제안 5번 넘김: 피그마 2029:23 글, 이유 타일 없음, 두 쪽 같은 글', () => {
+test('서버가 옛 값 COUNTER_LIMIT 을 주면 모르는 이유처럼 이유 없이 끝났다고만(F-CTR-12, 5번을 다 써도 깨지지 않음)', () => {
   const limit = { endReason: 'COUNTER_LIMIT', endedByRole: null } as const;
-  assert.deepEqual(lender(limit), {
-    screen: 'F3f',
-    kind: 'counterLimit',
-    otter: 'scratchSweat',
-    lead: { kind: 'note', text: '역제안 5번을 다 썼어요' },
-    title: '약속이\n깨졌어요',
-    foot: '11월 19일 18:40에 끝났어요',
-    reason: null,
-    step: 1,
-  });
-  assert.deepEqual(view(limit), lender(limit));
+  assert.deepEqual(lender(limit), { screen: 'F3d', kind: 'd1', lead: '11월 19일 18:40에 협상이 끝났어요', title: '하린님과의 협상이\n끝났어요' });
+  assert.equal(view(limit)?.kind, 'd1');
 });
 
 test('F3f 상대가 거절, 상대가 연결 끊음: 피그마 2029:57, 2029:91 글', () => {
@@ -156,10 +147,10 @@ test('내 안전 멈춤은 null(서명 쪽 멈춤 화면), 시각이 없으면 �
   assert.equal(lead(view({ endReason: null, endedByRole: null, endedAt: null })), '협상이 끝났어요');
 });
 
-test('지우는 날 줄: 한국 날짜로, 그때가 되면 「지워졌어요」, 없으면 null', () => {
+test('지우는 날 줄: 한국 날짜로, 그때가 되면 「지워졌어요」, 없으면 null. 약속도 같이 지운다(F-CTR-14)', () => {
   const end = Date.parse('2026-12-19T09:40:00Z');
-  assert.deepEqual(purgeNote('2026-12-19T09:40:00Z', end - 1), { text: '협상 기록은 12월 19일에 지워져요', purged: false });
-  assert.deepEqual(purgeNote('2026-12-19T09:40:00Z', end), { text: '협상 기록이 지워졌어요', purged: true });
-  assert.equal(purgeNote('2026-12-19T15:30:00Z', end)?.text, '협상 기록은 12월 20일에 지워져요');
+  assert.deepEqual(purgeNote('2026-12-19T09:40:00Z', end - 1), { text: '약속과 협상 기록은 12월 19일에 지워져요', purged: false });
+  assert.deepEqual(purgeNote('2026-12-19T09:40:00Z', end), { text: '약속과 협상 기록이 지워졌어요', purged: true });
+  assert.equal(purgeNote('2026-12-19T15:30:00Z', end)?.text, '약속과 협상 기록은 12월 20일에 지워져요');
   assert.equal(purgeNote(null, end), null);
 });

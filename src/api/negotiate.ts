@@ -31,7 +31,7 @@ import type {
 
 const contractPath = (contractId: number, action: string) => `/contracts/${encodeURIComponent(String(contractId))}/${action}`;
 
-/** API-CTR-15 조건 제안. INVALID_STATE(내 차례가 아님), VERSION_CONFLICT(409), TERMS_INVALID(422), COUNTER_LIMIT_EXCEEDED(409, 계약 파기) */
+/** API-CTR-15 조건 제안. INVALID_STATE(내 차례가 아님), VERSION_CONFLICT(409), TERMS_INVALID(422), COUNTER_LIMIT_EXCEEDED(409, 협상은 그대로) */
 export async function sendOffer(contractId: number, body: OfferRequest): Promise<OfferResult> {
   if (USE_MOCK) return mockCall((flags) => store.sendOffer(contractId, body, flags));
   return request<OfferResult>(contractPath(contractId, 'offers'), { method: 'POST', body });

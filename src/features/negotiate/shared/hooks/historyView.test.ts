@@ -77,7 +77,7 @@ test('끝난 협상(피그마 1258:46295): 머리, 대화 줄, 마지막 조건,
     '3월 31일까지 3번',
   ]);
   assert.deepEqual(result.final?.lines[0], { name: '1회차', date: '1월 31일', amount: '10만 원' });
-  assert.equal(result.note, '두 분만 볼 수 있어요. 협상 기록은 12월 19일에 지워져요');
+  assert.equal(result.note, '두 분만 볼 수 있어요. 약속과 협상 기록은 12월 19일에 지워져요');
 });
 
 test('빌리는 사람이 보면 좌우만 바뀐다', () => {
@@ -239,5 +239,5 @@ test('지우는 날이 지났는지와 a1 글', () => {
   assert.equal(isPurged(purge, Date.parse(purge) - 1), false);
   assert.equal(isPurged(purge, Date.parse(purge)), true);
   assert.equal(isPurged(null, Date.now()), false);
-  assert.equal(purgedBody(purge), '끝난 협상 기록은 30일이 지나면 지워요.\n12월 19일에 지웠어요.');
+  assert.equal(purgedBody(purge), '끝난 협상은 30일이 지나면 약속과 기록을 함께 지워요.\n12월 19일에 지웠어요.');
 });

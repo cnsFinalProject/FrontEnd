@@ -4,24 +4,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type * as Client from '../../../api/client.ts';
 import type * as DocumentApi from '../../../api/document.ts';
 import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
+import type * as OriginalMock from '../../../api/mock/fixtures/original.ts';
 import type * as SignMock from '../../../api/mock/fixtures/sign.ts';
 import type * as SignSeeds from '../../../api/mock/fixtures/signSeeds.ts';
 import type * as SignApi from '../../../api/sign.ts';
 import type * as DevState from '../../../store/devState.ts';
 import type * as OriginalStateModule from './hooks/originalState.ts';
 import type * as ToastStore from '../../../ui/toast.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
 
 const { downloadBytes, fetchOriginalBytes, throwIfAborted } = real<typeof DocumentApi>('api/document');
 const { getNegotiateContract, resetNegotiateMock, simulateNegotiatePeer } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const signMock = real<typeof SignMock>('api/mock/fixtures/sign');
 const { simulateSignPeer } = signMock;
+const originalMock = real<{ -readonly [K in keyof typeof OriginalMock]: (typeof OriginalMock)[K] }>('api/mock/fixtures/original');
+const { getOriginal } = originalMock;
 const { SIGN_SEED_IDS } = real<typeof SignSeeds>('api/mock/fixtures/signSeeds');
 const { signKeys } = real<typeof SignApi>('api/sign');
 const { useDevState, getDevFlags } = real<typeof DevState>('store/devState');
 const { useToastStore } = real<typeof ToastStore>('ui/toast');
+const { apiError } = real<typeof Client>('api/client');
 const { generatingAsNull, originalState } = real<typeof OriginalStateModule>('features/sign/shared/hooks/originalState');
 
 const ROUTE = { path: 'features/sign/shared/SignRoute', name: 'SignRoute' };
@@ -51,6 +56,7 @@ test.beforeEach(() => {
 });
 test.afterEach(async () => {
   await closeScreens();
+  originalMock.getOriginal = getOriginal;
   useDevState.setState({ networkError: false, originalGenerating: false, originalHashMismatch: false, originalFetchFail: false, reopenReplyLost: false, counterUsedUp: false });
 });
 
@@ -90,11 +96,71 @@ test('서버 지문이 다르면 종이를 보이지 않고 「다시 받기」,
   assert.ok(await screen.until(() => paperShown(screen)));
 });
 
+test('지문이 다를 때 안내: 역제안이 남았거나 모르면 다시 협상, 다 썼으면 막힌 다시 협상 대신 약속 취소', async () => {
+  const REOPEN = '계속 다르면 다시 협상해 주세요';
+  const CANCEL = '계속 다르면 약속을 취소하고 새로 맺어 주세요';
+  useDevState.setState({ originalHashMismatch: true });
+  for (const used of [false, true]) {
+    useDevState.setState({ counterUsedUp: used });
+    const { screen } = await open();
+    await openOriginal(screen);
+    assert.ok(await screen.until(() => screen.has('받은 원문이 서버 원문과 달라요')));
+    assert.deepEqual([screen.has(REOPEN), screen.has(CANCEL)], [!used, used]);
+    assert.equal(screen.canPress('고칠 곳이 있어요, 다시 협상'), !used);
+    // 안내한 길이 실제로 있다
+    assert.equal(screen.canPress('약속 취소'), true);
+    await closeScreens();
+  }
+});
+
 test('원문을 만드는 중이면 안내하고, 다 만들면 다시 읽어 보인다', async () => {
   useDevState.setState({ originalGenerating: true });
   const { screen } = await open();
   await openOriginal(screen);
   assert.ok(await screen.until(() => screen.has('원문을 만들고 있어요')));
+  useDevState.setState({ originalGenerating: false });
+  assert.ok(await screen.until(() => paperShown(screen), 6_000));
+});
+
+test('만드는 중에 볼 수 없게 되면(403, 404) 「만들고 있어요」에 머물지 않고 「다시 받기」, 저절로 다시 읽지 않는다', async () => {
+  for (const [code, status] of [['NOT_PARTY', 403], ['DOCUMENT_NOT_FOUND', 404]] as const) {
+    useDevState.setState({ originalGenerating: true });
+    const { screen } = await open();
+    await openOriginal(screen);
+    assert.ok(await screen.until(() => screen.has('원문을 만들고 있어요')));
+    let reads = 0;
+    originalMock.getOriginal = () => {
+      reads += 1;
+      throw apiError(code, '', status);
+    };
+    assert.ok(await screen.until(() => screen.has('원문을 받지 못했어요'), 6_000), code);
+    assert.equal(screen.has('원문을 만들고 있어요'), false);
+    const seen = reads;
+    await screen.wait(3_600);
+    assert.equal(reads, seen);
+    originalMock.getOriginal = getOriginal;
+    useDevState.setState({ originalGenerating: false });
+    await screen.press('다시 받기');
+    assert.ok(await screen.until(() => paperShown(screen)));
+    await closeScreens();
+  }
+});
+
+test('만드는 중에 연결이 잠깐 끊긴 것은 「만들고 있어요」 그대로 두고 계속 다시 읽는다', async () => {
+  useDevState.setState({ originalGenerating: true });
+  const { screen } = await open();
+  await openOriginal(screen);
+  assert.ok(await screen.until(() => screen.has('원문을 만들고 있어요')));
+  let reads = 0;
+  originalMock.getOriginal = () => {
+    reads += 1;
+    throw apiError('NETWORK_ERROR', '', 0);
+  };
+  assert.ok(await screen.until(() => reads > 0, 6_000));
+  await screen.wait(50);
+  assert.ok(screen.has('원문을 만들고 있어요'));
+  assert.equal(screen.has('원문을 받지 못했어요'), false);
+  originalMock.getOriginal = getOriginal;
   useDevState.setState({ originalGenerating: false });
   assert.ok(await screen.until(() => paperShown(screen), 6_000));
 });
@@ -143,6 +209,22 @@ test('상세도 원문도 읽지 못하면 「불러오지 못했어요」, 다�
   useDevState.setState({ networkError: false });
   await screen.press('다시 불러오기');
   assert.ok(await screen.until(() => screen.has('이자 없이 빌려줘요')));
+});
+
+test('주소로 바로 열었는데 처음 읽기가 실패하면 앱바 뒤로는 홈. 앞 화면이 있으면 그리로(Page 기본값)', async () => {
+  useDevState.setState({ networkError: true });
+  for (const stacked of [false, true]) {
+    setCanGoBack(stacked);
+    const screen = await openScreen(ROUTE, { contractId: id }, newClient());
+    assert.equal(screen.parts('Page')[0].onBack === undefined, stacked);
+    assert.ok(await screen.until(() => screen.canPress('다시 불러오기')));
+    assert.equal(screen.parts('Page')[0].onBack === undefined, stacked);
+    if (!stacked) {
+      await screen.back();
+      assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+    }
+    await closeScreens();
+  }
 });
 
 test('「고칠 곳이 있어요, 다시 협상」 → a3 → 두 번 눌러도 한 번만 풀고, 내 차례인 협상 화면으로(상대가 풀었다는 토스트 없음)', async () => {

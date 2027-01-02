@@ -114,8 +114,9 @@ export function NegotiateRoute({ contractId, from }: Props) {
     );
   }
   if (!detail || !stage || mode === null || redirect || waitsRead) {
+    // 앞 화면이 있으면 그리로(Page 기본값), 주소로 바로 열어 없으면 홈으로. 그러지 않으면 계속 읽지 못할 때 나갈 길이 없다
     return (
-      <Page title="조건 협상" progress={progress}>
+      <Page title="조건 협상" progress={progress} onBack={router.canGoBack() ? undefined : goHome}>
         <View style={styles.message}>
           {(contract.isError && !detail) || (waitsRead && !held) ? (
             <>

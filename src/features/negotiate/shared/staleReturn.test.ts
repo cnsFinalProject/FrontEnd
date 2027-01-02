@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import type * as NegotiateMock from '../../../api/mock/fixtures/negotiate.ts';
 import type * as DevState from '../../../store/devState.ts';
-import { closeScreens, openScreen, query, real } from '../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, openScreen, query, real, setCanGoBack } from '../../connect/shared/testing/renderScreen.ts';
 
 const { NEGOTIATE_SEED_IDS, resetNegotiateMock } = real<typeof NegotiateMock>('api/mock/fixtures/negotiate');
 const { useDevState } = real<typeof DevState>('store/devState');
@@ -60,4 +60,22 @@ test('F3b s1: 그렇게 돌아와 못 읽으면 잠긴 채 남지 않고 「불�
   useDevState.setState({ networkError: false });
   await screen.run((notice()?.primary as { onPress: () => void }).onPress);
   assert.ok(await screen.until(() => screen.navigations.length > 0));
+});
+
+test('주소로 바로 열었는데 처음 읽기가 실패하면 앱바 뒤로는 홈. 앞 화면이 있으면 그리로(Page 기본값)', async () => {
+  resetNegotiateMock();
+  useDevState.setState({ networkError: true });
+  for (const stacked of [false, true]) {
+    setCanGoBack(stacked);
+    const screen = await openScreen(ROUTE, { contractId }, new query.QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    // 불러오는 중에도 나갈 수 있다
+    assert.equal(screen.parts('Page')[0].onBack === undefined, stacked);
+    assert.ok(await screen.until(() => screen.canPress('다시 불러오기')));
+    assert.equal(screen.parts('Page')[0].onBack === undefined, stacked);
+    if (!stacked) {
+      await screen.back();
+      assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: '/(tabs)/home' }]);
+    }
+    await screen.close();
+  }
 });

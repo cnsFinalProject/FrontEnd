@@ -258,7 +258,7 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
         {original ? (
           <SummaryCard terms={original.terms} myRole={detail.myRole} myName={myName} peerName={peerName} />
         ) : (
-          <OriginalMessage state={doc.state} busy={doc.busy} onReload={() => void doc.reload()} />
+          <OriginalMessage state={doc.state} reopenBlocked={reopenBlocked} busy={doc.busy} onReload={() => void doc.reload()} />
         )}
       </View>
       <View style={styles.actions}>
@@ -308,7 +308,7 @@ export function ReadAndSign({ contractId, detail, sending, unread, ended, reload
               </View>
             </>
           ) : (
-            <OriginalMessage state={doc.state} noContent={doc.state.kind === 'verified'} busy={doc.busy} onReload={() => void doc.reload()} />
+            <OriginalMessage state={doc.state} reopenBlocked={reopenBlocked} noContent={doc.state.kind === 'verified'} busy={doc.busy} onReload={() => void doc.reload()} />
           )}
           <View style={styles.actions}>
             <Button
@@ -340,18 +340,22 @@ const MESSAGES: Record<Exclude<OriginalState['kind'], 'verified'>, { title: stri
   mismatch: { title: '받은 원문이 서버 원문과 달라요', sub: '다른 문서에 서명하지 않도록 다시 받아 주세요. 계속 다르면 다시 협상해 주세요', reload: true },
 };
 
+/** 역제안을 5번 다 써 「다시 협상」이 막혔을 때의 지문 다름 안내. 약속 취소는 이 화면 맨 아래에 있다 */
+const MISMATCH_BLOCKED_SUB = '다른 문서에 서명하지 않도록 다시 받아 주세요. 계속 다르면 약속을 취소하고 새로 맺어 주세요';
+
 /** 원문 자리 안내. noContent = 지문은 맞는데 원문 글(content)이 오지 않음(실제 API 가 가안 칸을 주기 전) */
-function OriginalMessage({ state, noContent = false, busy, onReload }: { state: OriginalState; noContent?: boolean; busy: boolean; onReload: () => void }) {
+function OriginalMessage({ state, reopenBlocked, noContent = false, busy, onReload }: { state: OriginalState; reopenBlocked: boolean; noContent?: boolean; busy: boolean; onReload: () => void }) {
   const message =
     state.kind === 'verified'
       ? noContent
         ? { title: '원문 글을 아직 보여 드릴 수 없어요', sub: '원문 확인은 마쳤어요', reload: false }
         : MESSAGES.checking
       : MESSAGES[state.kind];
+  const sub = state.kind === 'mismatch' && reopenBlocked ? MISMATCH_BLOCKED_SUB : message.sub;
   return (
     <View style={styles.message} accessibilityLiveRegion="polite">
       <Text style={[styles.messageTitle, keepAll]}>{message.title}</Text>
-      {message.sub ? <Text style={[styles.messageSub, keepAll]}>{message.sub}</Text> : null}
+      {sub ? <Text style={[styles.messageSub, keepAll]}>{sub}</Text> : null}
       {message.reload ? <Button label="다시 받기" kind="white" onPress={onReload} busy={busy} /> : null}
     </View>
   );

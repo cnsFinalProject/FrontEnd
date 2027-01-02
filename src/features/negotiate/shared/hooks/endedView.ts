@@ -1,7 +1,7 @@
 // 협상 종료 화면 글 고르기 표(순수 함수), F3c(내가 끝냄), F3d(상대 쪽), F3f(이유별), 주인 진성민
 // 사용자 12.17 결정 4: 한 틀(parts/EndedFrame) + 이 표(끝난 이유 × 누가)로 그린다. F3f 가 그린 이유는 모두 F3f 글, 나머지만 F3c, F3d 글이다:
 //   F3c = r1 내가 거절, r3 내 차례에 24시간 / F3d = d1 이유를 숨김, d2 24시간이 지났는데 답을 기다리던 제안이 없었거나(제안 전, 거둔 뒤, 합의를 푼 뒤) 모름
-//   F3f = s1 상대 차례에 24시간, s2 역제안 5번 넘김, 상대가 거절, 상대가 연결 끊음, 내가 연결 끊음, 내가 서명 전에 그만둠
+//   F3f = s1 상대 차례에 24시간, 상대가 거절, 상대가 연결 끊음, 내가 연결 끊음, 내가 서명 전에 그만둠
 // 고르는 값: endReason, endedByRole, 마지막 제안과 끝날 때 남은 turnRole(24시간 지남에서 누가 답하지 않았는지, silentRole, MISSING.md M4), myRole.
 // 글은 피그마 1208 「F3c」(2029:707~720), 「F3d」(2029:725~738), 「F3f」(1258:46433, 2029:23~198) 12.16 말풍선 규격.
 // 상대의 안전 멈춤(SAFETY_STOP)과 서명 전 그만둠(QUIT)은 둘 다 이유 없이 「협상이 끝났어요」(d1)로 똑같이 보인다.
@@ -9,7 +9,8 @@
 // (기능명세 F-CTR-15, API 공통 데이터 정의 ContractCard 「SAFETY_STOP은 상대에게 다른 협상 종료와 구분되지 않게 보여 준다」).
 // API v0.6.46 부터 서버도 상대에게는 SAFETY_STOP 대신 QUIT 을 준다. 그래서 피그마 F3f 변형 「하린님이 그만뒀어요」(2029:159)는 쓰지 않는다:
 // QUIT 을 받은 사람은 상대가 그만둔 것인지 안전 확인에서 멈춘 것인지 알 수 없고, 명세는 「그냥 협상 종료로만」이다. d1 에는 이유 타일도 붙이지 않는다.
-// 상대의 거절, 연결 끊음, 24시간 지남, 5번 넘김은 이유를 보인다. 피그마 F3d 메모 1258:3893 「이유는 보이지 않음」은 명세보다 앞선 글이라 이 네 경우에는 따르지 않는다(12.17 점검 확인 2).
+// 상대의 거절, 연결 끊음, 24시간 지남은 이유를 보인다. 피그마 F3d 메모 1258:3893 「이유는 보이지 않음」은 명세보다 앞선 글이라 이 세 경우에는 따르지 않는다(12.17 점검 확인 2).
+// 피그마 F3f s2 「약속이 깨졌어요」(역제안 5번 넘김)는 그리지 않는다. 5번을 다 써도 협상은 끝나지 않는다(F-CTR-12). 서버가 옛 값 COUNTER_LIMIT 을 주면 모르는 이유처럼 d1.
 // 내 안전 멈춤(SAFETY_STOP)은 이 화면이 아니라 서명 쪽 멈춤(F4b, F4m)이라 null.
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
@@ -40,15 +41,14 @@ export type EndedReasonRow = {
 /** F3f: 첫 줄 = 누가, 큰 문장 = 무슨 일, 아래 작은 줄 = 끝난 때, 판 맨 위 = 이유 타일 */
 export type ReasonView = {
   screen: 'F3f';
-  kind: 'expired' | 'counterLimit' | 'peerRejected' | 'peerDenied' | 'iDenied' | 'iQuit';
-  otter: 'peek' | 'scratchSweat' | 'comfort';
+  kind: 'expired' | 'peerRejected' | 'peerDenied' | 'iDenied' | 'iQuit';
+  otter: 'peek' | 'comfort';
   /** 상대가 한 일이면 사람 줄(이름 원 + 이름 + 글), 아니면 글 한 줄 */
   lead: { kind: 'person'; name: string; text: string } | { kind: 'note'; text: string };
   title: string;
   /** 「11월 19일 18:40에 끝났어요」. 시각이 없으면 null(줄을 숨김) */
   foot: string | null;
-  /** 이유 타일. 5번 넘김은 없음(사용자 12.16, 카드 뺌) */
-  reason: EndedReasonRow | null;
+  reason: EndedReasonRow;
   /** 진행바 칸(0부터). 협상 = 1, 서명 전 그만둠 = 2 */
   step: 1 | 2;
 };
@@ -142,28 +142,26 @@ export function endedView({ endReason, endedByRole, turnRole, latestOffer, myRol
       const reason: EndedReasonRow = { icon: 'clock', title: '24시간 동안 답이 없었어요', sentSub: sentText(latestOffer, myRole) };
       return { screen: 'F3f', kind: 'expired', otter: 'peek', lead: peer('님이 답하지 않았어요'), title: '24시간이 지나\n협상이 끝났어요', foot, reason, step: 1 };
     }
-    case 'COUNTER_LIMIT':
-      return { screen: 'F3f', kind: 'counterLimit', otter: 'scratchSweat', lead: { kind: 'note', text: '역제안 5번을 다 썼어요' }, title: '약속이\n깨졌어요', foot, reason: null, step: 1 };
     default:
       break;
   }
-  // 상대의 안전 멈춤, 상대의 서명 전 그만둠, 모르는 이유(누가 끝냈는지 없음 포함): 이유 없이
+  // 상대의 안전 멈춤, 상대의 서명 전 그만둠, 모르는 이유(누가 끝냈는지 없음, 옛 COUNTER_LIMIT 포함): 이유 없이
   return { screen: 'F3d', kind: 'd1', lead: at ? `${at}협상이 끝났어요` : '협상이 끝났어요', title: ended };
 }
 
-/** 「협상 기록은 12월 19일에 지워져요」. 지우는 날(offersPurgeAt)이 없으면 null(줄을 숨김) */
+/** 「약속과 협상 기록은 12월 19일에 지워져요」(F-CTR-14, 끝난 지 30일 뒤 약속까지 지운다). 지우는 날(offersPurgeAt)이 없으면 null(줄을 숨김) */
 export function purgeLine(offersPurgeAt: string | null | undefined): string | null {
   const time = parseDeadline(offersPurgeAt);
   if (time === null) return null;
-  return `협상 기록은 ${longDate(kstDateOf(time))}에 지워져요`;
+  return `약속과 협상 기록은 ${longDate(kstDateOf(time))}에 지워져요`;
 }
 
 export type PurgeNote = { text: string; purged: boolean };
 
-/** 종료 화면 판 아래 줄: 지우는 때 전이면 purgeLine, 지났으면 「협상 기록이 지워졌어요」(purged) */
+/** 종료 화면 판 아래 줄: 지우는 때 전이면 purgeLine, 지났으면 「약속과 협상 기록이 지워졌어요」(purged) */
 export function purgeNote(offersPurgeAt: string | null | undefined, now: number): PurgeNote | null {
   const time = parseDeadline(offersPurgeAt);
   const text = purgeLine(offersPurgeAt);
   if (time === null || text === null) return null;
-  return now >= time ? { text: '협상 기록이 지워졌어요', purged: true } : { text, purged: false };
+  return now >= time ? { text: '약속과 협상 기록이 지워졌어요', purged: true } : { text, purged: false };
 }

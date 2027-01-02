@@ -1,8 +1,8 @@
 // F3a 알림창 a1~a9, 피그마 1208 프론트 F3a 1258:3078 (a1 1258:27248 … a9 1258:28882), 빌리는 사람, 주인 진성민
 // 머리 글은 피그마대로: a2, a2b, a4, a5, a9 「확인」, a3, a3b 「되돌리기」, a1, a6, a7, a8 머리 없음. 캐릭터 없음. 금액은 「30만 원」.
 // 피그마와 다르게 한 곳: a2b 끝 문장 「협상 3/5를 써요」 → 「지금 역제안이 N번 남았어요」(12.17 결정 1, 서버 값 그대로),
-// a8 본문은 F3b a8 글 「약속은 맺지 않았고 오간 돈도 없어요.」로(F3a 글은 5번 넘김, 연결 끊음에 틀린 말이라, prep 3-1 #7),
-// 역제안 다 씀(F3b a1 글)과 5번 넘김(F3f N2 글)은 F3a 에 그림이 없어 F3b, F3f 글을 그대로 쓴다.
+// a8 본문은 F3b a8 글 「약속은 맺지 않았고 오간 돈도 없어요.」로(F3a 글은 연결 끊음에 틀린 말이라, prep 3-1 #7),
+// 역제안 다 씀은 F3a 에 그림이 없어 F3b a1 글을 그대로 쓴다. 보낸 뒤에 안 5번 다 씀은 shared/parts/CounterLimitNotice.
 
 import type { Offer, OfferTerms } from '@/types';
 import { Sheet } from '@/ui/Sheet';
@@ -188,20 +188,6 @@ export function CounterUsedUp({ visible, onClose, onAgree, onReject }: DialogPro
       primary={{ label: '이 조건으로 합의', onPress: onAgree }}
       secondary={{ label: '거절하기', onPress: onReject }}
       onClose={onClose}
-    />
-  );
-}
-
-/** 역제안을 보냈는데 5번 넘김(COUNTER_LIMIT_EXCEEDED, F3f N2 글) → 끝난 이유 보기 */
-export function CounterLimitEnded({ visible, onShow }: { visible: boolean; onShow: () => void }) {
-  return (
-    <Sheet
-      visible={visible}
-      tag="협상 횟수"
-      title="역제안을 더 보낼 수 없어요"
-      body={'그사이 두 분이 역제안 5번을 다 써서\n약속이 깨졌어요.'}
-      primary={{ label: '끝난 이유 보기', onPress: onShow }}
-      onClose={onShow}
     />
   );
 }

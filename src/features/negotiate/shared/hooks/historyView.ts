@@ -41,9 +41,9 @@ export function isPurged(offersPurgeAt: string | null | undefined, now: number):
   return time !== null && now >= time;
 }
 
-/** a1 본문 「끝난 협상 기록은 30일이 지나면 지워요. / 12월 19일에 지웠어요.」 */
+/** a1 본문 「끝난 협상은 30일이 지나면 약속과 기록을 함께 지워요. / 12월 19일에 지웠어요.」 */
 export function purgedBody(offersPurgeAt: string): string {
-  return `끝난 협상 기록은 30일이 지나면 지워요.\n${dateOf(offersPurgeAt)}에 지웠어요.`;
+  return `끝난 협상은 30일이 지나면 약속과 기록을 함께 지워요.\n${dateOf(offersPurgeAt)}에 지웠어요.`;
 }
 
 /** 값 칸 하나. before = 줄 그을 이전 값(바뀐 값만), marked = 「바뀜」을 붙일 줄 번호 */
