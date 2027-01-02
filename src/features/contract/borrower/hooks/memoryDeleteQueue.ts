@@ -5,7 +5,7 @@
 // flush 는 기다리던 지우기를 바로 보낸다(화면을 떠날 때). cancelAll 은 보내지 않고 버린다(도우미를 껐을 때: 서버가 기억한 답을 다 지운다).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
-/** 이미 지워진 기억한 답(API-AI-11 404) */
+/** 이미 지워진 기억한 답(API-AI-10, 11 404) */
 export const MEMORY_NOT_FOUND = 'MEMORY_NOT_FOUND';
 
 export type MemoryDeleteDeps<Handle> = {
@@ -20,7 +20,8 @@ export type MemoryDeleteDeps<Handle> = {
   clearTimer: (handle: Handle) => void;
 };
 
-function alreadyGone(error: unknown): boolean {
+/** 이미 지워진 답이라는 오류인지. 고치기 창(MemoryEditSheet)도 쓴다 */
+export function isMemoryGone(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === MEMORY_NOT_FOUND;
 }
 
@@ -29,7 +30,7 @@ export function createMemoryDeleteQueue<Handle>(deps: MemoryDeleteDeps<Handle>) 
 
   const dispatch = (memoryId: number) => {
     deps.send(memoryId).then(undefined, (error: unknown) => {
-      if (alreadyGone(error)) return;
+      if (isMemoryGone(error)) return;
       deps.show(memoryId);
       deps.failed();
     });
