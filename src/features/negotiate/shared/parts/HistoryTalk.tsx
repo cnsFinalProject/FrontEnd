@@ -3,7 +3,6 @@
 
 import { Text, View } from 'react-native';
 
-import { callName } from '@/domain/people';
 import { initialOf } from '@/ui/Avatar';
 import { CheckMark, CrossMark } from '@/ui/Marks';
 import { hangulWord, keepAll } from '@/ui/textWrap';
@@ -49,7 +48,7 @@ function Bubble({ offer }: { offer: OfferBubble }) {
     <View style={[styles.turn, mine && styles.turnMine]}>
       {mine ? null : (
         <View style={styles.avatar} aria-hidden>
-          <Text style={styles.initial}>{initialOf(callName(offer.who))}</Text>
+          <Text style={styles.initial}>{initialOf(offer.who)}</Text>
         </View>
       )}
       <View style={styles.column}>

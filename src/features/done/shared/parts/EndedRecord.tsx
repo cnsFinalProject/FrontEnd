@@ -6,7 +6,6 @@ import { Fragment, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 import type { ClosedPill } from '@/domain/closed';
-import { callName } from '@/domain/people';
 import { initialOf } from '@/ui/Avatar';
 import { DashedLine } from '@/ui/DashedLine';
 
@@ -41,7 +40,7 @@ export function EndedRecordTile({ peerName, peerLoginId, amount, dateLabel, date
         <View style={styles.peer}>
           {peerName ? (
             <View style={styles.face}>
-              <Text style={styles.faceText}>{initialOf(callName(peerName))}</Text>
+              <Text style={styles.faceText}>{initialOf(peerName)}</Text>
             </View>
           ) : null}
           <Text style={styles.value}>{peerName ?? ''}</Text>

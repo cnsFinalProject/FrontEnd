@@ -14,3 +14,11 @@ export function callName(name: string): string {
   const chars = Array.from(trimmed);
   return chars.length >= 3 ? chars.slice(1).join('') : trimmed;
 }
+
+/**
+ * 이름 동그라미에 넣는 글자: 부름말의 첫 글자(「이하린」 → 「하」). 한글 한 글자나 이모지 하나, 빈 값은 빈 글.
+ * 여기서 성을 빼므로 실명을 그대로 넘긴다(callName 을 먼저 부르면 네 글자 이름에서 두 번 빠진다)
+ */
+export function initialOf(name: string): string {
+  return Array.from(callName(name))[0] ?? '';
+}

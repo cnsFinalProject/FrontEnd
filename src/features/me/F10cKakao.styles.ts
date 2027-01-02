@@ -69,5 +69,6 @@ export const styles = StyleSheet.create({
   },
   kakaoPressed: { opacity: 0.85 },
   kakaoLabel: { ...typography.buttonWhiteLg, color: colors.kakaoText },
-  error: { ...typography.bodyStrong, color: colors.ink, textAlign: 'center', paddingHorizontal: layout.screenX, marginTop: spacing.lg },
+  message: { alignItems: 'center', gap: spacing.xs, paddingHorizontal: layout.screenX, paddingVertical: spacing.lg },
+  messageText: { ...typography.bodyStrong, color: colors.ink, textAlign: 'center' },
 });

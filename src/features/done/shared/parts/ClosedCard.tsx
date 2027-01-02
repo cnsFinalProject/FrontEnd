@@ -8,7 +8,6 @@ import { useState } from 'react';
 import { Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 
 import type { ClosedCardView, ClosedPill } from '@/domain/closed';
-import { callName } from '@/domain/people';
 import { Avatar, initialOf } from '@/ui/Avatar';
 import { InstallmentBar } from '@/ui/InstallmentBar';
 import { size, spacing, typography } from '@/ui/theme';
@@ -73,7 +72,7 @@ export function ClosedCard({ tone, top, peerName, peerLoginId, amount, under, ba
         {/* 폭이 모자라면 아이디가 줄어 「…」 로 비킨다. 금액은 자르지 않는다 */}
         <View style={styles.who}>
           <View style={styles.namePill}>
-            {peerName ? <Avatar name={callName(peerName)} size="md" /> : null}
+            {peerName ? <Avatar name={peerName} size="md" /> : null}
             <Text style={styles.name} numberOfLines={1}>
               {peerName ?? ''}
             </Text>
@@ -106,7 +105,7 @@ export function ClosedCard({ tone, top, peerName, peerLoginId, amount, under, ba
           <View style={styles.faces}>
             {faces.map((name, index) => (
               <View key={`${name}-${index}`} style={[styles.face, index > 0 && styles.faceNext]}>
-                <Text style={styles.faceText}>{initialOf(callName(name))}</Text>
+                <Text style={styles.faceText}>{initialOf(name)}</Text>
               </View>
             ))}
           </View>

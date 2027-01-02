@@ -1,17 +1,17 @@
 // 7m 묶음 조정 요청 받기, 피그마 1208 프론트 1258:13851(12.16), 빌려준 사람 화면, 주인 탁유진(18번)
 // 끝난 뒤와 끝난 까닭을 읽는 동안에는 마지막으로 그린 구역을 버튼만 끈 채 뒤에 둔다.
 // 받은 요청(s1) → 수락(a1) → 새 차용증 서명(s4, s4b, s4c) → 서명함(s1 변형), 또는 거절(s2, a3). 구역은 서버 상태로만 고른다(domain receivedView).
-// 끝난 요청은 a5(답 기한), a8(그 밖, 누구 때문인지와 까닭은 말하지 않음)로 알리고 약속 상세로 보낸다. 모두 바뀌었으면 토스트 뒤 약속 상세.
+// 끝난 요청은 a5(답 기한), a8(그 밖, 누구 때문인지와 까닭은 말하지 않음)로 알리고 약속 상세로 보낸다. 모두 바뀌었으면 완료 화면 7d(change/shared/R7dChanged, 7b 와 같음).
 // 다른 분의 이름, 수, 답은 읽지도 보이지도 않는다. 주소는 /contract/[id]/change/review, 이 화면을 고르는 곳은 change/shared/ReceivedChangeRoute.
 
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 
-import { appliedToast, rejectBody, shownDialog, type ReceivedDialog } from '@/domain/bundleReceived';
+import { rejectBody, shownDialog, type ReceivedDialog } from '@/domain/bundleReceived';
+import { R7dChanged } from '@/features/change/shared/R7dChanged';
 import { goHome } from '@/features/contract/shared/hooks/useDetailLinks';
 import { useNavigateOnce } from '@/lib/useNavigateOnce';
 import type { ChangeRequest, Contract } from '@/types';
-import { toast } from '@/ui/toast';
 
 import { useChangeSign } from './hooks/useChangeSign';
 import { useReceivedAnswer } from './hooks/useReceivedAnswer';
@@ -62,19 +62,13 @@ export function R7mBundleReceived({ contractId, detail, change }: Props) {
     onRejectFailed: () => setSheetOpen(false),
   });
 
-  // 더 볼 것이 없는 요청: 새 일정으로 바뀜, 내가 거절함, 어디서도 못 찾음
-  // TODO(결정필요): 모두 서명해 바뀐 뒤의 완료 화면 7d(진성민)가 아직 없어, 토스트로 알리고 약속 상세로 보낸다
-  const applied = view === 'applied';
-  const over = applied || view === 'rejected' || missing;
+  // 더 볼 것이 없는 요청: 내가 거절함, 어디서도 못 찾음. 새 일정으로 바뀌었으면 7d 를 그린다
+  const over = view === 'rejected' || missing;
   const settled = !data.sending;
   useEffect(() => {
     if (!focused || !over || !settled) return;
-    if (applied) {
-      const { message, sub } = appliedToast(call);
-      toast(message, { sub });
-    }
     leave();
-  }, [applied, call, focused, leave, over, settled]);
+  }, [focused, leave, over, settled]);
 
   const shown: ShownDialog | null = data.unread ? 'unread' : (shownDialog(opened, view) ?? sign.dialog);
   const close = () => setOpened(null);
@@ -102,6 +96,8 @@ export function R7mBundleReceived({ contractId, detail, change }: Props) {
     />
   );
 
+  // 이 약속의 바뀐 내용만 보인다. 함께 바뀐 다른 분의 약속은 말하지 않는다
+  if (view === 'applied') return <R7dChanged contractId={contractId} detail={data.detail} change={data.change} title="일정 바꾸기 요청" onBack={back} />;
   if (section === 'signed')
     return (
       <>

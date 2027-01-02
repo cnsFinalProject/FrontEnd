@@ -5,7 +5,6 @@
 
 import { Text, View } from 'react-native';
 
-import { callName } from '@/domain/people';
 import { moneyText } from '@/domain/money';
 import { summaryLines } from '@/domain/originalPaper';
 import type { OriginalTerms, PartyRole } from '@/types';
@@ -28,7 +27,7 @@ function Person({ name }: { name: string }) {
   return (
     <View style={styles.person}>
       <View style={styles.personAvatar} aria-hidden>
-        <Text style={styles.personInitial}>{initialOf(callName(name))}</Text>
+        <Text style={styles.personInitial}>{initialOf(name)}</Text>
       </View>
       <Text style={styles.personName}>{name}</Text>
     </View>

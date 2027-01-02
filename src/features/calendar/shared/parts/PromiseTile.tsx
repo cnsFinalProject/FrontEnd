@@ -4,7 +4,6 @@
 import { Pressable, Text, View } from 'react-native';
 
 import { DIRECTION_ROLE, itemLine, overdueNote } from '@/domain/calendar';
-import { callName } from '@/domain/people';
 import type { CalendarItem } from '@/types';
 import { Avatar } from '@/ui/Avatar';
 import { DashedLine } from '@/ui/DashedLine';
@@ -37,7 +36,7 @@ export function PromiseTile({ item, oneShot, onPress }: Props) {
     >
       <View style={styles.head}>
         <View style={styles.namePill}>
-          <Avatar name={callName(item.peerName)} size="md" />
+          <Avatar name={item.peerName} size="md" />
           <Text style={styles.name} numberOfLines={1}>
             {item.peerName}
           </Text>

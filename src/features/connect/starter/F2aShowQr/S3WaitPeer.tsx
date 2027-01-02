@@ -29,7 +29,7 @@ export function S3WaitPeer({ peerName, peerCall, clock, onDisconnect, disabled }
         {'상대방의 응답을\n기다리고 있어요'}
       </Text>
       <View style={styles.card}>
-        <PulseAvatar name={peerCall} />
+        <PulseAvatar name={peerName} />
         <Text style={styles.name}>{peerName}</Text>
         {clock ? (
           <View style={styles.time} accessible accessibilityLabel={`연결 ${clock}`}>

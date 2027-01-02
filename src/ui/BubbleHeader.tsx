@@ -16,7 +16,6 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
-import { callName } from '@/domain/people';
 
 import { initialOf } from './Avatar';
 import { styles } from './BubbleHeader.styles';
@@ -81,7 +80,7 @@ export function BubbleHeader({ title, lead, foot, otter, otterWidth, titleSize =
       {lead?.kind === 'person' ? (
         <View style={styles.person} accessible accessibilityLabel={`${lead.name} ${lead.text}`}>
           <View style={styles.personAvatar} aria-hidden>
-            <Text style={styles.personInitial}>{initialOf(callName(lead.name))}</Text>
+            <Text style={styles.personInitial}>{initialOf(lead.name)}</Text>
           </View>
           <Text style={styles.personName}>{lead.name}</Text>
           <Text style={styles.personText}>{lead.text}</Text>

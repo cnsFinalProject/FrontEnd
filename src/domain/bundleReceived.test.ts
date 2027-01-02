@@ -8,7 +8,6 @@ import {
   acceptCopy,
   answerFailure,
   answerNote,
-  appliedToast,
   balanceChangedCopy,
   changedLines,
   changedTotal,
@@ -227,7 +226,6 @@ test('a2, a5~a8, 결과 모름, 토스트', () => {
   assert.deepEqual([endedCopy('하린님').title, ...texts(endedCopy('하린님'))], ['하린님 요청이 원래대로 끝났어요', '*지금 일정 그대로예요.', '수락하고 서명했어도 없던 것이 돼요.']);
   assert.equal(unsureCopy('undo').title, '아직 확인하지 못했어요');
   assert.deepEqual(undoneToast('2027-02-11T11:14:00Z'), { message: '수락을 취소했어요', sub: '2월 11일 20:14까지 다시 답할 수 있어요' });
-  assert.equal(appliedToast('하린님').sub, '하린님까지 서명해서 새 차용증이 됐어요');
 });
 
 const error = (code: string, status: number) => ({ code, status });

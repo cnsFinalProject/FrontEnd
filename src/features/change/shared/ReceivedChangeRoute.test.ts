@@ -502,11 +502,25 @@ for (const scenario of ['7m-expired', '7m-ended'] as const)
     assert.deepEqual(screen.navigations, [LEAVE]);
   });
 
-test('모두 바뀐 요청은 한 번 알리고 약속 상세로', async () => {
+/** 완료 화면 7d. 약속 하나를 바꾼 요청(7b)과 같은 화면 */
+const CHANGED = (screen: Screen) => screen.has('두 분 모두 서명했어요') && screen.canPress('약속 보기');
+
+test('모두 바뀐 요청은 완료 화면 7d 로 보이고, 다른 분 이야기 없이 「약속 보기」로 약속 상세에 간다', async () => {
   const messages = toasts();
-  const { screen } = await openAt('7m-applied', (one) => one.navigations.length > 0, { requestId: CHANGE });
-  assert.equal(messages.length, 1);
+  const { screen } = await openAt('7m-applied', CHANGED, { requestId: CHANGE });
+  assert.ok(await screen.until(() => rows(screen).includes('새 차용증 보기')));
+  assert.deepEqual(messages, []);
+  assert.deepEqual(screen.navigations, []);
+  const words = ['Text', 'Row', 'CenterHead'].flatMap((name) => screen.parts(name)).map((part) => `${textOf(part.children)} ${part.title} ${part.sub}`).join(' ');
+  assert.doesNotMatch(words, /유나|다른 분|함께/);
+  await screen.press('약속 보기');
   assert.deepEqual(screen.navigations, [LEAVE]);
+});
+
+test('보는 동안 모두 서명해 바뀌면 나가지 않고 그 자리에서 완료 화면 7d 로 바뀐다', async () => {
+  const { screen } = await openAt('7m-live-applied', READY.signed);
+  assert.ok(await screen.until(() => CHANGED(screen), 16_000));
+  assert.deepEqual(screen.navigations, []);
 });
 
 test('보는 동안 끝나면 5초 다시 읽기로 안다', async () => {
@@ -524,9 +538,11 @@ test('서명한 뒤 끝나거나 바뀌면 서명함을 버튼만 끈 채 뒤에
     await reread(screen, client);
     assert.ok(
       await screen.until(() => {
+        // 완료 화면 7d 로 바뀌면 끝
+        if (patch.status === 'APPLIED' && CHANGED(screen)) return true;
         slipped ||= READY.request(screen) || !rows(screen).includes('수락하고 서명했어요');
         locked ||= !screen.canPress('수락 취소하기') && title(screen) === undefined;
-        return patch.status === 'APPLIED' ? screen.navigations.length > 0 : title(screen) === ENDED;
+        return title(screen) === ENDED;
       }),
     );
     assert.equal(slipped, false, `${patch.status} s1 으로 되돌아감`);
@@ -605,8 +621,8 @@ test('새 일정으로 바뀌면 아래에 있던 약속 상세의 회차, 문�
   for (const key of others) client.setQueryData(key, {});
   changeMock.editMockChange(CHANGE, { status: 'APPLIED' });
   await reread(screen, client);
-  assert.ok(await screen.until(() => screen.navigations.length > 0));
-  assert.deepEqual(screen.navigations, [LEAVE]);
+  assert.ok(await screen.until(() => CHANGED(screen)));
+  assert.deepEqual(screen.navigations, []);
   assert.ok(await screen.until(() => labels(client).join() === NEW_LABELS.join()), '회차');
   assert.deepEqual(labels(client), NEW_LABELS);
   assert.ok(await screen.until(() => docNos(client).join() !== oldDocs.join()), '문서 목록');
@@ -640,9 +656,12 @@ test('약속 상세를 보는 사이 끝난 요청을 「받은 요청 보기」
     assert.equal(to.pathname, '/contract/[id]/change/review');
     // 그 주소를 연다(app/contract/[id]/change/review.tsx 가 주소 값을 번호로 바꿔 넘긴다)
     const screen = await openScreen(ROUTE, { contractId: Number(to.params.id), requestId: to.params.requestId === undefined ? undefined : Number(to.params.requestId) }, client);
-    assert.ok(await screen.until(() => (after ? title(screen) === after : screen.navigations.length > 0)), String(patch.status));
+    assert.ok(await screen.until(() => (after ? title(screen) === after : CHANGED(screen))), String(patch.status));
     if (after) await tapSheet(screen);
-    else assert.ok(await screen.until(() => labels(client).join() === NEW_LABELS.join()));
+    else {
+      assert.ok(await screen.until(() => labels(client).join() === NEW_LABELS.join()));
+      await screen.press('약속 보기');
+    }
     assert.deepEqual(screen.navigations, [LEAVE]);
     await closeScreens();
   }
