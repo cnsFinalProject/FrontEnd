@@ -59,6 +59,7 @@ export type EndReason =
   | 'REJECTED'
   | 'PEER_DENIED'
   | 'EXPIRED'
+  /** 옛 값. 12-29 부터 쓰지 않는다(역제안 5번을 다 써도 끝나지 않음) */
   | 'COUNTER_LIMIT'
   | 'SAFETY_STOP'
   | 'QUIT'

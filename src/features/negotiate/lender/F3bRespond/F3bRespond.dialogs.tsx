@@ -1,7 +1,7 @@
 // F3b 알림창 a1~a10, 피그마 1208 프론트 F3b 1258:3497 (a1 1258:29308 … a8 1258:30096, a9 1650:440, a10 1650:596), 빌려주는 사람, 주인 진성민
 // 머리 글은 피그마대로: a1 「협상 횟수」, a2~a5 「확인」, a6 「되돌리기」, a7 없음, a8 「협상 종료」, a9 「내용 바뀜」, a10 「합의 안 됨」. 캐릭터 없음.
 // 피그마와 다르게 한 곳: a4 끝 문장 「협상 2/5를 써요」 → 「지금 역제안이 N번 남았어요」(12.17 결정 1, 서버 값 그대로).
-// 역제안을 보냈는데 5번 넘김은 F3b 에 그림이 없어 F3f N2 글(「역제안을 더 보낼 수 없어요」)을 쓴다.
+// 역제안을 보낸 뒤에 안 5번 다 씀은 shared/parts/CounterLimitNotice.
 
 import { moneyText } from '@/domain/money';
 import type { OfferTerms } from '@/types';
@@ -187,20 +187,6 @@ export function A10AgreeFailed({ visible, onClose, onRetry, busy }: DialogProps 
       primary={{ label: '다시 합의', onPress: onRetry, busy }}
       secondary={{ label: '닫기', onPress: onClose }}
       onClose={onClose}
-    />
-  );
-}
-
-/** 역제안을 보냈는데 5번 넘김(COUNTER_LIMIT_EXCEEDED, F3f N2 글) → 끝난 이유 보기 */
-export function CounterLimitEnded({ visible, onShow }: { visible: boolean; onShow: () => void }) {
-  return (
-    <Sheet
-      visible={visible}
-      tag="협상 횟수"
-      title="역제안을 더 보낼 수 없어요"
-      body={'그사이 두 분이 역제안 5번을 다 써서\n약속이 깨졌어요.'}
-      primary={{ label: '끝난 이유 보기', onPress: onShow }}
-      onClose={onShow}
     />
   );
 }

@@ -42,7 +42,7 @@ const MESSAGE_MAX = 100;
 
 /**
  * 주소로 바로 여는 시작 번호. 화면 구역 확인용이고 홈 목록에는 올리지 않는다.
- * 3001~3006 은 협상 중(3005, 3006 은 내가 제안을 거둔 뒤), 3101~3109 는 끝난 협상(F3c = 3101, 3103 / F3d d1 = 3109 / 나머지는 F3f),
+ * 3001~3006 은 협상 중(3005, 3006 은 내가 제안을 거둔 뒤), 3101~3109 는 끝난 협상(3106 은 비움, F3c = 3101, 3103 / F3d d1 = 3109 / 나머지는 F3f),
  * 3201~3207 은 협상 기록 F3e 확인용(맺은 약속, 거둔 역제안, 기록 지워짐, 회차마다 다른 금액, 오간 제안 없음, 12회차, 내가 거둔 제안만)
  */
 export const NEGOTIATE_SEED_IDS = {
@@ -68,8 +68,6 @@ export const NEGOTIATE_SEED_IDS = {
   endedRejectedByPeer: 3104,
   /** F3f s1 박도윤 쪽, 하린님 차례에 24시간 지남 */
   endedExpiredPeerTurn: 3105,
-  /** F3f s2 박도윤 쪽, 역제안 5번 넘김 */
-  endedCounterLimit: 3106,
   /** F3f 박도윤 쪽, 하린님이 「모르는 사람이에요」로 끊음 */
   endedPeerDeniedByPeer: 3108,
   /** F3d d1 박도윤 쪽, 하린님이 서명 전에 그만둠. 안전 확인에서 멈춘 것도 서버가 상대에게는 QUIT 으로 준다(API v0.6.46) */
@@ -265,7 +263,7 @@ function recordSeed(contractId: number, now: number): NegotiateRecord | null {
       const mine: Offer = { ...doyunCounter(4, at(7)), terms: terms(300_000, '2027-02-28', 2), message: null };
       const theirs = answered(harinThird(3, at(5.5)), 'WITHDRAWN', at(5.2));
       const offers = [first, answered(mine, 'WITHDRAWN', at(6.5)), answered(second, 'COUNTERED', at(5.5)), theirs];
-      return endedSeed(contractId, 'LENDER', 'PEER_DENIED', 'BORROWER', 'BORROWER', offers, now, 3);
+      return endedSeed(contractId, 'LENDER', 'PEER_DENIED', 'BORROWER', 'BORROWER', offers, now, COUNTER_MAX - 1);
     }
     case ids.recordPurged: {
       const past = now - PURGE_MS - 24 * 60 * 60_000;
@@ -362,7 +360,6 @@ function seed(contractId: number, now: number): NegotiateRecord | null {
           turnRole: 'LENDER',
           turnExpiresAt: turnEnd(t3),
           latestOffer: withdrawn,
-          counterRemaining: COUNTER_MAX - 1,
           version: 6,
         },
       };
@@ -384,8 +381,6 @@ function seed(contractId: number, now: number): NegotiateRecord | null {
       return endedSeed(contractId, 'LENDER', 'REJECTED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), answered(o2, 'REJECTED', t3)], now, 4);
     case ids.endedExpiredPeerTurn:
       return expiredSeed(contractId, 'LENDER', now);
-    case ids.endedCounterLimit:
-      return endedSeed(contractId, 'LENDER', 'COUNTER_LIMIT', null, 'LENDER', [answered(o1, 'COUNTERED', t2), answered(o2, 'COUNTERED', t3), o3], now, 0);
     case ids.endedPeerDeniedByPeer:
       return endedSeed(contractId, 'LENDER', 'PEER_DENIED', 'BORROWER', 'BORROWER', [answered(o1, 'COUNTERED', t2), o2], now, 4);
     case ids.endedQuitByPeer:
@@ -515,6 +510,12 @@ function rejectLatest(record: NegotiateRecord, detail: ContractDetail, at: strin
   return { ...detail, latestOffer: rejected };
 }
 
+/** 제안을 거둔 뒤 남은 역제안 수. 거둔 역제안은 5번에 세지 않아 하나 돌아온다(F-CTR-12). 첫 제안(1차)은 처음부터 세지 않았다 */
+function remainingAfterWithdraw(record: NegotiateRecord, withdrawn: Offer): number {
+  const remaining = record.detail.counterRemaining ?? COUNTER_MAX;
+  return withdrawn.round > 1 ? Math.min(COUNTER_MAX, remaining + 1) : remaining;
+}
+
 /** proposer 의 다음 제안이 역제안인지: 상대가 보낸 제안이 하나라도 있는 뒤 */
 function isCounterBy(record: NegotiateRecord, proposerRole: PartyRole): boolean {
   return record.offers.some((item) => item.proposerRole !== proposerRole);
@@ -608,9 +609,8 @@ export function sendOffer(contractId: number, body: OfferRequest, flags: DevFlag
     fail('TERMS_INVALID', '조건을 다시 확인해 주세요.', 422, { fieldErrors: [{ field: problem ?? 'message', reason: problem ?? 'TOO_LONG' }] });
   }
   if (isCounterBy(record, detail.myRole) && (detail.counterRemaining ?? COUNTER_MAX) <= 0) {
-    // 역제안 5번을 넘김 → 계약 파기(ENDED, COUNTER_LIMIT)
-    save(record, ended(detail, 'COUNTER_LIMIT', null, iso(now)), 0);
-    fail('COUNTER_LIMIT_EXCEEDED', '역제안을 더 보낼 수 없어요.', 409);
+    // 거절만 하고 협상은 그대로 둔다(F-CTR-12). 받은 제안에 합의하거나 거절할 수 있다
+    fail('COUNTER_LIMIT_EXCEEDED', '역제안 5번을 모두 썼어요. 받은 제안에 합의하거나 거절해 주세요.', 409);
   }
   const offer = newOffer(record, detail.myRole, offerTerms, message, iso(now));
   applyOffer(record, detail, detail.myRole, offer, now);
@@ -632,7 +632,7 @@ export function withdrawOffer(contractId: number, offerId: number, version: numb
   const withdrawn = answered(latest, 'WITHDRAWN', iso(now));
   replaceOffer(record, withdrawn);
   // 앞서 역제안했던 상대 제안은 COUNTERED 그대로 두고, 차례는 다시 나에게(쓰기). MISSING.md 「내 제안을 거둔 뒤 차례」
-  save(record, { ...detail, latestOffer: withdrawn, myAction: 'PROPOSE', turnRole: detail.myRole, turnExpiresAt: iso(now + OFFER_TTL_MS) });
+  save(record, { ...detail, latestOffer: withdrawn, myAction: 'PROPOSE', turnRole: detail.myRole, turnExpiresAt: iso(now + OFFER_TTL_MS) }, remainingAfterWithdraw(record, withdrawn));
   return { offer: withdrawn };
 }
 
@@ -774,7 +774,7 @@ const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date
 /**
  * 상대가 할 일을 한다. 실제 API 에는 없는 개발용 함수다(DEV 패널).
  * - auto: 내 제안을 기다리는 중이면 상대가 역제안(남은 수가 0 이면 합의), 상대 첫 제안 전이거나 상대가 거둔 뒤면 상대가 제안
- *   (거둔 것이 역제안이고 남은 수가 0 이면 더 보낼 수 없으므로 할 일 없음)
+ *   (보낼 것이 역제안인데 남은 수가 0 이면 할 일 없음)
  * - agree: 상대가 내 제안에 합의(SIGNING) / reject: 상대가 거절(ENDED REJECTED)
  * - withdraw: 내가 답할 차례인 상대 제안을 상대가 거둠 / expire: 24시간 지남(ENDED EXPIRED)
  * 할 일이 없으면 INVALID_STATE
@@ -802,7 +802,7 @@ export function simulateNegotiatePeer(contractId: number, action: PeerNegotiateA
     if (!peerOpen || detail.myAction !== 'RESPOND_OFFER') return invalidState(detail);
     const withdrawn = answered(peerOpen, 'WITHDRAWN', at);
     replaceOffer(record, withdrawn);
-    return save(record, { ...detail, latestOffer: withdrawn, myAction: 'WAIT_OFFER', turnRole: peerRole, turnExpiresAt: iso(now + OFFER_TTL_MS) });
+    return save(record, { ...detail, latestOffer: withdrawn, myAction: 'WAIT_OFFER', turnRole: peerRole, turnExpiresAt: iso(now + OFFER_TTL_MS) }, remainingAfterWithdraw(record, withdrawn));
   }
   // auto
   if (detail.myAction !== 'WAIT_OFFER') return invalidState(detail);
@@ -814,7 +814,7 @@ export function simulateNegotiatePeer(contractId: number, action: PeerNegotiateA
       peerRole === 'LENDER' ? `${monthDay(counter.dueDate)}까지 갚아 주면 좋겠어요` : `월급날이 15일이라 ${monthDay(counter.dueDate)}까지 갚을게요`;
     return applyOffer(record, detail, peerRole, newOffer(record, peerRole, counter, message, at), now);
   }
-  // 상대 첫 제안(빌리는 하린) 또는 상대가 거둔 뒤 다시 보냄. 거둔 역제안도 이미 센 것이라(목업 가정) 남은 수가 있어야 다시 보낸다
+  // 상대 첫 제안(빌리는 하린) 또는 상대가 거둔 뒤 다시 보냄. 남은 역제안이 있어야 보낸다(거둔 것은 세지 않아 「역제안 5번 다 씀」 스위치를 켠 때만 0)
   if (isCounterBy(record, peerRole) && (detail.counterRemaining ?? COUNTER_MAX) <= 0) return invalidState(detail);
   const base = latest && latest.proposerRole === peerRole ? latest.terms : harinFirstOffer(at).terms;
   const message = record.offers.length === 0 ? harinFirstOffer(at).message ?? null : null;

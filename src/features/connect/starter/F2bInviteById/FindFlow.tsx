@@ -21,6 +21,7 @@ import { toast } from '@/ui/toast';
 
 import { toastConnectError } from '../../shared/connectErrors';
 import { CONNECT_STEPS } from '../../shared/connectSteps';
+import { goRegisterAccount } from '../../shared/registerAccount';
 import { FindDialog, type FindDialogKind } from './F2bInviteById.dialogs';
 import { styles } from './F2bInviteById.styles';
 import { applyFound, editInviteForm, type InviteForm, inviteFailure, normalizeLoginId } from './hooks/inviteForm';
@@ -164,7 +165,7 @@ export function FindFlow({ role, again }: { role: PartyRole; again: number | und
         onHome={checkAtHome}
         onRegister={() => {
           closeDialog();
-          navigateOnce(() => router.push('/(auth)/account'));
+          navigateOnce(() => goRegisterAccount(me.data));
         }}
       />
     </Page>

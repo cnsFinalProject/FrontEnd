@@ -42,7 +42,6 @@ test.afterEach(async () => {
 test('F3f 이유별: 번호마다 머리, 이유 타일, 진행바', async () => {
   const cases: [number, string, string[], number][] = [
     [SEED.endedExpiredPeerTurn, '24시간이 지나\n협상이 끝났어요', ['24시간 동안 답이 없었어요'], 1],
-    [SEED.endedCounterLimit, '약속이\n깨졌어요', [], 1],
     [SEED.endedRejectedByPeer, '협상이\n끝났어요', ['하린님이 거절했어요'], 1],
     [SEED.endedPeerDeniedByPeer, '협상이\n끝났어요', ['하린님이 연결을 끊었어요'], 1],
     [SEED.endedPeerDeniedByMe, '협상을\n끝냈어요', ['모르는 사람이라고 끊었어요'], 1],
@@ -57,6 +56,16 @@ test('F3f 이유별: 번호마다 머리, 이유 타일, 진행바', async () =>
     assert.equal(step(screen), current);
     await screen.close();
   }
+});
+
+test('서버가 옛 끝난 이유 COUNTER_LIMIT 을 줘도 멈추지 않고, 깨졌다는 말 없이 협상 종료를 그린다', async () => {
+  patchDetail({ endReason: 'COUNTER_LIMIT', endedByRole: null });
+  const screen = await openScreen(ROUTE, { contractId: SEED.endedRejectedByPeer }, newClient());
+  assert.ok(await screen.until(() => screen.has('마지막 조건 보기')));
+  assert.equal(header(screen).title, '하린님과의 협상이\n끝났어요');
+  assert.deepEqual(rows(screen), []);
+  assert.equal(screen.has('깨졌'), false);
+  assert.ok(screen.canPress('홈으로'));
 });
 
 /** 화면에 보이는 것 전부: 글, 접근성 글, 버튼과 상태, 머리, 진행바, 알림창(모양과 함수만 뺌) */
@@ -208,7 +217,7 @@ test('주소의 from 은 inbox 만 받는다(app/contract/[id]/negotiate)', asyn
   }
 });
 
-test('지우는 때가 지났으면 「협상 기록이 지워졌어요」이고 「마지막 조건 보기」와 보낸 역제안 줄이 없다. 이유는 남는다', async () => {
+test('지우는 때가 지났으면 「약속과 협상 기록이 지워졌어요」이고 「마지막 조건 보기」와 보낸 역제안 줄이 없다. 이유는 남는다', async () => {
   patchDetail({ offersPurgeAt: new Date(Date.now() - 1_000).toISOString() });
   for (const [contractId, sub] of [
     [SEED.endedRejectedByPeer, undefined],
@@ -216,7 +225,7 @@ test('지우는 때가 지났으면 「협상 기록이 지워졌어요」이고
     [SEED.endedPeerDeniedByPeer, '협상 중에 끊으면 바로 끝나요'],
   ] as const) {
     const screen = await openScreen(ROUTE, { contractId }, newClient());
-    assert.ok(await screen.until(() => screen.has('협상 기록이 지워졌어요')));
+    assert.ok(await screen.until(() => screen.has('약속과 협상 기록이 지워졌어요')));
     assert.equal(screen.has('마지막 조건 보기'), false);
     assert.equal(rows(screen).length, 1);
     assert.equal(screen.parts('Row')[0].sub, sub);
@@ -236,7 +245,7 @@ test('화면을 열어 둔 채 지우는 때가 되면 바로 바뀐다', async 
   await open.run(() => t.mock.timers.tick(999));
   assert.ok(open.has('마지막 조건 보기'));
   await open.run(() => t.mock.timers.tick(2));
-  assert.ok(open.has('협상 기록이 지워졌어요'));
+  assert.ok(open.has('약속과 협상 기록이 지워졌어요'));
   assert.equal(open.has('마지막 조건 보기'), false);
   assert.equal(open.parts('Row')[0].sub, undefined);
   await open.close();
@@ -286,7 +295,7 @@ test('F3f s3: 역제안을 거둔 뒤 다시 내 차례, 「역제안 다시 쓰
   const screen = await openScreen(ROUTE, { contractId: SEED.lenderWithdrawn }, newClient());
   assert.ok(await screen.until(() => screen.canPress('역제안 다시 쓰기')));
   assert.equal(header(screen).title, '다시\n내 차례예요');
-  assert.deepEqual(rows(screen), ['거둔 역제안은 하린님이 볼 수 없어요', '역제안 4번 남았어요']);
+  assert.deepEqual(rows(screen), ['거둔 역제안은 하린님이 볼 수 없어요', '역제안 5번 남았어요']);
   assert.equal(screen.button('역제안 보내기'), undefined);
   assert.equal(screen.holdsBack(), false);
   await screen.press('역제안 다시 쓰기');

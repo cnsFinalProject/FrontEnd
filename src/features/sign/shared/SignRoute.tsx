@@ -141,8 +141,9 @@ export function SignRoute({ contractId, from }: Props) {
   const noOffer = (stage === 'safety' || stage === 'sign') && !detail?.latestOffer;
   if (!detail || !stage || noOffer || (redirect && !arriving)) {
     const failed = !redirect && (noOffer || (detail ? gate === 'failed' : contract.isError));
+    // 앞 화면이 있으면 그리로(Page 기본값), 주소로 바로 열어 없으면 홈으로. 그러지 않으면 계속 읽지 못할 때 나갈 길이 없다
     return (
-      <Page title={SIGN_TITLE} progress={progress}>
+      <Page title={SIGN_TITLE} progress={progress} onBack={router.canGoBack() ? undefined : goHome}>
         <View style={styles.message}>
           {failed ? (
             <>

@@ -32,6 +32,7 @@ import { CONNECT_STEPS } from '../../shared/connectSteps';
 import { goContract, goNegotiate } from '../../shared/goNegotiate';
 import { ConnectedCard } from '../../shared/parts/ConnectedCard';
 import { BellIcon } from '../../shared/parts/ConnectIcons';
+import { goRegisterAccount } from '../../shared/registerAccount';
 import { useEntryGate } from '../../shared/useEntryGate';
 import { CONNECTING_REFETCH_MS, connectRefetchInterval } from '../../starter/F2aShowQr/hooks/connectStage';
 import { inviteRemaining } from '../../starter/F2bInviteById/hooks/inviteStage';
@@ -305,7 +306,7 @@ export function OpenFlow({ contractId, loggedInHere, onHome, onSignedOut }: Prop
         onDecline={onDecline}
         onRegister={() => {
           setAsking(null);
-          navigateOnce(() => router.push('/(auth)/account'));
+          navigateOnce(() => goRegisterAccount(me.data));
         }}
         onHome={goHome}
       />

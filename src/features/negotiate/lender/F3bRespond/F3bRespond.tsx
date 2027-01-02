@@ -20,6 +20,7 @@ import { counterUsedUp, writeBlockedByCounter } from '../../shared/hooks/negotia
 import { refillTerms } from '../../shared/hooks/offerForm';
 import { type RefetchDetail, useNegotiateFlow } from '../../shared/hooks/useNegotiateFlow';
 import { useOfferDialog } from '../../shared/hooks/useOfferDialog';
+import { CounterLimitNotice } from '../../shared/parts/CounterLimitNotice';
 import { WaitingPlate } from '../../shared/parts/NegotiatePlates';
 import { UnreadNotice } from '../../shared/parts/UnreadNotice';
 import {
@@ -31,7 +32,6 @@ import {
   A6Withdraw,
   A8Ended,
   A9Changed,
-  CounterLimitEnded,
 } from './F3bRespond.dialogs';
 import { styles } from './F3bRespond.styles';
 import { S1Received } from './S1Received';
@@ -67,9 +67,11 @@ export function F3bRespond({ contractId, detail, refetch, detailUpdatedAt, entry
 
   // 받은 제안에서 남은 역제안이 0 이면 a1 을 그 제안마다 한 번 연다(그리는 중에, React 「이전 값으로 상태 고치기」)
   const [usedUpShownFor, setUsedUpShownFor] = useState<number | null>(null);
-  if (flow.shown === 'received' && usedUp && latest && usedUpShownFor !== latest.offerId) {
+  // 보낸 뒤 「역제안을 더 보낼 수 없어요」가 같은 말을 했으면 그 제안에서는 이어서 또 띄우지 않는다
+  const told = flow.problem === 'counterLimit';
+  if (flow.shown === 'received' && (usedUp || told) && latest && usedUpShownFor !== latest.offerId) {
     setUsedUpShownFor(latest.offerId);
-    setDialog('usedUp');
+    if (!told) setDialog('usedUp');
   }
 
   const onBack = flow.writingCounter ? flow.stopCounter : flow.rewriting ? flow.stopRewrite : flow.arrival ? flow.advance : undefined;
@@ -202,7 +204,7 @@ export function F3bRespond({ contractId, detail, refetch, detailUpdatedAt, entry
       <A9Changed visible={flow.problem === 'conflict'} peerCall={peerCall} busy={flow.reloading} failed={flow.reloadFailed} onReload={flow.reload} onHome={flow.goHome} />
       <UnreadNotice visible={flow.unreadNotice} busy={flow.reloading} onReload={flow.reload} onHome={flow.goHome} />
       <A10AgreeFailed visible={flow.problem === 'unavailable'} busy={flow.agreeing} onRetry={flow.retryAgree} onClose={flow.closeProblem} />
-      <CounterLimitEnded visible={flow.problem === 'counterLimit'} onShow={flow.showEnded} />
+      <CounterLimitNotice visible={flow.problem === 'counterLimit'} busy={flow.reloading} failed={flow.reloadFailed} onReload={flow.reload} onHome={flow.goHome} />
       <A8Ended visible={flow.endedNotice} onShow={flow.showEnded} onHome={flow.goHome} />
     </Page>
   );

@@ -26,6 +26,7 @@ import { Page } from '@/ui/Page';
 import { toast } from '@/ui/toast';
 
 import { A0NoMainAccount } from '../../../connect/shared/A0NoMainAccount';
+import { goRegisterAccount } from '../../../connect/shared/registerAccount';
 import { UnreadNotice } from '../../../negotiate/shared/parts/UnreadNotice';
 import { AgreeCancel, CancelReceived } from '../../shared/CancelAnswer.dialogs';
 import { cancelFailTitle, cancelLanded } from '../../shared/hooks/cancelResult';
@@ -96,10 +97,9 @@ export function F4fSendMoney({ contractId, detail, me, updatedAt, reloading, onR
     );
 
   const goHome = () => go(onHome);
-  // 가입을 마친 회원은 F10b(계좌 등록 CHANGE), 가입을 덜 마쳤으면 연결 화면과 같은 F1c. F1c 는 가입 대기만 쓸 수 있다(API-USR-08)
   const toRegister = () => {
     flow.closeAskAccount();
-    go(() => (me.status === 'PENDING' ? router.push('/(auth)/account') : router.push('/(tabs)/me/account', { withAnchor: true })));
+    go(() => goRegisterAccount(me));
   };
   const toDone = () => go(() => router.replace({ pathname: '/contract/[id]/done', params: { id: String(contractId) } }));
 

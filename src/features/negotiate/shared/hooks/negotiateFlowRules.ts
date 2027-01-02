@@ -26,12 +26,11 @@ export function sentSnapshotStale(snapshot: SentSnapshot | null, latest: Offer, 
 }
 
 /**
- * 보일 실패 알림창. 협상이 끝났으면 409(F3a a6, F3b a9 「다시 불러오기」)와 503(a7, a10 「다시 합의」)은 소용이 없어 거두고
- * a8 「협상이 끝났어요」 하나만 남긴다. 5번 넘김(counterLimit, N2)은 그 자체가 끝난 이유를 보여 주므로 둔다
+ * 보일 실패 알림창. 협상이 끝났으면 409(F3a a6, F3b a9 「다시 불러오기」), 503(a7, a10 「다시 합의」), 역제안 5번 다 씀(counterLimit,
+ * 「받은 제안 보기」)은 소용이 없어 거두고 a8 「협상이 끝났어요」 하나만 남긴다
  */
 export function visibleProblem(problem: NegotiateProblem, ended: boolean): NegotiateProblem {
-  if (ended && (problem === 'conflict' || problem === 'unavailable')) return null;
-  return problem;
+  return ended ? null : problem;
 }
 
 /** a8 「협상이 끝났어요」: 보는 도중 끝났고, 내가 끝낸 것이 아니고, 닫지 않았고, 다른 알림창이 떠 있지 않을 때(알림창 두 개를 겹쳐 띄우지 않음) */
@@ -79,11 +78,11 @@ export function reloadNeeded(input: { unread: boolean; failed: boolean }): boole
 
 /**
  * 다시 읽은 결과로 할 일. 실패면 알림창과 쓰던 조건을 그대로 두고 실패를 알린다.
- * 성공이면 409 알림창은 닫고 쓰던 역제안도 닫는다. 그 밖(요청 뒤 못 읽음)은 쓰던 것을 남긴다
+ * 성공이면 409 와 역제안 5번 다 씀 알림창은 닫고 쓰던 역제안도 닫는다. 그 밖(요청 뒤 못 읽음)은 쓰던 것을 남긴다
  */
 export function reloadOutcome(read: { isError: boolean; hasData: boolean }, problem: NegotiateProblem): { failed: boolean; closeProblem: boolean; closeWriting: boolean } {
   const failed = read.isError || !read.hasData;
-  const closes = !failed && problem === 'conflict';
+  const closes = !failed && (problem === 'conflict' || problem === 'counterLimit');
   return { failed, closeProblem: closes, closeWriting: closes };
 }
 

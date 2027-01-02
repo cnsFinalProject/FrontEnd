@@ -183,16 +183,34 @@ test('끝내는 요청값 그대로 다시 읽은 상세의 endReason 이 된다
   }
 });
 
-test('남은 역제안 0 에 역제안을 보내면 COUNTER_LIMIT_EXCEEDED 와 계약 파기(ENDED, COUNTER_LIMIT)', () => {
+test('두 사람이 번갈아 역제안 5번을 보내면 남은 수 0, 6번째는 막히고 그 제안에 합의할 수 있다(F-CTR-12)', () => {
+  const id = SEED.borrowerWrite;
+  const sendMine = () => sendOffer(id, offerBody(read(id).version, '2027-04-15'), off, T0).counterRemaining;
+  const sendPeer = () => simulateNegotiatePeer(id, 'auto', off, T0).counterRemaining;
+  // 첫 제안은 세지 않는다
+  assert.equal(sendMine(), COUNTER_MAX);
+  assert.deepEqual([sendPeer(), sendMine(), sendPeer(), sendMine(), sendPeer()], [4, 3, 2, 1, 0]);
+  const last = read(id);
+  assert.equal(last.myAction, 'RESPOND_OFFER');
+  rejectsWith(() => sendMine(), 'COUNTER_LIMIT_EXCEEDED', 409);
+  assert.deepEqual(read(id), last);
+  assert.equal(getOfferHistory(id, off, T0).items.length, 6);
+  agree(id, { offerId: last.latestOffer?.offerId ?? 0, version: last.version }, off, T0);
+  assert.equal(read(id).status, 'SIGNING');
+});
+
+test('남은 역제안 0 에 역제안을 보내면 COUNTER_LIMIT_EXCEEDED 로 막고 협상은 그대로, 받은 제안에 합의하거나 거절할 수 있다(F-CTR-12)', () => {
   const id = SEED.lenderThirdOffer;
   const flags = on({ counterUsedUp: true });
   const detail = read(id, flags);
   assert.equal(detail.counterRemaining, 0);
   rejectsWith(() => sendOffer(id, offerBody(detail.version, '2027-03-31'), flags, T0), 'COUNTER_LIMIT_EXCEEDED', 409);
-  const ended = read(id, flags);
-  assert.equal(ended.status, 'ENDED');
-  assert.equal(ended.endReason, 'COUNTER_LIMIT');
-  assert.equal(ended.endedByRole, null);
+  assert.deepEqual(read(id, flags), detail);
+  assert.equal(agree(id, { version: detail.version, offerId: detail.latestOffer!.offerId }, flags, T0).status, 'SIGNING');
+  resetNegotiateMock();
+  const again = read(id, flags);
+  rejectsWith(() => sendOffer(id, offerBody(again.version, '2027-03-31'), flags, T0), 'COUNTER_LIMIT_EXCEEDED', 409);
+  assert.deepEqual(endNegotiation(id, { reason: 'REJECTED', version: again.version }, flags, T0), { status: 'ENDED', endReason: 'REJECTED' });
 });
 
 test('상대 흉내: 합의, 거절, 거둠, 24시간 지남', () => {
@@ -289,19 +307,23 @@ test('거절: 협상 기록(API-CTR-17)과 상세 latestOffer(API-CTR-02)가 같
   same(SEED.borrowerWrite);
 });
 
-test('상대가 거둔 역제안을 다시 보낼 때도 남은 수를 본다: 1 이면 0, 0 이면 보내지 않음', () => {
+test('거둔 역제안은 5번에 세지 않는다: 누가 거두든 하나 돌아오고, 몇 번을 거두고 다시 보내도 같다(F-CTR-12)', () => {
   const id = SEED.borrowerCountered;
-  read(id);
-  const resend = () => {
-    simulateNegotiatePeer(id, 'withdraw', off, T0);
-    return simulateNegotiatePeer(id, 'auto', off, T0);
-  };
-  for (const left of [3, 2, 1, 0]) assert.equal(resend().counterRemaining, left);
-  simulateNegotiatePeer(id, 'withdraw', off, T0);
-  const count = getOfferHistory(id, off, T0).items.length;
-  rejectsWith(() => simulateNegotiatePeer(id, 'auto', off, T0), 'INVALID_STATE', 409);
-  assert.equal(read(id).counterRemaining, 0);
-  assert.equal(getOfferHistory(id, off, T0).items.length, count);
+  assert.equal(read(id).counterRemaining, COUNTER_MAX - 1);
+  for (let i = 0; i < 6; i += 1) {
+    assert.equal(simulateNegotiatePeer(id, 'withdraw', off, T0).counterRemaining, COUNTER_MAX);
+    assert.equal(simulateNegotiatePeer(id, 'auto', off, T0).counterRemaining, COUNTER_MAX - 1);
+  }
+  const mine = sendOffer(id, offerBody(read(id).version, '2027-04-15'), off, T0);
+  assert.equal(mine.counterRemaining, COUNTER_MAX - 2);
+  withdrawOffer(id, mine.offer.offerId, read(id).version, off, T0);
+  assert.equal(read(id).counterRemaining, COUNTER_MAX - 1);
+  // 거둔 뒤에도 남은 수가 0 이면(스위치) 상대는 역제안을 다시 보내지 않는다
+  const other = SEED.lenderThirdOffer;
+  simulateNegotiatePeer(other, 'withdraw', off, T0);
+  const count = getOfferHistory(other, off, T0).items.length;
+  rejectsWith(() => simulateNegotiatePeer(other, 'auto', on({ counterUsedUp: true }), T0), 'INVALID_STATE', 409);
+  assert.equal(getOfferHistory(other, off, T0).items.length, count);
 });
 
 test('연결 목업을 처음으로 돌리면 옮겨 온 협상도 지워져, 같은 번호의 새 QR 계약이 가려지지 않는다', () => {

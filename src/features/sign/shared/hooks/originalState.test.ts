@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { OriginalDocument } from '../../../../types/index.ts';
-import { generatingAsNull, isOriginalGenerating, originalState } from './originalState.ts';
+import { generatingAsNull, isOriginalGenerating, ORIGINAL_GENERATING_POLL_MS, originalPollMs, originalState } from './originalState.ts';
 
 const HASH = 'a'.repeat(64);
 const ready: OriginalDocument = {
@@ -49,6 +49,21 @@ test('만드는 중으로 보이는 응답은 모두 다시 읽는다(READY 인�
   assert.equal(isOriginalGenerating(null), true);
   assert.equal(isOriginalGenerating(ready), false);
   assert.equal(isOriginalGenerating(undefined), false);
+});
+
+test('만드는 중 다음 읽기: 볼 수 없음(403, 404)이면 실패를 먼저 보이고 멈춘다. 잠깐의 실패는 만드는 중 그대로 다시 읽는다', () => {
+  for (const original of [null, { ...ready, status: 'GENERATING' as const, url: null }, { ...ready, url: null }]) {
+    for (const code of ['NOT_PARTY', 'CONTRACT_NOT_FOUND', 'DOCUMENT_NOT_FOUND', 'HTTP_403', 'HTTP_404']) {
+      assert.equal(originalState({ ...base, original, originalFailed: true, originalError: { code } }).kind, 'failed', code);
+      assert.equal(originalPollMs(original, { code }), false, code);
+    }
+    for (const code of ['NETWORK_ERROR', 'TIMEOUT', 'INTERNAL_ERROR']) {
+      assert.equal(originalState({ ...base, original, originalFailed: true, originalError: { code } }).kind, 'generating', code);
+      assert.equal(originalPollMs(original, { code }), ORIGINAL_GENERATING_POLL_MS, code);
+    }
+    assert.equal(originalPollMs(original, null), ORIGINAL_GENERATING_POLL_MS);
+  }
+  assert.equal(originalPollMs(ready, null), false);
 });
 
 test('읽는 중, 원문이나 PDF 를 받지 못함', () => {

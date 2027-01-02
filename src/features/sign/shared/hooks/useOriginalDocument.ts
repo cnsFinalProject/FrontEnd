@@ -1,5 +1,5 @@
 // 서명 전 원문 읽기와 지문 확인(F4c s1 요약, s2 원문), 주인 진성민
-// 1) API-DOC-01 로 원문(조건, 원문 글, 서버 지문, PDF 주소)을 읽는다. 만드는 중이면(READY 인데 주소가 없을 때도) 화면이 보일 때만 3초마다 다시 읽는다.
+// 1) API-DOC-01 로 원문(조건, 원문 글, 서버 지문, PDF 주소)을 읽는다. 만드는 중이면(READY 인데 주소가 없을 때도) 화면이 보일 때만 3초마다 다시 읽는다(403, 404 면 멈추고 「원문을 받지 못했어요」).
 //    409 DOCUMENT_GENERATING 은 오류가 아니라 「만드는 중」 값(null)으로 받아, 다시 읽는 사이 「불러오는 중」으로 돌아가지 않게 한다.
 //    합의한 제안마다 키를 두고 화면이 없으면 바로 지워(gcTime 0) 다시 합의한 뒤 옛 원문을 그리지 않는다.
 // 2) READY 가 되면 PDF 바이트를 받아 앱이 SHA-256 을 계산하고 서버 지문과 비교한다(originalState.ts). 서버 지문마다 한 번만 계산한다.
@@ -16,7 +16,7 @@ import { useIsFocused } from 'expo-router';
 import { documentKeys, fetchOriginalBytes, getContractOriginal, throwIfAborted } from '@/api/document';
 import { normalizeSha256, type Sha256Digest, sha256HexAsync } from '@/lib/sha256';
 
-import { generatingAsNull, isOriginalGenerating, ORIGINAL_GENERATING_POLL_MS, type OriginalRead, originalState } from './originalState';
+import { generatingAsNull, originalPollMs, type OriginalRead, originalState } from './originalState';
 
 /** 앱(crypto.subtle 이 없음)의 지문 계산: expo-crypto 기기 계산 */
 const deviceSha256: Sha256Digest = (data) => digest(CryptoDigestAlgorithm.SHA256, data);
@@ -32,10 +32,7 @@ export function useOriginalDocument(contractId: number, offerId: number) {
     networkMode: 'always',
     retry: false,
     gcTime: 0,
-    refetchInterval: (query) => {
-      if (!focused) return false;
-      return isOriginalGenerating(query.state.data) ? ORIGINAL_GENERATING_POLL_MS : false;
-    },
+    refetchInterval: (query) => focused && originalPollMs(query.state.data, query.state.error),
   });
   const data = original.data;
   const serverHash = normalizeSha256(data?.docHash) ?? '';
@@ -75,6 +72,7 @@ export function useOriginalDocument(contractId: number, offerId: number) {
   const state = originalState({
     original: data,
     originalFailed: original.isError,
+    originalError: original.error,
     computed: hash.data,
     hashFailed: hash.isError,
   });

@@ -294,3 +294,32 @@ test('보낸 뒤 응답을 받기 전에 계정이 바뀌면 「서명했어요�
   await screen.wait(1_000);
   assert.equal(sheet(screen), undefined);
 });
+
+test('새 차용증을 만드는 중에 볼 수 없게 되면(403, 404) 「다시 받기」를 보이고 저절로 다시 읽지 않는다. 잠깐 끊긴 것은 만드는 중 그대로', async () => {
+  const { getChangePaper } = changeApi;
+  for (const [code, status, stops] of [['NOT_PARTY', 403, true], ['DOCUMENT_NOT_FOUND', 404, true], ['NETWORK_ERROR', 0, false]] as const) {
+    setReceivedScenario('7m-sign');
+    changeApi.getChangePaper = () => Promise.reject(apiError('DOCUMENT_GENERATING', '', 409));
+    const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const screen = await openScreen(ROUTE, { contractId: ID, requestId: undefined }, client);
+    assert.ok(await screen.until(() => Boolean(screen.button('원문 보고 서명하기'))));
+    await screen.press('원문 보고 서명하기');
+    assert.ok(await screen.until(() => screen.has('원문을 만들고 있어요')), code);
+    let reads = 0;
+    changeApi.getChangePaper = () => {
+      reads += 1;
+      return Promise.reject(apiError(code, '', status));
+    };
+    assert.ok(await screen.until(() => reads > 0, 6_000));
+    await screen.wait(50);
+    assert.deepEqual([screen.has('원문을 받지 못했어요'), screen.has('원문을 만들고 있어요')], [stops, !stops], code);
+    if (stops) {
+      await screen.wait(3_600);
+      assert.equal(reads, 1, code);
+      changeApi.getChangePaper = getChangePaper;
+      await screen.press('다시 받기');
+    } else changeApi.getChangePaper = getChangePaper;
+    assert.ok(await screen.until(() => screen.has(PAPER), 6_000), code);
+    await screen.close();
+  }
+});

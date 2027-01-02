@@ -4,6 +4,7 @@
 // 다음 PR(서명 API-CTR-22)이 이 값을 docHash 로 싣는다. 다르면 다른 문서를 보고 서명하게 되므로 서명을 열지 않는다(F-CTR-18).
 // 이 파일은 node --test 로도 읽으므로 '@/' 경로 별칭을 쓰지 않는다.
 
+import { cannotSeeError } from '../../../../domain/cannotSee.ts';
 import { normalizeSha256 } from '../../../../lib/sha256.ts';
 import type { OriginalDocument } from '../../../../types/index.ts';
 
@@ -38,6 +39,8 @@ type Input = {
   original: OriginalRead | undefined;
   /** 원문 읽기가 실패했는지(만드는 중 409 는 실패가 아님) */
   originalFailed: boolean;
+  /** 마지막 원문 읽기의 오류. 「볼 수 없음」(403, 404)이면 만드는 중보다 먼저 알린다 */
+  originalError?: unknown;
   /** 앱이 계산한 지문. 아직이면 undefined */
   computed: string | undefined;
   /** PDF 받기나 계산이 실패했는지 */
@@ -46,15 +49,24 @@ type Input = {
 
 /**
  * 「원문을 만들고 있어요」로 둘 때. GENERATING, DOCUMENT_GENERATING(409, null 로 받음), 그리고 READY 인데 주소가 아직 없을 때(명세상 url 은 늘 있지만 비어 오면).
- * 화면 안내와 다시 읽기(useOriginalDocument 의 3초 간격)가 이 하나를 같이 써, 안내만 뜨고 다시 읽지 않는 일이 없게 한다
+ * 화면 안내와 다시 읽기(originalPollMs)가 이 하나를 같이 써, 안내만 뜨고 다시 읽지 않는 일이 없게 한다
  */
 export function isOriginalGenerating(original: OriginalRead | undefined): boolean {
   if (original === null) return true;
   return original !== undefined && (original.status === 'GENERATING' || !original.url);
 }
 
-export function originalState({ original, originalFailed, computed, hashFailed }: Input): OriginalState {
-  if (isOriginalGenerating(original)) return { kind: 'generating' };
+/** 원문 만드는 중 다시 읽기 간격(실시간 알림 DOCUMENT_READY 전, 영수증 PDF 와 같은 3초) */
+export const ORIGINAL_GENERATING_POLL_MS = 3_000;
+
+/** 만드는 중이면 다시 읽을 간격, 아니면 false. 「볼 수 없음」(403, 404)은 다시 읽어도 같아 멈춘다. 연결 끊김 같은 잠깐의 실패에는 계속 읽는다 */
+export function originalPollMs(original: OriginalRead | undefined, error: unknown): number | false {
+  return isOriginalGenerating(original) && !cannotSeeError(error) ? ORIGINAL_GENERATING_POLL_MS : false;
+}
+
+export function originalState({ original, originalFailed, originalError, computed, hashFailed }: Input): OriginalState {
+  // 만드는 중에 잠깐 못 읽은 것은 3초 뒤 다시 읽으므로 그대로 두고, 볼 수 없게 된 것만 실패로
+  if (isOriginalGenerating(original)) return { kind: cannotSeeError(originalError) ? 'failed' : 'generating' };
   if (!original) return originalFailed ? { kind: 'failed' } : { kind: 'loading' };
   const serverHash = normalizeSha256(original.docHash);
   if (serverHash === null) return { kind: 'mismatch' };
@@ -62,6 +74,3 @@ export function originalState({ original, originalFailed, computed, hashFailed }
   if (computed === undefined) return { kind: 'checking' };
   return computed === serverHash ? { kind: 'verified', docHash: computed } : { kind: 'mismatch' };
 }
-
-/** 원문 만드는 중 다시 읽기 간격(실시간 알림 DOCUMENT_READY 전, 영수증 PDF 와 같은 3초) */
-export const ORIGINAL_GENERATING_POLL_MS = 3_000;

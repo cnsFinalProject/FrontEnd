@@ -52,18 +52,19 @@ test('보낸 제안 값: 처음, 마지막 제안이 바뀜, 답 기한이 바�
   assert.equal(sentSnapshotStale(snapshot, latest, {}), true);
 });
 
-test('끝났으면 409, 503 알림창은 거두고 a8 하나만(두 알림창을 겹쳐 띄우지 않음)', () => {
+test('끝났으면 실패 알림창(409, 503, 역제안 5번 다 씀)은 거두고 a8 하나만(두 알림창을 겹쳐 띄우지 않음)', () => {
   assert.equal(visibleProblem('conflict', true), null);
   assert.equal(visibleProblem('unavailable', true), null);
-  assert.equal(visibleProblem('counterLimit', true), 'counterLimit');
+  assert.equal(visibleProblem('counterLimit', true), null);
   assert.equal(visibleProblem('conflict', false), 'conflict');
+  assert.equal(visibleProblem('counterLimit', false), 'counterLimit');
 
   const base = { ended: true, endingByMe: false, closed: false };
   assert.equal(endedNoticeVisible({ ...base, problem: 'conflict' }), true);
   assert.equal(endedNoticeVisible({ ...base, problem: 'unavailable' }), true);
   assert.equal(endedNoticeVisible({ ...base, problem: null }), true);
-  // 5번 넘김(N2)이 떠 있으면 a8 은 숨긴다
-  assert.equal(endedNoticeVisible({ ...base, problem: 'counterLimit' }), false);
+  // 5번을 다 쓴 것은 끝난 이유가 아니다
+  assert.equal(endedNoticeVisible({ ...base, problem: 'counterLimit' }), true);
   assert.equal(endedNoticeVisible({ ...base, problem: null, endingByMe: true }), false);
   assert.equal(endedNoticeVisible({ ...base, problem: null, closed: true }), false);
   assert.equal(endedNoticeVisible({ ...base, ended: false, problem: null }), false);
@@ -127,12 +128,15 @@ test('다시 불러오기: 409 뒤 이미 다시 읽었으면 또 읽지 않고,
   assert.equal(reloadNeeded({ unread: false, failed: true }), true);
 });
 
-test('다시 읽은 결과: 실패면 알림창과 쓰던 조건을 남기고, 409 는 성공했을 때만 둘 다 닫는다', () => {
+test('다시 읽은 결과: 실패면 알림창과 쓰던 조건을 남기고, 409 와 역제안 5번 다 씀은 성공했을 때만 둘 다 닫는다', () => {
   const kept = { failed: true, closeProblem: false, closeWriting: false };
   // 쿼리는 실패해도 옛 값을 함께 준다
   assert.deepEqual(reloadOutcome({ isError: true, hasData: true }, 'conflict'), kept);
   assert.deepEqual(reloadOutcome({ isError: false, hasData: false }, 'conflict'), kept);
-  assert.deepEqual(reloadOutcome({ isError: false, hasData: true }, 'conflict'), { failed: false, closeProblem: true, closeWriting: true });
+  for (const problem of ['conflict', 'counterLimit'] as const) {
+    assert.deepEqual(reloadOutcome({ isError: false, hasData: true }, problem), { failed: false, closeProblem: true, closeWriting: true });
+  }
+  assert.deepEqual(reloadOutcome({ isError: true, hasData: true }, 'counterLimit'), kept);
   // 요청 뒤 못 읽은 것이면 쓰던 조건을 남긴다
   assert.deepEqual(reloadOutcome({ isError: false, hasData: true }, null), { failed: false, closeProblem: false, closeWriting: false });
 });

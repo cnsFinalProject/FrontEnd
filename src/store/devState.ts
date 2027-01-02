@@ -126,7 +126,7 @@ export type DevFlags = {
   /** 거둘 수 없음: 제안 거두기(API-CTR-16)가 INVALID_STATE(409, 상대가 이미 답함) → F3a a6, F3b a9 */
   offerNotWithdrawable: boolean;
   /**
-   * 역제안 5번 다 씀: 협상 중 상세의 counterRemaining 이 0 → 「역제안」 막힘, F3b a1. 그래도 역제안을 보내면 COUNTER_LIMIT_EXCEEDED(계약 파기).
+   * 역제안 5번 다 씀: 협상 중 상세의 counterRemaining 이 0 → 「역제안」 막힘, F3b a1. 그래도 역제안을 보내면 COUNTER_LIMIT_EXCEEDED(협상은 그대로).
    * 서명 단계 상세에도 0 → F4c 「고칠 곳이 있어요, 다시 협상」 막힘
    */
   counterUsedUp: boolean;
