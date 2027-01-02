@@ -183,6 +183,22 @@ test('끝내는 요청값 그대로 다시 읽은 상세의 endReason 이 된다
   }
 });
 
+test('두 사람이 번갈아 역제안 5번을 보내면 남은 수 0, 6번째는 막히고 그 제안에 합의할 수 있다(F-CTR-12)', () => {
+  const id = SEED.borrowerWrite;
+  const sendMine = () => sendOffer(id, offerBody(read(id).version, '2027-04-15'), off, T0).counterRemaining;
+  const sendPeer = () => simulateNegotiatePeer(id, 'auto', off, T0).counterRemaining;
+  // 첫 제안은 세지 않는다
+  assert.equal(sendMine(), COUNTER_MAX);
+  assert.deepEqual([sendPeer(), sendMine(), sendPeer(), sendMine(), sendPeer()], [4, 3, 2, 1, 0]);
+  const last = read(id);
+  assert.equal(last.myAction, 'RESPOND_OFFER');
+  rejectsWith(() => sendMine(), 'COUNTER_LIMIT_EXCEEDED', 409);
+  assert.deepEqual(read(id), last);
+  assert.equal(getOfferHistory(id, off, T0).items.length, 6);
+  agree(id, { offerId: last.latestOffer?.offerId ?? 0, version: last.version }, off, T0);
+  assert.equal(read(id).status, 'SIGNING');
+});
+
 test('남은 역제안 0 에 역제안을 보내면 COUNTER_LIMIT_EXCEEDED 로 막고 협상은 그대로, 받은 제안에 합의하거나 거절할 수 있다(F-CTR-12)', () => {
   const id = SEED.lenderThirdOffer;
   const flags = on({ counterUsedUp: true });

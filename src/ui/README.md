@@ -50,7 +50,7 @@
 | `magnifier` | `otter-magnifier` | 돋보기 들고 반짝 | F1h, F2b, F4k | @3x 업스케일 |
 | `card` | `otter-card` | 카드와 엄지척 | F3a, F3b, F6a | @3x 업스케일 |
 | `chin` | `otter-chin` | 턱 괴고 생각 | F3a, F3b, F5d | @2x, @3x 업스케일 |
-| `scratchSweat` | `otter-scratch-sweat` | 머리 긁적이며 땀(곤란), 전신 | F3f, F5d | @2x, @3x 업스케일 |
+| `scratchSweat` | `otter-scratch-sweat` | 머리 긁적이며 땀(곤란), 전신 | F5a, F5c, F5d, F8b | @2x, @3x 업스케일 |
 | `coin` | `otter-coin` | 금색 동전 | 바로바로 ⑥ |  |
 | `handMoney` | `otter-hand-money` | 서류와 돈다발을 건네는 수달 | F6a s2, 갚는 날 F5c | 12.20 피그마 「수달 돈 건네는 (3D 변형)」. 원본 300x300 이라 @3x 는 그대로, @2x 는 200. 아래와 왼쪽이 캔버스 끝(피그마 140x140 도 같음), 탁유진 12.21 더함 |
 | `bell` | `otter-bell` | 종 울리는 수달, 전신 | (시안 참고) | @3x 업스케일 |

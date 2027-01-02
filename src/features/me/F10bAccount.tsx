@@ -1,7 +1,7 @@
 // F10b 계좌 관리, 피그마 1208 프론트 12.10 판 1649:140(화면 1649:143), 주인 탁유진
 // s1 「1 지금 계좌」(지금 주계좌, 「약속 n건은 그대로, 다음 돈부터 새 계좌로 오가요」, 「주계좌 바꾸기」)
 // → 계좌 등록(API-TR-11 purpose=CHANGE, 실패면 a2 「계좌를 등록하지 못했어요」 뒤 s1 그대로)
-// → s2 「2 새 계좌」(본인 명의 후보, 「주계좌로 쓰기」) → a1 「주계좌를 바꿀까요?」 → 「바꾸기」 → F10a + 토스트 「주계좌를 바꿨어요」.
+// → s2 「2 새 계좌」(본인 명의 후보, 「주계좌로 쓰기」) → a1 「주계좌를 바꿀까요?」 → 「바꾸기」 → F10a(a0 에서 열었으면 그 화면) + 토스트 「주계좌를 바꿨어요」.
 // 데이터: 내 정보(API-USR-19), 계좌 등록(API-TR-11 CHANGE), 후보(API-USR-06 purpose=CHANGE), 바꾸기(API-USR-07, PIN 없음), 약속 건수(API-CTR-01 ACTIVE totalCount).
 // 명세 v0.6.35(12-18, 백엔드 요청): 순서는 TR-11(CHANGE) → USR-06(CHANGE) → USR-07. 새 계좌는 등록이 끝나야 후보에 생긴다(12-16 「등록 없음」 결정을 바꿈).
 // TR-11 응답의 authorizeUrl 이 null 이면(MOCK) 바로 s2, 있으면(TESTBED) 금융결제원 화면을 열고 API-TR-12 결과를 받는 자리(lib/testbedRegistration, P7 에서 채움).
@@ -12,7 +12,6 @@
 // 상대에게는 알리지 않는다. 서명한 차용증에는 계좌가 없어서 주계좌를 바꿔도 문서는 그대로다.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
@@ -35,6 +34,7 @@ import { toast } from '@/ui/toast';
 import { A1ChangeAccount, A2RegisterFailed } from './F10bAccount.dialogs';
 import { styles } from './F10bAccount.styles';
 import { endRegisterSession } from './hooks/registerSession';
+import { useLeaveAccount } from './hooks/useLeaveAccount';
 import { AccountCard } from './parts/AccountCard';
 import { MePlate } from './parts/MePlate';
 
@@ -43,7 +43,8 @@ const STALE_CANDIDATE = new Set(['ACCOUNT_NOT_CANDIDATE', 'ACCOUNT_OWNER_MISMATC
 /** 응답을 못 받아 바뀌었는지 모르는 경우(서버에서는 바뀌었을 수 있다) */
 const RESULT_UNKNOWN = new Set(['NETWORK_ERROR', 'TIMEOUT']);
 
-export function F10bAccount() {
+/** toOpener: 주계좌 없음 a0(F2a, F2b, F2c, F4f)에서 열었는지. 마치면 그 화면으로 돌아간다 */
+export function F10bAccount({ toOpener = false }: { toOpener?: boolean }) {
   const me = useMe();
   const active = useContracts('ACTIVE');
   const [choosing, setChoosing] = useState(false);
@@ -92,8 +93,7 @@ export function F10bAccount() {
   };
   const holderName = me.data?.name ?? '';
 
-  // F10a 로 돌아간다. 주소로 바로 열어 스택에 F10a 가 없으면 F10a 로 바꾼다(dismissTo)
-  const backToMe = () => router.dismissTo('/(tabs)/me');
+  const leave = useLeaveAccount(toOpener);
 
   const openConfirm = () => {
     setFirst(!me.data?.primaryAccount);
@@ -108,7 +108,7 @@ export function F10bAccount() {
       {
         onSuccess: () => {
           setTarget(null);
-          backToMe();
+          leave();
           toast(first ? '주계좌를 등록했어요' : '주계좌를 바꿨어요');
         },
         onError: (error) => {
@@ -121,7 +121,7 @@ export function F10bAccount() {
               setUnsure(true);
               toast(first ? '주계좌가 등록됐는지 확인하지 못했어요' : '주계좌가 바뀌었는지 확인하지 못했어요', { sub: '지금 계좌를 다시 불러와 주세요' });
             } else if (now.data?.primaryAccount?.accountRef === sent.accountRef) {
-              backToMe();
+              leave();
               toast(first ? '주계좌를 등록했어요' : '주계좌를 바꿨어요');
             } else if (first) toast('주계좌를 등록하지 못했어요', { sub: '잠시 뒤 다시 해 주세요' });
             else toast('주계좌는 그대로예요', { sub: '지금 계좌를 다시 불러왔어요' });
@@ -218,7 +218,7 @@ export function F10bAccount() {
             </View>
           )}
           <Text style={styles.note}>{accountChangeNote(active.data?.totalCount)}</Text>
-          {/* 주계좌가 없는 회원(F4f a0 에서 옴)도 같은 순서로 등록한다 */}
+          {/* 주계좌가 없는 회원(a0 에서 옴: F2a, F2b, F2c, F4f)도 같은 순서로 등록한다 */}
           <Button label={me.data && !current ? '주계좌 등록하기' : '주계좌 바꾸기'} disabled={!me.data} busy={registering || loadingCandidates} onPress={startChange} />
         </MePlate>
 
