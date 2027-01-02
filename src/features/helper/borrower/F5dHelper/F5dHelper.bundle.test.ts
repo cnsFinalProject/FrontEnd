@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import type * as Helper from '../../../../domain/helper.ts';
 import type { ChangeBatch } from '../../../../types/index.ts';
-import { closeScreens, openScreen, pressHardwareBack, query, real, setFocused } from '../../../connect/shared/testing/renderScreen.ts';
+import { closeScreens, focusListenerCount, openScreen, pressHardwareBack, query, real, setCanDismiss, setFocused, setTabBlur } from '../../../connect/shared/testing/renderScreen.ts';
 
 const helperMock = real<{ resetHelperMock: () => void; setMockHelperScenario: (value: string) => void }>('api/mock/fixtures/helper');
 const changeMock = real<{
@@ -536,8 +536,37 @@ test('뒤로: 들어온 약속 상세, 연체 화면, 알림함으로, 없으면
       handled = pressHardwareBack();
     });
     assert.equal(handled, true);
-    assert.deepEqual(android.navigations, [{ how: 'dismissTo', to }]);
+    assert.deepEqual(android.navigations, [{ how: 'dismissTo', to }], '도우미와 묶음 화면 틀이 함께 듣지만 한 번만 옮긴다');
     await closeScreens();
+  }
+});
+
+test('쌓인 화면 없이 바로 열린 7k: 뒤로는 홈을 거쳐 약속 상세나 연체 화면. 그 뒤로는 뒤로 키를 막지 않고, 돌아오면 다시 듣는다', async () => {
+  const pressKey = async (screen: Screen) => {
+    let handled = false;
+    await screen.run(() => {
+      handled = pressHardwareBack();
+    });
+    return handled;
+  };
+  for (const from of [undefined, 'overdue']) {
+    const once = [
+      { how: 'dismissTo', to: '/(tabs)/home' },
+      { how: 'push', to: { pathname: from ? '/contract/[id]/overdue' : '/contract/[id]', params: { id: String(DOYUN) } } },
+    ];
+    for (const leave of [(screen: Screen) => screen.back(), pressKey]) {
+      setCanDismiss(false);
+      setTabBlur('/(tabs)/helper');
+      const screen = await openAt('7k', (now) => bubble(now) === '답을 기다려요' && !now.has('불러오는 중이에요'), { contractId: DOYUN, from });
+      await leave(screen);
+      assert.deepEqual(screen.navigations, once);
+      assert.equal(await pressKey(screen), false);
+      assert.equal(focusListenerCount(), 0);
+      await screen.run(() => setFocused(true));
+      await leave(screen);
+      assert.deepEqual(screen.navigations, [...once, ...once]);
+      await closeScreens();
+    }
   }
 });
 
@@ -979,6 +1008,14 @@ test('7k 못 읽음: 요청안으로 채우지 않는다. 묶음을 못 읽으�
   const half = await openAt('7k', (now) => bubble(now) === '답을 기다려요');
   assert.ok(await half.until(() => half.parts('InstallmentList').length === 1));
   assert.ok(half.has('불러오는 중이에요'));
+});
+
+test('7k 묶음을 못 읽음(a11) 「닫기」: 약속 상세에서 왔으면 홈이 아니라 그 약속 상세로', async () => {
+  failBatch();
+  const screen = await openAt('7k', (now) => sheet(now)?.title === '연결이 잠시 끊겼어요', { contractId: DOYUN });
+  assert.equal(sheet(screen)?.secondary?.label, '닫기');
+  await screen.run(() => sheet(screen)?.secondary?.onPress());
+  assert.deepEqual(screen.navigations, [{ how: 'dismissTo', to: { pathname: '/contract/[id]', params: { id: String(DOYUN) } } }]);
 });
 
 const refetchAll = (screen: Screen, client: ReturnType<typeof newClient>) => screen.run(() => client.refetchQueries());

@@ -2,10 +2,12 @@
 // s1 약속 고르기 → s2 살펴보는 중 → s3 질문 → s4 요청안 → s5 답 기다림. 예외 알림창 a1~a12, 상태 b1~b8, b11~b13.
 // 약속이 두 개 이상인 안은 7j 보내기 → 7k 진행 상황 → 7l 취소됨(같은 주소, 하단 탭 없음).
 // 어느 구역인지는 서버의 마지막 실행(API-AI-03)이 정한다(domain helperView). 앱은 단계를 따로 기억하지 않아, 나갔다 오거나 다른 기기에서 해도 같은 화면이다.
+// 안드로이드 뒤로 키는 어느 구역에서나 「닫기」와 같다(leave: 들어온 약속 상세, 연체 화면, 알림함, 탭으로 열었으면 홈). 알림창이나 아래에서 올라온 창(다시 부탁, 7j 의 보낼 말과 다른 안)이 떠 있으면 그 창이 받아 닫고, 읽기 실패(a11)를 닫을 때도 들어온 곳으로 간다.
 // 도우미는 요청안만 만들고, 보내기는 늘 사람이 누른다. 새 일정은 상대가 수락하고 두 사람이 서명해야 바뀐다.
 
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler } from 'react-native';
 
 import { peerCall } from '@/domain/contractDetail';
 import { draftOptionAt, firstPicked, myPicks, otherContractId, otherContractNote, sendResult } from '@/domain/helper';
@@ -50,12 +52,31 @@ const openChange = (contractId: number) => router.push({ pathname: '/contract/[i
 /** 묶음의 새 차용증 서명(27번) */
 const openBatchSign = (batchId: number) => router.push({ pathname: '/change-batch/[batchId]/sign', params: { batchId: String(batchId) } });
 
-/** 들어온 약속 상세나 연체 화면으로 돌아간다. 뒤에 쌓인 화면이 없으면(카카오톡에서 바로 열림) 새로 연다 */
-function backTo(contractId: number, overdue: boolean): void {
+/** 이 화면이 가려지고(blur) 다시 보이는(focus) 때를 듣는다. 돌려주는 함수로 그만 듣는다 */
+type FocusEvents = { addListener: (type: 'blur' | 'focus', listener: () => void) => () => void };
+
+/**
+ * 들어온 약속 상세나 연체 화면으로 돌아간다. 뒤에 쌓인 화면이 없으면(카카오톡에서 바로 열림) 새로 연다.
+ * 도우미 위에 바로 열면 그 화면의 뒤로가 다시 도우미로 와 두 화면을 맴돌아서, 홈으로 옮긴 뒤 연다(뒤로 → 홈).
+ * 홈으로 옮기며 바로 이어 열면(goDone 처럼) 도우미가 하단 탭에 살아 있는 채 blur 를 받지 못한다: 한 번에 처리돼 blur 가 홈으로 간다(expo-router useFocusEvents).
+ * 그러면 옮겨 간 화면에서도 도우미가 뒤로 키를 막고, 다시 연 도우미의 「닫기」가 잠겨 있다. 그래서 도우미가 blur 를 받은 뒤에 연다
+ */
+function backTo(navigation: FocusEvents, contractId: number, overdue: boolean): void {
   const params = { id: String(contractId) };
   const to = overdue ? { pathname: '/contract/[id]/overdue' as const, params } : { pathname: '/contract/[id]' as const, params };
   if (router.canDismiss()) router.dismissTo(to);
-  else router.push(to);
+  else {
+    const stops = [
+      navigation.addListener('blur', () => {
+        stop();
+        router.push(to);
+      }),
+      // blur 를 못 받고 다시 보이면(그사이 다른 화면이 열림) 버린다. 남겨 두면 다음에 나갈 때 엉뚱하게 이 약속이 열린다
+      navigation.addListener('focus', () => stop()),
+    ];
+    const stop = () => stops.forEach((off) => off());
+    goHome();
+  }
 }
 
 export function F5dHelper({ tabSpace, ...params }: Props) {
@@ -63,6 +84,7 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
   const actions = useHelperActions();
   const data = useHelperData(entry.contractId !== null && !entry.used, actions);
   const go = useNavigateOnce();
+  const navigation = useNavigation();
   const seenRunId = useHelperSeen((state) => state.failedRunId);
   const see = useHelperSeen((state) => state.see);
   const seeEnded = useHelperSeen((state) => state.seeEnded);
@@ -78,6 +100,28 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
   const [bundled, setBundled] = useState(false);
   /** 마지막으로 다시 부탁한 말. 만들지 못했을 때(a1) 「다시 만들기」가 같은 말로 다시 부탁한다. 화면 기억에만 둔다 */
   const asked = useRef<{ draftId: string; text: string } | null>(null);
+
+  const { contractId: enteredId, from } = entry;
+  /** 「닫기」, 앱바 뒤로, 안드로이드 뒤로 키: 들어온 곳으로. 알림함은 같은 하단 탭 묶음이라 router.back() 이면 홈으로 가므로 주소로 옮긴다 */
+  const leave = useCallback(
+    () =>
+      go(() => {
+        if (from === 'inbox') router.dismissTo('/(tabs)/inbox');
+        else if (enteredId === null) goHome();
+        else backTo(navigation, enteredId, from === 'overdue');
+      }),
+    [go, navigation, from, enteredId],
+  );
+  // 그냥 두면 하단 탭의 기본 동작이라 늘 홈으로 간다. 알림창과 창(Modal)이 떠 있는 동안에는 안드로이드가 그 창의 onRequestClose 로만 보내 여기로 오지 않는다
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        leave();
+        return true;
+      });
+      return () => sub.remove();
+    }, [leave]),
+  );
 
   const { latest, view } = data;
   const run = latest?.run ?? null;
@@ -160,13 +204,6 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
     setKept({ key: entry.key, ids: myPicks(latest).filter((id) => id !== without) });
     actions.discard(draft.draftId);
   };
-  /** 「닫기」와 앱바 뒤로: 들어온 곳으로. 알림함은 같은 하단 탭 묶음이라 router.back() 이면 홈으로 가므로 주소로 옮긴다 */
-  const leave = () =>
-    go(() => {
-      if (entry.from === 'inbox') router.dismissTo('/(tabs)/inbox');
-      else if (entry.contractId === null) goHome();
-      else backTo(entry.contractId, entry.from === 'overdue');
-    });
   const manual = () => {
     const contractId = run?.contractIds[0];
     if (contractId !== undefined) go(() => openChange(contractId));
@@ -201,9 +238,7 @@ export function F5dHelper({ tabSpace, ...params }: Props) {
     close: () => {
       markSeen();
       actions.close();
-      if (!data.failed) return;
-      if (entry.from === 'inbox') leave();
-      else go(goHome);
+      if (data.failed) leave();
     },
     remake: () => {
       const ask = asked.current;
